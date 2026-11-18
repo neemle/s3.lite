@@ -55,9 +55,9 @@ fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
 async fn encode(ds: &[Drive], e: &Erasure, data: &[u8], skip: &[usize], quorum: i64) -> anyhow::Result<i64> {
     let total = data.len() as i64;
     let mut ws = writers(ds, e, total, skip);
-    let mut src = std::io::Cursor::new(data.to_vec());
-    let mut buf = vec![0u8; BLOCK as usize];
-    let res = e.encode_value(&ctx(), &mut src, &mut ws, &mut buf, quorum).await;
+    let mut source = std::io::Cursor::new(data.to_vec());
+    let mut buffer = vec![0u8; BLOCK as usize];
+    let res = e.encode_value(&ctx(), &mut source, &mut ws, &mut buffer, quorum).await;
     close_bitrot_writers(&mut ws).await;
     res
 }
@@ -118,8 +118,8 @@ async fn encode_writes_equal_shard_files_and_decode_returns_the_payload() {
             "shard file incl. hashes"
         );
     }
-    let (out, err) = decode(&ds, &e, 0, 1000, 1000, &[]).await;
-    assert!(err.is_none(), "{err:?}");
+    let (out, error) = decode(&ds, &e, 0, 1000, 1000, &[]).await;
+    assert!(error.is_none(), "{error:?}");
     assert_eq!(out, data);
 }
 
@@ -138,8 +138,8 @@ async fn decode_serves_arbitrary_windows() {
         (0, 1000),
         (130, 0),
     ] {
-        let (out, err) = decode(&ds, &e, off, len, 1000, &[]).await;
-        assert!(err.is_none(), "window {off}+{len}: {err:?}");
+        let (out, error) = decode(&ds, &e, off, len, 1000, &[]).await;
+        assert!(error.is_none(), "window {off}+{len}: {error:?}");
         assert_eq!(out, data[off as usize..(off + len) as usize], "window {off}+{len}");
     }
 }
@@ -152,8 +152,8 @@ async fn decode_survives_parity_many_lost_or_corrupted_shards() {
     encode(&ds, &e, &data, &[], 5).await.unwrap();
 
     // two drives answer nothing
-    let (out, err) = decode(&ds, &e, 0, 777, 777, &[0, 3]).await;
-    assert!(err.is_none(), "{err:?}");
+    let (out, error) = decode(&ds, &e, 0, 777, 777, &[0, 3]).await;
+    assert!(error.is_none(), "{error:?}");
     assert_eq!(out, data);
 
     // one drive is gone, another holds a flipped byte in its second block: bitrot demotes it, the payload is still
@@ -162,10 +162,10 @@ async fn decode_survives_parity_many_lost_or_corrupted_shards() {
     let mut raw = std::fs::read(&p).unwrap();
     raw[32 + e.shard_size() as usize + 32 + 2] ^= 0x10;
     std::fs::write(&p, raw).unwrap();
-    let (out, err) = decode(&ds, &e, 0, 777, 777, &[5]).await;
+    let (out, error) = decode(&ds, &e, 0, 777, 777, &[5]).await;
     assert_eq!(out, data);
     assert!(s3lite_errkit::has(
-        &err.expect("bitrot is reported for healing"),
+        &error.expect("bitrot is reported for healing"),
         &s3lite_types::cmd::StorageError::FileCorrupt
     ));
 }
@@ -176,8 +176,8 @@ async fn decode_with_too_few_shards_reports_an_error() {
     let e = erasure();
     let data = payload(500);
     encode(&ds, &e, &data, &[], 5).await.unwrap();
-    let (_, err) = decode(&ds, &e, 0, 500, 500, &[0, 1, 2]).await;
-    assert!(err.is_some());
+    let (_, error) = decode(&ds, &e, 0, 500, 500, &[0, 1, 2]).await;
+    assert!(error.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -234,8 +234,8 @@ async fn an_empty_object_encodes_to_nothing() {
     let ds = drives().await;
     let e = erasure();
     assert_eq!(encode(&ds, &e, &[], &[], 5).await.unwrap(), 0);
-    let (out, err) = decode(&ds, &e, 0, 0, 0, &[]).await;
-    assert!(err.is_none() && out.is_empty());
+    let (out, error) = decode(&ds, &e, 0, 0, 0, &[]).await;
+    assert!(error.is_none() && out.is_empty());
 }
 
 /// Encodes `data` into in-memory streaming shard writers (the inline-data path).
@@ -243,9 +243,9 @@ async fn encode_to_memory(e: &Erasure, data: &[u8], n: usize) -> (Vec<Arc<std::s
     let bufs: Vec<_> = (0..n).map(|_| Arc::new(std::sync::Mutex::new(Vec::new()))).collect();
     let mut ws: Writers =
         bufs.iter().map(|b| Some(new_streaming_bitrot_writer_buffer(b.clone(), HIGHWAY_HASH256_S, e.shard_size()))).collect();
-    let mut src = std::io::Cursor::new(data.to_vec());
-    let mut buf = vec![0u8; BLOCK as usize];
-    let res = e.encode_value(&ctx(), &mut src, &mut ws, &mut buf, 5).await;
+    let mut source = std::io::Cursor::new(data.to_vec());
+    let mut buffer = vec![0u8; BLOCK as usize];
+    let res = e.encode_value(&ctx(), &mut source, &mut ws, &mut buffer, 5).await;
     close_bitrot_writers(&mut ws).await;
     (bufs, res)
 }
@@ -273,8 +273,8 @@ async fn decode_into_a_blocking_std_sink_returns_the_payload() {
     let rs = readers(&ds, &e, 100, 500, 777, &[1]);
     let mut sink = s3lite_rt::io::BlockingWrite(Vec::<u8>::new());
     let prefer = vec![false; ds.len()];
-    let (n, err) = e.decode_value(&ctx(), &mut sink, rs, 100, 500, 777, &prefer).await;
-    assert!(err.is_none(), "{err:?}");
+    let (n, error) = e.decode_value(&ctx(), &mut sink, rs, 100, 500, 777, &prefer).await;
+    assert!(error.is_none(), "{error:?}");
     assert_eq!(n, 500);
     assert_eq!(sink.0, &data[100..600]);
 }

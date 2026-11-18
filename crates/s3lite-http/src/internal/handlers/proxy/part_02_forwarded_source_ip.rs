@@ -35,14 +35,14 @@ use super::*;
 // must strip X-Forwarded-For at the edge.
 pub(crate) fn forwarded_source_ip(r: &SourceReq<'_>) -> String {
     if *ENABLE_XFF_HEADER {
-        let addr = untrusted_hop(&hdr_values(r, X_FORWARDED_FOR), canonical_source_ip);
-        if addr != "" {
-            return addr;
+        let address = untrusted_hop(&hdr_values(r, X_FORWARDED_FOR), canonical_source_ip);
+        if address != "" {
+            return address;
         }
     }
-    let addr = canonical_source_ip(&last_value(&hdr_values(r, X_REAL_IP)));
-    if addr != "" {
-        return addr;
+    let address = canonical_source_ip(&last_value(&hdr_values(r, X_REAL_IP)));
+    if address != "" {
+        return address;
     }
     untrusted_hop(&hdr_values(r, FORWARDED), forwarded_for_addr)
 }
@@ -92,9 +92,9 @@ pub(crate) fn untrusted_hop(values: &[String], addr_of: fn(&str) -> String) -> S
                 element = s;
                 s = "";
             }
-            let addr = addr_of(element);
-            if addr != "" && !is_trusted_hop(&addr) {
-                return addr;
+            let address = addr_of(element);
+            if address != "" && !is_trusted_hop(&address) {
+                return address;
             }
             budget -= 1;
         }
@@ -120,23 +120,23 @@ pub(crate) fn forwarded_for_addr(element: &str) -> String {
 // are stripped. Values an allow-list cannot reason about - a hostname, or an
 // RFC 7239 obfuscated identifier such as for=_gazonk - are discarded rather than
 // passed on, since a trust decision cannot be made about them.
-pub fn canonical_source_ip(addr: &str) -> String {
-    let mut addr = addr.trim().to_string();
-    if addr == "" {
+pub fn canonical_source_ip(address: &str) -> String {
+    let mut address = address.trim().to_string();
+    if address == "" {
         return String::new();
     }
-    if let Some((host, _)) = net_split_host_port(&addr) {
-        addr = host;
+    if let Some((host, _)) = net_split_host_port(&address) {
+        address = host;
     }
-    let addr = addr.strip_prefix('[').unwrap_or(&addr).to_string();
-    let mut addr = addr.strip_suffix(']').unwrap_or(&addr).to_string();
+    let address = address.strip_prefix('[').unwrap_or(&address).to_string();
+    let mut address = address.strip_suffix(']').unwrap_or(&address).to_string();
     // A link-local peer arrives with a zone ("fe80::1%eth0"), which net.ParseIP
     // rejects outright - so without this the address resolves to nothing and the
     // peer could never be a configured proxy.
-    if let Some(zone) = addr.find('%') {
-        addr = addr[..zone].to_string();
+    if let Some(zone) = address.find('%') {
+        address = address[..zone].to_string();
     }
-    if let Some(ip) = net_parse_ip(&addr) {
+    if let Some(ip) = net_parse_ip(&address) {
         return ip_string(&ip);
     }
     String::new()
@@ -150,8 +150,8 @@ pub fn canonical_source_ip(addr: &str) -> String {
 // from there; a 127.0.0.1 entry inside a forwarding chain is just an address,
 // and stepping over it would discard a real answer in favor of whatever sits
 // further left.
-pub(crate) fn is_trusted_hop(addr: &str) -> bool {
-    TRUSTED_PROXIES.read().includes(addr)
+pub(crate) fn is_trusted_hop(address: &str) -> bool {
+    TRUSTED_PROXIES.read().includes(address)
 }
 
 // peerMayForward reports whether the request's TCP peer is allowed to speak for
@@ -190,15 +190,15 @@ pub fn trusts_forwarded_headers(r: &SourceReq<'_>) -> bool {
 // and falls back to r.RemoteAddr when necessary.
 // however returns without bracketing.
 pub fn get_source_ip_raw(r: &SourceReq<'_>) -> String {
-    let mut addr = get_source_ip_from_headers(r);
-    if addr == "" {
-        addr = remote_addr(r);
+    let mut address = get_source_ip_from_headers(r);
+    if address == "" {
+        address = remote_addr(r);
     }
 
     // Default to remote address if headers not set.
-    let raddr = net_split_host_port(&addr).map(|(h, _)| h).unwrap_or_default();
+    let raddr = net_split_host_port(&address).map(|(h, _)| h).unwrap_or_default();
     if raddr == "" {
-        return addr;
+        return address;
     }
     raddr
 }
@@ -206,9 +206,9 @@ pub fn get_source_ip_raw(r: &SourceReq<'_>) -> String {
 // GetSourceIP retrieves the IP from the request headers
 // and falls back to r.RemoteAddr when necessary.
 pub fn get_source_ip(r: &SourceReq<'_>) -> String {
-    let addr = get_source_ip_raw(r);
-    if addr.contains(':') {
-        return format!("[{}]", addr);
+    let address = get_source_ip_raw(r);
+    if address.contains(':') {
+        return format!("[{}]", address);
     }
-    addr
+    address
 }

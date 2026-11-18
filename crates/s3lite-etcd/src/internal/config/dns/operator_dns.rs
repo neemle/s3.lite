@@ -72,17 +72,17 @@ impl Store for OperatorDNS {
     // Put - Adds DNS entries into operator webhook server
     async fn put(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
-        let req = self.request(bucket, false).map_err(|err| new_error(bucket, err))?;
-        let resp = match self.http_client.execute(req).await {
+        let req = self.request(bucket, false).map_err(|error| new_error(bucket, error))?;
+        let response = match self.http_client.execute(req).await {
             Ok(r) => r,
-            Err(err) => return Err(self.undo_put(bucket, err.into()).await),
+            Err(error) => return Err(self.undo_put(bucket, error.into()).await),
         };
 
-        if resp.status() != reqwest::StatusCode::OK {
-            return Err(put_status_error(bucket, resp).await);
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(put_status_error(bucket, response).await);
         }
         // defer xhttp.DrainBody(resp.Body)
-        let _ = resp.bytes().await; // drain body
+        let _ = response.bytes().await; // drain body
         Ok(())
     }
 
@@ -90,9 +90,9 @@ impl Store for OperatorDNS {
     async fn delete(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
         let req = self.request(bucket, true)?;
-        let resp = self.http_client.execute(req).await?;
-        let status = resp.status();
-        let _ = resp.bytes().await; // drain body
+        let response = self.http_client.execute(req).await?;
+        let status = response.status();
+        let _ = response.bytes().await; // drain body
         if status != reqwest::StatusCode::OK {
             return Err(anyhow!("request to delete the service for bucket {bucket}, failed with status {status}"));
         }

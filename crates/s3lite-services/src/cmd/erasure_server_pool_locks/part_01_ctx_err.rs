@@ -338,16 +338,16 @@ impl ErasureServerPools {
     // Each result is written only by the group of its object and keeps its
     // position in objects. Replication, events and auditing stay with the
     // callers, on the merged results.
-    pub(crate) async fn delete_objects_in_sets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &DynamicTimeout) {
+    pub(crate) async fn delete_objects_in_sets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], options: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &DynamicTimeout) {
         let pool = &self.server_pools[0];
         let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (i, obj) in objects.iter().enumerate() {
-            let idx = pool.get_hashed_set_index(&obj.object_name) as usize;
-            groups.entry(idx).or_default().push(i);
+        for (i, object) in objects.iter().enumerate() {
+            let index = pool.get_hashed_set_index(&object.object_name) as usize;
+            groups.entry(index).or_default().push(i);
         }
         let mut order: Vec<usize> = Vec::with_capacity(groups.len());
-        for idx in groups.keys() {
-            order.push(*idx);
+        for index in groups.keys() {
+            order.push(*index);
         }
         order.sort();
 
@@ -355,14 +355,14 @@ impl ErasureServerPools {
         // slices are guarded by a mutex that is held only to write.
         let shared = parking_lot::Mutex::new((std::mem::take(dobjects), std::mem::take(derrs)));
         let sem = tokio::sync::Semaphore::new(std::cmp::min(order.len(), DELETE_SET_GROUPS_DEFAULT as usize));
-        futures::future::join_all(order.iter().map(|idx| {
-            let members = &groups[idx];
+        futures::future::join_all(order.iter().map(|index| {
+            let members = &groups[index];
             let sem = &sem;
             let shared = &shared;
-            let opts = opts.clone();
+            let options = options.clone();
             async move {
                 let _permit = sem.acquire().await.unwrap();
-                self.delete_objects_in_set(ctx, bucket, &pool.sets[*idx], objects, members, opts, shared, timeout).await;
+                self.delete_objects_in_set(ctx, bucket, &pool.sets[*index], objects, members, options, shared, timeout).await;
             }
         })).await;
         let (d, e) = shared.into_inner();

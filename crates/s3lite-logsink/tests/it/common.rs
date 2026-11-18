@@ -180,44 +180,44 @@ pub fn server_delayed(status: u16, delay: std::time::Duration) -> Server {
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let r2 = reqs.clone();
     std::thread::spawn(move || {
-        for conn in l.incoming().flatten() {
+        for connection in l.incoming().flatten() {
             let r3 = r2.clone();
-            std::thread::spawn(move || serve(conn, r3, status, delay));
+            std::thread::spawn(move || serve(connection, r3, status, delay));
         }
     });
     Server { url, reqs }
 }
 
-fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16, delay: std::time::Duration) {
-    let mut buf: Vec<u8> = Vec::new();
+fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: u16, delay: std::time::Duration) {
+    let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        let Some(split) = find(&buf, b"\r\n\r\n") else {
-            match conn.read(&mut chunk) {
+        let Some(split) = find(&buffer, b"\r\n\r\n") else {
+            match connection.read(&mut chunk) {
                 Ok(0) | Err(_) => return,
                 Ok(n) => {
-                    buf.extend_from_slice(&chunk[..n]);
+                    buffer.extend_from_slice(&chunk[..n]);
                     continue;
                 }
             }
         };
-        let head = String::from_utf8_lossy(&buf[..split]).to_string();
+        let head = String::from_utf8_lossy(&buffer[..split]).to_string();
         let len = head
             .lines()
             .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
             .unwrap_or(0);
-        while buf.len() < split + 4 + len {
-            match conn.read(&mut chunk) {
+        while buffer.len() < split + 4 + len {
+            match connection.read(&mut chunk) {
                 Ok(0) | Err(_) => return,
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                Ok(n) => buffer.extend_from_slice(&chunk[..n]),
             }
         }
-        let body = String::from_utf8_lossy(&buf[split + 4..split + 4 + len]).to_string();
-        buf.drain(..split + 4 + len);
+        let body = String::from_utf8_lossy(&buffer[split + 4..split + 4 + len]).to_string();
+        buffer.drain(..split + 4 + len);
         reqs.lock().push(Req { head, body });
         std::thread::sleep(delay);
-        let resp = format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n");
-        if conn.write_all(resp.as_bytes()).is_err() {
+        let response = format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n");
+        if connection.write_all(response.as_bytes()).is_err() {
             return;
         }
     }

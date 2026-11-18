@@ -99,14 +99,14 @@ fn iostats_default_is_zero_and_clone_debug_work() {
 #[test]
 fn iostats_round_trip_keeps_every_counter() {
     let v = serde_json::to_value(sample_stats()).unwrap();
-    let obj = v.as_object().unwrap();
-    assert_eq!(obj.len(), 17);
+    let object = v.as_object().unwrap();
+    assert_eq!(object.len(), 17);
     for (i, key) in ["ReadIOs", "ReadMerges", "ReadSectors", "ReadTicks", "WriteIOs", "WriteMerges", "WriteSectors", "WriteTicks",
         "CurrentIOs", "TotalTicks", "ReqTicks", "DiscardIOs", "DiscardMerges", "DiscardSectors", "DiscardTicks", "FlushIOs", "FlushTicks"]
         .iter()
         .enumerate()
     {
-        assert_eq!(obj[*key], serde_json::json!(i + 1), "{key}");
+        assert_eq!(object[*key], serde_json::json!(i + 1), "{key}");
     }
     let back: IOStats = serde_json::from_value(v).unwrap();
     assert_eq!((back.read_i_os, back.current_i_os, back.discard_ticks, back.flush_ticks), (1, 9, 15, 17));

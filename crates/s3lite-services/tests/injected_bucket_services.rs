@@ -15,17 +15,17 @@ fn run<F: std::future::Future>(f: F) -> F::Output {
 
 #[test]
 fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given() {
-    let st = leaked_state();
-    let sys = new_bucket_metadata_sys_over(st, SysDirs::standard());
-    assert!(std::ptr::eq(sys.notify, &st.notify));
+    let state = leaked_state();
+    let sys = new_bucket_metadata_sys_over(state, SysDirs::standard());
+    assert!(std::ptr::eq(sys.notify, &state.notify));
     assert!(!std::ptr::eq(sys.notify, &leaked_state().notify));
 }
 
 #[test]
 fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
-    let st = leaked_state();
-    st.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(new_bucket_metadata_sys_over(st, SysDirs::standard()))));
-    let versioning = new_bucket_versioning_sys_over(&st.buckets.bucket_metadata_sys, &st.rt);
+    let state = leaked_state();
+    state.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(new_bucket_metadata_sys_over(state, SysDirs::standard()))));
+    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, &state.rt);
     // the process has no object layer: the bucket's configuration cannot be loaded, the answer is an error, not a panic
     assert!(run(versioning.get_value("a-bucket")).is_err());
     // another state's slot was never touched
@@ -42,8 +42,8 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
 
 #[test]
 fn the_system_buckets_need_no_bucket_metadata() {
-    let st = leaked_state();
-    let versioning = new_bucket_versioning_sys_over(&st.buckets.bucket_metadata_sys, &st.rt);
-    let vc = run(versioning.get_value(st.rt.sys_dirs().meta())).expect("the system bucket has a fixed versioning config");
+    let state = leaked_state();
+    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, &state.rt);
+    let vc = run(versioning.get_value(state.rt.sys_dirs().meta())).expect("the system bucket has a fixed versioning config");
     assert!(!vc.enabled());
 }

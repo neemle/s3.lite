@@ -17,12 +17,12 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let meta = read(&root.join("disk2/bucket/testobj/xl.meta"));
     let mut x = XlMetaV2::default();
     x.load(&meta).unwrap();
-    let fi = x.to_file_info("bucket", "testobj", "", false, true).unwrap();
-    let dd = fi.data_dir.clone();
-    assert_eq!(fi.erasure.data_blocks, 3);
-    assert_eq!(fi.erasure.parity_blocks, 2);
-    assert_eq!(fi.size, 644520);
-    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).unwrap();
+    let file_info = x.to_file_info("bucket", "testobj", "", false, true).unwrap();
+    let dd = file_info.data_dir.clone();
+    assert_eq!(file_info.erasure.data_blocks, 3);
+    assert_eq!(file_info.erasure.parity_blocks, 2);
+    assert_eq!(file_info.size, 644520);
+    let e = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
     let shard_size = e.shard_size() as usize;
     let algo = HIGHWAY_HASH256_S;
     // disk i (1-based) holds shard Distribution[i-1] (1-based).
@@ -30,7 +30,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     for d in 1..=5usize {
         let p = root.join(format!("disk{}/bucket/testobj/{}/part.1", d, dd));
         let raw = read(&p);
-        assert_eq!(raw.len() as i64, bitrot_shard_file_size(e.shard_file_size(fi.size), shard_size as i64, algo), "shard file size on disk{}", d);
+        assert_eq!(raw.len() as i64, bitrot_shard_file_size(e.shard_file_size(file_info.size), shard_size as i64, algo), "shard file size on disk{}", d);
         let mut data = Vec::new();
         let mut off = 0;
         while off < raw.len() {
@@ -43,8 +43,8 @@ fn golden_cicd_corpus_read_object_through_erasure() {
             data.extend_from_slice(block);
             off = end;
         }
-        let idx = fi.erasure.distribution[d - 1] - 1;
-        shards[idx] = data;
+        let index = file_info.erasure.distribution[d - 1] - 1;
+        shards[index] = data;
     }
     let all = shards.clone();
     // Lose the two shards RS can lose and reconstruct the data from the remaining three.
@@ -56,29 +56,29 @@ fn golden_cicd_corpus_read_object_through_erasure() {
         assert_eq!(lossy[i], all[i], "reconstructed data shard {}", i);
     }
     // Parity written by Go must equal parity computed by Rust from the data.
-    let mut obj: Vec<u8> = all[..3].concat();
-    obj.truncate(fi.size as usize);
-    let reenc = e.encode_data(&Ctx::background(), &obj).unwrap();
+    let mut object: Vec<u8> = all[..3].concat();
+    object.truncate(file_info.size as usize);
+    let reenc = e.encode_data(&Ctx::background(), &object).unwrap();
     for i in 0..5 {
         assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
     }
     use md5::{Digest, Md5};
-    let md5 = hex::encode(Md5::digest(&obj));
-    let etag = fi.metadata.get("etag").cloned().unwrap_or_default();
+    let md5 = hex::encode(Md5::digest(&object));
+    let etag = file_info.metadata.get("etag").cloned().unwrap_or_default();
     assert_eq!(md5, etag, "object md5 must equal the ETag stored by Go");
-    eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", obj.len(), etag);
+    eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", object.len(), etag);
 }
 
 /// The 12-drive Go tree holds a real object `bucket/2` (xl.meta + part.1 on the drives): read it back through
 /// bitrot + Reed-Solomon and compare with the ETag stored by Go.
 #[test]
 fn golden_undeleteable_object_read_through_erasure() {
-    let tmp = TempDir::new("undeleteable-read");
-    untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), tmp.path());
-    let base = tmp.path().join("multisitea").join("data").join("disterasure");
+    let temporary = TempDir::new("undeleteable-read");
+    untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), temporary.path());
+    let base = temporary.path().join("multisitea").join("data").join("disterasure");
     let dirs: Vec<std::path::PathBuf> = (1..=12).map(|i| base.join(format!("xl{}", i)).join("bucket").join("2")).filter(|p| p.join("xl.meta").exists()).collect();
     assert!(dirs.len() >= 6, "object present on {} drives", dirs.len());
-    let (fi, data) = match golden_common::read_erasure_object("bucket", "2", &dirs) {
+    let (file_info, data) = match golden_common::read_erasure_object("bucket", "2", &dirs) {
         Ok(r) => r,
         Err(why) => {
             // This tree is Go's "undeleteable object" fixture: the object is damaged on purpose. Report it and
@@ -87,9 +87,9 @@ fn golden_undeleteable_object_read_through_erasure() {
             return;
         }
     };
-    eprintln!("bucket/2: size {} (xl.meta says {}), {}+{} on {} drives, etag {:?}", data.len(), fi.size, fi.erasure.data_blocks, fi.erasure.parity_blocks, dirs.len(), fi.metadata.get("etag"));
-    assert_eq!(data.len() as i64, fi.size);
-    if let Some(etag) = fi.metadata.get("etag") {
+    eprintln!("bucket/2: size {} (xl.meta says {}), {}+{} on {} drives, etag {:?}", data.len(), file_info.size, file_info.erasure.data_blocks, file_info.erasure.parity_blocks, dirs.len(), file_info.metadata.get("etag"));
+    assert_eq!(data.len() as i64, file_info.size);
+    if let Some(etag) = file_info.metadata.get("etag") {
         if etag.len() == 32 {
             use md5::{Digest, Md5};
             assert_eq!(&hex::encode(Md5::digest(&data)), etag);

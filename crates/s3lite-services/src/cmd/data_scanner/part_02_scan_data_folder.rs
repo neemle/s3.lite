@@ -131,10 +131,10 @@ pub(crate) async fn scan_data_folder(
     }
     let mut root = DataUsageEntry::default();
     let folder = CachedFolder { name: cache.info.name.clone(), object_heal_prob_div: 1, parent: None };
-    let err = s.scan_folder(ctx, folder, &mut root).await;
-    if let Err(err) = err {
+    let error = s.scan_folder(ctx, folder, &mut root).await;
+    if let Err(error) = error {
         // No useful information...
-        return (cache, Err(err));
+        return (cache, Err(error));
     }
     s.new_cache.force_compact(DATA_SCANNER_COMPACT_AT_CHILDREN);
     s.new_cache.info.last_update = utc_now();

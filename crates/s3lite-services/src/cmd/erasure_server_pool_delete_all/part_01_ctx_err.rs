@@ -137,12 +137,12 @@ impl ErasureServerPools {
 
         let mut all: Vec<DeleteAllCopy> = Vec::new();
         for (pool, versions) in pool_versions.iter().enumerate() {
-            for fi in versions {
-                if timestamp_is_zero(&fi.mod_time) {
+            for file_info in versions {
+                if timestamp_is_zero(&file_info.mod_time) {
                     // A write that cannot be ordered cannot be deleted in order.
                     return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
                 }
-                all.push(DeleteAllCopy { pool, fi: fi.clone() });
+                all.push(DeleteAllCopy { pool, fi: file_info.clone() });
             }
         }
         // The order of lifecycleEventsAllPools and of reads.

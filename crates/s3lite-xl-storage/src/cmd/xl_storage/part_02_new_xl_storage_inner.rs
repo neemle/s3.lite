@@ -32,8 +32,8 @@ fn load_format_data(s: &mut XlStorage) -> Result<()> {
             drop(format_fi);
             s.rw_mutex.get_mut().format_file_info = lstat(&*s.host, &path_join(&[&s.drive_path, s.sys.meta(), FORMAT_CONFIG_FILE])).ok().map(Arc::new);
         }
-        Err(err) => {
-            format_migrate_err(err)?;
+        Err(error) => {
+            format_migrate_err(error)?;
             s.rw_mutex.get_mut().format_data = Vec::new();
             s.rw_mutex.get_mut().format_file_info = None;
         }
@@ -50,8 +50,8 @@ fn refuse_foreign_format(s: &mut XlStorage) -> Result<()> {
     let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drive_path), &s.sys) else {
         return Ok(());
     };
-    let msg = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drive_path), found, &s.sys);
-    Err(anyhow!(msg))
+    let message = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drive_path), found, &s.sys);
+    Err(anyhow!(message))
 }
 
 // Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
@@ -106,9 +106,9 @@ fn detect_o_direct(s: &mut XlStorage, fs_type: &str) -> Result<()> {
 pub(super) fn new_xl_storage_inner(s: &mut XlStorage, ep: &Endpoint, clean_up: bool) -> Result<()> {
     match get_valid_path(&*s.host, &ep.path) {
         Ok(p) => s.drive_path = p,
-        Err(err) => {
+        Err(error) => {
             s.drive_path = ep.path.clone();
-            return Err(err);
+            return Err(error);
         }
     }
 
@@ -350,13 +350,13 @@ impl XlStorage {
         if stat.is_dir() {
             return Err(anyhow::Error::from(std::io::Error::from_raw_os_error(libc::EISDIR)).context(format!("open {item_path}")));
         }
-        let buf = match read_xl_meta_no_data(&mut f, stat.len() as i64) {
+        let buffer = match read_xl_meta_no_data(&mut f, stat.len() as i64) {
             Ok(b) => b,
             Err(err) => {
                 return Err(anyhow!("{err} -> {item_path}"));
             }
         };
-        Ok((buf, mod_time(&stat)))
+        Ok((buffer, mod_time(&stat)))
     }
 
     pub async fn read_metadata(&self, ctx: &Ctx, item_path: &str) -> Result<Vec<u8>> {
@@ -364,8 +364,8 @@ impl XlStorage {
         let item_path = item_path.to_string();
         let max_timeout = s.host.drive_max_timeout();
         with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
-            let (buf, _) = s.read_metadata_with_dm_time(&ctx, &item_path)?;
-            Ok(buf)
+            let (buffer, _) = s.read_metadata_with_dm_time(&ctx, &item_path)?;
+            Ok(buffer)
         }).await
     }
 }

@@ -12,10 +12,10 @@ fn bucket_options_are_a_three_key_map_in_field_order() {
     let o = BucketOptions { deleted: true, cached: false, no_metadata: true };
     let b = o.marshal_msg(Vec::new()).unwrap();
     let mut want = vec![0x83]; // fixmap(3)
-    for (key, val) in [("Deleted", 0xc3u8), ("Cached", 0xc2), ("NoMetadata", 0xc3)] {
+    for (key, value) in [("Deleted", 0xc3u8), ("Cached", 0xc2), ("NoMetadata", 0xc3)] {
         want.push(0xa0 | key.len() as u8);
         want.extend_from_slice(key.as_bytes());
-        want.push(val);
+        want.push(value);
     }
     assert_eq!(b, want);
     let mut back = BucketOptions::default();

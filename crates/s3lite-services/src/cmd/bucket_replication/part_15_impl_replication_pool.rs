@@ -64,14 +64,14 @@ impl ReplicationPool {
         for index in 0..buckets.len() {
             let bucket = buckets[index].clone();
 
-            let mut meta = match load_bucket_resync_metadata(&ctx, &bucket, obj_api.clone()).await {
-                Err(err) => {
-                    if !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
-                        repl_log_if(&ctx, err, &[]);
+            let mut metadata = match load_bucket_resync_metadata(&ctx, &bucket, obj_api.clone()).await {
+                Err(error) => {
+                    if !s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
+                        repl_log_if(&ctx, error, &[]);
                     }
                     continue;
                 }
-                Ok(meta) => meta,
+                Ok(metadata) => metadata,
             };
 
             let tgts;
@@ -80,24 +80,24 @@ impl ReplicationPool {
                 let current = p.resyncer.status_map.lock().get(&bucket).cloned();
                 if let Some(current) = current {
                     // A concurrent start/cancel is newer than the disk snapshot.
-                    meta = current;
+                    metadata = current;
                 } else {
-                    p.resyncer.status_map.lock().insert(bucket.clone(), meta.clone());
+                    p.resyncer.status_map.lock().insert(bucket.clone(), metadata.clone());
                 }
-                tgts = meta.clone_tgt_stats();
+                tgts = metadata.clone_tgt_stats();
             }
-            for (arn, st) in tgts.iter() {
-                if st.resync_status == RESYNC_FAILED || st.resync_status == RESYNC_STARTED || st.resync_status == RESYNC_PENDING {
-                    let opts = ResyncOpts {
+            for (arn, state) in tgts.iter() {
+                if state.resync_status == RESYNC_FAILED || state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING {
+                    let options = ResyncOpts {
                         bucket: bucket.clone(),
                         arn: arn.clone(),
-                        resync_id: st.resync_id.clone(),
-                        resync_before: st.resync_before_date,
+                        resync_id: state.resync_id.clone(),
+                        resync_before: state.resync_before_date,
                     };
                     let resyncer = p.resyncer.clone();
                     let ctx = ctx.clone();
                     let obj_api = obj_api.clone();
-                    workers.push(tokio::spawn(async move { resyncer.resync_bucket(&ctx, obj_api, true, opts).await }));
+                    workers.push(tokio::spawn(async move { resyncer.resync_bucket(&ctx, obj_api, true, options).await }));
                 }
             }
         }
@@ -115,9 +115,9 @@ pub async fn load_bucket_resync_metadata(_ctx: &Ctx, bucket: &str, obj_api: Arc<
     let resync_dir_path = pathx::join(&[BUCKET_META_PREFIX, bucket, REPLICATION_DIR]);
     let data = match read_config(&GLOBAL_CONTEXT, &obj_api, &path_join(&[&resync_dir_path, RESYNC_FILE_NAME])).await {
         Ok(data) => data,
-        Err(err) => {
-            if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(err);
+        Err(error) => {
+            if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
+                return Err(error);
             }
             Vec::new()
         }
@@ -158,35 +158,35 @@ pub(crate) async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketRepl
     data[0..2].copy_from_slice(&(RESYNC_META_FORMAT as u16).to_le_bytes());
     data[2..4].copy_from_slice(&(RESYNC_META_VERSION as u16).to_le_bytes());
 
-    let buf = brs.marshal_msg(data)?;
+    let buffer = brs.marshal_msg(data)?;
 
     let config_file = pathx::join(&[BUCKET_META_PREFIX, bucket, REPLICATION_DIR, RESYNC_FILE_NAME]);
-    save_config(ctx, &object_api, &config_file, &buf).await
+    save_config(ctx, &object_api, &config_file, &buffer).await
 }
 
 /// getReplicationDiff returns un-replicated objects in a channel.
 /// If a non-nil channel is returned it must be consumed fully or
 /// the provided context must be canceled.
-pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, bucket: &str, opts: admin_types::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<admin_types::DiffInfo>> {
+pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, bucket: &str, options: admin_types::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<admin_types::DiffInfo>> {
     let cfg = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Err(err) => {
-            repl_log_once_if(ctx, &err, bucket, &[]);
-            return Err(err);
+        Err(error) => {
+            repl_log_once_if(ctx, &error, bucket, &[]);
+            return Err(error);
         }
         Ok(cfg) => cfg,
     };
     let tgts = match app.repl.bucket_target_sys.list_bucket_targets(ctx, bucket) {
-        Err(err) => {
-            repl_log_if(ctx, &err, &[]);
-            return Err(err);
+        Err(error) => {
+            repl_log_if(ctx, &error, &[]);
+            return Err(error);
         }
         Ok(tgts) => tgts,
     };
 
     let (obj_info_ch_tx, mut obj_info_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(10);
-    if let Err(err) = obj_api.walk(ctx, BucketPrefix::new(bucket, &opts.prefix), obj_info_ch_tx, WalkOptions::default()).await {
-        repl_log_if(ctx, &err, &[]);
-        return Err(err);
+    if let Err(error) = obj_api.walk(ctx, BucketPrefix::new(bucket, &options.prefix), obj_info_ch_tx, WalkOptions::default()).await {
+        repl_log_if(ctx, &error, &[]);
+        return Err(error);
     }
     let rcfg = ReplicationConfig {
         config: cfg,
@@ -198,8 +198,8 @@ pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Ar
     tokio::spawn(async move {
         // defer xioutil.SafeClose(diffCh): diffCh is dropped when this task ends
         while let Some(res) = obj_info_ch.recv().await {
-            if let Some(err) = res.err {
-                let _ = diff_ch.send(admin_types::DiffInfo { err: Some(err), ..Default::default() }).await;
+            if let Some(error) = res.err {
+                let _ = diff_ch.send(admin_types::DiffInfo { err: Some(error), ..Default::default() }).await;
                 return;
             }
             if context_canceled(&ctx) {
@@ -215,7 +215,7 @@ pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Ar
             }
             let roi = get_heal_replicate_object_info(app, obj.clone(), &rcfg).await;
             if (roi.replication_status == *replication::COMPLETED || roi.replication_status == *replication::REPLICA)
-                && !opts.verbose {
+                && !options.verbose {
                     continue;
                 }
                 // fallthrough
@@ -225,24 +225,24 @@ pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Ar
                 continue;
             }
             let mut tgts_map: HashMap<String, admin_types::TgtDiffInfo> = HashMap::new();
-            for (arn, st) in roi.target_statuses.iter() {
-                if opts.arn.is_empty() || opts.arn == *arn {
-                    if !opts.verbose && (*st == *replication::COMPLETED || *st == *replication::REPLICA) {
+            for (arn, state) in roi.target_statuses.iter() {
+                if options.arn.is_empty() || options.arn == *arn {
+                    if !options.verbose && (*state == *replication::COMPLETED || *state == *replication::REPLICA) {
                         continue;
                     }
                     tgts_map.insert(arn.clone(), admin_types::TgtDiffInfo {
-                        replication_status: st.string(),
+                        replication_status: state.string(),
                         ..Default::default()
                     });
                 }
             }
-            for (arn, st) in roi.target_purge_statuses.iter() {
-                if opts.arn.is_empty() || opts.arn == *arn {
-                    if !opts.verbose && *st == *replication::VERSION_PURGE_COMPLETE {
+            for (arn, state) in roi.target_purge_statuses.iter() {
+                if options.arn.is_empty() || options.arn == *arn {
+                    if !options.verbose && *state == *replication::VERSION_PURGE_COMPLETE {
                         continue;
                     }
                     let mut t = tgts_map.get(arn).cloned().unwrap_or_default();
-                    t.delete_replication_status = st.0.clone();
+                    t.delete_replication_status = state.0.clone();
                     tgts_map.insert(arn.clone(), t);
                 }
             }
@@ -277,8 +277,8 @@ pub async fn queue_replication_heal(app: &'static AppState, ctx: &Ctx, bucket: &
         return;
     }
     let rcfg = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Err(err) => {
-            repl_log_once_if(ctx, err, bucket, &[]);
+        Err(error) => {
+            repl_log_once_if(ctx, error, bucket, &[]);
             return;
         }
         Ok(rcfg) => rcfg,

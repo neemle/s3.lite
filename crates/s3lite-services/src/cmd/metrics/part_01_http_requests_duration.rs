@@ -22,8 +22,8 @@ pub(crate) static SRV_VERSION_INFO: LazyLock<prom::GaugeVec> = LazyLock::new(|| 
 });
 
 fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
-    let opts = prom::HistogramOpts::new("s3_ttfb_seconds", help).buckets(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]);
-    prom::HistogramVec::new(opts, labels).expect("s3_ttfb_seconds histogram")
+    let options = prom::HistogramOpts::new("s3_ttfb_seconds", help).buckets(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]);
+    prom::HistogramVec::new(options, labels).expect("s3_ttfb_seconds histogram")
 }
 
 pub(crate) const HEAL_METRICS_NAMESPACE: &str = "self_heal";

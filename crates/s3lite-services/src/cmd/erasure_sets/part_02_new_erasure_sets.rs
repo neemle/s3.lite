@@ -75,9 +75,9 @@ pub(crate) async fn new_erasure_sets(ctx: &Ctx, endpoints: PoolEndpoints, storag
             inner_futs.push(async move {
                 let disk_id = match disk.get_disk_id() {
                     Ok(id) => id,
-                    Err(err) => {
-                        if !s3lite_errkit::has(&err, &StorageError::UnformattedDisk) {
-                            boot_log_if(&ctx, &err, &[]);
+                    Err(error) => {
+                        if !s3lite_errkit::has(&error, &StorageError::UnformattedDisk) {
+                            boot_log_if(&ctx, &error, &[]);
                         }
                         return None;
                     }
@@ -209,13 +209,13 @@ impl ErasureSets {
         let changed = self.deps.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
 
         loop {
-            let mut rx = changed.lock().await;
+            let mut receiver = changed.lock().await;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 _ = &mut timer => {
-                    drop(rx);
+                    drop(receiver);
                     let mut futs = vec![];
                     for set in &s.sets {
                         let set = set.clone();
@@ -226,7 +226,7 @@ impl ErasureSets {
                     }
                     futures::future::join_all(futs).await;
                 }
-                _ = rx.recv() => {}
+                _ = receiver.recv() => {}
             }
 
             // Reset for the next interval
@@ -319,8 +319,8 @@ impl ErasureSets {
         let futs = s.sets.iter().map(|set| async move { set.shutdown(ctx).await });
         let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
 
-        for err in errs {
-            err?;
+        for error in errs {
+            error?;
         }
         Ok(())
     }

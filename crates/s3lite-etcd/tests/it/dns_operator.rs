@@ -9,9 +9,9 @@ use s3lite_etcd::internal::config::dns::{
 use sha2::Sha512;
 use std::sync::Arc;
 
-fn url_b64(s: &str) -> Vec<u8> {
+fn url_b64(text: &str) -> Vec<u8> {
     base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(s.trim_end_matches('='))
+        .decode(text.trim_end_matches('='))
         .unwrap()
 }
 
@@ -87,9 +87,9 @@ async fn a_conflict_answer_is_a_bucket_conflict_with_the_server_text() {
     let wh = Webhook::start().await;
     wh.set_reply(409, "bucket exists elsewhere");
     let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let err = s.put("b").await.unwrap_err();
-    assert!(s3lite_errkit::find::<_, ErrBucketConflict>(&err).is_some());
-    assert_eq!(err.to_string(), "b bucket conflict error: bucket exists elsewhere");
+    let error = s.put("b").await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, ErrBucketConflict>(&error).is_some());
+    assert_eq!(error.to_string(), "b bucket conflict error: bucket exists elsewhere");
 }
 
 #[tokio::test]
@@ -97,8 +97,8 @@ async fn an_invalid_bucket_name_answer_is_classified() {
     let wh = Webhook::start().await;
     wh.set_reply(400, "invalid bucket name");
     let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let err = s.put("B!").await.unwrap_err();
-    assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&err).is_some(), "{err}");
+    let error = s.put("B!").await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&error).is_some(), "{error}");
 }
 
 #[tokio::test]
@@ -119,9 +119,9 @@ async fn a_failed_delete_names_the_bucket_and_the_status() {
     let wh = Webhook::start().await;
     wh.set_reply(503, "");
     let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let err = s.delete("b").await.unwrap_err().to_string();
+    let error = s.delete("b").await.unwrap_err().to_string();
     assert_eq!(
-        err,
+        error,
         "request to delete the service for bucket b, failed with status 503 Service Unavailable"
     );
 }

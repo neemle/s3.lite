@@ -2,8 +2,8 @@
 use s3lite_time::Timestamp;
 use std::time::Duration;
 
-fn t(s: &str) -> Timestamp {
-    Timestamp::parse_rfc3339(s).unwrap()
+fn t(text: &str) -> Timestamp {
+    Timestamp::parse_rfc3339(text).unwrap()
 }
 
 #[test]

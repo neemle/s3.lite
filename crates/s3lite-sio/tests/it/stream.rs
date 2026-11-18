@@ -91,15 +91,15 @@ fn reading_in_small_pieces_returns_the_same_bytes() {
     let stream = AES_256_GCM.stream(&key()).unwrap();
     let plain = data(20000);
     let mut r = stream.encrypt_reader(Src::new(&plain), &NONCE, None);
-    let (mut got, mut buf) = (Vec::new(), [0u8; 13]);
+    let (mut got, mut buffer) = (Vec::new(), [0u8; 13]);
     loop {
-        match r.read(&mut buf).unwrap() {
+        match r.read(&mut buffer).unwrap() {
             0 => break,
-            n => got.extend_from_slice(&buf[..n]),
+            n => got.extend_from_slice(&buffer[..n]),
         }
     }
     assert_eq!(got, seal_stream(AES_256_GCM, None, &plain));
-    assert_eq!(r.read(&mut buf).unwrap(), 0, "end of stream repeats");
+    assert_eq!(r.read(&mut buffer).unwrap(), 0, "end of stream repeats");
 }
 
 #[test]

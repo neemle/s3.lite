@@ -32,18 +32,18 @@ impl SiteReplicationSys {
                     continue;
                 }
             if *d_id == self.deployment_id() {
-                if let Err(err) = self.peer_bucket_cors_config_handler(bucket, latest_cors_config.clone(), latest_state.updated_at).await {
-                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal CORS metadata from peer site {latest_peer_name} : {err}"), &[]);
+                if let Err(error) = self.peer_bucket_cors_config_handler(bucket, latest_cors_config.clone(), latest_state.updated_at).await {
+                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal CORS metadata from peer site {latest_peer_name} : {error}"), &[]);
                 }
                 continue;
             }
 
             let site_client = match state.get_site_client(self.deps(), d_id) {
                 Ok(c) => c,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            let err = site_client
+            let error = site_client
                 .replicate_bucket_meta(admin_types::SRBucketMeta {
                     type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
                     bucket: bucket.to_string(),
@@ -52,11 +52,11 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await;
-            if let Err(err) = err
+            if let Err(error) = error
                 && let Err(e) = state.annotate_peer_err(
                     &peer_name,
                     REPLICATE_BUCKET_METADATA,
-                    Err(anyhow!("Unable to heal CORS config metadata for peer {peer_name} from peer {latest_peer_name} : {err}")),
+                    Err(anyhow!("Unable to heal CORS config metadata for peer {peer_name} from peer {latest_peer_name} : {error}")),
                 ) {
                     repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                 }
@@ -139,43 +139,43 @@ impl SiteReplicationSys {
             }
         }
         if is_make_bucket {
-            let mut opts = MakeBucketOptions::default();
+            let mut options = MakeBucketOptions::default();
             let mut opts_map: HashMap<String, String> = HashMap::new();
             opts_map.insert("versioningEnabled".to_string(), "true".to_string());
-            opts.versioning_enabled = true;
-            opts.created_at = b_status.created_at;
+            options.versioning_enabled = true;
+            options.created_at = b_status.created_at;
             opts_map.insert("createdAt".to_string(), b_status.created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
 
             if let Some(olc) = &b_status.object_lock_config {
                 let config = base64::engine::general_purpose::STANDARD.decode(olc)?;
                 if config[..] == ENABLED_BUCKET_OBJECT_LOCK_CONFIG[..] {
                     opts_map.insert("lockEnabled".to_string(), "true".to_string());
-                    opts.lock_enabled = true;
+                    options.lock_enabled = true;
                 }
             }
             for d_id in missing_b.iter() {
                 let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
                 if *d_id == self.deployment_id() {
-                    if let Err(err) = self.peer_bucket_make_with_versioning_handler(bucket, opts.clone()).await {
-                        return state.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(anyhow!("error healing bucket for site replication {err} from {latest_peer_name} -> {peer_name}")));
+                    if let Err(error) = self.peer_bucket_make_with_versioning_handler(bucket, options.clone()).await {
+                        return state.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(anyhow!("error healing bucket for site replication {error} from {latest_peer_name} -> {peer_name}")));
                     }
                 } else {
                     let site_client = match state.get_site_client(self.deps(), d_id) {
                         Ok(c) => c,
-                        Err(err) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {err}"))),
+                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
                     };
-                    if let Err(err) = site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&opts_map)).await {
-                        return state.annotate_peer_err(&peer_name, MAKE_BUCKET_WITH_VERSION, Err(err));
+                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&opts_map)).await {
+                        return state.annotate_peer_err(&peer_name, MAKE_BUCKET_WITH_VERSION, Err(error));
                     }
-                    if let Err(err) = site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, CONFIGURE_REPLICATION, Err(err));
+                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await {
+                        return state.annotate_peer_err(&peer_name, CONFIGURE_REPLICATION, Err(error));
                     }
                 }
             }
             if !missing_b.is_empty() {
                 // configure replication from current cluster to other clusters
-                if let Err(err) = self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await {
-                    return state.annotate_err(CONFIGURE_REPLICATION, Err(err));
+                if let Err(error) = self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await {
+                    return state.annotate_err(CONFIGURE_REPLICATION, Err(error));
                 }
             }
             return Ok(());
@@ -190,10 +190,10 @@ impl SiteReplicationSys {
                 } else {
                     let site_client = match state.get_site_client(self.deps(), d_id) {
                         Ok(c) => c,
-                        Err(err) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {err}"))),
+                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
                     };
-                    if let Err(err) = site_client.bucket_ops(bucket, admin_types::PURGE_DELETED_BUCKET_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(err));
+                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::PURGE_DELETED_BUCKET_OP, None).await {
+                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(error));
                     }
                 }
             }
@@ -203,16 +203,16 @@ impl SiteReplicationSys {
             for d_id in with_b.iter() {
                 let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
                 if *d_id == self.deployment_id() {
-                    if let Err(err) = self.peer_bucket_delete_handler(bucket, DeleteBucketOptions { force: true, ..Default::default() }).await {
-                        return state.annotate_err(DELETE_BUCKET, Err(anyhow!("error healing bucket for site replication {err} from {latest_peer_name} -> {peer_name}")));
+                    if let Err(error) = self.peer_bucket_delete_handler(bucket, DeleteBucketOptions { force: true, ..Default::default() }).await {
+                        return state.annotate_err(DELETE_BUCKET, Err(anyhow!("error healing bucket for site replication {error} from {latest_peer_name} -> {peer_name}")));
                     }
                 } else {
                     let site_client = match state.get_site_client(self.deps(), d_id) {
                         Ok(c) => c,
-                        Err(err) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {err}"))),
+                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
                     };
-                    if let Err(err) = site_client.bucket_ops(bucket, admin_types::FORCE_DELETE_BUCKET_BKT_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(err));
+                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::FORCE_DELETE_BUCKET_BKT_OP, None).await {
+                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(error));
                     }
                 }
             }
@@ -221,7 +221,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub(crate) async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, opts: &ValidateReplicationDestinationOptions) -> Result<()> {
+    pub(crate) async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, options: &ValidateReplicationDestinationOptions) -> Result<()> {
         let repl = &self.deps().repl;
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
         let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
@@ -240,10 +240,10 @@ impl SiteReplicationSys {
         }
         let rcfg: Option<sreplication::Config> = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
             Ok((c, _)) => Some((*c).clone()),
-            Err(err) => {
-                let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
+            Err(error) => {
+                let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some();
                 if !ok {
-                    return Err(err);
+                    return Err(error);
                 }
                 repl_mismatch = true;
                 None
@@ -279,7 +279,7 @@ impl SiteReplicationSys {
         if let Some(rcfg) = &rcfg
             && !repl_mismatch {
                 // validate remote targets on current cluster for this bucket
-                let (_, api_err) = validate_replication_destination(self.deps().app, &GLOBAL_CONTEXT, bucket, rcfg, Some(opts)).await;
+                let (_, api_err) = validate_replication_destination(self.deps().app, &GLOBAL_CONTEXT, bucket, rcfg, Some(options)).await;
                 if api_err != *NO_ERROR {
                     repl_mismatch = true;
                 }
@@ -292,12 +292,12 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub(crate) async fn heal_iam_system(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn heal_iam_system(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         // A peer rejecting a deletion must not stop unrelated live updates from
         // reaching healthy peers. Retain and report the error for the next retry.
         let deletion_err = self.heal_iam_deletions(&GLOBAL_CONTEXT).await;
         let info = match self
-            .compute_site_replication_status(repl,
+            .compute_site_replication_status(replication,
                 obj_api,
                 admin_types::SRStatusOptions {
                     users: true,
@@ -309,11 +309,11 @@ impl SiteReplicationSys {
             .await
         {
             Ok(i) => i,
-            Err(err) => {
+            Err(error) => {
                 // errors.Join(deletionErr, err)
                 return match deletion_err {
-                    Ok(()) => Err(err),
-                    Err(d) => Err(anyhow!("{d}\n{err}")),
+                    Ok(()) => Err(error),
+                    Err(d) => Err(anyhow!("{d}\n{error}")),
                 };
             }
         };

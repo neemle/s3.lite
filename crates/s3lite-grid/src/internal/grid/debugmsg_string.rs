@@ -27,11 +27,11 @@ pub(crate) static _DEBUG_MSG_INDEX: [u8; 10] = [0, 13, 29, 46, 62, 86, 112, 130,
 impl DebugMsg {
     pub fn string(&self) -> String {
         let i = self.0;
-        let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _DEBUG_MSG_INDEX.len() - 1 {
+        let index = (i - 0) as i64;
+        if i < 0 || index as usize >= _DEBUG_MSG_INDEX.len() - 1 {
             return format!("{}{}{}", "debugMsg(", i as i64, ")");
         }
-        _DEBUG_MSG_NAME[_DEBUG_MSG_INDEX[idx as usize] as usize.._DEBUG_MSG_INDEX[idx as usize + 1] as usize].to_string()
+        _DEBUG_MSG_NAME[_DEBUG_MSG_INDEX[index as usize] as usize.._DEBUG_MSG_INDEX[index as usize + 1] as usize].to_string()
     }
 }
 

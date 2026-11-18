@@ -27,8 +27,8 @@ pub fn get_key_separator() -> String {
 }
 
 // IsValidBucketOrSysName is IsValidBucketName with the special case of the system directory of the deployment.
-pub(crate) fn is_valid_bucket_or_sys_name(sys: &SysDirs, bucket: &str) -> bool {
-    sys.is_meta_bucket(bucket) || is_valid_bucket_name(bucket)
+pub(crate) fn is_valid_bucket_or_sys_name(sys_dirs: &SysDirs, bucket: &str) -> bool {
+    sys_dirs.is_meta_bucket(bucket) || is_valid_bucket_name(bucket)
 }
 
 // IsValidBucketName verifies that a bucket name is in accordance with
@@ -107,9 +107,9 @@ pub use crate::domain::kernel::objnames::retain_slash;
 
 // pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
 // for all elements, prepends them with 'prefix' respectively.
-pub(crate) fn paths_join_prefix(prefix: &str, elem: &[&str]) -> Vec<String> {
-    let mut paths: Vec<String> = vec![String::new(); elem.len()];
-    for (i, e) in elem.iter().enumerate() {
+pub(crate) fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
+    let mut paths: Vec<String> = vec![String::new(); element.len()];
+    for (i, e) in element.iter().enumerate() {
         paths[i] = path_join(&[prefix, e]);
     }
     paths

@@ -5,7 +5,7 @@ use crate::prelude::*;
 use super::*;
 
 impl ErasureObjects {
-    pub(crate) async fn get_object_file_info(&self, bucket: &str, object: &str, opts: &ObjectOptions, read_data: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
+    pub(crate) async fn get_object_file_info(&self, bucket: &str, object: &str, options: &ObjectOptions, read_data: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
         let set_drive_count = self.set_drive_count as usize;
         let mut errs0: Vec<Option<Error>> = Vec::with_capacity(set_drive_count);
         for _ in 0..set_drive_count {
@@ -23,7 +23,7 @@ impl ErasureObjects {
 
         let ropts = ReadOptions {
             read_data: read_data,
-            incl_free_versions: opts.incl_free_versions,
+            incl_free_versions: options.incl_free_versions,
             healing: false,
             ..Default::default()
         };
@@ -37,8 +37,8 @@ impl ErasureObjects {
             let rw = rw.clone();
             let disks = disks.clone();
             let (bucket, object) = (bucket.to_string(), object.to_string());
-            let version_id = opts.version_id.clone();
-            let incl_free_versions = opts.incl_free_versions;
+            let version_id = options.version_id.clone();
+            let incl_free_versions = options.incl_free_versions;
             let ropts = ropts.clone();
             tokio::spawn(async move {
                 let mut wg = Vec::new();
@@ -56,14 +56,14 @@ impl ErasureObjects {
                     let rw = rw.clone();
                     let (bucket, object, version_id, ropts) = (bucket.clone(), object.clone(), version_id.clone(), ropts.clone());
                     wg.push(tokio::spawn(async move {
-                        let mut fi = FileInfo::default();
+                        let mut file_info = FileInfo::default();
                         let mut rfi = RawFileInfo::default();
                         let mut err: Option<Error> = None;
 
                         if !version_id.is_empty() {
                             // Read a specific version ID
                             match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(bucket.clone(), object.clone()), version_id: version_id.clone() }, ropts.clone()).await {
-                                Ok(f) => fi = f,
+                                Ok(f) => file_info = f,
                                 Err(e) => err = Some(e),
                             }
                         } else {
@@ -72,7 +72,7 @@ impl ErasureObjects {
                                 Ok(r) => {
                                     rfi = r;
                                     match file_info_from_raw(&rfi, &bucket, &object, read_data, incl_free_versions) {
-                                        Ok(f) => fi = f,
+                                        Ok(f) => file_info = f,
                                         Err(e) => err = Some(e),
                                     }
                                 }
@@ -84,7 +84,7 @@ impl ErasureObjects {
                         {
                             let mut g = rw.lock().unwrap();
                             g.0[i] = rfi;
-                            g.1[i] = fi;
+                            g.1[i] = file_info;
                             g.2[i] = err;
                         }
 
@@ -95,11 +95,11 @@ impl ErasureObjects {
                 futures::future::join_all(wg).await;
                 drop(done_tx); // xioutil.SafeClose(done)
 
-                let Some(fi) = mrf_check_rx.recv().await else {
+                let Some(file_info) = mrf_check_rx.recv().await else {
                     return;
                 };
 
-                if fi.deleted {
+                if file_info.deleted {
                     return;
                 }
 
@@ -129,11 +129,11 @@ impl ErasureObjects {
                 // if missing metadata can be reconstructed, attempt to reconstruct.
                 // additionally do not heal delete markers inline, let them be
                 // healed upon regular heal process.
-                if missing_blocks > 0 && missing_blocks < fi.erasure.data_blocks {
+                if missing_blocks > 0 && missing_blocks < file_info.erasure.data_blocks {
                     er.deps.heal.add_partial_op(PartialOperation {
-                        bucket: fi.volume.clone(),
-                        object: fi.name.clone(),
-                        version_id: fi.version_id,
+                        bucket: file_info.volume.clone(),
+                        object: file_info.name.clone(),
+                        version_id: file_info.version_id,
                         queued: Timestamp::now(),
                         set_index: er.set_index as isize,
                         pool_index: er.pool_index as isize,
@@ -173,7 +173,7 @@ impl ErasureObjects {
                 return Err(e);
             }
             let (online_disks, mod_time, etag) = list_online_disks(&disks, meta_arr, errs, read_quorum);
-            let fi = pick_valid_file_info(&GLOBAL_CONTEXT, meta_arr, mod_time, &etag, read_quorum)?;
+            let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, meta_arr, mod_time, &etag, read_quorum)?;
 
             let mut online_meta: Vec<FileInfo> = vec![FileInfo::default(); meta_arr.len()];
             for (i, disk) in online_disks.iter().enumerate() {
@@ -182,12 +182,12 @@ impl ErasureObjects {
                 }
             }
 
-            Ok((fi, online_meta, online_disks, mod_time, etag))
+            Ok((file_info, online_meta, online_disks, mod_time, etag))
         };
 
         let mut mod_time = Timestamp::default();
         let mut etag = String::new();
-        let mut fi = FileInfo::default();
+        let mut file_info = FileInfo::default();
         let mut online_meta: Vec<FileInfo> = Vec::new();
         let mut online_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
         let mut err: Option<Error> = None;
@@ -198,7 +198,7 @@ impl ErasureObjects {
                 valid_resp += 1;
             }
 
-            if total_resp >= min_disks && opts.fast_get_obj_info {
+            if total_resp >= min_disks && options.fast_get_obj_info {
                 let ok;
                 {
                     let g = rw.lock().unwrap();
@@ -206,7 +206,7 @@ impl ErasureObjects {
                 }
                 if ok {
                     err = Some(anyhow::Error::new(StorageError::FileNotFound));
-                    if !opts.version_id.is_empty() {
+                    if !options.version_id.is_empty() {
                         err = Some(anyhow::Error::new(StorageError::FileVersionNotFound));
                     }
                     break;
@@ -214,7 +214,7 @@ impl ErasureObjects {
             }
 
             if total_resp < set_drive_count {
-                if !opts.fast_get_obj_info {
+                if !options.fast_get_obj_info {
                     continue;
                 }
                 if valid_resp < min_disks {
@@ -227,11 +227,11 @@ impl ErasureObjects {
                 let mut g = rw.lock().unwrap();
                 // when its a versioned bucket and empty versionID - at totalResp == setDriveCount
                 // we must use rawFileInfo to resolve versions to figure out the latest version.
-                if opts.version_id.is_empty() && total_resp == set_drive_count {
+                if options.version_id.is_empty() && total_resp == set_drive_count {
                     let gm = &mut *g;
                     let raw_arr = &gm.0.clone();
                     let errs = &mut gm.2;
-                    let m = pick_latest_quorum_files_info(raw_arr, errs, bucket, object, read_data, opts.incl_free_versions);
+                    let m = pick_latest_quorum_files_info(raw_arr, errs, bucket, object, read_data, options.incl_free_versions);
                     res = calc_quorum(&m, errs);
                 } else {
                     let gm = &mut *g;
@@ -240,7 +240,7 @@ impl ErasureObjects {
             }
             match res {
                 Ok((f, om, od, mt, et)) => {
-                    fi = f;
+                    file_info = f;
                     online_meta = om;
                     online_disks = od;
                     mod_time = mt;
@@ -248,7 +248,7 @@ impl ErasureObjects {
                     err = None;
                 }
                 Err(e) => {
-                    fi = FileInfo::default();
+                    file_info = FileInfo::default();
                     online_meta = Vec::new();
                     online_disks = Vec::new();
                     mod_time = Timestamp::default();
@@ -256,7 +256,7 @@ impl ErasureObjects {
                     err = Some(e);
                 }
             }
-            if err.is_none() && (fi.inline_data() || fi.data.as_ref().map_or(0, std::vec::Vec::len) > 0) {
+            if err.is_none() && (file_info.inline_data() || file_info.data.as_ref().map_or(0, std::vec::Vec::len) > 0) {
                 break;
             }
         }
@@ -272,9 +272,9 @@ impl ErasureObjects {
             // We can only look for dangling if we received all the responses, if we did
             // not we simply ignore it, since we can't tell for sure if its dangling object.
             if total_resp == set_drive_count && should_check_for_dangling(&e, &errs, bucket, self.sys()) {
-                let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, opts).await;
+                let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, options).await;
                 if derr.is_ok() {
-                    if !opts.version_id.is_empty() {
+                    if !options.version_id.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
@@ -288,7 +288,7 @@ impl ErasureObjects {
             // and a 404 for an existing object is final to clients.
             if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e)
                 && v.type_ == RQ_INCONSISTENT_META && all_drives_answered(&errs) {
-                    if !opts.version_id.is_empty() {
+                    if !options.version_id.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
@@ -297,22 +297,22 @@ impl ErasureObjects {
             return Err(to_object_err(e, &[bucket, object]));
         }
 
-        if !fi.deleted && fi.erasure.distribution.len() != online_disks.len() {
+        if !file_info.deleted && file_info.erasure.distribution.len() != online_disks.len() {
             let err = anyhow!("unexpected file distribution ({:?}) from online disks ({:?}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
-                fi.erasure.distribution, online_disks.iter().map(|d| d.as_ref().map(|d| d.string())).collect::<Vec<_>>(), bucket, object, opts.version_id);
+                file_info.erasure.distribution, online_disks.iter().map(|d| d.as_ref().map(|d| d.string())).collect::<Vec<_>>(), bucket, object, options.version_id);
             storage_log_once_if(&GLOBAL_CONTEXT, &err, "get-object-file-info-manually-modified", &[]);
-            return Err(to_object_err(err, &[bucket, object, &opts.version_id]));
+            return Err(to_object_err(err, &[bucket, object, &options.version_id]));
         }
 
-        filter_online_disks_inplace(&fi, &online_meta, &mut online_disks);
+        filter_online_disks_inplace(&file_info, &online_meta, &mut online_disks);
         for i in 0..online_meta.len() {
             // verify metadata is valid, it has similar erasure info
             // as well as common modtime, if modtime is not possible
             // verify if it has common "etag" at least.
-            if online_meta[i].is_valid() && online_meta[i].erasure.equal(&fi.erasure) {
+            if online_meta[i].is_valid() && online_meta[i].erasure.equal(&file_info.erasure) {
                 let mut ok = online_meta[i].mod_time == mod_time;
                 if timestamp_is_zero(&mod_time) || mod_time == *TIME_SENTINEL {
-                    ok = !etag.is_empty() && etag == fi.metadata.get("etag").cloned().unwrap_or_default();
+                    ok = !etag.is_empty() && etag == file_info.metadata.get("etag").cloned().unwrap_or_default();
                 }
                 if ok {
                     continue;
@@ -324,28 +324,28 @@ impl ErasureObjects {
         }
 
         // select { case mrfCheck <- fi.ShallowCopy(): case <-ctx.Done(): }
-        let _ = mrf_check_tx.send(fi.shallow_copy()).await;
+        let _ = mrf_check_tx.send(file_info.shallow_copy()).await;
 
-        Ok((fi, online_meta, online_disks))
+        Ok((file_info, online_meta, online_disks))
     }
 
     // getObjectInfo - wrapper for reading object metadata and constructs ObjectInfo.
     // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
-    pub(crate) async fn read_object_info(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
-        let (obj_info, err) = self.read_object_info_with_error(bucket, object, opts).await;
-        err.map_or(Ok(obj_info), Err)
+    pub(crate) async fn read_object_info(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectInfo> {
+        let (obj_info, error) = self.read_object_info_with_error(bucket, object, options).await;
+        error.map_or(Ok(obj_info), Err)
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
     // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
-    pub(crate) async fn read_object_info_with_error(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
-        let (fi, _, _) = match self.get_object_file_info(bucket, object, opts, false).await {
+    pub(crate) async fn read_object_info_with_error(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
+        let (file_info, _, _) = match self.get_object_file_info(bucket, object, options, false).await {
             Ok(v) => v,
             Err(err) => return (ObjectInfo::default(), Some(to_object_err(err, &[bucket, object]))),
         };
-        let obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
-        if fi.deleted {
-            if opts.version_id.is_empty() || opts.delete_marker {
+        let obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
+        if file_info.deleted {
+            if options.version_id.is_empty() || options.delete_marker {
                 return (obj_info, Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
@@ -356,23 +356,23 @@ impl ErasureObjects {
     }
 
     // getObjectInfoAndQuorum - wrapper for reading object metadata and constructs ObjectInfo, additionally returns write quorum for the object.
-    pub(crate) async fn get_object_info_and_quorum(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
+    pub(crate) async fn get_object_info_and_quorum(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
         let mut obj_info = ObjectInfo::default();
-        let (fi, _, _) = match self.get_object_file_info(bucket, object, opts, false).await {
+        let (file_info, _, _) = match self.get_object_file_info(bucket, object, options, false).await {
             Ok(v) => v,
             Err(err) => return (obj_info, self.default_w_quorum() as isize, Some(to_object_err(err, &[bucket, object]))),
         };
 
-        let wquorum = fi.write_quorum(self.default_w_quorum() as isize);
+        let wquorum = file_info.write_quorum(self.default_w_quorum() as isize);
 
-        obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
-        if !fi.version_purge_status().empty() && !opts.version_id.is_empty() {
+        obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
+        if !file_info.version_purge_status().empty() && !options.version_id.is_empty() {
             // Make sure to return object info to provide extra information.
             return (obj_info, wquorum, Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
-        if fi.deleted {
-            if opts.version_id.is_empty() || opts.delete_marker {
+        if file_info.deleted {
+            if options.version_id.is_empty() || options.delete_marker {
                 return (obj_info, wquorum, Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.

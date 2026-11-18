@@ -34,11 +34,11 @@ pub mod rate {
     }
 
     impl Limiter {
-        fn advance(&self, st: &mut (f64, std::time::Instant)) {
+        fn advance(&self, state: &mut (f64, std::time::Instant)) {
             let now = std::time::Instant::now();
-            let el = now.duration_since(st.1).as_secs_f64();
-            st.0 = f64::min(self.burst as f64, st.0 + el * self.limit);
-            st.1 = now;
+            let el = now.duration_since(state.1).as_secs_f64();
+            state.0 = f64::min(self.burst as f64, state.0 + el * self.limit);
+            state.1 = now;
         }
 
         pub(crate) fn burst(&self) -> i64 {
@@ -132,12 +132,12 @@ pub fn new_monitor(ctx: CancellationToken, num_nodes: u64) -> Arc<Monitor> {
 }
 
 impl Monitor {
-    pub(crate) fn update_measurement(&self, opts: &BucketOptions, bytes: u64) {
+    pub(crate) fn update_measurement(&self, options: &BucketOptions, bytes: u64) {
         let mut mlock = self.buckets_measurement.write();
 
-        let tm = mlock.get(opts).cloned().unwrap_or_else(|| Arc::new(BucketMeasurement::default()));
+        let tm = mlock.get(options).cloned().unwrap_or_else(|| Arc::new(BucketMeasurement::default()));
         tm.increment_bytes(bytes);
-        mlock.insert(opts.clone(), tm);
+        mlock.insert(options.clone(), tm);
     }
 }
 
@@ -221,11 +221,11 @@ impl Monitor {
         }
     }
 
-    pub fn init(&self, opts: &BucketOptions) {
+    pub fn init(&self, options: &BucketOptions) {
         let mut mlock = self.buckets_measurement.write();
 
-        if !mlock.contains_key(opts) {
-            mlock.insert(opts.clone(), Arc::new(new_bucket_measurement(Instant::now())));
+        if !mlock.contains_key(options) {
+            mlock.insert(options.clone(), Arc::new(new_bucket_measurement(Instant::now())));
         }
     }
 
@@ -233,12 +233,12 @@ impl Monitor {
     pub fn delete_bucket(&self, bucket: &str) {
         {
             let mut tlock = self.buckets_throttle.write();
-            tlock.retain(|opts, _| !(opts.name == bucket));
+            tlock.retain(|options, _| !(options.name == bucket));
         }
 
         {
             let mut mlock = self.buckets_measurement.write();
-            mlock.retain(|opts, _| !(opts.name == bucket));
+            mlock.retain(|options, _| !(options.name == bucket));
         }
     }
 
@@ -250,9 +250,9 @@ impl Monitor {
     }
 
     /// throttle returns currently configured throttle for this bucket
-    pub fn throttle(&self, opts: &BucketOptions) -> Option<Arc<parking_lot::RwLock<BucketThrottle>>> {
+    pub fn throttle(&self, options: &BucketOptions) -> Option<Arc<parking_lot::RwLock<BucketThrottle>>> {
         let tlock = self.buckets_throttle.read();
-        tlock.get(opts).cloned()
+        tlock.get(options).cloned()
     }
 
     /// SetBandwidthLimit sets the bandwidth limit for a bucket

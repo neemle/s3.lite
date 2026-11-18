@@ -85,8 +85,8 @@ fn unique_dir(tag: &str) -> PathBuf {
 }
 
 /// The endpoint of a local directory at the given position of the pool / set / drive layout.
-pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
-    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+pub fn endpoint(directory: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
+    let mut ep = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
     ep.pool_idx = pool;
     ep.set_idx = set;
     ep.disk_idx = disk;
@@ -95,10 +95,10 @@ pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 
 /// Opens an unformatted drive at position `disk` of set 0.
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
-    let dir = unique_dir(tag);
-    let xl = new_xl_storage(endpoint(&dir, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
+    let directory = unique_dir(tag);
+    let xl = new_xl_storage(endpoint(&directory, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
     Drive {
-        dir,
+        dir: directory,
         disk: new_xl_storage_disk_id_check(xl, false),
     }
 }

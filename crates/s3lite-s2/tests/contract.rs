@@ -27,9 +27,9 @@ fn sample(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 7) % 251) as u8 ^ (i / 1000) as u8).collect()
 }
 
-fn compress_stream(plain: &[u8], opts: Vec<s2::WriterOption>) -> (Vec<u8>, Vec<u8>) {
+fn compress_stream(plain: &[u8], options: Vec<s2::WriterOption>) -> (Vec<u8>, Vec<u8>) {
     let sink = Sink::default();
-    let mut w = s2::new_writer(sink.clone(), opts);
+    let mut w = s2::new_writer(sink.clone(), options);
     let index = block_on(async {
         w.write_from(plain).await.unwrap();
         let (index, res) = w.close_index().await;

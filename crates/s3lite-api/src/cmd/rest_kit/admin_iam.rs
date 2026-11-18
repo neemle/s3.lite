@@ -15,7 +15,7 @@ pub fn parent_or_self(cred: &auth::Credentials) -> &str {
 impl AdminCall {
     /// A failed call as the reply of the handler.
     pub(crate) fn or_fail<T>(&self, res: Result<T>) -> std::result::Result<T, AdminErr> {
-        res.map_err(|err| self.fail_err(&err))
+        res.map_err(|error| self.fail_err(&error))
     }
 
     /// The reply of an action the IAM does not allow.

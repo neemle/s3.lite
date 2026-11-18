@@ -25,8 +25,8 @@ impl BatchJobInfo {
 
     pub(crate) async fn load_or_init(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
-        let err = ri.load(ctx, api, job).await;
-        if let Err(e) = &err
+        let error = ri.load(ctx, api, job).await;
+        if let Err(e) = &error
             && s3lite_errkit::has(e, &BatchError::NoSuchJob) {
                 if job.replicate.is_some() {
                     ri.version = BATCH_REPL_VERSION_V1 as i64;
@@ -37,15 +37,15 @@ impl BatchJobInfo {
                 }
                 return Ok(());
             }
-        err
+        error
     }
 
     pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let path = match job.get_job_report_path() {
             Ok(p) => p,
-            Err(err) => {
-                batch_log_if(ctx, Some(&err), &[]);
-                return Err(err);
+            Err(error) => {
+                batch_log_if(ctx, Some(&error), &[]);
+                return Err(error);
             }
         };
         self.load_by_path(ctx, api, &path).await
@@ -71,11 +71,11 @@ impl BatchJobInfo {
 
         let data = match read_config(ctx, &api, path).await {
             Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) || is_err_object_not_found(&err) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) {
                     return Err(BatchError::NoSuchJob.into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         if data.is_empty() {
@@ -212,9 +212,9 @@ impl BatchJobInfo {
             data.extend_from_slice(&body);
             let path = match ri.get_job_report_path() {
                 Ok(p) => p,
-                Err(err) => {
-                    batch_log_if(ctx, Some(&err), &[]);
-                    return Err(err);
+                Err(error) => {
+                    batch_log_if(ctx, Some(&error), &[]);
+                    return Err(error);
                 }
             };
             return save_config(ctx, &api, &path, &data).await;

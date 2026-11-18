@@ -183,8 +183,8 @@ pub(crate) fn must_build<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
 
 impl<T: Grammar> Parser<T> {
     /// ParseString parses s into v.
-    pub fn parse_string(&self, s: &str, v: &mut T) -> Result<()> {
-        let toks = self.lexer.lex(s)?;
+    pub fn parse_string(&self, text: &str, v: &mut T) -> Result<()> {
+        let toks = self.lexer.lex(text)?;
         check_nesting(&toks)?;
         if let Some(g) = &self.engine {
             engine::parse(g, &toks, &self.case_insensitive).map_err(|m| anyhow!("{m}"))?;
@@ -204,8 +204,8 @@ impl<T: Grammar> Parser<T> {
     }
 
     /// ParseBytes parses b into v.
-    pub fn parse_bytes(&self, b: &[u8], v: &mut T) -> Result<()> {
-        self.parse_string(&String::from_utf8_lossy(b), v)
+    pub fn parse_bytes(&self, bytes: &[u8], v: &mut T) -> Result<()> {
+        self.parse_string(&String::from_utf8_lossy(bytes), v)
     }
 
     /// Parse reads all of r and parses it into v.

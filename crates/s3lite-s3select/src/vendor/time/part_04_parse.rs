@@ -58,8 +58,8 @@ struct ZoneSpec {
     short: bool,
 }
 
-fn zone_spec(tok: &Tok) -> ZoneSpec {
-    let (elem, is_z, colon, seconds, short) = match tok {
+fn zone_spec(token: &Tok) -> ZoneSpec {
+    let (element, is_z, colon, seconds, short) = match token {
         Tok::ISO8601TZ => ("Z0700", true, false, false, false),
         Tok::ISO8601ColonTZ => ("Z07:00", true, true, false, false),
         Tok::ISO8601SecondsTZ => ("Z070000", true, false, true, false),
@@ -71,7 +71,7 @@ fn zone_spec(tok: &Tok) -> ZoneSpec {
         Tok::NumSecondsTz => ("-070000", false, false, true, false),
         _ => ("-07:00:00", false, true, true, false),
     };
-    ZoneSpec { elem, is_z, colon, seconds, short }
+    ZoneSpec { elem: element, is_z, colon, seconds, short }
 }
 
 /// The state of one `Parse`: the unparsed rest of the value and the fields parsed so far.
@@ -86,8 +86,8 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn bad(&self, elem: &str) -> Error {
-        parse_err(self.layout, self.value, elem, self.before)
+    fn bad(&self, element: &str) -> Error {
+        parse_err(self.layout, self.value, element, self.before)
     }
 
     fn out_of_range(&self, what: &str) -> Error {
@@ -95,16 +95,16 @@ impl<'a> Parser<'a> {
     }
 
     /// Consumes `min..=max` digits.
-    fn number(&mut self, min: usize, max: usize, elem: &str) -> Result<i64> {
-        let Some((n, r)) = take_digits(self.v, min, max) else { return Err(self.bad(elem)) };
+    fn number(&mut self, min: usize, max: usize, element: &str) -> Result<i64> {
+        let Some((n, r)) = take_digits(self.v, min, max) else { return Err(self.bad(element)) };
         self.v = r;
         Ok(n)
     }
 
     /// Consumes a one or two digit number (exactly two when `zero_padded`) that must satisfy `valid`.
-    fn bounded(&mut self, zero_padded: bool, elem: &str, what: &str, valid: impl Fn(i64) -> bool) -> Result<i64> {
+    fn bounded(&mut self, zero_padded: bool, element: &str, what: &str, valid: impl Fn(i64) -> bool) -> Result<i64> {
         let (mn, mx) = if zero_padded { (2, 2) } else { (1, 2) };
-        let n = self.number(mn, mx, elem)?;
+        let n = self.number(mn, mx, element)?;
         if !valid(n) {
             return Err(self.out_of_range(what));
         }
@@ -112,14 +112,14 @@ impl<'a> Parser<'a> {
     }
 
     /// Consumes a month or weekday name; returns its index in `tab`.
-    fn name(&mut self, tab: &[&str], short: bool, elem: &str) -> Result<usize> {
-        let Some((i, r)) = lookup_name(tab, short, self.v) else { return Err(self.bad(elem)) };
+    fn name(&mut self, tab: &[&str], short: bool, element: &str) -> Result<usize> {
+        let Some((i, r)) = lookup_name(tab, short, self.v) else { return Err(self.bad(element)) };
         self.v = r;
         Ok(i)
     }
 
-    fn literal(&mut self, s: &str) -> Result<()> {
-        let Some(rest) = self.v.strip_prefix(s) else { return Err(parse_err(self.layout, self.value, s, self.v)) };
+    fn literal(&mut self, text: &str) -> Result<()> {
+        let Some(rest) = self.v.strip_prefix(text) else { return Err(parse_err(self.layout, self.value, text, self.v)) };
         self.v = rest;
         Ok(())
     }
@@ -184,18 +184,18 @@ impl<'a> Parser<'a> {
     }
 
     /// Consumes `[:]dd` of a zone offset.
-    fn zone_field(&self, r: &mut &'a str, colon: bool, elem: &str) -> Result<i64> {
+    fn zone_field(&self, r: &mut &'a str, colon: bool, element: &str) -> Result<i64> {
         if colon {
-            *r = (*r).strip_prefix(':').ok_or_else(|| self.bad(elem))?;
+            *r = (*r).strip_prefix(':').ok_or_else(|| self.bad(element))?;
         }
-        let (n, rest) = take_digits(*r, 2, 2).ok_or_else(|| self.bad(elem))?;
+        let (n, rest) = take_digits(*r, 2, 2).ok_or_else(|| self.bad(element))?;
         *r = rest;
         Ok(n)
     }
 
     /// A numeric zone offset (`Z07:00`, `-0700`, ...).
-    fn zone_offset(&mut self, tok: &Tok) -> Result<()> {
-        let z = zone_spec(tok);
+    fn zone_offset(&mut self, token: &Tok) -> Result<()> {
+        let z = zone_spec(token);
         if z.is_z && self.v.starts_with('Z') {
             self.v = &self.v[1..];
             self.t.offset_secs = 0;
@@ -266,47 +266,47 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn year_day(&mut self, tok: &Tok) -> Result<()> {
-        if *tok == Tok::UnderYearDay {
+    fn year_day(&mut self, token: &Tok) -> Result<()> {
+        if *token == Tok::UnderYearDay {
             self.skip_spaces(true);
         }
         self.t.yday = self.number(3, 3, "002")?;
         Ok(())
     }
 
-    fn day(&mut self, tok: &Tok) -> Result<()> {
-        if *tok == Tok::UnderDay {
+    fn day(&mut self, token: &Tok) -> Result<()> {
+        if *token == Tok::UnderDay {
             self.skip_spaces(false);
         }
-        let (mn, mx) = if *tok == Tok::ZeroDay { (2, 2) } else { (1, 2) };
+        let (mn, mx) = if *token == Tok::ZeroDay { (2, 2) } else { (1, 2) };
         self.t.day = self.number(mn, mx, "02")?;
         Ok(())
     }
 
     /// Consumes the value text of one layout element; `next` is the following layout element.
-    fn step(&mut self, tok: &Tok, next: Option<&Tok>) -> Result<()> {
+    fn step(&mut self, token: &Tok, next: Option<&Tok>) -> Result<()> {
         self.before = self.v;
-        match tok {
+        match token {
             Tok::Lit(s) => self.literal(s),
             Tok::LongYear => self.number(4, 4, "2006").map(|n| self.t.year = n),
             Tok::Year => self.year2(),
             Tok::Month => self.name(&LONG_MONTHS, true, "Jan").map(|i| self.t.month = i as i64 + 1),
             Tok::LongMonth => self.name(&LONG_MONTHS, false, "January").map(|i| self.t.month = i as i64 + 1),
-            Tok::NumMonth | Tok::ZeroMonth => self.month_number(*tok == Tok::ZeroMonth),
+            Tok::NumMonth | Tok::ZeroMonth => self.month_number(*token == Tok::ZeroMonth),
             Tok::WeekDay => self.name(&LONG_DAYS, true, "Mon").map(drop),
             Tok::LongWeekDay => self.name(&LONG_DAYS, false, "Monday").map(drop),
-            Tok::Day | Tok::UnderDay | Tok::ZeroDay => self.day(tok),
-            Tok::UnderYearDay | Tok::ZeroYearDay => self.year_day(tok),
+            Tok::Day | Tok::UnderDay | Tok::ZeroDay => self.day(token),
+            Tok::UnderYearDay | Tok::ZeroYearDay => self.year_day(token),
             Tok::Hour => self.bounded(true, "15", "hour", |n| n < 24).map(|n| self.t.hour = n),
-            Tok::Hour12 | Tok::ZeroHour12 => self.hour12_number(*tok == Tok::ZeroHour12),
-            Tok::Minute | Tok::ZeroMinute => self.minute_number(*tok == Tok::ZeroMinute),
-            Tok::Second | Tok::ZeroSecond => self.second(*tok == Tok::ZeroSecond, next),
+            Tok::Hour12 | Tok::ZeroHour12 => self.hour12_number(*token == Tok::ZeroHour12),
+            Tok::Minute | Tok::ZeroMinute => self.minute_number(*token == Tok::ZeroMinute),
+            Tok::Second | Tok::ZeroSecond => self.second(*token == Tok::ZeroSecond, next),
             Tok::PM | Tok::Pm => self.am_pm(),
             Tok::TZ => self.zone_abbreviation(),
             Tok::FracZero(n, _) => self.frac_zero(*n),
             Tok::FracNine(..) => Ok(self.frac_nine()),
             Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ
-            | Tok::NumTZ | Tok::NumShortTZ | Tok::NumColonTZ | Tok::NumSecondsTz | Tok::NumColonSecondsTZ => self.zone_offset(tok),
+            | Tok::NumTZ | Tok::NumShortTZ | Tok::NumColonTZ | Tok::NumSecondsTz | Tok::NumColonSecondsTZ => self.zone_offset(token),
         }
     }
 
@@ -322,8 +322,8 @@ impl<'a> Parser<'a> {
 pub fn parse_text(layout: &str, value: &str) -> Result<Time> {
     let toks = tokenize(layout);
     let mut p = Parser { layout, value, v: value, before: value, t: ParsedTime::new() };
-    for (idx, tok) in toks.iter().enumerate() {
-        p.step(tok, toks.get(idx + 1))?;
+    for (index, token) in toks.iter().enumerate() {
+        p.step(token, toks.get(index + 1))?;
     }
     p.finish()
 }
@@ -340,6 +340,6 @@ pub(super) fn frac_to_nanos(digits: &str) -> i64 {
 }
 
 /// Go `time.Time.Format`-style free function.
-pub fn format(t: &Time, layout: &str) -> String {
-    format_time(t, layout)
+pub fn format(timestamp: &Time, layout: &str) -> String {
+    format_time(timestamp, layout)
 }

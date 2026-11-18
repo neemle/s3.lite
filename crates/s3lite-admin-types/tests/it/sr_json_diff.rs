@@ -57,8 +57,8 @@ fn status_info_with_data() {
         },
     );
     s.stats_summary.insert("d1".into(), SRSiteSummary { replicated_buckets: 1, total_buckets_count: 2, ..Default::default() });
-    let st = SRBucketStatsSummary { deployment_id: "d1".into(), has_bucket: true, tag_mismatch: true, ..Default::default() };
-    s.bucket_stats.insert("b".into(), [("d1".to_string(), st)].into_iter().collect());
+    let state = SRBucketStatsSummary { deployment_id: "d1".into(), has_bucket: true, tag_mismatch: true, ..Default::default() };
+    s.bucket_stats.insert("b".into(), [("d1".to_string(), state)].into_iter().collect());
     s.metrics = SRMetricsSummary { uptime: 9, ..Default::default() };
     s.metrics.metrics.insert(
         "d1".into(),

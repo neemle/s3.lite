@@ -53,8 +53,8 @@ fn default_retention_is_validated() {
         ("<Mode>GOVERNANCE</Mode><Years>101</Years>", "too large"),
     ];
     for (retention, needle) in cases {
-        let err = config(&rule(retention)).expect_err(retention);
-        assert!(err.to_string().contains(needle), "{retention}: {err}");
+        let error = config(&rule(retention)).expect_err(retention);
+        assert!(error.to_string().contains(needle), "{retention}: {error}");
     }
     config(&rule("<Mode>GOVERNANCE</Mode><Days>36500</Days>")).unwrap();
     config(&rule("<Mode>COMPLIANCE</Mode><Years>100</Years>")).unwrap();

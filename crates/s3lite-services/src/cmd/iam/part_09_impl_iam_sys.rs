@@ -41,8 +41,8 @@ impl IAMSys {
         } else if !role_arn.is_empty() {
             let arn = match arn::parse_text(&role_arn) {
                 Ok(a) => a,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {err}")), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {error}")), &[]);
                     return false;
                 }
             };
@@ -51,8 +51,8 @@ impl IAMSys {
             // Check policy for parent user of service account.
             svc_policies = match self.policy_db_get(parent_user, &args.groups).await {
                 Ok(p) => p,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     return false;
                 }
             };
@@ -75,8 +75,8 @@ impl IAMSys {
         if !is_owner_derived {
             let (available_policies_str, c) = match self.store().merge_all_policies(&svc_policies.join(",")).await {
                 Ok(v) => v,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     return false;
                 }
             };
@@ -130,8 +130,8 @@ impl IAMSys {
             // If a roleARN is present, the role policy is applied.
             let arn = match arn::parse_text(&role_arn) {
                 Ok(a) => a,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {err}")), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {error}")), &[]);
                     return false;
                 }
             };
@@ -140,8 +140,8 @@ impl IAMSys {
             // Otherwise, inherit parent user's policy
             policies = match self.policy_db_get(parent_user, &args.groups).await {
                 Ok(p) => p,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error fetching policies on {parent_user}: {err}")), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error fetching policies on {parent_user}: {error}")), &[]);
                     return false;
                 }
             };
@@ -172,8 +172,8 @@ impl IAMSys {
         if !is_owner_derived {
             let (available_policies_str, c) = match self.store().merge_all_policies(&policies.join(",")).await {
                 Ok(v) => v,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     return false;
                 }
             };
@@ -220,9 +220,9 @@ pub fn is_allowed_by_session_policy_for_service_account(args: &policy::Args) -> 
     // Check if policy is parseable.
     let sub_policy = match policy::parse_config(&mut std::io::Cursor::new(spolicy_str.as_bytes().to_vec())) {
         Ok(p) => p,
-        Err(err) => {
+        Err(error) => {
             // Log any error in input session policy config.
-            iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
             return (has_session_policy, is_allowed);
         }
     };
@@ -276,9 +276,9 @@ pub fn is_allowed_by_session_policy(args: &policy::Args) -> (bool, bool) {
     // Check if policy is parseable.
     let sub_policy = match policy::parse_config(&mut std::io::Cursor::new(spolicy_str.as_bytes().to_vec())) {
         Ok(p) => p,
-        Err(err) => {
+        Err(error) => {
             // Log any error in input session policy config.
-            iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
             return (has_session_policy, is_allowed);
         }
     };

@@ -97,7 +97,7 @@ impl ETag {
         // malformed ETag
         String::from_utf8_lossy(&e[n + 1..])
             .parse()
-            .unwrap_or_else(|err| panic!("{err}"))
+            .unwrap_or_else(|error| panic!("{error}"))
     }
 
     // Format returns an ETag that is formatted as specified
@@ -160,8 +160,8 @@ const CONTENT_MD5: http::HeaderName = http::HeaderName::from_static("content-md5
 // FromContentMD5 decodes and returns the Content-MD5
 // as ETag, if set. If no Content-MD5 header is set
 // it returns an empty ETag and no error.
-pub fn from_content_md5(h: &http::HeaderMap) -> Result<ETag> {
-    let Some(v) = h.get(CONTENT_MD5) else {
+pub fn from_content_md5(headers: &http::HeaderMap) -> Result<ETag> {
+    let Some(v) = headers.get(CONTENT_MD5) else {
         return Ok(ETag(Vec::new()));
     };
     let v0 = v.to_str().unwrap_or("");
@@ -176,8 +176,8 @@ pub fn from_content_md5(h: &http::HeaderMap) -> Result<ETag> {
 }
 
 // ContentMD5Requested - for http.request.header is not request Content-Md5
-pub fn content_md5_requested(h: &http::HeaderMap) -> bool {
-    h.contains_key(CONTENT_MD5)
+pub fn content_md5_requested(headers: &http::HeaderMap) -> bool {
+    headers.contains_key(CONTENT_MD5)
 }
 
 // Multipart computes an S3 multipart ETag given a list of
@@ -212,11 +212,11 @@ pub fn multipart(etags: &[ETag]) -> ETag {
 // about HTTP headers, Set should be used instead of
 // http.Header.Set(...). Otherwise, some S3 clients will not
 // able to extract the ETag.
-pub fn set(etag: &ETag, h: &mut http::HeaderMap) {
+pub fn set(etag: &ETag, headers: &mut http::HeaderMap) {
     // Some (broken) S3 clients expect an ETag in double quotes. The header name is case-insensitive in
     // `http::HeaderMap` (the wire writer decides the casing), the value is the quoted ETag.
     if let Ok(v) = http::HeaderValue::from_str(&format!("\"{}\"", etag.string())) {
-        h.insert(http::header::ETAG, v);
+        headers.insert(http::header::ETAG, v);
     }
 }
 
@@ -226,9 +226,9 @@ pub fn set(etag: &ETag, h: &mut http::HeaderMap) {
 //
 // Get only accepts AWS S3 compatible ETags - i.e. no
 // encrypted ETags - and therefore is stricter than Parse.
-pub fn get_value(h: &http::HeaderMap) -> Result<ETag> {
+pub fn get_value(headers: &http::HeaderMap) -> Result<ETag> {
     const STRICT: bool = true;
-    match h.get(http::header::ETAG) {
+    match headers.get(http::header::ETAG) {
         None => Err(anyhow!("etag: HTTP header does not contain an ETag")),
         Some(v) => parse(v.to_str().unwrap_or(""), STRICT),
     }
@@ -316,12 +316,12 @@ fn dare_nonce(rest: &[u8], payload: usize, seq: u32, ref_nonce: &mut Option<[u8;
 }
 
 // dareOpen authenticates and decrypts one package payload with the cipher suite named in its header.
-fn dare_open(key: &[u8], cipher: u8, nonce_bytes: &[u8; 12], msg: aes_gcm::aead::Payload<'_, '_>) -> Result<Vec<u8>> {
+fn dare_open(key: &[u8], cipher: u8, nonce_bytes: &[u8; 12], message: aes_gcm::aead::Payload<'_, '_>) -> Result<Vec<u8>> {
     use aes_gcm::aead::{array::Array, Aead, KeyInit};
     let nonce = Array::try_from(&nonce_bytes[..]).expect("12 byte AEAD nonce");
     match cipher {
-        0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
-        1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, msg),
+        0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, message),
+        1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, message),
         _ => return Err(anyhow!("sio: unsupported cipher suite")),
     }
     .map_err(|_| anyhow!("sio: data is not authentic"))
@@ -338,8 +338,8 @@ fn dare_decrypt_buffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
         }
         let (payload, total) = dare_package_size(rest)?;
         let (nonce_bytes, is_final) = dare_nonce(rest, payload, seq, &mut ref_nonce)?;
-        let msg = aes_gcm::aead::Payload { msg: &rest[DARE_HEADER_SIZE..total], aad: &rest[0..4] };
-        out.extend_from_slice(&dare_open(key, rest[1], &nonce_bytes, msg)?);
+        let message = aes_gcm::aead::Payload { msg: &rest[DARE_HEADER_SIZE..total], aad: &rest[0..4] };
+        out.extend_from_slice(&dare_open(key, rest[1], &nonce_bytes, message)?);
         version2 = rest[0] == 0x20;
         rest = &rest[total..];
         seq = seq.wrapping_add(1);
@@ -391,9 +391,9 @@ mod dare_tests {
 // The string can be an encrypted, singlepart
 // or multipart S3 ETag. It returns an error if s is
 // not a valid textual representation of an ETag.
-pub fn parse_text(s: &str) -> Result<ETag> {
+pub fn parse_text(text: &str) -> Result<ETag> {
     const STRICT: bool = false;
-    parse(s, STRICT)
+    parse(text, STRICT)
 }
 
 // parse parse s as an S3 ETag, returning the result.
@@ -411,22 +411,22 @@ pub fn parse_text(s: &str) -> Result<ETag> {
 // In non-strict mode, parse also accepts ETags
 // that are not AWS S3 compatible - e.g. encrypted
 // ETags.
-pub fn parse(s: &str, strict: bool) -> Result<ETag> {
-    let mut s = s;
+pub fn parse(text: &str, strict: bool) -> Result<ETag> {
+    let mut text = text;
     // An S3 ETag may be a double-quoted string.
     // Therefore, we remove double quotes at the
     // start and end, if any.
-    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-        s = &s[1..s.len() - 1];
+    if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+        text = &text[1..text.len() - 1];
     }
 
     // An S3 ETag may be a multipart ETag that
     // contains a '-' followed by a number.
     // If the ETag does not a '-' is either
     // a singlepart or encrypted ETag.
-    let n = match s.find('-') {
+    let n = match text.find('-') {
         None => {
-            let etag = hex::decode(s)?;
+            let etag = hex::decode(text)?;
             if strict && etag.len() != 16 {
                 // AWS S3 ETags are always 128 bit long
                 return Err(anyhow!("etag: invalid length {}", etag.len()));
@@ -436,7 +436,7 @@ pub fn parse(s: &str, strict: bool) -> Result<ETag> {
         Some(n) => n,
     };
 
-    let (prefix, suffix) = (&s[..n], &s[n..]);
+    let (prefix, suffix) = (&text[..n], &text[n..]);
     if prefix.len() != 32 {
         return Err(anyhow!("etag: invalid prefix length {}", prefix.len()));
     }

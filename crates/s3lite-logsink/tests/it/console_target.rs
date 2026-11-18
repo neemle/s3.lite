@@ -21,9 +21,9 @@ impl Buf {
 }
 
 impl Write for Buf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -31,8 +31,8 @@ impl Write for Buf {
 }
 
 fn target() -> (Box<console::Target>, Buf) {
-    let buf = Buf::default();
-    (console::new(Box::new(buf.clone())), buf)
+    let buffer = Buf::default();
+    (console::new(Box::new(buffer.clone())), buffer)
 }
 
 fn error_entry() -> log::Entry {
@@ -67,9 +67,9 @@ fn identity_of_the_sink() {
 #[test]
 fn an_error_entry_prints_api_request_fields_message_tags_and_numbered_trace() {
     let _e = clean();
-    let (t, buf) = target();
+    let (t, buffer) = target();
     t.deliver_entry(&error_entry()).unwrap();
-    let out = buf.text();
+    let out = buffer.text();
     assert!(out.contains("API: PutObject(bucket=b, object=o, versionId=v1)"), "{out}");
     assert!(out.contains("\nDeploymentID: dep-1\nRequestID: req-1\nRemoteHost: 10.0.0.2\nHost: node1\nUserAgent: mc/1\n"), "{out}");
     assert!(out.contains("Error: ") && out.contains("disk failed"), "{out}");
@@ -80,11 +80,11 @@ fn an_error_entry_prints_api_request_fields_message_tags_and_numbered_trace() {
 #[test]
 fn an_entry_without_api_is_internal() {
     let _e = clean();
-    let (t, buf) = target();
+    let (t, buffer) = target();
     let mut e = error_entry();
     e.api = None;
     t.deliver_entry(&e).unwrap();
-    assert!(buf.text().contains("\nINTERNAL\n"), "{}", buf.text());
+    assert!(buffer.text().contains("\nINTERNAL\n"), "{}", buffer.text());
 }
 
 /// Entries have no trace when no stack frame could be resolved (stripped binaries). They used to be rejected, which
@@ -92,32 +92,32 @@ fn an_entry_without_api_is_internal() {
 #[test]
 fn an_entry_without_a_trace_is_printed_instead_of_rejected() {
     let _e = clean();
-    let (t, buf) = target();
+    let (t, buffer) = target();
     let mut e = error_entry();
     e.trace = None;
     e.message = "plain failure".into();
     t.deliver_entry(&e).unwrap();
-    assert!(buf.text().contains("plain failure"), "{}", buf.text());
+    assert!(buffer.text().contains("plain failure"), "{}", buffer.text());
 }
 
 #[test]
 fn an_event_entry_is_just_the_message() {
     let _e = clean();
-    let (t, buf) = target();
+    let (t, buffer) = target();
     let e = log::Entry { level: logger::EVENT_KIND.to_string(), message: "healed 3 objects".into(), ..Default::default() };
     t.deliver_entry(&e).unwrap();
-    assert_eq!(buf.text(), "healed 3 objects\n");
+    assert_eq!(buffer.text(), "healed 3 objects\n");
 }
 
 #[test]
 fn json_mode_prints_the_entry_as_one_json_line() {
     let _e = clean();
     logger::enable_json();
-    let (t, buf) = target();
+    let (t, buffer) = target();
     t.deliver_entry(&error_entry()).unwrap();
     logger::JSON_FLAG.store(false, Ordering::SeqCst);
     logger::QUIET_FLAG.store(false, Ordering::SeqCst);
-    let text = buf.text();
+    let text = buffer.text();
     assert_eq!(text.lines().count(), 1);
     let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!((v["level"].as_str(), v["deploymentid"].as_str()), (Some("ERROR"), Some("dep-1")));
@@ -126,20 +126,20 @@ fn json_mode_prints_the_entry_as_one_json_line() {
 
 #[test]
 fn anything_but_a_log_entry_is_rejected() {
-    let (t, buf) = target();
-    let err = t.deliver_entry(&"not an entry").unwrap_err();
-    assert!(err.to_string().contains("Uexpected log entry structure"), "{err}");
-    assert_eq!(buf.text(), "");
+    let (t, buffer) = target();
+    let error = t.deliver_entry(&"not an entry").unwrap_err();
+    assert!(error.to_string().contains("Uexpected log entry structure"), "{error}");
+    assert_eq!(buffer.text(), "");
 }
 
 struct FailingWriter(Arc<AtomicBool>);
 
 impl Write for FailingWriter {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if self.0.load(Ordering::SeqCst) {
             panic!("tty vanished");
         }
-        Ok(b.len())
+        Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())

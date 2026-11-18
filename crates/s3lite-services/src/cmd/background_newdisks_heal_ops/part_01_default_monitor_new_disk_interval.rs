@@ -170,8 +170,8 @@ impl HealingTrackerPersist for HealingTracker {
             if self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
                 // Attempt to get location.
                 if let Some(api) = app.infra.objects.clone()
-                    && let Some(ep) = api.as_any().downcast_ref::<ErasureServerPools>() {
-                        let (pool_idx, set_idx, disk_idx) = ep.get_pool_and_set(&self.id).unwrap_or((-1, -1, -1));
+                    && let Some(endpoint) = api.as_any().downcast_ref::<ErasureServerPools>() {
+                        let (pool_idx, set_idx, disk_idx) = endpoint.get_pool_and_set(&self.id).unwrap_or((-1, -1, -1));
                         (self.pool_index, self.set_index, self.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
                     }
             }

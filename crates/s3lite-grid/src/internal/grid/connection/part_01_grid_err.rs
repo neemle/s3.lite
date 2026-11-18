@@ -165,52 +165,52 @@ pub mod msgp {
     use super::*;
 
     // ReadBytesZC reads a msgpack bin and returns (bytes, remaining).
-    pub fn read_bytes_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
-        if b.is_empty() {
+    pub fn read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+        if bytes.is_empty() {
             return Err(anyhow!("msgp: too few bytes left to read object"));
         }
-        let (hdr, l) = match b[0] {
+        let (hdr, l) = match bytes[0] {
             0xc4 => {
-                if b.len() < 2 {
+                if bytes.len() < 2 {
                     return Err(anyhow!("msgp: too few bytes left to read object"));
                 }
-                (2usize, b[1] as usize)
+                (2usize, bytes[1] as usize)
             }
             0xc5 => {
-                if b.len() < 3 {
+                if bytes.len() < 3 {
                     return Err(anyhow!("msgp: too few bytes left to read object"));
                 }
-                (3usize, u16::from_be_bytes([b[1], b[2]]) as usize)
+                (3usize, u16::from_be_bytes([bytes[1], bytes[2]]) as usize)
             }
             0xc6 => {
-                if b.len() < 5 {
+                if bytes.len() < 5 {
                     return Err(anyhow!("msgp: too few bytes left to read object"));
                 }
-                (5usize, u32::from_be_bytes([b[1], b[2], b[3], b[4]]) as usize)
+                (5usize, u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as usize)
             }
             _ => return Err(anyhow!("msgp: attempted to decode type not bin")),
         };
-        if b.len() < hdr + l {
+        if bytes.len() < hdr + l {
             return Err(anyhow!("msgp: too few bytes left to read object"));
         }
-        Ok((&b[hdr..hdr + l], &b[hdr + l..]))
+        Ok((&bytes[hdr..hdr + l], &bytes[hdr + l..]))
     }
 
     // AppendBytes appends a msgpack bin.
-    pub fn append_bytes(mut b: Vec<u8>, bts: &[u8]) -> Vec<u8> {
-        let sz = bts.len();
-        if sz <= 0xff {
-            b.push(0xc4);
-            b.push(sz as u8);
-        } else if sz <= 0xffff {
-            b.push(0xc5);
-            b.extend_from_slice(&(sz as u16).to_be_bytes());
+    pub fn append_bytes(mut bytes: Vec<u8>, bts: &[u8]) -> Vec<u8> {
+        let size = bts.len();
+        if size <= 0xff {
+            bytes.push(0xc4);
+            bytes.push(size as u8);
+        } else if size <= 0xffff {
+            bytes.push(0xc5);
+            bytes.extend_from_slice(&(size as u16).to_be_bytes());
         } else {
-            b.push(0xc6);
-            b.extend_from_slice(&(sz as u32).to_be_bytes());
+            bytes.push(0xc6);
+            bytes.extend_from_slice(&(size as u32).to_be_bytes());
         }
-        b.extend_from_slice(bts);
-        b
+        bytes.extend_from_slice(bts);
+        bytes
     }
 }
 
@@ -293,16 +293,16 @@ pub mod ws {
 
     // readLength decodes the payload length of a frame header from its 7-bit field (126/127 select the 16/64-bit forms);
     // a 64-bit length above MaxFrameLength (which includes every one with the top bit set) is refused.
-    async fn read_length<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n7: u8) -> std::io::Result<i64> {
+    async fn read_length<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n7: u8) -> std::io::Result<i64> {
         match n7 {
             126 => {
                 let mut b = [0u8; 2];
-                r.read_exact(&mut b).await?;
+                reader.read_exact(&mut b).await?;
                 Ok(u16::from_be_bytes(b) as i64)
             }
             127 => {
                 let mut b = [0u8; 8];
-                r.read_exact(&mut b).await?;
+                reader.read_exact(&mut b).await?;
                 let l = u64::from_be_bytes(b);
                 if l > MAX_FRAME_LENGTH as u64 {
                     return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "header length is unexpected"));
@@ -314,16 +314,16 @@ pub mod ws {
     }
 
     // ReadHeader reads a frame header from r.
-    pub async fn read_header<R: tokio::io::AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Header> {
-        let mut bts = [0u8; 2];
-        r.read_exact(&mut bts).await?;
-        let mut h = Header { fin: bts[0] & 0x80 != 0, rsv: (bts[0] & 0x70) >> 4, op_code: OpCode(bts[0] & 0x0f), masked: bts[1] & 0x80 != 0, mask: [0; 4], length: 0 };
-        h.length = read_length(r, bts[1] & 0x7f).await?;
+    pub async fn read_header<R: tokio::io::AsyncRead + Unpin>(reader: &mut R) -> std::io::Result<Header> {
+        let mut bytes = [0u8; 2];
+        reader.read_exact(&mut bytes).await?;
+        let mut h = Header { fin: bytes[0] & 0x80 != 0, rsv: (bytes[0] & 0x70) >> 4, op_code: OpCode(bytes[0] & 0x0f), masked: bytes[1] & 0x80 != 0, mask: [0; 4], length: 0 };
+        h.length = read_length(reader, bytes[1] & 0x7f).await?;
         if h.op_code.is_control() && h.length > MAX_CONTROL_LENGTH {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control frame payload too large"));
         }
         if h.masked {
-            r.read_exact(&mut h.mask).await?;
+            reader.read_exact(&mut h.mask).await?;
         }
         Ok(h)
     }

@@ -4,11 +4,11 @@ use s3lite_sio::*;
 use std::io::{Read, Write};
 
 fn read_in_pieces(mut r: impl Read, piece: usize) -> std::io::Result<Vec<u8>> {
-    let (mut out, mut buf) = (Vec::new(), vec![0u8; piece]);
+    let (mut out, mut buffer) = (Vec::new(), vec![0u8; piece]);
     loop {
-        match r.read(&mut buf)? {
+        match r.read(&mut buffer)? {
             0 => return Ok(out),
-            n => out.extend_from_slice(&buf[..n]),
+            n => out.extend_from_slice(&buffer[..n]),
         }
     }
 }
@@ -38,8 +38,8 @@ fn an_empty_destination_buffer_reads_zero_bytes() {
 #[test]
 fn reader_end_of_stream_is_repeatable() {
     let mut r: DareReader<Src> = encrypt_reader(Src::new(b""), open_cfg()).unwrap();
-    let mut buf = [0u8; 8];
-    assert_eq!((r.read(&mut buf).unwrap(), r.read(&mut buf).unwrap()), (0, 0));
+    let mut buffer = [0u8; 8];
+    assert_eq!((r.read(&mut buffer).unwrap(), r.read(&mut buffer).unwrap()), (0, 0));
 }
 
 #[test]
@@ -85,8 +85,8 @@ fn boxed_writers_deliver_complete_packages_without_close() {
 #[test]
 fn writers_cope_with_a_destination_that_accepts_few_bytes_per_call() {
     let plain = data(70000);
-    let dst = TestWriter { max: 3, ..Default::default() };
-    let mut w: DareWriter<TestWriter> = encrypt_writer(dst, cfg(V20, AES_GCM)).unwrap();
+    let destination = TestWriter { max: 3, ..Default::default() };
+    let mut w: DareWriter<TestWriter> = encrypt_writer(destination, cfg(V20, AES_GCM)).unwrap();
     w.write_all(&plain).unwrap();
     w.flush().unwrap();
     w.close().unwrap();
@@ -100,9 +100,9 @@ fn flush_and_close_reach_the_destination() {
     w.flush().unwrap();
     w.close().unwrap();
     w.close().unwrap(); // closing twice is a no-op
-    let dst = w.into_inner();
-    assert_eq!(dst.flushes, 2, "one flush() and one from the first Close()");
-    assert_eq!(dst.out.len(), 33);
+    let destination = w.into_inner();
+    assert_eq!(destination.flushes, 2, "one flush() and one from the first Close()");
+    assert_eq!(destination.out.len(), 33);
 }
 
 #[test]
@@ -116,9 +116,9 @@ fn writing_after_close_fails() {
 #[test]
 fn destination_failures_are_reported_by_write_flush_and_close() {
     let fail = |f: fn(&mut TestWriter)| {
-        let mut dst = TestWriter::default();
-        f(&mut dst);
-        encrypt_writer::<_, DareWriter<TestWriter>>(dst, cfg(V20, AES_GCM)).unwrap()
+        let mut destination = TestWriter::default();
+        f(&mut destination);
+        encrypt_writer::<_, DareWriter<TestWriter>>(destination, cfg(V20, AES_GCM)).unwrap()
     };
     let mut w = fail(|d| d.fail_write = true);
     w.write_all(b"data").unwrap(); // buffered: the package is only complete at Close
@@ -171,8 +171,8 @@ fn close_after_a_rejected_write_reports_the_same_error() {
 
 #[test]
 fn flush_drains_what_a_failed_write_left_behind() {
-    let dst = TestWriter { fail_write: true, ..Default::default() };
-    let mut w: DareWriter<TestWriter> = encrypt_writer(dst, cfg(V20, AES_GCM)).unwrap();
+    let destination = TestWriter { fail_write: true, ..Default::default() };
+    let mut w: DareWriter<TestWriter> = encrypt_writer(destination, cfg(V20, AES_GCM)).unwrap();
     assert_eq!(w.write(&data(70000)).unwrap_err().to_string(), "disk full");
     assert_eq!(w.flush().unwrap_err().to_string(), "disk full");
 }

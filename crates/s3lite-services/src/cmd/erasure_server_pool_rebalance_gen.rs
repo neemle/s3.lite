@@ -5,42 +5,42 @@ use super::*;
 use crate::prelude::*;
 
 impl RebalSaveOpts {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_uint8(o, (*(&self.0)) as u8);
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &["rebalSaveOpts"])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let mut bytes = bytes;
+        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["rebalSaveOpts"])?;
         self.0 = v as _;
-        bts = r;
-        Ok(bts)
+        bytes = r;
+        Ok(bytes)
     }
 }
 
 impl RebalStatus {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_uint8(o, (*(&self.0)) as u8);
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &["rebalStatus"])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let mut bytes = bytes;
+        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["rebalStatus"])?;
         self.0 = v as _;
-        bts = r;
-        Ok(bts)
+        bytes = r;
+        Ok(bytes)
     }
 }
 
 impl RebalanceInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 3);
         o = msgp::append_string(o, "startTs");
         o = msgp::append_go_time(o, (*(&z.start_time)).clone());
@@ -52,41 +52,41 @@ impl RebalanceInfo {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "startTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StartTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
                     z.start_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "stopTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["EndTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["EndTime"])?;
                     z.end_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "status" => {
-                    bts = msgp::wrap(z.status.unmarshal_msg(bts), &["Status"])?;
+                    bytes = msgp::wrap(z.status.unmarshal_msg(bytes), &["Status"])?;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl RebalanceMeta {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 4);
         o = msgp::append_string(o, "stopTs");
         o = msgp::append_go_time(o, (*(&z.stopped_at)).clone());
@@ -108,43 +108,43 @@ impl RebalanceMeta {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "stopTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StoppedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StoppedAt"])?;
                     z.stopped_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ID"])?;
                     z.id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "pf" => {
-                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bts), &["PercentFreeGoal"])?;
+                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bytes), &["PercentFreeGoal"])?;
                     z.percent_free_goal = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "rss" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["PoolStats"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PoolStats"])?;
+                        bytes = r;
                         let mut zv4 = std::mem::take(&mut z.pool_stats);
                         zv4.clear();
                         for zv5 in 0..n {
                             let mut zv3 = msgp::vec_default(&zv4);
-                            if msgp::is_nil(bts) {
-                                bts = msgp::read_nil_bytes(bts)?;
+                            if msgp::is_nil(bytes) {
+                                bytes = msgp::read_nil_bytes(bytes)?;
                                 zv3 = None;
                             } else {
                                 let mut zv6 = msgp::opt_default(&zv3);
-                                bts = msgp::wrap(zv6.unmarshal_msg(bts), &["PoolStats", &zv5.to_string()])?;
+                                bytes = msgp::wrap(zv6.unmarshal_msg(bytes), &["PoolStats", &zv5.to_string()])?;
                                 zv3 = Some(zv6);
                             }
                             zv4.push(zv3);
@@ -153,11 +153,11 @@ impl RebalanceMeta {
                     }
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
@@ -167,28 +167,28 @@ impl RebalanceMetric {
 
 impl RebalanceMetrics {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let _z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 0);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let _z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
@@ -328,8 +328,8 @@ impl RebalanceStats {
 
 // PORTED(msgp): rstats is a Go slice type ([]*rebalanceStats); the Rust alias of Vec<Option<rebalanceStats>>
 // cannot carry methods, so the codec is a pair of free functions. A nil element is a msgpack nil.
-pub fn rstats_marshal_msg(z: &Rstats, b: Vec<u8>) -> Result<Vec<u8>> {
-    let mut o = b;
+pub fn rstats_marshal_msg(z: &Rstats, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let mut o = bytes;
     o = msgp::append_array_header(o, z.len() as u32);
     for (i, v) in z.iter().enumerate() {
         match v {
@@ -340,21 +340,21 @@ pub fn rstats_marshal_msg(z: &Rstats, b: Vec<u8>) -> Result<Vec<u8>> {
     Ok(o)
 }
 
-pub fn rstats_unmarshal_msg<'a>(z: &mut Rstats, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (n, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
-    if n as usize > bts.len() {
+pub fn rstats_unmarshal_msg<'a>(z: &mut Rstats, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[])?;
+    if n as usize > bytes.len() {
         return Err(msgp::err_short_bytes());
     }
     z.clear();
     for i in 0..n {
-        if msgp::is_nil(bts) {
-            bts = msgp::read_nil_bytes(bts)?;
+        if msgp::is_nil(bytes) {
+            bytes = msgp::read_nil_bytes(bytes)?;
             z.push(None);
         } else {
             let mut s = RebalanceStats::default();
-            bts = msgp::wrap(s.unmarshal_msg(bts), &[&i.to_string()])?;
+            bytes = msgp::wrap(s.unmarshal_msg(bytes), &[&i.to_string()])?;
             z.push(Some(s));
         }
     }
-    Ok(bts)
+    Ok(bytes)
 }

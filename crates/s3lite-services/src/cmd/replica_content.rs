@@ -10,13 +10,13 @@ use crate::internal::hash::sha256;
 // io.Copy(sha256, r): the size and SHA-256 of everything r yields.
 async fn hash_replica_content(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<(u64, Vec<u8>)> {
     let mut h = sha256::new();
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buffer = vec![0u8; 64 * 1024];
     let mut n: u64 = 0;
     loop {
-        match tokio::io::AsyncReadExt::read(r, &mut buf).await {
+        match tokio::io::AsyncReadExt::read(r, &mut buffer).await {
             Ok(0) => break,
             Ok(k) => {
-                h.update(&buf[..k]);
+                h.update(&buffer[..k]);
                 n += k as u64;
             }
             Err(e) => return Err(e.into()),
@@ -98,16 +98,16 @@ pub(crate) async fn verify_locked_replica(ctx: &Ctx, incoming: &ObjectInfo, stor
 impl ErasureObjects {
     pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, open_incoming: ReplicaContentOpenFn) -> Result<()> {
         let er = self;
-        let mut opts = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
-        if opts.version_id.is_empty() {
-            opts.version_id = NULL_VERSION_ID.to_string();
+        let mut options = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
+        if options.version_id.is_empty() {
+            options.version_id = NULL_VERSION_ID.to_string();
         }
-        let stored = match er.read_object_info(bucket, object, &opts).await {
-            Err(err) => {
-                if is_err_object_not_found(&err) || is_err_version_not_found(&err) || is_err_method_not_allowed(&err) {
+        let stored = match er.read_object_info(bucket, object, &options).await {
+            Err(error) => {
+                if is_err_object_not_found(&error) || is_err_version_not_found(&error) || is_err_method_not_allowed(&error) {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
             Ok(s) => s,
         };
@@ -115,13 +115,13 @@ impl ErasureObjects {
             let er = er.clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             Arc::new(move || {
                 let er = er.clone();
                 let bucket = bucket.clone();
                 let object = object.clone();
-                let opts = opts.clone();
-                Box::pin(async move { er.get_object_n_info(&bucket, &object, None, &::http::HeaderMap::default(), opts).await })
+                let options = options.clone();
+                Box::pin(async move { er.get_object_n_info(&bucket, &object, None, &::http::HeaderMap::default(), options).await })
             })
         };
         verify_locked_replica(ctx, &incoming, &stored, open_incoming, open_stored).await
@@ -131,16 +131,16 @@ impl ErasureObjects {
 impl ErasureServerPools {
     pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, open_incoming: ReplicaContentOpenFn) -> Result<()> {
         let z = self;
-        let mut opts = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
-        if opts.version_id.is_empty() {
-            opts.version_id = NULL_VERSION_ID.to_string();
+        let mut options = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
+        if options.version_id.is_empty() {
+            options.version_id = NULL_VERSION_ID.to_string();
         }
-        let copies = match z.object_pool_infos(ctx, bucket, object, opts.clone()).await {
-            Err(err) => {
-                if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
+        let copies = match z.object_pool_infos(ctx, bucket, object, options.clone()).await {
+            Err(error) => {
+                if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
             Ok(c) => c,
         };
@@ -150,14 +150,14 @@ impl ErasureServerPools {
                 let ctx = ctx.clone();
                 let bucket = bucket.to_string();
                 let object = object.to_string();
-                let opts = opts.clone();
+                let options = options.clone();
                 Arc::new(move || {
                     let pool = pool.clone();
                     let ctx = ctx.clone();
                     let bucket = bucket.clone();
                     let object = object.clone();
-                    let opts = opts.clone();
-                    Box::pin(async move { pool.get_object_n_info(&ctx, &bucket, &object, None, &::http::HeaderMap::default(), opts).await })
+                    let options = options.clone();
+                    Box::pin(async move { pool.get_object_n_info(&ctx, &bucket, &object, None, &::http::HeaderMap::default(), options).await })
                 })
             };
             verify_locked_replica(ctx, &incoming, &copy.obj_info, open_incoming.clone(), open_stored).await?;
@@ -171,22 +171,22 @@ impl ErasureObjects {
     // data is decoded/decrypted just like a GET (raw ciphertext for SSE-C), so this
     // covers multipart, compression and destination SSE-S3/KMS re-encryption.
     // disks and metadata are in erasure shard order, as passed to renameData.
-    pub(crate) async fn check_replica_content(&self, bucket: &str, object: &str, stage_bucket: &str, stage_object: &str, metadata: &[FileInfo], disks: &[Option<Arc<dyn StorageAPI>>], opts: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn check_replica_content(&self, bucket: &str, object: &str, stage_bucket: &str, stage_object: &str, metadata: &[FileInfo], disks: &[Option<Arc<dyn StorageAPI>>], options: &ObjectOptions) -> Result<()> {
         let er = self;
         // TODO(port): Go passes ctx; ctx is dropped per PORTING.md, GlobalContext stands in
         let ctx = GLOBAL_CONTEXT.clone();
-        if (!opts.replica_lock_reconcile && !opts.replication_request) || opts.data_movement {
+        if (!options.replica_lock_reconcile && !options.replication_request) || options.data_movement {
             return Ok(());
         }
-        let mut fi = FileInfo::default();
+        let mut file_info = FileInfo::default();
         for (i, disk) in disks.iter().enumerate() {
             if disk.is_some() {
-                fi = metadata[i].clone();
+                file_info = metadata[i].clone();
                 break;
             }
         }
-        let incoming = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
-        let guard: ReplicaContentGuardFn = match opts.replica_content_guard.clone() {
+        let incoming = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
+        let guard: ReplicaContentGuardFn = match options.replica_content_guard.clone() {
             Some(g) => g,
             None => {
                 let er = er.clone();
@@ -204,9 +204,9 @@ impl ErasureObjects {
             let stage_object = stage_object.to_string();
             let metadata = metadata.to_vec();
             let disks = disks.to_vec();
-            let opts = opts.clone();
+            let options = options.clone();
             let incoming = incoming.clone();
-            let fi = fi.clone();
+            let file_info = file_info.clone();
             let ctx = ctx.clone();
             Arc::new(move || {
                 let er = er.clone();
@@ -216,14 +216,14 @@ impl ErasureObjects {
                 let stage_object = stage_object.clone();
                 let metadata = metadata.clone();
                 let disks = disks.clone();
-                let opts = opts.clone();
+                let options = options.clone();
                 let incoming = incoming.clone();
-                let fi = fi.clone();
+                let file_info = file_info.clone();
                 let _ctx = ctx.clone();
                 Box::pin(async move {
                     // A marker-only peer write does not reconcile the stored protection.
                     // It therefore cannot replace a protected version, even with equal data.
-                    if !opts.replica_lock_reconcile {
+                    if !options.replica_lock_reconcile {
                         return Err(ObjectLocked { bucket: bucket.clone(), object: decode_dir_object(&object), version_id: incoming.version_id.clone(), ..Default::default() }.into());
                     }
                     if incoming.is_compressed() {
@@ -247,7 +247,7 @@ impl ErasureObjects {
                     // The ordinary reader expects original drive order, not shard order.
                     let mut read_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
                     let mut read_meta: Vec<FileInfo> = vec![FileInfo::default(); metadata.len()];
-                    for (i, shard) in fi.erasure.distribution.iter().enumerate() {
+                    for (i, shard) in file_info.erasure.distribution.iter().enumerate() {
                         let shard = *shard;
                         read_disks[i] = disks[shard - 1].clone();
                         read_meta[i] = metadata[shard - 1].clone();
@@ -258,10 +258,10 @@ impl ErasureObjects {
                         let er = er.clone();
                         let stage_bucket = stage_bucket.clone();
                         let stage_object = stage_object.clone();
-                        let fi = fi.clone();
+                        let file_info = file_info.clone();
                         s3lite_rt::io::spawn_pipe(4, move |pw| {
                             Box::pin(async move {
-                                er.get_object_with_file_info(&stage_bucket, &stage_object, off, length, pw, &fi, read_meta, read_disks).await.map_err(s3lite_errkit::Shared::into_io)
+                                er.get_object_with_file_info(&stage_bucket, &stage_object, off, length, pw, &file_info, read_meta, read_disks).await.map_err(s3lite_errkit::Shared::into_io)
                             })
                         })
                     };

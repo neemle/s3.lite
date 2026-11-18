@@ -81,12 +81,12 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
 
     match config::parse_bool(&compress_state(&kvs)) {
         Ok(b) => cfg.enabled = b,
-        Err(err) => {
+        Err(error) => {
             // Parsing failures happen due to empty KVS, ignore it.
             if kvs.empty() {
                 return Ok(cfg);
             }
-            return Err(err.into());
+            return Err(error.into());
         }
     }
     if !cfg.enabled {
@@ -147,7 +147,7 @@ fn last_includes(lists: &[(String, &str)]) -> Result<Option<Vec<String>>> {
     let mut last = None;
     for (value, env_name) in lists.iter().filter(|(value, _)| value != "") {
         let parsed = parse_compress_includes(value)
-            .map_err(|err| anyhow!("{}: Invalid {} value (`{:?}`)", err, env_name, Vec::<String>::new()))?;
+            .map_err(|error| anyhow!("{}: Invalid {} value (`{:?}`)", error, env_name, Vec::<String>::new()))?;
         last = Some(parsed);
     }
     Ok(last)

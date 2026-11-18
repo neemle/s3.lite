@@ -65,8 +65,8 @@ fn argon_err(e: argon2::Error) -> Error {
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
 fn argon2_id_key(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let params = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
-    let a2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
+    let a2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, parameters);
     let mut key = [0u8; 32];
     a2.hash_password_into(password, salt, &mut key).map_err(argon_err)?;
     Ok(key)

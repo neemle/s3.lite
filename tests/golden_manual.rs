@@ -126,8 +126,8 @@ fn scalar_aliases() {
 #[test]
 fn bucket_stats_inline_layout() {
     // BucketStats: the Go generator writes QueueStats (ReplicationQueueStats) inline as map{Nodes, Uptime}
-    let st = BucketStats::default();
-    let got = st.marshal_msg(Vec::new()).unwrap();
+    let state = BucketStats::default();
+    let got = state.marshal_msg(Vec::new()).unwrap();
     let want = cat(&[
         &[0x84],
         &s("Uptime"), &[0x00],
@@ -153,17 +153,17 @@ fn bucket_stats_inline_layout() {
 
 #[test]
 fn bucket_replication_stat_layout_and_roundtrip() {
-    let mut st = BucketReplicationStat::default();
-    st.replicated_size = 10;
-    st.replica_size = 20;
-    st.replicated_count = 3;
-    st.pending_count = 7;
-    st.failed.totals.count = 2.0;
-    st.failed.err_counts.insert("AccessDenied".into(), 4);
-    let b = st.marshal_msg(Vec::new()).unwrap();
+    let mut state = BucketReplicationStat::default();
+    state.replicated_size = 10;
+    state.replica_size = 20;
+    state.replicated_count = 3;
+    state.pending_count = 7;
+    state.failed.totals.count = 2.0;
+    state.failed.err_counts.insert("AccessDenied".into(), 4);
+    let b = state.marshal_msg(Vec::new()).unwrap();
     // map of 14, first key ReplicatedSize, Latency inlined as map{UploadHistogram}
     assert_eq!(&b[..1 + 15], &cat(&[&[0x8e], &s("ReplicatedSize")])[..]);
-    let hist = st.latency.upload_histogram.marshal_msg(Vec::new()).unwrap();
+    let hist = state.latency.upload_histogram.marshal_msg(Vec::new()).unwrap();
     let needle = cat(&[&s("Latency"), &[0x81], &s("UploadHistogram"), &hist]);
     assert!(b.windows(needle.len()).any(|w| w == &needle[..]), "Latency map not inlined as in the Go body");
     let mut back = BucketReplicationStat::default();
@@ -174,7 +174,7 @@ fn bucket_replication_stat_layout_and_roundtrip() {
     assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
 
     let mut rs = BucketReplicationStats::default();
-    rs.stats.insert("arn:x".into(), st);
+    rs.stats.insert("arn:x".into(), state);
     rs.replica_size = 99;
     let b = rs.marshal_msg(Vec::new()).unwrap();
     assert_eq!(b[0], 0x8b);
@@ -236,11 +236,11 @@ fn site_replication_types() {
     assert_eq!(back.replica_count, 4);
     assert_eq!(back.metrics["dep"].endpoint, "http://x");
 
-    let st = bare_sr_stats();
-    st.replica_size.store(8, Ordering::SeqCst);
-    st.replica_count.store(2, Ordering::SeqCst);
-    st.m.write().insert("dep".into(), SRStatus::default());
-    let b = st.marshal_msg(Vec::new()).unwrap();
+    let state = bare_sr_stats();
+    state.replica_size.store(8, Ordering::SeqCst);
+    state.replica_count.store(2, Ordering::SeqCst);
+    state.m.write().insert("dep".into(), SRStatus::default());
+    let b = state.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 12], &cat(&[&[0x83], &s("ReplicaSize")])[..]);
     let mut back = bare_sr_stats();
     assert!(back.unmarshal_msg(&b).unwrap().is_empty());
@@ -373,13 +373,13 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
         if i % 7 == 0 {
             v.extend_from_slice("héllo €".as_bytes());
         }
-        let st = msgp::go_string_from_bytes(&v);
-        assert_eq!(&msgp::go_string_to_bytes(&st)[..], &v[..], "round trip of {v:02x?}");
+        let state = msgp::go_string_from_bytes(&v);
+        assert_eq!(&msgp::go_string_to_bytes(&state)[..], &v[..], "round trip of {v:02x?}");
         // and through the msgp string encoding
         let enc = msgp::append_string_from_bytes(Vec::new(), &v);
         let (dec, rest) = msgp::read_string_bytes(&enc).unwrap();
         assert!(rest.is_empty());
-        assert_eq!(dec, st);
+        assert_eq!(dec, state);
         assert_eq!(msgp::append_string(Vec::new(), &dec), enc, "re-encoded bytes differ for {v:02x?}");
     }
     // valid UTF-8 without the marker is untouched
@@ -402,9 +402,9 @@ fn non_utf8_user_metadata_survives_xl_meta() {
     let mut back = XlMetaV2Version::default();
     assert!(back.unmarshal_msg(&b).unwrap().is_empty());
     assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
-    let fi = back.to_file_info("bucket", "obj", true);
-    if let Ok(fi) = fi {
-        assert_eq!(&msgp::go_string_to_bytes(&fi.metadata["x-amz-meta-bin"])[..], raw);
+    let file_info = back.to_file_info("bucket", "obj", true);
+    if let Ok(file_info) = file_info {
+        assert_eq!(&msgp::go_string_to_bytes(&file_info.metadata["x-amz-meta-bin"])[..], raw);
     }
     // the signature hashes the Go bytes, not the escaped spelling
     let h1 = back.header();

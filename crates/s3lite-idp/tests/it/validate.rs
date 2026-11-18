@@ -101,8 +101,8 @@ async fn a_token_signed_by_another_key_under_a_known_kid_is_rejected() {
     let _e = clean();
     let (_idp, o) = setup("").await;
     let attacker = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
-    let tok = jwt_with(&attacker, "k1", claims(json!("cid")));
-    assert!(validate(&o, &tok, "", "").await.0.is_err());
+    let token = jwt_with(&attacker, "k1", claims(json!("cid")));
+    assert!(validate(&o, &token, "", "").await.0.is_err());
 }
 
 #[tokio::test]
@@ -113,15 +113,15 @@ async fn tokens_with_a_missing_kid_or_a_foreign_algorithm_are_rejected() {
     // no kid header
     let m = jwt::get_signing_method("ES256").unwrap();
     let cl = claims(json!("cid")).as_object().unwrap().clone();
-    let tok = jwt::new_with_claims(&*m, &cl)
+    let token = jwt::new_with_claims(&*m, &cl)
         .signed_string(Box::new(jwt::EcdsaPrivateKey::P256(idp.sk.clone())) as Box<dyn std::any::Any + Send + Sync>)
         .unwrap();
-    let e = validate(&o, &tok, "", "").await.0.unwrap_err().to_string();
+    let e = validate(&o, &token, "", "").await.0.unwrap_err().to_string();
     assert!(e.contains("Invalid kid value"), "{e}");
     // HS256 is not in the list of accepted methods
     let hs = jwt::get_signing_method("HS256").unwrap();
-    let tok = jwt::new_with_claims(&*hs, &cl).signed_string(b"secret".to_vec()).unwrap();
-    let e = validate(&o, &tok, "", "").await.0.unwrap_err().to_string();
+    let token = jwt::new_with_claims(&*hs, &cl).signed_string(b"secret".to_vec()).unwrap();
+    let e = validate(&o, &token, "", "").await.0.unwrap_err().to_string();
     assert!(e.contains("signing method HS256 is invalid"), "{e}");
     // garbage
     assert!(validate(&o, "not-a-jwt", "", "").await.0.is_err());

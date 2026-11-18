@@ -280,7 +280,7 @@ impl XlMetaV1Object {
             return Err(StorageError::FileCorrupt.into());
         }
 
-        let fi = FileInfo {
+        let file_info = FileInfo {
             volume: volume.to_string(),
             name: path.to_string(),
             mod_time: m.stat.mod_time.clone(),
@@ -295,7 +295,7 @@ impl XlMetaV1Object {
             ..Default::default()
         };
 
-        Ok(fi)
+        Ok(file_info)
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
@@ -309,14 +309,14 @@ impl XlMetaV1Object {
         let mut crc = hash_deterministic_string(c.meta.iter().flatten());
         c.meta = None;
 
-        if let Ok(bts) = c.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
-            meta_data_pool_put(bts);
+        if let Ok(bytes) = c.marshal_msg(meta_data_pool_get()) {
+            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+            meta_data_pool_put(bytes);
         }
 
         // Combine upper and lower part
-        let tmp: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();
-        tmp
+        let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();
+        temporary
     }
 }
 

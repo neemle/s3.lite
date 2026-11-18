@@ -14,11 +14,11 @@ impl BucketMetadataSys {
     // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
     async fn load_shared(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
         match load_bucket_metadata(self.app, ctx, obj_api, bucket).await {
-            Ok(meta) => (meta, None),
-            Err(err) => {
+            Ok(metadata) => (metadata, None),
+            Err(error) => {
                 // bucket metadata not yet initialized
-                let err = if self.initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
-                (new_bucket_metadata(bucket), Some(s3lite_errkit::Shared::new(err)))
+                let error = if self.initialized() { error } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
+                (new_bucket_metadata(bucket), Some(s3lite_errkit::Shared::new(error)))
             }
         }
     }
@@ -40,12 +40,12 @@ impl BucketMetadataSys {
 
         {
             let sys = self.rw_mutex.read();
-            if let Some(meta) = sys.metadata_map.get(bucket) {
-                return (meta.clone(), reloaded, Ok(()));
+            if let Some(metadata) = sys.metadata_map.get(bucket) {
+                return (metadata.clone(), reloaded, Ok(()));
             }
         }
 
-        let ((meta, err), _) = self.group.work(bucket, || self.load_shared(ctx, &obj_api, bucket)).await;
+        let ((metadata, err), _) = self.group.work(bucket, || self.load_shared(ctx, &obj_api, bucket)).await;
         let mut sys = self.rw_mutex.write();
         // A writer may have published a newer configuration while the disk read
         // was in flight. Never replace that publication with the older load.
@@ -53,12 +53,12 @@ impl BucketMetadataSys {
             return (current.clone(), false, Ok(()));
         }
         if let Some(err) = err {
-            return (meta, false, Err(err.error()));
+            return (metadata, false, Err(err.error()));
         }
-        sys.metadata_map.insert(bucket.to_string(), meta.clone());
+        sys.metadata_map.insert(bucket.to_string(), metadata.clone());
         sys.clear_load_failure(bucket);
 
-        (meta, true, Ok(()))
+        (metadata, true, Ok(()))
     }
 
     // Init - initializes bucket metadata system for all buckets.
@@ -87,8 +87,8 @@ impl BucketMetadataSys {
                 tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
 
                 let _ = obj_api.heal_bucket(ctx, &buckets[index], admin_types::HealOpts { recreate: true, ..Default::default() }).await;
-                let meta = load_bucket_metadata(self.app, ctx, &obj_api, &buckets[index]).await?;
-                Ok(meta)
+                let metadata = load_bucket_metadata(self.app, ctx, &obj_api, &buckets[index]).await?;
+                Ok(metadata)
             }
         })).await;
 
@@ -112,23 +112,23 @@ impl BucketMetadataSys {
         // instead of serializing the Go routines.
         {
             let mut sys = self.rw_mutex.write();
-            for (i, meta) in bucket_metas.iter().enumerate() {
+            for (i, metadata) in bucket_metas.iter().enumerate() {
                 if errs[i].is_some() {
                     sys.note_load_failure(&buckets[i]);
                     continue;
                 }
                 sys.clear_load_failure(&buckets[i]);
-                sys.metadata_map.insert(buckets[i].clone(), meta.clone().unwrap());
+                sys.metadata_map.insert(buckets[i].clone(), metadata.clone().unwrap());
             }
         }
 
-        for (i, meta) in bucket_metas.iter().enumerate() {
+        for (i, metadata) in bucket_metas.iter().enumerate() {
             if errs[i].is_some() {
                 continue;
             }
-            let meta = meta.as_ref().unwrap();
-            self.notify.event_notifier.set(&buckets[i], meta);   // set notification targets
-            self.repl.bucket_target_sys.set(&buckets[i], meta); // set remote replication targets
+            let metadata = metadata.as_ref().unwrap();
+            self.notify.event_notifier.set(&buckets[i], metadata);   // set notification targets
+            self.repl.bucket_target_sys.set(&buckets[i], metadata); // set remote replication targets
         }
     }
 
@@ -169,7 +169,7 @@ impl BucketMetadataSys {
                             let bucket = buckets[i].name.clone();
                             let mut updated = false;
 
-                            let meta = match load_bucket_metadata(self.app, ctx, &obj_api, &bucket).await {
+                            let metadata = match load_bucket_metadata(self.app, ctx, &obj_api, &bucket).await {
                                 Ok(m) => m,
                                 Err(err) => {
                                     internal_log_if(ctx, err, &[logger::WARNING_KIND]);
@@ -186,16 +186,16 @@ impl BucketMetadataSys {
                                 let mut sys = self.rw_mutex.write();
                                 // Update if the bucket metadata in the memory is older than on-disk one
                                 let lu = sys.metadata_map.get(&bucket).cloned().unwrap_or_default().last_update();
-                                if lu < meta.last_update() {
+                                if lu < metadata.last_update() {
                                     updated = true;
-                                    sys.metadata_map.insert(bucket.clone(), meta.clone());
+                                    sys.metadata_map.insert(bucket.clone(), metadata.clone());
                                 }
                                 sys.clear_load_failure(&bucket);
                             }
 
                             if updated {
-                                self.notify.event_notifier.set(&bucket, &meta);
-                                self.repl.bucket_target_sys.set(&bucket, &meta);
+                                self.notify.event_notifier.set(&bucket, &metadata);
+                                self.repl.bucket_target_sys.set(&bucket, &metadata);
                             }
 
                             wait.await; // wait to proceed to next entry.
@@ -250,7 +250,7 @@ pub fn new_bucket_metadata_sys(app: &'static AppState) -> BucketMetadataSys {
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system over the given state and system directory.
-pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys: SysDirs) -> BucketMetadataSys {
+pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys_dirs: SysDirs) -> BucketMetadataSys {
     BucketMetadataSys {
         app,
         obj_api: RWMutex::new(None),
@@ -262,7 +262,7 @@ pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys: SysDirs) -> Buc
         group: Arc::new(BucketLoads::default()),
         notify: &app.notify,
         repl: &app.repl,
-        sys,
+        sys: sys_dirs,
     }
 }
 

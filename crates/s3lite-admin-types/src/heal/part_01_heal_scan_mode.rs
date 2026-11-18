@@ -118,14 +118,14 @@ impl std::fmt::Display for HealItemType {
 }
 
 impl From<&str> for HealItemType {
-    fn from(s: &str) -> Self {
-        HealItemType(std::borrow::Cow::Owned(s.to_string()))
+    fn from(text: &str) -> Self {
+        HealItemType(std::borrow::Cow::Owned(text.to_string()))
     }
 }
 
 impl From<String> for HealItemType {
-    fn from(s: String) -> Self {
-        HealItemType(std::borrow::Cow::Owned(s))
+    fn from(text: String) -> Self {
+        HealItemType(std::borrow::Cow::Owned(text))
     }
 }
 

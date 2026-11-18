@@ -192,8 +192,8 @@ impl Transition {
 
     /// NextDue returns upcoming transition date for obj and true if applicable,
     /// returns false otherwise.
-    pub(crate) fn next_due(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
-        if !obj.is_latest || self.is_null() {
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
+        if !object.is_latest || self.is_null() {
             return (zero_time(), false);
         }
 
@@ -203,8 +203,8 @@ impl Transition {
 
         // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since its creation.
         if self.days.0 == 0 {
-            return (obj.mod_time, true);
+            return (object.mod_time, true);
         }
-        (expected_expiry_time(obj.mod_time, self.days.0), true)
+        (expected_expiry_time(object.mod_time, self.days.0), true)
     }
 }

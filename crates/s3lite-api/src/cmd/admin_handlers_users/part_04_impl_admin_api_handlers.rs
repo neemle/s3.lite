@@ -23,29 +23,29 @@ pub(crate) struct ServiceAccountCall {
 
 impl AdminAPIHandlers {
     /// Reads and authorizes the request that creates a service account (for the LDAP variant of the API too).
-    pub(crate) async fn read_service_account_call(&self, c: &mut AdminCall, ldap: bool) -> Failable<ServiceAccountCall> {
-        let (cred, owner) = c.signed().await?;
-        let mut create_req = self.read_create_request(c).await?;
+    pub(crate) async fn read_service_account_call(&self, call: &mut AdminCall, ldap: bool) -> Failable<ServiceAccountCall> {
+        let (credentials, owner) = call.signed().await?;
+        let mut create_req = self.read_create_request(call).await?;
         // If the request did not set a TargetUser, the service account is created for the request sender.
-        let target_user = Some(create_req.target_user.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| cred.access_key.clone());
+        let target_user = Some(create_req.target_user.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| credentials.access_key.clone());
         let description = Some(create_req.description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| create_req.comment.clone());
-        self.authorize_create(c, (&cred, owner), (&create_req, &target_user), ldap).await?;
-        let opts = NewServiceAccountOpts {
+        self.authorize_create(call, (&credentials, owner), (&create_req, &target_user), ldap).await?;
+        let options = NewServiceAccountOpts {
             access_key: create_req.access_key.clone(),
             secret_key: create_req.secret_key.clone(),
             name: create_req.name.clone(),
             description,
             expiration: create_req.expiration,
             claims: serde_json::Map::new(),
-            session_policy: self.create_session_policy(c, &mut create_req)?,
+            session_policy: self.create_session_policy(call, &mut create_req)?,
             ..Default::default()
         };
-        Ok(ServiceAccountCall { cred, opts, create_req, target_user })
+        Ok(ServiceAccountCall { cred: credentials, opts: options, create_req, target_user })
     }
 
     /// The decoded and checked request body.
-    async fn read_create_request(&self, c: &mut AdminCall) -> Failable<admin_types::AddServiceAccountReq> {
-        let mut create_req: admin_types::AddServiceAccountReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
+    async fn read_create_request(&self, call: &mut AdminCall) -> Failable<admin_types::AddServiceAccountReq> {
+        let mut create_req: admin_types::AddServiceAccountReq = call.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
         if let Some(exp) = create_req.expiration
             && !timestamp_is_zero(&exp)
         {
@@ -55,37 +55,37 @@ impl AdminAPIHandlers {
         // The access key cannot have space characters beginning and end of the string. The validation would happen client side
         // as well, so only a generic error message is sent.
         if has_space_be(&create_req.access_key) || create_req.ensure_valid().is_err() {
-            return Err(c.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
+            return Err(call.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
         }
         Ok(create_req)
     }
 
     /// Creating an access key for another user needs the action, for oneself only no explicit deny.
-    async fn authorize_create(&self, c: &AdminCall, caller: (&auth::Credentials, bool), target: (&admin_types::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
+    async fn authorize_create(&self, call: &AdminCall, caller: (&auth::Credentials, bool), target: (&admin_types::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
         let (cred, owner) = caller;
         let (create_req, target_user) = target;
-        let mut args = c.args(cred, owner, policy::CREATE_SERVICE_ACCOUNT_ADMIN_ACTION);
-        c.or_fail(add_expiration_to_cond_values(&create_req.expiration, &mut args.condition_values))?;
+        let mut args = call.args(cred, owner, policy::CREATE_SERVICE_ACCOUNT_ADMIN_ACTION);
+        call.or_fail(add_expiration_to_cond_values(&create_req.expiration, &mut args.condition_values))?;
         args.deny_only = target_user == cred.access_key || target_user == cred.parent_user;
         if ldap && !args.deny_only {
             let res = self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(target_user).ok().flatten();
             args.deny_only = res.is_some_and(|res| res.norm_dn == cred.parent_user);
         }
-        if !c.is_allowed(args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        if !call.is_allowed(args).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         let derived_own = (target_user == cred.access_key || target_user == cred.parent_user) && !cred.parent_user.is_empty();
         let effective_target = if derived_own { &cred.parent_user } else { target_user };
         let root_target = *effective_target == self.app.iam.active_cred.read().access_key && !can_manage_root_credentials(&self.app.iam, cred);
         if self.app.iam.authz_plugin().is_none() && (has_active_session_policy(cred) || root_target) {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         Ok(())
     }
 
     /// The session policy of the request, none when it is absent, null or empty (inheritance, also for expiring keys: the
     /// replication request is normalized as well as the local credential).
-    fn create_session_policy(&self, c: &AdminCall, create_req: &mut admin_types::AddServiceAccountReq) -> Failable<Option<policy::Policy>> {
+    fn create_session_policy(&self, call: &AdminCall, create_req: &mut admin_types::AddServiceAccountReq) -> Failable<Option<policy::Policy>> {
         let trimmed = trim_space_bytes(&create_req.policy);
         if trimmed.is_empty() || trimmed == b"null" {
             if !trimmed.is_empty() {
@@ -93,7 +93,7 @@ impl AdminAPIHandlers {
             }
             return Ok(None);
         }
-        let parsed = c.or_fail(parse_session_policy_strict_bytes(&trimmed))?;
+        let parsed = call.or_fail(parse_session_policy_strict_bytes(&trimmed))?;
         if parsed.is_blank() {
             create_req.policy = Vec::new();
             return Ok(None);
@@ -102,52 +102,52 @@ impl AdminAPIHandlers {
     }
 
     // AddServiceAccount - PUT /api/v1/service-accounts
-    pub async fn add_service_account(&self, mut c: AdminCall) -> AdminResult {
-        let ServiceAccountCall { cred, mut opts, create_req, mut target_user } = self.read_service_account_call(&mut c, false).await?;
+    pub async fn add_service_account(&self, mut call: AdminCall) -> AdminResult {
+        let ServiceAccountCall { cred, mut opts, create_req, mut target_user } = self.read_service_account_call(&mut call, false).await?;
         if create_req.access_key == self.app.iam.active_cred.read().access_key {
-            return Err(c.fail(ERR_ADD_USER_INVALID_ARGUMENT));
+            return Err(call.fail(ERR_ADD_USER_INVALID_ARGUMENT));
         }
-        let target_groups = self.service_account_target(&c, &cred, &mut opts, &mut target_user).await?;
-        let (new_cred, updated_at) = c.or_fail(self.app.iam.iam_sys.new_service_account(&c.ctx, &target_user, target_groups, opts.clone()).await)?;
-        let reply = c.ok_json(&add_service_account_resp(&new_cred))?;
+        let target_groups = self.service_account_target(&call, &cred, &mut opts, &mut target_user).await?;
+        let (new_cred, updated_at) = call.or_fail(self.app.iam.iam_sys.new_service_account(&call.ctx, &target_user, target_groups, opts.clone()).await)?;
+        let reply = call.ok_json(&add_service_account_resp(&new_cred))?;
         // Call hook for cluster-replication if the service account is not for a root user.
         if new_cred.parent_user != self.app.iam.active_cred.read().access_key {
-            c.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
+            call.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
         }
         Ok(reply)
     }
 
     /// Settles the user the account is for and the groups of that user, with the claims the account carries.
-    pub(crate) async fn service_account_target(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
+    pub(crate) async fn service_account_target(&self, call: &AdminCall, cred: &auth::Credentials, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
         if self.app.iam.iam_sys.get_users_sys_type() == SRV_USERS_SYS_TYPE && *target_user != cred.access_key {
-            self.require_parent_user(c, target_user).await?;
+            self.require_parent_user(call, target_user).await?;
         }
         // The request sender may act through a service account or an STS account: then the parent is who the account is for.
         if *target_user == cred.access_key || *target_user == parent_or_self(cred) {
-            return self.own_service_account(c, cred, opts, target_user);
+            return self.own_service_account(call, cred, options, target_user);
         }
         if self.app.iam.iam_sys.ldap_config.read().enabled() {
-            return self.ldap_service_account(c, opts, target_user).await;
+            return self.ldap_service_account(call, options, target_user).await;
         }
         Ok(Vec::new())
     }
 
     /// For the internal IDP the parent of the account must exist: a regular user or the root account.
-    async fn require_parent_user(&self, c: &AdminCall, target_user: &str) -> Failable<()> {
-        let (_, is_regular_user) = self.app.iam.iam_sys.get_user(&c.ctx, target_user).await;
+    async fn require_parent_user(&self, call: &AdminCall, target_user: &str) -> Failable<()> {
+        let (_, is_regular_user) = self.app.iam.iam_sys.get_user(&call.ctx, target_user).await;
         if is_regular_user || target_user == self.app.iam.active_cred.read().access_key {
             return Ok(());
         }
-        let mut api_err = to_admin_api_err(&c.ctx, Error::new(IamError::NoSuchUser));
+        let mut api_err = to_admin_api_err(&call.ctx, Error::new(IamError::NoSuchUser));
         api_err.description = format!("Specified target user {target_user} does not exist");
-        Err(c.fail_api(api_err))
+        Err(call.fail_api(api_err))
     }
 
     /// The account is for the request sender: a real user, not derived credentials.
-    pub(crate) fn own_service_account(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
+    pub(crate) fn own_service_account(&self, call: &AdminCall, cred: &auth::Credentials, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
         if cred.is_service_account() || cred.is_temp() {
             if cred.parent_user.is_empty() {
-                return Err(c.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));
+                return Err(call.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));
             }
             *target_user = cred.parent_user.clone();
         }
@@ -157,78 +157,78 @@ impl AdminAPIHandlers {
             if k == EXP_CLAIM || k == policy::SESSION_POLICY_NAME || *k == *SESSION_POLICY_NAME_EXTRACTED || *k == iam_policy_claim_name_sa() {
                 continue;
             }
-            opts.claims.insert(k.clone(), v.clone());
+            options.claims.insert(k.clone(), v.clone());
         }
         Ok(cred.groups.clone())
     }
 
     /// With LDAP the target user resolves to a DN, and the account carries the groups and attributes of that user.
-    async fn ldap_service_account(&self, c: &AdminCall, opts: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
-        opts.claims.insert(LDAP_USER_N.to_string(), target_user.clone().into()); // simple username
+    async fn ldap_service_account(&self, call: &AdminCall, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
+        options.claims.insert(LDAP_USER_N.to_string(), target_user.clone().into()); // simple username
         let lookup_user = target_user.clone();
         let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
-        let (lookup_result, groups) = c.or_fail(ldap_off_runtime(ldap_config, move |ldap| ldap.lookup_user_dn(&lookup_user)).await)?;
+        let (lookup_result, groups) = call.or_fail(ldap_off_runtime(ldap_config, move |ldap| ldap.lookup_user_dn(&lookup_user)).await)?;
         let lookup_result: xldap::DNSearchResult = lookup_result;
         *target_user = lookup_result.norm_dn.clone();
-        opts.claims.insert(LDAP_USER.to_string(), target_user.clone().into()); // username DN
-        opts.claims.insert(LDAP_ACTUAL_USER.to_string(), lookup_result.actual_dn.clone().into());
+        options.claims.insert(LDAP_USER.to_string(), target_user.clone().into()); // username DN
+        options.claims.insert(LDAP_ACTUAL_USER.to_string(), lookup_result.actual_dn.clone().into());
         // Add LDAP attributes that were looked up into the claims.
         for (attrib_key, attrib_value) in &lookup_result.attributes {
-            opts.claims.insert(format!("{LDAP_ATTRIB_PREFIX}{attrib_key}"), attrib_value.clone().into());
+            options.claims.insert(format!("{LDAP_ATTRIB_PREFIX}{attrib_key}"), attrib_value.clone().into());
         }
         Ok(groups)
     }
 
     // UpdateServiceAccount - POST /api/v1/service-accounts/{accessKey}
-    pub async fn update_service_account(&self, mut c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let access_key = c.var("accessKey");
+    pub async fn update_service_account(&self, mut call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
+        let access_key = call.var("accessKey");
         if access_key.is_empty() {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
-        let (svc_account, _) = c.or_fail(self.app.iam.iam_sys.get_service_account(&c.ctx, &access_key).await)?;
-        let update_req = self.read_update_request(&mut c).await?;
-        self.authorize_update(&c, (&cred, owner), &svc_account, &update_req).await?;
-        let opts = self.update_options(&c, &update_req, &svc_account)?;
-        let updated_at = c.or_fail(self.app.iam.iam_sys.update_service_account(&c.ctx, &access_key, opts).await)?;
+        let (svc_account, _) = call.or_fail(self.app.iam.iam_sys.get_service_account(&call.ctx, &access_key).await)?;
+        let update_req = self.read_update_request(&mut call).await?;
+        self.authorize_update(&call, (&credentials, owner), &svc_account, &update_req).await?;
+        let options = self.update_options(&call, &update_req, &svc_account)?;
+        let updated_at = call.or_fail(self.app.iam.iam_sys.update_service_account(&call.ctx, &access_key, options).await)?;
         // Call site replication hook - non-root user accounts are replicated. The hook sends the account as it is stored after
         // this edit, not the fields the request changed (see replicationItem).
         if svc_account.parent_user != self.app.iam.active_cred.read().access_key {
-            c.iam_hook(updated_service_account_item(&access_key, updated_at)).await;
+            call.iam_hook(updated_service_account_item(&access_key, updated_at)).await;
         }
-        c.ok()
+        call.ok()
     }
 
     /// The decoded and validated update request.
-    async fn read_update_request(&self, c: &mut AdminCall) -> Failable<admin_types::UpdateServiceAccountReq> {
-        let update_req: admin_types::UpdateServiceAccountReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
+    async fn read_update_request(&self, call: &mut AdminCall) -> Failable<admin_types::UpdateServiceAccountReq> {
+        let update_req: admin_types::UpdateServiceAccountReq = call.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
         // Since this validation would happen client side as well, only a generic error message is sent.
-        update_req.ensure_valid().map_err(|_| c.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT))?;
+        update_req.ensure_valid().map_err(|_| call.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT))?;
         Ok(update_req)
     }
 
     /// Updating requires the update action. Under built-in IAM, session-limited callers cannot update credentials, and only
     /// unrestricted root credentials can manage root's service accounts. A user updating their own access keys is blocked
     /// pending a re-design (they can delete and re-create them).
-    async fn authorize_update(&self, c: &AdminCall, caller: (&auth::Credentials, bool), svc_account: &auth::Credentials, update_req: &admin_types::UpdateServiceAccountReq) -> Failable<()> {
+    async fn authorize_update(&self, call: &AdminCall, caller: (&auth::Credentials, bool), svc_account: &auth::Credentials, update_req: &admin_types::UpdateServiceAccountReq) -> Failable<()> {
         let (cred, owner) = caller;
-        let mut args = c.args(cred, owner, policy::UPDATE_SERVICE_ACCOUNT_ADMIN_ACTION);
-        c.or_fail(add_expiration_to_cond_values(&update_req.new_expiration, &mut args.condition_values))?;
-        if !c.is_allowed(args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        let mut args = call.args(cred, owner, policy::UPDATE_SERVICE_ACCOUNT_ADMIN_ACTION);
+        call.or_fail(add_expiration_to_cond_values(&update_req.new_expiration, &mut args.condition_values))?;
+        if !call.is_allowed(args).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         let root_account = svc_account.parent_user == self.app.iam.active_cred.read().access_key && !can_manage_root_credentials(&self.app.iam, cred);
         if self.app.iam.authz_plugin().is_none() && (has_active_session_policy(cred) || root_account) {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         Ok(())
     }
 
     /// A request without a policy, or with a JSON null for one, keeps the policy the account has. An empty policy document is
     /// passed on as such: it is the request to remove the embedded policy.
-    fn update_options(&self, c: &AdminCall, update_req: &admin_types::UpdateServiceAccountReq, svc_account: &auth::Credentials) -> Failable<UpdateServiceAccountOpts> {
+    fn update_options(&self, call: &AdminCall, update_req: &admin_types::UpdateServiceAccountReq, svc_account: &auth::Credentials) -> Failable<UpdateServiceAccountOpts> {
         let trimmed_policy = trim_space_bytes(&update_req.new_policy);
-        let sp = if trimmed_policy.is_empty() || trimmed_policy == b"null" { None } else { Some(c.or_fail(parse_session_policy_strict_bytes(&trimmed_policy))?) };
+        let sp = if trimmed_policy.is_empty() || trimmed_policy == b"null" { None } else { Some(call.or_fail(parse_session_policy_strict_bytes(&trimmed_policy))?) };
         Ok(UpdateServiceAccountOpts {
             secret_key: update_req.new_secret_key.clone(),
             status: update_req.new_status.clone(),
@@ -252,7 +252,7 @@ pub fn add_service_account_resp(new_cred: &auth::Credentials) -> admin_types::Ad
 }
 
 /// The site replication item of a new service account.
-pub fn new_service_account_item(new_cred: &auth::Credentials, opts: &NewServiceAccountOpts, create_req: &admin_types::AddServiceAccountReq, updated_at: Timestamp) -> admin_types::SRIAMItem {
+pub fn new_service_account_item(new_cred: &auth::Credentials, options: &NewServiceAccountOpts, create_req: &admin_types::AddServiceAccountReq, updated_at: Timestamp) -> admin_types::SRIAMItem {
     let create = admin_types::SRSvcAccCreate {
         parent: new_cred.parent_user.clone(),
         access_key: new_cred.access_key.clone(),
@@ -260,7 +260,7 @@ pub fn new_service_account_item(new_cred: &auth::Credentials, opts: &NewServiceA
         groups: new_cred.groups.clone(),
         name: new_cred.name.clone(),
         description: new_cred.description.clone(),
-        claims: opts.claims.clone().into_iter().collect(),
+        claims: options.claims.clone().into_iter().collect(),
         session_policy: admin_types::SRSessionPolicy::from(create_req.policy.clone()),
         status: auth::ACCOUNT_ON.to_string(),
         expiration: create_req.expiration,

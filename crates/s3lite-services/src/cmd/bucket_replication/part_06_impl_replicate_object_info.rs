@@ -160,7 +160,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 header_size += k.len() + v.len();
             }
 
-            let opts = bandwidth::MonitorReaderOptions {
+            let options = bandwidth::MonitorReaderOptions {
                 bucket_options: bandwidth::BucketOptions {
                     name: ri.bucket.clone(),
                     replication_arn: tgt.arn.clone(),
@@ -175,7 +175,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 new_ctx = nc;
                 cancel = Some(c_);
             }
-            let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+            let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
             let perr: Option<Error>;
             if is_mp {
                 perr = replicate_object_with_multipart(&app.cfg, ctx, &c, &tgt.bucket, &object, &mut r, &obj_info, put_opts).await.err();

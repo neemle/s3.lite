@@ -154,8 +154,8 @@ async fn refresh_lock_with_a_cancelled_caller_fails_with_context_canceled() {
     grab(&ls, "u").await;
     let ctx = token();
     ctx.cancel();
-    let err = refresh_lock(&ctx, &dsync_of(&ls), "u", "s", 2).await.unwrap_err();
-    assert!(err.to_string().contains("context canceled"), "{err}");
+    let error = refresh_lock(&ctx, &dsync_of(&ls), "u", "s", 2).await.unwrap_err();
+    assert!(error.to_string().contains("context canceled"), "{error}");
 }
 
 #[tokio::test(start_paused = true)]

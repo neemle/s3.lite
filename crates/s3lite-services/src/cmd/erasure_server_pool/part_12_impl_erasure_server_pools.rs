@@ -8,7 +8,7 @@ impl ErasureServerPools {
 
     // Walk a bucket, optionally prefix recursively, until we have returned
     // all the contents of the provided bucket+prefix.
-    pub async fn walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
+    pub async fn walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
         use futures::future::BoxFuture;
         use rand::seq::SliceRandom;
         if let Err(err) = check_list_objs_args(ctx, self.sys(), bucket, prefix, "") {
@@ -59,7 +59,7 @@ impl ErasureServerPools {
                 let cancel_cause = cancel_cause.clone();
                 let bucket = bucket.to_string();
                 let prefix = prefix.to_string();
-                let opts = opts.clone();
+                let options = options.clone();
                 tokio::spawn(async move {
                     // defer xioutil.SafeClose(listOut) -- listOut is dropped when the task ends
                     let send: Arc<dyn Fn(MetaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync> = {
@@ -81,7 +81,7 @@ impl ErasureServerPools {
                         })
                     };
 
-                    let mut ask_disks = get_list_quorum(&opts.ask_disks, set.set_drive_count as i32);
+                    let mut ask_disks = get_list_quorum(&options.ask_disks, set.set_drive_count as i32);
                     if ask_disks == -1 {
                         let new_disks = get_quorum_disks(&disks, &infos, disks.len().div_ceil(2) as i32);
                         if !new_disks.is_empty() {
@@ -109,7 +109,7 @@ impl ErasureServerPools {
                     }
 
                     let mut requested_versions = 0;
-                    if opts.latest_only {
+                    if options.latest_only {
                         requested_versions = 1;
                     }
 
@@ -141,8 +141,8 @@ impl ErasureServerPools {
                         path: path,
                         filter_prefix: filter_prefix,
                         recursive: true,
-                        forward_to: opts.marker.clone(),
-                        per_disk_limit: opts.limit,
+                        forward_to: options.marker.clone(),
+                        per_disk_limit: options.limit,
                         min_disks: listing_quorum,
                         report_not_found: false,
                         agreed: Some(Box::new(move |e: MetaCacheEntry| send_agreed(e))),
@@ -177,7 +177,7 @@ impl ErasureServerPools {
             let cancel_cause = cancel_cause.clone();
             let context_cause = context_cause.clone();
             let bucket = bucket.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             let dec = self.deps.cfg;
             tokio::spawn(async move {
                 // sendErr: select on results<- or parentCtx.Done()
@@ -208,7 +208,7 @@ impl ErasureServerPools {
                 // body; the `defer` of the Go goroutine runs once the loop is left
                 let body = async {
                     while let Some(mut entry) = merged_rx.recv().await {
-                        if opts.latest_only {
+                        if options.latest_only {
                             let fi = match entry.file_info(&bucket) {
                                 Ok(fi) => fi,
                                 Err(err) => {
@@ -216,7 +216,7 @@ impl ErasureServerPools {
                                     return;
                                 }
                             };
-                            if let Some(filter) = &opts.filter {
+                            if let Some(filter) = &options.filter {
                                 if filter(fi.clone())
                                     && !send!(fi.to_object_info(dec, &bucket, &fi.name, vcfg.as_ref().is_some_and(|v| v.versioned(&fi.name)))) {
                                         return;
@@ -235,12 +235,12 @@ impl ErasureServerPools {
                         };
 
                         // Note: entry.fileInfoVersions returns versions sorted in reverse chronological order based on ModTime
-                        if opts.versions_sort == WALK_VERSIONS_SORT_ASC {
+                        if options.versions_sort == WALK_VERSIONS_SORT_ASC {
                             VersionsSorter(&mut fivs.versions).reverse();
                         }
 
                         for version in fivs.versions.iter() {
-                            if let Some(filter) = &opts.filter {
+                            if let Some(filter) = &options.filter {
                                 if filter(version.clone())
                                     && !send!(version.to_object_info(dec, &bucket, &version.name, vcfg.as_ref().is_some_and(|v| v.versioned(&version.name)))) {
                                         return;

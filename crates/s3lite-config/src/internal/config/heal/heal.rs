@@ -104,9 +104,9 @@ pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::
 pub(crate) const MINIMUM_BITROT_CYCLE_IN_MONTHS: i64 = 1;
 
 // Returns signed nanoseconds (Go time.Duration), -1 on error.
-pub fn parse_bitrot_config(s: &str) -> Result<i64> {
+pub fn parse_bitrot_config(text: &str) -> Result<i64> {
     // Try to parse as a boolean
-    if let Ok(enabled) = config::parse_bool(s) {
+    if let Ok(enabled) = config::parse_bool(text) {
         match enabled {
             true => return Ok(0),
             false => return Ok(-1),
@@ -114,11 +114,11 @@ pub fn parse_bitrot_config(s: &str) -> Result<i64> {
     }
 
     // Try to parse as a number of months
-    if !s.ends_with('m') {
+    if !text.ends_with('m') {
         return Err(anyhow!("unknown format"));
     }
 
-    let months: i64 = s.strip_suffix('m').unwrap_or(s).parse::<i64>()?;
+    let months: i64 = text.strip_suffix('m').unwrap_or(text).parse::<i64>()?;
 
     if months < MINIMUM_BITROT_CYCLE_IN_MONTHS {
         return Err(anyhow!("minimum bitrot cycle is {} month(s)", MINIMUM_BITROT_CYCLE_IN_MONTHS));
@@ -134,8 +134,8 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     config::check_valid_keys(config::HEAL_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
     let bitrot = env::get_value(ENV_BITROT, &kvs.get_with_default(BITROT, &DEFAULT_KVS));
-    if let Err(err) = parse_bitrot_config(&bitrot) {
-        return Err(anyhow!("'heal:bitrotscan' value invalid: {}", err));
+    if let Err(error) = parse_bitrot_config(&bitrot) {
+        return Err(anyhow!("'heal:bitrotscan' value invalid: {}", error));
     }
 
     cfg.bitrot = bitrot;
@@ -143,17 +143,17 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     // a negative sleep returns at once, like zero
     cfg.sleep = match s3lite_time::parse_signed_duration(&env::get_value(ENV_SLEEP, &kvs.get_with_default(SLEEP, &DEFAULT_KVS))) {
         Ok(v) => v.to_std(),
-        Err(err) => return Err(anyhow!("'heal:max_sleep' value invalid: {}", err)),
+        Err(error) => return Err(anyhow!("'heal:max_sleep' value invalid: {}", error)),
     };
     cfg.io_count = match env::get_value(ENV_IO_COUNT, &kvs.get_with_default(IO_COUNT, &DEFAULT_KVS)).parse::<i64>() {
         Ok(v) => v,
-        Err(err) => return Err(anyhow!("'heal:max_io' value invalid: {}", err)),
+        Err(error) => return Err(anyhow!("'heal:max_io' value invalid: {}", error)),
     };
     let ws = env::get_value(ENV_DRIVE_WORKERS, &kvs.get_with_default(DRIVE_WORKERS, &DEFAULT_KVS));
     if ws != "" {
         let w: i64 = match ws.parse::<i64>() {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("'heal:drive_workers' value invalid: {}", err)),
+            Err(error) => return Err(anyhow!("'heal:drive_workers' value invalid: {}", error)),
         };
         if w < 1 {
             return Err(anyhow!("'heal:drive_workers' value invalid: zero or negative integer unsupported"));

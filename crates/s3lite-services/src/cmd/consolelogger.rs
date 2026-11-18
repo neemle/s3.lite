@@ -79,17 +79,17 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// SetNodeName - sets the node name if any after distributed setup has initialized
-    pub fn set_node_name(&self, rt: &RuntimeState) {
+    pub fn set_node_name(&self, runtime: &RuntimeState) {
         let sys = self;
-        if !rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if !runtime.is_dist_erasure.load(Ordering::SeqCst) {
             *sys.node_name.lock() = String::new();
             return;
         }
 
-        let host = match xnet::parse_host(&rt.local_node_name.read()) {
+        let host = match xnet::parse_host(&runtime.local_node_name.read()) {
             Ok(h) => h,
-            Err(err) => {
-                logger::fatal_if(Some(&err), "Unable to start console logging subsystem", &[]);
+            Err(error) => {
+                logger::fatal_if(Some(&error), "Unable to start console logging subsystem", &[]);
                 return;
             }
         };
@@ -113,7 +113,7 @@ impl HTTPConsoleLoggerSys {
             let _ = logger::add_system_target(&GLOBAL_CONTEXT, sys.clone()).await;
         }
 
-        let mut cnt: usize = 0;
+        let mut count: usize = 0;
         // by default send all console logs in the ring buffer unless node or limit query parameters
         // are set.
         if last > DEFAULT_LOG_BUFFER_COUNT as i32 || last <= 0 {
@@ -127,15 +127,15 @@ impl HTTPConsoleLoggerSys {
             sys.log_buf.lock().execute(|p| {
                 if let Some(lg) = p
                     && lg.send_log(node, log_kind) {
-                        last_n[cnt % last] = lg.clone();
-                        cnt += 1;
+                        last_n[count % last] = lg.clone();
+                        count += 1;
                     }
             });
         }
         // send last n console log messages in order filtered by node
-        if cnt > 0 {
+        if count > 0 {
             for i in 0..last {
-                let entry = last_n[(cnt + i) % last].clone();
+                let entry = last_n[(count + i) % last].clone();
                 if entry == log::Info::default() {
                     continue;
                 }
@@ -222,15 +222,15 @@ impl HTTPConsoleLoggerSys {
         {
             let _g = sys.rw_mutex.write();
             // add log to ring buffer
-            let mut buf = sys.log_buf.lock();
-            buf.set_value(lg);
-            buf.next();
+            let mut buffer = sys.log_buf.lock();
+            buffer.set_value(lg);
+            buffer.next();
         }
-        let err = sys.console.deliver_entry(entry);
-        if err.is_err() {
+        let error = sys.console.deliver_entry(entry);
+        if error.is_err() {
             sys.failed_messages.fetch_add(1, Ordering::SeqCst);
         }
-        err
+        error
     }
 }
 

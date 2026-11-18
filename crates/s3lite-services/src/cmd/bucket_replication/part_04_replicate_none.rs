@@ -112,8 +112,8 @@ pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op
 
     let mut compare_meta2: HashMap<String, String> = HashMap::new();
     for (k, v) in oi2.metadata.iter() {
-        let val = v.join(",");
-        if empty_lock_value(k, &val) {
+        let value = v.join(",");
+        if empty_lock_value(k, &value) {
             continue;
         }
         let mut found = false;
@@ -125,7 +125,7 @@ pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op
             break;
         }
         if found {
-            compare_meta2.insert(k.to_lowercase(), val);
+            compare_meta2.insert(k.to_lowercase(), value);
         }
     }
 
@@ -192,8 +192,8 @@ pub(crate) fn retention_removed_at_source(oi: &ObjectInfo) -> bool {
 /// cmd/object-handlers.go:3275).
 pub(crate) async fn target_retention_confirmed_absent(ctx: &Ctx, tgt: &dyn ObjectRetentionGetter, bucket: &str, object: &str, version_id: &str) -> bool {
     let (mode, _) = match tgt.get_object_retention(ctx, bucket, object, version_id).await {
-        Err(err) => {
-            return s3c::to_error_response(&err).code == "NoSuchObjectLockConfiguration";
+        Err(error) => {
+            return s3c::to_error_response(&error).code == "NoSuchObjectLockConfiguration";
         }
         Ok(v) => v,
     };

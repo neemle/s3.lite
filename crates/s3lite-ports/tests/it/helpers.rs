@@ -33,25 +33,25 @@ fn storage_paths_convert_from_any_string_like() {
 
 #[test]
 fn a_storage_trait_object_displays_as_its_string() {
-    let st: Arc<dyn StorageAPI> = Arc::new(FakeStorage::new("/mnt/disk1"));
-    assert_eq!(format!("{}", &*st), "/mnt/disk1");
-    assert_eq!(st.to_string(), "/mnt/disk1");
+    let state: Arc<dyn StorageAPI> = Arc::new(FakeStorage::new("/mnt/disk1"));
+    assert_eq!(format!("{}", &*state), "/mnt/disk1");
+    assert_eq!(state.to_string(), "/mnt/disk1");
 }
 
 #[test]
 fn the_by_concrete_type_hooks_default_to_not_that_type() {
     // Go type assertions `disk.(*xlStorageDiskIDCheck)` / `store.(iamStorageWatcher)`: a plain implementer answers None
-    let st = Arc::new(FakeStorage::new("d"));
-    assert!(st.as_any_arc().is_none());
+    let state = Arc::new(FakeStorage::new("d"));
+    assert!(state.as_any_arc().is_none());
     let iam = Arc::new(FakeIamStore::new());
     assert!(iam.as_watcher().is_none());
 }
 
 #[test]
 fn the_fake_drive_behaves_like_a_drive_for_the_helpers_that_use_one() {
-    let st = FakeStorage::new("d");
-    assert_eq!(st.get_disk_id().unwrap(), "drive-1");
-    st.set_disk_id("drive-2");
-    assert_eq!(st.get_disk_id().unwrap(), "drive-2");
-    assert_eq!(st.get_disk_loc(), (0, 1, 2));
+    let state = FakeStorage::new("d");
+    assert_eq!(state.get_disk_id().unwrap(), "drive-1");
+    state.set_disk_id("drive-2");
+    assert_eq!(state.get_disk_id().unwrap(), "drive-2");
+    assert_eq!(state.get_disk_loc(), (0, 1, 2));
 }

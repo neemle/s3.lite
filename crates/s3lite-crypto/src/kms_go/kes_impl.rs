@@ -124,9 +124,9 @@ pub(super) fn generate_certificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)>
     let pub_key = *sk.verifying_key().as_bytes();
     let tbs = certificate_tbs(&pub_key, &random_serial());
 
-    let sig = sk.sign(&tbs);
+    let signal = sk.sign(&tbs);
     let mut sig_bits = vec![0u8];
-    sig_bits.extend_from_slice(&sig.to_bytes());
+    sig_bits.extend_from_slice(&signal.to_bytes());
     let mut cert = tbs;
     cert.extend(der(0x30, OID_ED25519));
     cert.extend(der(0x03, &sig_bits));
@@ -280,13 +280,13 @@ impl Client {
         let mut last: Option<anyhow::Error> = None;
         let start = if self.endpoints.len() > 1 { rand::random_range(0..self.endpoints.len()) } else { 0 };
         for i in 0..self.endpoints.len() {
-            let ep = &self.endpoints[(start + i) % self.endpoints.len()];
-            let url = format!("{}{}", ep.trim_end_matches('/'), path);
+            let endpoint = &self.endpoints[(start + i) % self.endpoints.len()];
+            let url = format!("{}{}", endpoint.trim_end_matches('/'), path);
             let mut rb = http.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
             if let Some(b) = &body {
                 rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(b)?);
             }
-            match send_request(rb, ep).await {
+            match send_request(rb, endpoint).await {
                 Attempt::Answered(result) => return result,
                 Attempt::Unreachable(err) => last = Some(err),
             }
@@ -303,10 +303,10 @@ enum Attempt {
     Unreachable(anyhow::Error),
 }
 
-async fn send_request(rb: reqwest::RequestBuilder, ep: &str) -> Attempt {
+async fn send_request(rb: reqwest::RequestBuilder, endpoint: &str) -> Attempt {
     match rb.send().await {
-        Ok(resp) => Attempt::Answered(read_response(resp).await),
-        Err(e) => Attempt::Unreachable(anyhow::Error::new(ConnError { host: ep.to_string(), err: format!("{:#}", anyhow::Error::new(e)) })),
+        Ok(response) => Attempt::Answered(read_response(response).await),
+        Err(e) => Attempt::Unreachable(anyhow::Error::new(ConnError { host: endpoint.to_string(), err: format!("{:#}", anyhow::Error::new(e)) })),
     }
 }
 
@@ -327,6 +327,6 @@ pub(super) fn b64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(data)
 }
 
-pub(super) fn unb64(s: &str) -> Result<Vec<u8>> {
-    base64::engine::general_purpose::STANDARD.decode(s).map_err(|e| anyhow!("kes: invalid response encoding: {}", e))
+pub(super) fn unb64(text: &str) -> Result<Vec<u8>> {
+    base64::engine::general_purpose::STANDARD.decode(text).map_err(|e| anyhow!("kes: invalid response encoding: {}", e))
 }

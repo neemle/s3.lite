@@ -90,9 +90,9 @@ impl MuxClient {
             ..Default::default()
         };
         msg.set_zero_payload_flag();
-        let err = self.send(msg);
-        if let Err(err) = err {
-            self.add_error_non_blocking_close(err_resp, err);
+        let error = self.send(msg);
+        if let Err(error) = error {
+            self.add_error_non_blocking_close(err_resp, error);
         }
     }
 
@@ -100,7 +100,7 @@ impl MuxClient {
     async fn send_request(
         &self,
         err_resp: &ChanTx<Response>,
-        req: Vec<u8>,
+        request: Vec<u8>,
         ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
         if !self.acquire_send_token(err_resp, ping_timer).await {
@@ -110,19 +110,19 @@ impl MuxClient {
             op: OP_MUX_CLIENT_MSG,
             mux_id: self.mux_id.load(Ordering::SeqCst),
             seq: 1,
-            payload: Some(req),
+            payload: Some(request),
             ..Default::default()
         };
         msg.set_zero_payload_flag();
         let payload = msg.payload.clone();
-        let err = self.send(msg);
+        let error = self.send(msg);
         if let Some(p) = payload {
             put_byte_buffer(p);
         }
-        let Err(err) = err else {
+        let Err(error) = error else {
             return true;
         };
-        self.add_error_non_blocking_close(err_resp, err);
+        self.add_error_non_blocking_close(err_resp, error);
         false
     }
 
@@ -238,13 +238,13 @@ impl MuxClient {
         }
     }
 
-    pub fn pong(&self, msg: PongMsg) {
-        if msg.not_found || msg.err.is_some() {
-            let mut err = anyhow!("remote terminated call");
-            if let Some(e) = &msg.err {
-                err = anyhow!("remove pong failed: {e:?}");
+    pub fn pong(&self, message: PongMsg) {
+        if message.not_found || message.err.is_some() {
+            let mut error = anyhow!("remote terminated call");
+            if let Some(e) = &message.err {
+                error = anyhow!("remove pong failed: {e:?}");
             }
-            self.add_response(Response { err: Some(err), msg: None });
+            self.add_response(Response { err: Some(error), msg: None });
             return;
         }
         self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
@@ -253,18 +253,18 @@ impl MuxClient {
     // addResponse will add a response to the response channel.
     // This function will never block
     pub(crate) fn add_response(&self, r: Response) -> bool {
-        let mut st = self.resp_mu.lock();
-        if st.closed {
+        let mut state = self.resp_mu.lock();
+        if state.closed {
             return false;
         }
         let has_err = r.err.is_some();
-        let sent = match &st.resp_wait {
-            Some(tx) => tx.try_send(r),
+        let sent = match &state.resp_wait {
+            Some(sender) => sender.try_send(r),
             None => Err(r),
         };
         if sent.is_ok() {
             if has_err {
-                self.close_due_to_error(&mut st);
+                self.close_due_to_error(&mut state);
             }
             return true;
         }
@@ -272,24 +272,24 @@ impl MuxClient {
             // Drop message if not stateful.
             return false;
         }
-        let err = anyhow!("INTERNAL ERROR: Response was blocked");
-        grid_log_if(&self.ctx, err);
-        self.close_locked(&mut st);
+        let error = anyhow!("INTERNAL ERROR: Response was blocked");
+        grid_log_if(&self.ctx, error);
+        self.close_locked(&mut state);
         false
     }
 
-    fn close_due_to_error(&self, st: &mut MuxClientResp) {
+    fn close_due_to_error(&self, state: &mut MuxClientResp) {
         if DEBUG_PRINT {
             println!("Closing mux {} due to error", self.mux_id.load(Ordering::SeqCst));
         }
-        self.close_locked(st);
+        self.close_locked(state);
     }
 
     pub fn close(&self) {
         if DEBUG_PRINT {
             println!("closing outgoing mux {}", self.mux_id.load(Ordering::SeqCst));
         }
-        let mut st = match self.resp_mu.try_lock() {
+        let mut state = match self.resp_mu.try_lock() {
             Some(g) => g,
             None => {
                 // Cancel before locking - will unblock any pending sends.
@@ -299,18 +299,18 @@ impl MuxClient {
             }
         };
 
-        self.close_locked(&mut st);
+        self.close_locked(&mut state);
     }
 
-    pub(crate) fn close_locked(&self, st: &mut MuxClientResp) {
-        if st.closed {
+    pub(crate) fn close_locked(&self, state: &mut MuxClientResp) {
+        if state.closed {
             return;
         }
         // We hold the lock, so nobody can modify m.respWait while we're closing.
-        if let Some(tx) = st.resp_wait.take() {
-            tx.close(); // xioutil.SafeClose(m.respWait)
+        if let Some(sender) = state.resp_wait.take() {
+            sender.close(); // xioutil.SafeClose(m.respWait)
         }
-        st.closed = true;
+        state.closed = true;
     }
 }
 

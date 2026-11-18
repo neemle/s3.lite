@@ -100,8 +100,8 @@ mod acc_elem60 {
         s.collect_seq(a.iter())
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[AccElem; 60], D::Error> {
-        let v: Vec<AccElem> = Vec::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[AccElem; 60], D::Error> {
+        let v: Vec<AccElem> = Vec::deserialize(deserializer)?;
         v.try_into()
             .map_err(|_| serde::de::Error::custom("expected 60 elements"))
     }
@@ -178,8 +178,8 @@ impl LastMinuteLatency {
             .unwrap()
             .as_secs() as i64;
         self.forward_to(sec);
-        for elem in self.totals.iter() {
-            res.merge(*elem);
+        for element in self.totals.iter() {
+            res.merge(*element);
         }
         res
     }
@@ -195,8 +195,8 @@ impl LastMinuteLatency {
         }
         while self.last_sec != t {
             // Clear next element.
-            let idx = (self.last_sec + 1) % 60;
-            self.totals[idx as usize] = AccElem::default();
+            let index = (self.last_sec + 1) % 60;
+            self.totals[index as usize] = AccElem::default();
             self.last_sec += 1;
         }
     }
@@ -225,8 +225,8 @@ impl LastMinuteHistogram {
     // The number of objects is also included.
     pub(crate) fn get_avg_data(&mut self) -> [AccElem; SIZE_LAST_ELEM_MARKER] {
         let mut res = [AccElem::default(); SIZE_LAST_ELEM_MARKER];
-        for (i, elem) in self.0.iter_mut().enumerate() {
-            res[i] = elem.get_total();
+        for (i, element) in self.0.iter_mut().enumerate() {
+            res[i] = element.get_total();
         }
         res
     }

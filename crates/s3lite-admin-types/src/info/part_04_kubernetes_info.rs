@@ -126,8 +126,8 @@ pub struct ServerInfo {
 }
 
 // encoding/json writes map keys sorted.
-fn sorted_string_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_string_map<S: serde::Serializer>(map: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 /// SrvInfo contains s3.lite server and object storage information.
@@ -292,18 +292,18 @@ impl LockEntries {
 static_str_newtype!(ProfilerType, ["cpu", "cpuio", "mem", "block", "mutex", "trace", "threads", "goroutines"]);
 
 impl From<&str> for ProfilerType {
-    fn from(s: &str) -> Self {
+    fn from(text: &str) -> Self {
         for k in ["cpu", "cpuio", "mem", "block", "mutex", "trace", "threads", "goroutines"] {
-            if k == s {
+            if k == text {
                 return ProfilerType(k);
             }
         }
-        ProfilerType(Box::leak(s.to_string().into_boxed_str()))
+        ProfilerType(Box::leak(text.to_string().into_boxed_str()))
     }
 }
 impl From<String> for ProfilerType {
-    fn from(s: String) -> Self {
-        ProfilerType::from(s.as_str())
+    fn from(text: String) -> Self {
+        ProfilerType::from(text.as_str())
     }
 }
 

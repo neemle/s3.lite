@@ -24,9 +24,9 @@ use crate::internal::logger::target::loggertypes as types;
 pub trait TB: Send + Sync {
     fn name(&self) -> String;
     fn helper(&self) {}
-    fn logf(&self, msg: &str);
-    fn errorf(&self, msg: &str);
-    fn fatalf(&self, msg: &str);
+    fn logf(&self, message: &str);
+    fn errorf(&self, message: &str);
+    fn fatalf(&self, message: &str);
 }
 
 pub const LOG_MESSAGE: i32 = 0;

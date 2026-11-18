@@ -254,9 +254,9 @@ pub use s3lite_types::cmd::bucket_options::BucketOptions;
 
 impl ObjectOptions {
     // SetReplicaStatus sets replica status and timestamp for delete operations in ObjectOptions
-    pub fn set_replica_status(&mut self, st: replication::StatusType) {
+    pub fn set_replica_status(&mut self, state: replication::StatusType) {
         let o = self;
-        o.delete_replication.replica_status = st;
+        o.delete_replication.replica_status = state;
         o.delete_replication.replica_time_stamp = utc_now();
     }
 
@@ -334,7 +334,7 @@ pub struct GetObjectTarget<'a> {
     pub etag: &'a str,
 }
 
-pub async fn get_object(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget<'_>, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), opts: ObjectOptions) -> Result<()> {
+pub async fn get_object(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget<'_>, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), options: ObjectOptions) -> Result<()> {
     let GetObjectTarget { bucket, object, start_offset, length, etag } = target;
     let mut header = ::http::HeaderMap::new();
     if !etag.is_empty()
@@ -344,14 +344,14 @@ pub async fn get_object(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarge
     }
     let range = Some(HTTPRangeSpec { start: start_offset, end: start_offset + length, ..Default::default() });
 
-    let mut reader = api.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: range, h: header }, opts).await?;
+    let mut reader = api.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: range, h: header }, options).await?;
     // defer reader.Close()
-    let mut buf = vec![0u8; 32 * 1024];
+    let mut buffer = vec![0u8; 32 * 1024];
     let res: Result<()> = loop {
-        match tokio::io::AsyncReadExt::read(&mut reader, &mut buf).await {
+        match tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await {
             Ok(0) => break Ok(()),
             Ok(n) => {
-                if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut *writer, &buf[..n]).await {
+                if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut *writer, &buffer[..n]).await {
                     break Err(e.into());
                 }
             }
@@ -401,17 +401,17 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         (**self).local_storage_info(ctx, metrics).await
     }
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        (**self).make_bucket(ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        (**self).make_bucket(ctx, bucket, options).await
     }
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        (**self).get_bucket_info(ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        (**self).get_bucket_info(ctx, bucket, options).await
     }
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        (**self).list_buckets(ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        (**self).list_buckets(ctx, options).await
     }
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        (**self).delete_bucket(ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        (**self).delete_bucket(ctx, bucket, options).await
     }
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         (**self).list_objects(ctx, args).await
@@ -422,59 +422,59 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         (**self).list_object_versions(ctx, args).await
     }
-    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
-        (**self).walk(ctx, scope, results, opts).await
+    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
+        (**self).walk(ctx, scope, results, options).await
     }
-    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
-        (**self).get_object_n_info(ctx, obj, req, opts).await
+    async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        (**self).get_object_n_info(ctx, object, request, options).await
     }
-    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).get_object_info(ctx, bucket, object, opts).await
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).get_object_info(ctx, bucket, object, options).await
     }
-    async fn put_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object(ctx, obj, data, opts).await
+    async fn put_object(&self, ctx: &Ctx, object: ObjectRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object(ctx, object, data, options).await
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         (**self).copy_object(ctx, spec).await
     }
-    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).delete_object(ctx, bucket, object, opts).await
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object(ctx, bucket, object, options).await
     }
-    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        (**self).delete_objects(ctx, bucket, objects, opts).await
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        (**self).delete_objects(ctx, bucket, objects, options).await
     }
-    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).transition_object(ctx, bucket, object, opts).await
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        (**self).transition_object(ctx, bucket, object, options).await
     }
-    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).restore_transitioned_object(ctx, bucket, object, opts).await
+    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        (**self).restore_transitioned_object(ctx, bucket, object, options).await
     }
-    async fn restore_request(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
-        (**self).restore_request(ctx, obj, opts, target).await
+    async fn restore_request(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
+        (**self).restore_request(ctx, object, options, target).await
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         (**self).list_multipart_uploads(ctx, args).await
     }
-    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        (**self).new_multipart_upload(ctx, bucket, object, opts).await
+    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        (**self).new_multipart_upload(ctx, bucket, object, options).await
     }
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         (**self).copy_object_part(ctx, spec).await
     }
-    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        (**self).put_object_part(ctx, part, data, opts).await
+    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
+        (**self).put_object_part(ctx, part, data, options).await
     }
-    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
-        (**self).get_multipart_info(ctx, upload, opts).await
+    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
+        (**self).get_multipart_info(ctx, upload, options).await
     }
-    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        (**self).list_object_parts(ctx, upload, page, opts).await
+    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
+        (**self).list_object_parts(ctx, upload, page, options).await
     }
-    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
-        (**self).abort_multipart_upload(ctx, upload, opts).await
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
+        (**self).abort_multipart_upload(ctx, upload, options).await
     }
-    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, opts).await
+    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, options).await
     }
     fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
         (**self).get_disks(pool_idx, set_idx)
@@ -485,35 +485,35 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         (**self).heal_format(ctx, dry_run).await
     }
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        (**self).heal_bucket(ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        (**self).heal_bucket(ctx, bucket, options).await
     }
-    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        (**self).heal_object(ctx, obj, version_id, opts).await
+    async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        (**self).heal_object(ctx, object, version_id, options).await
     }
-    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
-        (**self).heal_objects(ctx, scope, opts, f).await
+    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, options: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
+        (**self).heal_objects(ctx, scope, options, f).await
     }
-    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
-        (**self).check_abandoned_parts(ctx, bucket, object, opts).await
+    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
+        (**self).check_abandoned_parts(ctx, bucket, object, options).await
     }
-    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
-        (**self).health(ctx, opts).await
+    async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
+        (**self).health(ctx, options).await
     }
-    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object_metadata(ctx, bucket, object, opts).await
+    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_metadata(ctx, bucket, object, options).await
     }
-    async fn decom_tiered_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
-        (**self).decom_tiered_object(ctx, obj, fi, opts).await
+    async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+        (**self).decom_tiered_object(ctx, object, file_info, options).await
     }
-    async fn put_object_tags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object_tags(ctx, obj, tags, opts).await
+    async fn put_object_tags(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_tags(ctx, object, tags, options).await
     }
-    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
-        (**self).get_object_tags(ctx, bucket, object, opts).await
+    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<tags::Tags>> {
+        (**self).get_object_tags(ctx, bucket, object, options).await
     }
-    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).delete_object_tags(ctx, bucket, object, opts).await
+    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object_tags(ctx, bucket, object, options).await
     }
 }
 
@@ -555,17 +555,17 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         (**self).local_storage_info(ctx, metrics).await
     }
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        (**self).make_bucket(ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        (**self).make_bucket(ctx, bucket, options).await
     }
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        (**self).get_bucket_info(ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        (**self).get_bucket_info(ctx, bucket, options).await
     }
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        (**self).list_buckets(ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        (**self).list_buckets(ctx, options).await
     }
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        (**self).delete_bucket(ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        (**self).delete_bucket(ctx, bucket, options).await
     }
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         (**self).list_objects(ctx, args).await
@@ -576,59 +576,59 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         (**self).list_object_versions(ctx, args).await
     }
-    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
-        (**self).walk(ctx, scope, results, opts).await
+    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
+        (**self).walk(ctx, scope, results, options).await
     }
-    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
-        (**self).get_object_n_info(ctx, obj, req, opts).await
+    async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        (**self).get_object_n_info(ctx, object, request, options).await
     }
-    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).get_object_info(ctx, bucket, object, opts).await
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).get_object_info(ctx, bucket, object, options).await
     }
-    async fn put_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object(ctx, obj, data, opts).await
+    async fn put_object(&self, ctx: &Ctx, object: ObjectRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object(ctx, object, data, options).await
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         (**self).copy_object(ctx, spec).await
     }
-    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).delete_object(ctx, bucket, object, opts).await
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object(ctx, bucket, object, options).await
     }
-    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        (**self).delete_objects(ctx, bucket, objects, opts).await
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        (**self).delete_objects(ctx, bucket, objects, options).await
     }
-    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).transition_object(ctx, bucket, object, opts).await
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        (**self).transition_object(ctx, bucket, object, options).await
     }
-    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).restore_transitioned_object(ctx, bucket, object, opts).await
+    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        (**self).restore_transitioned_object(ctx, bucket, object, options).await
     }
-    async fn restore_request(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
-        (**self).restore_request(ctx, obj, opts, target).await
+    async fn restore_request(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
+        (**self).restore_request(ctx, object, options, target).await
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         (**self).list_multipart_uploads(ctx, args).await
     }
-    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        (**self).new_multipart_upload(ctx, bucket, object, opts).await
+    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        (**self).new_multipart_upload(ctx, bucket, object, options).await
     }
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         (**self).copy_object_part(ctx, spec).await
     }
-    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        (**self).put_object_part(ctx, part, data, opts).await
+    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
+        (**self).put_object_part(ctx, part, data, options).await
     }
-    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
-        (**self).get_multipart_info(ctx, upload, opts).await
+    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
+        (**self).get_multipart_info(ctx, upload, options).await
     }
-    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        (**self).list_object_parts(ctx, upload, page, opts).await
+    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
+        (**self).list_object_parts(ctx, upload, page, options).await
     }
-    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
-        (**self).abort_multipart_upload(ctx, upload, opts).await
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
+        (**self).abort_multipart_upload(ctx, upload, options).await
     }
-    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, opts).await
+    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, options).await
     }
     fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
         (**self).get_disks(pool_idx, set_idx)
@@ -639,34 +639,34 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         (**self).heal_format(ctx, dry_run).await
     }
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        (**self).heal_bucket(ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        (**self).heal_bucket(ctx, bucket, options).await
     }
-    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        (**self).heal_object(ctx, obj, version_id, opts).await
+    async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        (**self).heal_object(ctx, object, version_id, options).await
     }
-    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
-        (**self).heal_objects(ctx, scope, opts, f).await
+    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, options: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
+        (**self).heal_objects(ctx, scope, options, f).await
     }
-    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
-        (**self).check_abandoned_parts(ctx, bucket, object, opts).await
+    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
+        (**self).check_abandoned_parts(ctx, bucket, object, options).await
     }
-    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
-        (**self).health(ctx, opts).await
+    async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
+        (**self).health(ctx, options).await
     }
-    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object_metadata(ctx, bucket, object, opts).await
+    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_metadata(ctx, bucket, object, options).await
     }
-    async fn decom_tiered_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
-        (**self).decom_tiered_object(ctx, obj, fi, opts).await
+    async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+        (**self).decom_tiered_object(ctx, object, file_info, options).await
     }
-    async fn put_object_tags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).put_object_tags(ctx, obj, tags, opts).await
+    async fn put_object_tags(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_tags(ctx, object, tags, options).await
     }
-    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
-        (**self).get_object_tags(ctx, bucket, object, opts).await
+    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<tags::Tags>> {
+        (**self).get_object_tags(ctx, bucket, object, options).await
     }
-    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).delete_object_tags(ctx, bucket, object, opts).await
+    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object_tags(ctx, bucket, object, options).await
     }
 }

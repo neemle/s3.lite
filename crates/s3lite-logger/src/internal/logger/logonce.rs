@@ -49,15 +49,15 @@ impl LogOnceType {
     fn is_new_error(&self, err: &Error, id: &str) -> bool {
         let nerr = unwrap_errs(err);
         let mut id_map = self.id_map.lock();
-        let Some(prev) = id_map.get_mut(id) else {
+        let Some(previous) = id_map.get_mut(id) else {
             id_map.insert(id.to_string(), OnceErr { err: nerr, count: 1 });
             return true;
         };
-        if prev.err != nerr {
+        if previous.err != nerr {
             return true;
         }
         // if errors are equal do not log.
-        prev.count += 1;
+        previous.count += 1;
         false
     }
 
@@ -80,15 +80,15 @@ pub fn unwrap_errs(err: &Error) -> String {
     let chain: Vec<String> = err.chain().map(std::string::ToString::to_string).collect();
     let mut leaf_err: String = String::new();
     // uerr := errors.Unwrap(err)
-    let mut idx = 1usize;
-    let mut uerr: Option<&String> = chain.get(idx);
+    let mut index = 1usize;
+    let mut uerr: Option<&String> = chain.get(index);
     let mut depth = 1;
     while let Some(u) = uerr {
         // Save the current `uerr`
         leaf_err = u.clone();
         // continue to look for leaf errors underneath
-        idx += 1;
-        uerr = chain.get(idx);
+        index += 1;
+        uerr = chain.get(index);
         depth += 1;
         if depth == UNWRAP_ERRS_DEPTH {
             // If we have reached enough depth we
@@ -117,19 +117,19 @@ pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(new_log_once_typ
 // LogOnceIf - Logs notification errors - once per error.
 // id is a unique identifier for related log messages, refer to cmd/notification.go
 // on how it is used.
-pub fn log_once_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
-    let err = err.as_log_err();
-    if log_ignore_error(err) {
+pub fn log_once_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
+    let error = error.as_log_err();
+    if log_ignore_error(error) {
         return;
     }
-    LOG_ONCE.log_once_if(ctx, err, &OnceSite { subsystem, id, err_kind });
+    LOG_ONCE.log_once_if(ctx, error, &OnceSite { subsystem, id, err_kind });
 }
 
 // LogOnceConsoleIf - similar to LogOnceIf but exclusively only logs to console target.
-pub fn log_once_console_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
-    let err = err.as_log_err();
-    if log_ignore_error(err) {
+pub fn log_once_console_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
+    let error = error.as_log_err();
+    if log_ignore_error(error) {
         return;
     }
-    LOG_ONCE.log_once_console_if(ctx, err, &OnceSite { subsystem, id, err_kind });
+    LOG_ONCE.log_once_console_if(ctx, error, &OnceSite { subsystem, id, err_kind });
 }

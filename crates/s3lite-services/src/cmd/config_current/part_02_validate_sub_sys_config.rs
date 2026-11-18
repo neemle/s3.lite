@@ -22,8 +22,8 @@ use crate::internal::logger;
 use crate::pkg::env;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
-pub(crate) fn global_root_cert_store(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
-    let cas = rt.root_c_as.read().clone()?;
+pub(crate) fn global_root_cert_store(runtime: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
+    let cas = runtime.root_c_as.read().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|d| rustls::pki_types::CertificateDer::from(d.clone())).collect();
     store.add_parsable_certificates(ders);
@@ -31,14 +31,14 @@ pub(crate) fn global_root_cert_store(rt: &RuntimeState) -> Option<Arc<rustls::Ro
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub(crate) fn global_root_ca_ders(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
-    rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
+pub(crate) fn global_root_ca_ders(runtime: &RuntimeState) -> Option<Vec<Vec<u8>>> {
+    runtime.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
 }
 
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
-pub(crate) fn cfg_http_client(rt: &RuntimeState) -> Option<reqwest::Client> {
+pub(crate) fn cfg_http_client(runtime: &RuntimeState) -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
-    if let Some(cas) = rt.root_c_as.read().as_ref() {
+    if let Some(cas) = runtime.root_c_as.read().as_ref() {
         for der in cas.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
@@ -54,7 +54,7 @@ pub(crate) fn drain_resp_fn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + S
 }
 
 pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
-    let (cfg, rt) = (&app.cfg, &app.rt);
+    let (cfg, runtime) = (&app.cfg, &app.rt);
     let mut sub_sys = sub_sys;
     match sub_sys {
         config::SITE_SUB_SYS => {
@@ -84,7 +84,7 @@ pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &confi
             scanner::lookup_config(s.kv(config::SCANNER_SUB_SYS, config::DEFAULT))?;
         }
         config::ETCD_SUB_SYS => {
-            let etcd_cfg = etcd::lookup_config(s.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(rt))?;
+            let etcd_cfg = etcd::lookup_config(s.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(runtime))?;
             if etcd_cfg.enabled {
                 // connecting is the validation; the client closes when it drops
                 let _ = etcd::new(etcd_cfg).await?;
@@ -95,20 +95,20 @@ pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &confi
             let region = cfg.site.read().region();
             openid::lookup_config(
                 &mut sc,
-                cfg_http_client(rt),
+                cfg_http_client(runtime),
                 Some(Arc::new(|| {})),
                 &region,
             ).await?;
         }
         config::IDENTITY_LDAP_SUB_SYS => {
             let mut sc = s.clone();
-            let (cfg, lerr) = xldap::lookup(&mut sc, global_root_cert_store(rt));
+            let (cfg, lerr) = xldap::lookup(&mut sc, global_root_cert_store(runtime));
             if let Some(e) = lerr {
                 return Err(e);
             }
             if cfg.enabled() {
-                let mut conn = cfg.ldap.open_connection()?;
-                let _ = conn.close(); // Go ignores the returned error
+                let mut connection = cfg.ldap.open_connection()?;
+                let _ = connection.close(); // Go ignores the returned error
             }
         }
         config::IDENTITY_TLS_SUB_SYS => {
@@ -118,7 +118,7 @@ pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &confi
             let region = cfg.site.read().region();
             let (_, perr) = idplugin::lookup_config(
                 s.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT),
-                cfg_http_client(rt),
+                cfg_http_client(runtime),
                 drain_resp_fn(),
                 &region,
             ).await;
@@ -139,7 +139,7 @@ pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &confi
                 // Check if legacy opa is configured.
                 opa::lookup_config(
                     s.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT),
-                    cfg_http_client(rt),
+                    cfg_http_client(runtime),
                     drain_resp_fn(),
                 ).await?;
             }
@@ -153,7 +153,7 @@ pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &confi
 
     if config::NOTIFY_SUB_SYSTEMS.includes(sub_sys) {
         let ctx_targets = ctx.value::<config::TargetsFromConfig>().map(|t| t.0);
-        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, s, sub_sys, cfg_http_client(rt)).await?;
+        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, s, sub_sys, cfg_http_client(runtime)).await?;
     }
 
     Ok(())

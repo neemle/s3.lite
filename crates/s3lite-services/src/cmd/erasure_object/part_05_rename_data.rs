@@ -22,7 +22,7 @@ pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bu
     // Rename file on all underlying storage disks.
     for index in 0..disks.len() {
         let disk = disks[index].clone();
-        let mut fi = metadata[index].clone();
+        let mut file_info = metadata[index].clone();
         let (disk_versions, data_dirs) = (disk_versions.clone(), data_dirs.clone());
         let (src_bucket, src_entry, dst_bucket, dst_entry) = (src_bucket.to_string(), src_entry.to_string(), dst_bucket.to_string(), dst_entry.to_string());
         g.go(async move {
@@ -32,16 +32,16 @@ pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bu
 
             // Pick one FileInfo for a disk at index.
             // Assign index when index is initialized
-            if fi.erasure.index == 0 {
-                fi.erasure.index = index + 1;
+            if file_info.erasure.index == 0 {
+                file_info.erasure.index = index + 1;
             }
 
-            if !fi.is_valid() {
+            if !file_info.is_valid() {
                 return Err(anyhow::Error::new(StorageError::FileCorrupt));
             }
-            let resp = disk.rename_data(&GLOBAL_CONTEXT, RenameMove { src: StoragePath::new(src_bucket.clone(), src_entry.clone()), dst: StoragePath::new(dst_bucket.clone(), dst_entry.clone()) }, fi.clone(), RenameOptions::default()).await?;
-            disk_versions.lock().unwrap()[index] = resp.sign;
-            data_dirs.lock().unwrap()[index] = resp.old_data_dir;
+            let response = disk.rename_data(&GLOBAL_CONTEXT, RenameMove { src: StoragePath::new(src_bucket.clone(), src_entry.clone()), dst: StoragePath::new(dst_bucket.clone(), dst_entry.clone()) }, file_info.clone(), RenameOptions::default()).await?;
+            disk_versions.lock().unwrap()[index] = response.sign;
+            data_dirs.lock().unwrap()[index] = response.old_data_dir;
             Ok(())
         }, index);
     }
@@ -66,14 +66,14 @@ pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bu
             }
             let disk = disks[index].clone();
             let (dst_bucket, dst_entry) = (dst_bucket.to_string(), dst_entry.to_string());
-            let fi = metadata[index].clone();
+            let file_info = metadata[index].clone();
             let old_data_dir = data_dirs[index].clone();
             // When we are going to return error, attempt to delete success
             // on some of the drives, if we cannot we do not have to notify
             // caller this dangling object will be now scheduled to be removed
             // via active healing.
             dg.go(async move {
-                disk.unwrap().delete_version(&GLOBAL_CONTEXT, StoragePath::new(dst_bucket.clone(), dst_entry.clone()), fi.clone(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions {
+                disk.unwrap().delete_version(&GLOBAL_CONTEXT, StoragePath::new(dst_bucket.clone(), dst_entry.clone()), file_info.clone(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions {
                     undo_write: true,
                     old_data_dir: old_data_dir,
                     ..Default::default()
@@ -109,7 +109,7 @@ pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bu
 }
 
 impl ErasureObjects {
-    pub(crate) async fn put_metacache_object(&self, key: &str, r: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn put_metacache_object(&self, key: &str, r: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         let data = &mut r.reader;
 
         // No metadata is set, allocate a new one.
@@ -117,7 +117,7 @@ impl ErasureObjects {
 
         let storage_disks = self.get_disks();
         // Get parity and data drive count based on storage class metadata
-        let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&opts.user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default()) as isize;
+        let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&options.user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default()) as isize;
         if parity_drives < 0 {
             parity_drives = self.default_parity_count as isize;
         }
@@ -139,19 +139,19 @@ impl ErasureObjects {
         // Initialize parts metadata
         let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); storage_disks.len()];
 
-        let mut fi = new_file_info(&path_join(&[self.sys().meta(), key]), data_drives, parity_drives);
-        fi.data_dir = must_get_uuid();
+        let mut file_info = new_file_info(&path_join(&[self.sys().meta(), key]), data_drives, parity_drives);
+        file_info.data_dir = must_get_uuid();
 
         // Initialize erasure metadata.
         for index in 0..parts_metadata.len() {
-            parts_metadata[index] = fi.clone();
+            parts_metadata[index] = file_info.clone();
         }
 
         // Order disks according to erasure distribution
-        let (mut online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &fi);
+        let (mut online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &file_info);
         parts_metadata = pm;
 
-        let erasure = match new_erasure(&GLOBAL_CONTEXT, fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
+        let erasure = match new_erasure(&GLOBAL_CONTEXT, file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Ok(e) => e,
             Err(err) => return Err(to_object_err(err, &[self.sys().meta(), key])),
         };
@@ -161,7 +161,7 @@ impl ErasureObjects {
         let size = data.size();
         let mut buffer: scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>> = if size == 0 {
             scopeguard::guard(vec![0u8; 1], Box::new(|_b| {})) // Allocate at least a byte to reach EOF
-        } else if size >= fi.erasure.block_size {
+        } else if size >= file_info.erasure.block_size {
             let p = pool.clone();
             scopeguard::guard(pool.get_value(), Box::new(move |b| p.put(b))) // defer Put(buffer)
         } else {
@@ -169,8 +169,8 @@ impl ErasureObjects {
             scopeguard::guard(vec![0u8; size as usize], Box::new(|_b| {}))
         };
 
-        if buffer.len() > fi.erasure.block_size as usize {
-            buffer.truncate(fi.erasure.block_size as usize);
+        if buffer.len() > file_info.erasure.block_size as usize {
+            buffer.truncate(file_info.erasure.block_size as usize);
         }
 
         let mut writers: Vec<Option<ShardWriter>> = (0..online_disks.len()).map(|_| None).collect();
@@ -205,7 +205,7 @@ impl ErasureObjects {
             return Err(IncompleteBody { bucket: self.sys().meta().to_string(), object: key.to_string(), ..Default::default() }.into());
         }
         let mut index: Vec<u8> = Vec::new();
-        if let Some(cb) = &opts.index_cb {
+        if let Some(cb) = &options.index_cb {
             index = cb();
         }
 
@@ -227,7 +227,7 @@ impl ErasureObjects {
             parts_metadata[index].size = n;
             parts_metadata[index].fresh = true;
             parts_metadata[index].mod_time = mod_time;
-            parts_metadata[index].metadata = opts.user_defined.clone();
+            parts_metadata[index].metadata = options.user_defined.clone();
         }
 
         // Set an additional header when data is inlined.
@@ -240,7 +240,7 @@ impl ErasureObjects {
                 && d.is_online() {
                     // Object info is the same in all disks, so we can pick
                     // the first meta from online disk
-                    fi = parts_metadata[i].clone();
+                    file_info = parts_metadata[i].clone();
                     break;
                 }
         }
@@ -249,14 +249,14 @@ impl ErasureObjects {
             return Err(to_object_err(err, &[self.sys().meta(), key]));
         }
 
-        Ok(fi.to_object_info(self.deps.cfg, self.sys().meta(), key, opts.versioned || opts.version_suspended))
+        Ok(file_info.to_object_info(self.deps.cfg, self.sys().meta(), key, options.versioned || options.version_suspended))
     }
 
     // PutObject - creates an object upon reading from the input stream
     // until EOF, erasure codes the data across all disk and additionally
     // writes `xl.meta` which carries the necessary metadata for future
     // object operations.
-    pub async fn put_object(&self, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.perform_put_object(bucket, object, data, opts).await
+    pub async fn put_object(&self, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        self.perform_put_object(bucket, object, data, options).await
     }
 }

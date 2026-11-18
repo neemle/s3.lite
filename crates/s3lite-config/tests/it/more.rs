@@ -130,13 +130,13 @@ fn resolving_for_sub_systems_without_registered_defaults() {
     let c = Config::default();
     // identity_ldap is resolvable but this crate registers no defaults for it
     assert_eq!(c.resolve_config_param("identity_ldap", "_", "server_addr", false).1, config::VALUE_SOURCE_ABSENT);
-    let err = c.get_resolved_config_params("identity_ldap", "_", false).unwrap_err().to_string();
-    assert!(err.contains("unknown subsystem"), "{err}");
+    let error = c.get_resolved_config_params("identity_ldap", "_", false).unwrap_err().to_string();
+    assert!(error.contains("unknown subsystem"), "{error}");
     // a stored sub-system whose target is missing resolves to the default
     let mut c = Config::default();
     c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_id", "x")]))]));
-    let (v, src, _) = c.resolve_config_param(SECRETS, "other", "client_id", false);
-    assert_eq!((v.as_str(), src), ("", config::VALUE_SOURCE_DEF));
+    let (v, source, _) = c.resolve_config_param(SECRETS, "other", "client_id", false);
+    assert_eq!((v.as_str(), source), ("", config::VALUE_SOURCE_DEF));
 }
 
 #[test]
@@ -145,8 +145,8 @@ fn resolving_a_secret_that_was_set() {
     let mut c = Config::default();
     c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_secret", "s3cr3t")]))]));
     assert_eq!(c.resolve_config_param(SECRETS, "_", "client_secret", false).0, "s3cr3t");
-    let (v, src, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
-    assert_eq!((v.as_str(), src, red), ("", config::VALUE_SOURCE_CFG, true));
+    let (v, source, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
+    assert_eq!((v.as_str(), source, red), ("", config::VALUE_SOURCE_CFG, true));
 }
 
 #[test]

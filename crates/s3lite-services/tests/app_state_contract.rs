@@ -35,9 +35,9 @@ fn states_do_not_share_anything() {
 #[test]
 fn a_service_that_is_not_installed_is_a_typed_error() {
     let s = AppState::new();
-    let err = s.tiers.tier_config_mgr.svc_get().err().expect("tier manager is not installed");
-    assert!(err.service.contains("TierConfigMgr"), "{}", err.service);
-    assert!(err.to_string().contains("not initialized"), "{}", err);
+    let error = s.tiers.tier_config_mgr.svc_get().err().expect("tier manager is not installed");
+    assert!(error.service.contains("TierConfigMgr"), "{}", error.service);
+    assert!(error.to_string().contains("not initialized"), "{}", error);
     assert!(s.tiers.tier_config_mgr.svc_arc().is_err());
 }
 

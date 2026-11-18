@@ -192,8 +192,8 @@ pub fn lookup(s: &mut config::Config, root_c_as: Option<Arc<rustls::RootCertStor
     let get_cfg_val = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (val, _, _) = s.resolve_config_param(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT, cfg_param, false);
-        val
+        let (value, _, _) = s.resolve_config_param(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT, cfg_param, false);
+        value
     };
 
     let ldap_server = get_cfg_val(SERVER_ADDR);

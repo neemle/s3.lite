@@ -63,10 +63,10 @@ async fn streaming_files_carry_one_hash_per_shard_block_and_read_back() {
     );
     let mut got = Vec::new();
     for (i, chunk) in data.chunks(SHARD as usize).enumerate() {
-        let mut buf = vec![0u8; chunk.len()];
-        let n = r.read_at(&mut buf, i as i64 * SHARD).await.unwrap();
+        let mut buffer = vec![0u8; chunk.len()];
+        let n = r.read_at(&mut buffer, i as i64 * SHARD).await.unwrap();
         assert_eq!(n, chunk.len());
-        got.extend_from_slice(&buf);
+        got.extend_from_slice(&buffer);
     }
     assert_eq!(got, data);
     close_bitrot_readers(&mut [Some(r)]).await;
@@ -94,10 +94,10 @@ async fn a_flipped_byte_is_reported_as_file_corrupt_in_its_block_only() {
         Vec::new(),
         SHARD,
     );
-    let mut buf = vec![0u8; SHARD as usize];
-    r.read_at(&mut buf, 0).await.expect("block 0 is intact");
-    let err = r.read_at(&mut buf, SHARD).await.expect_err("block 1 is corrupt");
-    assert!(s3lite_errkit::has(&err, &SE::FileCorrupt), "{err:?}");
+    let mut buffer = vec![0u8; SHARD as usize];
+    r.read_at(&mut buffer, 0).await.expect("block 0 is intact");
+    let error = r.read_at(&mut buffer, SHARD).await.expect_err("block 1 is corrupt");
+    assert!(s3lite_errkit::has(&error, &SE::FileCorrupt), "{error:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -119,9 +119,9 @@ async fn a_flipped_hash_byte_is_detected_too() {
         Vec::new(),
         SHARD,
     );
-    let mut buf = vec![0u8; SHARD as usize];
+    let mut buffer = vec![0u8; SHARD as usize];
     assert!(s3lite_errkit::has(
-        &r.read_at(&mut buf, 0).await.unwrap_err(),
+        &r.read_at(&mut buffer, 0).await.unwrap_err(),
         &SE::FileCorrupt
     ));
 }
@@ -141,14 +141,14 @@ async fn unaligned_or_out_of_order_reads_are_refused() {
         Vec::new(),
         SHARD,
     );
-    let mut buf = vec![0u8; SHARD as usize];
+    let mut buffer = vec![0u8; SHARD as usize];
     assert!(
-        s3lite_errkit::has(&r.read_at(&mut buf, 7).await.unwrap_err(), &SE::Unexpected),
+        s3lite_errkit::has(&r.read_at(&mut buffer, 7).await.unwrap_err(), &SE::Unexpected),
         "unaligned offset"
     );
-    r.read_at(&mut buf, 0).await.unwrap();
+    r.read_at(&mut buffer, 0).await.unwrap();
     assert!(
-        s3lite_errkit::has(&r.read_at(&mut buf, 0).await.unwrap_err(), &SE::Unexpected),
+        s3lite_errkit::has(&r.read_at(&mut buffer, 0).await.unwrap_err(), &SE::Unexpected),
         "re-reading block 0"
     );
 }
@@ -166,8 +166,8 @@ async fn a_missing_file_is_an_error_not_a_panic() {
         Vec::new(),
         SHARD,
     );
-    let mut buf = vec![0u8; SHARD as usize];
-    assert!(r.read_at(&mut buf, 0).await.is_err());
+    let mut buffer = vec![0u8; SHARD as usize];
+    assert!(r.read_at(&mut buffer, 0).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -187,9 +187,9 @@ async fn inline_data_is_read_without_touching_the_drive() {
         Vec::new(),
         SHARD,
     );
-    let mut buf = vec![0u8; SHARD as usize];
-    r.read_at(&mut buf, 0).await.unwrap();
-    assert_eq!(buf, &data[..SHARD as usize]);
+    let mut buffer = vec![0u8; SHARD as usize];
+    r.read_at(&mut buffer, 0).await.unwrap();
+    assert_eq!(buffer, &data[..SHARD as usize]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -234,9 +234,9 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
         sum.clone(),
         SHARD,
     );
-    let mut buf = vec![0u8; data.len()];
-    assert_eq!(r.read_at(&mut buf, 0).await.unwrap(), data.len());
-    assert_eq!(buf, data);
+    let mut buffer = vec![0u8; data.len()];
+    assert_eq!(r.read_at(&mut buffer, 0).await.unwrap(), data.len());
+    assert_eq!(buffer, data);
 
     let mut wrong = sum;
     wrong[0] ^= 0xff;
@@ -251,7 +251,7 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
         SHARD,
     );
     assert!(s3lite_errkit::has(
-        &r.read_at(&mut buf, 0).await.unwrap_err(),
+        &r.read_at(&mut buffer, 0).await.unwrap_err(),
         &SE::FileCorrupt
     ));
 }

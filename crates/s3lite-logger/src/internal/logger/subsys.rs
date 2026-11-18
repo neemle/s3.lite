@@ -36,16 +36,16 @@ impl Subsys {
 }
 
 /// `LogIf` for the subsystem `subsys`: logs `err` unless it is `None` or an ignored error.
-pub fn subsys_log_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, err_kind: &[&str]) {
-    log_if(ctx, subsys.0, err, err_kind);
+pub fn subsys_log_if(ctx: &Ctx, subsys: Subsys, error: impl AsLogErr, err_kind: &[&str]) {
+    log_if(ctx, subsys.0, error, err_kind);
 }
 
 /// `LogAlwaysIf` for the subsystem `subsys`: logs every `Some` error, also the ones `LogIf` ignores.
-pub fn subsys_log_always_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, err_kind: &[&str]) {
-    log_always_if(ctx, subsys.0, err, err_kind);
+pub fn subsys_log_always_if(ctx: &Ctx, subsys: Subsys, error: impl AsLogErr, err_kind: &[&str]) {
+    log_always_if(ctx, subsys.0, error, err_kind);
 }
 
 /// `LogOnceIf` for the subsystem `subsys`: like [`SubsysLogIf`], once per `(id, error)` pair.
-pub fn subsys_log_once_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
-    log_once_if(ctx, subsys.0, err, id, err_kind);
+pub fn subsys_log_once_if(ctx: &Ctx, subsys: Subsys, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
+    log_once_if(ctx, subsys.0, error, id, err_kind);
 }

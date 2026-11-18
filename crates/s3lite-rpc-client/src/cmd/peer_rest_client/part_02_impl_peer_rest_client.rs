@@ -42,10 +42,10 @@ impl PeerRESTClient {
     }
 
     // callWithContext on a possibly nil client (Go: nil *peerRESTClient receiver).
-    pub async fn call_with_context_opt(client: Option<&PeerRESTClient>, ctx: &grid::Ctx, method: &str, req: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
+    pub async fn call_with_context_opt(client: Option<&PeerRESTClient>, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
         match client {
             None => Err(anyhow::Error::new(PeerReachError::PeerNotReachable)),
-            Some(c) => c.call_with_context(ctx, method, req.values, req.body, req.length).await,
+            Some(c) => c.call_with_context(ctx, method, request.values, request.body, request.length).await,
         }
     }
 
@@ -56,12 +56,12 @@ impl PeerRESTClient {
 
     // IsOnline returns true if the peer client is online.
     pub fn is_online(&self) -> bool {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return false;
         }
-        let conn = conn.unwrap();
-        self.rest_client.is_online() || conn.state() == grid::STATE_CONNECTED
+        let connection = connection.unwrap();
+        self.rest_client.is_online() || connection.state() == grid::STATE_CONNECTED
     }
 
     // Close - marks the client as closed.
@@ -73,96 +73,96 @@ impl PeerRESTClient {
 
     // LocalStorageInfo - fetch server information for a remote node.
     pub async fn local_storage_info(&self, ctx: &grid::Ctx, metrics: bool) -> Result<StorageInfo> {
-        let conn = (self.grid_conn)();
-        let resp = LOCAL_STORAGE_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        let response = LOCAL_STORAGE_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_METRICS.to_string(), metrics.to_string()),
         ]))).await?;
-        Ok(resp.value_or_zero())
+        Ok(response.value_or_zero())
     }
 
     // ServerInfo - fetch server information for a remote node.
     pub async fn server_info(&self, ctx: &grid::Ctx, metrics: bool) -> Result<admin_types::ServerProperties> {
-        let conn = (self.grid_conn)();
-        let resp = SERVER_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([(PEER_REST_METRICS.to_string(), metrics.to_string())]))).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = SERVER_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([(PEER_REST_METRICS.to_string(), metrics.to_string())]))).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetCPUs - fetch CPU information for a remote node.
     pub async fn get_cp_us(&self, ctx: &grid::Ctx) -> Result<admin_types::CPUs> {
-        let conn = (self.grid_conn)();
-        let resp = GET_CP_US_HANDLER.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_CP_US_HANDLER.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetNetInfo - fetch network information for a remote node.
     pub async fn get_net_info(&self, ctx: &grid::Ctx) -> Result<admin_types::NetInfo> {
-        let conn = (self.grid_conn)();
-        let resp = GET_NET_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_NET_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetPartitions - fetch disk partition information for a remote node.
     pub async fn get_partitions(&self, ctx: &grid::Ctx) -> Result<admin_types::Partitions> {
-        let conn = (self.grid_conn)();
-        let resp = GET_PARTITIONS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_PARTITIONS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetOSInfo - fetch OS information for a remote node.
     pub async fn get_os_info(&self, ctx: &grid::Ctx) -> Result<admin_types::OSInfo> {
-        let conn = (self.grid_conn)();
-        let resp = GET_OS_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_OS_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetSELinuxInfo - fetch SELinux information for a remote node.
     pub async fn get_se_linux_info(&self, ctx: &grid::Ctx) -> Result<admin_types::SysServices> {
-        let conn = (self.grid_conn)();
-        let resp = GET_SYS_SERVICES_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_SYS_SERVICES_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetSysConfig - fetch sys config for a remote node.
     pub async fn get_sys_config(&self, ctx: &grid::Ctx) -> Result<admin_types::SysConfig> {
         let sent = Timestamp::now();
-        let conn = (self.grid_conn)();
-        let resp = GET_SYS_CONFIG_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await;
-        let mut info = match &resp {
+        let connection = (self.grid_conn)();
+        let response = GET_SYS_CONFIG_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await;
+        let mut info = match &response {
             Ok(r) => r.value_or_zero(),
             Err(_) => admin_types::SysConfig::default(),
         };
         // if ti, ok := info.Config["time-info"].(admin_types.TimeInfo); ok {
         if let Some(v) = info.config.get_mut("time-info")
             && let Ok(mut ti) = serde_json::from_value::<admin_types::TimeInfo>(v.clone()) {
-                let rt = sent.elapsed().as_millis() as i32;
-                ti.roundtrip_duration = rt;
+                let runtime = sent.elapsed().as_millis() as i32;
+                ti.roundtrip_duration = runtime;
                 if let Ok(nv) = serde_json::to_value(&ti) {
                     *v = nv;
                 }
             }
-        resp.map(|_| info)
+        response.map(|_| info)
     }
 
     // GetSysErrors - fetch sys errors for a remote node.
     pub async fn get_sys_errors(&self, ctx: &grid::Ctx) -> Result<admin_types::SysErrors> {
-        let conn = (self.grid_conn)();
-        let resp = GET_SYS_ERRORS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_SYS_ERRORS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // GetMemInfo - fetch memory information for a remote node.
     pub async fn get_mem_info(&self, ctx: &grid::Ctx) -> Result<admin_types::MemInfo> {
-        let conn = (self.grid_conn)();
-        let resp = GET_MEM_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_MEM_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
 
     // GetProcInfo - fetch s3.lite process information for a remote node.
     pub async fn get_proc_info(&self, ctx: &grid::Ctx) -> Result<admin_types::ProcInfo> {
-        let conn = (self.grid_conn)();
-        let resp = GET_PROC_INFO_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_PROC_INFO_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
     // StartProfiling - Issues profiling command on the peer node.
@@ -184,25 +184,25 @@ impl PeerRESTClient {
 
     // GetBucketStats - load bucket statistics
     pub async fn get_bucket_stats(&self, ctx: &grid::Ctx, bucket: &str) -> Result<BucketStats> {
-        let conn = (self.grid_conn)();
-        let resp = GET_BUCKET_STATS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        let response = GET_BUCKET_STATS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_BUCKET.to_string(), bucket.to_string()),
         ]))).await?;
-        Ok(resp)
+        Ok(response)
     }
 
 
     // GetAllBucketStats - load replication stats for all buckets
     pub async fn get_all_bucket_stats(&self, ctx: &grid::Ctx) -> Result<BucketStatsMap> {
-        let conn = (self.grid_conn)();
-        let resp = GET_ALL_BUCKET_STATS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp)
+        let connection = (self.grid_conn)();
+        let response = GET_ALL_BUCKET_STATS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response)
     }
 
     // LoadBucketMetadata - load bucket metadata
     pub async fn load_bucket_metadata(&self, ctx: &grid::Ctx, bucket: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_BUCKET_METADATA_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_BUCKET_METADATA_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_BUCKET.to_string(), bucket.to_string()),
         ]))).await?;
         Ok(())
@@ -210,8 +210,8 @@ impl PeerRESTClient {
 
     // DeleteBucketMetadata - Delete bucket metadata
     pub async fn delete_bucket_metadata(&self, ctx: &grid::Ctx, bucket: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        DELETE_BUCKET_METADATA_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        DELETE_BUCKET_METADATA_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_BUCKET.to_string(), bucket.to_string()),
         ]))).await?;
         Ok(())
@@ -219,8 +219,8 @@ impl PeerRESTClient {
 
     // DeletePolicy - delete a specific canned policy.
     pub async fn delete_policy(&self, ctx: &grid::Ctx, policy_name: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        DELETE_POLICY_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        DELETE_POLICY_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_POLICY.to_string(), policy_name.to_string()),
         ]))).await?;
         Ok(())
@@ -228,8 +228,8 @@ impl PeerRESTClient {
 
     // LoadPolicy - reload a specific canned policy.
     pub async fn load_policy(&self, ctx: &grid::Ctx, policy_name: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_POLICY_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_POLICY_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_POLICY.to_string(), policy_name.to_string()),
         ]))).await?;
         Ok(())
@@ -237,8 +237,8 @@ impl PeerRESTClient {
 
     // LoadPolicyMapping - reload a specific policy mapping
     pub async fn load_policy_mapping(&self, ctx: &grid::Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_POLICY_MAPPING_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_POLICY_MAPPING_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_USER_OR_GROUP.to_string(), user_or_group.to_string()),
             (PEER_REST_USER_TYPE.to_string(), (user_type as isize).to_string()),
             (PEER_REST_IS_GROUP.to_string(), is_group.to_string()),
@@ -248,8 +248,8 @@ impl PeerRESTClient {
 
     // DeleteUser - delete a specific user.
     pub async fn delete_user(&self, ctx: &grid::Ctx, access_key: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        DELETE_USER_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        DELETE_USER_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_USER.to_string(), access_key.to_string()),
         ]))).await?;
         Ok(())
@@ -257,8 +257,8 @@ impl PeerRESTClient {
 
     // DeleteServiceAccount - delete a specific service account.
     pub async fn delete_service_account(&self, ctx: &grid::Ctx, access_key: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        DELETE_SVC_ACT_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        DELETE_SVC_ACT_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_USER.to_string(), access_key.to_string()),
         ]))).await?;
         Ok(())
@@ -266,8 +266,8 @@ impl PeerRESTClient {
 
     // LoadUser - reload a specific user.
     pub async fn load_user_by_access_key(&self, ctx: &grid::Ctx, access_key: &str, temp: bool) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_USER_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_USER_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_USER.to_string(), access_key.to_string()),
             (PEER_REST_USER_TEMP.to_string(), temp.to_string()),
         ]))).await?;
@@ -276,8 +276,8 @@ impl PeerRESTClient {
 
     // LoadServiceAccount - reload a specific service account.
     pub async fn load_service_account(&self, ctx: &grid::Ctx, access_key: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_SVC_ACT_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_SVC_ACT_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_USER.to_string(), access_key.to_string()),
         ]))).await?;
         Ok(())
@@ -285,20 +285,20 @@ impl PeerRESTClient {
 
     // LoadGroup - send load group command to peers.
     pub async fn load_group(&self, ctx: &grid::Ctx, group: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        LOAD_GROUP_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        LOAD_GROUP_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_GROUP.to_string(), group.to_string()),
         ]))).await?;
         Ok(())
     }
 
     pub async fn reload_site_replication_config(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
 
-        RELOAD_SITE_REPLICATION_CONFIG_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
+        RELOAD_SITE_REPLICATION_CONFIG_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
         Ok(())
     }
 
@@ -323,9 +323,9 @@ impl PeerRESTClient {
 
 
     pub async fn background_heal_status(&self, ctx: &grid::Ctx) -> Result<admin_types::BgHealState> {
-        let conn = (self.grid_conn)();
-        let resp = GET_BACKGROUND_HEAL_STATUS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
-        Ok(resp.value_or_zero())
+        let connection = (self.grid_conn)();
+        let response = GET_BACKGROUND_HEAL_STATUS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
+        Ok(response.value_or_zero())
     }
 
 

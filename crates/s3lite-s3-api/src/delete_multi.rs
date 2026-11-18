@@ -57,38 +57,38 @@ pub(crate) struct Batch {
     pub sweepers: Sweepers,
 }
 
-pub(crate) async fn delete_objects(req: S3Request<DeleteObjectsInput>) -> S3Result<S3Response<DeleteObjectsOutput>> {
-    let i = &req.input;
-    let mut cx = Cx::of("DeleteMultipleObjects", &req, &i.bucket, "")?;
-    precheck(&cx)?;
+pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3Result<S3Response<DeleteObjectsOutput>> {
+    let i = &request.input;
+    let mut context = Cx::of("DeleteMultipleObjects", &request, &i.bucket, "")?;
+    precheck(&context)?;
     let requested = requested(&i.delete);
     let names: Vec<ObjectV> = requested.iter().map(|o| o.object_v.clone()).collect();
-    cx.ctx = update_req_context(&cx.ctx, &names);
+    context.ctx = update_req_context(&context.ctx, &names);
     // Return Malformed XML as S3 spec if the number of objects is empty.
     if requested.is_empty() || requested.len() > MAX_OBJECTS {
-        return Err(cx.deny(ERR_MALFORMED_XML));
+        return Err(context.deny(ERR_MALFORMED_XML));
     }
-    let mut batch = Batch::open(cx, &i.bucket, requested, i.delete.quiet == Some(true)).await?;
+    let mut batch = Batch::open(context, &i.bucket, requested, i.delete.quiet == Some(true)).await?;
     batch.plan().await;
     batch.execute().await?;
     Ok(answer(&batch).await)
 }
 
 /// A checksum of the body is required, and so is its length.
-fn precheck(cx: &Cx) -> S3Result<()> {
-    require_checksum(cx)?;
-    if cx.head.content_length <= 0 {
-        return Err(cx.deny(ERR_MISSING_CONTENT_LENGTH));
+fn precheck(context: &Cx) -> S3Result<()> {
+    require_checksum(context)?;
+    if context.head.content_length <= 0 {
+        return Err(context.deny(ERR_MISSING_CONTENT_LENGTH));
     }
-    if cx.head.content_length > MAX_BODY {
-        return Err(cx.deny(ERR_ENTITY_TOO_LARGE));
+    if context.head.content_length > MAX_BODY {
+        return Err(context.deny(ERR_ENTITY_TOO_LARGE));
     }
     Ok(())
 }
 
 /// The body of the request must come with a Content-MD5 or a checksum header.
-pub(crate) fn require_checksum(cx: &Cx) -> S3Result<()> {
-    if validate_length_and_checksum(&mut cx.head.clone()) { Ok(()) } else { Err(cx.deny(ERR_MISSING_CONTENT_MD5)) }
+pub(crate) fn require_checksum(context: &Cx) -> S3Result<()> {
+    if validate_length_and_checksum(&mut context.head.clone()) { Ok(()) } else { Err(context.deny(ERR_MISSING_CONTENT_MD5)) }
 }
 
 /// The objects of the request; a name that starts with a slash is the name without it.
@@ -108,15 +108,15 @@ pub(crate) fn failure(api: &APIError, object: &ObjectToDelete, message: Option<S
 }
 
 impl Batch {
-    async fn open(cx: Cx, bucket: &str, requested: Vec<ObjectToDelete>, quiet: bool) -> S3Result<Batch> {
-        let replicate = has_replication_rules(&cx.state.buckets, &cx.ctx, bucket, &requested).await;
-        let (versioning, locks) = check_bucket_delete_metadata(&cx.state.buckets, bucket).await.map_err(|e| cx.fail(&e))?;
-        let tiered = !cx.state.tiers.tier_config_mgr.empty();
+    async fn open(context: Cx, bucket: &str, requested: Vec<ObjectToDelete>, quiet: bool) -> S3Result<Batch> {
+        let replicate = has_replication_rules(&context.state.buckets, &context.ctx, bucket, &requested).await;
+        let (versioning, locks) = check_bucket_delete_metadata(&context.state.buckets, bucket).await.map_err(|e| context.fail(&e))?;
+        let tiered = !context.state.tiers.tier_config_mgr.empty();
         let rules = Rules { versioning: versioning.unwrap_or_default(), locked: locks.lock_enabled, replicate, tiered };
         let count = requested.len();
         let sweepers: Sweepers = Arc::new(Mutex::new((0..count).map(|_| None).collect()));
         Ok(Batch {
-            cx,
+            cx: context,
             bucket: bucket.to_string(),
             quiet,
             requested,
@@ -177,8 +177,8 @@ impl Batch {
         if self.rules.tiered && object.version_id.is_empty() && opts.version_suspended {
             opts.version_id = NULL_VERSION_ID.to_string();
         }
-        let (cx, name) = (&self.cx, &object.object_name);
-        let (stored, gerr) = match cx.objects.get_object_info(&cx.ctx, &self.bucket, name, opts.clone()).await {
+        let (context, name) = (&self.cx, &object.object_name);
+        let (stored, gerr) = match context.objects.get_object_info(&context.ctx, &self.bucket, name, opts.clone()).await {
             Ok(oi) => (oi, None),
             Err(e) => (ObjectInfo::default(), Some(e)),
         };
@@ -190,9 +190,9 @@ impl Batch {
         }
     }
 
-    fn track_tier(&self, index: usize, object: &ObjectToDelete, opts: &s3lite_ports::cmd::object_api_interface::ObjectOptions, stored: &ObjectInfo) {
+    fn track_tier(&self, index: usize, object: &ObjectToDelete, options: &s3lite_ports::cmd::object_api_interface::ObjectOptions, stored: &ObjectInfo) {
         let mut sweeper = new_obj_sweeper(&self.bucket, &object.object_name);
-        sweeper.with_version(&opts.version_id).with_versioning(opts.versioned, opts.version_suspended);
+        sweeper.with_version(&options.version_id).with_versioning(options.versioned, options.version_suspended);
         sweeper.set_transition_state(stored.transitioned_object.clone());
         self.sweepers.lock().unwrap_or_else(std::sync::PoisonError::into_inner)[index] = Some(sweeper);
     }
@@ -201,12 +201,12 @@ impl Batch {
     async fn mark_replication(
         &self,
         object: &mut ObjectToDelete,
-        opts: &s3lite_ports::cmd::object_api_interface::ObjectOptions,
+        options: &s3lite_ports::cmd::object_api_interface::ObjectOptions,
         stored: (&ObjectInfo, Option<&anyhow::Error>),
     ) {
         let scope = crate::delete_scope::Scope::new(&self.cx, &self.bucket, &object.object_name);
         let probe = target(&object.object_name, &object.version_id);
-        let dsc = scope.decide_for(&probe, opts, stored).await;
+        let dsc = scope.decide_for(&probe, options, stored).await;
         if !dsc.replicate_any() {
             return;
         }

@@ -47,14 +47,14 @@ impl ErasureObjects {
                 Ok(v) => {
                     upload_i_ds = v;
                 }
-                Err(err) => {
-                    if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
+                Err(error) => {
+                    if s3lite_errkit::has(&error, &StorageError::DiskNotFound) {
                         continue;
                     }
-                    if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                    if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
                         return Ok(result);
                     }
-                    return Err(to_object_err(err, &[bucket, object]));
+                    return Err(to_object_err(error, &[bucket, object]));
                 }
             }
             break;
@@ -76,11 +76,11 @@ impl ErasureObjects {
             }
             let mut fallback = Timestamp::default();
             if multipart_upload_time(upload_id).is_none() {
-                let fi = match disk.as_ref().unwrap().read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), path_join(&[&self.get_multipart_sha_dir(bucket, object), upload_id])), version_id: String::new() }, ReadOptions::default()).await {
-                    Ok(fi) => fi,
-                    Err(err) => return Err(to_object_err(err, &[bucket, object])),
+                let file_info = match disk.as_ref().unwrap().read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), path_join(&[&self.get_multipart_sha_dir(bucket, object), upload_id])), version_id: String::new() }, ReadOptions::default()).await {
+                    Ok(file_info) => file_info,
+                    Err(error) => return Err(to_object_err(error, &[bucket, object])),
                 };
-                fallback = fi.mod_time;
+                fallback = file_info.mod_time;
             }
             uploads.push(multipart_upload_info(&self.deps.rt.deployment_id(), bucket, object, upload_id, fallback));
             populated_upload_i_ds.add_entry(upload_id);
@@ -134,19 +134,19 @@ impl ErasureObjects {
     // '.minio.sys/multipart/bucket/object/uploads.json' on all the
     // disks. `uploads.json` carries metadata regarding on-going multipart
     // operation(s) on the object.
-    pub async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.check_precond_fn.is_some()
-            && !opts.no_lock {
+        if options.check_precond_fn.is_some()
+            && !options.no_lock {
                 let ns = self.new_ns_lock(bucket, object);
                 let lkctx = ns.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
                 held = Some((ns, lkctx));
-                opts.no_lock = true;
+                options.no_lock = true;
             }
         let res: Result<NewMultipartUploadResult> = async {
-            if let Some(check) = &opts.check_precond_fn {
-                let obj = self.read_object_info(bucket, object, &opts).await;
+            if let Some(check) = &options.check_precond_fn {
+                let obj = self.read_object_info(bucket, object, &options).await;
                 match obj {
                     Ok(obj) => {
                         if check(obj.clone()).await {
@@ -160,18 +160,18 @@ impl ErasureObjects {
 
                         // if object doesn't exist return error for If-Match conditional requests
                         // If-None-Match should be allowed to proceed for non-existent objects
-                        if opts.has_if_match && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+                        if options.has_if_match && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
                             return Err(err);
                         }
                     }
                 }
             }
 
-            let mut user_defined = clone_mss(&opts.user_defined);
+            let mut user_defined = clone_mss(&options.user_defined);
             user_defined.insert(MULTIPART_META_BUCKET.to_string(), bucket.to_string());
             user_defined.insert(MULTIPART_META_OBJECT.to_string(), object.to_string());
-            if !opts.preserve_e_tag.is_empty() {
-                user_defined.insert("etag".to_string(), opts.preserve_e_tag.clone());
+            if !options.preserve_e_tag.is_empty() {
+                user_defined.insert("etag".to_string(), options.preserve_e_tag.clone());
             }
             let mut online_disks = self.get_disks();
 
@@ -222,24 +222,24 @@ impl ErasureObjects {
             // Initialize parts metadata
             let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); online_disks.len()];
 
-            let mut fi = new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize);
-            fi.version_id = opts.version_id.clone();
-            if opts.versioned && fi.version_id.is_empty() {
-                fi.version_id = must_get_uuid();
+            let mut file_info = new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize);
+            file_info.version_id = options.version_id.clone();
+            if options.versioned && file_info.version_id.is_empty() {
+                file_info.version_id = must_get_uuid();
             }
-            fi.data_dir = must_get_uuid();
+            file_info.data_dir = must_get_uuid();
 
             let ck_sum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
             if !ck_sum.is_empty() {
                 if let Ok(v) = StdEncoding.decode(&ck_sum) {
-                    fi.checksum = Some(v);
+                    file_info.checksum = Some(v);
                 }
                 user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
             }
 
             // Initialize erasure metadata.
             for index in 0..parts_metadata.len() {
-                parts_metadata[index] = fi.clone();
+                parts_metadata[index] = file_info.clone();
             }
 
             // Guess content-type from the extension if possible.
@@ -252,18 +252,18 @@ impl ErasureObjects {
                 user_defined.remove(xhttp::AMZ_STORAGE_CLASS);
             }
 
-            if let Some(wc) = &opts.want_checksum
+            if let Some(wc) = &options.want_checksum
                 && wc.type_.is_set() {
                     user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.to_string(), wc.type_.string());
                     user_defined.insert(hash::SRV_MULTIPART_CHECKSUM_TYPE.to_string(), wc.type_.obj_type());
                 }
 
-            let mut mod_time = opts.m_time;
-            if timestamp_is_zero(&opts.m_time) {
+            let mut mod_time = options.m_time;
+            if timestamp_is_zero(&options.m_time) {
                 mod_time = utc_now();
             }
 
-            let (od, pm) = shuffle_disks_and_parts_metadata(&online_disks, &parts_metadata, &fi);
+            let (od, pm) = shuffle_disks_and_parts_metadata(&online_disks, &parts_metadata, &file_info);
             online_disks = od;
             parts_metadata = pm;
 
@@ -301,12 +301,12 @@ impl ErasureObjects {
     // subsequent request each UUID is unique.
     //
     // Implements S3 compatible initiate multipart API.
-    pub async fn new_multipart_upload(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        if !opts.no_audit_log {
+    pub async fn new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "NewMultipartUpload", object, self);
         }
 
-        self.perform_new_multipart_upload(bucket, object, opts).await
+        self.perform_new_multipart_upload(bucket, object, options).await
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.

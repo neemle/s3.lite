@@ -42,9 +42,9 @@ fn key_strings_carry_the_item_count_extension_and_compression() {
     assert_eq!(multi.string(), "3:abc.json.snappy");
     assert_eq!(store::parse_key("3:abc.json.snappy"), multi);
     assert_eq!(store::parse_key("abc.json"), plain);
-    let (n, err) = store::get_item_count("x:abc");
+    let (n, error) = store::get_item_count("x:abc");
     assert_eq!(n, 0);
-    assert!(err.is_some(), "a non numeric prefix is an error");
+    assert!(error.is_some(), "a non numeric prefix is an error");
     assert_eq!(store::get_item_count("abc").0, 1);
 }
 
@@ -123,8 +123,8 @@ fn a_file_without_any_item_is_an_error_not_a_panic() {
     let d = Dir::new();
     let s = open(&d, 10);
     let k = s.put_raw(b" \n".to_vec()).unwrap();
-    let err = s.get_value(&k).unwrap_err();
-    assert!(err.to_string().contains("no item"), "{err}");
+    let error = s.get_value(&k).unwrap_err();
+    assert!(error.to_string().contains("no item"), "{error}");
 }
 
 #[test]
@@ -189,13 +189,13 @@ async fn send_items_retries_a_key_until_the_target_takes_it() {
     let logged = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let l2 = logged.clone();
     let log: store::Logger = Arc::new(move |_c, e, id, _| l2.lock().push(format!("{}: {}", id, e.unwrap())));
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new();
     let t: Arc<dyn StoreTarget> = target.clone();
-    let task = tokio::spawn(store::send_items(t, rx, done.clone(), log));
+    let task = tokio::spawn(store::send_items(t, receiver, done.clone(), log));
     let key = Key { name: "k1".into(), extension: ".x".into(), item_count: 1, compress: false };
-    tx.send(key).await.unwrap();
-    drop(tx);
+    sender.send(key).await.unwrap();
+    drop(sender);
     task.await.unwrap();
     assert_eq!(target.calls.load(Ordering::SeqCst), 3);
     assert_eq!(*target.sent.lock(), vec!["k1.x"]);
@@ -209,11 +209,11 @@ async fn send_items_retries_a_key_until_the_target_takes_it() {
 async fn send_items_stops_when_cancelled_while_a_key_cannot_be_sent() {
     let target = Arc::new(Flaky { fail_first: usize::MAX, calls: AtomicUsize::new(0), sent: Default::default() });
     let log: store::Logger = Arc::new(|_c, _e, _id, _| {});
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new();
     let t: Arc<dyn StoreTarget> = target.clone();
-    let task = tokio::spawn(store::send_items(t, rx, done.clone(), log));
-    tx.send(Key::default()).await.unwrap();
+    let task = tokio::spawn(store::send_items(t, receiver, done.clone(), log));
+    sender.send(Key::default()).await.unwrap();
     tokio::time::sleep(Duration::from_secs(7)).await;
     done.cancel();
     task.await.unwrap();
@@ -228,9 +228,9 @@ async fn replay_items_lists_the_store_again_after_every_retry_interval() {
     let k = s.put("v".into()).unwrap();
     let done = tokio_util::sync::CancellationToken::new();
     let log: store::Logger = Arc::new(|_c, _e, _id, _| {});
-    let mut rx = store::replay_items(s.clone(), done.clone(), log, "id".into());
-    assert_eq!(rx.recv().await.unwrap(), k);
-    assert_eq!(rx.recv().await.unwrap(), k, "an unremoved key is offered again after the retry interval");
+    let mut receiver = store::replay_items(s.clone(), done.clone(), log, "id".into());
+    assert_eq!(receiver.recv().await.unwrap(), k);
+    assert_eq!(receiver.recv().await.unwrap(), k, "an unremoved key is offered again after the retry interval");
     done.cancel();
-    while rx.recv().await.is_some() {}
+    while receiver.recv().await.is_some() {}
 }

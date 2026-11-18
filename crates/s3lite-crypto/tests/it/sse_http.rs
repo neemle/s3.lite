@@ -17,8 +17,8 @@ fn ssec_headers(key: &[u8], md5_of: &[u8]) -> HeaderMap {
     ])
 }
 
-fn kind(h: HeaderMap) -> Option<String> {
-    is_requested(&h).0.map(s3lite_crypto::internal::crypto::Type::string)
+fn kind(headers: HeaderMap) -> Option<String> {
+    is_requested(&headers).0.map(s3lite_crypto::internal::crypto::Type::string)
 }
 
 #[test]
@@ -36,16 +36,16 @@ fn requested_type_follows_the_sse_headers() {
 #[test]
 fn sse_s3_accepts_only_aes256() {
     assert!(S3.parse_http(&hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "AES256")])).is_ok());
-    let err = S3.parse_http(&hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "aws:kms")])).err_of();
-    assert!(text(&err).contains("encryption method is not supported"));
+    let error = S3.parse_http(&hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "aws:kms")])).err_of();
+    assert!(text(&error).contains("encryption method is not supported"));
 }
 
 #[test]
 fn sse_c_parses_the_client_key_and_checks_its_md5() {
     let key = [0x42u8; 32];
     assert_eq!(SSEC.parse_http(&ssec_headers(&key, &key)).unwrap(), key);
-    let err = SSEC.parse_http(&ssec_headers(&key, b"other")).err_of();
-    assert!(text(&err).contains("does not match the computed MD5"), "{}", text(&err));
+    let error = SSEC.parse_http(&ssec_headers(&key, b"other")).err_of();
+    assert!(text(&error).contains("does not match the computed MD5"), "{}", text(&error));
 }
 
 #[test]
@@ -105,8 +105,8 @@ fn sse_kms_rejects_bad_requests() {
     assert!(text(&S3KMS.parse_http(Some(&spaced)).err_of()).contains("unsupported characters"));
     for ctx in ["!!not base64!!".to_string(), b64(b"not json"), b64(&[0xff, 0xfe])] {
         let h = hdr(&[base, (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, &ctx)]);
-        let err = S3KMS.parse_http(Some(&h)).err_of();
-        assert!(text(&err).contains("KMS context must be valid"), "{ctx}: {}", text(&err));
+        let error = S3KMS.parse_http(Some(&h)).err_of();
+        assert!(text(&error).contains("KMS context must be valid"), "{ctx}: {}", text(&error));
     }
 }
 

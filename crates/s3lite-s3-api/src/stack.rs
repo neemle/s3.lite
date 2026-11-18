@@ -60,7 +60,7 @@ async fn call_s3(service: S3Service, req: Request) -> Response {
     };
     match reply {
         Ok(resp) => response_of(resp),
-        Err(err) => failed(&err),
+        Err(error) => failed(&error),
     }
 }
 
@@ -90,8 +90,8 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
 }
 
 /// s3s failed in a way that has no S3 error (a broken connection while it read the body).
-fn failed(err: &s3s::HttpError) -> Response {
-    logger::info(&format!("s3s failed: {err}"), &[]);
+fn failed(error: &s3s::HttpError) -> Response {
+    logger::info(&format!("s3s failed: {error}"), &[]);
     errdoc::of_code(ERR_INTERNAL_ERROR)
 }
 

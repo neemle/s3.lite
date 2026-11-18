@@ -14,8 +14,8 @@ pub use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 
 // Validates input location is same as configured region
 // of s3.lite server.
-pub fn is_valid_location(cfg: &ConfigState, location: &str) -> bool {
-    let region = cfg.site.read().region();
+pub fn is_valid_location(config: &ConfigState, location: &str) -> bool {
+    let region = config.site.read().region();
     region.is_empty() || region == location
 }
 
@@ -91,14 +91,14 @@ pub static USER_METADATA_KEY_PREFIXES: LazyLock<Vec<String>> = LazyLock::new(|| 
 ]);
 
 // extractMetadataFromReq extracts metadata from HTTP header and HTTP queryString.
-pub fn extract_metadata_from_req(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata(ctx, &[&r.form().0, &xhttp::hdr::go_map(&r.headers)])?;
+pub fn extract_metadata_from_req(ctx: &Ctx, request_head: &ReqHead) -> Result<HashMap<String, String>> {
+    let mut metadata = extract_metadata(ctx, &[&request_head.form().0, &xhttp::hdr::go_map(&request_head.headers)])?;
 
     // Keep the metadata consumed by object operations in lock-step with policy
     // conditions: an explicitly present header wins, otherwise use the query
     // value accepted by the existing S3-compatible request path.
     for name in [xhttp::AMZ_STORAGE_CLASS, xhttp::AMZ_OBJECT_TAGGING] {
-        if let (value, true) = get_request_header_or_query_value(r, name) {
+        if let (value, true) = get_request_header_or_query_value(request_head, name) {
             metadata.insert(name.to_string(), value);
         }
     }
@@ -108,8 +108,8 @@ pub fn extract_metadata_from_req(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<Strin
 // getRequestHeaderOrQueryValue returns the effective value of a request field.
 // Header presence takes precedence even when its value is empty. Query lookup
 // remains case-insensitive for compatibility with extractMetadataFromReq.
-pub fn get_request_header_or_query_value(r: &ReqHead, name: &str) -> (String, bool) {
-    header_or_query_value(&xhttp::hdr::go_map(&r.headers), r.form(), name)
+pub fn get_request_header_or_query_value(request_head: &ReqHead, name: &str) -> (String, bool) {
+    header_or_query_value(&xhttp::hdr::go_map(&request_head.headers), request_head.form(), name)
 }
 
 // The effective value of a request field given its headers and form values (see getRequestHeaderOrQueryValue).
@@ -196,7 +196,7 @@ pub(crate) fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -
 }
 
 // extractMetadata extracts metadata from map values.
-pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
+pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
         bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -215,7 +215,7 @@ pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap
             continue;
         }
         if let Some(value) = nv.get(&xhttp::hdr::canonical_key(supported_header)) {
-            m.insert(supported_header.clone(), value.join(","));
+            map.insert(supported_header.clone(), value.join(","));
         }
     }
 
@@ -225,7 +225,7 @@ pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap
                 continue;
             }
             if let Some(value) = nv.get(&xhttp::hdr::canonical_key(key)) {
-                m.insert(key.clone(), value.join(","));
+                map.insert(key.clone(), value.join(","));
                 break;
             }
         }
@@ -235,7 +235,7 @@ pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
 // caller has validated that the request is a trusted replication write.
-pub fn extract_replication_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extract_replication_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
         bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -252,7 +252,7 @@ pub fn extract_replication_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::
     // Snowball archive's metadata onto its individual entries.
     for (header, internal_header) in REPLICATION_TO_INTERNAL_HEADERS.iter() {
         if let Some(value) = nv.get(&xhttp::hdr::canonical_key(header)) {
-            m.insert(internal_header.clone(), value.join(","));
+            map.insert(internal_header.clone(), value.join(","));
         }
     }
     Ok(())
@@ -260,7 +260,7 @@ pub fn extract_replication_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::
 
 // Extract request params to be sent with event notification: the caller (the credentials the request was authenticated with,
 // empty for an anonymous one), the region of the site and the source of the request.
-pub fn extract_req_params(cred: &auth::Credentials, region: String, r: &ReqHead, ctx: &Ctx) -> HashMap<String, String> {
+pub fn extract_req_params(cred: &auth::Credentials, region: String, request_head: &ReqHead, ctx: &Ctx) -> HashMap<String, String> {
     let mut principal_id = cred.access_key.clone();
     if !cred.parent_user.is_empty() {
         principal_id = cred.parent_user.clone();
@@ -270,10 +270,10 @@ pub fn extract_req_params(cred: &auth::Credentials, region: String, r: &ReqHead,
     let mut m: HashMap<String, String> = HashMap::from([
         ("region".to_string(), region),
         ("principalId".to_string(), principal_id),
-        ("sourceIPAddress".to_string(), handlers::get_source_ip(&r.source())),
+        ("sourceIPAddress".to_string(), handlers::get_source_ip(&request_head.source())),
         // Add more fields here.
     ]);
-    let range_field = xhttp::hdr::get(&r.headers, xhttp::RANGE);
+    let range_field = xhttp::hdr::get(&request_head.headers, xhttp::RANGE);
     if !range_field.is_empty() {
         m.insert("range".to_string(), range_field);
     }
@@ -285,11 +285,11 @@ pub fn extract_req_params(cred: &auth::Credentials, region: String, r: &ReqHead,
 }
 
 // Extract response elements to be sent with event notification.
-pub fn extract_resp_elements(h: &::http::HeaderMap) -> HashMap<String, String> {
+pub fn extract_resp_elements(headers: &::http::HeaderMap) -> HashMap<String, String> {
     HashMap::from([
-        ("requestId".to_string(), xhttp::hdr::get(h, xhttp::AMZ_REQUEST_ID)),
-        ("nodeId".to_string(), xhttp::hdr::get(h, xhttp::AMZ_REQUEST_HOST_ID)),
-        ("content-length".to_string(), xhttp::hdr::get(h, xhttp::CONTENT_LENGTH)),
+        ("requestId".to_string(), xhttp::hdr::get(headers, xhttp::AMZ_REQUEST_ID)),
+        ("nodeId".to_string(), xhttp::hdr::get(headers, xhttp::AMZ_REQUEST_HOST_ID)),
+        ("content-length".to_string(), xhttp::hdr::get(headers, xhttp::CONTENT_LENGTH)),
         // Add more fields here.
     ])
 }

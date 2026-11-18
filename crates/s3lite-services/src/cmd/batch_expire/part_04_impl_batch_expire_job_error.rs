@@ -37,13 +37,13 @@ impl BatchJobExpire {
             }.into());
         }
 
-        if let Err(err) = o.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
-            if is_err_bucket_not_found(&err) {
+        if let Err(error) = o.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
+            if is_err_bucket_not_found(&error) {
                 return Err(BatchExpireJobError {
                     description: "The specified source bucket does not exist".to_string(),
                 }.into());
             }
-            return Err(err);
+            return Err(error);
         }
 
         if self.rules.len() > MAX_BATCH_RULES {
@@ -53,16 +53,16 @@ impl BatchJobExpire {
         }
 
         for rule in self.rules.iter() {
-            if let Err(err) = rule.ensure_valid() {
+            if let Err(error) = rule.ensure_valid() {
                 return Err(BatchExpireJobError {
-                    description: format!("Invalid batch expire rule: {err}"),
+                    description: format!("Invalid batch expire rule: {error}"),
                 }.into());
             }
         }
 
-        if let Err(err) = self.retry.ensure_valid() {
+        if let Err(error) = self.retry.ensure_valid() {
             return Err(BatchExpireJobError {
-                description: format!("Invalid batch expire retry configuration: {err}"),
+                description: format!("Invalid batch expire retry configuration: {error}"),
             }.into());
         }
         Ok(())

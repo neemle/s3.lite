@@ -45,7 +45,7 @@ pub(crate) static USAGE_VERSIONS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = L
 ///
 /// This is a `MetricsLoaderFn`.
 pub(crate) fn load_cluster_usage_object_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) else {
+    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 
@@ -131,7 +131,7 @@ pub(crate) static USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD: LazyLock<Me
 
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
 pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) else {
+    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 
@@ -145,10 +145,10 @@ pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, m: &m
 
     for (bucket, usage) in &data_usage_info.buckets_usage {
         let quota = match s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)) {
-            Err(err) => {
+            Err(error) => {
                 // Log and continue if we are unable to retrieve metrics for this
                 // bucket.
-                metrics_log_if(ctx, Some(&err), &[]);
+                metrics_log_if(ctx, Some(&error), &[]);
                 continue;
             }
             Ok(q) => q,

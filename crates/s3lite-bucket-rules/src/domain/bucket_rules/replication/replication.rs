@@ -23,9 +23,9 @@ pub(crate) const MAX_REPLICATION_CONFIG_SIZE: u64 = 2 << 20;
 
 /// ParseConfig parses ReplicationConfiguration from xml
 pub fn parse_config(reader: &mut dyn std::io::Read) -> Result<Config> {
-    let mut buf = String::new();
-    reader.take(MAX_REPLICATION_CONFIG_SIZE).read_to_string(&mut buf)?;
-    let mut config: Config = quick_xml::de::from_str(&buf)?;
+    let mut buffer = String::new();
+    reader.take(MAX_REPLICATION_CONFIG_SIZE).read_to_string(&mut buffer)?;
+    let mut config: Config = quick_xml::de::from_str(&buffer)?;
     // By default, set replica modification to enabled if unset.
     for i in 0..config.rules.len() {
         if config.rules[i]
@@ -160,15 +160,15 @@ impl Config {
 
     /// FilterActionableRules returns the rules actions that need to be executed
     /// after evaluating prefix/tag filtering
-    pub fn filter_actionable_rules(&self, obj: &ObjectOpts) -> Vec<Rule> {
+    pub fn filter_actionable_rules(&self, object: &ObjectOpts) -> Vec<Rule> {
         let c = self;
-        if obj.name == "" && (obj.op_type != RESYNC_REPLICATION_TYPE && obj.op_type != ALL_REPLICATION_TYPE) {
+        if object.name == "" && (object.op_type != RESYNC_REPLICATION_TYPE && object.op_type != ALL_REPLICATION_TYPE) {
             return Vec::new();
         }
         let mut rules: Vec<Rule> = c
             .rules
             .iter()
-            .filter(|rule| c.rule_matches_obj(rule, obj))
+            .filter(|rule| c.rule_matches_obj(rule, object))
             .cloned()
             .collect();
         sort_rules_by_priority(&mut rules);
@@ -176,50 +176,50 @@ impl Config {
     }
 
     /// rule_matches_obj - whether the rule is actionable for the object after prefix/tag filtering.
-    fn rule_matches_obj(&self, rule: &Rule, obj: &ObjectOpts) -> bool {
+    fn rule_matches_obj(&self, rule: &Rule, object: &ObjectOpts) -> bool {
         if rule.status == DISABLED {
             return false;
         }
-        if obj.target_arn != "" && rule.destination.arn != obj.target_arn && self.role_arn != obj.target_arn {
+        if object.target_arn != "" && rule.destination.arn != object.target_arn && self.role_arn != object.target_arn {
             return false;
         }
         // Ignore other object level and prefix filters for resyncing target/listing bucket targets
-        if obj.op_type == RESYNC_REPLICATION_TYPE || obj.op_type == ALL_REPLICATION_TYPE {
+        if object.op_type == RESYNC_REPLICATION_TYPE || object.op_type == ALL_REPLICATION_TYPE {
             return true;
         }
-        if obj.existing_object && rule.existing_object_replication.status == DISABLED {
+        if object.existing_object && rule.existing_object_replication.status == DISABLED {
             return false;
         }
-        if !obj.name.starts_with(&rule.prefix()) {
+        if !object.name.starts_with(&rule.prefix()) {
             return false;
         }
         // Filter.TestTags has a pointer receiver (caches tags): work on a copy
         let mut filter = rule.filter.clone();
-        filter.test_tags(&obj.user_tags)
+        filter.test_tags(&object.user_tags)
     }
 
     /// Replicate returns true if the object should be replicated.
-    pub fn replicate(&self, obj: &ObjectOpts) -> bool {
+    pub fn replicate(&self, object: &ObjectOpts) -> bool {
         let c = self;
-        let rules = c.filter_actionable_rules(obj);
+        let rules = c.filter_actionable_rules(object);
         // The first enabled rule decides.
         let Some(rule) = rules.iter().find(|rule| rule.status != DISABLED) else {
             return false;
         };
-        if obj.existing_object && rule.existing_object_replication.status == DISABLED {
+        if object.existing_object && rule.existing_object_replication.status == DISABLED {
             return false;
         }
-        if obj.op_type == DELETE_REPLICATION_TYPE {
+        if object.op_type == DELETE_REPLICATION_TYPE {
             // A delete marker, new or named by its version id (the purge that removes it, the heal or resync of a
             // marker that exists), follows the marker switch: the purge undoes the marker the same rule replicated.
             // Only the removal of a data version needs the s3.lite extension for versioned deletes.
-            if obj.version_id != "" && !obj.delete_marker {
+            if object.version_id != "" && !object.delete_marker {
                 return rule.delete_replication.status == ENABLED;
             }
             return rule.delete_marker_replication.status == ENABLED;
         }
         // regular object/metadata replication
-        rule.metadata_replicate(obj)
+        rule.metadata_replicate(object)
     }
 
     /// HasActiveRules - returns whether replication policy has active rules
@@ -235,12 +235,12 @@ impl Config {
     }
 
     /// FilterTargetArns returns a slice of distinct target arns in the config
-    pub fn filter_target_arns(&self, obj: &ObjectOpts) -> Vec<String> {
+    pub fn filter_target_arns(&self, object: &ObjectOpts) -> Vec<String> {
         let c = self;
         let mut arns: Vec<String> = Vec::new();
 
         let mut tgts_map: HashSet<String> = HashSet::new();
-        let rules = c.filter_actionable_rules(obj);
+        let rules = c.filter_actionable_rules(object);
         for rule in rules.iter() {
             if rule.status == DISABLED {
                 continue;

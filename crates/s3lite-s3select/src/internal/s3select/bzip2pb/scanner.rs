@@ -20,17 +20,17 @@ pub(crate) struct CompressedBlock {
 }
 
 /// parseHeader: the block size of a stream header
-fn parse_header(buf: &[u8]) -> Result<usize, String> {
-    if buf[0..2] != FILE_MAGIC {
-        return Err(format!("wrong file magic: {:02x}{:02x}", buf[0], buf[1]));
+fn parse_header(buffer: &[u8]) -> Result<usize, String> {
+    if buffer[0..2] != FILE_MAGIC {
+        return Err(format!("wrong file magic: {:02x}{:02x}", buffer[0], buffer[1]));
     }
-    if buf[2] != b'h' {
-        return Err(format!("wrong version: {}", buf[2] as char));
+    if buffer[2] != b'h' {
+        return Err(format!("wrong version: {}", buffer[2] as char));
     }
-    if !(b'0'..=b'9').contains(&buf[3]) {
-        return Err(format!("bad block size: {}", buf[3] as char));
+    if !(b'0'..=b'9').contains(&buffer[3]) {
+        return Err(format!("bad block size: {}", buffer[3] as char));
     }
-    Ok(100 * 1000 * (buf[3] - b'0') as usize)
+    Ok(100 * 1000 * (buffer[3] - b'0') as usize)
 }
 
 // readCRC: the 32 bits after `shift` bits of the block
@@ -38,46 +38,46 @@ fn read_crc(block: &[u8], shift: usize) -> u32 {
     if block.len() < 4 {
         return 0;
     }
-    let mut tmp = [0u8; 5];
+    let mut temporary = [0u8; 5];
     let n = block.len().min(5);
-    tmp[..n].copy_from_slice(&block[..n]);
+    temporary[..n].copy_from_slice(&block[..n]);
     for _ in shift..8 {
-        bitstream::shift_right(&mut tmp);
+        bitstream::shift_right(&mut temporary);
     }
-    u32::from_be_bytes([tmp[1], tmp[2], tmp[3], tmp[4]])
+    u32::from_be_bytes([temporary[1], temporary[2], temporary[3], temporary[4]])
 }
 
 // trimEmptyFile: an empty stream (header, EOS magic, zero CRC) at the end of the buffer is cut off
-fn trim_empty_file(buf: &[u8]) -> Option<&[u8]> {
-    let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(buf, &EOS_MAGIC);
+fn trim_empty_file(buffer: &[u8]) -> Option<&[u8]> {
+    let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(buffer, &EOS_MAGIC);
     if size != 10 || trailer != [0, 0, 0, 0] {
         return None;
     }
     let off = 14 + usize::from(offset > 0);
-    let l = buf.len();
-    if l < off || parse_header(&buf[l - off..]).is_err() {
+    let l = buffer.len();
+    if l < off || parse_header(&buffer[l - off..]).is_err() {
         return None;
     }
-    Some(&buf[..l - off])
+    Some(&buffer[..l - off])
 }
 
-fn trim_trailing_empty_files(mut buf: &[u8]) -> (&[u8], usize) {
+fn trim_trailing_empty_files(mut buffer: &[u8]) -> (&[u8], usize) {
     let mut n = 0;
-    while let Some(b) = trim_empty_file(buf) {
-        buf = b;
+    while let Some(b) = trim_empty_file(buffer) {
+        buffer = b;
         n += 1;
     }
-    (buf, n)
+    (buffer, n)
 }
 
 /// handleSkippedEOS: (new block size, previous stream CRC, consumed, trailer offset) when an end of stream was skipped
-fn handle_skipped_eos(buf: &[u8], byte_offset: usize) -> Option<(usize, u32, usize, i64)> {
+fn handle_skipped_eos(buffer: &[u8], byte_offset: usize) -> Option<(usize, u32, usize, i64)> {
     if byte_offset <= 4 {
         return None;
     }
-    let l = buf.len();
-    let new_size = parse_header(&buf[l - 4..]).ok()?;
-    let (trimmed, n) = trim_trailing_empty_files(&buf[..l - 4]);
+    let l = buffer.len();
+    let new_size = parse_header(&buffer[l - 4..]).ok()?;
+    let (trimmed, n) = trim_trailing_empty_files(&buffer[..l - 4]);
     let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(trimmed, &EOS_MAGIC);
     if size != 10 {
         return None;
@@ -108,9 +108,9 @@ pub struct Scanner<R: Read> {
 }
 
 impl<R: Read> Scanner<R> {
-    pub fn new(rd: R) -> Scanner<R> {
+    pub fn new(reader: R) -> Scanner<R> {
         Scanner {
-            rd,
+            rd: reader,
             buf: Vec::new(),
             start: 0,
             src_eof: false,
@@ -143,7 +143,7 @@ impl<R: Read> Scanner<R> {
             return false;
         }
         match parse_header(&header) {
-            Ok(sz) => self.stream_block_size = sz,
+            Ok(size) => self.stream_block_size = size,
             Err(e) => {
                 self.err = Some(e);
                 return false;
@@ -180,14 +180,14 @@ impl<R: Read> Scanner<R> {
     }
 
     // `eos` is the stream CRC of the trailer when the block is the last one of a stream
-    fn init_block(&mut self, buf: &[u8], eos: Option<u32>, sz: usize, size_in_bits: i64) {
+    fn init_block(&mut self, buffer: &[u8], eos: Option<u32>, size: usize, size_in_bits: i64) {
         self.block = CompressedBlock {
             eos: eos.is_some(),
             ..Default::default()
         };
-        if sz > 0 {
-            self.block.data = buf[..sz].to_vec();
-            self.block.crc = read_crc(buf, self.prev_bit_offset);
+        if size > 0 {
+            self.block.data = buffer[..size].to_vec();
+            self.block.crc = read_crc(buffer, self.prev_bit_offset);
         }
         self.block.bit_offset = self.prev_bit_offset;
         self.block.size_in_bits = size_in_bits;
@@ -196,27 +196,27 @@ impl<R: Read> Scanner<R> {
     }
 
     // handleEOF: the last block of the input and the trailer
-    fn handle_eof(&mut self, buf: &[u8]) -> bool {
-        let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(buf, &EOS_MAGIC);
+    fn handle_eof(&mut self, buffer: &[u8]) -> bool {
+        let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(buffer, &EOS_MAGIC);
         if size != 10 {
             self.err = Some("failed to find trailer".to_string());
             return false;
         }
-        let sz_bytes = buf.len() - size as usize;
+        let sz_bytes = buffer.len() - size as usize;
         let mut sz_bits = sz_bytes as i64 * 8;
         if offset > 0 {
             sz_bits += -8 + offset;
         }
         sz_bits -= self.prev_bit_offset as i64;
         let crc = u32::from_be_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
-        self.init_block(buf, Some(crc), sz_bytes, sz_bits);
+        self.init_block(buffer, Some(crc), sz_bytes, sz_bits);
         self.done = true;
         true
     }
 
     // skippedEOS: the block magic found follows an end of stream and a new header
-    fn skipped_eos(&mut self, buf: &[u8], byte_offset: usize, bit_offset: usize) -> bool {
-        let Some((new_size, prev_crc, consumed, trailer_offset)) = handle_skipped_eos(&buf[..byte_offset], byte_offset)
+    fn skipped_eos(&mut self, buffer: &[u8], byte_offset: usize, bit_offset: usize) -> bool {
+        let Some((new_size, prev_crc, consumed, trailer_offset)) = handle_skipped_eos(&buffer[..byte_offset], byte_offset)
         else {
             return false;
         };
@@ -228,7 +228,7 @@ impl<R: Read> Scanner<R> {
         if self.prev_bit_offset > 0 {
             sz_bytes += 1;
         }
-        self.init_block(buf, Some(prev_crc), sz_bytes, sz_bits);
+        self.init_block(buffer, Some(prev_crc), sz_bytes, sz_bits);
         self.stream_block_size = new_size;
         self.prev_bit_offset = bit_offset;
         self.start += byte_offset + BLOCK_MAGIC.len();
@@ -268,10 +268,10 @@ impl<R: Read> Scanner<R> {
     // no block magic in the window: the end of the input holds the last block, else the window is too small
     fn no_magic(&mut self, window: &[u8], eof: bool) -> bool {
         if !eof {
-            let msg = format!(
+            let message = format!(
                 "failed to find next block within expected max buffer size of {LOOKAHEAD}"
             );
-            self.err = Some(msg);
+            self.err = Some(message);
             return false;
         }
         let (trimmed, _) = trim_trailing_empty_files(window);
@@ -283,9 +283,9 @@ impl<R: Read> Scanner<R> {
         if bit_offset == 0 && self.skipped_eos(window, byte_offset, bit_offset) {
             return true;
         }
-        let sz = byte_offset + usize::from(bit_offset > 0);
+        let size = byte_offset + usize::from(bit_offset > 0);
         let bits = (byte_offset * 8 + bit_offset) as i64 - self.prev_bit_offset as i64;
-        self.init_block(window, None, sz, bits);
+        self.init_block(window, None, size, bits);
         self.prev_bit_offset = bit_offset;
         self.start += byte_offset + BLOCK_MAGIC.len();
         true

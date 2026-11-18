@@ -28,8 +28,8 @@ pub static LOCAL_LOOPBACKS: LazyLock<set::StringSet> = LazyLock::new(must_get_lo
 pub fn must_split_host_port(host_port: &str) -> (String, String) {
     let xh = match xnet::parse_host(host_port) {
         Ok(xh) => xh,
-        Err(err) => {
-            logger::fatal_if(Some(&err), format!("Unable to split host port {}", host_port), &[]);
+        Err(error) => {
+            logger::fatal_if(Some(&error), format!("Unable to split host port {}", host_port), &[]);
             unreachable!()
         }
     };
@@ -98,8 +98,8 @@ pub fn get_host_ip(host: &str) -> Result<set::StringSet> {
     let addrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host(host))?;
 
     let mut ip_list = set::new_string_set();
-    for addr in addrs {
-        ip_list.add_entry(&addr);
+    for address in addrs {
+        ip_list.add_entry(&address);
     }
 
     Ok(ip_list)
@@ -138,7 +138,7 @@ pub fn is_local_host(host: &str, port: &str, local_port: &str) -> Result<bool> {
 pub fn check_local_server_addr(server_addr: &str) -> Result<()> {
     let host = match xnet::parse_host(server_addr) {
         Ok(host) => host,
-        Err(err) => return Err(config::err_invalid_address_flag(Some(&err)).into()),
+        Err(error) => return Err(config::err_invalid_address_flag(Some(&error)).into()),
     };
 
     // 0.0.0.0 is a wildcard address and refers to local network

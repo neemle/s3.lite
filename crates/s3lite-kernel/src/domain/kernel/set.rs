@@ -69,13 +69,13 @@ impl StringSet {
     }
 
     /// Remove - removes string in the set. It does nothing if string does not exist in the set.
-    pub fn remove_entries(&mut self, s: &str) {
-        self.0.remove(s);
+    pub fn remove_entries(&mut self, text: &str) {
+        self.0.remove(text);
     }
 
     /// Contains - checks if string is in the set.
-    pub fn includes(&self, s: &str) -> bool {
-        self.0.contains(s)
+    pub fn includes(&self, text: &str) -> bool {
+        self.0.contains(text)
     }
 
     /// FuncMatch - returns new set containing each value who passes match function.
@@ -191,7 +191,7 @@ impl serde::Serialize for StringSet {
 }
 
 impl<'de> serde::Deserialize<'de> for StringSet {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum OneOrMany {
@@ -199,7 +199,7 @@ impl<'de> serde::Deserialize<'de> for StringSet {
             Many(Vec<String>),
             Null(()),
         }
-        Ok(match OneOrMany::deserialize(d)? {
+        Ok(match OneOrMany::deserialize(deserializer)? {
             OneOrMany::One(s) => {
                 let mut set = new_string_set();
                 set.add_entry(s);

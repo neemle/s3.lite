@@ -35,8 +35,8 @@ fn validation_needs_at_least_one_parsable_broker() {
 async fn init_without_brokers_fails_before_any_connection() {
     let _e = clean();
     let t = kafka::new(config(&[]));
-    let err = t.initialize(&ctx()).await.unwrap_err();
-    assert!(err.to_string().contains("no broker address found"), "{err}");
+    let error = t.initialize(&ctx()).await.unwrap_err();
+    assert!(error.to_string().contains("no broker address found"), "{error}");
 }
 
 #[test]
@@ -45,8 +45,8 @@ fn entries_queue_up_to_the_queue_size_and_are_then_refused() {
     let t = kafka::new(config(&["k:9092"]));
     t.deliver_entry(CancellationToken::new(), json!(1)).unwrap();
     t.deliver_entry(CancellationToken::new(), json!(2)).unwrap();
-    let err = t.deliver_entry(CancellationToken::new(), json!(3)).unwrap_err();
-    assert!(err.to_string().to_lowercase().contains("full"), "{err}");
+    let error = t.deliver_entry(CancellationToken::new(), json!(3)).unwrap_err();
+    assert!(error.to_string().to_lowercase().contains("full"), "{error}");
     let s = t.stats();
     assert_eq!(s.queue_length, 2);
     assert_eq!(s.failed_messages, 1);
@@ -65,8 +65,8 @@ fn a_cancelled_kafka_target_ignores_entries() {
 fn the_log_sink_interface_rejects_foreign_entries() {
     let t = kafka::new(config(&["k:9092"]));
     let sink: Arc<dyn LogSink> = t;
-    let err = sink.deliver_entry(&ctx(), &42u8).unwrap_err();
-    assert!(err.to_string().contains("unexpected log entry structure"), "{err}");
+    let error = sink.deliver_entry(&ctx(), &42u8).unwrap_err();
+    assert!(error.to_string().contains("unexpected log entry structure"), "{error}");
 }
 
 #[test]

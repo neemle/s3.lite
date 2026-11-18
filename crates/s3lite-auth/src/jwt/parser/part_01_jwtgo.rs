@@ -197,12 +197,12 @@ pub mod jsonparser {
         Ok(())
     }
 
-    pub fn parse_string(b: &[u8]) -> Result<String> {
-        Ok(String::from_utf8(b.to_vec())?)
+    pub fn parse_string(bytes: &[u8]) -> Result<String> {
+        Ok(String::from_utf8(bytes.to_vec())?)
     }
 
-    pub fn parse_int(b: &[u8]) -> Result<i64> {
-        let s = std::str::from_utf8(b)?;
+    pub fn parse_int(bytes: &[u8]) -> Result<i64> {
+        let s = std::str::from_utf8(bytes)?;
         Ok(s.parse::<i64>()?)
     }
 
@@ -247,8 +247,8 @@ pub static HMAC_SIGNERS: OnceLock<Vec<SigningMethodHMAC>> = OnceLock::new();
 pub fn init() {
     let _ = BASE64_BUF_POOL.set(bpool::Pool {
         new: Some(Box::new(|| {
-            let buf = vec![0u8; BASE64_BUFFER_SIZE];
-            Box::new(buf)
+            let buffer = vec![0u8; BASE64_BUFFER_SIZE];
+            Box::new(buffer)
         })),
         ..Default::default()
     });

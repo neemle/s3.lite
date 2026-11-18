@@ -165,15 +165,15 @@ pub fn server(status: u16) -> Server {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/hook", l.local_addr().unwrap());
     let reqs = Arc::new(Mutex::new(Vec::new()));
-    let st = Arc::new(AtomicU16::new(status));
-    let (r2, s2) = (reqs.clone(), st.clone());
+    let state = Arc::new(AtomicU16::new(status));
+    let (r2, s2) = (reqs.clone(), state.clone());
     std::thread::spawn(move || {
-        for conn in l.incoming().flatten() {
+        for connection in l.incoming().flatten() {
             let (r3, s3) = (r2.clone(), s2.clone());
-            std::thread::spawn(move || serve(conn, r3, s3));
+            std::thread::spawn(move || serve(connection, r3, s3));
         }
     });
-    Server { url, reqs, status: st }
+    Server { url, reqs, status: state }
 }
 
 /// A local address nothing listens on (the listener is closed again).
@@ -184,32 +184,32 @@ pub fn dead_addr() -> String {
     a
 }
 
-fn serve(mut conn: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>) {
-    let mut buf: Vec<u8> = Vec::new();
+fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>) {
+    let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        let Some(split) = find(&buf, b"\r\n\r\n") else {
-            match conn.read(&mut chunk) {
+        let Some(split) = find(&buffer, b"\r\n\r\n") else {
+            match connection.read(&mut chunk) {
                 Ok(0) | Err(_) => return,
                 Ok(n) => {
-                    buf.extend_from_slice(&chunk[..n]);
+                    buffer.extend_from_slice(&chunk[..n]);
                     continue;
                 }
             }
         };
-        let head = String::from_utf8_lossy(&buf[..split]).to_string();
+        let head = String::from_utf8_lossy(&buffer[..split]).to_string();
         let len = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-        while buf.len() < split + 4 + len {
-            match conn.read(&mut chunk) {
+        while buffer.len() < split + 4 + len {
+            match connection.read(&mut chunk) {
                 Ok(0) | Err(_) => return,
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                Ok(n) => buffer.extend_from_slice(&chunk[..n]),
             }
         }
-        let body = String::from_utf8_lossy(&buf[split + 4..split + 4 + len]).to_string();
-        buf.drain(..split + 4 + len);
+        let body = String::from_utf8_lossy(&buffer[split + 4..split + 4 + len]).to_string();
+        buffer.drain(..split + 4 + len);
         reqs.lock().push(Req { head, body });
-        let resp = format!("HTTP/1.1 {} X\r\nContent-Length: 0\r\n\r\n", status.load(Ordering::SeqCst));
-        if conn.write_all(resp.as_bytes()).is_err() {
+        let response = format!("HTTP/1.1 {} X\r\nContent-Length: 0\r\n\r\n", status.load(Ordering::SeqCst));
+        if connection.write_all(response.as_bytes()).is_err() {
             return;
         }
     }

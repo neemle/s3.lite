@@ -23,7 +23,7 @@ use crate::internal::logger;
 
  // Go stdlib errors: Is / Join
 
-pub fn init_help(rt: &RuntimeState) {
+pub fn init_help(runtime: &RuntimeState) {
     let mut kvs: HashMap<String, config::KVS> = HashMap::from([
         (config::ETCD_SUB_SYS.to_string(), etcd::DEFAULT_KVS.clone()),
         (config::COMPRESSION_SUB_SYS.to_string(), compress::DEFAULT_KVS.clone()),
@@ -48,7 +48,7 @@ pub fn init_help(rt: &RuntimeState) {
     for (k, v) in notify::DEFAULT_NOTIFICATION_KVS.iter() {
         kvs.insert(k.clone(), v.clone());
     }
-    if rt.is_erasure.load(Ordering::SeqCst) {
+    if runtime.is_erasure.load(Ordering::SeqCst) {
         kvs.insert(config::STORAGE_CLASS_SUB_SYS.to_string(), storageclass::DEFAULT_KVS.clone());
         kvs.insert(config::HEAL_SUB_SYS.to_string(), heal::DEFAULT_KVS.clone());
     }
@@ -203,7 +203,7 @@ pub fn init_help(rt: &RuntimeState) {
         },
     ]);
 
-    if rt.is_erasure.load(Ordering::SeqCst) {
+    if runtime.is_erasure.load(Ordering::SeqCst) {
         help_sub_sys.0.push(config::HelpKV {
             key: config::STORAGE_CLASS_SUB_SYS.to_string(),
             description: "define object level redundancy".to_string(),

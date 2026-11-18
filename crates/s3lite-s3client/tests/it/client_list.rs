@@ -6,9 +6,9 @@ use s3lite_s3client::{ListArgs};
 use s3lite_s3client::{ListObjectsOptions, ObjectInfo, RemoveObjectsOptions, to_error_response};
 use tokio::sync::mpsc;
 
-async fn collect(mut rx: mpsc::Receiver<ObjectInfo>) -> Vec<ObjectInfo> {
+async fn collect(mut receiver: mpsc::Receiver<ObjectInfo>) -> Vec<ObjectInfo> {
     let mut out = Vec::new();
-    while let Some(o) = rx.recv().await {
+    while let Some(o) = receiver.recv().await {
         out.push(o);
     }
     out
@@ -132,9 +132,9 @@ async fn dropping_the_receiver_stops_the_listing_task() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 1;
     let c = client(&s3.fake);
-    let mut rx = c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() });
-    assert!(rx.recv().await.is_some());
-    drop(rx);
+    let mut receiver = c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() });
+    assert!(receiver.recv().await.is_some());
+    drop(receiver);
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(s3.fake.count() < 7, "listing stops early, saw {} requests", s3.fake.count());
 }
@@ -172,12 +172,12 @@ async fn core_listing_returns_raw_pages() {
 async fn multi_delete_batches_keys_and_reports_per_key_errors() {
     let s3 = populated().await;
     let c = client(&s3.fake);
-    let (tx, rx) = mpsc::channel(10);
+    let (sender, receiver) = mpsc::channel(10);
     for k in ["a.txt", "fail-1", "e.txt"] {
-        tx.send(ObjectInfo { key: k.into(), version_id: if k == "e.txt" { "v9".into() } else { String::new() }, ..Default::default() }).await.unwrap();
+        sender.send(ObjectInfo { key: k.into(), version_id: if k == "e.txt" { "v9".into() } else { String::new() }, ..Default::default() }).await.unwrap();
     }
-    drop(tx);
-    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions { governance_bypass: true });
+    drop(sender);
+    let mut errs = c.remove_objects(&(), "bucket", receiver, RemoveObjectsOptions { governance_bypass: true });
     let first = errs.recv().await.unwrap();
     assert_eq!(first.object_name, "fail-1");
     assert_eq!(to_error_response(first.err.as_ref().unwrap()).code, "AccessDenied");
@@ -188,15 +188,15 @@ async fn multi_delete_batches_keys_and_reports_per_key_errors() {
     assert!(r.header("content-md5").is_some());
     assert!(s3.get("bucket/a.txt").is_none() && s3.get("bucket/e.txt").is_none());
     // invalid bucket
-    let (tx, rx) = mpsc::channel(1);
-    drop(tx);
-    let mut errs = c.remove_objects(&(), "x", rx, RemoveObjectsOptions::default());
+    let (sender, receiver) = mpsc::channel(1);
+    drop(sender);
+    let mut errs = c.remove_objects(&(), "x", receiver, RemoveObjectsOptions::default());
     assert_eq!(to_error_response(errs.recv().await.unwrap().err.as_ref().unwrap()).code, "InvalidBucketName");
     // an empty channel sends nothing
-    let (tx, rx) = mpsc::channel(1);
-    drop(tx);
+    let (sender, receiver) = mpsc::channel(1);
+    drop(sender);
     let before = s3.fake.count();
-    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let mut errs = c.remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
     assert!(errs.recv().await.is_none());
     assert_eq!(s3.fake.count(), before);
 }
@@ -205,32 +205,32 @@ async fn multi_delete_batches_keys_and_reports_per_key_errors() {
 async fn multi_delete_failures_are_reported_for_every_key_of_the_batch() {
     let down = constant(Resp::error(500, "InternalError", "boom")).await;
     let c = client(&down);
-    let (tx, rx) = mpsc::channel(4);
+    let (sender, receiver) = mpsc::channel(4);
     for k in ["a", "b"] {
-        tx.send(ObjectInfo { key: k.into(), ..Default::default() }).await.unwrap();
+        sender.send(ObjectInfo { key: k.into(), ..Default::default() }).await.unwrap();
     }
-    drop(tx);
-    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    drop(sender);
+    let mut errs = c.remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
     let mut names = Vec::new();
     while let Some(e) = errs.recv().await {
         assert!(e.err.unwrap().to_string().contains("boom"));
         names.push(e.object_name);
     }
     assert_eq!(names, ["a", "b"]);
-    for (resp, what) in [(Resp::ok().body(b"<<"), "xml"), (Resp::ok().body(b""), "empty")] {
-        let fake = constant(resp).await;
-        let (tx, rx) = mpsc::channel(1);
-        tx.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
-        drop(tx);
-        let mut errs = client(&fake).remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    for (response, what) in [(Resp::ok().body(b"<<"), "xml"), (Resp::ok().body(b""), "empty")] {
+        let fake = constant(response).await;
+        let (sender, receiver) = mpsc::channel(1);
+        sender.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
+        drop(sender);
+        let mut errs = client(&fake).remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
         let got = errs.recv().await;
         assert!(got.is_some_and(|g| g.object_name == "k"), "{}", what);
     }
     let cut = constant(Resp { truncate: true, ..Resp::xml(200, "<DeleteResult>") }).await;
-    let (tx, rx) = mpsc::channel(1);
-    tx.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
-    drop(tx);
-    let mut errs = client(&cut).remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let (sender, receiver) = mpsc::channel(1);
+    sender.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
+    drop(sender);
+    let mut errs = client(&cut).remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
     assert_eq!(errs.recv().await.unwrap().object_name, "k");
 }
 
@@ -238,13 +238,13 @@ async fn multi_delete_failures_are_reported_for_every_key_of_the_batch() {
 async fn large_delete_batches_are_split_at_one_thousand_keys() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
-    let (tx, rx) = mpsc::channel(64);
+    let (sender, receiver) = mpsc::channel(64);
     let feeder = tokio::spawn(async move {
         for i in 0..1500 {
-            tx.send(ObjectInfo { key: format!("k{i}"), ..Default::default() }).await.unwrap();
+            sender.send(ObjectInfo { key: format!("k{i}"), ..Default::default() }).await.unwrap();
         }
     });
-    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let mut errs = c.remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
     assert!(errs.recv().await.is_none());
     feeder.await.unwrap();
     let posts: Vec<_> = s3.fake.requests().into_iter().filter(|r| r.has_query("delete")).collect();

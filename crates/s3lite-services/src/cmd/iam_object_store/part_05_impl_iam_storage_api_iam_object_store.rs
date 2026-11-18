@@ -11,14 +11,14 @@ impl IAMStorageAPI for IAMObjectStore {
     fn as_any(&self) -> &dyn Any { self }
     fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>> { &self.iam_cache }
     fn get_users_sys_type(&self) -> UsersSysType { IAMObjectStore::get_users_sys_type(self) }
-    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_doc(self, ctx, policy, m).await }
-    async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMObjectStore::load_policy_doc_with_retry(self, ctx, policy, m, retries).await }
-    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_docs(self, ctx, m).await }
-    async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_user(self, ctx, user, user_type, m).await }
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_doc(self, ctx, policy, map).await }
+    async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMObjectStore::load_policy_doc_with_retry(self, ctx, policy, map, retries).await }
+    async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_docs(self, ctx, map).await }
+    async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_user(self, ctx, user, user_type, map).await }
     async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> { IAMObjectStore::load_secret_key(self, ctx, user, user_type).await }
-    async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_users(self, ctx, user_type, m).await }
-    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_group(self, ctx, group, m).await }
-    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_groups(self, ctx, m).await }
+    async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_users(self, ctx, user_type, map).await }
+    async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_group(self, ctx, group, map).await }
+    async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_groups(self, ctx, map).await }
     async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap) -> Result<()> {
         let name = key.name;
         let user_type = key.user_type;

@@ -64,11 +64,11 @@ fn xl_json_v1_keeps_its_release_section_key() {
 
 #[test]
 fn bootstrap_system_config_keeps_its_env_field_name() {
-    let cfg = ServerSystemConfig { n_endpoints: 2, cmd_lines: vec!["c".into()], srv_env: env(), checksum: "x".into() };
-    let v = json(&cfg);
+    let config = ServerSystemConfig { n_endpoints: 2, cmd_lines: vec!["c".into()], srv_env: env(), checksum: "x".into() };
+    let v = json(&config);
     assert_eq!(v["MinioEnv"]["K"], "v");
     assert!(v.get("SrvEnv").is_none());
-    let packed = cfg.marshal_msg(Vec::new()).unwrap();
+    let packed = config.marshal_msg(Vec::new()).unwrap();
     assert!(packed.windows(8).any(|w| w == b"MinioEnv"), "msgp field name");
     let mut back = ServerSystemConfig::default();
     assert!(back.unmarshal_msg(&packed).unwrap().is_empty());

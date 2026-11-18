@@ -165,8 +165,8 @@ impl BatchJobPool {
         let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         let ctx = j.ctx.child();
         // defer cancel() -- called at each return below
-        if let Err(err) = j.obj_layer.walk(&ctx, BucketPrefix::new(j.obj_layer.sys_dirs().meta(), BATCH_JOB_PREFIX), results_tx, WalkOptions::default()).await {
-            batch_log_if(&j.ctx, Some(&err), &[]);
+        if let Err(error) = j.obj_layer.walk(&ctx, BucketPrefix::new(j.obj_layer.sys_dirs().meta(), BATCH_JOB_PREFIX), results_tx, WalkOptions::default()).await {
+            batch_log_if(&j.ctx, Some(&error), &[]);
             ctx.cancel();
             return true;
         }
@@ -190,8 +190,8 @@ impl BatchJobPool {
                     }
                 }
             }
-            if let Some(err) = &result.err {
-                batch_log_if(&j.ctx, Some(err), &[]);
+            if let Some(error) = &result.err {
+                batch_log_if(&j.ctx, Some(error), &[]);
                 incomplete = true;
                 continue;
             }
@@ -205,31 +205,31 @@ impl BatchJobPool {
             if admitted.contains(&result.item.name) {
                 continue;
             }
-            let mut req = BatchJobRequest::default();
-            if let Err(err) = req.load(&ctx, &*j.obj_layer, &result.item.name).await {
-                if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                    batch_log_if(&ctx, Some(&err), &[]);
+            let mut request = BatchJobRequest::default();
+            if let Err(error) = request.load(&ctx, &*j.obj_layer, &result.item.name).await {
+                if !s3lite_errkit::has(&error, &BatchError::NoSuchJob) {
+                    batch_log_if(&ctx, Some(&error), &[]);
                     // Unsupported or malformed definitions cannot recover through
                     // another storage read. Keep them on disk for inspection, but
                     // do not let one prevent discovery and report cleanup finishing.
-                    if !s3lite_errkit::has(&err, &BatchError::InvalidBatchJobManifest) {
+                    if !s3lite_errkit::has(&error, &BatchError::InvalidBatchJobManifest) {
                         incomplete = true;
                     }
                 }
                 continue;
             }
-            let (_, node_idx) = parse_request_token(&req.id);
+            let (_, node_idx) = parse_request_token(&request.id);
             if node_idx > -1 && get_proxy_endpoint_local_index(&j.app.rt.proxy_endpoints.read()) != node_idx as i64 {
                 // This job doesn't belong on this node.
                 continue;
             }
-            if let Err(err) = j.queue_job(req) {
-                if s3lite_ctx::is_canceled(&err) {
+            if let Err(error) = j.queue_job(request) {
+                if s3lite_ctx::is_canceled(&error) {
                     // A tombstone is authoritative even if Walk saw the manifest
                     // before cancellation removed it from storage.
                     continue;
                 }
-                batch_log_if(&ctx, Some(&err), &[]);
+                batch_log_if(&ctx, Some(&error), &[]);
                 incomplete = true;
                 continue;
             }
@@ -298,29 +298,29 @@ impl BatchJobPool {
         }
     }
 
-    pub fn queue_job(&self, mut req: BatchJobRequest) -> Result<()> {
+    pub fn queue_job(&self, mut request: BatchJobRequest) -> Result<()> {
         let j = self;
-        if req.id.is_empty() {
+        if request.id.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
         let mut st = j.jmu.lock();
         if let Some(err) = j.ctx.err() {
             return Err(err.into());
         }
-        if let Some(owner) = st.job_owners.get(&req.id) {
+        if let Some(owner) = st.job_owners.get(&request.id) {
             if owner.state == "canceled" {
                 return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
             return Ok(());
         }
         let jctx = j.ctx.child(); let jcancel = jctx.clone();
-        req.ctx = jctx;
-        let id = req.id.clone();
-        let req = Arc::new(req);
-        let mut owner = BatchJobOwner { req: Some(req.clone()), cancel: Some(jcancel), state: "queued".to_string(), ..Default::default() };
+        request.ctx = jctx;
+        let id = request.id.clone();
+        let request = Arc::new(request);
+        let mut owner = BatchJobOwner { req: Some(request.clone()), cancel: Some(jcancel), state: "queued".to_string(), ..Default::default() };
         // A full channel retains explicit pending work owned by the scheduler.
         // The durable submission still succeeds and cannot become ownerless.
-        match j.job_ch.try_send(req) {
+        match j.job_ch.try_send(request) {
             Ok(()) => {}
             Err(_) => {
                 owner.state = "paused".to_string();

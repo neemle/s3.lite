@@ -6,8 +6,8 @@ use crate::request::*;
 use crate::types::*;
 use std::time::Duration;
 
-fn utc(s: &str) -> Timestamp {
-    Timestamp(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
+fn utc(text: &str) -> Timestamp {
+    Timestamp(chrono::DateTime::parse_from_rfc3339(text).unwrap().with_timezone(&chrono::Utc))
 }
 
 #[test]
@@ -209,8 +209,8 @@ fn static_creds() -> credentials::Value {
 /// Signs `GET bkt/o` with the `us-east-1` V4 signer; returns the URL and the Authorization header.
 fn signed_get(c: &ClientInner) -> (String, Option<String>) {
     let creds = static_creds();
-    let meta = ReqMeta::new("bkt", "o");
-    let (url, headers) = c.prepare("GET", &meta, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
+    let metadata = ReqMeta::new("bkt", "o");
+    let (url, headers) = c.prepare("GET", &metadata, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
     (url, headers.into_iter().find(|(k, _)| k == "Authorization").map(|(_, v)| v))
 }
 
@@ -317,8 +317,8 @@ fn list_results_decode_url_encoding_and_synthesise_markers() {
     assert_eq!(v2.next_continuation_token, "");
     let plain = parse_list_result(b"<ListBucketResult><Contents><Key>b%20c</Key></Contents></ListBucketResult>", "bkt", true).unwrap();
     assert_eq!(plain.contents[0].key, "b%20c", "without url encoding the key is verbatim");
-    let err = parse_list_result(b"<Error><Code>X</Code><Message>m</Message></Error>", "bkt", true).unwrap_err();
-    assert_eq!(to_error_response(&err).code, "X");
+    let error = parse_list_result(b"<Error><Code>X</Code><Message>m</Message></Error>", "bkt", true).unwrap_err();
+    assert_eq!(to_error_response(&error).code, "X");
     assert!(parse_list_result(b"<<", "bkt", true).is_err());
 }
 

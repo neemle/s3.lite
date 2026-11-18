@@ -26,48 +26,48 @@ impl XlMetaV2 {
         let x = self;
         for (i, ver) in x.versions.iter().enumerate() {
             if key == ver.header.version_id {
-                let obj = x.get_idx(i as isize)?;
-                return Ok((i as isize, obj));
+                let object = x.get_idx(i as isize)?;
+                return Ok((i as isize, object));
             }
         }
         Err(StorageError::FileVersionNotFound.into())
     }
 
-    pub(crate) fn get_idx(&self, idx: isize) -> Result<XlMetaV2Version> {
+    pub(crate) fn get_idx(&self, index: isize) -> Result<XlMetaV2Version> {
         let x = self;
-        if idx < 0 || idx as usize >= x.versions.len() {
+        if index < 0 || index as usize >= x.versions.len() {
             return Err(StorageError::FileNotFound.into());
         }
-        let mut dst = XlMetaV2Version::default();
-        dst.unmarshal_v(x.meta_v, &x.versions[idx as usize].meta)?;
+        let mut destination = XlMetaV2Version::default();
+        destination.unmarshal_v(x.meta_v, &x.versions[index as usize].meta)?;
         if false
-            && x.versions[idx as usize].header.version_id != dst.get_version_id() {
-                panic!("header: {:x?} != object id: {:x?}", x.versions[idx as usize].header.version_id, dst.get_version_id());
+            && x.versions[index as usize].header.version_id != destination.get_version_id() {
+                panic!("header: {:x?} != object id: {:x?}", x.versions[index as usize].header.version_id, destination.get_version_id());
             }
-        Ok(dst)
+        Ok(destination)
     }
 
     /// setIdx will replace a version at a given index.
     /// Note that versions may become re-sorted if modtime changes.
-    pub fn set_idx(&mut self, idx: isize, ver: XlMetaV2Version) -> Result<()> {
+    pub fn set_idx(&mut self, index: isize, ver: XlMetaV2Version) -> Result<()> {
         let x = self;
-        if idx < 0 || idx as usize >= x.versions.len() {
+        if index < 0 || index as usize >= x.versions.len() {
             return Err(StorageError::FileNotFound.into());
         }
-        let idx = idx as usize;
+        let index = index as usize;
         let ver = ver.for_storage(x.settings.meta_prefix);
-        let prev_mod = x.versions[idx].header.mod_time;
-        let mut prev_meta = std::mem::take(&mut x.versions[idx].meta);
+        let prev_mod = x.versions[index].header.mod_time;
+        let mut prev_meta = std::mem::take(&mut x.versions[index].meta);
         prev_meta.clear();
         match ver.marshal_msg(prev_meta) {
-            Ok(m) => x.versions[idx].meta = m,
-            Err(err) => {
-                x.versions[idx].meta = Vec::new();
-                return Err(err);
+            Ok(m) => x.versions[index].meta = m,
+            Err(error) => {
+                x.versions[index].meta = Vec::new();
+                return Err(error);
             }
         }
-        x.versions[idx].header = ver.header();
-        if prev_mod != x.versions[idx].header.mod_time {
+        x.versions[index].header = ver.header();
+        if prev_mod != x.versions[index].header.mod_time {
             x.sort_by_mod_time();
         }
         Ok(())
@@ -83,13 +83,13 @@ impl XlMetaV2 {
                 continue;
             }
 
-            let obj = x.get_idx(i as isize)?;
+            let object = x.get_idx(i as isize)?;
             if ver.header.type_ == OBJECT_TYPE {
-                let o2 = obj.object_v2.as_ref().ok_or_else(|| anyhow!("obj.ObjectV2 unexpectedly nil"))?;
+                let o2 = object.object_v2.as_ref().ok_or_else(|| anyhow!("obj.ObjectV2 unexpectedly nil"))?;
                 dds.push(uuid_string(o2.data_dir));
                 dds.push(inline_data_key(o2.version_id));
             } else if ver.header.type_ == LEGACY_TYPE {
-                let o1 = obj.object_v1.as_ref().ok_or_else(|| anyhow!("obj.ObjectV1 unexpectedly nil"))?;
+                let o1 = object.object_v1.as_ref().ok_or_else(|| anyhow!("obj.ObjectV1 unexpectedly nil"))?;
                 dds.push(o1.data_dir.clone());
             }
         }
@@ -120,20 +120,20 @@ impl XlMetaV2 {
     /// DeleteVersion deletes the version specified by version id.
     /// returns to the caller which dataDir to delete, also
     /// indicates if this is the last version.
-    pub fn delete_version(&mut self, fi: FileInfo) -> Result<String> {
+    pub fn delete_version(&mut self, file_info: FileInfo) -> Result<String> {
         let x = self;
-        let mut fi = fi;
-        let uv = delete_target_bytes(&mut fi)?;
+        let mut file_info = file_info;
+        let uv = delete_target_bytes(&mut file_info)?;
 
-        if fi.tier_free_version() {
-            x.check_tier_free_version(uv, &fi)?;
+        if file_info.tier_free_version() {
+            x.check_tier_free_version(uv, &file_info)?;
         }
-        if fi.expire_restored {
+        if file_info.expire_restored {
             return x.expire_restored_cache(uv);
         }
 
-        let ventry = x.delete_marker_entry(uv, &fi)?;
-        let ctx = DeleteVersionCtx { update_version: needs_version_update(&fi), fi: &fi, uv, ventry };
+        let ventry = x.delete_marker_entry(uv, &file_info)?;
+        let ctx = DeleteVersionCtx { update_version: needs_version_update(&file_info), fi: &file_info, uv, ventry };
         if let Some(data_dir) = x.delete_matching_version(&ctx)? {
             return Ok(data_dir);
         }
@@ -141,7 +141,7 @@ impl XlMetaV2 {
             return Ok(data_dir);
         }
 
-        if fi.deleted {
+        if file_info.deleted {
             x.insert_version(ctx.ventry)?;
             return Ok(String::new());
         }
@@ -149,7 +149,7 @@ impl XlMetaV2 {
     }
 
     /// A free-version to delete must be a free-version of the tier object that fi describes.
-    fn check_tier_free_version(&self, uv: [u8; 16], fi: &FileInfo) -> Result<()> {
+    fn check_tier_free_version(&self, uv: [u8; 16], file_info: &FileInfo) -> Result<()> {
         let (_, ver) = self.find_version(uv)?;
         let marker = ver.delete_marker.as_ref();
         let is_free_version = ver.type_ == DELETE_TYPE && marker.unwrap().free_version();
@@ -157,9 +157,9 @@ impl XlMetaV2 {
             return Err(StorageError::FileVersionNotFound.into());
         }
         let sys = &marker.unwrap().meta_sys;
-        if bstr(sys, META_TIER_NAME.as_str()) != fi.transition_tier
-            || bstr(sys, META_TIER_OBJ_NAME.as_str()) != fi.transitioned_obj_name
-            || bstr(sys, META_TIER_VERSION_ID.as_str()) != fi.transition_version_id
+        if bstr(sys, META_TIER_NAME.as_str()) != file_info.transition_tier
+            || bstr(sys, META_TIER_OBJ_NAME.as_str()) != file_info.transitioned_obj_name
+            || bstr(sys, META_TIER_VERSION_ID.as_str()) != file_info.transition_version_id
         {
             return Err(StorageError::FileVersionNotFound.into());
         }
@@ -186,15 +186,15 @@ impl XlMetaV2 {
     }
 
     /// The delete marker to add for fi: empty unless fi is a delete.
-    fn delete_marker_entry(&self, uv: [u8; 16], fi: &FileInfo) -> Result<XlMetaV2Version> {
-        if !fi.deleted {
+    fn delete_marker_entry(&self, uv: [u8; 16], file_info: &FileInfo) -> Result<XlMetaV2Version> {
+        if !file_info.deleted {
             return Ok(XlMetaV2Version::default());
         }
         let mut ventry = XlMetaV2Version {
             type_: DELETE_TYPE,
             delete_marker: Some(Box::new(XlMetaV2DeleteMarker {
                 version_id: uv,
-                mod_time: fi.mod_time.unix_nanos(),
+                mod_time: file_info.mod_time.unix_nanos(),
                 meta_sys: msgp::Nilable::make(),
             })),
             written_by_version: self.settings.version_unix,
@@ -203,7 +203,7 @@ impl XlMetaV2 {
         if !ventry.valid() {
             return Err(anyhow!("internal error: invalid version entry generated"));
         }
-        set_delete_marker_replication_meta(ventry.delete_marker.as_mut().unwrap(), fi);
+        set_delete_marker_replication_meta(ventry.delete_marker.as_mut().unwrap(), file_info);
         Ok(ventry)
     }
 
@@ -229,44 +229,44 @@ impl XlMetaV2 {
     fn delete_legacy_version(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
         let ver = self.get_idx(i as isize)?;
         self.versions.remove(i);
-        let mut err: Result<()> = Ok(());
+        let mut error: Result<()> = Ok(());
         if ctx.fi.deleted {
-            err = self.insert_version(ctx.ventry.clone());
+            error = self.insert_version(ctx.ventry.clone());
         }
         let dd = ver.object_v1.as_ref().unwrap().data_dir.clone();
-        err?;
+        error?;
         Ok(dd)
     }
 
     fn update_or_remove_delete_marker(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
-        let fi = ctx.fi;
+        let file_info = ctx.fi;
         if ctx.update_version {
             let mut ver = self.get_idx(i as isize)?;
             let dm = ver.delete_marker.as_mut().unwrap();
             if dm.meta_sys.len() == 0 {
                 dm.meta_sys = msgp::Nilable::make();
             }
-            set_delete_marker_replication_meta(dm, fi);
+            set_delete_marker_replication_meta(dm, file_info);
             self.set_idx(i as isize, ver)?;
             return Ok(String::new());
         }
         self.versions.remove(i);
-        let purge_not_complete = fi.version_purge_status().empty() || fi.version_purge_status() != *replication::VERSION_PURGE_COMPLETE;
-        if fi.mark_deleted && purge_not_complete {
+        let purge_not_complete = file_info.version_purge_status().empty() || file_info.version_purge_status() != *replication::VERSION_PURGE_COMPLETE;
+        if file_info.mark_deleted && purge_not_complete {
             self.insert_version(ctx.ventry.clone())?;
-        } else if fi.deleted && uuid_string(ctx.uv) == EMPTY_UUID {
+        } else if file_info.deleted && uuid_string(ctx.uv) == EMPTY_UUID {
             self.insert_version(ctx.ventry.clone())?;
         }
         Ok(String::new())
     }
 
     fn record_object_purge_status(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
-        let fi = ctx.fi;
+        let file_info = ctx.fi;
         let mut ver = self.get_idx(i as isize)?;
         let o2 = ver.object_v2.as_mut().unwrap();
-        let purge_status = fi.replication_state.version_purge_status_internal.clone();
+        let purge_status = file_info.replication_state.version_purge_status_internal.clone();
         o2.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), purge_status.into_bytes());
-        for (k, v) in fi.replication_state.reset_statuses_map.iter() {
+        for (k, v) in file_info.replication_state.reset_statuses_map.iter() {
             o2.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(v).into_owned());
         }
         let dd = uuid_string(o2.data_dir);
@@ -287,27 +287,27 @@ impl XlMetaV2 {
     }
 
     fn remove_or_transition_object(&mut self, i: usize, ctx: &DeleteVersionCtx) -> Result<String> {
-        let fi = ctx.fi;
+        let file_info = ctx.fi;
         let mut ver = self.get_idx(i as isize)?;
-        let mut err: Result<()> = Ok(());
-        if fi.transition_status == lifecycle::TRANSITION_COMPLETE {
-            ver.object_v2.as_mut().unwrap().set_transition(fi);
+        let mut error: Result<()> = Ok(());
+        if file_info.transition_status == lifecycle::TRANSITION_COMPLETE {
+            ver.object_v2.as_mut().unwrap().set_transition(file_info);
             ver.object_v2.as_mut().unwrap().reset_inline_data();
-            err = self.set_idx(i as isize, ver.clone());
+            error = self.set_idx(i as isize, ver.clone());
         } else {
             self.versions.remove(i);
             // if uv has tiered content we add a
             // free-version to track it for
             // asynchronous deletion via scanner.
             let o2 = ver.object_v2.as_ref().unwrap();
-            let (free_ver, to_free) = o2.init_free_version(fi.clone(), self.settings.version_unix);
+            let (free_ver, to_free) = o2.init_free_version(file_info.clone(), self.settings.version_unix);
             if to_free {
-                err = self.insert_version(free_ver);
+                error = self.insert_version(free_ver);
             }
         }
 
-        if fi.deleted {
-            err = self.insert_version(ctx.ventry.clone());
+        if file_info.deleted {
+            error = self.insert_version(ctx.ventry.clone());
         }
         let o2 = ver.object_v2.as_ref().unwrap();
         if self.shared_data_dir_count(o2.version_id, o2.data_dir) > 0 {
@@ -315,7 +315,7 @@ impl XlMetaV2 {
             // we shouldn't remove it, and only remove the version instead
             return Ok(String::new());
         }
-        err?;
+        error?;
         Ok(uuid_string(o2.data_dir))
     }
 }
@@ -328,14 +328,14 @@ fn inline_data_key(version_id: [u8; 16]) -> String {
 /// The id of the version that a delete of fi targets. A versionId that is explicitly specified as "null" is
 /// considered empty, as we do not save the "null" string. But empty also means the version which matches will be
 /// purged.
-fn delete_target_bytes(fi: &mut FileInfo) -> Result<[u8; 16]> {
-    if fi.version_id == NULL_VERSION_ID {
-        fi.version_id = String::new();
+fn delete_target_bytes(file_info: &mut FileInfo) -> Result<[u8; 16]> {
+    if file_info.version_id == NULL_VERSION_ID {
+        file_info.version_id = String::new();
     }
-    if fi.version_id == "" {
+    if file_info.version_id == "" {
         return Ok([0u8; 16]);
     }
-    match uuid::Uuid::parse_str(&fi.version_id) {
+    match uuid::Uuid::parse_str(&file_info.version_id) {
         Ok(v) => Ok(*v.as_bytes()),
         Err(_) => Err(StorageError::FileVersionNotFound.into()),
     }
@@ -353,28 +353,28 @@ struct DeleteVersionCtx<'f> {
 }
 
 /// Whether the delete only changes the replication or purge state of the matching version.
-fn needs_version_update(fi: &FileInfo) -> bool {
-    let replica_or_none = fi.delete_marker_replication_status() == *replication::REPLICA
-        || fi.delete_marker_replication_status().empty();
-    if fi.version_purge_status().empty() && replica_or_none {
-        return fi.mark_deleted;
+fn needs_version_update(file_info: &FileInfo) -> bool {
+    let replica_or_none = file_info.delete_marker_replication_status() == *replication::REPLICA
+        || file_info.delete_marker_replication_status().empty();
+    if file_info.version_purge_status().empty() && replica_or_none {
+        return file_info.mark_deleted;
     }
     // for replication scenario
-    let deleted_awaiting_purge = fi.deleted
-        && fi.version_purge_status() != *replication::VERSION_PURGE_COMPLETE
-        && (!fi.version_purge_status().empty() || fi.delete_marker_replication_status().empty());
+    let deleted_awaiting_purge = file_info.deleted
+        && file_info.version_purge_status() != *replication::VERSION_PURGE_COMPLETE
+        && (!file_info.version_purge_status().empty() || file_info.delete_marker_replication_status().empty());
     // object or delete-marker versioned delete is not complete
     let purge_incomplete =
-        !fi.version_purge_status().empty() && fi.version_purge_status() != *replication::VERSION_PURGE_COMPLETE;
+        !file_info.version_purge_status().empty() && file_info.version_purge_status() != *replication::VERSION_PURGE_COMPLETE;
     deleted_awaiting_purge || purge_incomplete
 }
 
 /// Records the replication and version purge state of fi on a delete marker.
-fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, fi: &FileInfo) {
-    let rs = &fi.replication_state;
+fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, file_info: &FileInfo) {
+    let rs = &file_info.replication_state;
     let reserved = |name: &str| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, name);
-    if !fi.delete_marker_replication_status().empty() {
-        if fi.delete_marker_replication_status() == *replication::REPLICA {
+    if !file_info.delete_marker_replication_status().empty() {
+        if file_info.delete_marker_replication_status() == *replication::REPLICA {
             dm.meta_sys.insert(reserved(&REPLICA_STATUS), rs.replica_status.to_string().into_bytes());
             dm.meta_sys.insert(reserved(&REPLICA_TIMESTAMP), rfc3339_nano(&rs.replica_time_stamp).into_bytes());
         } else {
@@ -382,7 +382,7 @@ fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, fi: &FileIn
             dm.meta_sys.insert(reserved(&REPLICATION_TIMESTAMP), rfc3339_nano(&rs.replication_time_stamp).into_bytes());
         }
     }
-    if !fi.version_purge_status().empty() {
+    if !file_info.version_purge_status().empty() {
         dm.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
     }
     for (k, v) in rs.reset_statuses_map.iter() {

@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl HealingTracker {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 29);
         o = msgp::append_string(o, "ID");
         o = msgp::append_string(o, &z.id);
@@ -78,135 +78,135 @@ impl HealingTracker {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "ID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ID"])?;
                     z.id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "PoolIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["PoolIndex"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["PoolIndex"])?;
                     z.pool_index = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "SetIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["SetIndex"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["SetIndex"])?;
                     z.set_index = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "DiskIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["DiskIndex"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["DiskIndex"])?;
                     z.disk_index = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Path" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Path"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Path"])?;
                     z.path = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Endpoint" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Endpoint"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?;
                     z.endpoint = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Started" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Started"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Started"])?;
                     z.started = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "LastUpdate" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LastUpdate"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
                     z.last_update = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ObjectsTotalCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ObjectsTotalCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ObjectsTotalCount"])?;
                     z.objects_total_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ObjectsTotalSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ObjectsTotalSize"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ObjectsTotalSize"])?;
                     z.objects_total_size = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ItemsHealed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ItemsHealed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ItemsHealed"])?;
                     z.items_healed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ItemsFailed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ItemsFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ItemsFailed"])?;
                     z.items_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "BytesDone" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["BytesDone"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["BytesDone"])?;
                     z.bytes_done = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "BytesFailed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["BytesFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["BytesFailed"])?;
                     z.bytes_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Bucket" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Object" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeItemsHealed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeItemsHealed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeItemsHealed"])?;
                     z.resume_items_healed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeItemsFailed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeItemsFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeItemsFailed"])?;
                     z.resume_items_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeItemsSkipped" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeItemsSkipped"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeItemsSkipped"])?;
                     z.resume_items_skipped = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeBytesDone" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeBytesDone"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeBytesDone"])?;
                     z.resume_bytes_done = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeBytesFailed" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeBytesFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeBytesFailed"])?;
                     z.resume_bytes_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResumeBytesSkipped" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ResumeBytesSkipped"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ResumeBytesSkipped"])?;
                     z.resume_bytes_skipped = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "QueuedBuckets" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["QueuedBuckets"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["QueuedBuckets"])?;
+                        bytes = r;
                         let mut zv4 = std::mem::take(&mut z.queued_buckets);
                         zv4.clear();
                         for zv5 in 0..n {
                             let mut zv3 = msgp::vec_default(&zv4);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["QueuedBuckets", &zv5.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["QueuedBuckets", &zv5.to_string()])?;
                             zv3 = v.into();
-                            bts = r;
+                            bytes = r;
                             zv4.push(zv3);
                         }
                         z.queued_buckets = zv4;
@@ -214,51 +214,51 @@ impl HealingTracker {
                 }
                 "HealedBuckets" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["HealedBuckets"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["HealedBuckets"])?;
+                        bytes = r;
                         let mut zv7 = std::mem::take(&mut z.healed_buckets);
                         zv7.clear();
                         for zv8 in 0..n {
                             let mut zv6 = msgp::vec_default(&zv7);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["HealedBuckets", &zv8.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["HealedBuckets", &zv8.to_string()])?;
                             zv6 = v.into();
-                            bts = r;
+                            bytes = r;
                             zv7.push(zv6);
                         }
                         z.healed_buckets = zv7;
                     }
                 }
                 "HealID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["HealID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["HealID"])?;
                     z.heal_id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "ItemsSkipped" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["ItemsSkipped"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["ItemsSkipped"])?;
                     z.items_skipped = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "BytesSkipped" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["BytesSkipped"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["BytesSkipped"])?;
                     z.bytes_skipped = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "RetryAttempts" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["RetryAttempts"])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["RetryAttempts"])?;
                     z.retry_attempts = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Finished" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Finished"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Finished"])?;
                     z.finished = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

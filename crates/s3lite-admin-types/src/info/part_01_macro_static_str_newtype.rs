@@ -58,8 +58,8 @@ macro_rules! static_str_newtype {
         }
 
         impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-                let s = String::deserialize(d)?;
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+                let s = String::deserialize(deserializer)?;
                 $(
                     if s == $known {
                         return Ok($name($known));
@@ -78,8 +78,8 @@ macro_rules! impl_node_info {
             fn get_addr(&self) -> String {
                 self.node_common.addr.clone()
             }
-            fn set_addr(&mut self, addr: &str) {
-                self.node_common.addr = addr.to_string();
+            fn set_addr(&mut self, address: &str) {
+                self.node_common.addr = address.to_string();
             }
             fn set_error(&mut self, err: &str) {
                 self.node_common.error = err.to_string();
@@ -94,8 +94,8 @@ pub(super) mod dur_ns {
     pub fn serialize<S: serde::Serializer>(v: &StdDuration, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_i64(v.as_nanos() as i64)
     }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<StdDuration, D::Error> {
-        let n = i64::deserialize(d)?;
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<StdDuration, D::Error> {
+        let n = i64::deserialize(deserializer)?;
         Ok(StdDuration::from_nanos(n.max(0) as u64))
     }
 }
@@ -111,8 +111,8 @@ pub(super) mod dur_ns_vec {
         }
         seq.end()
     }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<StdDuration>, D::Error> {
-        let v: Vec<i64> = Vec::deserialize(d)?;
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<StdDuration>, D::Error> {
+        let v: Vec<i64> = Vec::deserialize(deserializer)?;
         Ok(v.into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect())
     }
 }
@@ -376,12 +376,12 @@ fn vec_null_if_empty<S: serde::Serializer>(v: &Vec<i32>, s: S) -> std::result::R
     if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
 }
 
-fn vec_null_ok<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<i32>, D::Error> {
-    Ok(<Option<Vec<i32>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+fn vec_null_ok<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<i32>, D::Error> {
+    Ok(<Option<Vec<i32>> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-fn map_null_ok<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<BackendDisks, D::Error> {
-    Ok(<Option<BackendDisks> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+fn map_null_ok<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<BackendDisks, D::Error> {
+    Ok(<Option<BackendDisks> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 fn map_null_if_empty<S: serde::Serializer>(v: &BackendDisks, s: S) -> std::result::Result<S::Ok, S::Error> {

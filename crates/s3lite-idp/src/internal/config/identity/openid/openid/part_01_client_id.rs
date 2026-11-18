@@ -231,7 +231,7 @@ fn role_arn_of(p: &ProviderCfg, config_url_domain: &str, server_region: &str) ->
     h.update(p.client_id.as_bytes());
     let resource_id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize());
     arn::new_iam_role_arn(&resource_id, server_region)
-        .map_err(|err| config::errorf(format!("unable to generate ARN from the OpenID config: {}", err)))
+        .map_err(|error| config::errorf(format!("unable to generate ARN from the OpenID config: {}", error)))
 }
 
 impl Config {
@@ -298,8 +298,8 @@ pub async fn lookup_config(s: &mut config::Config, transport: Option<reqwest::Cl
         let get_cfg_val = |cfg_param: &str| -> String {
             // As parameters are already validated, we skip checking
             // if the config param was found.
-            let (val, _, _) = s.resolve_config_param(config::IDENTITY_OPEN_ID_SUB_SYS, cfg_name, cfg_param, false);
-            val
+            let (value, _, _) = s.resolve_config_param(config::IDENTITY_OPEN_ID_SUB_SYS, cfg_name, cfg_param, false);
+            value
         };
         let Some((mut p, config_url)) = new_enabled_provider(&get_cfg_val)? else {
             continue;
@@ -391,11 +391,11 @@ impl Config {
     }
 
     // listItem - the entry of a target in the list of configurations.
-    fn list_item(&self, cfg: &str) -> admin_types::IDPListItem {
-        let Some(pcfg) = self.provider_cfgs.get(cfg) else {
+    fn list_item(&self, config: &str) -> admin_types::IDPListItem {
+        let Some(pcfg) = self.provider_cfgs.get(config) else {
             return admin_types::IDPListItem {
                 type_: "openid".to_string(),
-                name: cfg.to_string(),
+                name: config.to_string(),
                 enabled: false,
                 ..Default::default()
             };
@@ -406,7 +406,7 @@ impl Config {
         }
         admin_types::IDPListItem {
             type_: "openid".to_string(),
-            name: cfg.to_string(),
+            name: config.to_string(),
             enabled: self.enabled,
             role_arn: role_arn,
             ..Default::default()

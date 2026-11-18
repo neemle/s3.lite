@@ -12,51 +12,51 @@ use super::*;
 impl PeerRESTClient {
 
     pub async fn reload_pool_meta(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
-        RELOAD_POOL_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
+        RELOAD_POOL_META_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
     pub async fn delete_upload_id(&self, ctx: &grid::Ctx, upload_id: &str) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
-        CLEANUP_UPLOAD_ID_CACHE_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        CLEANUP_UPLOAD_ID_CACHE_META_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_UPLOAD_ID.to_string(), upload_id.to_string()),
         ]))).await?;
         Ok(())
     }
 
     pub async fn stop_rebalance(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
-        STOP_REBALANCE_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
+        STOP_REBALANCE_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
     pub async fn load_rebalance_meta(&self, ctx: &grid::Ctx, start_rebalance: bool) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
-        LOAD_REBALANCE_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+        LOAD_REBALANCE_META_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_START_REBALANCE.to_string(), start_rebalance.to_string()),
         ]))).await?;
         Ok(())
     }
 
     pub async fn load_transition_tier_config(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.grid_conn)();
-        if conn.is_none() {
+        let connection = (self.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
-        LOAD_TRANSITION_TIER_CONFIG_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
+        LOAD_TRANSITION_TIER_CONFIG_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
@@ -74,13 +74,13 @@ impl PeerRESTClient {
             }
         };
 
-        let st = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
-        let mut st = match st {
+        let state = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
+        let mut state = match state {
             Ok(s) => s,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.results(|b: Vec<u8>| -> Result<()> {
+        let _ = state.results(|b: Vec<u8>| -> Result<()> {
             forward_trace_frame(trace_ch, b);
             Ok(())
         }).await;
@@ -100,16 +100,16 @@ impl PeerRESTClient {
     }
 
     pub(crate) async fn do_console_log(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, log_ch: &mpsc::Sender<Vec<u8>>) {
-        let conn = (self.grid_conn)();
-        let st = CONSOLE_LOG_RPC.call(ctx.clone(), as_streamer(&conn), grid::new_mss_with(HashMap::from([
+        let connection = (self.grid_conn)();
+        let state = CONSOLE_LOG_RPC.call(ctx.clone(), as_streamer(&connection), grid::new_mss_with(HashMap::from([
             (PEER_REST_LOG_MASK.to_string(), (kind.0 as isize).to_string()),
         ]))).await;
-        let mut st = match st {
+        let mut state = match state {
             Ok(s) => s,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.results(|b: grid::Bytes| -> Result<()> {
+        let _ = state.results(|b: grid::Bytes| -> Result<()> {
             forward_log_frame(log_ch, b);
             Ok(())
         }).await;
@@ -139,9 +139,9 @@ async fn pause_before_retry(ctx: &grid::Ctx) -> bool {
 }
 
 // A trace frame goes to the receiver; a slow receiver does not block, the buffer is just recycled.
-fn forward_trace_frame(trace_ch: &mpsc::Sender<Vec<u8>>, b: Vec<u8>) {
-    if let Err(mpsc::error::TrySendError::Full(b) | mpsc::error::TrySendError::Closed(b)) = trace_ch.try_send(b) {
-        grid::put_byte_buffer(b);
+fn forward_trace_frame(trace_ch: &mpsc::Sender<Vec<u8>>, bytes: Vec<u8>) {
+    if let Err(mpsc::error::TrySendError::Full(bytes) | mpsc::error::TrySendError::Closed(bytes)) = trace_ch.try_send(bytes) {
+        grid::put_byte_buffer(bytes);
     }
 }
 

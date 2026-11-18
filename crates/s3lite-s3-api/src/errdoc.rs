@@ -23,13 +23,13 @@ pub(crate) fn of_code(code: APIErrorCode) -> Response {
 }
 
 fn code_document(code: APIErrorCode, note: Option<&str>, identity: &str) -> Response {
-    let err = ERROR_CODES.to_api_err(code);
+    let error = ERROR_CODES.to_api_err(code);
     let message = match note {
-        Some(note) => format!("{} ({note})", err.description),
-        None => err.description.clone(),
+        Some(note) => format!("{} ({note})", error.description),
+        None => error.description.clone(),
     };
-    let status = StatusCode::from_u16(err.http_status_code as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    xml_response(status, &err.code, &message, identity)
+    let status = StatusCode::from_u16(error.http_status_code as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    xml_response(status, &error.code, &message, identity)
 }
 
 fn xml_response(status: StatusCode, code: &str, message: &str, identity: &str) -> Response {
@@ -91,9 +91,9 @@ fn is_document(resp: &Response) -> bool {
 
 /// The text as XML character data: the markup characters escaped, the control characters XML 1.0 cannot carry dropped (a
 /// path of a request may hold any byte).
-fn escape(s: &str) -> String {
+fn escape(text: &str) -> String {
     let allowed = |c: &char| !c.is_control() || matches!(c, '\t' | '\n' | '\r');
-    let clean: String = s.chars().filter(allowed).collect();
+    let clean: String = text.chars().filter(allowed).collect();
     clean.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
@@ -127,9 +127,9 @@ mod tests {
 
     #[test]
     fn markup_in_a_message_is_escaped() {
-        let resp = xml_response(StatusCode::BAD_REQUEST, "InvalidRequest", "a <b> & \"c\"", "");
-        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(resp.headers().get(header::CONTENT_TYPE).unwrap(), "application/xml");
+        let response = xml_response(StatusCode::BAD_REQUEST, "InvalidRequest", "a <b> & \"c\"", "");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "application/xml");
         assert_eq!(escape("a <b> & \"c\""), "a &lt;b&gt; &amp; &quot;c&quot;");
     }
 }

@@ -16,13 +16,13 @@ fn substr(a: &str, parts: &[(u8, &str)]) -> Vec<u8> {
     tlv(0xa4, &cat(&[oct(0x04, a.as_bytes()), seq]))
 }
 
-fn ext(rule: &str, attr: &str, v: &str, dn: bool) -> Vec<u8> {
+fn ext(rule: &str, attribute: &str, v: &str, dn: bool) -> Vec<u8> {
     let mut kids = Vec::new();
     if !rule.is_empty() {
         kids.push(oct(0x81, rule.as_bytes()));
     }
-    if !attr.is_empty() {
-        kids.push(oct(0x82, attr.as_bytes()));
+    if !attribute.is_empty() {
+        kids.push(oct(0x82, attribute.as_bytes()));
     }
     kids.push(oct(0x83, v.as_bytes()));
     if dn {

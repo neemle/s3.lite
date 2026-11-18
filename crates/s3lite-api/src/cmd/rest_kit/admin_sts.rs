@@ -37,13 +37,13 @@ where
             let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let (result, claims) = f(call).await;
-            let mut resp = match result {
-                Ok(resp) | Err(AdminErr(resp)) => resp,
+            let mut response = match result {
+                Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut resp, app, &request_id);
-            let resp = super::trace::named(name, resp);
-            audit(&ctx, &head, (claims, filter), &resp, (started, clock));
-            resp
+            standard_headers(&mut response, app, &request_id);
+            let response = super::trace::named(name, response);
+            audit(&ctx, &head, (claims, filter), &response, (started, clock));
+            response
         })
     })
 }
@@ -57,18 +57,18 @@ pub fn is_form_content_type(content_type: &str) -> bool {
 /// query. A malformed pair is the error, the values before it are kept by the parser but not returned.
 pub fn sts_form_values(raw_query: &str, content_type: &str, body: &[u8]) -> Result<url::Values> {
     let mut form = url::Values::new();
-    let mut err = None;
+    let mut error = None;
     if is_form_content_type(content_type) {
         let (post, e) = url::parse_query_partial(&String::from_utf8_lossy(body));
         form.0.extend(post.0);
-        err = e;
+        error = e;
     }
     let (query, e) = url::parse_query_partial(raw_query);
     for (key, values) in query.0 {
         form.0.entry(key).or_default().extend(values);
     }
-    match err.or(e) {
-        Some(err) => Err(err),
+    match error.or(e) {
+        Some(error) => Err(error),
         None => Ok(form),
     }
 }
@@ -88,7 +88,7 @@ impl AdminCall {
             return Ok(Bytes::new());
         }
         let limit = usize::try_from(STS_REQUEST_BODY_LIMIT).unwrap_or(usize::MAX);
-        self.r.body_bytes(limit).await.map_err(|err| if err.to_string().contains("length limit") { anyhow!("http: POST too large") } else { err })
+        self.r.body_bytes(limit).await.map_err(|error| if error.to_string().contains("length limit") { anyhow!("http: POST too large") } else { error })
     }
 
     /// The form of the request: its query and the body that `sts_body` read.
@@ -98,8 +98,8 @@ impl AdminCall {
 
     /// Reads the body and parses the form, or the reply of the failure.
     pub async fn sts_read_form(&mut self) -> std::result::Result<url::Values, AdminErr> {
-        let body = self.sts_body().await.map_err(|err| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
-        self.sts_form(&body).map_err(|err| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))
+        let body = self.sts_body().await.map_err(|error| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &error))?;
+        self.sts_form(&body).map_err(|error| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &error))
     }
 
     /// The id of the request, as the replies and the logs name it.
@@ -128,9 +128,9 @@ impl AdminCall {
 
     /// The reply to a login that is throttled: 429 and the time to wait.
     pub(crate) fn sts_throttled(&self) -> AdminErr {
-        let mut resp = xml_reply(429, sts_throttled_body(&self.request_id()));
-        set_header(&mut resp, "retry-after", &STS_LDAP_LOGIN_RETRY_AFTER_SEC.to_string());
-        AdminErr(resp)
+        let mut response = xml_reply(429, sts_throttled_body(&self.request_id()));
+        set_header(&mut response, "retry-after", &STS_LDAP_LOGIN_RETRY_AFTER_SEC.to_string());
+        AdminErr(response)
     }
 
     /// 200 with an XML body.

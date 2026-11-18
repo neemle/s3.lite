@@ -33,8 +33,8 @@ pub struct QueueStore<I> {
     _marker: std::marker::PhantomData<fn() -> I>,
 }
 
-fn unix_nano(t: SystemTime) -> i64 {
-    match t.duration_since(SystemTime::UNIX_EPOCH) {
+fn unix_nano(time: SystemTime) -> i64 {
+    match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i64,
         Err(e) => -(e.duration().as_nanos() as i64),
     }
@@ -62,25 +62,25 @@ pub fn new_queue_store<I>(directory: &str, mut limit: u64, mut ext: &str) -> Que
 impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     // multiWrite - writes an item to the directory.
     pub(crate) fn multi_write(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
-        let mut buf: Vec<u8> = Vec::new(); // bytebufferpool.Get()
+        let mut buffer: Vec<u8> = Vec::new(); // bytebufferpool.Get()
 
         // enc := jsoniter.ConfigCompatibleWithStandardLibrary.NewEncoder(buf)
         for i in 0..items.len() {
             // Encoder.Encode appends a newline after each value
-            serde_json::to_writer(&mut buf, &items[i])?;
-            buf.push(b'\n');
+            serde_json::to_writer(&mut buffer, &items[i])?;
+            buffer.push(b'\n');
         }
 
         let path = PathBuf::from(&self.directory).join(key.string());
         // TODO(port): file mode 0o770
-        let err = if key.compress {
-            std::fs::write(&path, s2::encode_value(&buf))
+        let error = if key.compress {
+            std::fs::write(&path, s2::encode_value(&buffer))
         } else {
-            std::fs::write(&path, &buf)
+            std::fs::write(&path, &buffer)
         };
 
-        buf.clear();
-        err?;
+        buffer.clear();
+        error?;
 
         // Increment the item count.
         entries.insert(key.string(), unix_nano(SystemTime::now()));
@@ -96,17 +96,17 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     }
 
     // writeBytes - writes bytes to the directory.
-    pub fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: Key, b: &[u8]) -> Result<()> {
+    pub fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: Key, bytes: &[u8]) -> Result<()> {
         let path = PathBuf::from(&self.directory).join(key.string());
 
         // TODO(port): file mode 0o770
-        let err = if key.compress {
-            std::fs::write(&path, s2::encode_value(b))
+        let error = if key.compress {
+            std::fs::write(&path, s2::encode_value(bytes))
         } else {
-            std::fs::write(&path, b)
+            std::fs::write(&path, bytes)
         };
 
-        err?;
+        error?;
         // Increment the item count.
         entries.insert(key.string(), unix_nano(SystemTime::now()));
         Ok(())
@@ -114,12 +114,12 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
 
     // lockless call
     pub fn del(&self, entries: &mut HashMap<String, i64>, key: Key) -> Result<()> {
-        let err = std::fs::remove_file(PathBuf::from(&self.directory).join(key.string()));
+        let error = std::fs::remove_file(PathBuf::from(&self.directory).join(key.string()));
 
         // Delete as entry no matter the result
         entries.remove(&key.string());
 
-        err.map_err(|e| anyhow!(e))
+        error.map_err(|e| anyhow!(e))
     }
 
     // list will read all entries from disk.
@@ -168,10 +168,10 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
             if file.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
-            if let Ok(fi) = file.metadata() {
+            if let Ok(file_info) = file.metadata() {
                 entries.insert(
                     file.file_name().to_string_lossy().to_string(),
-                    unix_nano(fi.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
+                    unix_nano(file_info.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
                 );
             }
         }
@@ -222,7 +222,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     }
 
     // PutRaw - puts the raw bytes to the store
-    fn put_raw(&self, b: Vec<u8>) -> Result<Key> {
+    fn put_raw(&self, bytes: Vec<u8>) -> Result<Key> {
         let mut entries = self.entries.write();
         if entries.len() as u64 >= self.entry_limit {
             return Err(anyhow!(ERR_LIMIT_EXCEEDED));
@@ -234,7 +234,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
             extension: self.file_ext.clone(),
             ..Default::default()
         };
-        self.write_bytes(&mut entries, key.clone(), &b)?;
+        self.write_bytes(&mut entries, key.clone(), &bytes)?;
         Ok(key)
     }
 

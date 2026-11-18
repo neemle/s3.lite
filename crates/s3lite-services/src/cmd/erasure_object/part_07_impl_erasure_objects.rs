@@ -6,7 +6,7 @@ use super::*;
 
 impl ErasureObjects {
 
-    pub(crate) async fn delete_object_version(&self, bucket: &str, object: &str, fi: &FileInfo, force_del_marker: bool, purge: bool) -> Result<()> {
+    pub(crate) async fn delete_object_version(&self, bucket: &str, object: &str, file_info: &FileInfo, force_del_marker: bool, purge: bool) -> Result<()> {
         let disks = self.get_disks();
         // Assume (N/2 + 1) quorum for Delete()
         // this is a theoretical assumption such that
@@ -19,12 +19,12 @@ impl ErasureObjects {
         let g = errgroup::with_n_errs(disks.len());
         for index in 0..disks.len() {
             let disk = disks[index].clone();
-            let (bucket, object, fi) = (bucket.to_string(), object.to_string(), fi.clone());
+            let (bucket, object, file_info) = (bucket.to_string(), object.to_string(), file_info.clone());
             g.go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                let r = disk.delete_version(&GLOBAL_CONTEXT, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { force_del_marker, opts: DeleteOptions::default() }).await;
+                let r = disk.delete_version(&GLOBAL_CONTEXT, StoragePath::new(bucket.clone(), object.clone()), file_info.clone(), DeleteVersionOpts { force_del_marker, opts: DeleteOptions::default() }).await;
                 // Physical removal and reliable already-absent replies are the same
                 // outcome. Creation and metadata updates must not use this quorum.
                 if let Err(err) = &r
@@ -46,17 +46,17 @@ impl ErasureObjects {
     // DeleteObjects deletes objects/versions in bulk, this function will still automatically split objects list
     // into smaller bulks if some object names are found to be duplicated in the delete list, splitting
     // into smaller bulks will avoid holding twice the write lock of the duplicated object names.
-    pub async fn delete_objects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        if opts.delete_all_versions {
+    pub async fn delete_objects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        if options.delete_all_versions {
             let mut errs: Vec<Option<Error>> = Vec::with_capacity(objects.len());
             for _i in 0..objects.len() {
                 errs.push(Some(err_delete_all_unsupported()));
             }
             return (vec![DeletedObject::default(); objects.len()], errs);
         }
-        if !opts.no_audit_log {
-            for obj in objects.iter() {
-                audit_object_erasure_set(&GLOBAL_CONTEXT, "DeleteObjects", &obj.object_name, self);
+        if !options.no_audit_log {
+            for object in objects.iter() {
+                audit_object_erasure_set(&GLOBAL_CONTEXT, "DeleteObjects", &object.object_name, self);
             }
         }
 
@@ -92,9 +92,9 @@ impl ErasureObjects {
             // any version, look for if the bucket is versioned or not.
             if objects[i].version_id.is_empty() {
                 // s3.lite extension to bucket version configuration
-                let suspended = opts.version_suspended;
-                let mut versioned = opts.versioned;
-                if let Some(f) = &opts.prefix_enabled_fn {
+                let suspended = options.version_suspended;
+                let mut versioned = options.versioned;
+                if let Some(f) = &options.prefix_enabled_fn {
                     versioned = f(&objects[i].object_name);
                 }
                 if versioned || suspended {
@@ -151,7 +151,7 @@ impl ErasureObjects {
             // we will sort deletions to execute existing deletion first,
             // then add only one delete marker if requested
             fivs.versions.sort_by_key(|v| v.deleted); // stable: !Deleted first
-            if let Some(idx) = fivs.versions.iter().position(|fi| fi.deleted) {
+            if let Some(idx) = fivs.versions.iter().position(|file_info| file_info.deleted) {
                 fivs.versions.truncate(idx + 1);
             }
             dedup_versions.push(fivs);

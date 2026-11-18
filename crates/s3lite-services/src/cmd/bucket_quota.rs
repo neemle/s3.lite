@@ -19,14 +19,14 @@ pub struct BucketQuotaSys {
 impl BucketQuotaSys {
     // Get - Get quota configuration.
     pub async fn get_value(&self, ctx: &Ctx, bucket_name: &str) -> Result<Option<Arc<admin_types::BucketQuota>>> {
-        let (cfg, _) = self.meta.get_quota_config(ctx, bucket_name).await?;
-        Ok(cfg)
+        let (config, _) = self.meta.get_quota_config(ctx, bucket_name).await?;
+        Ok(config)
     }
 }
 
 // NewBucketQuotaSysOver returns initialized BucketQuotaSys over the given bucket metadata slot and usage cache
-pub fn new_bucket_quota_sys_over(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>, infra: &'static InfraState) -> BucketQuotaSys {
-    BucketQuotaSys { meta, usage, infra }
+pub fn new_bucket_quota_sys_over(metadata: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>, infra: &'static InfraState) -> BucketQuotaSys {
+    BucketQuotaSys { meta: metadata, usage, infra }
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
@@ -72,14 +72,14 @@ impl BucketQuotaSys {
         self.initialize(self.infra.object_layer());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
-        let (dui, err) = match self.usage.get_async().await {
+        let (dui, error) = match self.usage.get_async().await {
             Ok(d) => (d, None),
             Err(e) => (DataUsageInfo::default(), Some(e)),
         };
-        if let Some(err) = &err
-            && !s3lite_ctx::is_deadline_exceeded(err) && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_none() {
+        if let Some(error) = &error
+            && !s3lite_ctx::is_deadline_exceeded(error) && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_none() {
                 if !dui.buckets_usage.is_empty() {
-                    internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: {bucket}, relying on older value cached in-memory: err({err})"), &("bucket-usage-cache-".to_string() + bucket), &[]);
+                    internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: {bucket}, relying on older value cached in-memory: err({error})"), &("bucket-usage-cache-".to_string() + bucket), &[]);
                 } else {
                     internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: %s, no reliable usage value available - quota will not be enforced"), &("bucket-usage-empty-".to_string() + bucket), &[]);
                 }

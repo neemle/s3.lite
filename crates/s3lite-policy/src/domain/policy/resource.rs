@@ -60,33 +60,33 @@ pub fn new_s3_tables_resource(pattern: &str) -> Resource {
 }
 
 /// ParseResource - parses string to Resource.
-pub fn parse_resource(s: &str) -> Result<Resource> {
+pub fn parse_resource(text: &str) -> Result<Resource> {
     let mut r = Resource::default();
     for (k, v) in ARN_PREFIX_TO_TYPE.iter() {
-        if s == *k {
+        if text == *k {
             // all pattern
             r.type_ = RESOURCE_ARN_ALL;
             r.pattern = k.to_string();
             continue;
         }
-        if let Some(rem) = s.strip_prefix(*k) {
+        if let Some(rem) = text.strip_prefix(*k) {
             r.type_ = *v;
             r.pattern = rem.to_string();
             break;
         }
     }
     if r.type_ == UNKNOWN_ARN {
-        return Err(perr!("invalid resource '{}'", s));
+        return Err(perr!("invalid resource '{}'", text));
     }
     if r.pattern.starts_with('/') {
-        return Err(perr!("invalid resource '{}' - starts with '/' will not match a bucket", s));
+        return Err(perr!("invalid resource '{}' - starts with '/' will not match a bucket", text));
     }
     Ok(r)
 }
 
 /// isTableResourceString - reports whether s has the form bucket/<bucket-name>/(table|view)[/<id>].
-pub(super) fn is_table_resource_string(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("bucket/") else {
+pub(super) fn is_table_resource_string(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("bucket/") else {
         return false;
     };
     let parts: Vec<&str> = rest.split('/').collect();
@@ -149,7 +149,7 @@ impl Resource {
         // Happy path, with no replacements
         let pattern = match self.pattern.find('$') {
             None => std::borrow::Cow::Borrowed(self.pattern.as_str()),
-            Some(idx) => std::borrow::Cow::Owned(substitute_variables(&self.pattern, idx, condition_values)),
+            Some(index) => std::borrow::Cow::Owned(substitute_variables(&self.pattern, index, condition_values)),
         };
         let cp = path_clean(resource);
         if cp != "." && cp == pattern.as_ref() {
@@ -204,14 +204,14 @@ impl fmt::Display for Resource {
 /// substitute_variables - the ${key} replacement of Resource.Match: only the CommonKeys are replaced, with the
 /// first request value of the key when it is non-empty (Go indexes `rvalues[0]` and panics on an empty list;
 /// here an empty list means no replacement).
-fn substitute_variables(pattern: &str, idx: usize, values: &HashMap<String, Vec<String>>) -> String {
+fn substitute_variables(pattern: &str, index: usize, values: &HashMap<String, Vec<String>>) -> String {
     let mut pat: Vec<u8> = Vec::with_capacity(pattern.len());
-    pat.extend_from_slice(&pattern.as_bytes()[..idx]);
-    let mut remain = &pattern.as_bytes()[idx..];
+    pat.extend_from_slice(&pattern.as_bytes()[..index]);
+    let mut remain = &pattern.as_bytes()[index..];
     while !remain.is_empty() {
-        let val = remain[0];
-        if val != b'$' || remain.len() < 3 {
-            pat.push(val);
+        let value = remain[0];
+        if value != b'$' || remain.len() < 3 {
+            pat.push(value);
             remain = &remain[1..];
             continue;
         }

@@ -182,13 +182,13 @@ impl MQTTTarget {
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
             Ok(v) => v,
-            Err(err) => {
+            Err(error) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::is_not_exist(&err) {
+                if crate::pkg::os::is_not_exist(&error) {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
@@ -201,8 +201,8 @@ impl MQTTTarget {
     // Save - saves the events to the store if queuestore is configured, which will
     // be replayed when the mqtt connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -317,8 +317,8 @@ pub fn new_mqtt_target(id: &str, args: MQTTArgs, logger_once: logger::LogOnce) -
     if args.queue_dir != "" {
         let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-mqtt-", id));
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-        if let Err(err) = qs.open() {
-            return Err(anyhow!("unable to initialize the queue store of MQTT `{id}`: {err}"));
+        if let Err(error) = qs.open() {
+            return Err(anyhow!("unable to initialize the queue store of MQTT `{id}`: {error}"));
         }
         queue_store = Some(Arc::new(qs));
     }

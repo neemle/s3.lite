@@ -50,18 +50,18 @@ pub const HTTP_SCHEME: &str = "http://";
 pub const HTTPS_SCHEME: &str = "https://";
 
 impl MuxClient {
-    pub(crate) async fn trace_roundtrip(&self, ctx: &Ctx, t: Option<Arc<Tracer>>, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
+    pub(crate) async fn trace_roundtrip(&self, ctx: &Ctx, t: Option<Arc<Tracer>>, h: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
         let t = match t {
             Some(t) if t.publisher.as_ref().map(|p| p.num_subscribers(t.trace_type)).unwrap_or(0) != 0 => t,
-            _ => return self.roundtrip(h, req).await,
+            _ => return self.roundtrip(h, request).await,
         };
 
         let start = Timestamp::now();
         let start_i = std::time::Instant::now();
-        let body = bytes_or_length(&req);
-        let resp = self.roundtrip(h, req.clone()).await;
+        let body = bytes_or_length(&request);
+        let response = self.roundtrip(h, request.clone()).await;
         let (end, dur) = (Timestamp::now(), start_i.elapsed());
-        let call = TracedCall { handler: h, start, end, dur, req_body: body, req_len: req.len(), resp: &resp };
+        let call = TracedCall { handler: h, start, end, dur, req_body: body, req_len: request.len(), resp: &response };
         let mut trace = t.trace_info(call);
         // If the context contains a TraceParam, add it to the trace path.
         // Should match SingleHandler.Call checks.
@@ -71,7 +71,7 @@ impl MuxClient {
         }
 
         t.publisher.as_ref().unwrap().publish(trace);
-        resp
+        response
     }
 }
 

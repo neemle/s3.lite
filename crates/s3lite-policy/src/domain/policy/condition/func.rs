@@ -181,8 +181,8 @@ impl Functions {
         if self.0.len() != funcs.0.len() {
             return false;
         }
-        self.0.iter().all(|fi| {
-            let fistr = fi.string();
+        self.0.iter().all(|file_info| {
+            let fistr = file_info.string();
             funcs.0.iter().any(|fj| fistr == fj.string())
         })
     }
@@ -253,8 +253,8 @@ impl serde::Serialize for Functions {
 }
 
 impl<'de> serde::Deserialize<'de> for Functions {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Functions, D::Error> {
-        let (node, data) = raw_node::<D>(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Functions, D::Error> {
+        let (node, data) = raw_node::<D>(deserializer)?;
         functions_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }

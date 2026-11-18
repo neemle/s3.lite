@@ -180,8 +180,8 @@ impl BatchJobReplicateV1 {
                             &r.source.bucket,
                             s3c::ListObjectsOptions { prefix: prefix, with_versions: srv_src, recursive: true, ..Default::default() },
                         );
-                        while let Some(obj) = prefix_obj_info_ch.recv().await {
-                            if obj_info_tx.send(obj).await.is_err() {
+                        while let Some(object) = prefix_obj_info_ch.recv().await {
+                            if obj_info_tx.send(object).await.is_err() {
                                 return;
                             }
                         }
@@ -193,12 +193,12 @@ impl BatchJobReplicateV1 {
             let mut prev_obj = String::new();
             let mut skip_replicate = false;
 
-            while let Some(obj) = obj_info_ch.recv().await {
+            while let Some(object) = obj_info_ch.recv().await {
                 if ctx.cause_err().is_some() {
                     // Refused or canceled: schedule nothing more.
                     continue;
                 }
-                if let Some(obj_err) = obj.err {
+                if let Some(obj_err) = object.err {
                     let sc = s3c::to_error_response(&obj_err).status_code;
                     if sc == http_status(::http::StatusCode::UNAUTHORIZED) || sc == http_status(::http::StatusCode::FORBIDDEN) {
                         stop(BatchJobAuthzError { reason: format!("source listing denied: {obj_err}") }.into());
@@ -207,19 +207,19 @@ impl BatchJobReplicateV1 {
                     }
                     continue;
                 }
-                let mut oi = to_object_info(&r.source.bucket, &obj.key, obj.clone());
+                let mut oi = to_object_info(&r.source.bucket, &object.key, object.clone());
                 if !srv_src {
                     // Check if metadata filter was requested and it is expected to have
                     // all user metadata or just storageClass. If its only storageClass
                     // List() already returns relevant information for filter to be applied.
                     if is_metadata && !is_storage_class_only {
-                        match c.stat_object(&ctx, &r.source.bucket, &obj.key, s3c::StatObjectOptions::default()).await {
+                        match c.stat_object(&ctx, &r.source.bucket, &object.key, s3c::StatObjectOptions::default()).await {
                             Ok(oi2) => {
-                                oi = to_object_info(&r.source.bucket, &obj.key, oi2);
+                                oi = to_object_info(&r.source.bucket, &object.key, oi2);
                             }
                             Err(err) => {
-                                if !is_err_method_not_allowed(&object_err_view(&err, &[&r.source.bucket, &obj.key]))
-                                    && !is_err_object_not_found(&object_err_view(&err, &[&r.source.bucket, &obj.key]))
+                                if !is_err_method_not_allowed(&object_err_view(&err, &[&r.source.bucket, &object.key]))
+                                    && !is_err_object_not_found(&object_err_view(&err, &[&r.source.bucket, &object.key]))
                                 {
                                     batch_log_if(&ctx, Some(&err), &[]);
                                 }
@@ -228,13 +228,13 @@ impl BatchJobReplicateV1 {
                         }
                     }
                     if has_tags {
-                        match c.get_object_tagging(&ctx, &r.source.bucket, &obj.key, s3c::GetObjectTaggingOptions::default()).await {
+                        match c.get_object_tagging(&ctx, &r.source.bucket, &object.key, s3c::GetObjectTaggingOptions::default()).await {
                             Ok(tags) => {
                                 oi.user_tags = tags.string();
                             }
                             Err(err) => {
-                                if !is_err_method_not_allowed(&object_err_view(&err, &[&r.source.bucket, &obj.key]))
-                                    && !is_err_object_not_found(&object_err_view(&err, &[&r.source.bucket, &obj.key]))
+                                if !is_err_method_not_allowed(&object_err_view(&err, &[&r.source.bucket, &object.key]))
+                                    && !is_err_object_not_found(&object_err_view(&err, &[&r.source.bucket, &object.key]))
                                 {
                                     batch_log_if(&ctx, Some(&err), &[]);
                                 }
@@ -246,10 +246,10 @@ impl BatchJobReplicateV1 {
                 if skip(&oi) {
                     continue;
                 }
-                if obj.key != prev_obj {
-                    prev_obj = obj.key.clone();
+                if object.key != prev_obj {
+                    prev_obj = object.key.clone();
                     // skip replication of delete marker and all versions under the same object name if one of source or target is s3.
-                    skip_replicate = obj.is_delete_marker && s3_type;
+                    skip_replicate = object.is_delete_marker && s3_type;
                 }
                 if skip_replicate {
                     continue;

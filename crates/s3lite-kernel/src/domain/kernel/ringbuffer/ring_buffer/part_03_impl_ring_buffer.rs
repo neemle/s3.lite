@@ -15,8 +15,8 @@ impl RingBuffer {
     pub fn flush_pending(&self) -> Option<RbErr> {
         let mut g = self.mu.lock();
         while g.w != g.r || g.is_full {
-            if let Some(err) = self.read_err(Some(&g)) {
-                return (err != RbErr::EOF).then_some(err);
+            if let Some(error) = self.read_err(Some(&g)) {
+                return (error != RbErr::EOF).then_some(error);
             }
             if !g.block {
                 return Some(ERR_IS_NOT_EMPTY);
@@ -24,11 +24,11 @@ impl RingBuffer {
             self.read_cond.wait(&mut g);
         }
 
-        let err = self.read_err(Some(&g));
-        if err == Some(RbErr::EOF) {
+        let error = self.read_err(Some(&g));
+        if error == Some(RbErr::EOF) {
             return None;
         }
-        err
+        error
     }
 
     /// Reset the read pointer and writer pointer to zero.
@@ -74,8 +74,8 @@ impl std::ops::Deref for WriteCloser {
 }
 
 impl std::io::Write for WriteCloser {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let (n, err) = self.ring_buffer.write_from(buf);
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let (n, err) = self.ring_buffer.write_from(buffer);
         err.map_or(Ok(n), |e| Err(std::io::Error::other(e)))
     }
 

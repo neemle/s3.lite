@@ -41,14 +41,14 @@ pub(crate) struct StorageHosts<'a> {
 }
 
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub(crate) fn new_storage_api_impl(endpoint: Endpoint, opts: StorageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
+pub(crate) fn new_storage_api_impl(endpoint: Endpoint, options: StorageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.is_local {
-        let storage = new_xl_storage(endpoint, opts.clean_up, hosts.xl, hosts.sys)?;
-        return Ok(new_xl_storage_disk_id_check(storage, opts.health_check));
+        let storage = new_xl_storage(endpoint, options.clean_up, hosts.xl, hosts.sys)?;
+        return Ok(new_xl_storage_disk_id_check(storage, options.health_check));
     }
 
     let gm = hosts.grid.load();
-    new_storage_rest_client(endpoint, opts.health_check, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
+    new_storage_rest_client(endpoint, options.health_check, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
         .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
 }
 

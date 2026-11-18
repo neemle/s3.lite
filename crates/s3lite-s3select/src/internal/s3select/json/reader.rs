@@ -31,7 +31,7 @@ pub struct Reader {
 
 impl Reader {
     /// Read - reads single record.
-    pub fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let r = self;
         let Ok(v) = r.value_ch.recv() else {
             if let Some(err) = r.decoder.err() {
@@ -53,8 +53,8 @@ impl Reader {
             kvs = jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: v.value.clone() }]);
         }
 
-        let mut dst_rec: Box<Record> = match dst {
-            Some(dst) => match dst.into_any().downcast::<Record>() {
+        let mut dst_rec: Box<Record> = match destination {
+            Some(destination) => match destination.into_any().downcast::<Record>() {
                 Ok(dst_rec) => dst_rec,
                 Err(_) => Box::new(Record::default()),
             },
@@ -69,12 +69,12 @@ impl Reader {
     pub fn close(&mut self) -> Result<()> {
         let r = self;
         // Close the input.
-        let err = r.read_closer.close();
+        let error = r.read_closer.close();
         for _ in r.value_ch.iter() {
             // Drain values so we don't leak a goroutine.
             // Since we have closed the input, it should fail rather quickly.
         }
-        err
+        error
     }
 }
 
@@ -121,9 +121,9 @@ impl SyncReadCloser {
     pub fn close(&self) -> Result<()> {
         let mut rc = self.rc.lock();
         if let Some(r) = rc.as_mut() {
-            let err = r.close();
+            let error = r.close();
             *rc = None;
-            return err;
+            return error;
         }
         Ok(())
     }

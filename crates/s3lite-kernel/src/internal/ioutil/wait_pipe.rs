@@ -69,9 +69,9 @@ pub fn io_pipe() -> (IoPipeReader, IoPipeWriter) {
 
 impl PipeState {
     // take_data - moves up to buf.len() pending bytes into buf and clears has_data once drained.
-    fn take_data(&mut self, buf: &mut [u8]) -> usize {
-        let n = std::cmp::min(buf.len(), self.data.len());
-        buf[..n].copy_from_slice(&self.data[..n]);
+    fn take_data(&mut self, buffer: &mut [u8]) -> usize {
+        let n = std::cmp::min(buffer.len(), self.data.len());
+        buffer[..n].copy_from_slice(&self.data[..n]);
         self.data.drain(..n);
         if self.data.is_empty() {
             self.has_data = false;
@@ -89,7 +89,7 @@ fn writer_end_result(werr: &Option<String>) -> std::io::Result<usize> {
 }
 
 impl IoPipeReader {
-    pub fn read_into(&self, buf: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         loop {
@@ -97,7 +97,7 @@ impl IoPipeReader {
                 return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
             }
             if s.has_data {
-                let n = s.take_data(buf);
+                let n = s.take_data(buffer);
                 cv.notify_all();
                 return Ok(n);
             }
@@ -127,13 +127,13 @@ impl IoPipeReader {
 }
 
 impl Read for IoPipeReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        IoPipeReader::read_into(self, buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        IoPipeReader::read_into(self, buffer)
     }
 }
 
 impl IoPipeWriter {
-    pub fn write_from(&self, b: &[u8]) -> std::io::Result<usize> {
+    pub fn write_from(&self, bytes: &[u8]) -> std::io::Result<usize> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         if s.werr.is_some() {
@@ -146,13 +146,13 @@ impl IoPipeWriter {
         if let Some(e) = &s.rerr {
             return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
         }
-        if b.is_empty() {
+        if bytes.is_empty() {
             return Ok(0);
         }
-        s.data = b.to_vec();
+        s.data = bytes.to_vec();
         s.has_data = true;
         cv.notify_all();
-        let total = b.len();
+        let total = bytes.len();
         // block until the reader consumed everything
         while s.has_data {
             if let Some(e) = s.rerr.clone() {
@@ -182,8 +182,8 @@ impl IoPipeWriter {
 }
 
 impl Write for IoPipeWriter {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        IoPipeWriter::write_from(self, b)
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        IoPipeWriter::write_from(self, bytes)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -216,8 +216,8 @@ impl std::ops::Deref for PipeWriter {
 }
 
 impl Write for PipeWriter {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.pipe_writer.write_from(b)
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.pipe_writer.write_from(bytes)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -247,8 +247,8 @@ impl std::ops::Deref for PipeReader {
 }
 
 impl Read for PipeReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.pipe_reader.read_into(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.pipe_reader.read_into(buffer)
     }
 }
 

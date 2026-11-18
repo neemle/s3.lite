@@ -7,8 +7,8 @@ impl ErasureObjects {
 
     // abortMultipartUpload retains read-quorum validation and best-effort cleanup.
     // It does not fence creation writes still executing after a storage timeout.
-    pub async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<bool> {
-        if !opts.no_audit_log {
+    pub async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<bool> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "AbortMultipartUpload", object, self);
         }
         let Ok(b) = RawURLEncoding.decode(upload_id) else {
@@ -30,12 +30,12 @@ impl ErasureObjects {
         let r = self.check_upload_id_exists(bucket, object, upload_id, false).await;
         let out: Result<bool> = match r {
             Ok(_) => Ok(true),
-            Err(err) => {
-                let err = to_object_err(err, &[bucket, object, upload_id]);
-                if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
+            Err(error) => {
+                let error = to_object_err(error, &[bucket, object, upload_id]);
+                if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() {
                     Ok(false)
                 } else {
-                    Err(err)
+                    Err(error)
                 }
             }
         };
@@ -45,8 +45,8 @@ impl ErasureObjects {
 
     // AbortMultipartUpload cancels an upload using read-quorum validation.
     // Offline part data may still need stale-upload cleanup after its drives return.
-    pub async fn abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<()> {
-        let found = self.perform_abort_multipart_upload(bucket, object, upload_id, opts).await?;
+    pub async fn abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<()> {
+        let found = self.perform_abort_multipart_upload(bucket, object, upload_id, options).await?;
         if !found {
             return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }

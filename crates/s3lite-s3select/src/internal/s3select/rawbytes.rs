@@ -7,8 +7,8 @@
 const BASE: u32 = 0x10FF00;
 
 /// The char that stands for an invalid byte.
-pub(crate) fn byte_char(b: u8) -> char {
-    char::from_u32(BASE + b as u32).expect("private use plane")
+pub(crate) fn byte_char(byte: u8) -> char {
+    char::from_u32(BASE + byte as u32).expect("private use plane")
 }
 
 /// The byte a char stands for, if it is one of the stand-ins.
@@ -18,35 +18,35 @@ pub(crate) fn char_byte(c: char) -> Option<u8> {
 }
 
 /// bytes -> String: valid sequences stay, each invalid byte becomes its stand-in.
-pub(crate) fn bytes_to_string(mut b: &[u8]) -> String {
-    let mut out = String::with_capacity(b.len());
+pub(crate) fn bytes_to_string(mut bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
     loop {
-        match std::str::from_utf8(b) {
+        match std::str::from_utf8(bytes) {
             Ok(s) => {
                 out.push_str(s);
                 return out;
             }
             Err(e) => {
-                let (good, rest) = b.split_at(e.valid_up_to());
+                let (good, rest) = bytes.split_at(e.valid_up_to());
                 out.push_str(std::str::from_utf8(good).expect("valid prefix"));
                 out.push(byte_char(rest[0]));
-                b = &rest[1..];
+                bytes = &rest[1..];
             }
         }
     }
 }
 
 /// strings.ToLower / ToUpper see an invalid byte as utf8.RuneError and write U+FFFD for it.
-pub(crate) fn stand_ins_to_replacement(s: &str) -> String {
-    s.chars()
+pub(crate) fn stand_ins_to_replacement(text: &str) -> String {
+    text.chars()
         .map(|c| if char_byte(c).is_some() { '\u{FFFD}' } else { c })
         .collect()
 }
 
 // the 4 bytes of a stand-in are F4 8F (BE|BF) xx
-fn stand_in_at(b: &[u8], i: usize) -> Option<u8> {
-    if b[i] == 0xF4 && i + 4 <= b.len() && b[i + 1] == 0x8F && (b[i + 2] == 0xBE || b[i + 2] == 0xBF) {
-        std::str::from_utf8(&b[i..i + 4])
+fn stand_in_at(bytes: &[u8], i: usize) -> Option<u8> {
+    if bytes[i] == 0xF4 && i + 4 <= bytes.len() && bytes[i + 1] == 0x8F && (bytes[i + 2] == 0xBE || bytes[i + 2] == 0xBF) {
+        std::str::from_utf8(&bytes[i..i + 4])
             .ok()
             .and_then(|s| s.chars().next())
             .and_then(char_byte)
@@ -56,13 +56,13 @@ fn stand_in_at(b: &[u8], i: usize) -> Option<u8> {
 }
 
 /// The bytes of a written record: the stand-ins become the raw byte (`raw`, CSV) or U+FFFD (JSON).
-pub fn restore(b: &[u8], raw: bool) -> Option<Vec<u8>> {
-    if !b.contains(&0xF4) {
+pub fn restore(bytes: &[u8], raw: bool) -> Option<Vec<u8>> {
+    if !bytes.contains(&0xF4) {
         return None;
     }
-    let (mut out, mut i, mut changed) = (Vec::with_capacity(b.len()), 0, false);
-    while i < b.len() {
-        match stand_in_at(b, i) {
+    let (mut out, mut i, mut changed) = (Vec::with_capacity(bytes.len()), 0, false);
+    while i < bytes.len() {
+        match stand_in_at(bytes, i) {
             Some(x) => {
                 changed = true;
                 if raw {
@@ -73,7 +73,7 @@ pub fn restore(b: &[u8], raw: bool) -> Option<Vec<u8>> {
                 i += 4;
             }
             None => {
-                out.push(b[i]);
+                out.push(bytes[i]);
                 i += 1;
             }
         }

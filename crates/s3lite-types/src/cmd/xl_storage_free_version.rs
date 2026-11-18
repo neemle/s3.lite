@@ -9,9 +9,9 @@ pub(crate) const FREE_VERSION: &str = "free-version";
 impl XlMetaV2Object {
     // InitFreeVersion creates a free-version to track the tiered-content of j. If j has
     // no tiered content, it returns false.
-    pub(crate) fn init_free_version(&self, fi: FileInfo, version_unix: u64) -> (XlMetaV2Version, bool) {
+    pub(crate) fn init_free_version(&self, file_info: FileInfo, version_unix: u64) -> (XlMetaV2Version, bool) {
         let j = self;
-        if fi.skip_tier_free_version() {
+        if file_info.skip_tier_free_version() {
             return (XlMetaV2Version::default(), false);
         }
         let transition_complete = j
@@ -21,9 +21,9 @@ impl XlMetaV2Object {
         if !transition_complete {
             return (XlMetaV2Version::default(), false);
         }
-        let v_id = match Uuid::parse_str(&fi.tier_free_version_id()) {
+        let v_id = match Uuid::parse_str(&file_info.tier_free_version_id()) {
             Ok(v) => v,
-            Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.tier_free_version_id(), err),
+            Err(error) => panic!("Invalid Tier Object delete marker versionId {} {}", file_info.tier_free_version_id(), error),
         };
         let mut free_entry = XlMetaV2Version { type_: DELETE_TYPE, written_by_version: version_unix, ..Default::default() };
         free_entry.delete_marker = Some(Box::new(XlMetaV2DeleteMarker {
@@ -73,13 +73,13 @@ impl XlMetaV2Version {
 impl XlMetaV2 {
     // AddFreeVersion adds a free-version if needed for fi.VersionID version.
     // Free-version will be added if fi.VersionID has transitioned.
-    pub fn add_free_version(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn add_free_version(&mut self, file_info: FileInfo) -> Result<()> {
         let x = self;
         let mut uv: Uuid = Uuid::nil();
-        match fi.version_id.as_str() {
+        match file_info.version_id.as_str() {
             "" | NULL_VERSION_ID => {}
             _ => {
-                uv = Uuid::parse_str(&fi.version_id)?;
+                uv = Uuid::parse_str(&file_info.version_id)?;
             }
         }
 
@@ -93,7 +93,7 @@ impl XlMetaV2 {
             // deletion via scanner.
             let ver = x.get_idx(i as isize)?;
 
-            let (free_ver, to_free) = ver.object_v2.as_ref().unwrap().init_free_version(fi, x.settings.version_unix);
+            let (free_ver, to_free) = ver.object_v2.as_ref().unwrap().init_free_version(file_info, x.settings.version_unix);
             if to_free {
                 return x.insert_version(free_ver);
             }

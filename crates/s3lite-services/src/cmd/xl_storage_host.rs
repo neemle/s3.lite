@@ -96,20 +96,20 @@ impl XlStorageHost for RootXlStorageHost {
         self.app.scanner.scanner_idle_mode.load(Ordering::SeqCst) == 0
     }
 
-    async fn ns_scanner(&self, disk: &Arc<XlStorage>, ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<DataUsageCache> {
-        xl_storage_ns_scanner(self.app, disk, ctx, req).await
+    async fn ns_scanner(&self, disk: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> anyhow::Result<DataUsageCache> {
+        xl_storage_ns_scanner(self.app, disk, ctx, request).await
     }
 
-    async fn walk_dir(&self, disk: &XlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
-        xl_storage_walk_dir(disk, ctx, opts, wr).await
+    async fn walk_dir(&self, disk: &XlStorage, ctx: &Ctx, options: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
+        xl_storage_walk_dir(disk, ctx, options, wr).await
     }
 
     fn format_migrate(&self, export: &str, _sys: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
         format_erasure_migrate(export, &RootEngineHost::of(self.app))
     }
 
-    fn cleanup_tmp(&self, disk_path: &str, sys: &SysDirs) {
-        bg_format_erasure_cleanup_tmp(*self, disk_path, sys)
+    fn cleanup_tmp(&self, disk_path: &str, sys_dirs: &SysDirs) {
+        bg_format_erasure_cleanup_tmp(*self, disk_path, sys_dirs)
     }
 }
 

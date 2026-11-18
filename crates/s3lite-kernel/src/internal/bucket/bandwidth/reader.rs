@@ -84,15 +84,15 @@ impl MonitoredReader {
     }
 
     /// Reads at most `need` bytes from the source; a failure is remembered and fails every later read.
-    fn poll_source(&mut self, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>, need: usize) -> Poll<std::io::Result<usize>> {
-        let mut sub = ReadBuf::new(buf.initialize_unfilled_to(need));
+    fn poll_source(&mut self, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>, need: usize) -> Poll<std::io::Result<usize>> {
+        let mut sub = ReadBuf::new(buffer.initialize_unfilled_to(need));
         let polled = Pin::new(&mut self.r).poll_read(cx, &mut sub);
         let n = sub.filled().len();
         if let Err(e) = ready!(polled) {
             self.last_err = Some(s3lite_errkit::Shared::new(anyhow::Error::new(s3lite_errkit::dup_io(&e))));
             return Poll::Ready(Err(e));
         }
-        buf.advance(n);
+        buffer.advance(n);
         Poll::Ready(Ok(n))
     }
 
@@ -121,12 +121,12 @@ impl MonitoredReader {
     }
 
     /// Reading -> Idle: reads the granted bytes and books them.
-    fn poll_reading(&mut self, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_reading(&mut self, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let Phase::Reading { need, tokens } = &self.phase else {
             return Poll::Ready(Ok(()));
         };
         let (need, tokens) = (*need, *tokens);
-        let read = ready!(self.poll_source(cx, buf, need));
+        let read = ready!(self.poll_source(cx, buffer, need));
         self.phase = Phase::Idle;
         if read? > 0 {
             self.m.update_measurement(&self.opts.bucket_options, tokens as u64);
@@ -138,16 +138,16 @@ impl MonitoredReader {
 /// Throttled read: the bandwidth tokens for the read are awaited first (`Waiting`), then the bytes are read. The end
 /// of the stream is a read of zero bytes.
 impl AsyncRead for MonitoredReader {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let Some(throttle) = this.throttle.clone() else {
-            return Pin::new(&mut this.r).poll_read(cx, buf);
+            return Pin::new(&mut this.r).poll_read(cx, buffer);
         };
         loop {
             match this.phase {
-                Phase::Idle => this.start_wait(&throttle, buf.remaining())?,
+                Phase::Idle => this.start_wait(&throttle, buffer.remaining())?,
                 Phase::Waiting { .. } => ready!(this.poll_wait(cx))?,
-                Phase::Reading { .. } => return this.poll_reading(cx, buf),
+                Phase::Reading { .. } => return this.poll_reading(cx, buffer),
             }
         }
     }
@@ -155,16 +155,16 @@ impl AsyncRead for MonitoredReader {
 
 /// NewMonitoredReader returns reference to a monitored reader that throttles reads to configured bandwidth for the
 /// bucket.
-pub fn new_monitored_reader(ctx: CancellationToken, m: Arc<Monitor>, r: Box<dyn AsyncRead + Send + Unpin>, opts: MonitorReaderOptions) -> MonitoredReader {
+pub fn new_monitored_reader(ctx: CancellationToken, m: Arc<Monitor>, r: Box<dyn AsyncRead + Send + Unpin>, options: MonitorReaderOptions) -> MonitoredReader {
     let reader = MonitoredReader {
         r,
-        throttle: m.throttle(&opts.bucket_options),
+        throttle: m.throttle(&options.bucket_options),
         m: m.clone(),
-        opts: opts.clone(),
+        opts: options.clone(),
         ctx,
         last_err: None,
         phase: Phase::Idle,
     };
-    reader.m.init(&opts.bucket_options);
+    reader.m.init(&options.bucket_options);
     reader
 }

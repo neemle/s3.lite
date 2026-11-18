@@ -63,8 +63,8 @@ impl MetaCacheEntries {
     // Since this allocates it should not be used in critical functions.
     pub fn names(&self) -> Vec<String> {
         let mut res: Vec<String> = Vec::with_capacity(self.0.len());
-        for obj in self.0.iter() {
-            res.push(obj.name.clone());
+        for object in self.0.iter() {
+            res.push(object.name.clone());
         }
         res
     }
@@ -141,8 +141,8 @@ fn merge_disagreeing(selected: &MetaCacheEntry, r: &MetadataResolutionParams) ->
     // Reserialize
     let metadata = match merged.append_to(meta_data_pool_get()) {
         Ok(b) => b,
-        Err(err) => {
-            bug_log_if(&Ctx::background(), Some(&err), &[]);
+        Err(error) => {
+            bug_log_if(&Ctx::background(), Some(&error), &[]);
             return (None, false);
         }
     };
@@ -227,34 +227,34 @@ impl MetaCacheEntriesSorted {
     }
 
     // forwardTo will truncate m so only entries that are s or after is in the list.
-    pub fn forward_to(&mut self, s: &str) {
-        if s == "" {
+    pub fn forward_to(&mut self, text: &str) {
+        if text == "" {
             return;
         }
-        let idx = self.o.0.partition_point(|e| !(e.name.as_str() >= s));
+        let index = self.o.0.partition_point(|e| !(e.name.as_str() >= text));
         if self.reuse {
-            for i in 0..idx {
+            for i in 0..index {
                 let entry = &mut self.o.0[i];
                 meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
 
-        self.o.0.drain(..idx);
+        self.o.0.drain(..index);
     }
 
     // forwardPast will truncate m so only entries that are after s is in the list.
-    pub fn forward_past(&mut self, s: &str) {
-        if s == "" {
+    pub fn forward_past(&mut self, text: &str) {
+        if text == "" {
             return;
         }
-        let idx = self.o.0.partition_point(|e| !(e.name.as_str() > s));
+        let index = self.o.0.partition_point(|e| !(e.name.as_str() > text));
         if self.reuse {
-            for i in 0..idx {
+            for i in 0..index {
                 let entry = &mut self.o.0[i];
                 meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
-        self.o.0.drain(..idx);
+        self.o.0.drain(..index);
     }
 }
 
@@ -296,22 +296,22 @@ impl<'a> ObjectListing<'a> {
         let ListScope { bucket, prefix, delimiter, .. } = *self.scope;
         let trimmed = entry.name.strip_prefix(prefix).unwrap_or(&entry.name);
         let found = if delimiter.is_empty() { None } else { trimmed.find(delimiter) };
-        let Some(idx) = found else { return is_object };
-        let idx = prefix.len() + idx + delimiter.len();
-        let curr_prefix = entry.name[..idx].to_string();
+        let Some(index) = found else { return is_object };
+        let index = prefix.len() + index + delimiter.len();
+        let curr_prefix = entry.name[..index].to_string();
         if curr_prefix != self.prev_prefix {
             self.prev_prefix = curr_prefix.clone();
-            let dir = ObjectInfo { is_dir: true, bucket: bucket.to_string(), name: curr_prefix, ..Default::default() };
-            self.objects.push(dir);
+            let directory = ObjectInfo { is_dir: true, bucket: bucket.to_string(), name: curr_prefix, ..Default::default() };
+            self.objects.push(directory);
         }
         false
     }
 
     // pushObject lists one version of the object `name`.
-    fn push_object(&mut self, fi: &FileInfo, name: &str) {
+    fn push_object(&mut self, file_info: &FileInfo, name: &str) {
         let ListScope { host, bucket, .. } = *self.scope;
         let versioned = self.vcfg.as_ref().is_some_and(|v| v.versioned(name));
-        self.objects.push(fi.to_object_info(host.decrypter(), bucket, name, versioned));
+        self.objects.push(file_info.to_object_info(host.decrypter(), bucket, name, versioned));
     }
 }
 

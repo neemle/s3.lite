@@ -111,32 +111,32 @@ fn values_to_string_slice(n: &str, values: &ValueSet) -> std::result::Result<Vec
     Ok(out)
 }
 
-fn invalid_value(s: &str, key: &KeyName, n: &str) -> String {
-    format!("invalid value '{}' for '{}' for {} condition", s, key, n)
+fn invalid_value(text: &str, key: &KeyName, n: &str) -> String {
+    format!("invalid value '{}' for '{}' for {} condition", text, key, n)
 }
 
-fn validate_copy_source(n: &str, s: &str) -> std::result::Result<(), String> {
-    let (bucket, object) = path2_bucket_and_object(s);
+fn validate_copy_source(n: &str, text: &str) -> std::result::Result<(), String> {
+    let (bucket, object) = path2_bucket_and_object(text);
     if object == "" {
-        return Err(invalid_value(s, &S3_X_AMZ_COPY_SOURCE, n));
+        return Err(invalid_value(text, &S3_X_AMZ_COPY_SOURCE, n));
     }
     check_valid_bucket_name(&bucket)
 }
 
-fn validate_exact_values(n: &str, key: &Key, s: &str) -> std::result::Result<(), String> {
+fn validate_exact_values(n: &str, key: &Key, text: &str) -> std::result::Result<(), String> {
     let bad = if key.is(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) {
-        (s != "AES256").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM)
+        (text != "AES256").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM)
     } else if key.is(S3_X_AMZ_SERVER_SIDE_ENCRYPTION) {
-        (s != "AES256" && s != "aws:kms").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION)
+        (text != "AES256" && text != "aws:kms").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION)
     } else if key.is(S3_X_AMZ_METADATA_DIRECTIVE) {
-        (s != "COPY" && s != "REPLACE").then_some(S3_X_AMZ_METADATA_DIRECTIVE)
+        (text != "COPY" && text != "REPLACE").then_some(S3_X_AMZ_METADATA_DIRECTIVE)
     } else {
         None
     };
     if let Some(k) = bad {
-        return Err(invalid_value(s, &k, n));
+        return Err(invalid_value(text, &k, n));
     }
-    if key.is(S3_X_AMZ_CONTENT_SHA256) && s == "" {
+    if key.is(S3_X_AMZ_CONTENT_SHA256) && text == "" {
         return Err(format!("invalid empty value for '{}' for {} condition", S3_X_AMZ_CONTENT_SHA256, n));
     }
     Ok(())
@@ -278,12 +278,12 @@ string_ctor!(
 );
 
 /// go_base64_decode - base64.StdEncoding.DecodeString; the error is the CorruptInputError offset.
-pub fn go_base64_decode(s: &str) -> std::result::Result<Vec<u8>, usize> {
-    let src = s.as_bytes();
-    let mut out = Vec::with_capacity(src.len() / 4 * 3);
+pub fn go_base64_decode(text: &str) -> std::result::Result<Vec<u8>, usize> {
+    let source = text.as_bytes();
+    let mut out = Vec::with_capacity(source.len() / 4 * 3);
     let mut si = 0usize;
-    while si < src.len() {
-        si = decode_quantum(src, si, &mut out)?;
+    while si < source.len() {
+        si = decode_quantum(source, si, &mut out)?;
     }
     Ok(out)
 }
@@ -299,8 +299,8 @@ fn b64_val(c: u8) -> Option<u32> {
     }
 }
 
-fn skip_newlines(src: &[u8], mut si: usize) -> usize {
-    while si < src.len() && (src[si] == b'\n' || src[si] == b'\r') {
+fn skip_newlines(source: &[u8], mut si: usize) -> usize {
+    while si < source.len() && (source[si] == b'\n' || source[si] == b'\r') {
         si += 1;
     }
     si
@@ -317,34 +317,34 @@ struct Quantum {
 
 /// read_padding - after the first '=' of a quantum that has `j` symbols: the rest of the padding; the position
 /// after it and where trailing garbage starts.
-fn read_padding(src: &[u8], mut si: usize, j: usize) -> std::result::Result<(usize, Option<usize>), usize> {
+fn read_padding(source: &[u8], mut si: usize, j: usize) -> std::result::Result<(usize, Option<usize>), usize> {
     match j {
         0 | 1 => return Err(si - 1),
         2 => {
-            si = skip_newlines(src, si);
-            if si == src.len() {
-                return Err(src.len());
+            si = skip_newlines(source, si);
+            if si == source.len() {
+                return Err(source.len());
             }
-            if src[si] != b'=' {
+            if source[si] != b'=' {
                 return Err(si - 1);
             }
             si += 1;
         }
         _ => {}
     }
-    si = skip_newlines(src, si);
-    Ok((si, (si < src.len()).then_some(si)))
+    si = skip_newlines(source, si);
+    Ok((si, (si < source.len()).then_some(si)))
 }
 
 /// read_quantum - Go's decodeQuantum up to the conversion: the symbols of the next quantum (StdEncoding, padded).
-fn read_quantum(src: &[u8], mut si: usize) -> std::result::Result<Quantum, usize> {
+fn read_quantum(source: &[u8], mut si: usize) -> std::result::Result<Quantum, usize> {
     let mut q = Quantum { dbuf: [0; 4], dlen: 4, si, trailing: None };
     let mut j = 0usize;
     while j < 4 {
-        if si == src.len() {
+        if si == source.len() {
             return if j == 0 { Ok(Quantum { dlen: 0, si, ..q }) } else { Err(si - j) };
         }
-        let c = src[si];
+        let c = source[si];
         si += 1;
         if let Some(v) = b64_val(c) {
             q.dbuf[j] = v;
@@ -354,7 +354,7 @@ fn read_quantum(src: &[u8], mut si: usize) -> std::result::Result<Quantum, usize
         } else if c != b'=' {
             return Err(si - 1);
         } else {
-            let (next, trailing) = read_padding(src, si, j)?;
+            let (next, trailing) = read_padding(source, si, j)?;
             return Ok(Quantum { dlen: j, si: next, trailing, ..q });
         }
     }
@@ -363,13 +363,13 @@ fn read_quantum(src: &[u8], mut si: usize) -> std::result::Result<Quantum, usize
 }
 
 /// decode_quantum - Go's (*Encoding).decodeQuantum for StdEncoding (padding, not strict): appends up to 3 bytes.
-fn decode_quantum(src: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Result<usize, usize> {
-    let q = read_quantum(src, si)?;
+fn decode_quantum(source: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Result<usize, usize> {
+    let q = read_quantum(source, si)?;
     if q.dlen == 0 {
         return Ok(q.si);
     }
-    let val = (q.dbuf[0] << 18) | (q.dbuf[1] << 12) | (q.dbuf[2] << 6) | q.dbuf[3];
-    let bytes = [(val >> 16) as u8, (val >> 8) as u8, val as u8];
+    let value = (q.dbuf[0] << 18) | (q.dbuf[1] << 12) | (q.dbuf[2] << 6) | q.dbuf[3];
+    let bytes = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
     out.extend_from_slice(&bytes[..q.dlen - 1]);
     match q.trailing {
         Some(e) => Err(e),

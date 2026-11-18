@@ -18,13 +18,13 @@ pub trait WarmBackend: Send + Sync {
         object: &str,
         r: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
         length: i64,
-        meta: HashMap<String, String>,
+        metadata: HashMap<String, String>,
     ) -> Result<RemoteVersionID>;
     async fn get_value(
         &self,
         object: &str,
         rv: RemoteVersionID,
-        opts: WarmBackendGetOpts,
+        options: WarmBackendGetOpts,
     ) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>>;
     async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()>;
     async fn in_use(&self) -> Result<bool>;

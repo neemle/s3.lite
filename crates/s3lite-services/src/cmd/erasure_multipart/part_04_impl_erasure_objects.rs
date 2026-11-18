@@ -15,8 +15,8 @@ impl ErasureObjects {
     // of the multipart transaction.
     //
     // Implements S3 compatible Upload Part API.
-    pub async fn put_object_part(&self, bucket: &str, object: &str, upload_id: &str, part_id: i32, r: &mut PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        if !opts.no_audit_log {
+    pub async fn put_object_part(&self, bucket: &str, object: &str, upload_id: &str, part_id: i32, r: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "PutObjectPart", object, self);
         }
 
@@ -29,7 +29,7 @@ impl ErasureObjects {
 
         let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
         // Validates if upload ID exists.
-        let (fi, _) = match self.check_upload_id_exists(bucket, object, upload_id, true).await {
+        let (file_info, _) = match self.check_upload_id_exists(bucket, object, upload_id, true).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
@@ -40,21 +40,21 @@ impl ErasureObjects {
         };
 
         let mut online_disks = self.get_disks();
-        let write_quorum = fi.write_quorum(self.default_w_quorum() as isize);
+        let write_quorum = file_info.write_quorum(self.default_w_quorum() as isize);
 
-        let (expected_checksum_type, checksum_enabled) = multipart_checksum_type(&fi.metadata);
+        let (expected_checksum_type, checksum_enabled) = multipart_checksum_type(&file_info.metadata);
         if checksum_enabled {
             let got = r.content_checksum_type();
             if !expected_checksum_type.is_set() || !got.is_set() || got.base() != expected_checksum_type {
                 return Err(InvalidArgument {
                     bucket: bucket.to_string(),
-                    object: fi.name.clone(),
+                    object: file_info.name.clone(),
                     err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                        fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(), got.string()).into()), ..Default::default()
+                        file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(), got.string()).into()), ..Default::default()
                 }.into());
             }
         }
-        online_disks = shuffle_disks(&online_disks, &fi.erasure.distribution);
+        online_disks = shuffle_disks(&online_disks, &file_info.erasure.distribution);
 
         // Need a unique name for the part being written in sysMetaBucket to
         // accommodate concurrent PutObjectPart requests
@@ -67,7 +67,7 @@ impl ErasureObjects {
         // Delete the temporary object part. If PutObjectPart succeeds there would be nothing to delete.
         // (defer: emulated after the body block below)
         let res: Result<PartInfo> = async {
-            let erasure = match new_erasure(&GLOBAL_CONTEXT, fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
+            let erasure = match new_erasure(&GLOBAL_CONTEXT, file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
                 Ok(e) => e,
                 Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
@@ -77,9 +77,9 @@ impl ErasureObjects {
             let size = data.size();
             if size == 0 {
                 buffer = vec![0u8; 1]; // Allocate at least a byte to reach EOF
-            } else if size >= fi.erasure.block_size || size == -1 {
-                if (self.deps.byte_pool.clone().width() as i64) < fi.erasure.block_size {
-                    buffer = vec![0u8; fi.erasure.block_size as usize];
+            } else if size >= file_info.erasure.block_size || size == -1 {
+                if (self.deps.byte_pool.clone().width() as i64) < file_info.erasure.block_size {
+                    buffer = vec![0u8; file_info.erasure.block_size as usize];
                 } else {
                     buffer = self.deps.byte_pool.clone().get_value();
                 }
@@ -90,8 +90,8 @@ impl ErasureObjects {
             }
             // (defer self.deps.byte_pool.clone().Put(buffer) for the pooled case is done at the end of the block)
 
-            if buffer.len() > fi.erasure.block_size as usize {
-                buffer.truncate(fi.erasure.block_size as usize);
+            if buffer.len() > file_info.erasure.block_size as usize {
+                buffer.truncate(file_info.erasure.block_size as usize);
             }
             let mut writers: Vec<Option<ShardWriter>> = Vec::with_capacity(online_disks.len());
             for (_i, disk) in online_disks.iter().enumerate() {
@@ -110,7 +110,7 @@ impl ErasureObjects {
             if data.size() > BIG_FILE_THRESHOLD {
                 // Add input readahead.
                 // We use 2 buffers, so we always have a full buffer of input.
-                to_encode = Box::new(s3lite_rt::io::ReadAhead::spawn_blocking(HashReaderSrc(data.clone().unwrap()), 2, fi.erasure.block_size as usize));
+                to_encode = Box::new(s3lite_rt::io::ReadAhead::spawn_blocking(HashReaderSrc(data.clone().unwrap()), 2, file_info.erasure.block_size as usize));
             }
 
             let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, &mut writers, &mut buffer, write_quorum as i64).await;
@@ -138,21 +138,21 @@ impl ErasureObjects {
             }
 
             // Rename temporary part file to its final location.
-            let part_path = path_join(&[&upload_id_path, &fi.data_dir, &part_suffix]);
+            let part_path = path_join(&[&upload_id_path, &file_info.data_dir, &part_suffix]);
 
             let mut md5hex = r.md5_current_hex_string();
-            if !opts.preserve_e_tag.is_empty() {
-                md5hex = opts.preserve_e_tag.clone();
+            if !options.preserve_e_tag.is_empty() {
+                md5hex = options.preserve_e_tag.clone();
             }
 
             let mut index: Vec<u8> = Vec::new();
-            if let Some(cb) = &opts.index_cb {
+            if let Some(cb) = &options.index_cb {
                 index = cb();
             }
 
             let mut actual_size = data.actual_size();
-            let (_, encrypted) = crypto::is_encrypted(&fi.metadata);
-            let compressed = fi.is_compressed();
+            let (_, encrypted) = crypto::is_encrypted(&file_info.metadata);
+            let compressed = file_info.is_compressed();
             if compressed {
                 // ... nothing changes for compressed stream.
                 // if actualSize is -1 we have no known way to
@@ -234,8 +234,8 @@ impl ErasureObjects {
             }
 
             let pool = self.deps.byte_pool.clone();
-            if size == 0 || size < fi.erasure.block_size && size != -1 {
-            } else if !((pool.width() as i64) < fi.erasure.block_size) {
+            if size == 0 || size < file_info.erasure.block_size && size != -1 {
+            } else if !((pool.width() as i64) < file_info.erasure.block_size) {
                 pool.put(buffer);
             }
 
@@ -265,8 +265,8 @@ impl ErasureObjects {
     // - encrypted
     // - compressed
     // Does not contain currently uploaded parts by design.
-    pub async fn get_multipart_info(&self, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
-        if !opts.no_audit_log {
+    pub async fn get_multipart_info(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetMultipartInfo", object, self);
         }
 
@@ -277,17 +277,17 @@ impl ErasureObjects {
             ..Default::default()
         };
 
-        let (fi, _) = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
+        let (file_info, _) = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
             Ok(v) => v,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
-                    return Err(to_object_err(err, &[bucket]));
+            Err(error) => {
+                if s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
+                    return Err(to_object_err(error, &[bucket]));
                 }
-                return Err(to_object_err(err, &[bucket, object, upload_id]));
+                return Err(to_object_err(error, &[bucket, object, upload_id]));
             }
         };
 
-        result.user_defined = clone_mss(&fi.metadata);
+        result.user_defined = clone_mss(&file_info.metadata);
         Ok(result)
     }
 

@@ -87,12 +87,12 @@ fn parse_endpoints_splits_on_commas_and_detects_https() {
 #[test]
 fn parse_endpoints_rejects_http_after_https_but_not_the_other_way_round() {
     // Go parity: the mix is only detected when the https endpoint comes first (pinned, not endorsed)
-    let err = etcd::parse_endpoints("https://a:2379,http://b:2379")
+    let error = etcd::parse_endpoints("https://a:2379,http://b:2379")
         .unwrap_err()
         .to_string();
     assert!(
-        err.contains("all endpoints should be https or http: http://b:2379"),
-        "{err}"
+        error.contains("all endpoints should be https or http: http://b:2379"),
+        "{error}"
     );
     let (_, secure) = etcd::parse_endpoints("http://a:2379,https://b:2379").unwrap();
     assert!(secure, "a later https endpoint turns the whole list secure");
@@ -119,13 +119,13 @@ fn lookup_without_endpoints_is_disabled() {
 #[test]
 fn lookup_rejects_keys_the_subsystem_does_not_know() {
     let _e = env_with(&[]);
-    let err = etcd::lookup_config(&kvs(&[("bogus", "1")]), None)
+    let error = etcd::lookup_config(&kvs(&[("bogus", "1")]), None)
         .err()
         .unwrap()
         .to_string();
     assert!(
-        err.contains("found invalid keys (bogus)") && err.contains("etcd"),
-        "{err}"
+        error.contains("found invalid keys (bogus)") && error.contains("etcd"),
+        "{error}"
     );
 }
 
@@ -152,8 +152,8 @@ fn lookup_fills_the_client_config_from_the_stored_values() {
 #[test]
 fn an_absent_coredns_path_is_empty_until_the_defaults_are_merged_in() {
     let _e = env_with(&[]);
-    let cfg = etcd::lookup_config(&kvs(&[("endpoints", "http://a:2379")]), None).unwrap();
-    assert_eq!(cfg.core_dns_path, "");
+    let config = etcd::lookup_config(&kvs(&[("endpoints", "http://a:2379")]), None).unwrap();
+    assert_eq!(config.core_dns_path, "");
     let mut merged = etcd::DEFAULT_KVS.clone();
     merged.0.iter_mut().find(|kv| kv.key == "endpoints").unwrap().value = "http://a:2379".into();
     assert_eq!(etcd::lookup_config(&merged, None).unwrap().core_dns_path, "/skydns");

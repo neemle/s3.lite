@@ -102,8 +102,8 @@ pub use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
 // newFileInfo - initializes new FileInfo, allocates a fresh erasure info.
 pub fn new_file_info(object: &str, data_blocks: isize, parity_blocks: isize) -> FileInfo {
-    let mut fi = FileInfo::default();
-    fi.erasure = ErasureInfo {
+    let mut file_info = FileInfo::default();
+    file_info.erasure = ErasureInfo {
         algorithm: ERASURE_ALGORITHM.to_string(),
         data_blocks: data_blocks as usize,
         parity_blocks: parity_blocks as usize,
@@ -111,7 +111,7 @@ pub fn new_file_info(object: &str, data_blocks: isize, parity_blocks: isize) -> 
         distribution: hash_order(object, (data_blocks + parity_blocks) as i64),
         ..Default::default()
     };
-    fi
+    file_info
 }
 
 // DeleteVersionHandlerParams are parameters for DeleteVersionHandler
@@ -208,22 +208,22 @@ pub struct RenameDataInlineHandlerParams {
 }
 
 pub fn new_rename_data_inline_handler_params() -> Box<RenameDataInlineHandlerParams> {
-    let buf = crate::cmd::byte_pool::get_byte_buffer_cap(32 + (16 << 10));
-    let mut fi = FileInfo::default();
-    fi.data = Some(buf[..0].to_vec());
+    let buffer = crate::cmd::byte_pool::get_byte_buffer_cap(32 + (16 << 10));
+    let mut file_info = FileInfo::default();
+    file_info.data = Some(buffer[..0].to_vec());
     Box::new(RenameDataInlineHandlerParams {
-        rename_data_handler_params: RenameDataHandlerParams { fi: fi, ..Default::default() },
+        rename_data_handler_params: RenameDataHandlerParams { fi: file_info, ..Default::default() },
     })
 }
 
 impl RenameDataInlineHandlerParams {
     // Recycle will reuse the memory allocated for the FileInfo data.
     pub fn recycle(&mut self) {
-        let fi = &mut self.rename_data_handler_params.fi;
-        if let Some(d) = &fi.data
+        let file_info = &mut self.rename_data_handler_params.fi;
+        if let Some(d) = &file_info.data
             && d.capacity() >= xioutil::SMALL_BLOCK {
-                crate::cmd::byte_pool::put_byte_buffer(fi.data.take().unwrap());
-                fi.data = None;
+                crate::cmd::byte_pool::put_byte_buffer(file_info.data.take().unwrap());
+                file_info.data = None;
             }
     }
 }

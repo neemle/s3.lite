@@ -78,8 +78,8 @@ impl ReplicationPool {
         if GLOBAL_CONTEXT.err().is_some() {
             return;
         }
-        if let Ok(mut rx) = p.mrf_stop_ch_rx.try_lock()
-            && rx.try_recv().is_ok() {
+        if let Ok(mut receiver) = p.mrf_stop_ch_rx.try_lock()
+            && receiver.try_recv().is_ok() {
                 return;
             }
         if p.mrf_save_ch.try_send(entry.clone()).is_err() {
@@ -105,8 +105,8 @@ impl ReplicationPool {
 
         for local_drive in local_drives.iter().flatten() {
             let mut r = new_reader();
-            let err = local_drive.create_file(ctx, String::new(), StoragePath::new(self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &format!("{}.bin", self.app.rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
-            if err.is_ok() {
+            let error = local_drive.create_file(ctx, String::new(), StoragePath::new(self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &format!("{}.bin", self.app.rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
+            if error.is_ok() {
                 break;
             }
         }
@@ -263,20 +263,20 @@ impl ReplicationPool {
                 }).await;
                 ctx.cancel();
                 // TODO(port): Go returns the populated ObjectInfo together with the 405 error; Result<ObjectInfo> cannot carry both.
-                let (oi, err) = match res {
-                    Ok(oi) => (oi, None),
+                let (object_info, err) = match res {
+                    Ok(object_info) => (object_info, None),
                     Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
                 };
                 // A versioned marker lookup returns its metadata with a 405. Only
                 // accept that error with a real, matching marker identity.
-                let valid_marker = err.as_ref().is_some_and(is_err_method_not_allowed) && oi.delete_marker &&
-                    !v_id.is_empty() && oi.version_id == *v_id && !t_is_zero(&oi.mod_time) &&
-                    oi.bucket == e.bucket && !oi.name.is_empty() && oi.name == decode_dir_object(&e.object);
-                if err.is_some() && !valid_marker || oi.name.is_empty() {
+                let valid_marker = err.as_ref().is_some_and(is_err_method_not_allowed) && object_info.delete_marker &&
+                    !v_id.is_empty() && object_info.version_id == *v_id && !t_is_zero(&object_info.mod_time) &&
+                    object_info.bucket == e.bucket && !object_info.name.is_empty() && object_info.name == decode_dir_object(&e.object);
+                if err.is_some() && !valid_marker || object_info.name.is_empty() {
                     continue;
                 }
 
-                queue_replication_heal(p.app, &p.ctx, &e.bucket, oi, e.retry_count).await;
+                queue_replication_heal(p.app, &p.ctx, &e.bucket, object_info, e.retry_count).await;
             }
         });
 
@@ -332,10 +332,10 @@ pub struct ValidateReplicationDestinationOptions {
     pub check_ready_err: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub(crate) async fn get_crc_meta(cfg: &'static ConfigState, oi: &ObjectInfo, part_num: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
-    let mut meta: HashMap<String, String> = HashMap::new();
+pub(crate) async fn get_crc_meta(config: &'static ConfigState, oi: &ObjectInfo, part_num: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
+    let mut metadata: HashMap<String, String> = HashMap::new();
     let hdr = h.cloned().unwrap_or_default();
-    let (cs, is_mp) = oi.decrypt_checksums(cfg, part_num, &hdr).await;
+    let (cs, is_mp) = oi.decrypt_checksums(config, part_num, &hdr).await;
     let cs = cs.unwrap_or_default();
     for (k, v) in cs.iter() {
         if k == xhttp::AMZ_CHECKSUM_TYPE {
@@ -343,14 +343,14 @@ pub(crate) async fn get_crc_meta(cfg: &'static ConfigState, oi: &ObjectInfo, par
         }
         let cktype = hash::checksum_string_to_type(k);
         if cktype.is_set() {
-            meta.insert(cktype.key(), v.clone());
-            meta.insert(xhttp::AMZ_CHECKSUM_ALGO.to_string(), cktype.string());
+            metadata.insert(cktype.key(), v.clone());
+            metadata.insert(xhttp::AMZ_CHECKSUM_ALGO.to_string(), cktype.string());
             // Without the type the target creates a COMPOSITE multipart
             // upload and rejects the full object CRC on completion.
             if is_mp && cktype.can_merge() && cs.get(xhttp::AMZ_CHECKSUM_TYPE).map(std::string::String::as_str) == Some(xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT) {
-                meta.insert(xhttp::AMZ_CHECKSUM_TYPE.to_string(), xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string());
+                metadata.insert(xhttp::AMZ_CHECKSUM_TYPE.to_string(), xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string());
             }
         }
     }
-    (meta, is_mp)
+    (metadata, is_mp)
 }

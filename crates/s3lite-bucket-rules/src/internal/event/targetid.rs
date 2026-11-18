@@ -58,10 +58,10 @@ impl TargetID {
 }
 
 // parseTargetID - parses string to TargetID.
-pub fn parse_target_id(s: &str) -> Result<TargetID> {
-    let tokens: Vec<&str> = s.split(':').collect();
+pub fn parse_target_id(text: &str) -> Result<TargetID> {
+    let tokens: Vec<&str> = text.split(':').collect();
     if tokens.len() != 2 {
-        return Err(anyhow!("invalid TargetID format '{}'", s));
+        return Err(anyhow!("invalid TargetID format '{}'", text));
     }
 
     Ok(TargetID {

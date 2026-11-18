@@ -78,14 +78,14 @@ fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types:
     }
 }
 
-fn header_bytes(h: &HeaderMap) -> isize {
-    h.iter().map(|(k, v)| (k.as_str().len() + v.len()) as isize).sum()
+fn header_bytes(headers: &HeaderMap) -> isize {
+    headers.iter().map(|(k, v)| (k.as_str().len() + v.len()) as isize).sum()
 }
 
 /// The node the request arrived at: the host of the request, the local node name in a distributed deployment.
 fn node_name(call: &Call) -> String {
-    let rt = &call.state.rt;
-    let name = if rt.is_dist_erasure.load(Ordering::SeqCst) { rt.local_node_name.read().clone() } else { call.head.host.clone() };
+    let runtime = &call.state.rt;
+    let name = if runtime.is_dist_erasure.load(Ordering::SeqCst) { runtime.local_node_name.read().clone() } else { call.head.host.clone() };
     match name.rsplit_once(':') {
         Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
             host.trim_start_matches('[').trim_end_matches(']').to_string()

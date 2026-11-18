@@ -97,14 +97,14 @@ pub(crate) struct EpHealth {
 impl BucketTargetSys {
     /// isOffline returns current liveness result of remote target. Add endpoint to
     /// healthCheck map if missing and default to online status
-    pub fn is_offline(self: &Arc<Self>, ep: &url::Url) -> bool {
+    pub fn is_offline(self: &Arc<Self>, endpoint: &url::Url) -> bool {
         let sys = self;
         let _g = sys.h_mutex.read();
-        if let Some(h) = sys.hc.lock().get(&url_host(ep)) {
+        if let Some(h) = sys.hc.lock().get(&url_host(endpoint)) {
             return !h.online;
         }
         let s2 = sys.clone();
-        let ep2 = ep.clone();
+        let ep2 = endpoint.clone();
         // go sys.initHC(ep)
         tokio::spawn(async move {
             s2.init_hc(&ep2);
@@ -113,14 +113,14 @@ impl BucketTargetSys {
     }
 
     /// markOffline sets endpoint to offline if network i/o timeout seen.
-    pub fn mark_offline(&self, ep: &url::Url) {
+    pub fn mark_offline(&self, endpoint: &url::Url) {
         let sys = self;
         let _g = sys.h_mutex.write();
         let mut hc = sys.hc.lock();
-        if let Some(h) = hc.get(&url_host(ep)) {
+        if let Some(h) = hc.get(&url_host(endpoint)) {
             let mut h = h.clone();
             h.online = false;
-            hc.insert(url_host(ep), h);
+            hc.insert(url_host(endpoint), h);
         }
     }
 

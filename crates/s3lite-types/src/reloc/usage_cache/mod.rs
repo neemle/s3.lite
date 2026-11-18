@@ -19,13 +19,13 @@ pub(crate) use s3lite_kernel::domain::kernel::units;
 pub(crate) use std::collections::HashMap;
 
 // cmd::scannerLogIf: logs `err` under the "scanner" subsystem.
-pub(crate) fn scanner_log_if(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, err_kind: &[&str]) {
-    s3lite_logger::internal::logger::log_if(ctx, "scanner", err, err_kind);
+pub(crate) fn scanner_log_if(ctx: &Ctx, error: impl s3lite_logger::internal::logger::AsLogErr, err_kind: &[&str]) {
+    s3lite_logger::internal::logger::log_if(ctx, "scanner", error, err_kind);
 }
 
 // cmd::scannerLogOnceIf: logs `err` under the "scanner" subsystem once per `id`.
-pub(crate) fn scanner_log_once_if(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, id: &str, err_kind: &[&str]) {
-    s3lite_logger::internal::logger::log_once_if(ctx, "scanner", err, id, err_kind);
+pub(crate) fn scanner_log_once_if(ctx: &Ctx, error: impl s3lite_logger::internal::logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    s3lite_logger::internal::logger::log_once_if(ctx, "scanner", error, id, err_kind);
 }
 
 mod part_00_vocabulary;

@@ -40,10 +40,10 @@ pub(crate) fn service(state: &'static AppState) -> S3Service {
 type Incoming = hyper::Request<hyper::body::Incoming>;
 
 impl FrontService for S3Front {
-    fn serve(&self, req: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {
+    fn serve(&self, request: Incoming) -> BoxFuture<'static, hyper::Response<FrontBody>> {
         let stack = self.stack.clone();
         Box::pin(async move {
-            let resp = match stack.oneshot(req.map(axum::body::Body::new)).await {
+            let resp = match stack.oneshot(request.map(axum::body::Body::new)).await {
                 Ok(resp) => resp,
                 Err(never) => match never {},
             };
@@ -217,9 +217,9 @@ mod tests {
         let (state, stack) = stack_of();
         let pool = Arc::new(RequestsPool::new(3));
         state.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
-        let resp = stack.clone().oneshot(request(Method::GET, "/photos/cat.png", &[])).await.unwrap();
-        assert_eq!(resp.headers()["x-ratelimit-limit"], "3");
-        drop(resp);
+        let response = stack.clone().oneshot(request(Method::GET, "/photos/cat.png", &[])).await.unwrap();
+        assert_eq!(response.headers()["x-ratelimit-limit"], "3");
+        drop(response);
         assert_eq!(pool.len(), 0);
     }
 

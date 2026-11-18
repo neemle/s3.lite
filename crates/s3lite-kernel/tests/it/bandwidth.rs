@@ -15,9 +15,9 @@ fn reader(m: &Arc<Monitor>, o: &BucketOptions, data: Vec<u8>, header: isize) -> 
 
 async fn drain(r: &mut MonitoredReader) -> usize {
     let mut total = 0;
-    let mut buf = [0u8; 1024];
+    let mut buffer = [0u8; 1024];
     loop {
-        match tokio::io::AsyncReadExt::read(r, &mut buf).await.expect("a monitored read does not fail") {
+        match tokio::io::AsyncReadExt::read(r, &mut buffer).await.expect("a monitored read does not fail") {
             0 => return total,
             n => total += n,
         }

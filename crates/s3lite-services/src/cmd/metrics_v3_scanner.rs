@@ -46,7 +46,7 @@ pub(crate) fn load_cluster_scanner_metrics(app: &AppState, ctx: &Ctx, m: &mut Me
     m.set(SCANNER_OBJECTS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64, &[]);
     m.set(SCANNER_VERSIONS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64, &[]);
 
-    if let Ok(dui) = c.data_usage_info.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) {
+    if let Ok(dui) = c.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) {
         m.set(SCANNER_LAST_ACTIVITY_SECONDS, (Timestamp::now() - dui.last_update).to_std().unwrap_or_default().as_secs_f64(), &[]);
     }
 

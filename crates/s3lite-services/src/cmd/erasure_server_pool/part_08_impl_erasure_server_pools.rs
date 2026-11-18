@@ -50,11 +50,11 @@ impl ErasureServerPools {
             reconcile_stored_object_lock(&mut src_info.user_defined, stored_object_lock_state(&stored.user_defined));
             reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
             dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
-            let idx = pool_idx;
-            let oi = self.server_pools[idx as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
+            let index = pool_idx;
+            let oi = self.server_pools[index as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
             return match oi {
                 Ok(oi) => {
-                    self.retire_replica_copies(ctx, dst_bucket, dst_object, idx as usize, &oi).await?;
+                    self.retire_replica_copies(ctx, dst_bucket, dst_object, index as usize, &oi).await?;
                     Ok(oi)
                 }
                 Err(e) => Err(e),
@@ -167,7 +167,7 @@ impl ErasureServerPools {
             return Err(NotImplemented::default().into());
         }
 
-        let mut opts = ListPathOptions {
+        let mut options = ListPathOptions {
             bucket: bucket.to_string(),
             prefix: prefix.to_string(),
             separator: delimiter.to_string(),
@@ -185,14 +185,14 @@ impl ErasureServerPools {
         // We skip scanning the parent directory for
         // more objects matching the prefix.
         if is_veeam_client(ctx) && prefix.ends_with(".blk") {
-            opts.base_dir = prefix.to_string();
-            opts.transient = true;
+            options.base_dir = prefix.to_string();
+            options.transient = true;
         }
 
         // set bucket metadata in opts
-        opts.set_bucket_meta(ctx).await;
+        options.set_bucket_meta(ctx).await;
 
-        let (mut merged, err) = self.arc().list_path(ctx, &mut opts).await;
+        let (mut merged, err) = self.arc().list_path(ctx, &mut options).await;
         if let Some(e) = &err
             && !s3lite_errkit::is_stream_end(e) {
                 if !is_err_bucket_not_found(e) {
@@ -219,8 +219,8 @@ impl ErasureServerPools {
                 objects.truncate(max_keys as usize);
                 loi.is_truncated = true;
             }
-            for obj in objects.iter() {
-                if obj.is_dir && msgp::time_is_go_zero(&obj.mod_time) && !delimiter.is_empty() {
+            for object in objects.iter() {
+                if object.is_dir && msgp::time_is_go_zero(&object.mod_time) && !delimiter.is_empty() {
                     // Only add each once.
                     // With slash delimiter we only get the directory once.
                     let mut found = false;
@@ -229,19 +229,19 @@ impl ErasureServerPools {
                             if found {
                                 break;
                             }
-                            found = *p == obj.name;
+                            found = *p == object.name;
                         }
                     }
                     if !found {
-                        loi.prefixes.push(obj.name.clone());
+                        loi.prefixes.push(object.name.clone());
                     }
                 } else {
-                    loi.objects.push(obj.clone());
+                    loi.objects.push(object.clone());
                 }
             }
             if loi.is_truncated {
                 let last = &objects[objects.len() - 1];
-                loi.next_marker = opts.encode_marker(&last.name);
+                loi.next_marker = options.encode_marker(&last.name);
                 loi.next_version_id_marker = last.version_id.clone();
             }
             Ok(std::mem::take(&mut loi))

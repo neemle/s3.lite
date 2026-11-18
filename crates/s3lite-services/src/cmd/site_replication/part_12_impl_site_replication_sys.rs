@@ -13,7 +13,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub(crate) async fn compute_site_replication_status(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
+    pub(crate) async fn compute_site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
         let deps = self.deps();
         let mut info = SrStatusInfo::default();
         let (state, ok) = self.state_snapshot();
@@ -37,14 +37,14 @@ impl SiteReplicationSys {
                 deps.repl,
                 Some(Box::new(|| {
                     async {
-                        let sr_info = self.site_replication_meta_info(repl, obj_api, opts.clone()).await?;
+                        let sr_info = self.site_replication_meta_info(replication, obj_api, options.clone()).await?;
                         sris.lock()[dep_idx[&self.deployment_id()]] = sr_info;
                         Ok::<(), anyhow::Error>(())
                     }
                     .boxed()
                 })),
                 Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
-                    let (state, sris, dep_idx, opts) = (&state, &sris, &dep_idx, &opts);
+                    let (state, sris, dep_idx, options) = (&state, &sris, &dep_idx, &options);
                     async move {
                         let creds = state.get_peer_creds(deps.iam)?;
                         let site_client = match get_site_client(deps, &p.endpoint, &creds.access_key, &creds.secret_key) {
@@ -57,7 +57,7 @@ impl SiteReplicationSys {
                                 return Err(err);
                             }
                         };
-                        let sr_info = site_client.meta_info(opts).await?;
+                        let sr_info = site_client.meta_info(options).await?;
                         sris.lock()[dep_idx[&deployment_id]] = sr_info;
                         Ok::<(), anyhow::Error>(())
                     }
@@ -189,7 +189,7 @@ impl SiteReplicationSys {
         info.group_stats = HashMap::new();
         info.ilm_expiry_rules_stats = HashMap::new();
         // collect user policy mapping replication status across sites
-        if opts.users || opts.entity == admin_types::SR_USER_ENTITY {
+        if options.users || options.entity == admin_types::SR_USER_ENTITY {
             for (u, pslc) in user_policy_stats.iter() {
                 if info.user_stats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
                     info.user_stats.insert(u.clone(), HashMap::new());
@@ -218,7 +218,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if !user_policy_mismatch || opts.entity != admin_types::SR_USER_ENTITY {
+                    if !user_policy_mismatch || options.entity != admin_types::SR_USER_ENTITY {
                         let sum = info.stats_summary.entry(ps.deployment_id.clone()).or_default();
                         if !ps.is_group {
                             sum.replicated_user_policy_mappings += 1;
@@ -256,13 +256,13 @@ impl SiteReplicationSys {
                     umis.user_info_mismatch = user_info_mismatch;
                     umis.user_info = ps.clone();
                     info.user_stats.get_mut(u).unwrap().insert(ps.deployment_id.clone(), umis);
-                    if !user_info_mismatch || opts.entity != admin_types::SR_USER_ENTITY {
+                    if !user_info_mismatch || options.entity != admin_types::SR_USER_ENTITY {
                         info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_users += 1;
                     }
                 }
             }
         }
-        if opts.groups || opts.entity == admin_types::SR_GROUP_ENTITY {
+        if options.groups || options.entity == admin_types::SR_GROUP_ENTITY {
             // collect group policy mapping replication status across sites
             for (g, pslc) in group_policy_stats.iter() {
                 let mut policy_mappings: Vec<admin_types::SRPolicyMapping> = Vec::new();
@@ -293,7 +293,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if !group_policy_mismatch && opts.entity != admin_types::SR_GROUP_ENTITY {
+                    if !group_policy_mismatch && options.entity != admin_types::SR_GROUP_ENTITY {
                         info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_group_policy_mappings += 1;
                     }
                 }
@@ -328,13 +328,13 @@ impl SiteReplicationSys {
                     gmis.group_desc_mismatch = gd_mismatch;
                     gmis.group_desc = ps.clone();
                     info.group_stats.get_mut(g).unwrap().insert(ps.deployment_id.clone(), gmis);
-                    if !gd_mismatch && opts.entity != admin_types::SR_GROUP_ENTITY {
+                    if !gd_mismatch && options.entity != admin_types::SR_GROUP_ENTITY {
                         info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_groups += 1;
                     }
                 }
             }
         }
-        if opts.policies || opts.entity == admin_types::SR_POLICY_ENTITY {
+        if options.policies || options.entity == admin_types::SR_POLICY_ENTITY {
             // collect IAM policy replication status across sites
             for (p, pslc) in policy_stats.iter() {
                 let mut policies: Vec<policy::Policy> = Vec::new();
@@ -364,7 +364,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if policy_mismatch || opts.entity == admin_types::SR_POLICY_ENTITY {
+                    if policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY {
                     } else {
                         let sum = info.stats_summary.entry(ps.deployment_id.clone()).or_default();
                         if !policy_mismatch {
@@ -374,7 +374,7 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if opts.buckets || opts.entity == admin_types::SR_BUCKET_ENTITY {
+        if options.buckets || options.entity == admin_types::SR_BUCKET_ENTITY {
             // collect bucket metadata replication stats across sites
             for (b, slc) in bucket_stats.iter() {
                 let mut tag_set = set::new_string_set();
@@ -606,7 +606,7 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if opts.ilm_expiry_rules || opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+        if options.ilm_expiry_rules || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
             // collect ILM expiry rules replication status across sites
             for (id, ilm_exp_rules) in ilm_expiry_rule_stats.iter() {
                 let mut rules: Vec<lifecycle::Rule> = Vec::new();
@@ -637,7 +637,7 @@ impl SiteReplicationSys {
                             },
                         },
                     );
-                    if ilm_exp_rule_mismatch || opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+                    if ilm_exp_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
                     } else {
                         let sum = info.stats_summary.entry(rl.deployment_id.clone()).or_default();
                         if !ilm_exp_rule_mismatch {
@@ -647,15 +647,15 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if opts.peer_state {
+        if options.peer_state {
             info.peer_states = HashMap::with_capacity(num_sites);
             for sri in sris.iter() {
                 info.peer_states.insert(sri.deployment_id.clone(), sri.state.clone());
             }
         }
 
-        if opts.metrics {
-            let m = repl.site_replication_sys.get_site_metrics().await?;
+        if options.metrics {
+            let m = replication.site_replication_sys.get_site_metrics().await?;
             info.metrics = m;
         }
 

@@ -140,9 +140,9 @@ impl Versioning {
 
 /// ParseConfig - parses data in given reader to VersioningConfiguration.
 pub fn parse_config(reader: &mut dyn std::io::Read) -> Result<Versioning> {
-    let mut buf = String::new();
-    reader.read_to_string(&mut buf)?;
-    let v: Versioning = quick_xml::de::from_str(&buf)?;
+    let mut buffer = String::new();
+    reader.read_to_string(&mut buffer)?;
+    let v: Versioning = quick_xml::de::from_str(&buffer)?;
     v.ensure_valid()?;
     Ok(v)
 }

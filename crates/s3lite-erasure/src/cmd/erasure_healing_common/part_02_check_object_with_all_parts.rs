@@ -23,11 +23,11 @@ pub async fn check_object_with_all_parts(ctx: &Ctx, online_disks: &mut Vec<Optio
             continue;
         }
 
-        let meta = &parts_metadata[i];
-        if meta.deleted || meta.is_remote() {
+        let metadata = &parts_metadata[i];
+        if metadata.deleted || metadata.is_remote() {
             continue;
         }
-        check.record(&online_disks[i], meta, i, &mut data_errs_by_part).await;
+        check.record(&online_disks[i], metadata, i, &mut data_errs_by_part).await;
     }
 
     // Build dataErrs by disk from dataErrs by part
@@ -59,19 +59,19 @@ fn copy_meta_errs_to_part_errs(meta_errs: &[Option<Error>], data_errs_by_part: &
 // entries disagree with their disk position.
 fn erasure_distribution_reliable(parts_metadata: &[FileInfo], ndisks: usize) -> bool {
     let mut inconsistent = 0;
-    for (i, meta) in parts_metadata.iter().enumerate() {
-        if !meta.is_valid() || meta.deleted {
+    for (i, metadata) in parts_metadata.iter().enumerate() {
+        if !metadata.is_valid() || metadata.deleted {
             // Since for majority of the cases erasure.Index matches with erasure.Distribution we can
             // consider the offline disks as consistent.
             continue;
         }
-        if meta.erasure.distribution.len() != ndisks {
+        if metadata.erasure.distribution.len() != ndisks {
             // Erasure distribution seems to have lesser
             // number of items than number of online disks.
             inconsistent += 1;
             continue;
         }
-        if meta.erasure.distribution[i] != meta.erasure.index {
+        if metadata.erasure.distribution[i] != metadata.erasure.index {
             // Mismatch indexes with distribution order
             inconsistent += 1;
         }
@@ -132,47 +132,47 @@ struct PartsCheck<'a> {
 
 impl PartsCheck<'_> {
     // Records the state of every part on disk `i` in `dataErrsByPart`.
-    async fn record(&self, online_disk: &Option<Arc<dyn StorageAPI>>, meta: &FileInfo, i: usize, data_errs_by_part: &mut HashMap<usize, Vec<i32>>) {
+    async fn record(&self, online_disk: &Option<Arc<dyn StorageAPI>>, metadata: &FileInfo, i: usize, data_errs_by_part: &mut HashMap<usize, Vec<i32>>) {
         // Always check data, if we got it.
-        let meta_data: &[u8] = meta.data.as_deref().unwrap_or(&[]);
-        if (!meta_data.is_empty() || meta.size == 0) && !meta.parts.is_empty() {
-            data_errs_by_part.get_mut(&0).unwrap()[i] = verify_inline_data(meta, meta_data).await;
+        let meta_data: &[u8] = metadata.data.as_deref().unwrap_or(&[]);
+        if (!meta_data.is_empty() || metadata.size == 0) && !metadata.parts.is_empty() {
+            data_errs_by_part.get_mut(&0).unwrap()[i] = verify_inline_data(metadata, meta_data).await;
             return;
         }
 
-        let verified = self.verify_on_disk(online_disk.as_ref().unwrap(), meta).await;
+        let verified = self.verify_on_disk(online_disk.as_ref().unwrap(), metadata).await;
         for p in 0..self.nparts {
             data_errs_by_part.get_mut(&p).unwrap()[i] = match &verified {
-                Ok(resp) => resp.results[p],
+                Ok(response) => response.results[p],
                 Err(verify_err) => conv_part_err_to_int(Some(verify_err)),
             };
         }
     }
 
     // Asks the disk for the state of the parts of `meta`.
-    async fn verify_on_disk(&self, disk: &Arc<dyn StorageAPI>, meta: &FileInfo) -> Result<CheckPartsResp> {
+    async fn verify_on_disk(&self, disk: &Arc<dyn StorageAPI>, metadata: &FileInfo) -> Result<CheckPartsResp> {
         let (bucket, object) = (self.bucket.to_string(), self.object.to_string());
-        let resp = match self.scan_mode {
+        let response = match self.scan_mode {
             // disk has a valid xl.meta but may not have all the
             // parts. This is considered an outdated disk, since
             // it needs healing too.
-            admin_types::HEAL_DEEP_SCAN => disk.verify_file(self.ctx, bucket, object, meta.clone()).await,
-            _ => disk.check_parts(self.ctx, bucket, object, meta.clone()).await,
+            admin_types::HEAL_DEEP_SCAN => disk.verify_file(self.ctx, bucket, object, metadata.clone()).await,
+            _ => disk.check_parts(self.ctx, bucket, object, metadata.clone()).await,
         };
-        resp.map(|r| *r)
+        response.map(|r| *r)
     }
 }
 
 // The state of the part stored inline in xl.meta.
-async fn verify_inline_data(meta: &FileInfo, meta_data: &[u8]) -> i32 {
-    let checksum_info = meta.erasure.get_checksum_info(meta.parts[0].number as i64);
-    let mut rd = std::io::Cursor::new(meta_data);
+async fn verify_inline_data(metadata: &FileInfo, meta_data: &[u8]) -> i32 {
+    let checksum_info = metadata.erasure.get_checksum_info(metadata.parts[0].number as i64);
+    let mut reader = std::io::Cursor::new(meta_data);
     let spec = BitrotStreamSpec {
         want_size: meta_data.len() as i64,
-        part_size: meta.erasure.shard_file_size(meta.size),
-        shard_size: meta.erasure.shard_size(),
+        part_size: metadata.erasure.shard_file_size(metadata.size),
+        shard_size: metadata.erasure.shard_size(),
         algo: checksum_info.algorithm,
     };
-    let verify_err = bitrot_verify(&mut rd, spec, &checksum_info.hash).await;
+    let verify_err = bitrot_verify(&mut reader, spec, &checksum_info.hash).await;
     conv_part_err_to_int(verify_err.as_ref().err())
 }

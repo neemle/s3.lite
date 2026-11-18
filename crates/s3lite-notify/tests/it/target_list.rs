@@ -40,8 +40,8 @@ fn add_registers_targets_and_rejects_a_duplicate_id() {
     assert_eq!(l.targets().len(), 2);
 
     let dup = FakeTarget::new("1");
-    let err = l.add_entry(as_targets(&[&dup])).unwrap_err().to_string();
-    assert_eq!(err, "target 1:fake already exists");
+    let error = l.add_entry(as_targets(&[&dup])).unwrap_err().to_string();
+    assert_eq!(error, "target 1:fake already exists");
     assert_eq!(l.list_all().len(), 2, "the rejected duplicate is not registered");
 }
 
@@ -110,8 +110,8 @@ fn a_failing_target_is_counted_and_does_not_stop_the_others() {
 
 #[test]
 fn stats_report_the_length_of_a_targets_queue_store() {
-    let dir = TempDir::new("stats-store");
-    let qs = store::new_queue_store::<s3lite_bucket_rules::internal::event::Event>(&dir.path(), 100, ".event");
+    let directory = TempDir::new("stats-store");
+    let qs = store::new_queue_store::<s3lite_bucket_rules::internal::event::Event>(&directory.path(), 100, ".event");
     qs.open().unwrap();
     qs.put(ev("b", "one")).unwrap();
     qs.put(ev("b", "two")).unwrap();

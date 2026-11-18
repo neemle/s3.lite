@@ -65,10 +65,10 @@ pub mod wsutil {
 
         // Discard the rest of the current frame.
         pub async fn discard(&mut self) -> std::io::Result<()> {
-            let mut tmp = [0u8; 1024];
+            let mut temporary = [0u8; 1024];
             while self.remain > 0 {
-                let n = std::cmp::min(self.remain as usize, tmp.len());
-                self.source.read_exact(&mut tmp[..n]).await?;
+                let n = std::cmp::min(self.remain as usize, temporary.len());
+                self.source.read_exact(&mut temporary[..n]).await?;
                 self.remain -= n as i64;
             }
             Ok(())
@@ -159,9 +159,9 @@ pub mod wsutil {
 
     // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
     // (peer-controlled) announced length.
-    pub(crate) async fn read_payload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
+    pub(crate) async fn read_payload<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
         let mut payload = Vec::with_capacity((n as usize).min(ws::MAX_PREALLOC));
-        let got = r.take(n as u64).read_to_end(&mut payload).await?;
+        let got = reader.take(n as u64).read_to_end(&mut payload).await?;
         if got as i64 != n {
             return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
         }
@@ -194,7 +194,7 @@ pub mod wsutil {
 
     // Answers a control frame read by ReadData: pongs a ping, fails on close.
     async fn answer_control<W: tokio::io::AsyncWrite + Unpin>(
-        w: &mut W,
+        writer: &mut W,
         s: ws::State,
         op: ws::OpCode,
         payload: &mut [u8],
@@ -203,7 +203,7 @@ pub mod wsutil {
             ws::OP_PING => {
                 let mut out = Vec::new();
                 write_frame(&mut out, s, ws::OP_PONG, payload);
-                w.write_all(&out).await?;
+                writer.write_all(&out).await?;
             }
             ws::OP_CLOSE => {
                 let (code, reason) = close_reason(payload);
@@ -227,36 +227,36 @@ pub mod wsutil {
     }
 
     // WriteMessage writes a single frame with payload p.
-    pub async fn write_message<W: tokio::io::AsyncWrite + Unpin>(w: &mut W, s: ws::State, op: ws::OpCode, mut p: Vec<u8>) -> Result<()> {
+    pub async fn write_message<W: tokio::io::AsyncWrite + Unpin>(writer: &mut W, s: ws::State, op: ws::OpCode, mut p: Vec<u8>) -> Result<()> {
         let mut out = Vec::with_capacity(p.len() + ws::MAX_HEADER_SIZE);
         write_frame(&mut out, s, op, &mut p);
-        w.write_all(&out).await?;
+        writer.write_all(&out).await?;
         Ok(())
     }
 }
 
-pub(crate) fn grid_log_if(ctx: &Ctx, err: impl GridErr) {
+pub(crate) fn grid_log_if(ctx: &Ctx, error: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = err.as_err() {
+    if let Some(e) = error.as_err() {
         logger::log_if(ctx, "grid", e, &[]);
     }
 }
 
-pub(crate) fn grid_log_if_not(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
+pub(crate) fn grid_log_if_not(ctx: &Ctx, error: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = err.as_err() {
+    if let Some(e) = error.as_err() {
         // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
         let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|s| s3lite_errkit::ErrText(s)).collect();
         logger::log_if_not(ctx, "grid", Some(e), &s3lite_errkit::as_matchers(&texts));
     }
 }
 
-pub(crate) fn grid_log_once_if(ctx: &Ctx, err: impl GridErr, id: &str) {
+pub(crate) fn grid_log_once_if(ctx: &Ctx, error: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = err.as_err() {
+    if let Some(e) = error.as_err() {
         logger::log_once_if(ctx, "grid", e, id, &[]);
     }
 }

@@ -64,13 +64,13 @@ mod imp {
     }
 
     pub fn stat() -> Result<ProcStat> {
-        let st = Process::myself()?.stat()?;
+        let state = Process::myself()?.stat()?;
         let ticks = procfs::ticks_per_second() as f64;
         Ok(ProcStat {
-            cpu_seconds: (st.utime + st.stime) as f64 / ticks,
-            resident_bytes: st.rss.saturating_mul(procfs::page_size()),
-            virtual_bytes: st.vsize,
-            start_time: procfs::boot_time_secs()? as f64 + st.starttime as f64 / ticks,
+            cpu_seconds: (state.utime + state.stime) as f64 / ticks,
+            resident_bytes: state.rss.saturating_mul(procfs::page_size()),
+            virtual_bytes: state.vsize,
+            start_time: procfs::boot_time_secs()? as f64 + state.starttime as f64 / ticks,
         })
     }
 }

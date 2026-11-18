@@ -14,9 +14,9 @@ fn as_read_error(err: anyhow::Error) -> anyhow::Error {
 
 #[test]
 fn bad_chunk_signature_from_a_reader_is_signature_does_not_match() {
-    let err = as_read_error(RequestError::SignatureMismatch.into());
-    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_SIGNATURE_DOES_NOT_MATCH);
-    assert_eq!(to_api_error(&Ctx::background(), &err).code, "SignatureDoesNotMatch");
+    let error = as_read_error(RequestError::SignatureMismatch.into());
+    assert_eq!(to_api_error_code(&Ctx::background(), &error), ERR_SIGNATURE_DOES_NOT_MATCH);
+    assert_eq!(to_api_error(&Ctx::background(), &error).code, "SignatureDoesNotMatch");
 }
 
 #[test]
@@ -27,8 +27,8 @@ fn shared_error_itself_maps_like_the_original() {
 
 #[test]
 fn decoded_length_overread_from_a_reader_is_excess_data() {
-    let err = as_read_error(HardLimitError::Overread.into());
-    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_EXCESS_DATA);
+    let error = as_read_error(HardLimitError::Overread.into());
+    assert_eq!(to_api_error_code(&Ctx::background(), &error), ERR_EXCESS_DATA);
 }
 
 // The copy `toAPIErrorCode` used to take kept registered types only: a plain typed error that was not registered became 500.
@@ -55,9 +55,9 @@ fn plain_typed_errors_keep_their_api_code() {
 fn hard_limit_reader_overread_is_typed_all_the_way_to_excess_data() {
     use std::io::Read;
     let mut r = s3lite_kernel::internal::ioutil::hard_limit_reader(Box::new(std::io::Cursor::new(vec![7u8; 10])), 5);
-    let mut buf = [0u8; 64];
+    let mut buffer = [0u8; 64];
     let err = loop {
-        match r.read(&mut buf) {
+        match r.read(&mut buffer) {
             Ok(0) => panic!("the overread must fail"),
             Ok(_) => continue,
             Err(e) => break anyhow::Error::from(e),

@@ -41,8 +41,8 @@ fn expire_days(days: u32) -> String {
     rule("exp", "<Prefix>logs/</Prefix>", "Enabled", &format!("<Expiration><Days>{days}</Days></Expiration>"))
 }
 
-fn check(lc: &Lifecycle, obj: &ObjectOpts, now: Timestamp, remaining: isize) -> Event {
-    lc.eval(obj, now, remaining)
+fn check(lc: &Lifecycle, object: &ObjectOpts, now: Timestamp, remaining: isize) -> Event {
+    lc.eval(object, now, remaining)
 }
 
 #[test]

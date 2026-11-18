@@ -19,7 +19,7 @@ pub fn new_heal_sequence(app: &'static AppState, ctx: Ctx, bucket: &str, obj_pre
 
     let client_token = must_get_uuid();
 
-    let (tx, rx) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
+    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
 
     Arc::new(HealSequence {
         bucket: bucket.to_string(),
@@ -31,7 +31,7 @@ pub fn new_heal_sequence(app: &'static AppState, ctx: Ctx, bucket: &str, obj_pre
         force_started: force_start,
         heal: &app.heal,
         app,
-        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
+        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
         cancel_ctx: cancel,
         ctx: ctx,
         mutex: RWMutex::new(HealSequenceState {

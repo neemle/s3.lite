@@ -138,9 +138,9 @@ impl Store for CoreDNS {
                 let mut key = msg_path(&format!("{bucket}.{domain_name}"), &self.prefix_path);
                 key = key + ETCD_PATH_SEPARATOR + ip;
                 let res = with_default_timeout(etcd_client.put(&key, &bucket_msg, None)).await;
-                if let Err(err) = res {
+                if let Err(error) = res {
                     let _ = with_default_timeout(etcd_client.delete(&key)).await;
-                    return Err(err);
+                    return Err(error);
                 }
             }
         }
@@ -212,9 +212,9 @@ pub fn core_dns_path(prefix: impl Into<String>) -> EtcdOption {
 }
 
 // NewCoreDNS - initialize a new coreDNS set/unset values.
-pub async fn new_core_dns(cfg: EtcdConfig, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
+pub async fn new_core_dns(config: EtcdConfig, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
     // the DNS records live below the CoreDNS path, outside of the path prefix of the other keys
-    new_core_dns_with(EtcdClient::connect(&cfg, "").await?, setters)
+    new_core_dns_with(EtcdClient::connect(&config, "").await?, setters)
 }
 
 // NewCoreDNSWith - the same over a client the caller connected.
@@ -242,9 +242,9 @@ pub fn new_core_dns_with(etcd_client: EtcdClient, setters: Vec<EtcdOption>) -> R
         // net.SplitHostPort(ip)
         let host: String = match crate::pkg::net::split_host_and_port(ip) {
             Ok((host, _port)) => host,
-            Err(err) => {
+            Err(error) => {
                 let mut host = String::new();
-                if err.to_string().contains("missing port in address") {
+                if error.to_string().contains("missing port in address") {
                     host = ip.clone();
                 }
                 host

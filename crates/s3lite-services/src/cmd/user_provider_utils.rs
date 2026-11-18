@@ -74,12 +74,12 @@ pub fn guess_user_provider(credentials: &auth::Credentials) -> String {
 }
 
 // getProviderInfoFromClaims - returns the provider info from the claims.
-pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
-    resp.user_provider = provider.to_string();
+pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>, provider: &str, response: &mut admin_types::InfoAccessKeyResp) {
+    response.user_provider = provider.to_string();
     if provider == admin_types::LDAP_PROVIDER {
-        resp.ldap_specific_info = get_ldap_info_from_claims(claims);
+        response.ldap_specific_info = get_ldap_info_from_claims(claims);
     } else if provider == admin_types::OPEN_ID_PROVIDER {
-        resp.open_id_specific_info = get_open_id_info_from_claims_with(auth, claims);
+        response.open_id_specific_info = get_open_id_info_from_claims_with(auth, claims);
     }
 }
 
@@ -91,9 +91,9 @@ pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: 
         Ok(c) => c,
         Err(_err) => return (String::new(), false),
     };
-    for cfg in configs.iter() {
-        if role_arn.and_then(|v| v.as_str()) == Some(cfg.role_arn.as_str()) {
-            return (cfg.name.clone(), true);
+    for config in configs.iter() {
+        if role_arn.and_then(|v| v.as_str()) == Some(config.role_arn.as_str()) {
+            return (config.name.clone(), true);
         }
     }
     (String::new(), false)

@@ -519,9 +519,9 @@ async fn keep_alive_refreshes_the_hand_out_every_period_until_the_owner_stops_th
     env();
     let p = Arc::new(FakePeer::default());
     let rpc: MetacachePeerRef = p.clone();
-    let cx = ctx().child();
+    let context = ctx().child();
     let c = started("k1", "ka");
-    let cx2 = cx.clone();
+    let cx2 = context.clone();
     let task = tokio::spawn(async move { c.keep_alive(&cx2, rpc, host()).await });
 
     // the period is a tenth of the client wait: 18 s
@@ -547,11 +547,11 @@ async fn keep_alive_stops_when_the_request_is_done_and_survives_peer_errors() {
     let p = Arc::new(FakePeer::default());
     p.fail.store(true, Ordering::SeqCst);
     let rpc: MetacachePeerRef = p.clone();
-    let cx = ctx().child();
-    let cx2 = cx.clone();
+    let context = ctx().child();
+    let cx2 = context.clone();
     let task = tokio::spawn(async move { started("k2", "ka").keep_alive(&cx2, rpc, host()).await });
     tokio::time::sleep(Duration::from_mins(1)).await;
     assert!(!task.is_finished(), "errors from the owner do not end the loop");
-    cx.cancel();
+    context.cancel();
     task.await.expect("a canceled request ends the loop");
 }

@@ -2,8 +2,8 @@
 use super::*;
 
 /// go_parse_bool - strconv.ParseBool.
-pub fn go_parse_bool(s: &str) -> Option<bool> {
-    match s {
+pub fn go_parse_bool(text: &str) -> Option<bool> {
+    match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Some(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Some(false),
         _ => None,

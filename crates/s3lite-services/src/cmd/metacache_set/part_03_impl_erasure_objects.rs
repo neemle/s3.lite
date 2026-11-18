@@ -18,24 +18,24 @@ impl ErasureObjects {
 
         const RETRY_DELAY: Duration = Duration::from_millis(50);
         const RETRY_DELAY250: Duration = Duration::from_millis(250);
-        let mut st = StreamState { retries: 0, last_state_check: None, next_probe_disk: 0 };
+        let mut state = StreamState { retries: 0, last_state_check: None, next_probe_disk: 0 };
 
         // retryWait (closure in Go)
-        async fn retry_wait(st: &mut StreamState, ctx: &Ctx, o: &ListPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
+        async fn retry_wait(state: &mut StreamState, ctx: &Ctx, o: &ListPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
             if context_canceled(ctx) {
                 return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
             }
             // A failed producer cannot publish another block. Check on the first
             // failure, then at most once per retry interval while it is still running.
-            if st.last_state_check.is_none_or(|t| t.elapsed() >= RETRY_DELAY250) {
-                st.last_state_check = Some(std::time::Instant::now());
+            if state.last_state_check.is_none_or(|t| t.elapsed() >= RETRY_DELAY250) {
+                state.last_state_check = Some(std::time::Instant::now());
                 if let Err(err) = o.check_metacache_state(ctx, rpc).await {
                     return Err(anyhow!("remote listing canceled: {err}"));
                 }
             }
-            st.retries += 1;
+            state.retries += 1;
             let mut delay = RETRY_DELAY250;
-            if st.retries == 1 {
+            if state.retries == 1 {
                 delay = RETRY_DELAY;
             }
             tokio::select! {
@@ -52,20 +52,20 @@ impl ErasureObjects {
         // establishes absence or replaces the quorum read after a probe succeeds.
         // This bounds missing-block I/O without sleeping once for every disk.
         // probePart (closure in Go)
-        async fn probe_part(st: &mut StreamState, er: &ErasureObjects, ctx: &Ctx, o: &ListPathOptions, part: i32) -> bool {
-            let disks = er.get_disks();
+        async fn probe_part(state: &mut StreamState, erasure_objects: &ErasureObjects, ctx: &Ctx, o: &ListPathOptions, part: i32) -> bool {
+            let disks = erasure_objects.get_disks();
             for _ in 0..disks.len() {
                 if context_canceled(ctx) {
                     return false;
                 }
-                let i = st.next_probe_disk % disks.len();
-                st.next_probe_disk = i + 1;
+                let i = state.next_probe_disk % disks.len();
+                state.next_probe_disk = i + 1;
                 let disk = &disks[i];
                 let disk = match disk {
                     Some(d) if d.is_online() => d,
                     _ => continue,
                 };
-                let r = disk.read_version(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(er.sys().meta().to_string(), o.object_path(part)), version_id: String::new() }, ReadOptions::default()).await;
+                let r = disk.read_version(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(erasure_objects.sys().meta().to_string(), o.object_path(part)), version_id: String::new() }, ReadOptions::default()).await;
                 return r.is_ok();
             }
             false
@@ -78,8 +78,8 @@ impl ErasureObjects {
             }
 
             // All operations are performed without locks, so we must be careful and allow for failures.
-            if st.retries > 0 && !retry_other_error && !probe_part(&mut st, er, ctx, &o, 0).await {
-                if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+            if state.retries > 0 && !retry_other_error && !probe_part(&mut state, er, ctx, &o, 0).await {
+                if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                     return (entries, Some(err));
                 }
                 continue;
@@ -87,33 +87,33 @@ impl ErasureObjects {
             // Load first part metadata...
             // Read metadata associated with the object from all disks.
             retry_other_error = false;
-            let (mut fi, mut meta_arr, mut online_disks) = match er.get_object_file_info(er.sys().meta(), &o.object_path(0), &ObjectOptions::default(), true).await {
+            let (mut file_info, mut meta_arr, mut online_disks) = match er.get_object_file_info(er.sys().meta(), &o.object_path(0), &ObjectOptions::default(), true).await {
                 Ok(v) => v,
                 Err(err) => {
                     let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(0)]);
                     if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
-                        if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                        if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                             return (entries, Some(err));
                         }
                         continue;
                     }
                     // Allow one fast retry for other errors.
-                    if st.retries > 0 {
+                    if state.retries > 0 {
                         return (entries, Some(anyhow!("reading first part metadata: {oerr}")));
                     }
                     retry_other_error = true;
-                    if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                    if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                         return (entries, Some(err));
                     }
                     continue;
                 }
             };
 
-            let (mut part_n, perr) = o.find_first_part(&fi);
+            let (mut part_n, perr) = o.find_first_part(&file_info);
             match perr {
                 None => {}
                 Some(e) if s3lite_errkit::is_unexpected_eof(&e) => {
-                    if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                    if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                         return (entries, Some(err));
                     }
                     continue;
@@ -132,8 +132,8 @@ impl ErasureObjects {
                 }
 
                 if part_n != loaded_part {
-                    if st.retries > 0 && !probe_part(&mut st, er, ctx, &o, part_n).await {
-                        if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                    if state.retries > 0 && !probe_part(&mut state, er, ctx, &o, part_n).await {
+                        if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                             return (entries, Some(err));
                         }
                         continue;
@@ -142,19 +142,19 @@ impl ErasureObjects {
                     // Load partN metadata...
                     match er.get_object_file_info(er.sys().meta(), &o.object_path(part_n), &ObjectOptions::default(), true).await {
                         Ok((f, m, d)) => {
-                            fi = f;
+                            file_info = f;
                             meta_arr = m;
                             online_disks = d;
                         }
                         Err(_) => {
-                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
                         }
                     }
                     loaded_part = part_n;
-                    let bi = get_metacache_block_info(&fi, part_n);
+                    let bi = get_metacache_block_info(&file_info, part_n);
                     internal_log_if(ctx, bi.as_ref().err(), &[]);
                     if let Ok(bi) = &bi
                         && bi.past_prefix(&o.prefix) {
@@ -167,12 +167,12 @@ impl ErasureObjects {
                 // the listing, or failed) closes the pipe and stops the writer.
                 let o2 = o.clone();
                 let handle = tokio::task::spawn_blocking(move || {
-                    let mut tmp = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
-                    let (e, err) = tmp.filter(o2);
-                    let _ = tmp.close(); // Go ignores the returned error
+                    let mut temporary = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
+                    let (e, err) = temporary.filter(o2);
+                    let _ = temporary.close(); // Go ignores the returned error
                     (e, err)
                 });
-                let werr = er.get_object_with_file_info(er.sys().meta(), &o.object_path(part_n), 0, fi.size, &mut pw, &fi, meta_arr.clone(), online_disks.clone()).await;
+                let werr = er.get_object_with_file_info(er.sys().meta(), &o.object_path(part_n), 0, file_info.size, &mut pw, &file_info, meta_arr.clone(), online_disks.clone()).await;
                 pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
@@ -189,13 +189,13 @@ impl ErasureObjects {
                     && !s3lite_errkit::is_stream_end(&err) {
                         let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(part_n)]);
                         if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
-                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
                         } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
                             loaded_part = -1;
-                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
+                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
@@ -207,7 +207,7 @@ impl ErasureObjects {
 
                 // We finished at the end of the block.
                 // And should not expect any more results.
-                let bi = get_metacache_block_info(&fi, part_n);
+                let bi = get_metacache_block_info(&file_info, part_n);
                 internal_log_if(ctx, bi.as_ref().err(), &[]);
                 let bi = match bi {
                     Ok(bi) if !bi.eos => bi,
@@ -221,7 +221,7 @@ impl ErasureObjects {
                     return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
                 part_n += 1;
-                st.retries = 0;
+                state.retries = 0;
             }
         }
     }

@@ -282,16 +282,16 @@ impl SiteReplicationSys {
         {
             let c = self.clone();
             let o = obj_api.clone();
-            let cx = ctx.clone();
+            let context = ctx.clone();
             self.heal_once.call_once(move || {
-                spawn_supervised("site replication heal", cx.clone(), move || {
-                    c.clone().start_heal_routine(c.deps().repl, cx.clone(), o.clone())
+                spawn_supervised("site replication heal", context.clone(), move || {
+                    c.clone().start_heal_routine(c.deps().repl, context.clone(), o.clone())
                 });
             });
         }
         loop {
-            let err = self.load_from_disk(&obj_api).await;
-            match err {
+            let error = self.load_from_disk(&obj_api).await;
+            match error {
                 Err(e) => {
                     if err_eq(&e, &ConfigError::NotFound) {
                         return Ok(());
@@ -317,15 +317,15 @@ impl SiteReplicationSys {
     }
 
     pub(crate) async fn load_from_disk(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
-        let buf = match read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_state_file_path()).await {
+        let buffer = match read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_state_file_path()).await {
             Ok(b) => b,
-            Err(err) => {
-                if error_matches(&err, &ConfigError::NotFound) {
+            Err(error) => {
+                if error_matches(&error, &ConfigError::NotFound) {
                     let _g = self.lock_exclusive();
                     *self.state.write() = SrState::default();
                     *self.enabled.write() = false;
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
@@ -336,12 +336,12 @@ impl SiteReplicationSys {
             #[serde(rename = "version")]
             version: i32,
         }
-        let ver: Ver = serde_json::from_slice(&buf)?;
+        let ver: Ver = serde_json::from_slice(&buffer)?;
         if ver.version != SR_STATE_FORMAT_VERSION1 {
             return Err(anyhow!("Unexpected ClusterRepl state version: {}", ver.version));
         }
 
-        let sdata: SrStateData = serde_json::from_slice(&buf)?;
+        let sdata: SrStateData = serde_json::from_slice(&buffer)?;
 
         let _g = self.lock_exclusive();
         *self.state.write() = sdata.sr_state;
@@ -354,14 +354,14 @@ impl SiteReplicationSys {
             version: SR_STATE_FORMAT_VERSION1,
             sr_state: state.clone(),
         };
-        let buf = serde_json::to_vec(&sdata)?;
+        let buffer = serde_json::to_vec(&sdata)?;
 
         let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
-        save_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path(), &buf).await?;
+        save_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path(), &buffer).await?;
 
-        for err in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
-            repl_log_if(&GLOBAL_CONTEXT, err, &[]);
+        for error in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
+            repl_log_if(&GLOBAL_CONTEXT, error, &[]);
         }
 
         let _g = self.lock_exclusive();
@@ -375,8 +375,8 @@ impl SiteReplicationSys {
 
         delete_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path()).await?;
 
-        for err in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
-            repl_log_if(&GLOBAL_CONTEXT, err, &[]);
+        for error in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
+            repl_log_if(&GLOBAL_CONTEXT, error, &[]);
         }
 
         let _g = self.lock_exclusive();

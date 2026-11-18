@@ -148,13 +148,13 @@ impl FormatErasureV3 {
         let f = self;
         let b = match gojson::to_vec(f) {
             Ok(b) => b,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
-        let dst: FormatErasureV3 = match gojson::from_slice(&b) {
+        let destination: FormatErasureV3 = match gojson::from_slice(&b) {
             Ok(d) => d,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
-        dst
+        destination
     }
 }
 
@@ -182,16 +182,16 @@ pub fn new_format_erasure_v3(num_sets: usize, set_len: usize) -> FormatErasureV3
 
 // Returns format Erasure version after reading `format.json`, returns
 // successfully the version only if the backend is Erasure.
-pub fn format_get_backend_erasure_version(b: &[u8]) -> Result<String> {
-    let meta: FormatMetaV1 = gojson::from_slice(b)?;
-    if meta.version != FORMAT_META_VERSION_V1 {
-        return Err(anyhow!("format.Version expected: {}, got: {}", FORMAT_META_VERSION_V1, meta.version));
+pub fn format_get_backend_erasure_version(bytes: &[u8]) -> Result<String> {
+    let metadata: FormatMetaV1 = gojson::from_slice(bytes)?;
+    if metadata.version != FORMAT_META_VERSION_V1 {
+        return Err(anyhow!("format.Version expected: {}, got: {}", FORMAT_META_VERSION_V1, metadata.version));
     }
-    if meta.format != FORMAT_BACKEND_ERASURE && meta.format != FORMAT_BACKEND_ERASURE_SINGLE {
-        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", meta.format, FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE));
+    if metadata.format != FORMAT_BACKEND_ERASURE && metadata.format != FORMAT_BACKEND_ERASURE_SINGLE {
+        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", metadata.format, FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE));
     }
     // Erasure backend found, proceed to detect version.
-    let format: FormatErasureVersionDetect = gojson::from_slice(b)?;
+    let format: FormatErasureVersionDetect = gojson::from_slice(bytes)?;
     Ok(format.erasure.version)
 }
 
@@ -204,7 +204,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
 
     let mut version = match format_get_backend_erasure_version(&format_data) {
         Ok(v) => v,
-        Err(err) => return Err(anyhow!("Drive {export}: {err}")),
+        Err(error) => return Err(anyhow!("Drive {export}: {error}")),
     };
 
     let migrate = |format_path: &str, format_data: Vec<u8>| -> Result<(Vec<u8>, std::fs::Metadata)> {
@@ -217,7 +217,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
     if version == FORMAT_ERASURE_VERSION_V1 {
         format_data = match format_erasure_migrate_v1_to_v2(&format_data, &version) {
             Ok(d) => d,
-            Err(err) => return Err(anyhow!("Drive {export}: {err}")),
+            Err(error) => return Err(anyhow!("Drive {export}: {error}")),
         };
         // Migrate successful v1 => v2, proceed to v2 => v3
         version = FORMAT_ERASURE_VERSION_V2.to_string();
@@ -226,7 +226,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
     if version == FORMAT_ERASURE_VERSION_V2 {
         format_data = match format_erasure_migrate_v2_to_v3(&format_data, export, &version, host) {
             Ok(d) => d,
-            Err(err) => return Err(anyhow!("Drive {export}: {err}")),
+            Err(error) => return Err(anyhow!("Drive {export}: {error}")),
         };
         // Migrate successful v2 => v3, v3 is latest
         // version = formatXLVersionV3
@@ -270,13 +270,13 @@ pub(crate) fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, version
 
     let sys = host.sys_dirs();
     let tmp_old = path_join(&[export, sys.trash(), &must_get_uuid()]);
-    if let Err(err) = host.rename_all(&path_join(&[export, sys.multipart()]),
+    if let Err(error) = host.rename_all(&path_join(&[export, sys.multipart()]),
         &tmp_old, export)
-        && err.to_string() != StorageError::FileNotFound.to_string() {
+        && error.to_string() != StorageError::FileNotFound.to_string() {
             boot_log_if(&GLOBAL_CONTEXT, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
                 path_join(&[export, sys.multipart()]),
                 tmp_old,
-                os_err_to_file_err(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
+                os_err_to_file_err(error).map(|e| e.to_string()).unwrap_or_default()), &[]);
         }
 
     // format-V2 struct is exactly same as format-V1 except that version is "3"
@@ -318,15 +318,15 @@ pub fn quorum_unformatted_disks(errs: &[Option<Error>]) -> bool {
 }
 
 // loadFormatErasureAll - load all format config from all input disks in parallel.
-pub async fn load_format_erasure_all(storage_disks: &[Option<Arc<dyn StorageAPI>>], heal: bool, sys: &SysDirs) -> (Vec<Option<FormatErasureV3>>, Vec<Option<Error>>) {
+pub async fn load_format_erasure_all(storage_disks: &[Option<Arc<dyn StorageAPI>>], heal: bool, sys_dirs: &SysDirs) -> (Vec<Option<FormatErasureV3>>, Vec<Option<Error>>) {
     // Load format from each disk in parallel
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storage_disks.len()).map(|index| {
         let disk = storage_disks[index].clone();
-        let sys = sys.clone();
+        let sys_dirs = sys_dirs.clone();
         async move {
             let Some(disk) = disk else { return (None, Some(StorageError::DiskNotFound.into())) };
-            let format = match load_format_erasure(&disk, heal, &sys).await {
+            let format = match load_format_erasure(&disk, heal, &sys_dirs).await {
                 Ok(f) => f,
                 Err(err) => return (None, Some(err)),
             };
@@ -365,7 +365,7 @@ pub async fn save_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, format: Opt
 }
 
 // writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
-pub(crate) async fn write_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&FormatErasureV3>, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn write_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&FormatErasureV3>, sys_dirs: &SysDirs) -> Result<()> {
     if disk.is_none() || format.is_none() {
         return Err(StorageError::DiskNotFound.into());
     }
@@ -381,7 +381,7 @@ pub(crate) async fn write_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, for
     let _defer_delete = {
         let disk = disk.clone();
         let tmp_format = tmp_format.clone();
-        let sys_meta = sys.meta().to_string();
+        let sys_meta = sys_dirs.meta().to_string();
         scopeguard::guard((), move |_| {
             // TODO(port): defer disk.Delete(...) is async; spawned best-effort
             tokio::spawn(async move {
@@ -395,10 +395,10 @@ pub(crate) async fn write_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, for
     };
 
     // write to unique file.
-    disk.write_all(&Ctx::background(), sys.meta().to_string(), tmp_format.to_string(), format_data.clone()).await?;
+    disk.write_all(&Ctx::background(), sys_dirs.meta().to_string(), tmp_format.to_string(), format_data.clone()).await?;
 
     // Rename file `uuid.json` --> `format.json`.
-    disk.rename_file(&Ctx::background(), RenameMove { src: StoragePath::new(sys.meta().to_string(), tmp_format.to_string()), dst: StoragePath::new(sys.meta().to_string(), FORMAT_CONFIG_FILE.to_string()) }).await?;
+    disk.rename_file(&Ctx::background(), RenameMove { src: StoragePath::new(sys_dirs.meta().to_string(), tmp_format.to_string()), dst: StoragePath::new(sys_dirs.meta().to_string(), FORMAT_CONFIG_FILE.to_string()) }).await?;
 
     disk.set_disk_id(&format.erasure.this);
     Ok(())

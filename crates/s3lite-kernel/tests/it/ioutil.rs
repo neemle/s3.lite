@@ -65,14 +65,14 @@ impl IoCloser for Rec {
 
 #[test]
 fn io_read_full_reports_eof_and_unexpected_eof() {
-    let mut buf = [0u8; 4];
-    let (n, e) = io_read_full(&mut Cursor::new(b"abcdef".to_vec()), &mut buf);
-    assert_eq!((n, e.is_none(), &buf), (4, true, b"abcd"));
-    let (n, e) = io_read_full(&mut Cursor::new(b"ab".to_vec()), &mut buf);
+    let mut buffer = [0u8; 4];
+    let (n, e) = io_read_full(&mut Cursor::new(b"abcdef".to_vec()), &mut buffer);
+    assert_eq!((n, e.is_none(), &buffer), (4, true, b"abcd"));
+    let (n, e) = io_read_full(&mut Cursor::new(b"ab".to_vec()), &mut buffer);
     assert_eq!(n, 2);
     let e = e.unwrap();
     assert_eq!((e.kind(), e.to_string()), (std::io::ErrorKind::UnexpectedEof, "unexpected EOF".to_string()));
-    let (n, e) = io_read_full(&mut Cursor::new(Vec::new()), &mut buf);
+    let (n, e) = io_read_full(&mut Cursor::new(Vec::new()), &mut buffer);
     assert_eq!(n, 0);
     assert_eq!(e.unwrap().to_string(), "EOF");
     let (n, e) = io_read_full(&mut Cursor::new(Vec::new()), &mut []);
@@ -83,10 +83,10 @@ struct Flaky {
     script: Vec<std::io::Result<usize>>,
 }
 impl Read for Flaky {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         match self.script.remove(0) {
             Ok(n) => {
-                buf[..n].fill(b'x');
+                buffer[..n].fill(b'x');
                 Ok(n)
             }
             Err(e) => Err(e),
@@ -98,22 +98,22 @@ impl Read for Flaky {
 fn io_read_full_and_copy_buffer_retry_interrupted_reads_and_stop_on_errors() {
     use std::io::ErrorKind::*;
     let mut r = Flaky { script: vec![Err(Interrupted.into()), Ok(2), Err(Interrupted.into()), Ok(2)] };
-    let mut buf = [0u8; 4];
-    assert_eq!(io_read_full(&mut r, &mut buf).0, 4);
+    let mut buffer = [0u8; 4];
+    assert_eq!(io_read_full(&mut r, &mut buffer).0, 4);
     let mut r = Flaky { script: vec![Ok(1), Err(std::io::Error::other("boom"))] };
-    let (n, e) = io_read_full(&mut r, &mut buf);
+    let (n, e) = io_read_full(&mut r, &mut buffer);
     assert_eq!((n, e.unwrap().to_string()), (1, "boom".to_string()));
 
     let rec = Rec::default();
-    let mut dst = rec.clone();
-    let mut src = Flaky { script: vec![Err(Interrupted.into()), Ok(3), Ok(0)] };
-    assert_eq!(io_copy_buffer(&mut dst, &mut src, &mut [0u8; 8]).unwrap(), 3);
+    let mut destination = rec.clone();
+    let mut source = Flaky { script: vec![Err(Interrupted.into()), Ok(3), Ok(0)] };
+    assert_eq!(io_copy_buffer(&mut destination, &mut source, &mut [0u8; 8]).unwrap(), 3);
     assert_eq!(rec.bytes(), b"xxx");
-    let mut src = Flaky { script: vec![Err(std::io::Error::other("read boom"))] };
-    assert_eq!(io_copy_buffer(&mut dst, &mut src, &mut [0u8; 8]).unwrap_err().to_string(), "read boom");
+    let mut source = Flaky { script: vec![Err(std::io::Error::other("read boom"))] };
+    assert_eq!(io_copy_buffer(&mut destination, &mut source, &mut [0u8; 8]).unwrap_err().to_string(), "read boom");
     let mut failing = Rec { fail_write: true, ..Default::default() };
-    let mut src = Cursor::new(b"abc".to_vec());
-    assert_eq!(io_copy_buffer(&mut failing, &mut src, &mut [0u8; 8]).unwrap_err().to_string(), "disk full");
+    let mut source = Cursor::new(b"abc".to_vec());
+    assert_eq!(io_copy_buffer(&mut failing, &mut source, &mut [0u8; 8]).unwrap_err().to_string(), "disk full");
 }
 
 #[test]
@@ -133,9 +133,9 @@ fn discard_swallows_writes_and_drains_readers() {
     let mut d = DISCARD;
     assert_eq!(d.write(b"xyz").unwrap(), 3);
     d.flush().unwrap();
-    let mut src = Cursor::new(vec![1u8; 100_000]);
-    discard_reader(&mut src);
-    assert_eq!(src.position(), 100_000, "the reader was drained");
+    let mut source = Cursor::new(vec![1u8; 100_000]);
+    discard_reader(&mut source);
+    assert_eq!(source.position(), 100_000, "the reader was drained");
     let _: &dyn IoWriter = &d;
 }
 
@@ -251,12 +251,12 @@ fn nop_closer_hides_the_close_of_the_underlying_writer() {
 #[test]
 fn hard_limit_reader_errors_when_the_source_has_more() {
     let mut r = hard_limit_reader(Box::new(Cursor::new(b"0123456789".to_vec())), 4);
-    let mut buf = [0u8; 4];
-    assert_eq!(r.read(&mut buf).unwrap(), 4);
-    let e = r.read(&mut buf).unwrap_err();
+    let mut buffer = [0u8; 4];
+    assert_eq!(r.read(&mut buffer).unwrap(), 4);
+    let e = r.read(&mut buffer).unwrap_err();
     assert_eq!(e.to_string(), "input provided more bytes than specified");
     // the error is sticky
-    assert!(r.read(&mut buf).is_err());
+    assert!(r.read(&mut buffer).is_err());
     // exactly n bytes then EOF is fine
     let mut r = hard_limit_reader(Box::new(Cursor::new(b"abcd".to_vec())), 4);
     let mut all = Vec::new();
@@ -264,7 +264,7 @@ fn hard_limit_reader_errors_when_the_source_has_more() {
     assert_eq!(all, b"abcd");
     // source errors pass through
     let mut r = hard_limit_reader(Box::new(Flaky { script: vec![Err(std::io::Error::other("src")) ] }), 4);
-    assert_eq!(r.read(&mut buf).unwrap_err().to_string(), "src");
+    assert_eq!(r.read(&mut buffer).unwrap_err().to_string(), "src");
     assert_eq!(HardLimitError::Overread.to_string(), "input provided more bytes than specified");
 }
 
@@ -272,9 +272,9 @@ fn hard_limit_reader_errors_when_the_source_has_more() {
 fn skip_reader_skips_the_prefix() {
     let data: Vec<u8> = (0..100u8).collect();
     let mut r = new_skip_reader(Box::new(Cursor::new(data.clone())), 10);
-    let mut buf = [0u8; 20];
-    assert_eq!(r.read(&mut buf).unwrap(), 20);
-    assert_eq!(&buf[..], &data[10..30]);
+    let mut buffer = [0u8; 20];
+    assert_eq!(r.read(&mut buffer).unwrap(), 20);
+    assert_eq!(&buffer[..], &data[10..30]);
     let mut rest = Vec::new();
     r.read_to_end(&mut rest).unwrap();
     assert_eq!(rest, &data[30..]);
@@ -284,9 +284,9 @@ fn skip_reader_skips_the_prefix() {
 fn skip_reader_small_reads_with_a_large_skip_use_the_pooled_buffer() {
     let data: Vec<u8> = (0..200u8).collect();
     let mut r = new_skip_reader(Box::new(Cursor::new(data.clone())), 150);
-    let mut buf = [0u8; 8];
-    assert_eq!(r.read(&mut buf).unwrap(), 8);
-    assert_eq!(&buf[..], &data[150..158]);
+    let mut buffer = [0u8; 8];
+    assert_eq!(r.read(&mut buffer).unwrap(), 8);
+    assert_eq!(&buffer[..], &data[150..158]);
     // an empty read never consumes
     assert_eq!(r.read(&mut []).unwrap(), 0);
 }
@@ -307,60 +307,60 @@ fn skip_reader_reports_eof_and_errors_while_skipping() {
 
 #[test]
 fn read_file_and_open_helpers() {
-    let dir = tempdir("ioutil_read");
-    let f = dir.join("a.txt");
+    let directory = tempdir("ioutil_read");
+    let f = directory.join("a.txt");
     std::fs::write(&f, b"hello world").unwrap();
     let path = f.to_str().unwrap();
     assert_eq!(read_file(path).unwrap(), b"hello world");
-    let (data, meta) = read_file_with_file_info(path).unwrap();
+    let (data, metadata) = read_file_with_file_info(path).unwrap();
     assert_eq!(data, b"hello world");
-    assert_eq!(meta.len(), 11);
-    assert!(read_file(dir.join("missing").to_str().unwrap()).is_err());
-    assert!(read_file_with_file_info(dir.join("missing").to_str().unwrap()).is_err());
-    std::fs::write(dir.join("empty"), b"").unwrap();
-    assert!(read_file(dir.join("empty").to_str().unwrap()).unwrap().is_empty());
+    assert_eq!(metadata.len(), 11);
+    assert!(read_file(directory.join("missing").to_str().unwrap()).is_err());
+    assert!(read_file_with_file_info(directory.join("missing").to_str().unwrap()).is_err());
+    std::fs::write(directory.join("empty"), b"").unwrap();
+    assert!(read_file(directory.join("empty").to_str().unwrap()).unwrap().is_empty());
     let mut opened = os_open(path).unwrap();
     let mut s = String::new();
     opened.read_to_string(&mut s).unwrap();
     assert_eq!(s, "hello world");
-    assert!(os_open(dir.join("missing").to_str().unwrap()).is_err());
+    assert!(os_open(directory.join("missing").to_str().unwrap()).is_err());
     // flags: write-only create, then read-write
-    let w = os_open_file(dir.join("w.txt").to_str().unwrap(), libc::O_WRONLY | libc::O_CREAT, 0o644).unwrap();
+    let w = os_open_file(directory.join("w.txt").to_str().unwrap(), libc::O_WRONLY | libc::O_CREAT, 0o644).unwrap();
     (&w).write_all(b"data").unwrap();
-    assert_eq!(std::fs::read(dir.join("w.txt")).unwrap(), b"data");
-    assert!(os_open_file(dir.join("nope.txt").to_str().unwrap(), libc::O_RDONLY, 0o644).is_err());
+    assert_eq!(std::fs::read(directory.join("w.txt")).unwrap(), b"data");
+    assert!(os_open_file(directory.join("nope.txt").to_str().unwrap(), libc::O_RDONLY, 0o644).is_err());
     let mut rw = os_open_file(path, libc::O_RDWR, 0o644).unwrap();
     let mut first = [0u8; 5];
     rw.read_exact(&mut first).unwrap();
     assert_eq!(&first, b"hello");
     // reading a directory fails at read_exact
-    assert!(read_file(dir.to_str().unwrap()).is_err());
-    assert!(read_file_with_file_info(dir.to_str().unwrap()).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(read_file(directory.to_str().unwrap()).is_err());
+    assert!(read_file_with_file_info(directory.to_str().unwrap()).is_err());
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
 fn append_file_appends_and_creates() {
-    let dir = tempdir("ioutil_append");
-    let (a, b) = (dir.join("a"), dir.join("b"));
+    let directory = tempdir("ioutil_append");
+    let (a, b) = (directory.join("a"), directory.join("b"));
     std::fs::write(&a, b"one").unwrap();
     std::fs::write(&b, b"two").unwrap();
     append_file(a.to_str().unwrap(), b.to_str().unwrap(), false).unwrap();
     assert_eq!(std::fs::read(&a).unwrap(), b"onetwo");
     append_file(a.to_str().unwrap(), b.to_str().unwrap(), true).unwrap();
     assert_eq!(std::fs::read(&a).unwrap(), b"onetwotwo");
-    let created = dir.join("new");
+    let created = directory.join("new");
     append_file(created.to_str().unwrap(), b.to_str().unwrap(), false).unwrap();
     assert_eq!(std::fs::read(&created).unwrap(), b"two");
-    assert!(append_file(a.to_str().unwrap(), dir.join("missing").to_str().unwrap(), false).is_err());
-    assert!(append_file(dir.join("no_such_dir/x").to_str().unwrap(), b.to_str().unwrap(), false).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(append_file(a.to_str().unwrap(), directory.join("missing").to_str().unwrap(), false).is_err());
+    assert!(append_file(directory.join("no_such_dir/x").to_str().unwrap(), b.to_str().unwrap(), false).is_err());
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
 fn same_file_compares_identity_mtime_mode_and_size() {
-    let dir = tempdir("ioutil_samefile");
-    let (a, b) = (dir.join("a"), dir.join("b"));
+    let directory = tempdir("ioutil_samefile");
+    let (a, b) = (directory.join("a"), directory.join("b"));
     std::fs::write(&a, b"x").unwrap();
     std::fs::write(&b, b"x").unwrap();
     let (ma, mb) = (std::fs::metadata(&a).unwrap(), std::fs::metadata(&b).unwrap());
@@ -378,7 +378,7 @@ fn same_file_compares_identity_mtime_mode_and_size() {
     let before = std::fs::metadata(&a).unwrap();
     std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(!same_file(&before, &std::fs::metadata(&a).unwrap()), "mode (and ctime-independent mtime) changed");
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 fn tempdir(tag: &str) -> std::path::PathBuf {
@@ -390,33 +390,33 @@ fn tempdir(tag: &str) -> std::path::PathBuf {
 
 #[test]
 fn copy_aligned_streams_unaligned_totals() {
-    let dir = tempdir("ioutil_aligned");
-    let file = std::fs::File::create(dir.join("sink")).unwrap();
+    let directory = tempdir("ioutil_aligned");
+    let file = std::fs::File::create(directory.join("sink")).unwrap();
     let data: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
     let mut out = Vec::new();
-    let mut buf = vec![0u8; 4096];
-    let n = copy_aligned(&mut out, &mut Cursor::new(data.clone()), &mut buf, data.len() as i64, &file).unwrap();
+    let mut buffer = vec![0u8; 4096];
+    let n = copy_aligned(&mut out, &mut Cursor::new(data.clone()), &mut buffer, data.len() as i64, &file).unwrap();
     assert_eq!(n, 10_000);
     assert!(out == data);
     // zero total is a no-op
-    assert_eq!(copy_aligned(&mut Vec::new(), &mut Cursor::new(vec![1u8]), &mut buf, 0, &file).unwrap(), 0);
+    assert_eq!(copy_aligned(&mut Vec::new(), &mut Cursor::new(vec![1u8]), &mut buffer, 0, &file).unwrap(), 0);
     // exactly aligned
     let aligned = vec![7u8; 8192];
     let mut out = Vec::new();
-    assert_eq!(copy_aligned(&mut out, &mut Cursor::new(aligned.clone()), &mut buf, 8192, &file).unwrap(), 8192);
+    assert_eq!(copy_aligned(&mut out, &mut Cursor::new(aligned.clone()), &mut buffer, 8192, &file).unwrap(), 8192);
     assert_eq!(out, aligned);
     // unknown size (total < 0) copies until EOF
     let mut out = Vec::new();
-    assert_eq!(copy_aligned(&mut out, &mut Cursor::new(data.clone()), &mut buf, -1, &file).unwrap(), 10_000);
+    assert_eq!(copy_aligned(&mut out, &mut Cursor::new(data.clone()), &mut buffer, -1, &file).unwrap(), 10_000);
     assert!(out == data);
     // the source ends before the announced size
     let mut out = Vec::new();
-    let e = copy_aligned(&mut out, &mut Cursor::new(vec![1u8; 100]), &mut buf, 5000, &file).unwrap_err();
+    let e = copy_aligned(&mut out, &mut Cursor::new(vec![1u8; 100]), &mut buffer, 5000, &file).unwrap_err();
     assert_eq!(e.to_string(), "unexpected EOF");
     // a source error is returned as is
-    let e = copy_aligned(&mut Vec::new(), &mut Flaky { script: vec![Err(std::io::Error::other("src down"))] }, &mut buf, 100, &file).unwrap_err();
+    let e = copy_aligned(&mut Vec::new(), &mut Flaky { script: vec![Err(std::io::Error::other("src down"))] }, &mut buffer, 100, &file).unwrap_err();
     assert_eq!(e.to_string(), "src down");
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 /// Accepts at most `cap` bytes per write call.
@@ -440,15 +440,15 @@ impl Write for Short {
 
 #[test]
 fn copy_aligned_reports_short_and_failed_writes() {
-    let dir = tempdir("ioutil_aligned_err");
-    let file = std::fs::File::create(dir.join("sink")).unwrap();
-    let mut buf = vec![0u8; 4096];
+    let directory = tempdir("ioutil_aligned_err");
+    let file = std::fs::File::create(directory.join("sink")).unwrap();
+    let mut buffer = vec![0u8; 4096];
     let data = vec![1u8; 4096];
     // aligned write that is short
-    let e = copy_aligned(&mut Short { cap: 10, err_on: None, calls: 0 }, &mut Cursor::new(data.clone()), &mut buf, 4096, &file).unwrap_err();
+    let e = copy_aligned(&mut Short { cap: 10, err_on: None, calls: 0 }, &mut Cursor::new(data.clone()), &mut buffer, 4096, &file).unwrap_err();
     assert_eq!(e.to_string(), "short write");
     // aligned write that fails
-    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(data), &mut buf, 4096, &file).unwrap_err();
+    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(data), &mut buffer, 4096, &file).unwrap_err();
     assert_eq!(e.to_string(), "sink error");
     // a buffer larger than one block: the aligned part and the unaligned tail are written separately
     let mut wide = vec![0u8; 8192];
@@ -461,23 +461,23 @@ fn copy_aligned_reports_short_and_failed_writes() {
     assert_eq!(copy_aligned(&mut out, &mut Cursor::new(big.clone()), &mut wide, 5000, &file).unwrap(), 5000);
     assert_eq!(out, big);
     // a 4096-byte buffer: the second block is the unaligned tail
-    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(2), calls: 0 }, &mut Cursor::new(big), &mut buf, 5000, &file).unwrap_err();
+    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(2), calls: 0 }, &mut Cursor::new(big), &mut buffer, 5000, &file).unwrap_err();
     assert_eq!(e.to_string(), "sink error");
     // unaligned tail only (shorter than one block): the tail write fails
-    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(vec![1u8; 100]), &mut buf, 100, &file).unwrap_err();
+    let e = copy_aligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(vec![1u8; 100]), &mut buffer, 100, &file).unwrap_err();
     assert_eq!(e.to_string(), "sink error");
     // short tail write
-    let e = copy_aligned(&mut Short { cap: 10, err_on: None, calls: 0 }, &mut Cursor::new(vec![1u8; 100]), &mut buf, 100, &file).unwrap_err();
+    let e = copy_aligned(&mut Short { cap: 10, err_on: None, calls: 0 }, &mut Cursor::new(vec![1u8; 100]), &mut buffer, 100, &file).unwrap_err();
     assert_eq!(e.to_string(), "short write");
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
 fn safe_close_drops_the_sender() {
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<u8>(1);
-    safe_close(Some(tx));
-    assert!(rx.try_recv().is_err());
-    assert!(matches!(rx.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<u8>(1);
+    safe_close(Some(sender));
+    assert!(receiver.try_recv().is_err());
+    assert!(matches!(receiver.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
     // closing "nil" only prints a stack, it must not panic
     safe_close::<u8>(None);
 }
@@ -494,19 +494,19 @@ fn io_pipe_is_synchronous_and_reports_eof_and_errors() {
         w
     });
     let mut got = Vec::new();
-    let mut buf = [0u8; 3];
+    let mut buffer = [0u8; 3];
     loop {
-        let n = r.read_into(&mut buf).unwrap();
+        let n = r.read_into(&mut buffer).unwrap();
         if n == 0 {
             break;
         }
-        got.extend_from_slice(&buf[..n]);
+        got.extend_from_slice(&buffer[..n]);
     }
     assert_eq!(got, b"hello");
     let w = writer.join().unwrap();
     // writing after the writer closed fails
     assert_eq!(w.write_from(b"x").unwrap_err().to_string(), "io: read/write on closed pipe");
-    assert_eq!(r.read_into(&mut buf).unwrap(), 0, "still EOF");
+    assert_eq!(r.read_into(&mut buffer).unwrap(), 0, "still EOF");
 }
 
 #[test]
@@ -552,11 +552,11 @@ fn io_pipe_second_write_waits_for_the_first_to_be_consumed() {
     let w2 = w;
     let second = std::thread::spawn(move || w2.write_from(b"second"));
     std::thread::sleep(Duration::from_millis(40));
-    let mut buf = [0u8; 16];
+    let mut buffer = [0u8; 16];
     let mut got = Vec::new();
     while got.len() < 11 {
-        let n = r.read_into(&mut buf).unwrap();
-        got.extend_from_slice(&buf[..n]);
+        let n = r.read_into(&mut buffer).unwrap();
+        got.extend_from_slice(&buffer[..n]);
     }
     assert_eq!(first.join().unwrap().unwrap(), 5);
     assert_eq!(second.join().unwrap().unwrap(), 6);
@@ -779,8 +779,8 @@ impl IoCloser for DwSink {
 fn io_closer_blanket_impls_cover_read_closers() {
     struct R(Cursor<Vec<u8>>, bool);
     impl Read for R {
-        fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-            self.0.read(b)
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(bytes)
         }
     }
     impl IoCloser for R {
@@ -829,18 +829,18 @@ fn wait_pipe_reader_derefs_to_the_plain_pipe_reader() {
 fn skip_reader_with_a_large_read_buffer_skips_in_chunks() {
     let data: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).collect();
     let mut r = new_skip_reader(Box::new(Cursor::new(data.clone())), 100_000);
-    let mut buf = vec![0u8; 40_000];
-    let n = r.read(&mut buf).unwrap();
-    assert_eq!(&buf[..n], &data[100_000..100_000 + n]);
+    let mut buffer = vec![0u8; 40_000];
+    let n = r.read(&mut buffer).unwrap();
+    assert_eq!(&buffer[..n], &data[100_000..100_000 + n]);
 }
 
 #[test]
 fn append_file_reports_a_source_that_cannot_be_read() {
-    let dir = tempdir("ioutil_append_dir");
-    let dst = dir.join("dst");
+    let directory = tempdir("ioutil_append_dir");
+    let destination = directory.join("dst");
     // a directory opens fine but reading it fails inside the copy
-    assert!(append_file(dst.to_str().unwrap(), dir.to_str().unwrap(), false).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(append_file(destination.to_str().unwrap(), directory.to_str().unwrap(), false).is_err());
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

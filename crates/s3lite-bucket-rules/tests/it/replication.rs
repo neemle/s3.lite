@@ -27,9 +27,9 @@ fn the_legacy_role_form_needs_the_role_and_an_aws_destination() {
         <Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication>\
         <Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:aws:s3:::dest</Bucket>\
         <StorageClass>STANDARD</StorageClass></Destination></Rule>";
-    let cfg = parse(body).unwrap();
-    cfg.ensure_valid("src", false).unwrap();
-    let d = &cfg.rules[0].destination;
+    let config = parse(body).unwrap();
+    config.ensure_valid("src", false).unwrap();
+    let d = &config.rules[0].destination;
     assert_eq!((d.bucket.as_str(), d.storage_class.as_str()), ("dest", "STANDARD"));
     assert!(d.legacy_arn());
     let no_role = body.replace("<Role>arn:aws:iam::123456789012:role/replicate</Role>", "");
@@ -59,9 +59,9 @@ fn validation_covers_priorities_filters_and_counts() {
 #[test]
 fn replicating_to_the_same_bucket_is_refused_only_for_same_target() {
     let body = rule("a", 1, "<Prefix></Prefix>", "").replace(ARN, "arn:aws:s3:::src");
-    let cfg = parse(&format!("<Role>r</Role>{body}")).unwrap();
-    cfg.ensure_valid("src", false).unwrap();
-    assert!(cfg.ensure_valid("src", true).is_err());
+    let config = parse(&format!("<Role>r</Role>{body}")).unwrap();
+    config.ensure_valid("src", false).unwrap();
+    assert!(config.ensure_valid("src", true).is_err());
 }
 
 #[test]
@@ -71,8 +71,8 @@ fn prefix_and_tag_filters_pick_the_rules_by_priority() {
         rule("tagged", 2, "<And><Prefix>docs/</Prefix><Tag><Key>k</Key><Value>v</Value></Tag></And>", ""),
         rule("plain", 1, "<Prefix>docs/</Prefix>", "")
     );
-    let cfg = parse(&rules).unwrap();
-    let ids = |o: &ObjectOpts| cfg.filter_actionable_rules(o).iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+    let config = parse(&rules).unwrap();
+    let ids = |o: &ObjectOpts| config.filter_actionable_rules(o).iter().map(|r| r.id.clone()).collect::<Vec<_>>();
     assert_eq!(ids(&opts("docs/a", "k=v")), vec!["tagged", "plain"], "both match; the higher priority number first");
     assert_eq!(ids(&opts("docs/a", "k=x")), vec!["plain"]);
     assert_eq!(ids(&opts("other/a", "")), Vec::<String>::new());
@@ -81,34 +81,34 @@ fn prefix_and_tag_filters_pick_the_rules_by_priority() {
 
 #[test]
 fn replicate_follows_the_operation_type_and_the_first_enabled_rule() {
-    let cfg = parse(&rule("r", 1, "<Prefix>docs/</Prefix>", "")).unwrap();
-    assert!(cfg.replicate(&opts("docs/a", "")));
-    assert!(!cfg.replicate(&opts("img/a", "")));
+    let config = parse(&rule("r", 1, "<Prefix>docs/</Prefix>", "")).unwrap();
+    assert!(config.replicate(&opts("docs/a", "")));
+    assert!(!config.replicate(&opts("img/a", "")));
     let marker = ObjectOpts { op_type: DELETE_REPLICATION_TYPE, delete_marker: true, ..opts("docs/a", "") };
-    assert!(cfg.replicate(&marker), "delete marker replication is enabled");
+    assert!(config.replicate(&marker), "delete marker replication is enabled");
     let marker_purge = ObjectOpts { version_id: "v1".into(), ..marker };
-    assert!(cfg.replicate(&marker_purge), "the purge of a delete marker follows the marker switch");
+    assert!(config.replicate(&marker_purge), "the purge of a delete marker follows the marker switch");
     let version_purge = ObjectOpts { delete_marker: false, ..marker_purge };
-    assert!(!cfg.replicate(&version_purge), "versioned deletes of data versions are off by default");
+    assert!(!config.replicate(&version_purge), "versioned deletes of data versions are off by default");
     let replica = ObjectOpts { replica: true, ..opts("docs/a", "") };
-    assert!(cfg.replicate(&replica), "replica modifications default on");
+    assert!(config.replicate(&replica), "replica modifications default on");
 }
 
 #[test]
 fn a_delete_marker_purge_is_not_replicated_when_markers_are_not() {
     let off = rule("r", 1, "<Prefix></Prefix>", "").replace(
         "<DeleteMarkerReplication><Status>Enabled", "<DeleteMarkerReplication><Status>Disabled");
-    let cfg = parse(&off).unwrap();
+    let config = parse(&off).unwrap();
     let purge = ObjectOpts { op_type: DELETE_REPLICATION_TYPE, delete_marker: true, version_id: "v1".into(), ..opts("a", "") };
-    assert!(!cfg.replicate(&purge));
+    assert!(!config.replicate(&purge));
 }
 
 #[test]
 fn existing_object_replication_is_opt_in() {
     let on = "<ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>";
-    let cfg = parse(&rule("r", 1, "<Prefix></Prefix>", on)).unwrap();
-    assert_eq!(cfg.has_existing_object_replication(ARN), (true, true));
-    assert_eq!(cfg.has_existing_object_replication("arn:other"), (false, false));
+    let config = parse(&rule("r", 1, "<Prefix></Prefix>", on)).unwrap();
+    assert_eq!(config.has_existing_object_replication(ARN), (true, true));
+    assert_eq!(config.has_existing_object_replication("arn:other"), (false, false));
     let off = parse(&rule("r", 1, "<Prefix></Prefix>", "")).unwrap();
     assert_eq!(off.has_existing_object_replication(ARN), (true, false));
 }
@@ -125,12 +125,12 @@ fn target_arns_are_deduplicated_and_active_rules_follow_the_prefix() {
 
 #[test]
 fn serialization_keeps_the_arn_form_of_the_destination() {
-    let cfg = parse(&rule("r1", 1, "<Prefix>docs/</Prefix>", "")).unwrap();
-    let xml = quick_xml::se::to_string(&cfg).unwrap();
+    let config = parse(&rule("r1", 1, "<Prefix>docs/</Prefix>", "")).unwrap();
+    let xml = quick_xml::se::to_string(&config).unwrap();
     assert!(xml.contains(&format!("<Bucket>{ARN}</Bucket>")), "{xml}");
     let again = parse_config(&mut xml.as_bytes()).unwrap();
     assert_eq!(again.rules[0].existing_object_replication.status, DISABLED, "an empty status reads back as Disabled");
     let second = quick_xml::se::to_string(&again).unwrap();
     assert_eq!(quick_xml::se::to_string(&parse_config(&mut second.as_bytes()).unwrap()).unwrap(), second, "fixed point");
-    assert_eq!(again.rules[0].destination, cfg.rules[0].destination);
+    assert_eq!(again.rules[0].destination, config.rules[0].destination);
 }

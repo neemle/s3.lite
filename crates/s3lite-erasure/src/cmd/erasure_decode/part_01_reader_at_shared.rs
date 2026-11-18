@@ -74,8 +74,8 @@ impl ParallelReader {
             return;
         }
         // Copy so we don't change our input.
-        let tmp: Vec<Option<ReaderAtShared>> = self.org_readers.clone();
-        self.readers = tmp;
+        let temporary: Vec<Option<ReaderAtShared>> = self.org_readers.clone();
+        self.readers = temporary;
         // next is the next non-preferred index.
         let mut next = 0;
         for (i, ok) in prefer.iter().enumerate() {
@@ -95,9 +95,9 @@ impl ParallelReader {
     }
 
     // Returns if buf can be erasure decoded.
-    pub(crate) fn can_decode(&self, buf: &[Vec<u8>]) -> bool {
+    pub(crate) fn can_decode(&self, buffer: &[Vec<u8>]) -> bool {
         let mut buf_count = 0;
-        for b in buf {
+        for b in buffer {
             if !b.is_empty() {
                 buf_count += 1;
             }
@@ -106,8 +106,8 @@ impl ParallelReader {
     }
 
     // Read reads from readers in parallel. Returns p.dataBlocks number of bufs.
-    pub async fn read_into(&mut self, dst: Vec<Vec<u8>>) -> (Vec<Vec<u8>>, Option<Error>) {
-        let new_buf = self.reset_bufs(dst);
+    pub async fn read_into(&mut self, destination: Vec<Vec<u8>>) -> (Vec<Vec<u8>>, Option<Error>) {
+        let new_buf = self.reset_bufs(destination);
 
         self.clamp_shard_size();
         if self.shard_size == 0 {
@@ -150,8 +150,8 @@ impl ParallelReader {
     }
 
     // The buffers the next Read fills: `dst` emptied, or fresh ones when its length does not match the readers.
-    fn reset_bufs(&self, dst: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
-        let mut new_buf = dst;
+    fn reset_bufs(&self, destination: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let mut new_buf = destination;
         if new_buf.len() != self.readers.len() {
             new_buf = vec![Vec::new(); self.readers.len()];
         } else {
@@ -180,37 +180,37 @@ impl ParallelReader {
     fn start_read(&mut self, i: usize) -> ReadFuture {
         let rr = self.readers[i].clone();
         let buf_idx = self.reader_to_buf[i];
-        let mut buf = std::mem::take(&mut self.buf[buf_idx]);
+        let mut buffer = std::mem::take(&mut self.buf[buf_idx]);
         let shard_size = self.shard_size as usize;
         let offset = self.offset;
         Box::pin(async move {
             let Some(rr) = rr else {
-                return (i, buf_idx, buf, None);
+                return (i, buf_idx, buffer, None);
             };
-            if buf.is_empty() {
+            if buffer.is_empty() {
                 // Reading first time on this disk, hence the buffer needs to be allocated.
                 // Subsequent reads will reuse this buffer.
-                buf = vec![0u8; shard_size];
+                buffer = vec![0u8; shard_size];
             }
             // For the last shard, the shardsize might be less than previous shard sizes.
             // Hence the following statement ensures that the buffer size is reset to the right size.
-            buf.resize(shard_size, 0);
-            let res = rr.lock().await.read_at(&mut buf, offset).await;
-            (i, buf_idx, buf, Some(res))
+            buffer.resize(shard_size, 0);
+            let res = rr.lock().await.read_at(&mut buffer, offset).await;
+            (i, buf_idx, buffer, Some(res))
         })
     }
 
     // Completion handler for one finished goroutine (the body of the Go goroutine after ReadAt).
     async fn handle_done(&mut self, round: &mut ReadRound, done: ReadDone) {
-        let (i, buf_idx, buf, res) = done;
-        self.buf[buf_idx] = buf;
+        let (i, buf_idx, buffer, res) = done;
+        self.buf[buf_idx] = buffer;
         match res {
             None => {
                 // Since reader is nil, trigger another read.
                 let _ = round.trigger_tx.send(true);
             }
-            Some(Err(err)) => {
-                round.note_read_error(&err);
+            Some(Err(error)) => {
+                round.note_read_error(&error);
                 self.drop_reader(i, buf_idx).await;
                 // Since ReadAt returned error, trigger another read.
                 let _ = round.trigger_tx.send(true);

@@ -42,9 +42,9 @@ fn direct_open_reads_an_existing_file_with_the_direct_flag_set() {
     let p = d.write("f", &"x".repeat(4096));
     if let Some(mut f) = open_direct(&p, libc::O_RDONLY, 0o644) {
         assert_ne!(fd_flags(&f) & libc::O_DIRECT, 0, "O_DIRECT is added on Linux");
-        let mut buf = aligned_block(4096);
-        assert_eq!(f.read(&mut buf).unwrap(), 4096);
-        assert!(buf.iter().all(|&b| b == b'x'));
+        let mut buffer = aligned_block(4096);
+        assert_eq!(f.read(&mut buffer).unwrap(), 4096);
+        assert!(buffer.iter().all(|&b| b == b'x'));
     }
 }
 
@@ -53,9 +53,9 @@ fn direct_open_creates_and_writes_aligned_blocks() {
     let d = TempDir::new("direct-w");
     let p = d.join("new");
     if let Some(mut f) = open_direct(&p, libc::O_WRONLY | libc::O_CREAT, 0o640) {
-        let mut buf = aligned_block(4096);
-        buf.iter_mut().for_each(|b| *b = 0xAB);
-        f.write_all(&buf).unwrap();
+        let mut buffer = aligned_block(4096);
+        buffer.iter_mut().for_each(|b| *b = 0xAB);
+        f.write_all(&buffer).unwrap();
         drop(f);
         assert_eq!(std::fs::read(&p).unwrap(), vec![0xAB; 4096]);
     }

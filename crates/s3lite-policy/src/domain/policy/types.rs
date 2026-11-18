@@ -29,13 +29,13 @@ macro_rules! str_newtype {
             }
         }
         impl From<&str> for $name {
-            fn from(s: &str) -> $name {
-                $name(intern(s))
+            fn from(text: &str) -> $name {
+                $name(intern(text))
             }
         }
         impl From<String> for $name {
-            fn from(s: String) -> $name {
-                $name(intern(&s))
+            fn from(text: String) -> $name {
+                $name(intern(&text))
             }
         }
         impl PartialEq<str> for $name {
@@ -54,8 +54,8 @@ macro_rules! str_newtype {
             }
         }
         impl<'de> serde::Deserialize<'de> for $name {
-            fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<$name, D::Error> {
-                let s = String::deserialize(d)?;
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<$name, D::Error> {
+                let s = String::deserialize(deserializer)?;
                 Ok($name(intern(&s)))
             }
         }
@@ -66,12 +66,12 @@ pub(super) static INTERNED: LazyLock<parking_lot::Mutex<HashSet<&'static str>>> 
     LazyLock::new(|| parking_lot::Mutex::new(HashSet::new()));
 
 /// intern - returns a `&'static str` equal to `s` (leaks each distinct string once).
-pub fn intern(s: &str) -> &'static str {
+pub fn intern(text: &str) -> &'static str {
     let mut g = INTERNED.lock();
-    if let Some(v) = g.get(s) {
+    if let Some(v) = g.get(text) {
         return v;
     }
-    let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
+    let leaked: &'static str = Box::leak(text.to_string().into_boxed_str());
     g.insert(leaked);
     leaked
 }
@@ -88,13 +88,13 @@ fn pop_parent_segment(out: &mut Vec<&str>, rooted: bool) {
 }
 
 /// path_clean - Go path.Clean.
-pub(super) fn path_clean(p: &str) -> String {
-    if p.is_empty() {
+pub(super) fn path_clean(path: &str) -> String {
+    if path.is_empty() {
         return ".".to_string();
     }
-    let rooted = p.starts_with('/');
+    let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
+    for seg in path.split('/') {
         match seg {
             "" | "." => {}
             ".." => pop_parent_segment(&mut out, rooted),
@@ -112,23 +112,23 @@ pub(super) fn path_clean(p: &str) -> String {
 }
 
 /// is_token_byte - a valid HTTP header field name byte (RFC 7230 token).
-fn is_token_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric()
+fn is_token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
         || matches!(
-            b,
+            byte,
             b'!' | b'#' | b'$' | b'%' | b'&' | b'\'' | b'*' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
         )
 }
 
 /// canonical_header_key - Go net/http.CanonicalHeaderKey.
-pub(super) fn canonical_header_key(s: &str) -> String {
-    let valid = !s.is_empty() && s.bytes().all(is_token_byte);
+pub(super) fn canonical_header_key(text: &str) -> String {
+    let valid = !text.is_empty() && text.bytes().all(is_token_byte);
     if !valid {
-        return s.to_string();
+        return text.to_string();
     }
     let mut upper = true;
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
         if upper {
             out.push(c.to_ascii_uppercase());
         } else {
@@ -140,8 +140,8 @@ pub(super) fn canonical_header_key(s: &str) -> String {
 }
 
 /// go_to_lower - strings.ToLower: the simple (one rune to one rune) lower case mapping.
-pub(super) fn go_to_lower(s: &str) -> String {
-    s.chars()
+pub(super) fn go_to_lower(text: &str) -> String {
+    text.chars()
         .map(|c| if c == '\u{130}' { 'i' } else { c.to_lowercase().next().unwrap_or(c) })
         .collect()
 }
@@ -175,8 +175,8 @@ impl std::error::Error for Error {}
 
 /// Errorf - formats the message into a policy `Error` (boxed in an anyhow error so callers can
 /// `downcast_ref::<Error>()`).
-pub fn errorf(msg: &str) -> anyhow::Error {
-    anyhow::Error::new(Error { err: msg.to_string() })
+pub fn errorf(message: &str) -> anyhow::Error {
+    anyhow::Error::new(Error { err: message.to_string() })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -225,13 +225,13 @@ impl PartialEq<String> for ID {
     }
 }
 impl From<&str> for ID {
-    fn from(s: &str) -> ID {
-        ID(s.to_string())
+    fn from(text: &str) -> ID {
+        ID(text.to_string())
     }
 }
 impl From<String> for ID {
-    fn from(s: String) -> ID {
-        ID(s)
+    fn from(text: String) -> ID {
+        ID(text)
     }
 }
 
@@ -275,8 +275,8 @@ impl fmt::Display for Effect {
 }
 
 impl From<&str> for Effect {
-    fn from(s: &str) -> Effect {
-        Effect(intern(s))
+    fn from(text: &str) -> Effect {
+        Effect(intern(text))
     }
 }
 

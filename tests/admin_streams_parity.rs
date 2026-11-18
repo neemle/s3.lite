@@ -41,20 +41,20 @@ fn canon(v: &Value) -> Value {
 }
 
 /// Path and both values of the first difference of two JSON values.
-fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
+fn first_diff(a: &Value, b: &Value, path: &str) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             keys.into_iter().find_map(|k| match (x.get(k), y.get(k)) {
-                (Some(l), Some(r)) => first_diff(l, r, &format!("{p}.{k}")),
-                (l, r) => Some(format!("{p}.{k}: go {l:?} rust {r:?}")),
+                (Some(l), Some(r)) => first_diff(l, r, &format!("{path}.{k}")),
+                (l, r) => Some(format!("{path}.{k}: go {l:?} rust {r:?}")),
             })
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            x.iter().zip(y).enumerate().find_map(|(i, (l, r))| first_diff(l, r, &format!("{p}[{i}]")))
+            x.iter().zip(y).enumerate().find_map(|(i, (l, r))| first_diff(l, r, &format!("{path}[{i}]")))
         }
         (l, r) if l == r => None,
-        (l, r) => Some(format!("{p}: go {l} rust {r}")),
+        (l, r) => Some(format!("{path}: go {l} rust {r}")),
     }
 }
 
@@ -108,15 +108,15 @@ fn trace_info_body_is_base64_and_headers_sorted() {
 }
 
 /// Key paths of a JSON value: objects add `.key`, arrays `[]`.
-fn paths(v: &Value, p: &str, out: &mut BTreeSet<String>) {
+fn paths(v: &Value, path: &str, out: &mut BTreeSet<String>) {
     match v {
         Value::Object(o) => {
             for (k, v) in o {
-                out.insert(format!("{p}.{k}"));
-                paths(v, &format!("{p}.{k}"), out);
+                out.insert(format!("{path}.{k}"));
+                paths(v, &format!("{path}.{k}"), out);
             }
         }
-        Value::Array(a) => a.iter().for_each(|v| paths(v, &format!("{p}[]"), out)),
+        Value::Array(a) => a.iter().for_each(|v| paths(v, &format!("{path}[]"), out)),
         _ => {}
     }
 }

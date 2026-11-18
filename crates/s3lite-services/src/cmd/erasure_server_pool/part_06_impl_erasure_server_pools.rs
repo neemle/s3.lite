@@ -8,61 +8,61 @@ use super::*;
 impl ErasureServerPools {
 
     // body of DeleteObject after the (deferred) lock was taken
-    pub(crate) async fn delete_object_locked(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        let mut opts = opts;
+    pub(crate) async fn delete_object_locked(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        let mut options = options;
         let mut obj_info = ObjectInfo::default();
         let object = object.to_string();
 
         // A purge of all versions approves and deletes on the history it reads
         // itself. The checks below decide by other options and would discard it.
-        if opts.delete_all_versions {
-            return self.delete_all_versions(ctx, bucket, &object, opts).await;
+        if options.delete_all_versions {
+            return self.delete_all_versions(ctx, bucket, &object, options).await;
         }
 
         // A delete marker that names a version replaces that version in
         // whichever pool holds it.
-        if opts.refuse_locked_overwrite && opts.delete_marker && !opts.version_id.is_empty() && !self.single_pool() {
-            let gres = self.replica_object_info(ctx, bucket, &object, ObjectOptions { version_id: opts.version_id.clone(), no_lock: true, no_audit_log: true, ..Default::default() }).await;
+        if options.refuse_locked_overwrite && options.delete_marker && !options.version_id.is_empty() && !self.single_pool() {
+            let gres = self.replica_object_info(ctx, bucket, &object, ObjectOptions { version_id: options.version_id.clone(), no_lock: true, no_audit_log: true, ..Default::default() }).await;
             let (goi, gerr) = match gres {
                 Ok(oi) => (oi, None),
                 Err(e) => (ObjectInfo::default(), Some(s3lite_errkit::Shared::new(e))),
             };
-            refuse_locked_marker_overwrite(ctx, bucket, &object, &opts.version_id, &goi, gerr.as_ref())?;
+            refuse_locked_marker_overwrite(ctx, bucket, &object, &options.version_id, &goi, gerr.as_ref())?;
         }
 
         // An ILM expiry is decided on the versions in one pool. Under the lock,
         // check it with the versions in all pools; the sets then take it as
         // decided, without a recheck by the versions each one holds. They only
         // keep a version whose protection they read differently.
-        if self.expiry_needs_all_pools(&opts) {
-            let approved = self.check_expiry_all_pools(ctx, bucket, &object, &opts).await;
+        if self.expiry_needs_all_pools(&options) {
+            let approved = self.check_expiry_all_pools(ctx, bucket, &object, &options).await;
             match approved {
                 Err(err) => {
                     // TODO(port): Go returns ObjectInfo{Name: decodeDirObject(object), VersionID: opts.VersionID} with the error
                     return Err(err);
                 }
                 Ok(approved) => {
-                    opts.expiration.checked_all_pools = true;
-                    opts.expiration.approved_protection = approved;
+                    options.expiration.checked_all_pools = true;
+                    options.expiration.approved_protection = approved;
                 }
             }
         }
 
-        if opts.delete_prefix {
+        if options.delete_prefix {
             self.delete_prefix(ctx, bucket, &object).await?;
             return Ok(ObjectInfo::default());
         }
 
-        if opts.data_movement {
-            opts.no_lock = true;
-            self.check_data_movement_copies(ctx, bucket, &object, opts.clone()).await?;
+        if options.data_movement {
+            options.no_lock = true;
+            self.check_data_movement_copies(ctx, bucket, &object, options.clone()).await?;
             // A marker still needs a destination when it is the only version of
             // this key outside the draining pool.
             let idx = self.get_pool_idx_no_lock(ctx, bucket, &object, 0).await?;
-            if idx == opts.src_pool_idx {
-                return Err(DataMovementOverwriteErr { bucket: bucket.to_string(), object: object.clone(), version_id: opts.version_id.clone(), err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()) }.into());
+            if idx == options.src_pool_idx {
+                return Err(DataMovementOverwriteErr { bucket: bucket.to_string(), object: object.clone(), version_id: options.version_id.clone(), err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()) }.into());
             }
-            let r = self.server_pools[idx as usize].delete_object(ctx, bucket, &object, opts.clone()).await;
+            let r = self.server_pools[idx as usize].delete_object(ctx, bucket, &object, options.clone()).await;
             return match r {
                 Ok(mut obj_info) => {
                     obj_info.name = decode_dir_object(&object);
@@ -80,16 +80,16 @@ impl ErasureServerPools {
         // outlive the remote object its expiry deletes next. Marker creation,
         // restored-copy expiry and specialized movement/scanner operations retain
         // their existing routing.
-        let approved_expiry = opts.expiration.expire && opts.expiration.checked_all_pools && !opts.transition.expire_restored;
-        let reconcile_version = !opts.version_id.is_empty() && !opts.data_movement &&
-            (!opts.replication_request || opts.is_version_purge()) && (!opts.expiration.expire || approved_expiry) && !opts.incl_free_versions;
-        let reconcile_unaddressed_lock = opts.version_id.is_empty() && !opts.versioned && !opts.delete_marker &&
-            opts.refuse_locked_overwrite && !opts.data_movement && !opts.replication_request && !opts.expiration.expire && !opts.incl_free_versions;
-        if !self.single_pool() && (opts.check_precond_fn.is_some() || reconcile_version || reconcile_unaddressed_lock) {
-            return self.delete_object_reconciled(ctx, bucket, &object, opts).await;
+        let approved_expiry = options.expiration.expire && options.expiration.checked_all_pools && !options.transition.expire_restored;
+        let reconcile_version = !options.version_id.is_empty() && !options.data_movement &&
+            (!options.replication_request || options.is_version_purge()) && (!options.expiration.expire || approved_expiry) && !options.incl_free_versions;
+        let reconcile_unaddressed_lock = options.version_id.is_empty() && !options.versioned && !options.delete_marker &&
+            options.refuse_locked_overwrite && !options.data_movement && !options.replication_request && !options.expiration.expire && !options.incl_free_versions;
+        if !self.single_pool() && (options.check_precond_fn.is_some() || reconcile_version || reconcile_unaddressed_lock) {
+            return self.delete_object_reconciled(ctx, bucket, &object, options).await;
         }
 
-        let mut gopts = opts.clone();
+        let mut gopts = options.clone();
         gopts.no_lock = true;
 
         let (pinfo, no_read_quorum_pools, err) = self.get_pool_info_existing_with_opts(ctx, bucket, &object, gopts).await;
@@ -100,16 +100,16 @@ impl ErasureServerPools {
             }
             // Lookup can return before the set's purge confirmation. Check here,
             // before any callback can change the request into a metadata update.
-            if opts.is_version_purge() && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
-                self.check_purge_absent(ctx, bucket, &object, &opts.version_id).await?;
+            if options.is_version_purge() && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+                self.check_purge_absent(ctx, bucket, &object, &options.version_id).await?;
             }
             // A conditional (If-Match) delete addressing a specific version treats an
             // absent key as an absent version. getPoolInfoExistingWithOpts strips
             // VersionID, so a missing key surfaces ObjectNotFound here even for a
             // version-scoped delete; normalize it to VersionNotFound (NoSuchVersion),
             // matching this function's tail. The unconditional path is unchanged.
-            if opts.check_precond_fn.is_some() && !opts.version_id.is_empty() && is_err_object_not_found(&err) {
-                return Err(VersionNotFound { bucket: bucket.to_string(), object: object.clone(), version_id: opts.version_id.clone(), ..Default::default() }.into());
+            if options.check_precond_fn.is_some() && !options.version_id.is_empty() && is_err_object_not_found(&err) {
+                return Err(VersionNotFound { bucket: bucket.to_string(), object: object.clone(), version_id: options.version_id.clone(), ..Default::default() }.into());
             }
             return Err(err);
         }
@@ -120,13 +120,13 @@ impl ErasureServerPools {
         // note at the lock above), so the object cannot change between the check
         // and the delete. Multi-pool conditional deletes return above, through
         // deleteObjectReconciled, under the same pools lock.
-        if opts.check_precond_fn.is_some() {
+        if options.check_precond_fn.is_some() {
             // pinfo.ObjInfo is the current latest version. getPoolInfoExistingWithOpts
             // intentionally strips VersionID, so for a version-scoped delete read the
             // specifically addressed version and evaluate the precondition against it.
             let mut check_info = pinfo.obj_info.clone();
-            if !opts.version_id.is_empty() {
-                let mut vopts = opts.clone();
+            if !options.version_id.is_empty() {
+                let mut vopts = options.clone();
                 vopts.no_lock = true; // delete lock already held above
                 vopts.check_precond_fn = None;
                 let vres = self.server_pools[pinfo.index].get_object_info(ctx, bucket, &object, vopts).await;
@@ -139,8 +139,8 @@ impl ErasureServerPools {
                         if !is_err_method_not_allowed(&verr) || !vi.delete_marker {
                             // Genuine read failure for the addressed version: a missing
                             // version -> VersionNotFound (NoSuchVersion), read-quorum loss, etc.
-                            if opts.is_version_purge() && (is_err_object_not_found(&verr) || is_err_version_not_found(&verr)) {
-                                self.check_purge_absent(ctx, bucket, &object, &opts.version_id).await?;
+                            if options.is_version_purge() && (is_err_object_not_found(&verr) || is_err_version_not_found(&verr)) {
+                                self.check_purge_absent(ctx, bucket, &object, &options.version_id).await?;
                             }
                             return Err(verr);
                         }
@@ -156,32 +156,32 @@ impl ErasureServerPools {
                 // the conditional delete rather than act on an unverified precondition.
                 return Err(InsufficientReadQuorum::default().into());
             }
-            if (opts.check_precond_fn.as_ref().unwrap())(check_info).await {
+            if (options.check_precond_fn.as_ref().unwrap())(check_info).await {
                 return Err(PreConditionFailed::default().into());
             }
             // Precondition satisfied; lower layers must not re-evaluate it.
-            opts.check_precond_fn = None;
+            options.check_precond_fn = None;
         }
 
         // Delete marker already present we are not going to create new delete markers.
-        if pinfo.obj_info.delete_marker && opts.version_id.is_empty() {
+        if pinfo.obj_info.delete_marker && options.version_id.is_empty() {
             pinfo.obj_info.name = decode_dir_object(&object);
             return Ok(pinfo.obj_info);
         }
 
         // Retire older copies before the newest copy for unversioned objects.
-        if !no_read_quorum_pools.is_empty() && !opts.versioned && !opts.version_suspended {
+        if !no_read_quorum_pools.is_empty() && !options.versioned && !options.version_suspended {
             if pinfo.obj_info.transitioned_object.status == lifecycle::TRANSITION_COMPLETE {
                 // Restored and remote copies can share a tier object. Reuse the
                 // reconciliation which keeps that reference out of premature GC.
-                return self.delete_object_reconciled(ctx, bucket, &object, opts).await;
+                return self.delete_object_reconciled(ctx, bucket, &object, options).await;
             }
-            return self.delete_object_from_all_pools(ctx, bucket, &object, opts, &no_read_quorum_pools).await;
+            return self.delete_object_from_all_pools(ctx, bucket, &object, options, &no_read_quorum_pools).await;
         }
 
         // All replication requests needs to go to pool with the object.
-        if opts.replication_request {
-            let r = self.server_pools[pinfo.index].delete_object(ctx, bucket, &object, opts).await;
+        if options.replication_request {
+            let r = self.server_pools[pinfo.index].delete_object(ctx, bucket, &object, options).await;
             return match r {
                 Ok(mut obj_info) => {
                     obj_info.name = decode_dir_object(&object);
@@ -195,12 +195,12 @@ impl ErasureServerPools {
         // holds the object, put the marker into the first one with a readable
         // version whose set can take the write, so that a set without quorum does
         // not fail the delete while another pool could take the marker.
-        if opts.version_id.is_empty() && no_read_quorum_pools.len() > 1 {
+        if options.version_id.is_empty() && no_read_quorum_pools.len() > 1 {
             for (idx, pool) in self.server_pools.iter().enumerate() {
                 if !pool_readable(&no_read_quorum_pools, idx) || delete_quorum_missing(pool, &object) {
                     continue;
                 }
-                let r = pool.delete_object(ctx, bucket, &object, opts).await;
+                let r = pool.delete_object(ctx, bucket, &object, options).await;
                 return match r {
                     Ok(mut obj_info) => {
                         obj_info.name = decode_dir_object(&object);
@@ -212,7 +212,7 @@ impl ErasureServerPools {
         }
 
         for pool in self.server_pools.iter() {
-            let r = pool.delete_object(ctx, bucket, &object, opts.clone()).await;
+            let r = pool.delete_object(ctx, bucket, &object, options.clone()).await;
             match r {
                 Err(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => {
                     // TODO(port): Go returns objInfo (Name set) together with err
@@ -227,14 +227,14 @@ impl ErasureServerPools {
         }
 
         obj_info.name = decode_dir_object(&object);
-        if !opts.version_id.is_empty() {
+        if !options.version_id.is_empty() {
             // TODO(port): Go returns objInfo together with the error
-            return Err(VersionNotFound { bucket: bucket.to_string(), object: object.clone(), version_id: opts.version_id.clone(), ..Default::default() }.into());
+            return Err(VersionNotFound { bucket: bucket.to_string(), object: object.clone(), version_id: options.version_id.clone(), ..Default::default() }.into());
         }
         Err(ObjectNotFound { bucket: bucket.to_string(), object: object.clone(), ..Default::default() }.into())
     }
 
-    pub(crate) async fn delete_object_from_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, pool_indices: &[PoolErrs]) -> Result<ObjectInfo> {
+    pub(crate) async fn delete_object_from_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, pool_indices: &[PoolErrs]) -> Result<ObjectInfo> {
         let mut obj_info = ObjectInfo::default();
         let mut err: Option<Error> = None;
         obj_info.name = decode_dir_object(object);
@@ -253,7 +253,7 @@ impl ErasureServerPools {
                     && v.type_ != RQ_INCONSISTENT_META {
                         return Err(InsufficientWriteQuorum::default().into());
                     }
-            let dres = self.server_pools[pe.index].delete_object(ctx, bucket, object, opts.clone()).await;
+            let dres = self.server_pools[pe.index].delete_object(ctx, bucket, object, options.clone()).await;
             if idx == 0 {
                 match dres {
                     Ok(dobj) => {
@@ -306,8 +306,8 @@ impl ErasureServerPools {
                 let res = pool.get_object_info(ctx, bucket, object, ObjectOptions { version_id: version_id.to_string(), no_lock: true, ..Default::default() }).await;
                 match res {
                     Ok(_) => return true,
-                    Err(err) => {
-                        if is_err_read_quorum(&err) || is_err_method_not_allowed(&err) {
+                    Err(error) => {
+                        if is_err_read_quorum(&error) || is_err_method_not_allowed(&error) {
                             return true;
                         }
                     }
@@ -320,13 +320,13 @@ impl ErasureServerPools {
 
 // deletesData reports whether deleting obj removes an object or a version, as
 // opposed to adding a delete marker (see erasureObjects.DeleteObjects).
-pub(crate) fn deletes_data(obj: &ObjectToDelete, opts: &ObjectOptions) -> bool {
-    if !obj.version_id.is_empty() {
+pub(crate) fn deletes_data(object: &ObjectToDelete, options: &ObjectOptions) -> bool {
+    if !object.version_id.is_empty() {
         return true;
     }
-    let mut versioned = opts.versioned;
-    if let Some(f) = &opts.prefix_enabled_fn {
-        versioned = f(&obj.object_name);
+    let mut versioned = options.versioned;
+    if let Some(f) = &options.prefix_enabled_fn {
+        versioned = f(&object.object_name);
     }
-    !versioned && !opts.version_suspended
+    !versioned && !options.version_suspended
 }

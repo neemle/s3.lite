@@ -200,9 +200,9 @@ pub fn parse_config_target_id(r: &mut dyn Read) -> Result<HashMap<String, bool>>
         if text == "" || text.starts_with(KV_COMMENT) {
             continue;
         }
-        let (_, _, tgt, err) = get_sub_sys(&text);
-        if let Some(err) = err {
-            return Err(err);
+        let (_, _, tgt, error) = get_sub_sys(&text);
+        if let Some(error) = error {
+            return Err(error);
         }
         ids.insert(tgt, true);
     }
@@ -369,14 +369,14 @@ fn lookup_region(site_kv: &KVS, region_kv: &KVS) -> Result<String> {
     if region == "" {
         // No region config found in the site-subsystem. So lookup the legacy
         // region sub-system.
-        if let Err(err) = check_valid_keys(REGION_SUB_SYS, region_kv, &DEFAULT_REGION_KVS, &[]) {
+        if let Err(error) = check_valid_keys(REGION_SUB_SYS, region_kv, &DEFAULT_REGION_KVS, &[]) {
             // An invalid key was found in the region sub-system.
             // Since the region sub-system cannot be (re)set as it
             // is legacy, we return an error to tell the user to
             // reset the region via the new command.
             return Err(errorf(format!(
                 "could not load region from legacy configuration as it was invalid - set the site region and name through the admin API ({})",
-                err)).into());
+                error)).into());
         }
 
         region = region_kv.get_value(REGION_NAME);

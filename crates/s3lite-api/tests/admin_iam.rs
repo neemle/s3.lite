@@ -134,12 +134,12 @@ async fn the_madmin_paths_are_gone() {
 async fn without_an_object_layer_the_reply_is_the_json_error() {
     for state in [fresh(), fresh()] {
         for (method, path) in ROUTES {
-            let resp = send(admin_routes(state), method, &format!("{BASE}{path}")).await;
-            assert_eq!(resp.status().as_u16(), 503, "{method} {path}");
-            assert_eq!(resp.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
-            assert!(resp.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
-            let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-            let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|err| panic!("{method} {path}: {err}"));
+            let response = send(admin_routes(state), method, &format!("{BASE}{path}")).await;
+            assert_eq!(response.status().as_u16(), 503, "{method} {path}");
+            assert_eq!(response.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
+            assert!(response.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{method} {path}: {error}"));
             assert!(json["error"].as_str().is_some_and(|e| e.contains("Server not initialized")), "{method} {path}: {json}");
         }
     }
@@ -153,9 +153,9 @@ fn call(method: &str, uri: &str, vars: &[(&str, &str)], body: &str) -> AdminCall
 
 /// The status and the JSON body of the error reply of a failed call.
 async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
-    let AdminErr(resp) = r.err().expect("the call ends with an error reply");
-    let status = resp.status().as_u16();
-    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let AdminErr(response) = r.err().expect("the call ends with an error reply");
+    let status = response.status().as_u16();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, serde_json::from_slice(&body).expect("a JSON error body"))
 }
 
@@ -178,9 +178,9 @@ async fn a_body_above_the_limit_is_too_large() {
 #[tokio::test(flavor = "multi_thread")]
 async fn plain_json_is_decoded() {
     let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], r#"{"members":["alice","bob"],"isRemove":true}"#);
-    let req: admin_types::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
-    assert_eq!(req.members, ["alice", "bob"]);
-    assert!(req.is_remove);
+    let request: admin_types::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
+    assert_eq!(request.members, ["alice", "bob"]);
+    assert!(request.is_remove);
     let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], r#"{"secretKey":"s3cr3tkey","status":"enabled"}"#);
     let user: admin_types::AddOrUpdateUserReq = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
     assert_eq!(user.secret_key, "s3cr3tkey");
@@ -284,8 +284,8 @@ fn replication_items_carry_what_changed() {
     assert_eq!((user.access_key.as_str(), user.is_delete_req), ("alice", true));
     assert_eq!(item.updated_at, at);
 
-    let req = admin_types::GroupAddRemove { group: "staff".into(), is_remove: true, ..Default::default() };
-    let item = group_change_item(req, at);
+    let request = admin_types::GroupAddRemove { group: "staff".into(), is_remove: true, ..Default::default() };
+    let item = group_change_item(request, at);
     assert_eq!(item.type_, admin_types::SRIAM_ITEM_GROUP_INFO);
     let group = item.group_info.expect("group change");
     assert_eq!((group.update_req.group.as_str(), group.update_req.is_remove), ("staff", true));
@@ -295,14 +295,14 @@ fn replication_items_carry_what_changed() {
 fn new_service_accounts_are_replicated_with_their_time() {
     let at = utc_now();
     let cred = s3lite_api::internal::auth::Credentials { access_key: "svc1".into(), parent_user: "alice".into(), ..Default::default() };
-    let opts = NewServiceAccountOpts::default();
-    let item = new_service_account_item(&cred, &opts, &admin_types::AddServiceAccountReq::default(), at);
+    let options = NewServiceAccountOpts::default();
+    let item = new_service_account_item(&cred, &options, &admin_types::AddServiceAccountReq::default(), at);
     assert_eq!(item.type_, admin_types::SRIAM_ITEM_SVC_ACC);
     assert_eq!(item.updated_at, at);
     let create = item.svc_acc_change.and_then(|change| change.create).expect("a creation");
     assert_eq!((create.access_key.as_str(), create.parent.as_str()), ("svc1", "alice"));
-    let resp = add_service_account_resp(&cred);
-    assert_eq!(resp.credentials.access_key, "svc1");
+    let response = add_service_account_resp(&cred);
+    assert_eq!(response.credentials.access_key, "svc1");
 }
 
 #[test]

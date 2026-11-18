@@ -40,14 +40,14 @@ pub fn parse_trusted_proxies(value: &str, what: &str) -> Result<TrustedProxies> 
             continue;
         }
 
-        let Ok(addr) = field.parse::<IpAddr>() else {
+        let Ok(address) = field.parse::<IpAddr>() else {
             return Err(errorf(format!("invalid {} {:?}", what, field)).into());
         };
         let mut bits = 32;
-        if addr.is_ipv6() {
+        if address.is_ipv6() {
             bits = 128;
         }
-        prefixes.0.push(IpNet::new(addr, bits).unwrap());
+        prefixes.0.push(IpNet::new(address, bits).unwrap());
     }
 
     Ok(prefixes)
@@ -76,12 +76,12 @@ impl TrustedProxies {
             return false;
         }
 
-        let Ok(addr) = ip.parse::<IpAddr>() else {
+        let Ok(address) = ip.parse::<IpAddr>() else {
             return false;
         };
 
         for prefix in t.0.iter() {
-            if prefix.contains(&addr) {
+            if prefix.contains(&address) {
                 return true;
             }
         }

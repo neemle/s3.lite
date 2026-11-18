@@ -135,12 +135,12 @@ fn start_connection(c: Connection, o: &ConnectionParams) -> Arc<Connection> {
 }
 
 // Waits until the watched value is true, or its sender is gone; returns at once without a receiver.
-pub(super) async fn wait_until_true(rx: Option<tokio::sync::watch::Receiver<bool>>) {
-    let Some(mut rx) = rx else {
+pub(super) async fn wait_until_true(receiver: Option<tokio::sync::watch::Receiver<bool>>) {
+    let Some(mut receiver) = receiver else {
         return;
     };
-    while !*rx.borrow() {
-        if rx.changed().await.is_err() {
+    while !*receiver.borrow() {
+        if receiver.changed().await.is_err() {
             break;
         }
     }
@@ -148,12 +148,12 @@ pub(super) async fn wait_until_true(rx: Option<tokio::sync::watch::Receiver<bool
 
 impl Connection {
     // Subroute returns a static subroute for the connection.
-    pub fn subroute(self: &Arc<Self>, s: &str) -> Option<Subroute> {
+    pub fn subroute(self: &Arc<Self>, text: &str) -> Option<Subroute> {
         Some(Subroute {
             connection: self.clone(),
-            route: s.to_string(),
-            sub_id: make_sub_handler_id(HandlerID(0), s),
-            trace: self.trace.as_ref().and_then(|t| Tracer::subroute(Some(t.as_ref()), s)),
+            route: text.to_string(),
+            sub_id: make_sub_handler_id(HandlerID(0), text),
+            trace: self.trace.as_ref().and_then(|t| Tracer::subroute(Some(t.as_ref()), text)),
         })
     }
 }
@@ -161,8 +161,8 @@ impl Connection {
 impl Subroute {
     // Subroute adds a subroute to the subroute.
     // The subroutes are combined with '/'.
-    pub fn subroute(&self, s: &str) -> Subroute {
-        let route = [self.route.as_str(), s].join("/");
+    pub fn subroute(&self, text: &str) -> Subroute {
+        let route = [self.route.as_str(), text].join("/");
         Subroute {
             connection: self.connection.clone(),
             sub_id: make_sub_handler_id(HandlerID(0), &route),

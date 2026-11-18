@@ -224,36 +224,36 @@ impl KMS {
 
     // CreateKey creates the master key req.Name. It returns
     // ErrKeyExists if the key already exists.
-    pub async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
+    pub async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
         let k = self;
         let start = Instant::now();
-        let err = k.conn.create_key(req).await;
-        k.update_metrics(err.as_ref().err(), start.elapsed());
+        let error = k.conn.create_key(request).await;
+        k.update_metrics(error.as_ref().err(), start.elapsed());
 
-        err
+        error
     }
 
     // ListKeys returns a list of keys with metadata and a potential
     // next name from where to continue a subsequent listing.
-    pub async fn list_keys(&self, req: &mut ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    pub async fn list_keys(&self, request: &mut ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let k = self;
-        if req.prefix == "*" {
-            req.prefix = String::new();
+        if request.prefix == "*" {
+            request.prefix = String::new();
         }
-        k.conn.list_keys(req).await
+        k.conn.list_keys(request).await
     }
 
     // GenerateKey generates a new data key using the master key req.Name.
     // It returns ErrKeyNotFound if the key does not exist. If req.Name is
     // empty, the KMS default key is used.
-    pub async fn generate_key(&self, req: &mut GenerateKeyRequest) -> Result<DEK> {
+    pub async fn generate_key(&self, request: &mut GenerateKeyRequest) -> Result<DEK> {
         let k = self;
-        if req.name == "" {
-            req.name = k.default_key.clone();
+        if request.name == "" {
+            request.name = k.default_key.clone();
         }
 
         let start = Instant::now();
-        let dek = k.conn.generate_key(req).await;
+        let dek = k.conn.generate_key(request).await;
         k.update_metrics(dek.as_ref().err(), start.elapsed());
 
         dek
@@ -261,10 +261,10 @@ impl KMS {
 
     // Decrypt decrypts a ciphertext using the master key req.Name.
     // It returns ErrKeyNotFound if the key does not exist.
-    pub async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    pub async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
         let k = self;
         let start = Instant::now();
-        let plaintext = k.conn.decrypt(req).await;
+        let plaintext = k.conn.decrypt(request).await;
         k.update_metrics(plaintext.as_ref().err(), start.elapsed());
 
         plaintext
@@ -272,14 +272,14 @@ impl KMS {
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    pub async fn mac(&self, req: &mut MACRequest) -> Result<Vec<u8>> {
+    pub async fn mac(&self, request: &mut MACRequest) -> Result<Vec<u8>> {
         let k = self;
-        if req.name == "" {
-            req.name = k.default_key.clone();
+        if request.name == "" {
+            request.name = k.default_key.clone();
         }
 
         let start = Instant::now();
-        let mac = k.conn.mac(req).await;
+        let mac = k.conn.mac(request).await;
         k.update_metrics(mac.as_ref().err(), start.elapsed());
 
         mac

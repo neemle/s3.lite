@@ -98,12 +98,12 @@ impl LocalLocker {
     }
 
     pub fn string(&self) -> String {
-        crate::envs::types_env::with_endpoint_ctx(self.app, |srv| self.app.rt.endpoints.read().localhost(srv))
+        crate::envs::types_env::with_endpoint_ctx(self.app, |server| self.app.rt.endpoints.read().localhost(server))
     }
 
-    pub(crate) fn can_take_lock(&self, st: &LocalLockerState, resources: &[String]) -> bool {
+    pub(crate) fn can_take_lock(&self, state: &LocalLockerState, resources: &[String]) -> bool {
         for resource in resources {
-            let lock_taken = st.lock_map.contains_key(resource);
+            let lock_taken = state.lock_map.contains_key(resource);
             if lock_taken {
                 return false;
             }
@@ -152,20 +152,20 @@ impl LocalLocker {
         // Wait for mutex
         // (the guard is scoped so it is never held across the await below)
         {
-            let mut st = self.get_mutex();
+            let mut state = self.get_mutex();
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            if self.can_take_lock(&st, &args.resources) {
-                self.grant_write_lock(&mut st, &args);
+            if self.can_take_lock(&state, &args.resources) {
+                self.grant_write_lock(&mut state, &args);
                 return Ok(true);
             }
             // Only a single-resource write blocked exclusively by listing recovery
             // readers gets a short, bounded opportunity to succeed in this attempt.
-            if args.resources.len() != 1 || st.listing_waiters >= LISTING_LOCK_WAIT_LIMIT || !is_listing_read_lock(st.lock_map.get(&args.resources[0]).map(std::vec::Vec::as_slice).unwrap_or(&[])) {
+            if args.resources.len() != 1 || state.listing_waiters >= LISTING_LOCK_WAIT_LIMIT || !is_listing_read_lock(state.lock_map.get(&args.resources[0]).map(std::vec::Vec::as_slice).unwrap_or(&[])) {
                 return Ok(false);
             }
-            st.listing_waiters += 1;
+            state.listing_waiters += 1;
         } // l.mutex.Unlock()
         tokio::select! {
             _ = ctx.cancelled() => {}
@@ -173,8 +173,8 @@ impl LocalLocker {
         }
         // Restore the mutex before returning to the existing deferred unlock.
         // Readers or another writer may have entered while it was released.
-        let mut st = self.get_mutex();
-        st.listing_waiters -= 1;
+        let mut state = self.get_mutex();
+        state.listing_waiters -= 1;
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
@@ -182,20 +182,20 @@ impl LocalLocker {
             self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
-        if !self.can_take_lock(&st, &args.resources) {
+        if !self.can_take_lock(&state, &args.resources) {
             return Ok(false);
         }
-        self.grant_write_lock(&mut st, &args);
+        self.grant_write_lock(&mut state, &args);
         Ok(true)
     }
 
     // No locks held on the all resources, so claim write
     // lock on all resources at once.
-    fn grant_write_lock(&self, st: &mut LocalLockerState, args: &dsync::LockArgs) {
+    fn grant_write_lock(&self, state: &mut LocalLockerState, args: &dsync::LockArgs) {
         let now = utc_now();
         let now_nano = now.timestamp_nanos_opt().unwrap_or(0);
         for (i, resource) in args.resources.iter().enumerate() {
-            st.lock_map.insert(resource.clone(), vec![
+            state.lock_map.insert(resource.clone(), vec![
                 LockRequesterInfo {
                     name: resource.clone(),
                     writer: true,
@@ -209,13 +209,13 @@ impl LocalLocker {
                     idx: i as i64,
                 },
             ]);
-            st.lock_uid.insert(format_uuid(&args.uid, i as i64), resource.clone());
+            state.lock_uid.insert(format_uuid(&args.uid, i as i64), resource.clone());
         }
     }
 }
 
-pub(crate) fn format_uuid(s: &str, idx: i64) -> String {
-    concat(&[s, &idx.to_string()])
+pub(crate) fn format_uuid(text: &str, index: i64) -> String {
+    concat(&[text, &index.to_string()])
 }
 
 impl LocalLocker {
@@ -224,12 +224,12 @@ impl LocalLocker {
             return Err(anyhow!("internal error: localLocker.Unlock called with more than {MAX_DELETE_LIST} resources"));
         }
 
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
 
         let mut reply = false;
         let mut err: Option<Error> = None;
         for resource in args.resources.iter() {
-            let lri = st.lock_map.get(resource).cloned();
+            let lri = state.lock_map.get(resource).cloned();
             let ok = lri.is_some();
             let mut lri = lri.unwrap_or_default();
             if ok && !is_write_lock(&lri) {
@@ -238,7 +238,7 @@ impl LocalLocker {
                 continue;
             }
             if ok {
-                reply = self.remove_entry(&mut st, resource, &args, &mut lri) || reply;
+                reply = self.remove_entry(&mut state, resource, &args, &mut lri) || reply;
             }
         }
         err.map_or(Ok(reply), Err)
@@ -248,20 +248,20 @@ impl LocalLocker {
     // lockRequesterInfo array or the whole array from the map (in case of a write lock
     // or last read lock)
     // UID and optionally owner must match for entries to be deleted.
-    pub(crate) fn remove_entry(&self, st: &mut LocalLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<LockRequesterInfo>) -> bool {
+    pub(crate) fn remove_entry(&self, state: &mut LocalLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<LockRequesterInfo>) -> bool {
         // Find correct entry to remove based on uid.
         for index in 0..lri.len() {
             let entry = lri[index].clone();
             if entry.uid == args.uid && (args.owner.is_empty() || entry.owner == args.owner) {
                 if lri.len() == 1 {
                     // Remove the write lock.
-                    st.lock_map.remove(name);
+                    state.lock_map.remove(name);
                 } else {
                     // Remove the appropriate read lock.
                     lri.remove(index);
-                    st.lock_map.insert(name.to_string(), lri.clone());
+                    state.lock_map.insert(name.to_string(), lri.clone());
                 }
-                st.lock_uid.remove(&format_uuid(&args.uid, entry.idx));
+                state.lock_uid.remove(&format_uuid(&args.uid, entry.idx));
                 return true;
             }
         }
@@ -284,18 +284,18 @@ impl LocalLocker {
         // (the guard is scoped so it is never held across the await below)
         let resource = args.resources[0].clone();
         {
-            let mut st = self.get_mutex();
+            let mut state = self.get_mutex();
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let lri = st.lock_map.get(&resource).cloned();
+            let lri = state.lock_map.get(&resource).cloned();
             let ok = lri.is_some();
-            if !(ok && is_write_lock(lri.as_ref().unwrap()) && st.listing_waiters < LISTING_LOCK_WAIT_LIMIT && is_listing_read_lock(&[LockRequesterInfo { source: args.source.clone(), ..Default::default() }])) {
-                return Ok(self.grant_read_lock(&mut st, &resource, &args));
+            if !(ok && is_write_lock(lri.as_ref().unwrap()) && state.listing_waiters < LISTING_LOCK_WAIT_LIMIT && is_listing_read_lock(&[LockRequesterInfo { source: args.source.clone(), ..Default::default() }])) {
+                return Ok(self.grant_read_lock(&mut state, &resource, &args));
             }
             // Only a positively identified listing read blocked by a writer may
             // wait once. A long or replacement writer still rejects normally.
-            st.listing_waiters += 1;
+            state.listing_waiters += 1;
         } // l.mutex.Unlock()
         tokio::select! {
             _ = ctx.cancelled() => {}
@@ -303,8 +303,8 @@ impl LocalLocker {
         }
         // Restore the mutex before the existing deferred unlock, then use
         // the current holders in the normal read-lock grant path below.
-        let mut st = self.get_mutex();
-        st.listing_waiters -= 1;
+        let mut state = self.get_mutex();
+        state.listing_waiters -= 1;
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
@@ -312,11 +312,11 @@ impl LocalLocker {
             self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
-        Ok(self.grant_read_lock(&mut st, &resource, &args))
+        Ok(self.grant_read_lock(&mut state, &resource, &args))
     }
 
-    fn grant_read_lock(&self, st: &mut LocalLockerState, resource: &String, args: &dsync::LockArgs) -> bool {
-        let lri = st.lock_map.get(resource).cloned();
+    fn grant_read_lock(&self, state: &mut LocalLockerState, resource: &String, args: &dsync::LockArgs) -> bool {
+        let lri = state.lock_map.get(resource).cloned();
         let ok = lri.is_some();
         let now = utc_now();
         let now_nano = now.timestamp_nanos_opt().unwrap_or(0);
@@ -336,13 +336,13 @@ impl LocalLocker {
             reply = !is_write_lock(lri.as_ref().unwrap());
             if reply {
                 // Unless there is a write lock
-                st.lock_map.get_mut(resource).unwrap().push(lr_info);
-                st.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
+                state.lock_map.get_mut(resource).unwrap().push(lr_info);
+                state.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
             }
         } else {
             // No locks held on the given name, so claim (first) read lock
-            st.lock_map.insert(resource.clone(), vec![lr_info]);
-            st.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
+            state.lock_map.insert(resource.clone(), vec![lr_info]);
+            state.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
             reply = true;
         }
         reply
@@ -353,10 +353,10 @@ impl LocalLocker {
             return Err(anyhow!("internal error: localLocker.RUnlock called with more than one resource"));
         }
 
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
 
         let resource = args.resources[0].clone();
-        let lri = st.lock_map.get(&resource).cloned();
+        let lri = state.lock_map.get(&resource).cloned();
         let reply = lri.is_some();
         if !reply {
             // No lock is held on the given name
@@ -367,7 +367,7 @@ impl LocalLocker {
             // A write-lock is held, cannot release a read lock
             return Err(anyhow!("RUnlock attempted on a write locked entity: {resource}"));
         }
-        self.remove_entry(&mut st, &resource, &args, &mut lri);
+        self.remove_entry(&mut state, &resource, &args, &mut lri);
         Ok(reply)
     }
 }

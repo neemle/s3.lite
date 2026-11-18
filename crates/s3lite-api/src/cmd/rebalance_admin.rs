@@ -65,19 +65,19 @@ fn time_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub(crate) async fn rebalance_status(ctx: &Ctx, z: &ErasureServerPools) -> Result<RebalanceAdminStatus> {
+pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) -> Result<RebalanceAdminStatus> {
     // Load latest rebalance status
-    let mut meta = RebalanceMeta::default();
-    meta.load(ctx, z.server_pools[0].as_ref()).await?;
+    let mut metadata = RebalanceMeta::default();
+    metadata.load(ctx, erasure_server_pools.server_pools[0].as_ref()).await?;
 
     // Compute disk usage percentage
-    let si = z.storage_info(ctx, true).await;
+    let si = erasure_server_pools.storage_info(ctx, true).await;
     #[derive(Clone, Default)]
     struct DiskStat {
         available_space: u64,
         total_space: u64,
     }
-    let mut disk_stats: Vec<DiskStat> = vec![DiskStat::default(); z.server_pools.len()];
+    let mut disk_stats: Vec<DiskStat> = vec![DiskStat::default(); erasure_server_pools.server_pools.len()];
     for disk in si.disks.iter() {
         // Ignore invalid.
         if disk.pool_index < 0 || disk_stats.len() <= disk.pool_index as usize {
@@ -88,13 +88,13 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, z: &ErasureServerPools) -> Resul
         disk_stats[disk.pool_index as usize].total_space += disk.total_space;
     }
 
-    let mut stop_time = meta.stopped_at;
+    let mut stop_time = metadata.stopped_at;
     let mut r = RebalanceAdminStatus {
-        id: meta.id.clone(),
-        stopped_at: meta.stopped_at,
-        pools: vec![RebalancePoolStatus::default(); meta.pool_stats.len()],
+        id: metadata.id.clone(),
+        stopped_at: metadata.stopped_at,
+        pools: vec![RebalancePoolStatus::default(); metadata.pool_stats.len()],
     };
-    for (i, ps) in meta.pool_stats.iter().enumerate() {
+    for (i, ps) in metadata.pool_stats.iter().enumerate() {
         let ps = ps.as_ref().unwrap();
         r.pools[i] = RebalancePoolStatus {
             id: i as i64,
@@ -109,7 +109,7 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, z: &ErasureServerPools) -> Resul
         // pf_c = (f_i + x)/c_i,
         // pf_c - percentage free space across pools, f_i - ith pool's free space, c_i - ith pool's capacity
         // i.e. x = c_i*pfc -f_i
-        let total_bytes_to_rebal = ps.init_capacity as f64 * meta.percent_free_goal - ps.init_free_space as f64;
+        let total_bytes_to_rebal = ps.init_capacity as f64 * metadata.percent_free_goal - ps.init_free_space as f64;
         let mut elapsed: i64 = (Timestamp::now() - ps.info.start_time).num_nanoseconds().unwrap_or(0);
         let mut eta: i64 = go_float_to_duration(total_bytes_to_rebal * elapsed as f64 / ps.bytes as f64);
         if !time_is_zero(&ps.info.end_time) {

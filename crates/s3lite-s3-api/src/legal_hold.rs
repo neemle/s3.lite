@@ -19,30 +19,30 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
 
-pub(crate) async fn put_object_legal_hold(req: S3Request<PutObjectLegalHoldInput>) -> S3Result<S3Response<PutObjectLegalHoldOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("PutObjectLegalHold", &req, &i.bucket, &i.key)?;
-    require_bucket(&cx, &i.bucket).await?;
-    require_checksum(&cx)?;
-    require_lock(&cx, &i.bucket).await?;
+pub(crate) async fn put_object_legal_hold(request: S3Request<PutObjectLegalHoldInput>) -> S3Result<S3Response<PutObjectLegalHoldOutput>> {
+    let i = &request.input;
+    let context = Cx::of("PutObjectLegalHold", &request, &i.bucket, &i.key)?;
+    require_bucket(&context, &i.bucket).await?;
+    require_checksum(&context)?;
+    require_lock(&context, &i.bucket).await?;
     let hold = parse(i.legal_hold.as_ref())?;
-    let target = Target::open(cx, &i.bucket, &i.key).await?;
-    let oi = target.write_metadata(hold_fn(&target, hold)).await?;
-    target.settle(event::OBJECT_CREATED_PUT_LEGAL_HOLD, &oi).await;
+    let target = Target::open(context, &i.bucket, &i.key).await?;
+    let object_info = target.write_metadata(hold_fn(&target, hold)).await?;
+    target.settle(event::OBJECT_CREATED_PUT_LEGAL_HOLD, &object_info).await;
     Ok(S3Response::new(PutObjectLegalHoldOutput::default()))
 }
 
-pub(crate) async fn get_object_legal_hold(req: S3Request<GetObjectLegalHoldInput>) -> S3Result<S3Response<GetObjectLegalHoldOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("GetObjectLegalHold", &req, &i.bucket, &i.key)?;
-    require_lock(&cx, &i.bucket).await?;
-    let target = Target::open(cx, &i.bucket, &i.key).await?;
-    let oi = target.read_info().await?;
-    let hold = objectlock::get_object_legal_hold_meta(&oi.user_defined);
+pub(crate) async fn get_object_legal_hold(request: S3Request<GetObjectLegalHoldInput>) -> S3Result<S3Response<GetObjectLegalHoldOutput>> {
+    let i = &request.input;
+    let context = Cx::of("GetObjectLegalHold", &request, &i.bucket, &i.key)?;
+    require_lock(&context, &i.bucket).await?;
+    let target = Target::open(context, &i.bucket, &i.key).await?;
+    let object_info = target.read_info().await?;
+    let hold = objectlock::get_object_legal_hold_meta(&object_info.user_defined);
     if hold.is_blank() {
         return Err(target.cx.deny(ERR_NO_SUCH_OBJECT_LOCK_CONFIGURATION));
     }
-    target.announce(event::OBJECT_ACCESSED_GET_LEGAL_HOLD, &oi).await;
+    target.announce(event::OBJECT_ACCESSED_GET_LEGAL_HOLD, &object_info).await;
     let shown = ObjectLockLegalHold { status: Some(ObjectLockLegalHoldStatus::from(hold.status.to_string())) };
     Ok(S3Response::new(GetObjectLegalHoldOutput { legal_hold: Some(shown) }))
 }
@@ -61,14 +61,14 @@ fn parse(hold: Option<&ObjectLockLegalHold>) -> S3Result<objectlock::ObjectLegal
 
 /// The metadata callback of a legal-hold change: the status, a monotonic timestamp and the replication decision.
 fn hold_fn(target: &Target, hold: objectlock::ObjectLegalHold) -> EvalMetadataFn {
-    let (scope, opts) = (Scope::new(&target.cx, &target.bucket, &target.key), target.opts.clone());
+    let (scope, options) = (Scope::new(&target.cx, &target.bucket, &target.key), target.opts.clone());
     Arc::new(move |mut oi: ObjectInfo, _gerr: Option<anyhow::Error>| {
-        let (scope, opts, hold) = (scope.clone(), opts.clone(), hold.clone());
+        let (scope, options, hold) = (scope.clone(), options.clone(), hold.clone());
         Box::pin(async move {
             let key = xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase();
             oi.user_defined.insert(key, hold.status.to_string().to_uppercase());
             stamp(&mut oi, OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP);
-            let dsc = scope.mark_replication(&mut oi, &opts).await;
+            let dsc = scope.mark_replication(&mut oi, &options).await;
             (oi, dsc, None)
         })
     })

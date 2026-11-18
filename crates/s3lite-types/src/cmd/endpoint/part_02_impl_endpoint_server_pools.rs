@@ -38,10 +38,10 @@ impl EndpointServerPools {
     // GetNodes returns a sorted list of nodes in this cluster
     pub fn get_nodes(&self) -> Vec<Node> {
         let mut nodes_map: HashMap<String, Node> = HashMap::new();
-        for ep in self.all_endpoints() {
-            let node = nodes_map.entry(ep.url.host.clone()).or_insert_with(|| Node::from_endpoint(ep));
-            if !node.pools.contains(&ep.pool_idx) {
-                node.pools.push(ep.pool_idx);
+        for endpoint in self.all_endpoints() {
+            let node = nodes_map.entry(endpoint.url.host.clone()).or_insert_with(|| Node::from_endpoint(endpoint));
+            if !node.pools.contains(&endpoint.pool_idx) {
+                node.pools.push(endpoint.pool_idx);
             }
         }
         let mut nodes: Vec<Node> = nodes_map.into_values().collect();
@@ -51,7 +51,7 @@ impl EndpointServerPools {
 
     // GetPoolIdx return pool index
     pub fn get_pool_idx(&self, pool: &str) -> i64 {
-        self.iter().position(|ep| ep.cmd_line == pool).map_or(-1, |id| id as i64)
+        self.iter().position(|endpoint| endpoint.cmd_line == pool).map_or(-1, |id| id as i64)
     }
 
     // Legacy returns 'true' if the s3.lite server commandline was
@@ -64,12 +64,12 @@ impl EndpointServerPools {
     // Add add pool endpoints
     pub fn add_entry(&mut self, zeps: PoolEndpoints) -> Result<()> {
         let mut exist_set = set::new_string_set();
-        for ep in self.all_endpoints() {
-            exist_set.add_entry(ep.string());
+        for endpoint in self.all_endpoints() {
+            exist_set.add_entry(endpoint.string());
         }
         // Validate if there are duplicate endpoints across serverPools
-        for ep in zeps.endpoints.iter() {
-            if exist_set.includes(ep.string()) {
+        for endpoint in zeps.endpoints.iter() {
+            if exist_set.includes(endpoint.string()) {
                 return Err(anyhow!("duplicate endpoints found"));
             }
         }
@@ -78,7 +78,7 @@ impl EndpointServerPools {
     }
 
     // Localhost - returns the local hostname from list of endpoints
-    pub fn localhost(&self, srv: &EndpointCtx) -> String {
+    pub fn localhost(&self, server: &EndpointCtx) -> String {
         if let Some(endpoint) = self.all_endpoints().find(|e| e.is_local && e.url.host != "") {
             let u = url::URL {
                 scheme: endpoint.url.scheme.clone(),
@@ -87,11 +87,11 @@ impl EndpointServerPools {
             };
             return u.string();
         }
-        let mut host = srv.srv_host.clone();
+        let mut host = server.srv_host.clone();
         if host == "" {
             host = sort_i_ps(LOCAL_IP4.to_slice())[0].clone();
         }
-        format!("{}://{}", get_url_scheme(srv.is_tls), net::join_host_port(&host, &srv.srv_port))
+        format!("{}://{}", get_url_scheme(server.is_tls), net::join_host_port(&host, &server.srv_port))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
@@ -116,7 +116,7 @@ impl EndpointServerPools {
 
     // NEndpoints - returns number of endpoints
     pub fn n_endpoints(&self) -> usize {
-        self.iter().map(|ep| ep.endpoints.len()).sum()
+        self.iter().map(|endpoint| endpoint.endpoints.len()).sum()
     }
 
     // GridHosts will return all peers, including local.
@@ -180,8 +180,8 @@ impl EndpointServerPools {
             }
             let host = match xnet::parse_host(host_str) {
                 Ok(h) => h,
-                Err(err) => {
-                    internal_log_if(&GLOBAL_CONTEXT, err, &[]);
+                Err(error) => {
+                    internal_log_if(&GLOBAL_CONTEXT, error, &[]);
                     continue;
                 }
             };

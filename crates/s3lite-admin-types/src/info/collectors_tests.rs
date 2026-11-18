@@ -175,10 +175,10 @@ fn updatedb_is_reported_as_a_system_error() {
     let fx = Fixture::new("sysupdatedb");
     fx.write("/proc/cmdline", "quiet");
     fx.write("/usr/bin/updatedb", "#!/bin/sh");
-    let dir = fx.root.join("usr/bin");
-    assert!(in_dirs(&format!("/nonexistent:{}", dir.display()), "updatedb"));
+    let directory = fx.root.join("usr/bin");
+    assert!(in_dirs(&format!("/nonexistent:{}", directory.display()), "updatedb"));
     assert!(!in_dirs("/nonexistent", "updatedb") && !in_dirs("", "updatedb"));
-    assert!(sys_errors("n", &format!("/nonexistent:{}", dir.display())).errors.contains(&SYS_ERR_UPDATEDB_INSTALLED.to_string()));
+    assert!(sys_errors("n", &format!("/nonexistent:{}", directory.display())).errors.contains(&SYS_ERR_UPDATEDB_INSTALLED.to_string()));
     assert!(!sys_errors("n", "/nonexistent").errors.contains(&SYS_ERR_UPDATEDB_INSTALLED.to_string()));
 }
 

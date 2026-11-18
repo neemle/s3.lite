@@ -30,14 +30,14 @@ pub(crate) fn syscall_setsockopt_int(fd: i32, level: i32, opt: i32, value: i32) 
 }
 
 // syscall.SetsockoptString
-pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
+pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, text: &str) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
             fd,
             level,
             opt,
-            s.as_ptr() as *const libc::c_void,
-            s.len() as libc::socklen_t,
+            text.as_ptr() as *const libc::c_void,
+            text.len() as libc::socklen_t,
         )
     };
     if rc != 0 {
@@ -46,7 +46,7 @@ pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, s: &str) 
     Ok(())
 }
 
-pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
+pub(crate) fn set_tcp_parameters_fn(options: TCPOptions) -> ControlFn {
     Arc::new(move |_network: &str, address: &str, c: RawConn| -> Result<()> {
         let mut address = address.to_string();
         // c.Control(func(fdPtr uintptr) {
@@ -59,15 +59,15 @@ pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
             let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, 1);
 
             // Enable custom socket send/recv buffers.
-            if opts.send_buf_size > 0 {
-                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, opts.send_buf_size as i32);
+            if options.send_buf_size > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, options.send_buf_size as i32);
             }
 
-            if opts.recv_buf_size > 0 {
-                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, opts.recv_buf_size as i32);
+            if options.recv_buf_size > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, options.recv_buf_size as i32);
             }
 
-            if opts.no_delay {
+            if options.no_delay {
                 let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
                 let _ = syscall_setsockopt_int(fd, libc::SOL_TCP, libc::TCP_CORK, 0);
             }
@@ -108,11 +108,11 @@ pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
             //    https://blog.cloudflare.com/when-tcp-sockets-refuse-to-die/
             // This is a sensitive configuration, it is better to set it to high values, > 60 secs since it can
             // affect clients reading data with a very slow pace  (disappropriate with socket buffer sizes)
-            if opts.user_timeout > 0 {
-                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, opts.user_timeout as i32);
+            if options.user_timeout > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, options.user_timeout as i32);
             }
 
-            if opts.interface != "" {
+            if options.interface != "" {
                 if let Ok((h, _)) = net_split_host_port(&address) {
                     address = h;
                 }
@@ -120,7 +120,7 @@ pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
                 // To catch all kinds of special cases this filters specifically for loopback networks.
                 if let Ok(ip) = address.parse::<std::net::IpAddr>()
                     && !ip.is_loopback() {
-                        let _ = syscall_setsockopt_string(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.interface);
+                        let _ = syscall_setsockopt_string(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &options.interface);
                     }
             }
         }
@@ -133,23 +133,23 @@ pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
 pub type DialContext = Arc<dyn Fn(CancellationToken, String, String) -> BoxFuture<'static, Result<Conn>> + Send + Sync>;
 
 // NewInternodeDialContext setups a custom dialer for internode communication
-pub fn new_internode_dial_context(dial_timeout: Duration, opts: TCPOptions) -> DialContext {
-    Arc::new(move |ctx: CancellationToken, network: String, addr: String| {
-        let opts = opts.clone();
+pub fn new_internode_dial_context(dial_timeout: Duration, options: TCPOptions) -> DialContext {
+    Arc::new(move |ctx: CancellationToken, network: String, address: String| {
+        let options = options.clone();
         async move {
             let dialer = NetDialer {
                 timeout: dial_timeout,
                 keep_alive: Duration::ZERO,
-                control: Some(set_tcp_parameters_fn(opts.clone())),
+                control: Some(set_tcp_parameters_fn(options.clone())),
             };
-            let conn = dialer.dial_context(ctx, &network, &addr).await?;
-            if let Some(drive_op_timeout) = &opts.drive_op_timeout {
+            let connection = dialer.dial_context(ctx, &network, &address).await?;
+            if let Some(drive_op_timeout) = &options.drive_op_timeout {
                 // Read deadlines are sufficient for now as per various
                 // scenarios of hung node detection, we may add Write deadlines
                 // if needed later on. (IdleConn is the async stand-in for deadlineconn.DeadlineConn.)
-                return Ok(Box::new(IdleConn::new(conn, drive_op_timeout(), Duration::ZERO)) as Conn);
+                return Ok(Box::new(IdleConn::new(connection, drive_op_timeout(), Duration::ZERO)) as Conn);
             }
-            Ok(conn)
+            Ok(connection)
         }
         .boxed()
     })

@@ -44,8 +44,8 @@ pub fn anonymous_credentials() -> Credentials {
 }
 
 /// ContainsReservedChars - returns whether the input string contains reserved characters.
-pub fn contains_reserved_chars(s: &str) -> bool {
-    s.chars().any(|c| RESERVED_CHARS.contains(c))
+pub fn contains_reserved_chars(text: &str) -> bool {
+    text.chars().any(|c| RESERVED_CHARS.contains(c))
 }
 
 /// IsAccessKeyValid - validate access key for right length.
@@ -344,10 +344,10 @@ pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> 
 /// crypto/rand.Reader
 pub(super) struct RandReader;
 impl Read for RandReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         
-        rand::rngs::SysRng.try_fill_bytes(buf).expect("operating system randomness");
-        Ok(buf.len())
+        rand::rngs::SysRng.try_fill_bytes(buffer).expect("operating system randomness");
+        Ok(buffer.len())
     }
 }
 

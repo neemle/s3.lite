@@ -14,7 +14,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// RemovePeerCluster - removes one or more clusters from site replication configuration.
-    pub async fn remove_peer_cluster(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
+    pub async fn remove_peer_cluster(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
         // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
@@ -52,7 +52,7 @@ impl SiteReplicationSys {
                 let rmv_endpoints = &rmv_endpoints;
                 wg.push(
                     async move {
-                        let err = self.remove_remote_targets_for_endpoint(repl, object_api, rmv_endpoints, false).await;
+                        let err = self.remove_remote_targets_for_endpoint(replication, object_api, rmv_endpoints, false).await;
                         Some((self.deployment_id(), err))
                     }
                     .boxed(),
@@ -70,9 +70,9 @@ impl SiteReplicationSys {
                         }
                     };
                     // set the requesting site's deploymentID for verification of peer request
-                    let mut req = rreq.clone();
-                    req.requesting_dep_id = self.deployment_id();
-                    if let Err(err) = site_client.remove_peer(&req).await {
+                    let mut request = rreq.clone();
+                    request.requesting_dep_id = self.deployment_id();
+                    if let Err(err) = site_client.remove_peer(&request).await {
                         if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) {
                             // ignore if peer is already removed.
                             return None;
@@ -150,7 +150,7 @@ impl SiteReplicationSys {
 
     /// InternalRemoveReq - sends an unlink request to peer cluster to remove one or more sites
     /// from the site replication configuration.
-    pub async fn internal_remove_req(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
+    pub async fn internal_remove_req(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
         let (snapshot, ok) = self.state_snapshot();
         if !ok {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
@@ -196,7 +196,7 @@ impl SiteReplicationSys {
             updated_peers.remove(&info.deployment_id);
             rmv_endpoints.push(info.endpoint.clone());
         }
-        self.remove_remote_targets_for_endpoint(repl, object_api, &rmv_endpoints, unlink_self).await?;
+        self.remove_remote_targets_for_endpoint(replication, object_api, &rmv_endpoints, unlink_self).await?;
         let mut state = SrState::default();
         if !unlink_self {
             state = SrState {
@@ -214,8 +214,8 @@ impl SiteReplicationSys {
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
-    pub(crate) async fn remove_remote_targets_for_endpoint(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
-        let targets = repl.bucket_target_sys.list_targets(&GLOBAL_CONTEXT, "", admin_types::REPLICATION_SERVICE.as_ref());
+    pub(crate) async fn remove_remote_targets_for_endpoint(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
+        let targets = replication.bucket_target_sys.list_targets(&GLOBAL_CONTEXT, "", admin_types::REPLICATION_SERVICE.as_ref());
         let mut m: HashMap<String, admin_types::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
@@ -231,18 +231,18 @@ impl SiteReplicationSys {
         }
         let buckets = match object_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await {
             Ok(b) => b,
-            Err(err) => return Err(err_sr_backend_issue(err)),
+            Err(error) => return Err(err_sr_backend_issue(error)),
         };
 
         for b in buckets.iter() {
             let (mut config, _) = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, &b.name).await {
                 Ok((c, t)) => ((*c).clone(), t),
-                Err(err) => {
-                    if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err)
+                Err(error) => {
+                    if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error)
                         && e.bucket == b.name {
                             continue;
                         }
-                    return Err(err);
+                    return Err(error);
                 }
             };
             let mut n_rules: Vec<sreplication::Rule> = Vec::new();
@@ -260,14 +260,14 @@ impl SiteReplicationSys {
             }
         }
         for (arn, t) in m.iter() {
-            if let Err(err) = repl.bucket_target_sys.remove_target(&GLOBAL_CONTEXT, &t.source_bucket, arn).await {
-                if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err)
+            if let Err(error) = replication.bucket_target_sys.remove_target(&GLOBAL_CONTEXT, &t.source_bucket, arn).await {
+                if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&error)
                     && e.bucket == t.source_bucket {
                         continue;
                     }
-                return Err(err);
+                return Err(error);
             }
-            let targets = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &t.source_bucket)?;
+            let targets = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &t.source_bucket)?;
             let tgt_bytes = serde_json::to_vec(&targets)?;
             self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, &t.source_bucket, BUCKET_TARGETS_FILE, tgt_bytes).await?;
         }
@@ -289,9 +289,9 @@ pub(crate) fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, se
     SiteClient::dial(deps, ep_url.scheme(), &url_host(&ep_url), access_key, secret_key)
 }
 
-pub(crate) fn get_s3_client(repl: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
+pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.endpoint)?;
-    if repl.bucket_target_sys.is_offline(&ep) {
+    if replication.bucket_target_sys.is_offline(&ep) {
         return Err(RemoteTargetConnectionErr {
             endpoint: ep.to_string(),
             err: Some(anyhow!("remote target is offline for endpoint {ep}").into()), ..Default::default()

@@ -31,8 +31,8 @@ fn matching_content_checksums_pass_for_every_algorithm() {
 fn a_wrong_checksum_fails_the_read_with_a_typed_mismatch() {
     let r = reader(DIGITS);
     r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", "AAAAAA=="), false).unwrap();
-    let err = read_all(&mut &r).expect_err("checksum differs");
-    let m = cause::<ChecksumMismatch>(&err).expect("ChecksumMismatch");
+    let error = read_all(&mut &r).expect_err("checksum differs");
+    let m = cause::<ChecksumMismatch>(&error).expect("ChecksumMismatch");
     assert_eq!((m.algorithm.as_str(), m.want.as_str(), m.got.as_str()), ("CRC32", "AAAAAA==", DIGITS_CRC32_B64));
 }
 
@@ -55,8 +55,8 @@ fn ignore_value_transfers_the_checksum_without_verifying() {
 fn invalid_checksum_headers_are_rejected_when_added() {
     let r = reader(DIGITS);
     for bad in [header("x-amz-checksum-crc32", "AAAA"), header("x-amz-checksum-bogus", "x")] {
-        let err = r.add_checksum_no_trailer(&bad, false).unwrap_err();
-        assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some());
+        let error = r.add_checksum_no_trailer(&bad, false).unwrap_err();
+        assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&error).is_some());
     }
     assert!(r.add_checksum_no_trailer(&http::HeaderMap::new(), false).is_ok(), "no checksum requested");
     assert!(r.add_non_trailing_checksum(None, false).is_ok());
@@ -68,8 +68,8 @@ fn invalid_checksum_headers_are_rejected_when_added() {
 fn trailing_checksum_without_a_trailer_is_a_mismatch() {
     let r = reader(DIGITS);
     r.add_checksum_no_trailer(&header("x-amz-trailer", "x-amz-checksum-crc32"), false).unwrap();
-    let err = read_all(&mut &r).expect_err("the trailer never arrived");
-    assert!(cause::<ChecksumMismatch>(&err).is_some());
+    let error = read_all(&mut &r).expect_err("the trailer never arrived");
+    assert!(cause::<ChecksumMismatch>(&error).is_some());
 }
 
 #[test]

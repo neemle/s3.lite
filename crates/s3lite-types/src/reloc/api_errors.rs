@@ -2604,11 +2604,11 @@ static _API_ERROR_CODE_INDEX: [u16; 336] = [0, 4, 16, 25, 39, 53, 67, 81, 94, 11
 impl APIErrorCode {
 	pub fn string(&self) -> String {
 		let i = self.0 as i64;
-		let idx = (i - 0) as i64;
-		if i < 0 || idx >= (_API_ERROR_CODE_INDEX.len() as i64) - 1 {
+		let index = (i - 0) as i64;
+		if i < 0 || index >= (_API_ERROR_CODE_INDEX.len() as i64) - 1 {
 			return "APIErrorCode(".to_string() + &i.to_string() + ")";
 		}
-		_API_ERROR_CODE_NAME[_API_ERROR_CODE_INDEX[idx as usize] as usize.._API_ERROR_CODE_INDEX[idx as usize + 1] as usize].to_string()
+		_API_ERROR_CODE_NAME[_API_ERROR_CODE_INDEX[index as usize] as usize.._API_ERROR_CODE_INDEX[index as usize + 1] as usize].to_string()
 	}
 }
 

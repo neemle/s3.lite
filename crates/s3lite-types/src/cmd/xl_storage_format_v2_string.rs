@@ -19,11 +19,11 @@ const _VERSION_TYPE_INDEX: [u8; 6] = [0, 18, 28, 38, 48, 63];
 impl VersionType {
     pub fn string(&self) -> String {
         let i = *self;
-        let idx = (i.0 as i64 - 0) as usize;
-        if idx >= _VERSION_TYPE_INDEX.len() - 1 {
+        let index = (i.0 as i64 - 0) as usize;
+        if index >= _VERSION_TYPE_INDEX.len() - 1 {
             return "VersionType(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _VERSION_TYPE_NAME[_VERSION_TYPE_INDEX[idx] as usize.._VERSION_TYPE_INDEX[idx + 1] as usize].to_string()
+        _VERSION_TYPE_NAME[_VERSION_TYPE_INDEX[index] as usize.._VERSION_TYPE_INDEX[index + 1] as usize].to_string()
     }
 }
 
@@ -47,11 +47,11 @@ const _ERASURE_ALGO_INDEX: [u8; 4] = [0, 18, 29, 44];
 impl ErasureAlgo {
     pub fn string(&self) -> String {
         let i = *self;
-        let idx = (i.0 as i64 - 0) as usize;
-        if idx >= _ERASURE_ALGO_INDEX.len() - 1 {
+        let index = (i.0 as i64 - 0) as usize;
+        if index >= _ERASURE_ALGO_INDEX.len() - 1 {
             return "ErasureAlgo(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _ERASURE_ALGO_NAME[_ERASURE_ALGO_INDEX[idx] as usize.._ERASURE_ALGO_INDEX[idx + 1] as usize].to_string()
+        _ERASURE_ALGO_NAME[_ERASURE_ALGO_INDEX[index] as usize.._ERASURE_ALGO_INDEX[index + 1] as usize].to_string()
     }
 }
 

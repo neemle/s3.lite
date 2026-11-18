@@ -21,10 +21,10 @@ impl DecoderCore {
         // defer close(d.metaCh): the Sender is dropped together with the core
         self.skip_spaces();
         while self.remaining() > 0 {
-            let (_, err) = self.emit_any();
+            let (_, error) = self.emit_any();
             self.pos_shared.store(self.pos, Ordering::SeqCst);
-            if let Some(err) = err {
-                *self.err.lock() = Some(s3lite_errkit::Shared::new(err));
+            if let Some(error) = error {
+                *self.err.lock() = Some(s3lite_errkit::Shared::new(error));
                 break;
             }
             self.skip_spaces();
@@ -60,20 +60,20 @@ impl DecoderCore {
     pub fn any(&mut self) -> AnyValue {
         match self.cur() {
             b'"' => {
-                let (i, err) = self.string();
-                (serde_json::Value::String(i), STRING, err)
+                let (i, error) = self.string();
+                (serde_json::Value::String(i), STRING, error)
             }
             b'0'..=b'9' => {
-                let (i, err) = self.number();
-                (num_value(i), NUMBER, err)
+                let (i, error) = self.number();
+                (num_value(i), NUMBER, error)
             }
             b'-' => self.negative_number(),
             b'f' => self.literal(b"alse", serde_json::Value::Bool(false), BOOLEAN, "in literal false"),
             b't' => self.literal(b"rue", serde_json::Value::Bool(true), BOOLEAN, "in literal true"),
             b'n' => self.literal(b"ull", serde_json::Value::Null, NULL, "in literal null"),
             b'[' => {
-                let (i, err) = self.array();
-                (serde_json::Value::Array(i), ARRAY, err)
+                let (i, error) = self.array();
+                (serde_json::Value::Array(i), ARRAY, error)
             }
             b'{' => self.object_value(),
             _ => (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("looking for beginning of value")))),
@@ -86,9 +86,9 @@ impl DecoderCore {
         if !c.is_ascii_digit() {
             return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("in negative numeric literal"))));
         }
-        let (n, err) = self.number();
-        if let Some(err) = err {
-            return (serde_json::Value::Null, UNKNOWN, Some(err));
+        let (n, error) = self.number();
+        if let Some(error) = error {
+            return (serde_json::Value::Null, UNKNOWN, Some(error));
         }
         (num_value(-n), NUMBER, None)
     }
@@ -121,9 +121,9 @@ impl DecoderCore {
         let mut c = self.next();
 
         // goto-based state machine: scan / scan_esc / scan_u
-        let mut st = StringState::Scan;
+        let mut state = StringState::Scan;
         loop {
-            let step = match st {
+            let step = match state {
                 StringState::Scan => self.scan_string_char(&mut c),
                 StringState::ScanEsc => self.scan_string_escape(&mut c),
                 StringState::ScanU => self.scan_string_unicode(&mut c),
@@ -132,7 +132,7 @@ impl DecoderCore {
                 }
             };
             match step {
-                Ok(next) => st = next,
+                Ok(next) => state = next,
                 Err(err) => return (std::string::String::new(), Some(err)),
             }
         }

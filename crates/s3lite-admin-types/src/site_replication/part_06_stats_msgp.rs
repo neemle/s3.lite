@@ -42,8 +42,8 @@ impl crate::RStat {
 }
 
 impl crate::TimedErrStats {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_map_header(o, 4);
         o = msgp::append_string(o, "LastMinute");
         o = msgp::wrap(self.last_minute.marshal_msg(o), &["LastMinute"])?;
@@ -60,30 +60,30 @@ impl crate::TimedErrStats {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
-                "LastMinute" | "lastMinute" => bts = msgp::wrap(self.last_minute.unmarshal_msg(bts), &["LastMinute"])?,
-                "LastHour" | "lastHour" => bts = msgp::wrap(self.last_hour.unmarshal_msg(bts), &["LastHour"])?,
-                "Totals" | "totals" => bts = msgp::wrap(self.totals.unmarshal_msg(bts), &["Totals"])?,
-                "ErrCounts" | "errCounts" => bts = self.unmarshal_err_counts(bts)?,
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                "LastMinute" | "lastMinute" => bytes = msgp::wrap(self.last_minute.unmarshal_msg(bytes), &["LastMinute"])?,
+                "LastHour" | "lastHour" => bytes = msgp::wrap(self.last_hour.unmarshal_msg(bytes), &["LastHour"])?,
+                "Totals" | "totals" => bytes = msgp::wrap(self.totals.unmarshal_msg(bytes), &["Totals"])?,
+                "ErrCounts" | "errCounts" => bytes = self.unmarshal_err_counts(bytes)?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     // unmarshalErrCounts decodes the error counts; a nil map decodes as an empty one here (the Rust field has no nil)
-    fn unmarshal_err_counts<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    fn unmarshal_err_counts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         self.err_counts.clear();
-        if msgp::is_nil(bts) {
-            return msgp::wrap(msgp::read_nil_bytes(bts), &["ErrCounts"]);
+        if msgp::is_nil(bytes) {
+            return msgp::wrap(msgp::read_nil_bytes(bytes), &["ErrCounts"]);
         }
-        let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["ErrCounts"])?;
+        let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["ErrCounts"])?;
         while m > 0 {
             m -= 1;
             let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["ErrCounts"])?;
@@ -96,8 +96,8 @@ impl crate::TimedErrStats {
 }
 
 impl crate::LatencyStat {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_map_header(o, 3);
         o = msgp::append_string(o, "Curr");
         o = msgp::append_duration(o, self.curr.as_nanos() as i64);
@@ -108,31 +108,31 @@ impl crate::LatencyStat {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Curr" | "curr" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Curr"])?;
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["Curr"])?;
                     self.curr = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bts = r;
+                    bytes = r;
                 }
                 "Avg" | "avg" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Avg"])?;
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["Avg"])?;
                     self.avg = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bts = r;
+                    bytes = r;
                 }
                 "Max" | "max" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Max"])?;
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["Max"])?;
                     self.max = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bts = r;
+                    bytes = r;
                 }
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }

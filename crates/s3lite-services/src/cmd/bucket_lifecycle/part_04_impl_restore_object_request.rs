@@ -56,11 +56,11 @@ impl RestoreObjectRequestValidate for RestoreObjectRequest {
 }
 
 // postRestoreOpts returns ObjectOptions with version-id from the POST restore object request for a given bucket and object.
-pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let opts = ObjectOptions::default();
+pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+    let options = ObjectOptions::default();
     let versioned = buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await;
     let version_suspended = buckets.bucket_versioning_sys.prefix_suspended(bucket, object).await;
-    let vid = r.form().get_value(xhttp::VERSION_ID).trim().to_string();
+    let vid = request_head.form().get_value(xhttp::VERSION_ID).trim().to_string();
     if !vid.is_empty() && vid != NULL_VERSION_ID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {
             s3_log_if(ctx, Err::<(), Error>(anyhow!("{err}")), &[]);
@@ -74,7 +74,7 @@ pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, b
             return Err(anyhow::Error::new(InvalidArgument {
                 bucket: bucket.to_string(),
                 object: object.to_string(),
-                err: Some(anyhow!("version-id specified {} but versioning is not enabled on {}", opts.version_id, bucket).into()), ..Default::default()
+                err: Some(anyhow!("version-id specified {} but versioning is not enabled on {}", options.version_id, bucket).into()), ..Default::default()
             }));
         }
     }

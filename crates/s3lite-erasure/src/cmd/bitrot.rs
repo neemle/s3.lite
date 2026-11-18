@@ -42,7 +42,7 @@ impl ShardWriter {
 /// after the end), like `FileExt::read_at`.
 #[async_trait::async_trait]
 pub trait ReadAt: Send {
-    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize>;
+    async fn read_at(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize>;
 
     /// Releases the underlying stream; reading afterwards reopens it.
     async fn close(&mut self) {}
@@ -113,13 +113,13 @@ pub use s3lite_types::reloc::erasure::{bitrot_shard_file_size, bitrot_verify, Bi
 // The chained hash of the self test: each round hashes everything the previous rounds produced.
 fn bitrot_self_test_sum(algorithm: BitrotAlgorithm) -> Vec<u8> {
     let mut hash = algorithm.new();
-    let mut msg: Vec<u8> = Vec::with_capacity(hash.size() * hash.block_size());
+    let mut message: Vec<u8> = Vec::with_capacity(hash.size() * hash.block_size());
     let mut sum: Vec<u8> = Vec::with_capacity(hash.size());
     let mut i = 0;
     while i < hash.size() * hash.block_size() {
-        let _ = hash.write_from(&msg); // Go ignores the returned error
+        let _ = hash.write_from(&message); // Go ignores the returned error
         sum = hash.sum(&sum[..0]);
-        msg.extend_from_slice(&sum);
+        message.extend_from_slice(&sum);
         hash.reset();
         i += hash.size();
     }

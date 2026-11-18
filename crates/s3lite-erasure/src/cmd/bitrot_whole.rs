@@ -41,18 +41,18 @@ pub(crate) struct WholeBitrotReader {
 }
 
 impl WholeBitrotReader {
-    pub async fn read_at_offset(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
+    pub async fn read_at_offset(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize> {
         if self.buf.is_none() {
             let mut b = vec![0u8; (self.till_offset - offset) as usize];
             self.disk.read_file(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.file_path.to_string()), FileSlice { offset, buf: &mut b }, self.verifier.as_mut()).await?;
             self.buf = Some(b);
         }
         let held = self.buf.as_mut().unwrap();
-        if held.len() < buf.len() {
+        if held.len() < buffer.len() {
             return Err(StorageError::LessData.into());
         }
-        let n = std::cmp::min(buf.len(), held.len());
-        buf[..n].copy_from_slice(&held[..n]);
+        let n = std::cmp::min(buffer.len(), held.len());
+        buffer[..n].copy_from_slice(&held[..n]);
         held.drain(..n);
         Ok(n)
     }
@@ -60,8 +60,8 @@ impl WholeBitrotReader {
 
 #[async_trait::async_trait]
 impl ReadAt for WholeBitrotReader {
-    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
-        WholeBitrotReader::read_at_offset(self, buf, offset).await
+    async fn read_at(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize> {
+        WholeBitrotReader::read_at_offset(self, buffer, offset).await
     }
 }
 

@@ -3,8 +3,8 @@ use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use super::*;
 use std::net::TcpListener;
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{:02x}", x)).collect()
 }
 
 #[test]
@@ -60,16 +60,16 @@ fn srv_msg(id: i32, op: Vec<u8>, ctl: Vec<u8>) -> Vec<u8> {
     tlv(TAG_SEQUENCE, &concat(&[enc_int(TAG_INTEGER, id as i64), op, ctl]))
 }
 
-fn ldap_result(tag: u8, code: i64, msg: &str) -> Vec<u8> {
-    tlv(tag, &concat(&[enc_int(TAG_ENUMERATED, code), enc_octets(TAG_OCTET_STRING, b""), enc_octets(TAG_OCTET_STRING, msg.as_bytes())]))
+fn ldap_result(tag: u8, code: i64, message: &str) -> Vec<u8> {
+    tlv(tag, &concat(&[enc_int(TAG_ENUMERATED, code), enc_octets(TAG_OCTET_STRING, b""), enc_octets(TAG_OCTET_STRING, message.as_bytes())]))
 }
 
 // serveBind - bind succeeds for cn=admin/secret only.
 fn serve_bind(s: &mut TcpStream, id: i32, content: &[u8]) {
     let k = (Elem { tag: APPLICATION_BIND_REQUEST, content }).children().unwrap();
     let ok = k[1].string() == "cn=admin" && k[2].content == b"secret";
-    let resp = if ok { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
-    s.write_all(&srv_msg(id, resp, vec![])).unwrap();
+    let response = if ok { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
+    s.write_all(&srv_msg(id, response, vec![])).unwrap();
 }
 
 // serveSearch - one entry and the paging cookie of page `page`.
@@ -78,8 +78,8 @@ fn serve_search(s: &mut TcpStream, id: i32, content: &[u8], page: usize) {
     assert_eq!(k[0].string(), "dc=example,dc=org");
     assert_eq!(k[6].tag, 0x87); // (uid=*) presence filter
     let dn = if page == 0 { "uid=a,dc=example,dc=org" } else { "uid=b,dc=example,dc=org" };
-    let attr = tlv(TAG_SEQUENCE, &concat(&[enc_octets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &enc_octets(TAG_OCTET_STRING, b"Name"))]));
-    let entry = tlv(APPLICATION_SEARCH_RESULT_ENTRY, &concat(&[enc_octets(TAG_OCTET_STRING, dn.as_bytes()), tlv(TAG_SEQUENCE, &attr)]));
+    let attribute = tlv(TAG_SEQUENCE, &concat(&[enc_octets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &enc_octets(TAG_OCTET_STRING, b"Name"))]));
+    let entry = tlv(APPLICATION_SEARCH_RESULT_ENTRY, &concat(&[enc_octets(TAG_OCTET_STRING, dn.as_bytes()), tlv(TAG_SEQUENCE, &attribute)]));
     s.write_all(&srv_msg(id, entry, vec![])).unwrap();
     let cookie: &[u8] = if page == 0 { b"next" } else { b"" };
     let pv = tlv(TAG_SEQUENCE, &concat(&[enc_int(TAG_INTEGER, 0), enc_octets(TAG_OCTET_STRING, cookie)]));
@@ -117,14 +117,14 @@ fn bind_search_paging() {
     let e = c.bind("cn=admin", "wrong").unwrap_err();
     assert!(is_error_with_code(&e, LDAP_RESULT_INVALID_CREDENTIALS), "{}", e);
     c.bind("cn=admin", "secret").unwrap();
-    let req = SearchRequest {
+    let request = SearchRequest {
         base_dn: "dc=example,dc=org".into(),
         scope: SCOPE_WHOLE_SUBTREE,
         filter: "(uid=*)".into(),
         attributes: vec!["cn".to_string()],
         ..Default::default()
     };
-    let r = c.search_with_paging(&req, 1).unwrap();
+    let r = c.search_with_paging(&request, 1).unwrap();
     assert_eq!(r.entries.len(), 2);
     assert_eq!(r.entries[0].dn, "uid=a,dc=example,dc=org");
     assert_eq!(r.entries[1].get_attribute_value("cn"), "Name");
@@ -141,13 +141,13 @@ fn server_tls_config() -> Arc<rustls::ServerConfig> {
     let key = std::fs::read(format!("{}leaf.p8", CERT_DIR)).unwrap();
     let certs = CertificateDer::pem_slice_iter(&cert).collect::<std::result::Result<Vec<_>, _>>().unwrap();
     let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
-    let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .unwrap();
-    Arc::new(cfg)
+    Arc::new(config)
 }
 
 fn root_store() -> rustls::RootCertStore {
@@ -166,15 +166,15 @@ fn serve_binds<S: Read + Write>(s: &mut S) {
             return;
         }
         let k = (Elem { tag, content: &content }).children().unwrap();
-        let resp = if k[2].content == b"secret" { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
-        if s.write_all(&srv_msg(id, resp, vec![])).is_err() {
+        let response = if k[2].content == b"secret" { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
+        if s.write_all(&srv_msg(id, response, vec![])).is_err() {
             return;
         }
     }
 }
 
 // implicit = ldaps (TLS from the first byte), otherwise StartTLS is expected first.
-fn tls_server(cfg: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
+fn tls_server(config: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -186,7 +186,7 @@ fn tls_server(cfg: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
             assert_eq!(k[0].string(), START_TLSOID);
             tcp.write_all(&srv_msg(id, ldap_result(APPLICATION_EXTENDED_RESPONSE, 0, ""), vec![])).unwrap();
         }
-        let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(cfg).unwrap(), tcp);
+        let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), tcp);
         serve_binds(&mut tls);
     });
     port
@@ -194,8 +194,8 @@ fn tls_server(cfg: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
 
 #[test]
 fn ldaps_with_certificate_verification() {
-    let (cfg, roots) = (server_tls_config(), root_store());
-    let port = tls_server(cfg, true);
+    let (config, roots) = (server_tls_config(), root_store());
+    let port = tls_server(config, true);
     let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -209,8 +209,8 @@ fn ldaps_with_certificate_verification() {
 
 #[test]
 fn ldaps_rejects_untrusted_certificate() {
-    let cfg = server_tls_config();
-    let port = tls_server(cfg, true);
+    let config = server_tls_config();
+    let port = tls_server(config, true);
     // an empty trust store: the handshake must fail unless InsecureSkipVerify is set
     let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
@@ -222,8 +222,8 @@ fn ldaps_rejects_untrusted_certificate() {
 
 #[test]
 fn start_tls_insecure_skip_verify() {
-    let cfg = server_tls_config();
-    let port = tls_server(cfg, false);
+    let config = server_tls_config();
+    let port = tls_server(config, false);
     let mut c = dial_url(&format!("ldap://127.0.0.1:{}", port), vec![DialOpt::InsecureSkipVerify(true), DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
     c.set_timeout(Duration::from_secs(5));
     // the config handed to StartTLS is ignored when the dial asked to skip verification (like Config.Connect does)
@@ -266,7 +266,7 @@ fn take_plain_only_accepts_a_plain_stream() {
 #[test]
 fn tls_wrap_rejects_names_that_are_no_server_names() {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let cfg = Arc::new(
+    let config = Arc::new(
         rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
             .with_safe_default_protocol_versions()
             .unwrap()
@@ -274,7 +274,7 @@ fn tls_wrap_rejects_names_that_are_no_server_names() {
             .with_no_client_auth(),
     );
     let tcp = TcpStream::connect(l.local_addr().unwrap()).unwrap();
-    let e = tls_wrap(tcp, "not a name", cfg).err().unwrap();
+    let e = tls_wrap(tcp, "not a name", config).err().unwrap();
     assert!(e.to_string().contains("ldap: invalid TLS server name \"not a name\""), "{}", e);
     // rustls takes a root-dotted name as it is; the TLS name check then runs against the dotted spelling
     assert!(ServerName::try_from("localhost.".to_string()).is_ok());

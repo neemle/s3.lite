@@ -41,8 +41,8 @@ fn sioutil_random(n: usize) -> Result<Vec<u8>> {
 
 // ParseSecretKey parses s as <key-id>:<base64> and returns a
 // KMS that uses s as builtin single key as KMS implementation.
-pub fn parse_secret_key(s: &str) -> Result<Box<KMS>> {
-    let v: Vec<&str> = s.splitn(2, ':').collect();
+pub fn parse_secret_key(text: &str) -> Result<Box<KMS>> {
+    let v: Vec<&str> = text.splitn(2, ':').collect();
     if v.len() != 2 {
         return Err(anyhow!("kms: invalid secret key format"));
     }
@@ -103,9 +103,9 @@ impl Conn for SecretKey {
     }
 
     // ListKeys returns a list of keys with metadata. The builtin KMS consists of just a single key.
-    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
-        if s.key_id.starts_with(&req.prefix) && s.key_id.starts_with(&req.continue_at) {
+        if s.key_id.starts_with(&request.prefix) && s.key_id.starts_with(&request.continue_at) {
             return Ok((
                 vec![admin_types::KMSKeyInfo { name: s.key_id.clone(), ..Default::default() }],
                 String::new(),
@@ -116,9 +116,9 @@ impl Conn for SecretKey {
 
     // CreateKey returns ErrKeyExists unless req.Name is equal to the secretKey name.
     // The builtin KMS does not support creating multiple keys.
-    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
         let s = self;
-        if req.name != s.key_id {
+        if request.name != s.key_id {
             return Err(ERR_NOT_SUPPORTED.into());
         }
         Err(ERR_KEY_EXISTS.into())
@@ -129,12 +129,12 @@ impl Conn for SecretKey {
     //
     // The returned DEK is encrypted using AES-GCM and the ciphertext format is compatible
     // with KES and MinKMS.
-    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         let s = self;
-        if req.name != s.key_id {
+        if request.name != s.key_id {
             return Err(ERR_KEY_NOT_FOUND.into());
         }
-        let associated_data = req.associated_data.marshal_text()?;
+        let associated_data = request.associated_data.marshal_text()?;
 
         const RAND_SIZE: usize = 28;
         let random = sioutil_random(RAND_SIZE)?;
@@ -152,7 +152,7 @@ impl Conn for SecretKey {
             .map_err(|e| anyhow!("{}", e))?; // aes_gcm::Error does not implement std::error::Error
         ciphertext.extend_from_slice(&random);
         Ok(DEK {
-            key_id: req.name.clone(),
+            key_id: request.name.clone(),
             version: 0,
             plaintext: plaintext,
             ciphertext: ciphertext,
@@ -164,14 +164,14 @@ impl Conn for SecretKey {
     //
     // Decrypt supports decryption of binary-encoded ciphertexts, as produced by KES
     // and MinKMS, and legacy JSON formatted ciphertexts.
-    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
         let s = self;
-        if req.name != s.key_id {
+        if request.name != s.key_id {
             return Err(ERR_KEY_NOT_FOUND.into());
         }
 
         const RAND_SIZE: usize = 28;
-        let (ciphertext, key_type) = parse_ciphertext(&req.ciphertext);
+        let (ciphertext, key_type) = parse_ciphertext(&request.ciphertext);
         if ciphertext.len() < RAND_SIZE {
             // A stored data key without its IV/nonce trailer cannot be authentic (the slicing below would panic).
             return Err(ERR_DECRYPT.into());
@@ -182,7 +182,7 @@ impl Conn for SecretKey {
         );
         let (iv, nonce) = (&random[..16], &random[16..]);
 
-        let associated_data = req.associated_data.marshal_text().unwrap_or_default();
+        let associated_data = request.associated_data.marshal_text().unwrap_or_default();
 
         let parts = SealedParts { iv, nonce, ciphertext, aad: &associated_data };
         if key_type == kmsgo::AES256 {
@@ -195,10 +195,10 @@ impl Conn for SecretKey {
     }
 
     // MAC generate hmac for the request
-    async fn mac(&self, req: &MACRequest) -> Result<Vec<u8>> {
+    async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
         let s = self;
         let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
-        mac.update(&req.message);
+        mac.update(&request.message);
         Ok(mac.finalize().into_bytes().to_vec())
     }
 }
@@ -287,8 +287,8 @@ mod b64vec {
     use base64::Engine;
     use serde::{Deserialize, Deserializer};
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        let o: Option<String> = Option::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        let o: Option<String> = Option::deserialize(deserializer)?;
         match o {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD

@@ -36,12 +36,12 @@ pub fn psql_conn_string(args: &PostgreSQLArgs) -> String {
         ("password", args.password.clone()),
         ("dbname", args.database.clone()),
     ];
-    let params: Vec<String> = settings
+    let parameters: Vec<String> = settings
         .iter()
         .filter(|(_, value)| !value.is_empty())
         .map(|(key, value)| format!("{key}={}", quote_conn_param(value)))
         .collect();
-    params.join(" ")
+    parameters.join(" ")
 }
 
 // NewPostgreSQLTarget - creates new PostgreSQL target.
@@ -81,8 +81,8 @@ fn open_psql_queue_store(id: &str, args: &PostgreSQLArgs) -> Result<Option<Arc<d
     }
     let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-postgresql-", id));
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-    if let Err(err) = qs.open() {
-        return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{id}`: {err}"));
+    if let Err(error) = qs.open() {
+        return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{id}`: {error}"));
     }
     Ok(Some(Arc::new(qs)))
 }

@@ -25,7 +25,7 @@ pub trait Type: Send + Sync {
     // fmt.Stringer
     fn string(&self) -> String;
 
-    fn is_requested(&self, h: &http::HeaderMap) -> bool;
+    fn is_requested(&self, headers: &http::HeaderMap) -> bool;
     fn is_encrypted(&self, metadata: &HashMap<String, String>) -> bool;
 }
 
@@ -34,12 +34,12 @@ pub trait Type: Send + Sync {
 //
 // If no SSE headers are present then IsRequested returns false
 // and no Type.
-pub fn is_requested(h: &http::HeaderMap) -> (Option<&'static dyn Type>, bool) {
-    if S3.is_requested(h) {
+pub fn is_requested(headers: &http::HeaderMap) -> (Option<&'static dyn Type>, bool) {
+    if S3.is_requested(headers) {
         (Some(&S3), true)
-    } else if S3KMS.is_requested(h) {
+    } else if S3KMS.is_requested(headers) {
         (Some(&S3KMS), true)
-    } else if SSEC.is_requested(h) {
+    } else if SSEC.is_requested(headers) {
         (Some(&SSEC), true)
     } else {
         (None, false)
@@ -47,8 +47,8 @@ pub fn is_requested(h: &http::HeaderMap) -> (Option<&'static dyn Type>, bool) {
 }
 
 // Requested returns whether any type of encryption is requested.
-pub fn requested(h: &http::HeaderMap) -> bool {
-    S3.is_requested(h) || S3KMS.is_requested(h) || SSEC.is_requested(h)
+pub fn requested(headers: &http::HeaderMap) -> bool {
+    S3.is_requested(headers) || S3KMS.is_requested(headers) || SSEC.is_requested(headers)
 }
 
 // checkKeyPairConsistent fails if only one of the KMS key ID and the sealed KMS data key is present.
@@ -125,8 +125,8 @@ impl SsecCopy {
     // UnsealObjectKey extracts and decrypts the sealed object key
     // from the metadata using the SSE-Copy client key of the HTTP headers
     // and returns the decrypted object key.
-    pub fn unseal_object_key(&self, h: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
-        let client_key = self.parse_http(h)?;
+    pub fn unseal_object_key(&self, headers: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+        let client_key = self.parse_http(headers)?;
         unseal_stored_object_key(&client_key[..], metadata, bucket, object)
     }
 }
@@ -212,10 +212,10 @@ struct AsyncLimitWriter {
 }
 
 impl AsyncWrite for AsyncLimitWriter {
-    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         use std::task::Poll;
         let this = &mut *self;
-        let n = buf.len();
+        let n = buffer.len();
         let skip = this.skip_bytes.max(0) as usize;
         if skip >= n {
             this.skip_bytes -= n as i64;
@@ -225,7 +225,7 @@ impl AsyncWrite for AsyncLimitWriter {
             this.skip_bytes = 0;
             return Poll::Ready(Ok(n));
         }
-        let p = &buf[skip..];
+        let p = &buffer[skip..];
         let take = std::cmp::min(p.len() as i64, this.w_limit) as usize;
         match std::pin::Pin::new(&mut this.w).poll_write(cx, &p[..take]) {
             Poll::Pending => Poll::Pending,

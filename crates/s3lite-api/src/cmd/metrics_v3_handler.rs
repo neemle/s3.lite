@@ -129,7 +129,7 @@ impl MetricsV3Server {
     /// The (repeatable) `buckets` query parameter is a list of bucket names (or it could be a comma separated value) to
     /// return metrics with a bucket label. Bucket metrics will be returned only for the provided buckets. If no buckets
     /// parameter is provided, no bucket metrics are returned.
-    pub fn serve(&self, r: &super::rest_kit::RestReq, path_comps: &str) -> Response {
+    pub fn serve(&self, rest_request: &super::rest_kit::RestReq, path_comps: &str) -> Response {
         let mut path_components = path_comps.to_string();
         let mut buckets: Vec<String> = Vec::new();
         if path_components.starts_with("/bucket/") {
@@ -139,11 +139,11 @@ impl MetricsV3Server {
             buckets.push(path_components[bucket_idx + 1..].to_string());
             path_components.truncate(bucket_idx);
         }
-        match self.handle(&path_components, r.has_form("list"), buckets) {
+        match self.handle(&path_components, rest_request.has_form("list"), buckets) {
             V3Answer::NotFound => (StatusCode::NOT_FOUND, "Metrics Resource Not found
 ").into_response(),
             V3Answer::Scrape(body) => scrape_reply(body),
-            V3Answer::List(metrics) => list_reply(&metrics, r.header("content-type") == "application/json"),
+            V3Answer::List(metrics) => list_reply(&metrics, rest_request.header("content-type") == "application/json"),
         }
     }
 }

@@ -119,11 +119,11 @@ fn policy_associations_are_validated() {
     let ok = PolicyAssociationReq { policies: vec!["p".into()], user: "u".into(), ..Default::default() };
     ok.is_valid().unwrap();
     PolicyAssociationReq { policies: vec!["p".into()], group: "g".into(), ..Default::default() }.is_valid().unwrap();
-    let msg = |r: PolicyAssociationReq| r.is_valid().unwrap_err().to_string();
-    assert!(msg(PolicyAssociationReq::default()).contains("no policy names"));
-    assert!(msg(PolicyAssociationReq { policies: vec![String::new()], user: "u".into(), ..Default::default() }).contains("empty policy name"));
-    assert!(msg(PolicyAssociationReq { policies: vec!["p".into()], ..Default::default() }).contains("no user or group"));
-    assert!(msg(PolicyAssociationReq { policies: vec!["p".into()], user: "u".into(), group: "g".into(), ..Default::default() }).contains("not both"));
+    let message = |r: PolicyAssociationReq| r.is_valid().unwrap_err().to_string();
+    assert!(message(PolicyAssociationReq::default()).contains("no policy names"));
+    assert!(message(PolicyAssociationReq { policies: vec![String::new()], user: "u".into(), ..Default::default() }).contains("empty policy name"));
+    assert!(message(PolicyAssociationReq { policies: vec!["p".into()], ..Default::default() }).contains("no user or group"));
+    assert!(message(PolicyAssociationReq { policies: vec!["p".into()], user: "u".into(), group: "g".into(), ..Default::default() }).contains("not both"));
 }
 
 #[test]

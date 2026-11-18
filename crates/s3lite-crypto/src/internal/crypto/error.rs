@@ -14,17 +14,17 @@ pub struct Error {
 // Errorf - formats according to a format specifier and returns
 // the string as a value that satisfies error of type crypto.Error
 // (Go takes a format + args; here the caller passes the already formatted string.)
-pub fn errorf(msg: String) -> Error {
+pub fn errorf(message: String) -> Error {
     let mut ee = Error::default();
-    ee.msg = msg;
+    ee.msg = message;
     ee.cause = None;
     ee
 }
 
 // Errorf variant for the `%w` case: wraps `cause` (errors.Unwrap(fmt.Errorf("...%w", cause))).
-pub(crate) fn errorf_w(msg: String, cause: anyhow::Error) -> Error {
+pub(crate) fn errorf_w(message: String, cause: anyhow::Error) -> Error {
     let mut ee = Error::default();
-    ee.msg = msg;
+    ee.msg = message;
     let b: Box<dyn std::error::Error + Send + Sync> = cause.into();
     ee.cause = Some(Arc::from(b));
     ee

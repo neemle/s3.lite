@@ -8,7 +8,7 @@ use super::*;
 impl XlStorage {
 
     // CheckParts check if path has necessary parts available.
-    pub async fn check_parts(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn check_parts(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let s = self;
         let volume_dir = s.get_vol_dir(volume)?;
 
@@ -16,29 +16,29 @@ impl XlStorage {
 
         // Already-persisted metadata can carry this even though the boundary now
         // refuses it, so the check belongs here too, not only at the wire edge.
-        if fi.has_negative_part_size() {
+        if file_info.has_negative_part_size() {
             return Err(StorageError::FileCorrupt.into());
         }
 
-        let mut resp = CheckPartsResp {
+        let mut response = CheckPartsResp {
             // By default, all results have an unknown status
-            results: vec![0; fi.parts.len()],
+            results: vec![0; file_info.parts.len()],
         };
 
-        for (i, part) in fi.parts.iter().enumerate() {
-            resp.results[i] = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |_ctx| async {
+        for (i, part) in file_info.parts.iter().enumerate() {
+            response.results[i] = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |_ctx| async {
                 Ok(s.check_part(&PartCheck {
                     volume_dir: &volume_dir,
                     path,
-                    data_dir: &fi.data_dir,
+                    data_dir: &file_info.data_dir,
                     part_num: part.number as isize,
-                    expected_size: fi.erasure.shard_file_size(part.size),
+                    expected_size: file_info.erasure.shard_file_size(part.size),
                     skip_access_check: s.skip_access_checks(volume),
                 }))
             }).await?;
         }
 
-        Ok(Box::new(resp))
+        Ok(Box::new(response))
     }
 
     // deleteFile deletes a file or a directory if its empty unless recursive
@@ -59,8 +59,8 @@ impl XlStorage {
         }
 
         let r = if recursive { s.move_to_trash(delete_path, true, immediate).await } else { remove_entries(&*s.host, delete_path) };
-        if let Err(err) = r {
-            return delete_file_error(err, delete_path);
+        if let Err(error) = r {
+            return delete_file_error(error, delete_path);
         }
 
         // Delete parent directory obviously not recursively. Errors for

@@ -12,7 +12,7 @@ use super::*;
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
 pub(crate) fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let (ch, rx) = mpsc::channel::<MetricV2>(1);
+    let (ch, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- ch is dropped when this task ends
         populate_and_publish(&metrics_groups, |mut m: MetricV2| {
@@ -34,7 +34,7 @@ pub(crate) fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: 
             }
         }).await;
     });
-    rx
+    receiver
 }
 
 // srvNodeCollector is the Custom Collector
@@ -114,10 +114,10 @@ pub struct ScrapeSource {
 impl ScrapeSource {
     /// The Prometheus text exposition of the source: `ErrServerNotInitialized` until the collector exists.
     pub async fn scrape(&self) -> std::result::Result<Vec<u8>, APIError> {
-        let Some(src) = (self.slot)(self.tele) else {
+        let Some(source) = (self.slot)(self.tele) else {
             return Err(ERROR_CODES.to_api_err(ERR_SERVER_NOT_INITIALIZED));
         };
-        let mut lists = vec![prom::families(src.samples().await)];
+        let mut lists = vec![prom::families(source.samples().await)];
         if let Some(reg) = &self.extra {
             lists.push(prom::Gather::gather(&**reg));
         }

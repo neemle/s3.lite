@@ -95,13 +95,13 @@ fn names_are_skipped_by_their_encoded_length() {
 #[test]
 fn headers_and_srv_data_must_be_complete() {
     let m = rr(&[0], 33, &srv_data(1, 2, 3, &[0]));
-    let (name, typ, rd, rdlen) = read_header(&m, 0).unwrap();
-    assert_eq!((name.as_str(), typ, rd, rdlen), (".", 33, 11, 7));
-    assert_eq!(read_srv(&m, rd).unwrap(), SRV { priority: 1, weight: 2, port: 3, target: ".".into() });
+    let (name, typ, reader, rdlen) = read_header(&m, 0).unwrap();
+    assert_eq!((name.as_str(), typ, reader, rdlen), (".", 33, 11, 7));
+    assert_eq!(read_srv(&m, reader).unwrap(), SRV { priority: 1, weight: 2, port: 3, target: ".".into() });
     assert_eq!(read_header(&m[..8], 0).unwrap_err(), "short read");
     assert_eq!(read_header(&[], 0).unwrap_err(), "short read");
     assert_eq!(read_srv(&m, m.len() - 3).unwrap_err(), "short read");
-    assert_eq!(read_srv(&m[..rd + 6], rd).unwrap_err(), "short read", "no target name");
+    assert_eq!(read_srv(&m[..reader + 6], reader).unwrap_err(), "short read", "no target name");
 }
 
 fn question() -> Vec<u8> {
@@ -145,16 +145,16 @@ fn replies_without_srv_records_or_with_error_codes_are_classified() {
 
 #[test]
 fn malformed_replies_are_rejected() {
-    let err = |id: u16, m: &[u8]| parse_reply(id, m).err();
-    assert_eq!(err(8, &header(7, 0, 0, 0)).as_deref(), Some("server misbehaving"), "another query's id");
-    assert_eq!(err(7, &[0; 11]).as_deref(), Some("server misbehaving"));
+    let error = |id: u16, m: &[u8]| parse_reply(id, m).err();
+    assert_eq!(error(8, &header(7, 0, 0, 0)).as_deref(), Some("server misbehaving"), "another query's id");
+    assert_eq!(error(7, &[0; 11]).as_deref(), Some("server misbehaving"));
     let cut_question = [header(7, 0, 1, 1), vec![3, b'a']].concat();
-    assert_eq!(err(7, &cut_question).as_deref(), Some("short read"), "cut-off question");
+    assert_eq!(error(7, &cut_question).as_deref(), Some("short read"), "cut-off question");
     let rooted_srv = rr(&[0], 33, &srv_data(5, 6, 389, NAME));
     let fewer = [header(7, 0, 0, 3), rooted_srv].concat();
-    assert_eq!(err(7, &fewer).as_deref(), Some("short read"), "fewer answers than announced");
+    assert_eq!(error(7, &fewer).as_deref(), Some("short read"), "fewer answers than announced");
     let looping = [header(7, 0, 0, 1), good_srv()].concat();
-    assert_eq!(err(7, &looping).as_deref(), Some("too many compression pointers"), "an owner pointing at itself");
+    assert_eq!(error(7, &looping).as_deref(), Some("too many compression pointers"), "an owner pointing at itself");
 }
 
 #[test]

@@ -87,13 +87,13 @@ pub(crate) struct BackgroundHealInfo {
     pub current_scan_mode: admin_types::HealScanMode,
 }
 
-pub(crate) async fn read_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
-    if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub(crate) async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
+    if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return BackgroundHealInfo::default();
     }
 
     // Get last healing information
-    let buf = match read_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH).await {
+    let buffer = match read_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH).await {
         Ok(b) => b,
         Err(err) => {
             if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -103,7 +103,7 @@ pub(crate) async fn read_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_
         }
     };
     let mut info = BackgroundHealInfo::default();
-    match serde_json::from_slice::<BackgroundHealInfo>(&buf) {
+    match serde_json::from_slice::<BackgroundHealInfo>(&buffer) {
         Ok(v) => info = v,
         Err(err) => {
             bug_log_if(ctx, anyhow::Error::from(err), &[BACKGROUND_HEAL_INFO_PATH]);
@@ -112,8 +112,8 @@ pub(crate) async fn read_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_
     info
 }
 
-pub(crate) async fn save_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
-    if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub(crate) async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
+    if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 
@@ -142,15 +142,15 @@ pub(crate) async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc
     // Load current bloom cycle
     let mut cycle_info = CurrentScannerCycle::default();
 
-    let mut buf = read_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH).await.unwrap_or_default();
-    if buf.len() == 8 {
-        cycle_info.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
-    } else if buf.len() > 8 {
-        cycle_info.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
-        buf = buf[8..].to_vec();
-        let res = cycle_info.unmarshal_msg(&buf);
-        if let Err(err) = res {
-            bug_log_if(&ctx, err, &[""]);
+    let mut buffer = read_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH).await.unwrap_or_default();
+    if buffer.len() == 8 {
+        cycle_info.next = u64::from_le_bytes(buffer[..8].try_into().unwrap());
+    } else if buffer.len() > 8 {
+        cycle_info.next = u64::from_le_bytes(buffer[..8].try_into().unwrap());
+        buffer = buffer[8..].to_vec();
+        let res = cycle_info.unmarshal_msg(&buffer);
+        if let Err(error) = res {
+            bug_log_if(&ctx, error, &[""]);
         }
     }
 
@@ -195,19 +195,19 @@ pub(crate) async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc
                     let obj_api = obj_api.clone();
                     tokio::spawn(async move { store_data_usage_in_backend(&ctx.to_token(), obj_api, results_rx).await });
                 }
-                let err = obj_api.ns_scanner(&ctx, results_tx, cycle_info.current as u32, scan_mode).await;
+                let error = obj_api.ns_scanner(&ctx, results_tx, cycle_info.current as u32, scan_mode).await;
                 if let Some(z) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
                     sweep_purged_markers(&ctx, z).await;
                 }
-                if let Err(e) = &err {
+                if let Err(e) = &error {
                     scanner_log_if(&ctx, &e, &[]);
                 }
                 let mut res: HashMap<String, String> = HashMap::from([("cycle".to_string(), cycle_info.current.to_string())]);
-                if let Err(e) = &err {
+                if let Err(e) = &error {
                     res.insert("error".to_string(), e.to_string());
                 }
                 stop_fn(res);
-                if err.is_ok() {
+                if error.is_ok() {
                     // Store new cycle...
                     cycle_info.next += 1;
                     cycle_info.current = 0;
@@ -217,12 +217,12 @@ pub(crate) async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc
                         cycle_info.cycle_completed = cycle_info.cycle_completed[n..].to_vec();
                     }
                     svc.scanner.scanner_metrics.set_cycle(Some(&cycle_info));
-                    let mut tmp: Vec<u8> = Vec::with_capacity(8 + cycle_info.msgsize());
-                    tmp.resize(8, 0);
+                    let mut temporary: Vec<u8> = Vec::with_capacity(8 + cycle_info.msgsize());
+                    temporary.resize(8, 0);
                     // Cycle for backward compat.
-                    tmp[..8].copy_from_slice(&cycle_info.next.to_le_bytes());
-                    tmp = cycle_info.marshal_msg(tmp).unwrap_or_default();
-                    let serr = save_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH, &tmp).await;
+                    temporary[..8].copy_from_slice(&cycle_info.next.to_le_bytes());
+                    temporary = cycle_info.marshal_msg(temporary).unwrap_or_default();
+                    let serr = save_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH, &temporary).await;
                     if let Err(serr) = serr {
                         scanner_log_if(&ctx, anyhow!("{serr}, Object {DATA_USAGE_BLOOM_NAME_PATH}"), &[]);
                     }

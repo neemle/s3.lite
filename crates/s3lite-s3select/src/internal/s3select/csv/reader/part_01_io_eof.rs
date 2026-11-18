@@ -32,8 +32,8 @@ pub fn is_eof(err: &Error) -> bool {
 pub(super) struct SharedRC(pub(super) Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
 impl Read for SharedRC {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.lock().read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.lock().read(buffer)
     }
 }
 
@@ -53,9 +53,9 @@ pub(crate) struct BufioReader {
 }
 
 /// bufio.NewReaderSize
-pub(crate) fn bufio_new_reader_size(rd: Box<dyn Read + Send>, size: usize) -> BufioReader {
+pub(crate) fn bufio_new_reader_size(reader: Box<dyn Read + Send>, size: usize) -> BufioReader {
     let size = if size < 16 { 16 } else { size };
-    BufioReader { buf: vec![0u8; size], rd, r: 0, w: 0, err: None }
+    BufioReader { buf: vec![0u8; size], rd: reader, r: 0, w: 0, err: None }
 }
 
 impl BufioReader {

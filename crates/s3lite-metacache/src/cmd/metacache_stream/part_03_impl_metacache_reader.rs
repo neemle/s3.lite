@@ -65,18 +65,18 @@ impl MetacacheReader {
     // expectMore consumes the marker that tells whether another entry follows; its end is an error
     // (see moreEnd).
     pub(super) fn expect_more(&mut self, set_other: bool) -> Result<()> {
-        let (more, err) = self.mr.read_bool();
+        let (more, error) = self.mr.read_bool();
         if more {
             return Ok(());
         }
-        Err(self.more_end(err, set_other))
+        Err(self.more_end(error, set_other))
     }
 
     // readName reads the name of an entry; the stateful error is set when that fails.
     fn read_name(&mut self) -> Result<String> {
         match self.mr.read_string() {
             Ok(name) => Ok(name),
-            Err(err) => Err(self.set_err(mcs_eof_to_unexpected(err))),
+            Err(error) => Err(self.set_err(mcs_eof_to_unexpected(error))),
         }
     }
 
@@ -88,8 +88,8 @@ impl MetacacheReader {
 
     // skipValue skips the next msgp value of the stream.
     pub(super) fn skip_value(&mut self) -> Result<()> {
-        if let Err(err) = self.mr.skip() {
-            return Err(self.set_err(mcs_eof_to_unexpected(err)));
+        if let Err(error) = self.mr.skip() {
+            return Err(self.set_err(mcs_eof_to_unexpected(error)));
         }
         Ok(())
     }
@@ -102,10 +102,10 @@ impl MetacacheReader {
             let _ = self.mr.r_skip(1);
             return Err(mcs_eof());
         }
-        let (md, err) = self.read_metadata(scratch);
+        let (md, error) = self.read_metadata(scratch);
         meta.metadata = md;
-        if let Some(err) = err {
-            return Err(self.set_err(err));
+        if let Some(error) = error {
+            return Err(self.set_err(error));
         }
         Ok(meta)
     }
@@ -138,9 +138,9 @@ impl MetacacheReader {
         self.expect_more(true)?;
         self.current.name = self.read_name()?;
         let scratch = std::mem::take(&mut self.current.metadata);
-        let (md, err) = self.read_metadata(scratch);
+        let (md, error) = self.read_metadata(scratch);
         self.current.metadata = md;
-        match self.record(err) {
+        match self.record(error) {
             None => Ok(self.current.clone()),
             Some(e) => Err(e),
         }
@@ -161,12 +161,12 @@ impl MetacacheReader {
         }
         self.expect_more(true)?;
         m.name = self.read_name()?;
-        let (md, err) = self.read_metadata(meta_data_pool_get());
+        let (md, error) = self.read_metadata(meta_data_pool_get());
         m.metadata = md;
         if m.metadata.is_empty() && m.metadata.capacity() >= META_DATA_READ_DEFAULT {
             meta_data_pool_put(std::mem::take(&mut m.metadata));
         }
-        match self.record(err) {
+        match self.record(error) {
             None => Ok(m),
             Some(e) => Err(e),
         }
@@ -183,9 +183,9 @@ impl MetacacheReader {
             return false;
         }
         let r = self.peek();
-        if let Err(err) = r {
-            let eof = mcs_is_eof(&err);
-            self.err = Some(s3lite_errkit::Shared::new(err));
+        if let Err(error) = r {
+            let eof = mcs_is_eof(&error);
+            self.err = Some(s3lite_errkit::Shared::new(error));
             return eof;
         }
         false
@@ -193,30 +193,30 @@ impl MetacacheReader {
 
     // forwardTo will forward to the first entry that is >= s.
     // Will return io.EOF if end of stream is reached without finding any.
-    pub fn forward_to(&mut self, s: &str) -> Result<()> {
+    pub fn forward_to(&mut self, text: &str) -> Result<()> {
         self.check_init();
         if self.err.is_some() {
             return Err(self.cur_err());
         }
 
-        if s == "" {
+        if text == "" {
             return Ok(());
         }
         if self.current.name != "" {
-            if self.current.name.as_str() >= s {
+            if self.current.name.as_str() >= text {
                 return Ok(());
             }
             self.current.name = String::new();
             self.current.metadata = Vec::new();
         }
         // temporary name buffer.
-        let mut tmp: Vec<u8> = Vec::with_capacity(256);
+        let mut temporary: Vec<u8> = Vec::with_capacity(256);
         loop {
             self.expect_more(true)?;
             // Read name without allocating more than 1 buffer.
-            self.read_name_into(&mut tmp)?;
-            if tmp.as_slice() >= s.as_bytes() {
-                return self.take_forwarded_entry(&tmp);
+            self.read_name_into(&mut temporary)?;
+            if temporary.as_slice() >= text.as_bytes() {
+                return self.take_forwarded_entry(&temporary);
             }
             // Skip metadata
             self.skip_value()?;
@@ -224,13 +224,13 @@ impl MetacacheReader {
     }
 
     // readNameInto reads the name of an entry into tmp without allocating more than 1 buffer.
-    fn read_name_into(&mut self, tmp: &mut Vec<u8>) -> Result<()> {
-        let sz = match self.mr.read_string_header() {
-            Ok(sz) => sz,
-            Err(err) => return Err(self.set_err(err)),
+    fn read_name_into(&mut self, temporary: &mut Vec<u8>) -> Result<()> {
+        let size = match self.mr.read_string_header() {
+            Ok(size) => size,
+            Err(error) => return Err(self.set_err(error)),
         };
-        if let Err(err) = self.mr.r_read_full_capped(tmp, sz as usize) {
-            return Err(self.set_err(err));
+        if let Err(error) = self.mr.r_read_full_capped(temporary, size as usize) {
+            return Err(self.set_err(error));
         }
         Ok(())
     }
@@ -238,9 +238,9 @@ impl MetacacheReader {
     // takeForwardedEntry makes the entry with the given name, whose metadata is next on the stream, the current one.
     fn take_forwarded_entry(&mut self, name: &[u8]) -> Result<()> {
         self.current.name = String::from_utf8_lossy(name).to_string();
-        let (md, err) = self.mr.read_bytes(Vec::new());
+        let (md, error) = self.mr.read_bytes(Vec::new());
         self.current.metadata = md;
-        self.err = err.map(s3lite_errkit::Shared::new);
+        self.err = error.map(s3lite_errkit::Shared::new);
         match &self.err {
             None => Ok(()),
             Some(_) => Err(self.cur_err()),
@@ -300,12 +300,12 @@ impl MetacacheReader {
             if let Err(e) = self.expect_more(true) {
                 return Some(e);
             }
-            let mut meta = match self.read_pooled_entry(filter.prefix) {
-                Ok(meta) => meta,
+            let mut metadata = match self.read_pooled_entry(filter.prefix) {
+                Ok(metadata) => metadata,
                 Err(e) => return Some(e),
             };
-            if filter.keeps(&mut meta) {
-                res.push(meta);
+            if filter.keeps(&mut metadata) {
+                res.push(metadata);
             }
         }
         None
@@ -313,7 +313,7 @@ impl MetacacheReader {
 
     // readAll will return all remaining objects on the dst channel and close it when done.
     // The context allows the operation to be canceled.
-    pub async fn read_all(&mut self, ctx: &Ctx, dst: Sender<MetaCacheEntry>) -> Result<()> {
+    pub async fn read_all(&mut self, ctx: &Ctx, destination: Sender<MetaCacheEntry>) -> Result<()> {
         self.check_init();
         if self.err.is_some() {
             return Err(self.cur_err());
@@ -321,31 +321,31 @@ impl MetacacheReader {
         // defer xioutil.SafeClose(dst) -- dst is closed when dropped.
         if self.current.name != "" {
             let cur = self.current.clone();
-            self.send_or_cancel(ctx, &dst, cur).await?;
+            self.send_or_cancel(ctx, &destination, cur).await?;
             self.current.name = String::new();
             self.current.metadata = Vec::new();
         }
         loop {
-            let (more, err) = self.mr.read_bool();
+            let (more, error) = self.mr.read_bool();
             if !more {
-                return match self.record(err.map(mcs_eof_to_unexpected)) {
+                return match self.record(error.map(mcs_eof_to_unexpected)) {
                     None => Ok(()),
                     Some(e) => Err(e),
                 };
             }
             let meta = self.read_pooled_entry("")?;
-            self.send_or_cancel(ctx, &dst, meta).await?;
+            self.send_or_cancel(ctx, &destination, meta).await?;
         }
     }
 
     // sendOrCancel sends the entry on dst, or stops with the error of the context.
-    async fn send_or_cancel(&mut self, ctx: &Ctx, dst: &Sender<MetaCacheEntry>, entry: MetaCacheEntry) -> Result<()> {
+    async fn send_or_cancel(&mut self, ctx: &Ctx, destination: &Sender<MetaCacheEntry>, entry: MetaCacheEntry) -> Result<()> {
         tokio::select! {
             _ = ctx.cancelled() => {
                 let e = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
                 Err(self.set_err(e.into()))
             }
-            _ = dst.send(entry) => Ok(()),
+            _ = destination.send(entry) => Ok(()),
         }
     }
 }
@@ -361,17 +361,17 @@ pub struct ReadFilter<'a> {
 
 impl ReadFilter<'_> {
     // keepsCurrent reports whether the entry that was peeked is returned.
-    fn keeps_current(&self, cur: &mut MetaCacheEntry) -> bool {
-        let deleted_ok = self.incl_deleted || !cur.is_latest_deletemarker();
-        deleted_ok && cur.has_prefix(self.prefix) && (self.incl_dirs || cur.is_object())
+    fn keeps_current(&self, current: &mut MetaCacheEntry) -> bool {
+        let deleted_ok = self.incl_deleted || !current.is_latest_deletemarker();
+        deleted_ok && current.has_prefix(self.prefix) && (self.incl_dirs || current.is_object())
     }
 
     // keeps reports whether the entry is returned.
-    fn keeps(&self, meta: &mut MetaCacheEntry) -> bool {
-        let hidden_dir = meta.is_dir() || (!self.incl_versions && meta.is_object_dir() && meta.is_latest_deletemarker());
+    fn keeps(&self, metadata: &mut MetaCacheEntry) -> bool {
+        let hidden_dir = metadata.is_dir() || (!self.incl_versions && metadata.is_object_dir() && metadata.is_latest_deletemarker());
         if !self.incl_dirs && hidden_dir {
             return false;
         }
-        self.incl_deleted || !(meta.is_latest_deletemarker() && meta.is_object() && !meta.is_object_dir())
+        self.incl_deleted || !(metadata.is_latest_deletemarker() && metadata.is_object() && !metadata.is_object_dir())
     }
 }

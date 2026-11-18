@@ -29,10 +29,10 @@ static _AUTH_TYPE_INDEX: [u8; 13] = [0, 7, 16, 25, 36, 46, 61, 67, 75, 78, 81, 1
 impl AuthType {
 	pub fn string(&self) -> String {
 		let i = *self as i64;
-		let idx = (i - 0) as i64;
-		if i < 0 || idx >= (_AUTH_TYPE_INDEX.len() as i64) - 1 {
+		let index = (i - 0) as i64;
+		if i < 0 || index >= (_AUTH_TYPE_INDEX.len() as i64) - 1 {
 			return "authType(".to_string() + &i.to_string() + ")";
 		}
-		_AUTH_TYPE_NAME[_AUTH_TYPE_INDEX[idx as usize] as usize.._AUTH_TYPE_INDEX[idx as usize + 1] as usize].to_string()
+		_AUTH_TYPE_NAME[_AUTH_TYPE_INDEX[index as usize] as usize.._AUTH_TYPE_INDEX[index as usize + 1] as usize].to_string()
 	}
 }

@@ -53,8 +53,8 @@ fn hold_until_sent(resp: Response, permit: OwnedSemaphorePermit) -> Response {
 /// A frozen service (a maintenance freeze of the admin API) holds the requests until it is unfrozen.
 async fn wait_for_thaw(state: &AppState) {
     let frozen = state.life.service_freeze.read().clone();
-    if let Some(val) = frozen
-        && let Some(thaw) = val.downcast_ref::<CancellationToken>()
+    if let Some(value) = frozen
+        && let Some(thaw) = value.downcast_ref::<CancellationToken>()
     {
         thaw.cancelled().await;
     }

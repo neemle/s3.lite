@@ -9,8 +9,8 @@ impl XlMetaBuf {
     pub fn to_file_info(&self, volume: &str, path: &str, version_id: &str, all_parts: bool) -> Result<FileInfo> {
         let x = self;
         let uv = requested_version_bytes(version_id)?;
-        let (versions, header_v, meta_v, buf) = decode_xl_headers(&x.0)?;
-        let req = FileInfoRequest { volume, path, version_id, incl_free_vers: false, all_parts };
+        let (versions, header_v, meta_v, buffer) = decode_xl_headers(&x.0)?;
+        let request = FileInfoRequest { volume, path, version_id, incl_free_vers: false, all_parts };
         let mut scan = BufScan {
             header_v,
             meta_v,
@@ -22,7 +22,7 @@ impl XlMetaBuf {
             found: false,
             fi: FileInfo::default(),
         };
-        let err = decode_versions(buf, versions, |_: usize, hdr: &[u8], meta: &[u8]| scan.visit(&req, hdr, meta));
+        let error = decode_versions(buffer, versions, |_: usize, hdr: &[u8], metadata: &[u8]| scan.visit(&request, hdr, metadata));
         if !scan.found {
             if version_id == "" {
                 return Err(StorageError::FileNotFound.into());
@@ -31,7 +31,7 @@ impl XlMetaBuf {
             return Err(StorageError::FileVersionNotFound.into());
         }
         scan.fi.num_versions = scan.non_free_versions;
-        err?;
+        error?;
         Ok(scan.fi)
     }
 
@@ -41,27 +41,27 @@ impl XlMetaBuf {
     /// but waiting to be replicated
     pub fn list_versions(&self, volume: &str, path: &str, all_parts: bool) -> Result<Vec<FileInfo>> {
         let x = self;
-        let (vers, _, meta_v, buf) = decode_xl_headers(&x.0)?;
+        let (vers, _, meta_v, buffer) = decode_xl_headers(&x.0)?;
         let mut succ_mod_time = Timestamp::default();
         let mut is_latest = true;
-        let mut dst: Vec<FileInfo> = Vec::with_capacity(vers);
+        let mut destination: Vec<FileInfo> = Vec::with_capacity(vers);
         let mut xl = XlMetaV2Version::default();
-        decode_versions(buf, vers, |_idx: usize, _hdr: &[u8], meta: &[u8]| -> Result<()> {
-            xl.unmarshal_v(meta_v, meta)?;
+        decode_versions(buffer, vers, |_idx: usize, _hdr: &[u8], metadata: &[u8]| -> Result<()> {
+            xl.unmarshal_v(meta_v, metadata)?;
             if !xl.valid() {
                 return Err(StorageError::FileCorrupt.into());
             }
-            let mut fi = xl.to_file_info(volume, path, all_parts)?;
-            fi.is_latest = is_latest;
-            fi.successor_mod_time = succ_mod_time.clone();
-            fi.num_versions = vers as isize;
+            let mut file_info = xl.to_file_info(volume, path, all_parts)?;
+            file_info.is_latest = is_latest;
+            file_info.successor_mod_time = succ_mod_time.clone();
+            file_info.num_versions = vers as isize;
             is_latest = false;
             succ_mod_time = xl.get_mod_time();
 
-            dst.push(fi);
+            destination.push(file_info);
             Ok(())
         })?;
-        Ok(dst)
+        Ok(destination)
     }
 
     /// IsLatestDeleteMarker returns true if latest version is a deletemarker or there are no versions.
@@ -69,7 +69,7 @@ impl XlMetaBuf {
     /// If any error occurs false is returned.
     pub fn is_latest_delete_marker(&self) -> bool {
         let x = self;
-        let Ok((vers, header_v, _, buf)) = decode_xl_headers(&x.0) else {
+        let Ok((vers, header_v, _, buffer)) = decode_xl_headers(&x.0) else {
             return false;
         };
         if vers == 0 {
@@ -77,7 +77,7 @@ impl XlMetaBuf {
         }
         let mut is_delete_marker = true; // only free versions
 
-        let _ = decode_versions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
+        let _ = decode_versions(buffer, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
             let mut xl = XlMetaV2VersionHeader::default();
             if xl.unmarshal_v(header_v, hdr).is_err() {
                 is_delete_marker = false;
@@ -96,7 +96,7 @@ impl XlMetaBuf {
     /// Optionally also return early if the top version that is not free is a delete marker.
     pub fn all_hidden(&self, top_delete_marker: bool) -> bool {
         let x = self;
-        let Ok((vers, header_v, _, buf)) = decode_xl_headers(&x.0) else {
+        let Ok((vers, header_v, _, buffer)) = decode_xl_headers(&x.0) else {
             return false;
         };
         if vers == 0 {
@@ -105,7 +105,7 @@ impl XlMetaBuf {
         let mut hidden = true;
 
         let mut xl = XlMetaV2VersionHeader::default();
-        let _ = decode_versions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
+        let _ = decode_versions(buffer, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
             if xl.unmarshal_v(header_v, hdr).is_err() {
                 return Err(StorageError::DoneForNow.into());
             }
@@ -134,7 +134,7 @@ struct BufScan {
 }
 
 impl BufScan {
-    fn visit(&mut self, req: &FileInfoRequest, hdr: &[u8], meta: &[u8]) -> Result<()> {
+    fn visit(&mut self, request: &FileInfoRequest, hdr: &[u8], metadata: &[u8]) -> Result<()> {
         self.header.unmarshal_v(self.header_v, hdr)?;
 
         // skip listing free-version unless explicitly requested via versionID
@@ -149,7 +149,7 @@ impl BufScan {
         }
 
         // We need a specific version, skip...
-        if req.version_id != "" && self.uv != self.header.version_id {
+        if request.version_id != "" && self.uv != self.header.version_id {
             self.is_latest = false;
             self.succ_mod_time = self.header.mod_time;
             return Ok(());
@@ -158,8 +158,8 @@ impl BufScan {
         // We found what we need.
         self.found = true;
         let mut version = XlMetaV2Version::default();
-        version.unmarshal_v(self.meta_v, meta)?;
-        self.fi = version.to_file_info(req.volume, req.path, req.all_parts)?;
+        version.unmarshal_v(self.meta_v, metadata)?;
+        self.fi = version.to_file_info(request.volume, request.path, request.all_parts)?;
         self.fi.is_latest = self.is_latest;
         if self.succ_mod_time != 0 {
             self.fi.successor_mod_time = time_unix_nano(self.succ_mod_time);

@@ -40,11 +40,11 @@ impl<'de> Visitor<'de> for Any {
     fn visit_none<E: de::Error>(self) -> Result<(), E> {
         Ok(())
     }
-    fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
-        IgnoredAny::deserialize(d).map(|_| ())
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        IgnoredAny::deserialize(deserializer).map(|_| ())
     }
-    fn visit_newtype_struct<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
-        IgnoredAny::deserialize(d).map(|_| ())
+    fn visit_newtype_struct<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        IgnoredAny::deserialize(deserializer).map(|_| ())
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
         while a.next_element::<IgnoredAny>()?.is_some() {}
@@ -148,16 +148,16 @@ struct Holder<K> {
 
 fn load<K: Serialize + DeserializeOwned + Default>(field_json: &str) -> Result<(), String> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("s3l_godecode_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join(format!("case{}.json", N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let directory = std::env::temp_dir().join(format!("s3l_godecode_{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join(format!("case{}.json", N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     std::fs::write(&file, format!(r#"{{"version":"1","f":{field_json}}}"#)).unwrap();
     let mut h: Holder<K> = Holder::default();
     quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
 }
 
-fn wants(err: Result<(), String>, go_type: &str) {
-    let e = err.unwrap_err();
+fn wants(error: Result<(), String>, go_type: &str) {
+    let e = error.unwrap_err();
     assert!(e.contains(&format!("Go '{go_type}' type")), "want {go_type}: {e}");
 }
 
@@ -212,8 +212,8 @@ fn numbers_out_of_range_are_type_errors() {
     wants(load::<KI64>("1.5"), "int");
     assert!(load::<KU64>("18446744073709551615").is_ok());
     let h: Result<(), String> = {
-        let dir = scratch("godecode_range");
-        let f = dir.join("c.json");
+        let directory = scratch("godecode_range");
+        let f = directory.join("c.json");
         std::fs::write(&f, r#"{"version":"1","f":300}"#).unwrap();
         let mut h: Holder<i8> = Holder::default();
         quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
@@ -283,7 +283,7 @@ fn maps_name_the_value_type() {
     #[derive(Serialize, Default)]
     struct Quiet;
     impl<'de> Deserialize<'de> for Quiet {
-        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             struct V;
             impl<'de> Visitor<'de> for V {
                 type Value = Quiet;
@@ -294,7 +294,7 @@ fn maps_name_the_value_type() {
                     Ok(Quiet)
                 }
             }
-            d.deserialize_map(V)
+            deserializer.deserialize_map(V)
         }
     }
     wants(load::<Quiet>("5"), "map[string]interface {}");
@@ -334,8 +334,8 @@ fn field_names_match_case_insensitively_and_duplicates_merge() {
         inner: BTreeMap<String, i64>,
         n: i64,
     }
-    let dir = scratch("godecode_names");
-    let f = dir.join("c.json");
+    let directory = scratch("godecode_names");
+    let f = directory.join("c.json");
     std::fs::write(&f, r#"{"version":"1","NAME":"x","name":"y","INNER":{"a":1},"inner":{"b":2},"N":3,"n":4}"#).unwrap();
     let mut v = Names::default();
     quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut v).unwrap();

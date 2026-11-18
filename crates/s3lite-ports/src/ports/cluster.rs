@@ -13,11 +13,11 @@ use s3lite_types::cmd::BucketInfo;
 /// that the fan-out can compute a quorum per pool.
 #[async_trait]
 pub trait PeerS3Client: Send + Sync {
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>>;
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo>;
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()>;
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()>;
 
     fn get_host(&self) -> String;
     fn set_pools(&self, p: Vec<i64>);

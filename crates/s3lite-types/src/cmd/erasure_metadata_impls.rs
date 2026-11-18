@@ -123,62 +123,62 @@ impl FileInfo {
     // ToObjectInfoFor is ToObjectInfo for a caller that holds the SSE-C customer key (`target.ssecKey`): the part
     // checksums of an SSE-C object are decrypted with it instead of being dropped.
     pub fn to_object_info_for(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
-        let fi = self;
+        let file_info = self;
         let object = decode_dir_object(target.object);
-        let mut obj_info = fi.base_object_info(target.bucket, &object, target.versioned);
+        let mut obj_info = file_info.base_object_info(target.bucket, &object, target.versioned);
 
-        if let Some(exp) = fi.metadata.get("expires")
+        if let Some(exp) = file_info.metadata.get("expires")
             && let Ok(t) = amztime::parse_header(exp) {
                 obj_info.expires = Timestamp(t.with_timezone(&Utc));
             }
 
         // Extract etag from metadata.
-        obj_info.e_tag = extract_e_tag(&fi.metadata);
+        obj_info.e_tag = extract_e_tag(&file_info.metadata);
 
         // Add user tags to the object info
-        let tags = fi.metadata_value(xhttp::AMZ_OBJECT_TAGGING);
+        let tags = file_info.metadata_value(xhttp::AMZ_OBJECT_TAGGING);
         if tags.len() != 0 {
             obj_info.user_tags = tags;
         }
 
-        fi.fill_replication_info(&mut obj_info);
+        file_info.fill_replication_info(&mut obj_info);
 
         obj_info.transitioned_object = TransitionedObject {
-            name: fi.transitioned_obj_name.clone(),
-            version_id: fi.transition_version_id.clone(),
-            status: fi.transition_status.clone(),
-            free_version: fi.tier_free_version(),
-            tier: fi.transition_tier.clone(),
+            name: file_info.transitioned_obj_name.clone(),
+            version_id: file_info.transition_version_id.clone(),
+            status: file_info.transition_status.clone(),
+            free_version: file_info.tier_free_version(),
+            tier: file_info.transition_tier.clone(),
         };
 
         // etag/md5Sum has already been extracted. We need to
         // remove to avoid it from appearing as part of
         // response headers. e.g, X-Minio-* or X-Amz-*.
         // Tags have also been extracted, we remove that as well.
-        obj_info.user_defined = clean_metadata(fi.metadata.clone());
+        obj_info.user_defined = clean_metadata(file_info.metadata.clone());
 
         // All the parts per object.
-        obj_info.parts = fi.parts.clone();
+        obj_info.parts = file_info.parts.clone();
 
-        obj_info.storage_class = fi.object_storage_class();
+        obj_info.storage_class = file_info.object_storage_class();
 
-        fi.fill_restore_status(&mut obj_info);
-        obj_info.checksum = fi.checksum.clone().unwrap_or_default();
+        file_info.fill_restore_status(&mut obj_info);
+        obj_info.checksum = file_info.checksum.clone().unwrap_or_default();
         obj_info.decrypt_stored_parts_checksums_with(target.dec, target.ssec_key);
-        obj_info.inlined = fi.inline_data();
+        obj_info.inlined = file_info.inline_data();
         // Success.
         obj_info
     }
 
     // metadataValue - the metadata value of key `k`, empty when it is not set.
-    fn metadata_value(&self, k: &str) -> String {
-        self.metadata.get(k).cloned().unwrap_or_default()
+    fn metadata_value(&self, key: &str) -> String {
+        self.metadata.get(key).cloned().unwrap_or_default()
     }
 
     // baseObjectInfo - the object info fields that are copied straight from the file info.
     fn base_object_info(&self, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
-        let fi = self;
-        let mut version_id = fi.version_id.clone();
+        let file_info = self;
+        let mut version_id = file_info.version_id.clone();
         if versioned && version_id == "" {
             version_id = NULL_VERSION_ID.to_string();
         }
@@ -187,36 +187,36 @@ impl FileInfo {
             is_dir: has_suffix(object, SLASH_SEPARATOR),
             bucket: bucket.to_string(),
             name: object.to_string(),
-            parity_blocks: fi.erasure.parity_blocks as i32,
-            data_blocks: fi.erasure.data_blocks as i32,
+            parity_blocks: file_info.erasure.parity_blocks as i32,
+            data_blocks: file_info.erasure.data_blocks as i32,
             version_id: version_id,
-            is_latest: fi.is_latest,
-            delete_marker: fi.deleted,
-            size: fi.size,
-            mod_time: fi.mod_time.clone(),
-            legacy: fi.xlv1,
-            content_type: fi.metadata_value("content-type"),
-            content_encoding: fi.metadata_value("content-encoding"),
-            num_versions: fi.num_versions as i32,
-            successor_mod_time: fi.successor_mod_time.clone(),
-            cache_control: fi.metadata_value("cache-control"),
+            is_latest: file_info.is_latest,
+            delete_marker: file_info.deleted,
+            size: file_info.size,
+            mod_time: file_info.mod_time.clone(),
+            legacy: file_info.xlv1,
+            content_type: file_info.metadata_value("content-type"),
+            content_encoding: file_info.metadata_value("content-encoding"),
+            num_versions: file_info.num_versions as i32,
+            successor_mod_time: file_info.successor_mod_time.clone(),
+            cache_control: file_info.metadata_value("cache-control"),
             ..Default::default()
         }
     }
 
     // fillReplicationInfo - adds the replication and version purge status to the object info.
     fn fill_replication_info(&self, obj_info: &mut ObjectInfo) {
-        let fi = self;
-        obj_info.replication_status_internal = fi.replication_state.replication_status_internal.clone();
-        obj_info.version_purge_status_internal = fi.replication_state.version_purge_status_internal.clone();
-        obj_info.replication_status = fi.replication_status();
+        let file_info = self;
+        obj_info.replication_status_internal = file_info.replication_state.replication_status_internal.clone();
+        obj_info.version_purge_status_internal = file_info.replication_state.version_purge_status_internal.clone();
+        obj_info.replication_status = file_info.replication_status();
         // overlay x-amx-replication-status if present for replicas
         if obj_info.replication_status.empty()
-            && let Some(st) = fi.metadata.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS)
-            && *st == replication::REPLICA.to_string() {
-                obj_info.replication_status = replication::StatusType(st.clone());
+            && let Some(state) = file_info.metadata.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS)
+            && *state == replication::REPLICA.to_string() {
+                obj_info.replication_status = replication::StatusType(state.clone());
             }
-        obj_info.version_purge_status = fi.version_purge_status();
+        obj_info.version_purge_status = file_info.version_purge_status();
     }
 
     // fillRestoreStatus - set restore status for transitioned object

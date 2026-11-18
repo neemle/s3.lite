@@ -10,10 +10,10 @@ use crate::internal::logger;
 use s3lite_promkit as prom;
 use super::*;
 
-pub(crate) fn get_cluster_storage_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_storage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
@@ -71,10 +71,10 @@ pub(crate) fn get_cluster_storage_metrics(app: &'static AppState, opts: MetricsG
     Arc::new(mg)
 }
 
-pub(crate) fn get_kms_node_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
 
@@ -90,8 +90,8 @@ pub(crate) fn get_kms_node_metrics(app: &'static AppState, opts: MetricsGroupOpt
         };
         let kms = app.cfg.kms.read().clone().unwrap();
         let r = kms.metrics().await;
-        if let Err(err) = &r
-            && kes::is_conn_error(err).is_some() {
+        if let Err(error) = &r
+            && kes::is_conn_error(error).is_some() {
                 return vec![MetricV2 {
                     description: desc,
                     value: OFFLINE as f64,
@@ -180,10 +180,10 @@ pub(crate) fn get_webhook_metrics(app: &'static AppState) -> Arc<MetricsGroupV2>
     Arc::new(mg)
 }
 
-pub(crate) fn get_kms_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
 
@@ -242,8 +242,8 @@ pub(crate) fn collect_metric(metric: MetricV2, labels: Vec<String>, values: Vec<
             .const_labels(&metric.static_labels);
         match sample.validate() {
             // Enable for debugging
-            Err(err) if *SERVER_DEBUG_LOG => {
-                bug_log_if(&GLOBAL_CONTEXT, anyhow!("unable to validate prometheus metric ({err}) {values:?}"), &[]);
+            Err(error) if *SERVER_DEBUG_LOG => {
+                bug_log_if(&GLOBAL_CONTEXT, anyhow!("unable to validate prometheus metric ({error}) {values:?}"), &[]);
             }
             Err(_) => {}
             Ok(()) => out.push(sample),
@@ -264,10 +264,10 @@ pub(crate) fn collect_metric(metric: MetricV2, labels: Vec<String>, values: Vec<
 }
 
 // drainSamples converts the metrics received from the channel into samples.
-pub(crate) async fn drain_samples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sample> {
+pub(crate) async fn drain_samples(receiver: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sample> {
     let mut out = Vec::new();
-    let Some(mut rx) = rx else { return out };
-    while let Some(metric) = rx.recv().await {
+    let Some(mut receiver) = receiver else { return out };
+    while let Some(metric) = receiver.recv().await {
         let (labels, values) = get_ordered_label_value_arrays(&metric.variable_labels);
         collect_metric(metric, labels, values, &mut out);
     }

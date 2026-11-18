@@ -73,11 +73,11 @@ impl ResponseStats {
     // TTFB of the request - this function needs to be called
     // when the request is finished to provide accurate data
     pub fn ttfb(&self) -> Duration {
-        let st = self.st.lock();
-        if st.ttfb_body != Duration::ZERO {
-            return st.ttfb_body;
+        let state = self.st.lock();
+        if state.ttfb_body != Duration::ZERO {
+            return state.ttfb_body;
         }
-        st.ttfb_header
+        state.ttfb_header
     }
 
     // Size - returns  the number of bytes written
@@ -93,14 +93,14 @@ impl ResponseStats {
     // Body - Return response body. `respHeader` is the header of the response that was written (Go reads it from the
     // wrapped ResponseWriter).
     pub fn body(&self, resp_header: &http::HeaderMap) -> Vec<u8> {
-        let mut st = self.st.lock();
+        let mut state = self.st.lock();
         let is_gzip = resp_header.get(http::header::CONTENT_ENCODING).is_some_and(|v| v.as_bytes() == b"gzip");
         if is_gzip {
-            if st.body.len() > 1 << 20 {
+            if state.body.len() > 1 << 20 {
                 return GZIPPED_BODY.to_vec();
             }
             // gzip.NewReader(&lrw.body) consumes the buffer.
-            let data = std::mem::take(&mut st.body);
+            let data = std::mem::take(&mut state.body);
             let mut r = flate2::read::GzDecoder::new(&data[..]);
             let mut b = Vec::new();
             let _ = (&mut r).take(10 << 20).read_to_end(&mut b);
@@ -108,8 +108,8 @@ impl ResponseStats {
         }
         // If there was an error response or body logging is enabled
         // then we return the body contents
-        if (st.log_err_body && st.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || st.log_all_body {
-            return st.body.clone();
+        if (state.log_err_body && state.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || state.log_all_body {
+            return state.body.clone();
         }
         // ... otherwise we return the <BLOB> place holder
         BLOB_BODY.to_vec()
@@ -144,34 +144,34 @@ impl ResponseStats {
     // note_header - the writer was given its status and header (`fields` are the names with their values joined by
     // commas). Only the first call counts, as only the first WriteHeader goes out.
     pub fn note_header<'a>(&self, code: u16, fields: impl IntoIterator<Item = (&'a str, String)>) {
-        let mut st = self.st.lock();
-        if st.headers_logged {
+        let mut state = self.st.lock();
+        if state.headers_logged {
             return;
         }
-        st.ttfb_header = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
-        st.status_code = code;
-        let mut headers = std::mem::take(&mut st.headers);
+        state.ttfb_header = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
+        state.status_code = code;
+        let mut headers = std::mem::take(&mut state.headers);
         let n = write_headers(&mut headers, code, fields);
-        st.headers = headers;
-        st.header_bytes_written += n;
-        st.headers_logged = true;
+        state.headers = headers;
+        state.header_bytes_written += n;
+        state.headers_logged = true;
     }
 
     // note_write - the writer was given `p` and accepted `n` bytes of it.
     pub fn note_write(&self, p: &[u8], n: usize) {
-        let mut st = self.st.lock();
-        st.bytes_written += n;
-        if st.ttfb_body == Duration::ZERO {
-            st.ttfb_body = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
+        let mut state = self.st.lock();
+        state.bytes_written += n;
+        if state.ttfb_body == Duration::ZERO {
+            state.ttfb_body = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
         }
-        if (st.log_err_body && st.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || st.log_all_body {
+        if (state.log_err_body && state.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || state.log_all_body {
             // If body is > 10MB, drop it.
-            if st.bytes_written + p.len() > 10 << 20 {
-                st.log_all_body = false;
-                st.body = Vec::new();
+            if state.bytes_written + p.len() > 10 << 20 {
+                state.log_all_body = false;
+                state.body = Vec::new();
             } else {
                 // Always logging error responses.
-                st.body.extend_from_slice(p);
+                state.body.extend_from_slice(p);
             }
         }
     }

@@ -74,7 +74,7 @@ pub(crate) struct ClientTrace {
 }
 
 /// Return a function which update the global stats related to tcp connections
-pub(crate) fn setup_req_stats_update(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
+pub(crate) fn setup_req_stats_update(request: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
     let dial_start = Arc::new(AtomicI64::new(0));
     let dial_end = Arc::new(AtomicI64::new(0));
     let start = Instant::now();
@@ -95,19 +95,19 @@ pub(crate) fn setup_req_stats_update(req: HttpRequest) -> (HttpRequest, Box<dyn 
         connect_start: Box::new(move |_network, _addr| {
             ds_c.store(now_nanos(), Ordering::SeqCst);
         }),
-        connect_done: Box::new(move |_network, _addr, err| {
-            if err.is_none() {
+        connect_done: Box::new(move |_network, _addr, error| {
+            if error.is_none() {
                 de_c.store(now_nanos(), Ordering::SeqCst);
             }
         }),
     };
 
     // TODO(port): httptrace.WithClientTrace(req.Context(), trace) - attach trace to the request
-    let mut req = req;
-    req.trace = Some(Arc::new(trace));
+    let mut request = request;
+    request.trace = Some(Arc::new(trace));
 
     (
-        req,
+        request,
         Box::new(move || {
             let ds = dial_start.load(Ordering::SeqCst);
             if ds > 0 {

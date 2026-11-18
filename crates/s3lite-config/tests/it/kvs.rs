@@ -121,8 +121,8 @@ fn del_from_and_read_config_skip_comments_and_blank_lines() {
     assert_eq!(c.kv("compression", "_").get_value("extensions"), ".txt");
     c.del_from(&mut "# skip\n\napi requests_max\n".as_bytes()).unwrap();
     assert_eq!(c.kv("api", "_").get_value("requests_max"), "0", "a deleted key falls back to its default");
-    let err = c.del_from(&mut "api nokey\n".as_bytes()).unwrap_err();
-    assert!(err.to_string().contains("doesn't exist"), "{err}");
+    let error = c.del_from(&mut "api nokey\n".as_bytes()).unwrap_err();
+    assert!(error.to_string().contains("doesn't exist"), "{error}");
 }
 
 #[test]
@@ -145,26 +145,26 @@ fn parse_config_target_id_collects_targets() {
     let ids = config::parse_config_target_id(&mut "# c\n\nnotify_webhook:one endpoint=x\nnotify_webhook:two endpoint=y\napi x=1\n".as_bytes()).unwrap();
     assert_eq!(ids.len(), 3);
     assert!(ids["one"] && ids["two"] && ids["_"]);
-    let err = config::parse_config_target_id(&mut "nosuch x=1\n".as_bytes()).unwrap_err();
-    assert!(err.to_string().contains("unknown sub-system"), "{err}");
+    let error = config::parse_config_target_id(&mut "nosuch x=1\n".as_bytes()).unwrap_err();
+    assert!(error.to_string().contains("unknown sub-system"), "{error}");
 }
 
 #[test]
 fn get_sub_sys_splits_the_target() {
-    let (sub, inputs, tgt, err) = config::get_sub_sys("notify_webhook:primary endpoint=x");
-    assert!(err.is_none());
+    let (sub, inputs, tgt, error) = config::get_sub_sys("notify_webhook:primary endpoint=x");
+    assert!(error.is_none());
     assert_eq!((sub.as_str(), tgt.as_str()), ("notify_webhook", "primary"));
     assert_eq!(inputs, vec!["notify_webhook:primary", "endpoint=x"]);
-    let (_, _, tgt, err) = config::get_sub_sys("api");
-    assert!(err.is_none());
+    let (_, _, tgt, error) = config::get_sub_sys("api");
+    assert!(error.is_none());
     assert_eq!(tgt, "_");
-    let (_, _, _, err) = config::get_sub_sys("");
-    assert!(err.unwrap().to_string().contains("cannot be empty"));
-    let (sub, _, _, err) = config::get_sub_sys("nosuch x=1");
+    let (_, _, _, error) = config::get_sub_sys("");
+    assert!(error.unwrap().to_string().contains("cannot be empty"));
+    let (sub, _, _, error) = config::get_sub_sys("nosuch x=1");
     assert_eq!(sub, "nosuch");
-    assert!(err.unwrap().to_string().contains("unknown sub-system"));
-    let (_, _, _, err) = config::get_sub_sys("api:two x=1");
-    assert!(err.unwrap().to_string().contains("only supports single target"));
+    assert!(error.unwrap().to_string().contains("unknown sub-system"));
+    let (_, _, _, error) = config::get_sub_sys("api:two x=1");
+    assert!(error.unwrap().to_string().contains("only supports single target"));
 }
 
 #[test]

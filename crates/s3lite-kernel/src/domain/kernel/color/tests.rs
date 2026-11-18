@@ -34,8 +34,8 @@ fn every_helper_paints_with_its_own_attributes() {
         (bg_red, &[BG_RED_]),
         (fg_white, &[FG_WHITE_]),
     ];
-    for (f, attrs) in table {
-        assert_eq!(f("body"), paint_if(enabled, attrs, "body"));
+    for (f, attributes) in table {
+        assert_eq!(f("body"), paint_if(enabled, attributes, "body"));
     }
 }
 

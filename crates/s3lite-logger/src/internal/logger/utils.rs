@@ -65,8 +65,8 @@ pub(crate) fn log_ignore_error(err: Option<&Error>) -> bool {
 // ---- helpers standing in for Go stdlib (fmt / errors) ----
 
 // errors_Is_msg - stand-in for errors.Is(err, sentinel): walks the error chain comparing messages.
-pub fn errors_is_msg(err: &Error, msg: &str) -> bool {
-    err.chain().any(|c| c.to_string() == msg)
+pub fn errors_is_msg(err: &Error, message: &str) -> bool {
+    err.chain().any(|c| c.to_string() == message)
 }
 
 // errors_Is - stand-in for errors.Is(err, target)

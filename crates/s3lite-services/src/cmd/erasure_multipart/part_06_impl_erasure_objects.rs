@@ -14,27 +14,27 @@ impl ErasureObjects {
     // md5sums of all the parts.
     //
     // Implements S3 compatible Complete multipart API.
-    pub async fn complete_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, parts: &Vec<CompletePart>, mut opts: ObjectOptions) -> Result<ObjectInfo> {
-        if !opts.no_audit_log {
+    pub async fn complete_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, parts: &Vec<CompletePart>, mut options: ObjectOptions) -> Result<ObjectInfo> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "CompleteMultipartUpload", object, self);
         }
 
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held1: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if (opts.check_precond_fn.is_some() || opts.replica_lock_reconcile)
-            && !opts.no_lock {
+        if (options.check_precond_fn.is_some() || options.replica_lock_reconcile)
+            && !options.no_lock {
                 let ns = self.new_ns_lock(bucket, object);
                 let lkctx = ns.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
                 held1 = Some((ns, lkctx));
-                opts.no_lock = true;
+                options.no_lock = true;
             }
         let res: Result<ObjectInfo> = async {
             // The Object Lock reconcile below needs the version being committed, read
             // after checkUploadIDExists, so only the precondition read happens here;
             // both run under this same write lock, held until the version is renamed
             // into place.
-            if let Some(check) = &opts.check_precond_fn {
-                    let obj = self.read_object_info(bucket, object, &opts).await;
+            if let Some(check) = &options.check_precond_fn {
+                    let obj = self.read_object_info(bucket, object, &options).await;
                     match obj {
                         Ok(obj) => {
                             if check(obj.clone()).await {
@@ -48,14 +48,14 @@ impl ErasureObjects {
 
                             // if object doesn't exist return error for If-Match conditional requests
                             // If-None-Match should be allowed to proceed for non-existent objects
-                            if opts.has_if_match && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+                            if options.has_if_match && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
                                 return Err(err);
                             }
                         }
                     }
                 }
 
-            let (mut fi, mut parts_metadata) = match self.check_upload_id_exists(bucket, object, upload_id, true).await {
+            let (mut file_info, mut parts_metadata) = match self.check_upload_id_exists(bucket, object, upload_id, true).await {
                 Ok(v) => v,
                 Err(err) => {
                     if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
@@ -68,30 +68,30 @@ impl ErasureObjects {
             // Reconcile against the upload's persisted version, under the object lock.
             // Multi-pool callers supply a resolver spanning all pools, including those
             // draining their contents; the upload itself stays in its original pool.
-            if opts.replica_lock_reconcile {
+            if options.replica_lock_reconcile {
                 // A persisted upload records the null version as an empty VersionID; look
                 // it up as the null version so the reconcile reads the addressed version's
                 // stored lock, not the latest version's.
-                let mut lookup_version_id = fi.version_id.clone();
+                let mut lookup_version_id = file_info.version_id.clone();
                 if lookup_version_id.is_empty() {
                     lookup_version_id = NULL_VERSION_ID.to_string();
                 }
                 let lookup_opts = ObjectOptions {
                     version_id: lookup_version_id,
-                    versioned: opts.versioned,
-                    version_suspended: opts.version_suspended,
+                    versioned: options.versioned,
+                    version_suspended: options.version_suspended,
                     no_lock: true,
                     ..Default::default()
                 };
                 let mut get_object_info = er_get_object_info_fn(self);
-                if let Some(f) = &opts.replica_object_info {
+                if let Some(f) = &options.replica_object_info {
                     get_object_info = f.clone();
                 }
                 let gres = get_object_info(GLOBAL_CONTEXT.clone(), bucket.to_string(), object.to_string(), lookup_opts).await;
                 match gres {
                     Ok(curr) => {
-                        reconcile_stored_object_lock(&mut fi.metadata, stored_object_lock_state(&curr.user_defined));
-                        reconcile_stored_object_tags(&mut fi.metadata, &curr.user_tags, curr.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
+                        reconcile_stored_object_lock(&mut file_info.metadata, stored_object_lock_state(&curr.user_defined));
+                        reconcile_stored_object_tags(&mut file_info.metadata, &curr.user_tags, curr.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
                     }
                     Err(gerr) if is_err_version_not_found(&gerr) || is_err_object_not_found(&gerr) => {
                         // No existing version to order against: keep the upload's own accepted
@@ -106,11 +106,11 @@ impl ErasureObjects {
 
             let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
             let mut online_disks = self.get_disks();
-            let write_quorum = fi.write_quorum(self.default_w_quorum() as isize);
-            let read_quorum = fi.read_quorum(self.default_r_quorum() as isize);
+            let write_quorum = file_info.write_quorum(self.default_w_quorum() as isize);
+            let read_quorum = file_info.read_quorum(self.default_r_quorum() as isize);
 
             // Read Part info for all parts
-            let part_path = path_join(&[&upload_id_path, &fi.data_dir]) + SLASH_SEPARATOR;
+            let part_path = path_join(&[&upload_id_path, &file_info.data_dir]) + SLASH_SEPARATOR;
             let mut part_meta_paths: Vec<String> = vec![String::new(); parts.len()];
             let mut part_numbers: Vec<i32> = vec![0; parts.len()];
             for (idx, part) in parts.iter().enumerate() {
@@ -129,23 +129,23 @@ impl ErasureObjects {
 
             // Checksum type set when upload started.
             let mut checksum_type = hash::ChecksumType::default();
-            let cs = fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
+            let cs = file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
             if !cs.is_empty() {
-                checksum_type = hash::new_checksum_type(&cs, &fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default());
+                checksum_type = hash::new_checksum_type(&cs, &file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default());
                 let expected_type = checksum_type | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
-                if let Some(wc) = &opts.want_checksum {
+                if let Some(wc) = &options.want_checksum {
                     let provided_type = wc.type_ | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
                     if provided_type.base() != expected_type.base() {
                         return Err(InvalidArgument {
                             bucket: bucket.to_string(),
-                            object: fi.name.clone(),
+                            object: file_info.name.clone(),
                             err: Some(anyhow!("checksum algorithm mismatch. got {:?} expected {:?}", provided_type.string(), expected_type.string()).into()), ..Default::default()
                         }.into());
                     }
                 }
-                if !opts.want_checksum_type.is_empty()
-                    && opts.want_checksum_type != expected_type.obj_type() {
-                        return Err(complete_multipart_checksum_type_mismatch(&opts.want_checksum_type, &expected_type.obj_type()));
+                if !options.want_checksum_type.is_empty()
+                    && options.want_checksum_type != expected_type.obj_type() {
+                        return Err(complete_multipart_checksum_type_mismatch(&options.want_checksum_type, &expected_type.obj_type()));
                     }
                 checksum_type |= hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
             }
@@ -161,27 +161,27 @@ impl ErasureObjects {
             //
             // Therefore, we adjust all ETags sent by the client to match what is stored
             // on the backend.
-            let (kind, _) = crypto::is_encrypted(&fi.metadata);
+            let (kind, _) = crypto::is_encrypted(&file_info.metadata);
 
             let mut object_encryption_key: Vec<u8> = Vec::new();
             if kind == crypto::SSEC {
                 if checksum_type.is_set() {
-                    let Some(encrypt_fn) = &opts.encrypt_fn else {
+                    let Some(encrypt_fn) = &options.encrypt_fn else {
                         return Err(anyhow::Error::new(crypto::SseError::MissingCustomerKey));
                     };
                     let base_key = encrypt_fn("", &[]);
                     if base_key.len() != 32 {
                         return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
                     }
-                    object_encryption_key = decrypt_object_meta_with(self.deps.cfg, &base_key, bucket, object, &fi.metadata).await?;
+                    object_encryption_key = decrypt_object_meta_with(self.deps.cfg, &base_key, bucket, object, &file_info.metadata).await?;
                 }
             } else if kind == crypto::S3 || kind == crypto::S3KMS {
-                object_encryption_key = decrypt_object_meta_with(self.deps.cfg, &[], bucket, object, &fi.metadata).await?;
+                object_encryption_key = decrypt_object_meta_with(self.deps.cfg, &[], bucket, object, &file_info.metadata).await?;
             }
             if object_encryption_key.len() == 32 {
                 let mut key = crypto::ObjectKey::default();
                 key.0.copy_from_slice(&object_encryption_key);
-                opts.encrypt_fn = Some(metadata_encrypter(key));
+                options.encrypt_fn = Some(metadata_encrypter(key));
             }
 
             for (idx, part) in part_info_files.iter().enumerate() {
@@ -200,7 +200,7 @@ impl ErasureObjects {
                 }
 
                 // Add the current part.
-                fi.add_object_part(part.number as i64, &part.e_tag, part.size, part.actual_size, part.mod_time, part.index.clone(), part.checksums.clone().unwrap_or_default());
+                file_info.add_object_part(part.number as i64, &part.e_tag, part.size, part.actual_size, part.mod_time, part.index.clone(), part.checksums.clone().unwrap_or_default());
             }
 
             // Calculate full object size.
@@ -211,15 +211,15 @@ impl ErasureObjects {
 
             // Order online disks in accordance with distribution order.
             // Order parts metadata in accordance with distribution order.
-            let (od, pm) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &parts_metadata, &fi);
+            let (od, pm) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &parts_metadata, &file_info);
             online_disks = od;
             parts_metadata = pm;
 
             // Save current erasure metadata for validation.
-            let current_fi = fi.clone();
+            let current_fi = file_info.clone();
 
             // Allocate parts similar to incoming slice.
-            fi.parts = vec![ObjectPartInfo::default(); parts.len()];
+            file_info.parts = vec![ObjectPartInfo::default(); parts.len()];
 
             let mut checksum = hash::Checksum::default();
             checksum.type_ = checksum_type;
@@ -328,7 +328,7 @@ impl ErasureObjects {
                 object_actual_size += exp_part.actual_size;
 
                 // Add incoming parts.
-                fi.parts[i] = ObjectPartInfo {
+                file_info.parts[i] = ObjectPartInfo {
                     number: part.part_number as usize,
                     size: exp_part.size,
                     actual_size: exp_part.actual_size,
@@ -339,7 +339,7 @@ impl ErasureObjects {
                 };
             }
 
-            if let Some(wc) = &opts.want_checksum {
+            if let Some(wc) = &options.want_checksum {
                 if checksum_type.full_object_requested() {
                     if wc.encoded != checksum.encoded {
                         return Err(complete_multipart_checksum_mismatch(&checksum_type.string()));
@@ -353,11 +353,11 @@ impl ErasureObjects {
             }
 
             // Accept encrypted checksum from incoming request.
-            if opts.user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default() != "" {
-                if let Ok(v) = StdEncoding.decode(&opts.user_defined[REPLICATION_SSEC_CHECKSUM_HEADER]) {
-                    fi.checksum = Some(v);
+            if options.user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default() != "" {
+                if let Ok(v) = StdEncoding.decode(&options.user_defined[REPLICATION_SSEC_CHECKSUM_HEADER]) {
+                    file_info.checksum = Some(v);
                 }
-                opts.user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
+                options.user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
             }
 
             if checksum_type.is_set() {
@@ -366,58 +366,58 @@ impl ErasureObjects {
                 if !checksum_type.full_object_requested() {
                     checksum = hash::new_checksum_from_data(checksum_type, &checksum_combined).unwrap_or_default();
                 }
-                fi.checksum = Some(checksum.append_to(Vec::new(), Some(&checksum_combined)));
-                if let Some(encrypt_fn) = &opts.encrypt_fn {
-                    fi.checksum = Some(encrypt_fn("object-checksum", fi.checksum.as_deref().unwrap_or(&[])));
+                file_info.checksum = Some(checksum.append_to(Vec::new(), Some(&checksum_combined)));
+                if let Some(encrypt_fn) = &options.encrypt_fn {
+                    file_info.checksum = Some(encrypt_fn("object-checksum", file_info.checksum.as_deref().unwrap_or(&[])));
                 }
             }
             // Remove superfluous internal headers.
-            fi.metadata.remove(hash::SRV_MULTIPART_CHECKSUM);
-            fi.metadata.remove(hash::SRV_MULTIPART_CHECKSUM_TYPE);
-            fi.metadata.remove(MULTIPART_META_BUCKET);
-            fi.metadata.remove(MULTIPART_META_OBJECT);
+            file_info.metadata.remove(hash::SRV_MULTIPART_CHECKSUM);
+            file_info.metadata.remove(hash::SRV_MULTIPART_CHECKSUM_TYPE);
+            file_info.metadata.remove(MULTIPART_META_BUCKET);
+            file_info.metadata.remove(MULTIPART_META_OBJECT);
 
             // Save the final object size and modtime.
-            fi.size = object_size;
-            fi.mod_time = opts.m_time;
-            if timestamp_is_zero(&opts.m_time) {
-                fi.mod_time = utc_now();
+            file_info.size = object_size;
+            file_info.mod_time = options.m_time;
+            if timestamp_is_zero(&options.m_time) {
+                file_info.mod_time = utc_now();
             }
 
             // Save successfully calculated md5sum.
             // for replica, newMultipartUpload would have already sent the replication ETag
-            if fi.metadata.get("etag").cloned().unwrap_or_default() == "" {
-                if opts.user_defined.get("etag").cloned().unwrap_or_default() != "" {
-                    fi.metadata.insert("etag".to_string(), opts.user_defined["etag"].clone());
+            if file_info.metadata.get("etag").cloned().unwrap_or_default() == "" {
+                if options.user_defined.get("etag").cloned().unwrap_or_default() != "" {
+                    file_info.metadata.insert("etag".to_string(), options.user_defined["etag"].clone());
                 } else { // fallback if not already calculated in handler.
-                    fi.metadata.insert("etag".to_string(), get_complete_multipart_md5(parts));
+                    file_info.metadata.insert("etag".to_string(), get_complete_multipart_md5(parts));
                 }
             }
 
             // Save the consolidated actual size.
-            if opts.replication_request {
-                let v = opts.user_defined.get(&format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size")).cloned().unwrap_or_default();
+            if options.replication_request {
+                let v = options.user_defined.get(&format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size")).cloned().unwrap_or_default();
                 if !v.is_empty() {
-                    fi.metadata.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), v);
+                    file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), v);
                 }
             } else {
-                fi.metadata.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), object_actual_size.to_string());
+                file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), object_actual_size.to_string());
             }
 
-            if opts.data_movement {
-                fi.set_data_mov();
+            if options.data_movement {
+                file_info.set_data_mov();
             }
 
             // Update all erasure metadata, make sure to not modify fields like
             // checksum which are different on each disks.
             for index in 0..parts_metadata.len() {
                 if parts_metadata[index].is_valid() {
-                    parts_metadata[index].size = fi.size;
-                    parts_metadata[index].mod_time = fi.mod_time;
-                    parts_metadata[index].metadata = fi.metadata.clone();
-                    parts_metadata[index].parts = fi.parts.clone();
-                    parts_metadata[index].checksum = fi.checksum.clone();
-                    parts_metadata[index].versioned = opts.versioned || opts.version_suspended;
+                    parts_metadata[index].size = file_info.size;
+                    parts_metadata[index].mod_time = file_info.mod_time;
+                    parts_metadata[index].metadata = file_info.metadata.clone();
+                    parts_metadata[index].parts = file_info.parts.clone();
+                    parts_metadata[index].checksum = file_info.checksum.clone();
+                    parts_metadata[index].versioned = options.versioned || options.version_suspended;
                 }
             }
 
@@ -426,7 +426,7 @@ impl ErasureObjects {
             for curpart in current_fi.parts.iter() {
                 paths.push(path_join(&[&upload_id_path, &current_fi.data_dir, &format!("part.{}.meta", curpart.number)]));
 
-                if object_part_index(&fi.parts, curpart.number as i64) == -1 {
+                if object_part_index(&file_info.parts, curpart.number as i64) == -1 {
                     // Delete the missing part files. e.g,
                     // Request 1: NewMultipart
                     // Request 2: PutObjectPart 1
@@ -439,7 +439,7 @@ impl ErasureObjects {
 
             // `defer lk.Unlock(lkctx)` is emulated by the explicit unlock after the inner block.
             let mut held2: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-            if !opts.no_lock {
+            if !options.no_lock {
                 let lk = self.new_ns_lock(bucket, object);
                 let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
                 held2 = Some((lk, lkctx));
@@ -447,29 +447,29 @@ impl ErasureObjects {
 
             let mut defer_delete_all = false;
             let res2: Result<ObjectInfo> = async {
-                if opts.refuse_locked_overwrite {
+                if options.refuse_locked_overwrite {
                     let mut get_object_info = er_get_object_info_fn(self);
-                    if let Some(f) = &opts.replica_object_info {
+                    if let Some(f) = &options.replica_object_info {
                         get_object_info = f.clone();
                     }
-                    if let Err(err) = check_version_locked_for_overwrite(&GLOBAL_CONTEXT, self.sys(), (bucket, object, &fi.version_id), &get_object_info, opts.transition.clone()).await {
+                    if let Err(err) = check_version_locked_for_overwrite(&GLOBAL_CONTEXT, self.sys(), (bucket, object, &file_info.version_id), &get_object_info, options.transition.clone()).await {
                         return Err(to_object_err(err, &[bucket, object]));
                     }
                 }
-                if !opts.replication_request && !opts.replica_lock_reconcile && !opts.data_movement {
+                if !options.replication_request && !options.replica_lock_reconcile && !options.data_movement {
                     let mut get_object_info = er_get_object_info_fn(self);
-                    if let Some(f) = &opts.replica_object_info {
+                    if let Some(f) = &options.replica_object_info {
                         get_object_info = f.clone();
                     }
-                    if fi.version_id.is_empty() || fi.version_id == NULL_VERSION_ID {
+                    if file_info.version_id.is_empty() || file_info.version_id == NULL_VERSION_ID {
                         if let Err(err) = check_object_locked_for_overwrite(self.deps.buckets, &GLOBAL_CONTEXT, (self.sys(), bucket, object), &get_object_info).await {
                             return Err(to_object_err(err, &[bucket, object]));
                         }
                     } else {
                         let gopts = ObjectOptions {
-                            version_id: fi.version_id.clone(),
-                            versioned: opts.versioned,
-                            version_suspended: opts.version_suspended,
+                            version_id: file_info.version_id.clone(),
+                            versioned: options.versioned,
+                            version_suspended: options.version_suspended,
                             no_lock: true,
                             ..Default::default()
                         };
@@ -489,7 +489,7 @@ impl ErasureObjects {
                     }
                 }
 
-                if let Err(err) = self.check_replica_content(bucket, object, self.sys().multipart(), &upload_id_path, &parts_metadata, &online_disks, &opts).await {
+                if let Err(err) = self.check_replica_content(bucket, object, self.sys().multipart(), &upload_id_path, &parts_metadata, &online_disks, &options).await {
                     return Err(to_object_err(err, &[bucket, object]));
                 }
                 self.cleanup_multipart_path(&paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().
@@ -509,7 +509,7 @@ impl ErasureObjects {
                     return Err(to_object_err(err, &[bucket, object, upload_id]));
                 }
 
-                if !opts.speedtest && !versions.is_empty() {
+                if !options.speedtest && !versions.is_empty() {
                     self.deps.heal.add_partial_op(PartialOperation {
                         bucket: bucket.to_string(),
                         object: object.to_string(),
@@ -521,14 +521,14 @@ impl ErasureObjects {
                     });
                 }
 
-                if !opts.speedtest && versions.is_empty() {
+                if !options.speedtest && versions.is_empty() {
                     // Check if there is any offline disk and add it to the MRF list
                     for disk in online_disks.iter() {
                         if let Some(d) = disk
                             && d.is_online() {
                                 continue;
                             }
-                        self.add_partial(bucket, object, &fi.version_id);
+                        self.add_partial(bucket, object, &file_info.version_id);
                         break;
                     }
                 }
@@ -538,16 +538,16 @@ impl ErasureObjects {
                         && d.is_online() {
                             // Object info is the same in all disks, so we can pick
                             // the first meta from online disk
-                            fi = parts_metadata[i].clone();
+                            file_info = parts_metadata[i].clone();
                             break;
                         }
                 }
 
                 // we are adding a new version to this object under the namespace lock, so this is the latest version.
-                fi.is_latest = true;
+                file_info.is_latest = true;
 
                 // Success, return object info.
-                Ok(fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended))
+                Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
             }.await;
             if defer_delete_all && res2.is_ok() {
                 self.delete_all(self.sys().multipart(), &upload_id_path).await;

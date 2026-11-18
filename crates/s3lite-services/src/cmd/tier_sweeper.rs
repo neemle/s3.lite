@@ -70,16 +70,16 @@ impl ObjSweeper {
     // GetOpts returns ObjectOptions to fetch the object version that may be
     // overwritten or deleted depending on bucket versioning status.
     pub fn get_opts(&self) -> ObjectOptions {
-        let mut opts = ObjectOptions {
+        let mut options = ObjectOptions {
             version_id: self.version_id.clone(),
             versioned: self.versioned,
             version_suspended: self.suspended,
             ..Default::default()
         };
         if self.suspended && self.version_id.is_empty() {
-            opts.version_id = NULL_VERSION_ID.to_string();
+            options.version_id = NULL_VERSION_ID.to_string();
         }
-        opts
+        options
     }
 
     // SetTransitionState sets ILM transition related information from given info.

@@ -9,11 +9,11 @@ use crate::internal::logger;
 
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
-pub(crate) fn print_endpoint_error(rt: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
+pub(crate) fn print_endpoint_error(runtime: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
     let req_info = Arc::new(logger::ReqInfo::default());
     req_info.append_tags("endpoint", &endpoint.string());
     let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-    let mut print_once = rt.print_endpoint_error_state.lock();
+    let mut print_once = runtime.print_endpoint_error_state.lock();
 
     let ep_key = endpoint.string();
     let ok = print_once.contains_key(&ep_key);
@@ -45,7 +45,7 @@ pub(crate) fn print_endpoint_error(rt: &RuntimeState, endpoint: &Endpoint, err: 
 }
 
 // Cleans up tmp directory of the local disk.
-pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys: &SysDirs) {
+pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys_dirs: &SysDirs) {
     // Need to move temporary objects left behind from previous run of s3.lite
     // server to a unique directory under `sysMetaTmpBucket-old` to clean
     // up `sysMetaTmpBucket` for the current run.
@@ -57,19 +57,19 @@ pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, s
     // In this example, `33a58b40-aecc-4c9f-a22f-ff17bfa33b62` directory contains
     // temporary objects from one of the previous runs of s3.lite.
     let tmp_id = must_get_uuid();
-    let tmp_old = path_join(&[disk_path, &(sys.tmp().to_string() + "-old"), &tmp_id]);
-    if let Err(err) = rename_all(&host, &path_join(&[disk_path, sys.tmp()]), &tmp_old, disk_path)
-        && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+    let tmp_old = path_join(&[disk_path, &(sys_dirs.tmp().to_string() + "-old"), &tmp_id]);
+    if let Err(error) = rename_all(&host, &path_join(&[disk_path, sys_dirs.tmp()]), &tmp_old, disk_path)
+        && !s3lite_errkit::has(&error, &StorageError::FileNotFound) {
             storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
-                path_join(&[disk_path, sys.tmp()]),
+                path_join(&[disk_path, sys_dirs.tmp()]),
                 tmp_old,
-                os_err_to_file_err(Some(err)).unwrap())), &[]);
+                os_err_to_file_err(Some(error)).unwrap())), &[]);
         }
 
-    if let Err(err) = make_all_directories(&host, &path_join(&[disk_path, sys.trash()]), FileMode(0o777), disk_path) {
+    if let Err(error) = make_all_directories(&host, &path_join(&[disk_path, sys_dirs.trash()]), FileMode(0o777), disk_path) {
         storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
-            path_join(&[disk_path, sys.tmp()]),
-            err)), &[]);
+            path_join(&[disk_path, sys_dirs.tmp()]),
+            error)), &[]);
     }
 
     // Delete all temporary files created for DirectIO write check
@@ -87,7 +87,7 @@ pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, s
 
     // Remove the entire folder in case there are leftovers that didn't get cleaned up before restart.
     {
-        let p = path_join(&[disk_path, &(sys.tmp().to_string() + "-old")]);
+        let p = path_join(&[disk_path, &(sys_dirs.tmp().to_string() + "-old")]);
         tokio::task::spawn_blocking(move || {
             let _ = remove_directory_tree(&host, &p);
         });
@@ -96,9 +96,9 @@ pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, s
     // Renames and schedules for purging all bucket metacache.
     {
         let disk_path = disk_path.to_string();
-        let sys = sys.clone();
+        let sys_dirs = sys_dirs.clone();
         tokio::task::spawn_blocking(move || {
-            let _ = rename_all_bucket_metacache(host, &disk_path, &sys);
+            let _ = rename_all_bucket_metacache(host, &disk_path, &sys_dirs);
         });
     }
 }
@@ -212,8 +212,8 @@ pub(crate) async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_lo
             // fmt.Errorf("%w (offline-drives=%d/%d)", err, ...): `err` (ErasureError::ReadQuorum ...) must stay in the chain, or
             // waitForFormatErasure / configRetriableErrors treat a node that starts before its peers as FATAL instead of
             // waiting (seen in the 4 node mixed run: Rust node started while 3 peers were still booting, exit 1).
-            let msg = format!("{} (offline-drives={}/{})", err, drives_not_found, format_configs.len());
-            return Err(err.context(msg));
+            let message = format!("{} (offline-drives={}/{})", err, drives_not_found, format_configs.len());
+            return Err(err.context(message));
         }
         Ok(f) => f,
     };

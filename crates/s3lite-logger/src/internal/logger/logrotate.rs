@@ -94,16 +94,16 @@ impl Writer {
         loop {
             let closed = match self.copy_one() {
                 Ok(closed) => closed,
-                Err(err) => {
-                    self.report_err("write to", &err);
+                Err(error) => {
+                    self.report_err("write to", &error);
                     false
                 }
             };
             if closed {
                 return;
             }
-            if let Err(err) = self.rotate() {
-                self.report_err("rotate", &err);
+            if let Err(error) = self.rotate() {
+                self.report_err("rotate", &error);
             }
         }
     }
@@ -114,17 +114,17 @@ impl Writer {
         let max = self.opts.lock().maximum_file_size;
         // var r io.Reader = w.pr; if max > 0 { r = io.LimitReader(w.pr, max) }
         let mut remaining: i64 = if max > 0 { max } else { i64::MAX };
-        let mut buf = vec![0u8; 32 * 1024];
+        let mut buffer = vec![0u8; 32 * 1024];
         while remaining > 0 {
-            let want = std::cmp::min(buf.len() as i64, remaining) as usize;
-            let n = self.pr.read_into(&mut buf[..want])?;
+            let want = std::cmp::min(buffer.len() as i64, remaining) as usize;
+            let n = self.pr.read_into(&mut buffer[..want])?;
             if n == 0 {
                 return Ok(true);
             }
             remaining -= n as i64;
             let mut f = self.f.lock();
             if let Some(file) = f.as_mut().and_then(|lf| lf.file.as_mut()) {
-                file.write_all(&buf[..n])?;
+                file.write_all(&buffer[..n])?;
             }
         }
         Ok(false)
@@ -193,9 +193,9 @@ impl Writer {
             // This function is a no-op if opts.Compress is false
             // writes an error in JSON form to stderr, if we cannot
             // compress.
-            if let Err(err) = self.compress() {
+            if let Err(error) = self.compress() {
                 let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-                let msg = format!("unable to compress log file {name}: {err}, ignoring and moving on");
+                let msg = format!("unable to compress log file {name}: {error}, ignoring and moving on");
                 std_err_enc_encode(&log::Entry {
                     level: ERROR_KIND.to_string(),
                     message: msg.clone(),
@@ -207,13 +207,13 @@ impl Writer {
         }
 
         let (dir, fnf) = {
-            let opts = self.opts.lock();
-            (opts.directory.clone(), opts.file_name_func.clone())
+            let options = self.opts.lock();
+            (options.directory.clone(), options.file_name_func.clone())
         };
         let path = std::path::Path::new(&dir).join((fnf.unwrap())()).to_string_lossy().to_string();
         let f = match new_file(&path) {
             Ok(f) => f,
-            Err(err) => return Err(anyhow!("unable to create new file at {path}: {err}")),
+            Err(error) => return Err(anyhow!("unable to create new file at {path}: {error}")),
         };
 
         *self.f.lock() = Some(LogFile { name: path, file: Some(f) });
@@ -232,8 +232,8 @@ pub(crate) fn std_err_enc_encode(v: &log::Entry) {
 // NewDir creates a new concurrency safe Writer which performs log rotation.
 pub fn new_dir(opts: Options) -> Result<Arc<Writer>> {
     let mut opts = opts;
-    if let Err(err) = std::fs::create_dir_all(&opts.directory) {
-        return Err(anyhow!("directory {} does not exist and could not be created: {}", opts.directory, err));
+    if let Err(error) = std::fs::create_dir_all(&opts.directory) {
+        return Err(anyhow!("directory {} does not exist and could not be created: {}", opts.directory, error));
     }
 
     if opts.file_name_func.is_none() {
@@ -251,8 +251,8 @@ pub fn new_dir(opts: Options) -> Result<Arc<Writer>> {
     });
 
     if w.f.lock().is_none()
-        && let Err(err) = w.rotate() {
-            return Err(anyhow!("Failed to create log file: {err}"));
+        && let Err(error) = w.rotate() {
+            return Err(anyhow!("Failed to create log file: {error}"));
         }
 
     let w2 = w.clone();

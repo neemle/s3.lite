@@ -89,16 +89,16 @@ pub(crate) struct StrictBucketPolicyWire {
 }
 
 // bytes.TrimSpace
-fn bytes_trim_space(b: &[u8]) -> &[u8] {
+fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
     let mut s = 0;
-    let mut e = b.len();
-    while s < e && (b[s] as char).is_ascii_whitespace() {
+    let mut e = bytes.len();
+    while s < e && (bytes[s] as char).is_ascii_whitespace() {
         s += 1;
     }
-    while e > s && (b[e - 1] as char).is_ascii_whitespace() {
+    while e > s && (bytes[e - 1] as char).is_ascii_whitespace() {
         e -= 1;
     }
-    &b[s..e]
+    &bytes[s..e]
 }
 
 pub(crate) fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
@@ -109,13 +109,13 @@ pub(crate) fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
     // dec.DisallowUnknownFields() is expressed with #[serde(deny_unknown_fields)]
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
     let _wire: StrictIAMPolicyWire = match <StrictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
-        Err(err) if err.is_eof() => {}
+        Err(error) if error.is_eof() => {}
         Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in policy")),
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
     }
     Ok(trimmed.to_vec())
 }
@@ -149,13 +149,13 @@ pub(crate) fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
     let pw: StrictPrincipalWire = match <StrictPrincipalWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
-        Err(err) if err.is_eof() => {}
+        Err(error) if error.is_eof() => {}
         Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in principal")),
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
     }
     if bytes_trim_space(pw.aws.get().as_bytes()).is_empty() {
         return Err(policy::errorf(&format!("invalid principal '{raw_str}'")));
@@ -170,16 +170,16 @@ pub fn parse_bucket_policy_strict_bytes(data: &[u8], bucket: &str) -> Result<pol
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
     let wire: StrictBucketPolicyWire = match <StrictBucketPolicyWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
-        Err(err) if err.is_eof() => {}
+        Err(error) if error.is_eof() => {}
         Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in bucket policy")),
-        Err(err) => return Err(policy::errorf(&err.to_string())),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
     }
-    for st in wire.statements.iter() {
-        validate_strict_principal_wire(&st.principal)?;
+    for state in wire.statements.iter() {
+        validate_strict_principal_wire(&state.principal)?;
     }
     policy::parse_bucket_policy_config(&mut std::io::Cursor::new(trimmed), bucket)
 }

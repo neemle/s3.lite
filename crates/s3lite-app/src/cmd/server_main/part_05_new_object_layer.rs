@@ -14,11 +14,11 @@ pub(crate) async fn create_object_layer(app: &'static AppState, ctx: &Ctx, endpo
 // A local drive that holds a volume formatted under another known system directory name (for example an upstream volume
 // `.minio.sys` while the server runs with the default `.s3lite.sys`) is refused before anything is written: the
 // operator has to set S3LITE_SYS_DIR, the drive is never formatted anew behind the back of the existing data.
-pub(crate) fn refuse_foreign_volumes(pools: &EndpointServerPools, sys: &SysDirs) -> Result<()> {
+pub(crate) fn refuse_foreign_volumes(pools: &EndpointServerPools, sys_dirs: &SysDirs) -> Result<()> {
     for path in pools.local_disks_paths() {
         let root = std::path::Path::new(&path);
-        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(root, sys) {
-            return Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(root, found, sys)));
+        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(root, sys_dirs) {
+            return Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(root, found, sys_dirs)));
         }
     }
     Ok(())

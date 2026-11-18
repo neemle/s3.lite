@@ -68,14 +68,14 @@ impl BatchJobKeyRotateV1 {
         // defer lock.Unlock(lkctx) -- done after the body below
 
         let res: Result<()> = async {
-            let opts = ObjectOptions {
+            let options = ObjectOptions {
                 version_id: obj_info.version_id.clone(),
                 versioned: versioned,
                 version_suspended: version_suspended,
                 no_lock: true,
                 ..Default::default()
             };
-            let (obj, pool) = batch_rotate_read(ctx, api, &r.bucket, &obj_info.name, opts).await?;
+            let (obj, pool) = batch_rotate_read(ctx, api, &r.bucket, &obj_info.name, options).await?;
             // Decide on the version as it is under the lock that the rewrite holds,
             // before any key is requested, with the metadata of all its copies.
             let logical = batch_authoritative_version(ctx, api, &r.bucket, &obj_info.name, obj.clone()).await?;
@@ -86,8 +86,8 @@ impl BatchJobKeyRotateV1 {
             // Authorize the copy that is read and rewritten, and the version as all
             // its copies describe it.
             for v in [&obj, &logical] {
-                for req in r.rotate_authz_requests(v) {
-                    p.authorize(req).await?;
+                for request in r.rotate_authz_requests(v) {
+                    p.authorize(request).await?;
                 }
             }
             let mut oi = obj.duplicate();
@@ -198,9 +198,9 @@ impl BatchJobKeyRotateV1 {
                     }
                     // method value z.replicaObjectInfo as a func field
                     let zc = z.arc();
-                    let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, opts: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
+                    let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, options: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
                         let zc = zc.clone();
-                        Box::pin(async move { zc.replica_object_info(&ctx, &b, &o, opts).await })
+                        Box::pin(async move { zc.replica_object_info(&ctx, &b, &o, options).await })
                     });
                     dst_opts.replica_object_info = Some(replica_fn);
                     let name = encode_dir_object(&oi.name);
@@ -235,23 +235,23 @@ pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchR
 // source of that move, which must not change under it, and rewriting a copy
 // in another pool would change which copy the version's metadata comes
 // from. Such a version is left to a later run (errBatchRotateMoving).
-pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, opts: ObjectOptions) -> Result<(ObjectInfo, i64)> {
+pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
     let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
         Some(z) if !z.single_pool() => z,
         _ => {
-            let oi = api.get_object_info(ctx, bucket, object, opts).await?;
+            let oi = api.get_object_info(ctx, bucket, object, options).await?;
             return Ok((oi, -1));
         }
     };
     check_get_obj_args(ctx, z.sys(), bucket, object)?;
-    let (oi, idx, err) = z.get_latest_object_info_with_idx(ctx, bucket, object, opts).await;
-    if let Some(err) = err {
-        return Err(err);
+    let (oi, index, error) = z.get_latest_object_info_with_idx(ctx, bucket, object, options).await;
+    if let Some(error) = error {
+        return Err(error);
     }
-    if z.is_suspended(idx as usize) || z.is_pool_rebalancing(idx as usize) {
+    if z.is_suspended(index as usize) || z.is_pool_rebalancing(index as usize) {
         return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
     }
-    Ok((oi, idx as i64))
+    Ok((oi, index as i64))
 }
 
 pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
@@ -268,8 +268,8 @@ pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000;
 pub(crate) struct BatchRotateSrcReader(pub GetObjectReader);
 
 impl std::io::Read for BatchRotateSrcReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut self.0, buf))
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut self.0, buffer))
     }
 }
 
@@ -285,9 +285,9 @@ impl Drop for BatchRotateSrcReader {
 pub(crate) struct BatchRotateSharedHash(pub Arc<hash::Reader>);
 
 impl std::io::Read for BatchRotateSharedHash {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
-        self.0.read_shared(buf)
+        self.0.read_shared(buffer)
     }
 }
 
@@ -298,8 +298,8 @@ pub(crate) struct BatchRotateTagged {
 }
 
 impl std::io::Read for BatchRotateTagged {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.inner.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buffer)
     }
 }
 

@@ -19,8 +19,8 @@ const FULL: &str = "<ID>web</ID><AllowedHeader>x-amz-*</AllowedHeader><AllowedHe
 
 #[test]
 fn an_aws_document_parses_into_rules() {
-    let cfg = parse(&rule(&["https://example.com", "https://*.example.org"], &["GET", "PUT"], FULL)).unwrap();
-    let r = &cfg.cors_rules[0];
+    let config = parse(&rule(&["https://example.com", "https://*.example.org"], &["GET", "PUT"], FULL)).unwrap();
+    let r = &config.cors_rules[0];
     assert_eq!(r.id, "web");
     assert_eq!(r.allowed_origins, vec!["https://example.com", "https://*.example.org"]);
     assert_eq!(r.allowed_methods, vec!["GET", "PUT"]);
@@ -34,15 +34,15 @@ fn the_first_rule_with_matching_origin_and_method_wins() {
         rule(&["https://a.example"], &["GET"], "<ID>one</ID>"),
         rule(&["https://*.example"], &["GET", "DELETE"], "<ID>two</ID>")
     );
-    let cfg = parse(&body).unwrap();
-    let (r, origin, ok) = cfg.match_rule("https://a.example", "GET");
+    let config = parse(&body).unwrap();
+    let (r, origin, ok) = config.match_rule("https://a.example", "GET");
     assert!(ok && r.unwrap().id == "one" && origin == "https://a.example");
-    let (r, origin, ok) = cfg.match_rule("https://b.example", "GET");
+    let (r, origin, ok) = config.match_rule("https://b.example", "GET");
     assert!(ok && r.unwrap().id == "two" && origin == "https://*.example");
-    let (r, _, ok) = cfg.match_rule("https://a.example", "DELETE");
+    let (r, _, ok) = config.match_rule("https://a.example", "DELETE");
     assert!(ok && r.unwrap().id == "two", "rule one does not allow DELETE, rule two matches the wildcard");
-    assert!(!cfg.match_rule("https://other.test", "GET").2);
-    assert!(!cfg.match_rule("https://a.example", "HEAD").2);
+    assert!(!config.match_rule("https://other.test", "GET").2);
+    assert!(!config.match_rule("https://a.example", "HEAD").2);
 }
 
 #[test]
@@ -53,9 +53,9 @@ fn preflight_requires_every_requested_header_to_be_allowed() {
         &["PUT"],
         "<ID>open</ID><AllowedHeader>*</AllowedHeader><MaxAgeSeconds>60</MaxAgeSeconds>",
     );
-    let cfg = parse(&format!("{strict}{open}")).unwrap();
+    let config = parse(&format!("{strict}{open}")).unwrap();
     let ask = |h: &[&str]| {
-        cfg.match_preflight("https://a.example", "PUT", &h.iter().map(std::string::ToString::to_string).collect::<Vec<_>>())
+        config.match_preflight("https://a.example", "PUT", &h.iter().map(std::string::ToString::to_string).collect::<Vec<_>>())
     };
     let (r, _, allowed, age, ok) = ask(&["Content-Type"]);
     assert!(ok && r.unwrap().id == "strict" && allowed == Some(vec!["Content-Type".to_string()]) && age.is_none());
@@ -68,8 +68,8 @@ fn preflight_requires_every_requested_header_to_be_allowed() {
 
 #[test]
 fn header_patterns_are_case_insensitive_with_one_wildcard() {
-    let cfg = parse(&rule(&["*"], &["GET"], "<AllowedHeader>X-Amz-*</AllowedHeader>")).unwrap();
-    let r = &cfg.cors_rules[0];
+    let config = parse(&rule(&["*"], &["GET"], "<AllowedHeader>X-Amz-*</AllowedHeader>")).unwrap();
+    let r = &config.cors_rules[0];
     let (allowed, ok) =
         r.filter_allowed_headers(&["x-amz-meta-a".to_string(), " X-AMZ-Date ".to_string(), String::new()]);
     assert!(ok);
@@ -149,8 +149,8 @@ fn nesting_beyond_the_limit_is_an_error_not_a_stack_overflow() {
     let nested = |depth: usize| {
         format!("<CORSConfiguration>{}{}</CORSConfiguration>", "<a>".repeat(depth), "</a>".repeat(depth))
     };
-    let err = parse_bucket_cors_config(nested(100_000).as_bytes()).expect_err("hostile depth");
-    assert!(err.to_string().contains("nested deeper"), "{err}");
+    let error = parse_bucket_cors_config(nested(100_000).as_bytes()).expect_err("hostile depth");
+    assert!(error.to_string().contains("nested deeper"), "{error}");
     let shallow = parse_bucket_cors_config(nested(3).as_bytes()).expect_err("unknown element");
     assert!(shallow.to_string().contains("unexpected element <a>"), "{shallow}");
 }

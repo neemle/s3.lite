@@ -13,15 +13,15 @@ impl ErasureObjects {
     // Implements S3 compatible ListObjectParts API. The resulting
     // ListPartsInfo structure is marshaled directly into XML and
     // replied back to the client.
-    pub async fn list_object_parts(&self, bucket: &str, object: &str, upload_id: &str, mut part_number_marker: i32, mut max_parts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
+    pub async fn list_object_parts(&self, bucket: &str, object: &str, upload_id: &str, mut part_number_marker: i32, mut max_parts: i32, options: ObjectOptions) -> Result<ListPartsInfo> {
         let mut result = ListPartsInfo::default();
-        if !opts.no_audit_log {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "ListObjectParts", object, self);
         }
 
-        let (fi, _) = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
+        let (file_info, _) = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
             Ok(v) => v,
-            Err(err) => return Err(to_object_err(err, &[bucket, object, upload_id])),
+            Err(error) => return Err(to_object_err(error, &[bucket, object, upload_id])),
         };
 
         let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
@@ -40,29 +40,29 @@ impl ErasureObjects {
         result.upload_id = upload_id.to_string();
         result.max_parts = max_parts;
         result.part_number_marker = part_number_marker;
-        result.user_defined = clone_mss(&fi.metadata);
-        result.checksum_algorithm = fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
-        result.checksum_type = fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default();
+        result.user_defined = clone_mss(&file_info.metadata);
+        result.checksum_algorithm = file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
+        result.checksum_type = file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default();
 
         if max_parts == 0 {
             return Ok(result);
         }
 
         let online_disks = self.get_disks();
-        let read_quorum = fi.read_quorum(self.default_r_quorum() as isize);
+        let read_quorum = file_info.read_quorum(self.default_r_quorum() as isize);
         // Read Part info for all parts
-        let part_path = path_join(&[&upload_id_path, &fi.data_dir]) + SLASH_SEPARATOR;
+        let part_path = path_join(&[&upload_id_path, &file_info.data_dir]) + SLASH_SEPARATOR;
 
         // List parts in quorum
         let mut part_nums = match self.list_parts(&online_disks, &part_path, read_quorum).await {
             Ok(v) => v,
-            Err(err) => {
+            Err(error) => {
                 // This means that fi.DataDir, is not yet populated so we
                 // return an empty response.
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+                if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
                     return Ok(result);
                 }
-                return Err(to_object_err(err, &[bucket, object, upload_id]));
+                return Err(to_object_err(error, &[bucket, object, upload_id]));
             }
         };
 
@@ -98,7 +98,7 @@ impl ErasureObjects {
         let obj_parts = match read_parts(&online_disks, self.sys().multipart(), &part_meta_paths,
             &part_nums, read_quorum).await {
             Ok(v) => v,
-            Err(err) => return Err(to_object_err(err, &[bucket, object, upload_id])),
+            Err(error) => return Err(to_object_err(error, &[bucket, object, upload_id])),
         };
 
         let mut count = max_parts;

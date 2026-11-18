@@ -48,8 +48,8 @@ impl ARN {
 
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the already-decoded element text.
-    pub fn unmarshal_xml(&mut self, s: &str) -> Result<()> {
-        let parsed_arn = parse_arn(s)?;
+    pub fn unmarshal_xml(&mut self, text: &str) -> Result<()> {
+        let parsed_arn = parse_arn(text)?;
 
         *self = parsed_arn;
         Ok(())
@@ -57,19 +57,19 @@ impl ARN {
 }
 
 // parseARN - parses string to ARN.
-pub fn parse_arn(s: &str) -> Result<ARN> {
+pub fn parse_arn(text: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:sqs:<REGION>:<ID>:<TYPE>
-    if !s.starts_with("arn:minio:sqs:") {
-        return Err(ErrInvalidARN { arn: s.to_string() }.into());
+    if !text.starts_with("arn:minio:sqs:") {
+        return Err(ErrInvalidARN { arn: text.to_string() }.into());
     }
 
-    let tokens: Vec<&str> = s.split(':').collect();
+    let tokens: Vec<&str> = text.split(':').collect();
     if tokens.len() != 6 {
-        return Err(ErrInvalidARN { arn: s.to_string() }.into());
+        return Err(ErrInvalidARN { arn: text.to_string() }.into());
     }
 
     if tokens[4] == "" || tokens[5] == "" {
-        return Err(ErrInvalidARN { arn: s.to_string() }.into());
+        return Err(ErrInvalidARN { arn: text.to_string() }.into());
     }
 
     Ok(ARN {

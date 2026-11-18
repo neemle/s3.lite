@@ -15,8 +15,8 @@ pub struct SysConfig {
 impl_node_info!(SysConfig);
 
 // encoding/json writes map keys sorted.
-fn sorted_json_map<S: serde::Serializer>(m: &HashMap<String, serde_json::Value>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_json_map<S: serde::Serializer>(map: &HashMap<String, serde_json::Value>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 /// CPU contains system's CPU information.
@@ -339,13 +339,13 @@ impl_node_info!(NetInfo);
 // --- local collectors (admin_types.Get*). TODO(port): fill from gopsutil equivalents; only the basics are populated.
 
 /// GetCPUs returns system's all CPU information (gopsutil cpu.Info on linux: /proc/cpuinfo, one entry per physical id).
-pub async fn get_cp_us<C: ?Sized>(_ctx: &C, addr: &str) -> CPUs {
-    cpus(addr)
+pub async fn get_cp_us<C: ?Sized>(_ctx: &C, address: &str) -> CPUs {
+    cpus(address)
 }
 
-fn cpus(addr: &str) -> CPUs {
+fn cpus(address: &str) -> CPUs {
     let mut c = CPUs::default();
-    c.node_common.addr = addr.to_string();
+    c.node_common.addr = address.to_string();
     let text = match std::fs::read_to_string(p("/proc/cpuinfo")) {
         Ok(t) => t,
         Err(e) => {
@@ -405,8 +405,8 @@ fn cpu_of_block(kv: &HashMap<String, String>, physical_id: String) -> CPU {
 }
 
 /// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
-pub async fn get_os_info<C: ?Sized>(_ctx: &C, addr: &str) -> OSInfo {
-    os_info(addr)
+pub async fn get_os_info<C: ?Sized>(_ctx: &C, address: &str) -> OSInfo {
+    os_info(address)
 }
 
 // readTrimmed is the trimmed text of a file, empty when it cannot be read.
@@ -414,9 +414,9 @@ fn read_trimmed(f: &str) -> String {
     std::fs::read_to_string(p(f)).map(|x| x.trim().to_string()).unwrap_or_default()
 }
 
-fn os_info(addr: &str) -> OSInfo {
+fn os_info(address: &str) -> OSInfo {
     let mut o = OSInfo::default();
-    o.node_common.addr = addr.to_string();
+    o.node_common.addr = address.to_string();
     let osr: HashMap<String, String> = std::fs::read_to_string(p("/etc/os-release"))
         .unwrap_or_default()
         .lines()
@@ -486,13 +486,13 @@ fn kernel_arch() -> String {
 }
 
 /// GetMemInfo returns system's RAM and swap information.
-pub async fn get_mem_info<C: ?Sized>(_ctx: &C, addr: &str) -> MemInfo {
-    mem_info(addr)
+pub async fn get_mem_info<C: ?Sized>(_ctx: &C, address: &str) -> MemInfo {
+    mem_info(address)
 }
 
-fn mem_info(addr: &str) -> MemInfo {
+fn mem_info(address: &str) -> MemInfo {
     let mut m = MemInfo::default();
-    m.node_common.addr = addr.to_string();
+    m.node_common.addr = address.to_string();
     // gopsutil mem.VirtualMemory / mem.SwapMemory on linux: /proc/meminfo (values in kB)
     let text = match std::fs::read_to_string(p("/proc/meminfo")) {
         Ok(t) => t,

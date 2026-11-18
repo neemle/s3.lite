@@ -41,24 +41,24 @@ async fn json_output_uses_column_names() {
 
 #[tokio::test]
 async fn json_lines_input_with_nested_paths() {
-    let obj = "{\"a\":{\"b\":1},\"k\":\"x\"}\n{\"a\":{\"b\":2},\"k\":\"y\"}\n";
+    let object = "{\"a\":{\"b\":1},\"k\":\"x\"}\n{\"a\":{\"b\":2},\"k\":\"y\"}\n";
     let q = request("select s.k from s3object s where s.a.b = 2", "<JSON><Type>LINES</Type></JSON>", CSV_OUT);
-    assert_eq!(run(obj.as_bytes(), &q).await.records, "y\n");
+    assert_eq!(run(object.as_bytes(), &q).await.records, "y\n");
 }
 
 #[tokio::test]
 async fn json_document_input_reads_concatenated_documents() {
-    let obj = "{\"v\":1} {\"v\":2}
+    let object = "{\"v\":1} {\"v\":2}
 {\"v\":3}";
     let q = request("select sum(s.v) from s3object s", "<JSON><Type>DOCUMENT</Type></JSON>", CSV_OUT);
-    assert_eq!(run(obj.as_bytes(), &q).await.records, "6
+    assert_eq!(run(object.as_bytes(), &q).await.records, "6
 ");
 }
 
 #[tokio::test]
 async fn csv_quoting_survives_the_round_trip() {
-    let obj = "a,b\n\"x,1\",\"he said \"\"hi\"\"\"\n";
-    let o = run(obj.as_bytes(), &request("select * from s3object", CSV_IN, CSV_OUT)).await;
+    let object = "a,b\n\"x,1\",\"he said \"\"hi\"\"\"\n";
+    let o = run(object.as_bytes(), &request("select * from s3object", CSV_IN, CSV_OUT)).await;
     assert_eq!(o.records, "\"x,1\",\"he said \"\"hi\"\"\"\n");
 }
 
@@ -84,8 +84,8 @@ async fn gzip_compressed_input() {
 async fn a_runtime_type_error_ends_the_stream_with_an_error_event() {
     let q = request("select cast(name as int) from s3object", CSV_IN, CSV_OUT);
     let o = run(CSV_OBJECT.as_bytes(), &q).await;
-    let (code, msg) = o.stream_error.expect("the bad cast is reported in the stream");
-    assert_eq!((code.as_str(), msg.as_str()), ("InternalError", "Error casting: could not parse as int"));
+    let (code, message) = o.stream_error.expect("the bad cast is reported in the stream");
+    assert_eq!((code.as_str(), message.as_str()), ("InternalError", "Error casting: could not parse as int"));
     assert!(o.stats.is_none(), "no Stats after an error");
 }
 
@@ -169,16 +169,16 @@ async fn statements_the_engine_does_not_implement_are_rejected_up_front() {
     ];
     for q in queries {
         let o = run(CSV_OBJECT.as_bytes(), &request(q, CSV_IN, CSV_OUT)).await;
-        let (code, msg) = o.request_error.unwrap_or_else(|| panic!("{q} must be rejected"));
-        assert_eq!((code.as_str(), msg.as_str()), ("InvalidQuery", "Function is not yet implemented"));
+        let (code, message) = o.request_error.unwrap_or_else(|| panic!("{q} must be rejected"));
+        assert_eq!((code.as_str(), message.as_str()), ("InvalidQuery", "Function is not yet implemented"));
     }
 }
 
 #[tokio::test]
 async fn one_scan_range_start_skips_to_the_record_at_that_offset() {
-    let obj = "1,a\n2,b\n3,c\n4,d\n";
+    let object = "1,a\n2,b\n3,c\n4,d\n";
     let range = "<ScanRange><Start>8</Start></ScanRange></SelectObjectContentRequest>";
     let q = request("select * from s3object", "<CSV><FileHeaderInfo>NONE</FileHeaderInfo></CSV>", CSV_OUT)
         .replace("</SelectObjectContentRequest>", range);
-    assert_eq!(run(obj.as_bytes(), &q).await.records, "3,c\n4,d\n");
+    assert_eq!(run(object.as_bytes(), &q).await.records, "3,c\n4,d\n");
 }

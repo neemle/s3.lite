@@ -135,9 +135,9 @@ pub mod kes {
     }
 
     /// ParseAPIKey parses a KES API key string ("kes:v1:...").
-    pub fn parse_api_key(s: &str) -> Result<APIKey> {
-        super::super::kes_impl::api_key_seed(s)?;
-        Ok(APIKey { raw: s.to_string() })
+    pub fn parse_api_key(text: &str) -> Result<APIKey> {
+        super::super::kes_impl::api_key_seed(text)?;
+        Ok(APIKey { raw: text.to_string() })
     }
 
     /// GenerateCertificate generates a self-signed client certificate from an API key.
@@ -308,8 +308,8 @@ pub mod kes {
         }
 
         /// HMAC computes the HMAC of msg with the named key.
-        pub async fn hmac(&self, name: &str, msg: &[u8]) -> Result<Vec<u8>> {
-            let b = self.perform_round_trip("POST", &format!("/v1/key/hmac/{}", esc(name)), Some(serde_json::json!({ "message": b64(msg) }))).await?;
+        pub async fn hmac(&self, name: &str, message: &[u8]) -> Result<Vec<u8>> {
+            let b = self.perform_round_trip("POST", &format!("/v1/key/hmac/{}", esc(name)), Some(serde_json::json!({ "message": b64(message) }))).await?;
             let v: serde_json::Value = serde_json::from_slice(&b)?;
             unb64(v.get("hmac").and_then(|v| v.as_str()).unwrap_or(""))
         }

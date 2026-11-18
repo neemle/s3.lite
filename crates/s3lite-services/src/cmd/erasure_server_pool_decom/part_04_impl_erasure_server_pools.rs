@@ -17,7 +17,7 @@ impl ErasureServerPools {
 
     // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
     // of snapshot versions verified absent from every online source drive afterwards.
-    pub(crate) async fn decommission_pool_walk(&self, ctx: &Ctx, idx: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<i64> {
+    pub(crate) async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<i64> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -83,7 +83,7 @@ impl ErasureServerPools {
             // before retiring the source copy, or NoneAction.
             let filter_lifecycle = {
                 let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
-                Arc::new(move |bucket: String, object: String, fi: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
+                Arc::new(move |bucket: String, object: String, file_info: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
                     let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
                     async move {
                         let Some(lc) = lc.as_ref() else {
@@ -92,7 +92,7 @@ impl ErasureServerPools {
                         let mut history = history.lock().await;
                         history.load_tier(&ctx, &z, &bucket, &object).await;
                         let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.versioned(&object));
-                        let obj_info = fi.to_object_info(z.deps.cfg, &bucket, &object, versioned);
+                        let obj_info = file_info.to_object_info(z.deps.cfg, &bucket, &object, versioned);
 
                         let evt = eval_action_from_lifecycle(&ctx, (**lc).clone(), (*lr).clone(), rcfg.as_ref().as_ref(), obj_info.clone()).await;
                         if evt.action.delete_restored() {
@@ -148,7 +148,7 @@ impl ErasureServerPools {
                             // The key's history in all pools, read once for its versions.
                             let history = Arc::new(tokio::sync::Mutex::new(MigrationHistory::default()));
                             for version in fivs.versions.iter() {
-                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_OBJECT, idx, &[bi.name.clone(), version.name.clone(), version.version_id.clone()]);
+                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_OBJECT, index, &[bi.name.clone(), version.name.clone(), version.version_id.clone()]);
                                 // Apply lifecycle rules on the objects that are expired.
                                 let action = filter_lifecycle(bi.name.clone(), version.name.clone(), version.clone(), history.clone()).await;
                                 if action.delete() {
@@ -190,7 +190,7 @@ impl ErasureServerPools {
                                             version_id: version_id.clone(),
                                             m_time: version.mod_time,
                                             delete_replication: version.replication_state.clone(),
-                                            src_pool_idx: idx as i32,
+                                            src_pool_idx: index as i32,
                                             data_movement: true,
                                             delete_marker: true, // make sure we create a delete marker
                                             skip_decommissioned: true, // make sure we skip the decommissioned pool
@@ -216,7 +216,7 @@ impl ErasureServerPools {
                                     }
                                     {
                                         let _g = z.pool_meta_mutex.write().await;
-                                        z.pool_meta.write().count_item(idx, 0, failure);
+                                        z.pool_meta.write().count_item(index, 0, failure);
                                     }
                                     if !failure {
                                         candidates.push(version.clone());
@@ -232,7 +232,7 @@ impl ErasureServerPools {
                                             version_id: version_id.clone(),
                                             m_time: version.mod_time,
                                             user_defined: version.metadata.clone(),
-                                            src_pool_idx: idx as i32,
+                                            src_pool_idx: index as i32,
                                             data_movement: true,
                                             ..Default::default()
                                         }).await;
@@ -287,7 +287,7 @@ impl ErasureServerPools {
                                         }
                                         Ok(gr) => gr,
                                     };
-                                    if let Err(err) = z.decommission_object(&ctx, idx, &bi.name, &mut gr).await
+                                    if let Err(err) = z.decommission_object(&ctx, index, &bi.name, &mut gr).await
                                         && !is_data_movement_superseded(&err) {
                                             if is_err_object_not_found(&err) || is_err_version_not_found(&err) || is_data_movement_over_write_err(&err) {
                                                 ignore = true;
@@ -308,7 +308,7 @@ impl ErasureServerPools {
                                 }
                                 {
                                     let _g = z.pool_meta_mutex.write().await;
-                                    z.pool_meta.write().count_item(idx, version.size, failure);
+                                    z.pool_meta.write().count_item(index, version.size, failure);
                                 }
                                 if failure {
                                     break; // break out on first error
@@ -320,17 +320,17 @@ impl ErasureServerPools {
                             // deleted or failed sibling must not strand the successful copies.
                             // Skipped versions are checked for absence, never purged here.
                             {
-                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, idx, &[bi.name.clone(), entry.name.clone()]);
-                                let mut err = z.retire_moved_versions(&ctx, &bi.name, &entry.name, idx, &candidates, &expired).await.err();
+                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, index, &[bi.name.clone(), entry.name.clone()]);
+                                let mut err = z.retire_moved_versions(&ctx, &bi.name, &entry.name, index, &candidates, &expired).await.err();
                                 if err.is_none() {
-                                    err = z.remove_free_versions(&ctx, &bi.name, &entry.name, idx, &fivs.free_versions).await.err();
+                                    err = z.remove_free_versions(&ctx, &bi.name, &entry.name, index, &fivs.free_versions).await.err();
                                 }
                                 // One metadata-only read of each source drive per entry, regardless
                                 // of its version count. No read error can become progress or trigger
                                 // another walk; leave the bucket queued for an explicit retry.
                                 let mut snapshot: Vec<FileInfo> = fivs.versions.clone();
                                 snapshot.extend(fivs.free_versions.iter().cloned());
-                                let (n, count_err) = match z.count_absent_migration_versions(&ctx, &bi.name, &entry.name, idx, &snapshot).await {
+                                let (n, count_err) = match z.count_absent_migration_versions(&ctx, &bi.name, &entry.name, index, &snapshot).await {
                                     Ok(n) => (n, None),
                                     Err(e) => (0, Some(e)),
                                 };
@@ -361,8 +361,8 @@ impl ErasureServerPools {
                                 let _g = z.pool_meta_mutex.write().await;
                                 // TODO(port): Go mutates z.poolMeta in place under the lock; here a snapshot is updated and stored back
                                 let mut meta = z.pool_meta.read().clone();
-                                meta.track_current_bucket_object(idx, &bi.name, &entry.name);
-                                let r = meta.update_after(&ctx, idx, &z.server_pools, Duration::from_secs(30)).await;
+                                meta.track_current_bucket_object(index, &bi.name, &entry.name);
+                                let r = meta.update_after(&ctx, index, &z.server_pools, Duration::from_secs(30)).await;
                                 *z.pool_meta.write() = meta;
                                 let (ok, err) = match r {
                                     Ok(ok) => (ok, None),

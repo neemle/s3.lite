@@ -3,12 +3,12 @@
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_notify::internal::event::target::*;
 
-fn host(s: &str) -> xnet::Host {
-    xnet::parse_host(s).unwrap()
+fn host(text: &str) -> xnet::Host {
+    xnet::parse_host(text).unwrap()
 }
 
-fn url(s: &str) -> xnet::URL {
-    xnet::parse_url(s).unwrap()
+fn url(text: &str) -> xnet::URL {
+    xnet::parse_url(text).unwrap()
 }
 
 fn msg<T>(r: anyhow::Result<T>) -> String {
@@ -77,14 +77,14 @@ fn kafka() {
     assert_eq!(msg(KafkaArgs { queue_dir: "rel".into(), ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
     assert!(KafkaArgs { version: "not-a-version".into(), ..ok.clone() }.ensure_valid().is_err());
     KafkaArgs { version: "2.1.0".into(), ..ok.clone() }.ensure_valid().unwrap();
-    let dir = std::env::temp_dir().to_string_lossy().to_string();
+    let directory = std::env::temp_dir().to_string_lossy().to_string();
     assert_eq!(msg(KafkaArgs { batch_size: 10, ..ok.clone() }.ensure_valid()), "batch should be enabled only if queue dir is enabled");
-    KafkaArgs { batch_size: 10, queue_dir: dir.clone(), ..ok.clone() }.ensure_valid().unwrap();
+    KafkaArgs { batch_size: 10, queue_dir: directory.clone(), ..ok.clone() }.ensure_valid().unwrap();
     KafkaArgs { batch_size: 1, ..ok.clone() }.ensure_valid().unwrap();
     let timeout = "batch commit timeout should be set only if queue dir is enabled and batch size > 1";
     assert_eq!(msg(KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), ..ok.clone() }.ensure_valid()), timeout);
-    assert_eq!(msg(KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: dir.clone(), batch_size: 1, ..ok.clone() }.ensure_valid()), timeout);
-    KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: dir, batch_size: 5, ..ok }.ensure_valid().unwrap();
+    assert_eq!(msg(KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: directory.clone(), batch_size: 1, ..ok.clone() }.ensure_valid()), timeout);
+    KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: directory, batch_size: 5, ..ok }.ensure_valid().unwrap();
 }
 
 #[test]
@@ -96,9 +96,9 @@ fn mqtt() {
     }
     assert_eq!(msg(MQTTArgs { broker: url("http://mqtt.test:1883"), ..ok.clone() }.ensure_valid()), "unknown protocol in broker address");
     assert_eq!(msg(MQTTArgs { queue_dir: "rel".into(), qo_s: 1, ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
-    let dir = std::env::temp_dir().to_string_lossy().to_string();
-    assert_eq!(msg(MQTTArgs { queue_dir: dir.clone(), qo_s: 0, ..ok.clone() }.ensure_valid()), "qos should be set to 1 or 2 if queueDir is set");
-    MQTTArgs { queue_dir: dir, qo_s: 2, ..ok }.ensure_valid().unwrap();
+    let directory = std::env::temp_dir().to_string_lossy().to_string();
+    assert_eq!(msg(MQTTArgs { queue_dir: directory.clone(), qo_s: 0, ..ok.clone() }.ensure_valid()), "qos should be set to 1 or 2 if queueDir is set");
+    MQTTArgs { queue_dir: directory, qo_s: 2, ..ok }.ensure_valid().unwrap();
 }
 
 #[test]

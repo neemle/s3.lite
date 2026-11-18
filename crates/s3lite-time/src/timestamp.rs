@@ -117,21 +117,21 @@ impl Timestamp {
         self.0.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
     }
     /// Parses RFC 3339 text (fraction and zone offset optional); the result is the UTC instant.
-    pub fn parse_rfc3339(s: &str) -> Result<Timestamp, chrono::ParseError> {
-        DateTime::parse_from_rfc3339(s).map(|t| Timestamp(t.with_timezone(&Utc)))
+    pub fn parse_rfc3339(text: &str) -> Result<Timestamp, chrono::ParseError> {
+        DateTime::parse_from_rfc3339(text).map(|t| Timestamp(t.with_timezone(&Utc)))
     }
     /// `YYYYMMDDTHHMMSSZ` (the `X-Amz-Date` of a signed request).
     pub fn to_iso8601_basic(&self) -> String {
         self.0.format("%Y%m%dT%H%M%SZ").to_string()
     }
     /// Parses exactly `YYYYMMDDTHHMMSSZ`.
-    pub fn parse_iso8601_basic(s: &str) -> Result<Timestamp, chrono::ParseError> {
-        let t = chrono::NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%SZ")?;
-        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), s, Timestamp::to_iso8601_basic)
+    pub fn parse_iso8601_basic(text: &str) -> Result<Timestamp, chrono::ParseError> {
+        let t = chrono::NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%SZ")?;
+        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), text, Timestamp::to_iso8601_basic)
     }
     // chrono accepts short fields ("2006011"): the text must be what the layout prints, like Go's strict parse.
-    fn exact(t: Timestamp, s: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
-        match print(&t) == s {
+    fn exact(t: Timestamp, text: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
+        match print(&t) == text {
             true => Ok(t),
             false => Err(chrono::NaiveDate::parse_from_str("", "%Y").unwrap_err()),
         }
@@ -337,9 +337,9 @@ impl serde::Serialize for Timestamp {
 }
 
 impl<'de> serde::Deserialize<'de> for Timestamp {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
         // Go's UnmarshalJSON treats `null` as a no-op: the value stays the zero time.
-        let Some(s) = <Option<String> as serde::Deserialize>::deserialize(d)? else {
+        let Some(s) = <Option<String> as serde::Deserialize>::deserialize(deserializer)? else {
             return Ok(Timestamp::zero());
         };
         let t = DateTime::parse_from_rfc3339(&s).map_err(serde::de::Error::custom)?;

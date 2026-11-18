@@ -18,21 +18,21 @@ impl PeerRESTClient {
         let values = grid::new_url_values_with(HashMap::from([
             (PEER_REST_BUCKETS.to_string(), buckets),
         ]));
-        let conn = (self.grid_conn)();
-        GET_BANDWIDTH_RPC.call(ctx.clone(), as_requester(&conn), values).await
+        let connection = (self.grid_conn)();
+        GET_BANDWIDTH_RPC.call(ctx.clone(), as_requester(&connection), values).await
     }
 
 
 
 
 
-    pub async fn drive_speed_test(&self, ctx: &grid::Ctx, opts: admin_types::DriveSpeedTestOpts) -> Result<admin_types::DriveSpeedTestResult> {
+    pub async fn drive_speed_test(&self, ctx: &grid::Ctx, options: admin_types::DriveSpeedTestOpts) -> Result<admin_types::DriveSpeedTestResult> {
         let mut query_vals = url::Values::default();
-        if opts.serial {
+        if options.serial {
             query_vals.set("serial", "true");
         }
-        query_vals.set("blocksize", &opts.block_size.to_string());
-        query_vals.set("filesize", &opts.file_size.to_string());
+        query_vals.set("blocksize", &options.block_size.to_string());
+        query_vals.set("filesize", &options.file_size.to_string());
 
         let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DRIVE_SPEED_TEST, Some(query_vals), None, -1).await?;
         let wait_reader = peer_wait_for_http_response(&mut resp_body).await;
@@ -77,7 +77,7 @@ impl PeerRESTClient {
         values.set(PEER_REST_BUCKET, bucket);
 
         let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_GET_REPLICATION_MRF, Some(values), None, -1).await?;
-        let (ch, rx) = mpsc::channel::<admin_types::ReplicationMRF>(1);
+        let (ch, receiver) = mpsc::channel::<admin_types::ReplicationMRF>(1);
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let mut dec = gob::new_decoder(&mut *resp_body);
@@ -101,7 +101,7 @@ impl PeerRESTClient {
             drop(dec);
             xhttp::drain_body(Some(resp_body));
         });
-        Ok(rx)
+        Ok(receiver)
     }
 }
 
@@ -109,9 +109,9 @@ impl PeerRESTClient {
 // peerWaitForHTTPResponse feeds the (buffered) peer response body through waitForHTTPResponse and
 // returns the payload bytes that follow the filler bytes.
 pub async fn peer_wait_for_http_response(resp_body: &mut Box<dyn xioutil::IoReadCloser + Send>) -> Result<Vec<u8>> {
-    let mut buf: Vec<u8> = Vec::new();
-    s3lite_rt::blocking(|| std::io::Read::read_to_end(&mut **resp_body, &mut buf))?;
-    let mut r = wait_for_http_response(Box::new(std::io::Cursor::new(buf))).await?;
+    let mut buffer: Vec<u8> = Vec::new();
+    s3lite_rt::blocking(|| std::io::Read::read_to_end(&mut **resp_body, &mut buffer))?;
+    let mut r = wait_for_http_response(Box::new(std::io::Cursor::new(buffer))).await?;
     let mut out: Vec<u8> = Vec::new();
     tokio::io::AsyncReadExt::read_to_end(&mut r, &mut out).await?;
     Ok(out)

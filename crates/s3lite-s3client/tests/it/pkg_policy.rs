@@ -6,9 +6,9 @@ use s3lite_s3client::set::{create_string_set, StringSet};
 fn principal_accepts_string_object_and_null() {
     let star: User = serde_json::from_str(r#""*""#).unwrap();
     assert!(star.aws.includes("*") && star.canonical_user.is_blank());
-    let obj: User = serde_json::from_str(r#"{"AWS":["arn:a","arn:b"],"CanonicalUser":"cid"}"#).unwrap();
-    assert_eq!(obj.aws, create_string_set(vec!["arn:a", "arn:b"]));
-    assert_eq!(obj.canonical_user, create_string_set("cid"));
+    let object: User = serde_json::from_str(r#"{"AWS":["arn:a","arn:b"],"CanonicalUser":"cid"}"#).unwrap();
+    assert_eq!(object.aws, create_string_set(vec!["arn:a", "arn:b"]));
+    assert_eq!(object.canonical_user, create_string_set("cid"));
     let null: User = serde_json::from_str("null").unwrap();
     assert_eq!(null, User::default());
     assert!(serde_json::from_str::<User>("5").is_err());
@@ -17,7 +17,7 @@ fn principal_accepts_string_object_and_null() {
     // serialisation drops empty parts
     assert_eq!(serde_json::to_string(&User::default()).unwrap(), "{}");
     assert_eq!(serde_json::to_string(&star).unwrap(), r#"{"AWS":["*"]}"#);
-    assert_eq!(serde_json::to_string(&obj).unwrap(), r#"{"AWS":["arn:a","arn:b"],"CanonicalUser":["cid"]}"#);
+    assert_eq!(serde_json::to_string(&object).unwrap(), r#"{"AWS":["arn:a","arn:b"],"CanonicalUser":["cid"]}"#);
     let only_canonical = User { aws: StringSet::default(), canonical_user: create_string_set("cid") };
     assert_eq!(serde_json::to_string(&only_canonical).unwrap(), r#"{"CanonicalUser":["cid"]}"#);
 }
@@ -27,12 +27,12 @@ fn bucket_access_policy_round_trip() {
     let doc = r#"{"Version":"2012-10-17","Statement":[{"Action":["s3:GetObject"],"Effect":"Allow","Principal":{"AWS":["*"]},"Resource":"arn:aws:s3:::b/*","Sid":"s1","Condition":{"StringEquals":{"k":["v"]}}}]}"#;
     let p: BucketAccessPolicy = serde_json::from_str(doc).unwrap();
     assert_eq!(p.version, "2012-10-17");
-    let st = &p.statements[0];
-    assert_eq!(st.effect, "Allow");
-    assert_eq!(st.sid, "s1");
-    assert!(st.actions.includes("s3:GetObject"));
-    assert!(st.resources.includes("arn:aws:s3:::b/*"));
-    assert!(st.conditions["StringEquals"]["k"].includes("v"));
+    let state = &p.statements[0];
+    assert_eq!(state.effect, "Allow");
+    assert_eq!(state.sid, "s1");
+    assert!(state.actions.includes("s3:GetObject"));
+    assert!(state.resources.includes("arn:aws:s3:::b/*"));
+    assert!(state.conditions["StringEquals"]["k"].includes("v"));
     // a single string resource is read as a set and written back as an array
     let back = serde_json::to_value(&p).unwrap();
     let expect = doc.replace("\"Resource\":\"arn:aws:s3:::b/*\"", "\"Resource\":[\"arn:aws:s3:::b/*\"]");

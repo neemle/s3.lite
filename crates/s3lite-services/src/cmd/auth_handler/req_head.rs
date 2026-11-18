@@ -39,9 +39,9 @@ impl ReqHead {
         };
         let declared = headers.get(::http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok());
         let content_length = declared.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
-        let (form, err) = url::parse_query_partial(uri.query().unwrap_or_default());
+        let (form, error) = url::parse_query_partial(uri.query().unwrap_or_default());
         let url = url::parse_request_uri(&target).unwrap_or_default();
-        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: err.is_none() }
+        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: error.is_none() }
     }
 
     /// The declared body length of the request (the REST kit knows it better than the header says).

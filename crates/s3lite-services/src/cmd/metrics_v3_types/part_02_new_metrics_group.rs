@@ -80,7 +80,7 @@ impl MetricsGroup {
         let mut metric_values = new_metric_values(self.descriptor_map.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
-        let err: Result<()> = if self.is_bucket_metrics_group() {
+        let error: Result<()> = if self.is_bucket_metrics_group() {
             (self.bucket_loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache, &self.buckets.read())
         } else {
             (self.loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache)
@@ -89,7 +89,7 @@ impl MetricsGroup {
         // There is no way to handle errors here, so we panic the current goroutine
         // and the Metrics API handler returns a 500 HTTP status code. This should
         // normally not happen, and usually indicates a bug.
-        let werr = err.err().map(|e| e.context("failed to get metrics"));
+        let werr = error.err().map(|e| e.context("failed to get metrics"));
         logger::critical_if(&GLOBAL_CONTEXT, werr.as_ref(), &[]);
 
         metric_values.to_prom_metrics(&self.collector_path.metric_prefix(), &self.extra_labels)

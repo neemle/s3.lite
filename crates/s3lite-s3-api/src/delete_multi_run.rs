@@ -88,13 +88,13 @@ impl Batch {
         executed(object, outcome)
     }
 
-    fn track_sweeper(&self, index: usize, object: &ObjectToDelete, opts: &ObjectOptions) {
+    fn track_sweeper(&self, index: usize, object: &ObjectToDelete, options: &ObjectOptions) {
         let mut version = object.version_id.clone();
-        if version.is_empty() && opts.version_suspended {
+        if version.is_empty() && options.version_suspended {
             version = NULL_VERSION_ID.to_string();
         }
         let mut sweeper = new_obj_sweeper(&self.bucket, &object.object_name);
-        sweeper.with_version(&version).with_versioning(opts.versioned, opts.version_suspended);
+        sweeper.with_version(&version).with_versioning(options.versioned, options.version_suspended);
         self.sweepers.lock().unwrap_or_else(PoisonError::into_inner)[index] = Some(sweeper);
     }
 
@@ -103,15 +103,15 @@ impl Batch {
             return;
         }
         let versioning = self.rules.versioning.clone();
-        let opts = ObjectOptions {
+        let options = ObjectOptions {
             prefix_enabled_fn: Some(Arc::new(move |prefix: &str| versioning.prefix_enabled(prefix))),
             version_suspended: self.rules.versioning.suspended(),
             ..Default::default()
         };
         let objects: Vec<ObjectToDelete> = bulk.iter().map(|(_, o)| o.clone()).collect();
-        let (deleted, errs) = self.cx.objects.delete_objects(&self.cx.ctx, &self.bucket, objects, opts).await;
-        for ((pos, _), (deleted, err)) in bulk.iter().zip(deleted.into_iter().zip(errs)) {
-            done[*pos] = Executed { deleted, err };
+        let (deleted, errs) = self.cx.objects.delete_objects(&self.cx.ctx, &self.bucket, objects, options).await;
+        for ((pos, _), (deleted, error)) in bulk.iter().zip(deleted.into_iter().zip(errs)) {
+            done[*pos] = Executed { deleted, err: error };
         }
     }
 
@@ -153,7 +153,7 @@ impl Batch {
 
 /// The deleted-object entry of the object layer's answer; a delete marker is named with its version and time.
 fn executed(object: &ObjectToDelete, outcome: anyhow::Result<s3lite_types::cmd::ObjectInfo>) -> Executed {
-    let (oi, err) = match outcome {
+    let (oi, error) = match outcome {
         Ok(oi) => (oi, None),
         Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
     };
@@ -168,5 +168,5 @@ fn executed(object: &ObjectToDelete, outcome: anyhow::Result<s3lite_types::cmd::
         deleted.delete_marker_version_id = oi.version_id.clone();
         deleted.delete_marker_m_time = DeleteMarkerMTime { time: Some(oi.mod_time) };
     }
-    Executed { deleted, err }
+    Executed { deleted, err: error }
 }

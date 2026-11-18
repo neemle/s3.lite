@@ -45,9 +45,9 @@ fn conflicting_configurations_are_errors() {
     assert!(present(&kes_static).unwrap_err().contains("both KES and static-key"));
     let file = temp_file("both", "x");
     let two = [(SECRET, "k:v"), (SECRET_FILE, file.to_str().unwrap())];
-    let err = present(&two).unwrap_err();
+    let error = present(&two).unwrap_err();
     std::fs::remove_file(&file).unwrap();
-    assert!(err.contains("invalid configuration for static KMS key"), "{err}");
+    assert!(error.contains("invalid configuration for static KMS key"), "{error}");
 }
 
 #[test]
@@ -80,8 +80,8 @@ fn endpoint_lists_expand_ellipses_and_skip_blanks() {
 #[tokio::test]
 async fn connect_without_configuration_is_an_error() {
     let _env = env_with(&[]);
-    let err = kms::open_connection(CancellationToken::new(), None).await.err().expect("no configuration");
-    assert!(text(&err).contains("no KMS configuration specified"));
+    let error = kms::open_connection(CancellationToken::new(), None).await.err().expect("no configuration");
+    assert!(text(&error).contains("no KMS configuration specified"));
 }
 
 #[tokio::test]
@@ -132,9 +132,9 @@ async fn connect_to_kes_with_an_api_key_generates_and_decrypts_data_keys() {
     k.create_key(&CreateKeyRequest { name: "my-key".into() }).await.unwrap();
     let ctx = Context(meta(&[("bucket", "bucket/object")]));
     let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await.unwrap();
-    let req = DecryptRequest { name: "my-key".into(), ciphertext: dek.ciphertext.clone(), associated_data: ctx, ..Default::default() };
-    assert_eq!(k.decrypt(&req).await.unwrap(), dek.plaintext);
-    let wrong = DecryptRequest { associated_data: Context::default(), ..req };
+    let request = DecryptRequest { name: "my-key".into(), ciphertext: dek.ciphertext.clone(), associated_data: ctx, ..Default::default() };
+    assert_eq!(k.decrypt(&request).await.unwrap(), dek.plaintext);
+    let wrong = DecryptRequest { associated_data: Context::default(), ..request };
     assert_eq!(s3lite_errkit::find::<_, kms::Error>(&k.decrypt(&wrong).await.unwrap_err()), Some(&kms::ERR_DECRYPT));
     cancel.cancel();
 }

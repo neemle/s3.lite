@@ -31,15 +31,15 @@ impl ReaderArgs {
 
 impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subReaderArgs ReaderArgs
         let mut parsed_args = ReaderArgs::default();
-        d.decode_struct(|d, se| {
+        decoder.decode_struct(|decoder, se| {
             if se.name.local != "Type" {
                 return Ok(false);
             }
-            parsed_args.content_type = d.decode_string()?;
+            parsed_args.content_type = decoder.decode_string()?;
             Ok(true)
         })?;
 
@@ -73,15 +73,15 @@ impl WriterArgs {
 
 impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subWriterArgs WriterArgs
         let mut parsed_args = WriterArgs::default();
-        d.decode_struct(|d, se| {
+        decoder.decode_struct(|decoder, se| {
             if se.name.local != "RecordDelimiter" {
                 return Ok(false);
             }
-            parsed_args.record_delimiter = d.decode_string()?;
+            parsed_args.record_delimiter = decoder.decode_string()?;
             Ok(true)
         })?;
 

@@ -16,7 +16,7 @@ pub fn get_data_block_len(en_blocks: &[Vec<u8>], data_blocks: usize) -> usize {
 
 // Writes all the data blocks from encoded blocks until requested
 // outSize length. Provides a way to skip bytes until the offset.
-pub async fn write_data_blocks(dst: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
+pub async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
         return Err(StorageError::Unexpected.into());
@@ -57,7 +57,7 @@ pub async fn write_data_blocks(dst: &mut (dyn AsyncWrite + Unpin + Send), en_blo
         // Copy the block, or the part of it that is left to write. io.Writer contract: all of it or an error
         // (AsyncWrite::write may take less, a bounded pipe does).
         let n = std::cmp::min(write, block.len() as i64);
-        dst.write_all(&block[..n as usize]).await?;
+        destination.write_all(&block[..n as usize]).await?;
         write -= n;
         total_written += n;
         if write == 0 {

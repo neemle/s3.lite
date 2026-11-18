@@ -212,12 +212,12 @@ fn self_test_fail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
 }
 
 fn self_test_encode(algo: ErasureAlgo, conf: [u8; 2], test_data: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
-    let e = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|err| {
-        self_test_fail(algo, conf, err);
+    let e = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|error| {
+        self_test_fail(algo, conf, error);
         unreachable!()
     });
-    let encoded = e.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|err| {
-        self_test_fail(algo, conf, err);
+    let encoded = e.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|error| {
+        self_test_fail(algo, conf, error);
         unreachable!()
     });
     (e, encoded)
@@ -251,8 +251,8 @@ fn self_test_config(
     // Delete first shard and reconstruct...
     let first = encoded[0].clone();
     encoded[0] = Vec::new();
-    if let Err(err) = e.decode_data_blocks(&mut encoded) {
-        self_test_fail(algo, conf, err);
+    if let Err(error) = e.decode_data_blocks(&mut encoded) {
+        self_test_fail(algo, conf, error);
     }
     let (a, b) = (&first, &encoded[0]);
     if a != b {

@@ -115,14 +115,14 @@ impl BPStatement {
     }
 
     /// Equals checks if two statements are equal
-    pub fn equals(&self, st: &BPStatement) -> bool {
-        self.effect == st.effect
-            && self.principal.equals(&st.principal)
-            && self.actions.equals(&st.actions)
-            && self.not_actions.equals(&st.not_actions)
-            && self.resources.equals(&st.resources)
-            && self.not_resources.equals(&st.not_resources)
-            && self.conditions.equals(&st.conditions)
+    pub fn equals(&self, state: &BPStatement) -> bool {
+        self.effect == state.effect
+            && self.principal.equals(&state.principal)
+            && self.actions.equals(&state.actions)
+            && self.not_actions.equals(&state.not_actions)
+            && self.resources.equals(&state.resources)
+            && self.not_resources.equals(&state.not_resources)
+            && self.conditions.equals(&state.conditions)
     }
 
     /// Clone clones Statement structure
@@ -175,9 +175,9 @@ impl BucketPolicy {
     /// dropDuplicateStatements removes duplicate statements (the first of equal statements is kept).
     pub fn remove_duplicate_statements(&mut self) {
         let mut kept: Vec<BPStatement> = Vec::with_capacity(self.statements.len());
-        for st in self.statements.drain(..) {
-            if !kept.iter().any(|k| k.equals(&st)) {
-                kept.push(st);
+        for state in self.statements.drain(..) {
+            if !kept.iter().any(|k| k.equals(&state)) {
+                kept.push(state);
             }
         }
         self.statements = kept;
@@ -219,8 +219,8 @@ impl BucketPolicy {
 
 /// ParseBucketPolicyConfig - parses data in given reader to Policy.
 pub fn parse_bucket_policy_config<R: Read>(reader: R, bucket_name: &str) -> Result<BucketPolicy> {
-    let buf = read_all(reader)?;
-    let (node, data) = object_document(&buf, "bucket policy")?;
+    let buffer = read_all(reader)?;
+    let (node, data) = object_document(&buffer, "bucket policy")?;
     let mut dec = Dec::new("subPolicy", true);
     let policy = decode_bucket_policy(&mut dec, &node, data);
     let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;

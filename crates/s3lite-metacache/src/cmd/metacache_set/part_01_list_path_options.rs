@@ -149,11 +149,11 @@ impl ListPathOptions {
 
     pub async fn set_bucket_meta(&mut self, ctx: &Ctx) {
         // The lifecycle, versioning, object-lock (retention) and replication configuration of the bucket, from the host.
-        let meta = self.host().bucket_listing_meta(ctx, &self.bucket).await;
-        self.lifecycle = meta.lifecycle;
-        self.versioning = meta.versioning;
-        self.replication = meta.replication;
-        self.retention = meta.retention;
+        let metadata = self.host().bucket_listing_meta(ctx, &self.bucket).await;
+        self.lifecycle = metadata.lifecycle;
+        self.versioning = metadata.versioning;
+        self.replication = metadata.replication;
+        self.retention = metadata.retention;
     }
 
     // newMetacache constructs a new metacache from the options.
@@ -272,11 +272,11 @@ impl ListPathOptions {
             }
             results.o.push(entry);
         }
-        if let Some(tx) = res_ch.take()
+        if let Some(sender) = res_ch.take()
             && ctx.err().is_none()
         {
             // Nobody wants it if ctx is done (send fails silently).
-            let _ = tx.send((results, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
+            let _ = sender.send((results, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
         }
     }
 
@@ -291,7 +291,7 @@ impl ListPathOptions {
     // io.ErrUnexpectedEOF is returned if the place containing the marker hasn't been scanned yet.
     // io.EOF indicates the marker is beyond the end of the stream and does not exist.
     // NOTE: returns (int, error) tuple like Go.
-    pub fn find_first_part(&self, fi: &FileInfo) -> (i32, Option<Error>) {
+    pub fn find_first_part(&self, file_info: &FileInfo) -> (i32, Option<Error>) {
         let o = self;
         let mut search = o.marker.clone();
         if search == "" {
@@ -301,40 +301,40 @@ impl ListPathOptions {
             return (0, None);
         }
         o.debugln(&[&"searching for ", &search]);
-        let mut tmp = MetacacheBlock::default();
+        let mut temporary = MetacacheBlock::default();
         let mut i: i32 = 0;
         loop {
             let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{i}");
-            let Some(v) = fi.metadata.get(&part_key) else {
+            let Some(v) = file_info.metadata.get(&part_key) else {
                 o.debugln(&[&"no match in metadata, waiting"]);
                 return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
             };
             // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
             if let Ok(t) = serde_json::from_str::<MetacacheBlock>(v) {
-                tmp = t;
+                temporary = t;
             }
-            if let Some(found) = o.part_verdict(&tmp, &search, v, i) {
+            if let Some(found) = o.part_verdict(&temporary, &search, v, i) {
                 return found;
             }
-            o.debugln(&[&"First ", &tmp.first, &"<", &search, &" search", &i]);
+            o.debugln(&[&"First ", &temporary.first, &"<", &search, &" search", &i]);
             i += 1;
         }
     }
 
     // partVerdict is the result of findFirstPart when part `i`, described by `tmp`, settles the search; None to go on.
-    fn part_verdict(&self, tmp: &MetacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
-        if tmp.first == "" && tmp.last == "" && tmp.eos {
+    fn part_verdict(&self, temporary: &MetacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
+        if temporary.first == "" && temporary.last == "" && temporary.eos {
             return Some((0, Some(anyhow::Error::new(StorageError::FileNotFound))));
         }
-        if tmp.first >= *search {
+        if temporary.first >= *search {
             self.debugln(&[&"First >= search", v]);
             return Some((i, None));
         }
-        if tmp.last >= *search {
+        if temporary.last >= *search {
             self.debugln(&[&"Last >= search", v]);
             return Some((i, None));
         }
-        if tmp.eos {
+        if temporary.eos {
             self.debugln(&[&"no match, at EOS", v]);
             return Some((-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
         }
@@ -354,8 +354,8 @@ type GatheredReceiver = tokio::sync::oneshot::Receiver<GatheredResults>;
 
 // sendEnoughResults hands the results out when there are enough and more are to come; false if already handed out.
 fn send_enough_results(res_ch: &mut Option<GatheredSender>, results: &mut MetaCacheEntriesSorted) -> bool {
-    let Some(tx) = res_ch.take() else { return false };
-    let _ = tx.send((std::mem::take(results), None));
+    let Some(sender) = res_ch.take() else { return false };
+    let _ = sender.send((std::mem::take(results), None));
     true
 }
 
@@ -372,9 +372,9 @@ async fn await_results(ctx: Ctx, mut results_rx: GatheredReceiver, done: Arc<Ato
     }
 }
 
-pub fn get_metacache_block_info(fi: &FileInfo, block: i32) -> Result<MetacacheBlock> {
+pub fn get_metacache_block_info(file_info: &FileInfo, block: i32) -> Result<MetacacheBlock> {
     let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{block}");
-    let Some(v) = fi.metadata.get(&part_key) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
+    let Some(v) = file_info.metadata.get(&part_key) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
     Ok(serde_json::from_str::<MetacacheBlock>(v)?)
 }
 

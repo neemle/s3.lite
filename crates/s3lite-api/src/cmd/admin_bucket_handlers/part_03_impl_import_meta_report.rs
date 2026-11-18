@@ -6,43 +6,43 @@ use super::*;
 
 impl ImportMetaReport {
     pub fn set_status(&mut self, bucket: &str, fname: &str, err: Option<&Error>) {
-        let mut st = self.buckets.get(bucket).cloned().unwrap_or_default();
+        let mut state = self.buckets.get(bucket).cloned().unwrap_or_default();
         let mut err_msg = String::new();
         if let Some(err) = err {
             err_msg = err.to_string();
         }
         match fname {
             BUCKET_POLICY_CONFIG => {
-                st.policy = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.policy = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_NOTIFICATION_CONFIG => {
-                st.notification = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.notification = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_LIFECYCLE_CONFIG => {
-                st.lifecycle = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.lifecycle = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_SSE_CONFIG => {
-                st.sse_config = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.sse_config = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_TAGGING_CONFIG => {
-                st.tagging = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.tagging = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_QUOTA_CONFIG_FILE => {
-                st.quota = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.quota = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_CORS_CONFIG => {
-                st.cors = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.cors = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             OBJECT_LOCK_CONFIG => {
-                st.object_lock = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.object_lock = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             BUCKET_VERSIONING_CONFIG => {
-                st.versioning = admin_types::MetaStatus { is_set: true, err: err_msg };
+                state.versioning = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             _ => {
-                st.err = err_msg;
+                state.err = err_msg;
             }
         }
-        self.buckets.insert(bucket.to_string(), st);
+        self.buckets.insert(bucket.to_string(), state);
     }
 }

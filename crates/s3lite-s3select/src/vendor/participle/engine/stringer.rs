@@ -49,9 +49,9 @@ impl<'a> Visitor<'a> {
 
     fn visit_seq(&mut self, id: NodeId, depth: i32) {
         let g = self.g;
-        let mut cur = Some(id);
+        let mut current = Some(id);
         let mut i = 0;
-        while let Some(c) = cur {
+        while let Some(c) = current {
             if depth - i <= 0 {
                 break;
             }
@@ -60,7 +60,7 @@ impl<'a> Visitor<'a> {
             }
             if let Node::Seq { node, next } = &g.nodes[c] {
                 self.visit(*node, depth - i);
-                cur = *next;
+                current = *next;
             }
             i += 1;
         }

@@ -10,14 +10,14 @@ use super::*;
 
 impl LocalLocker {
     pub fn dup_lock_map(&self) -> LocalLockMap {
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
 
-        let mut lock_copy: HashMap<String, Vec<LockRequesterInfo>> = HashMap::with_capacity(st.lock_map.len());
-        let keys: Vec<String> = st.lock_map.keys().cloned().collect();
+        let mut lock_copy: HashMap<String, Vec<LockRequesterInfo>> = HashMap::with_capacity(state.lock_map.len());
+        let keys: Vec<String> = state.lock_map.keys().cloned().collect();
         for k in keys {
-            let v = st.lock_map.get(&k).unwrap().clone();
+            let v = state.lock_map.get(&k).unwrap().clone();
             if v.is_empty() {
-                st.lock_map.remove(&k);
+                state.lock_map.remove(&k);
                 continue;
             }
             lock_copy.insert(k, v);
@@ -44,13 +44,13 @@ impl LocalLocker {
             return Err(anyhow!("context canceled"));
         }
 
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
         if args.uid.is_empty() {
             for resource in args.resources.iter() {
-                let lris = match st.lock_map.get(resource) {
+                let lris = match state.lock_map.get(resource) {
                     Some(lris) => lris.clone(),
                     None => continue,
                 };
@@ -62,42 +62,42 @@ impl LocalLocker {
 
                 // Delete collected uids:
                 for uid in uids.iter() {
-                    let lris = st.lock_map.get(resource).cloned();
+                    let lris = state.lock_map.get(resource).cloned();
                     let Some(mut lris) = lris else {
                         // Just to be safe, delete uuids.
-                        for idx in 0..MAX_DELETE_LIST {
-                            let map_id = format_uuid(uid, idx);
-                            if !st.lock_uid.contains_key(&map_id) {
+                        for index in 0..MAX_DELETE_LIST {
+                            let map_id = format_uuid(uid, index);
+                            if !state.lock_uid.contains_key(&map_id) {
                                 break;
                             }
-                            st.lock_uid.remove(&map_id);
+                            state.lock_uid.remove(&map_id);
                         }
                         continue;
                     };
-                    self.remove_entry(&mut st, resource, &dsync::LockArgs { uid: uid.clone(), ..Default::default() }, &mut lris);
+                    self.remove_entry(&mut state, resource, &dsync::LockArgs { uid: uid.clone(), ..Default::default() }, &mut lris);
                 }
             }
             return Ok(true);
         }
 
-        let mut idx: i64 = 0;
+        let mut index: i64 = 0;
         loop {
-            let map_id = format_uuid(&args.uid, idx);
-            let resource = match st.lock_uid.get(&map_id) {
+            let map_id = format_uuid(&args.uid, index);
+            let resource = match state.lock_uid.get(&map_id) {
                 Some(resource) => resource.clone(),
-                None => return Ok(idx > 0),
+                None => return Ok(index > 0),
             };
-            let mut lris = match st.lock_map.get(&resource) {
+            let mut lris = match state.lock_map.get(&resource) {
                 Some(lris) => lris.clone(),
                 None => {
                     // Unexpected  inconsistency, delete.
-                    st.lock_uid.remove(&map_id);
-                    idx += 1;
+                    state.lock_uid.remove(&map_id);
+                    index += 1;
                     continue;
                 }
             };
-            self.remove_entry(&mut st, &resource, &dsync::LockArgs { uid: args.uid.clone(), ..Default::default() }, &mut lris);
-            idx += 1;
+            self.remove_entry(&mut state, &resource, &dsync::LockArgs { uid: args.uid.clone(), ..Default::default() }, &mut lris);
+            index += 1;
         }
     }
 
@@ -106,22 +106,22 @@ impl LocalLocker {
             return Err(anyhow!("context canceled"));
         }
 
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
 
         // Check whether uid is still active.
-        let mut resource = match st.lock_uid.get(&format_uuid(&args.uid, 0)) {
+        let mut resource = match state.lock_uid.get(&format_uuid(&args.uid, 0)) {
             Some(resource) => resource.clone(),
             None => return Ok(false),
         };
-        let mut idx: i64 = 0;
+        let mut index: i64 = 0;
         loop {
-            let Some(lris) = st.lock_map.get_mut(&resource) else {
+            let Some(lris) = state.lock_map.get_mut(&resource) else {
                 // Inconsistent. Delete UID.
-                st.lock_uid.remove(&format_uuid(&args.uid, idx));
-                return Ok(idx > 0);
+                state.lock_uid.remove(&format_uuid(&args.uid, index));
+                return Ok(index > 0);
             };
             let now = utc_now();
             for i in 0..lris.len() {
@@ -129,8 +129,8 @@ impl LocalLocker {
                     lris[i].time_last_refresh = now.timestamp_nanos_opt().unwrap_or(0);
                 }
             }
-            idx += 1;
-            resource = match st.lock_uid.get(&format_uuid(&args.uid, idx)) {
+            index += 1;
+            resource = match state.lock_uid.get(&format_uuid(&args.uid, index)) {
                 Some(resource) => resource.clone(),
                 None => {
                     // No more resources for UID, but we did update at least one.
@@ -143,13 +143,13 @@ impl LocalLocker {
     // Similar to removeEntry but only removes an entry only if the lock entry exists in map.
     // Caller must hold 'l.mutex' lock.
     pub fn expire_old_locks(&self, interval: Duration) {
-        let mut st = self.get_mutex();
+        let mut state = self.get_mutex();
 
         let mut readers: i32 = 0;
         let mut writers: i32 = 0;
-        let keys: Vec<String> = st.lock_map.keys().cloned().collect();
+        let keys: Vec<String> = state.lock_map.keys().cloned().collect();
         for k in keys {
-            let mut lris = match st.lock_map.get(&k) {
+            let mut lris = match state.lock_map.get(&k) {
                 Some(lris) => lris.clone(),
                 None => continue,
             };
@@ -160,10 +160,10 @@ impl LocalLocker {
                 // time.Since(time.Unix(0, lri.TimeLastRefresh)) > interval
                 let since = utc_now().timestamp_nanos_opt().unwrap_or(0) - lri.time_last_refresh;
                 if since > interval.as_nanos() as i64 {
-                    st.lock_uid.remove(&format_uuid(&lri.uid, lri.idx));
+                    state.lock_uid.remove(&format_uuid(&lri.uid, lri.idx));
                     if lris.len() == 1 {
                         // Remove the write lock.
-                        st.lock_map.remove(&lri.name);
+                        state.lock_map.remove(&lri.name);
                         modified = false;
                         break;
                     }
@@ -182,7 +182,7 @@ impl LocalLocker {
                 }
             }
             if modified {
-                st.lock_map.insert(k, lris);
+                state.lock_map.insert(k, lris);
             }
         }
         let t = Timestamp::now();

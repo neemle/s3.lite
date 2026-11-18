@@ -48,7 +48,7 @@ pub fn plan_read_file(offset: i64, length: i64, size: i64, max: i64) -> Result<u
 }
 
 /// The zeroed answer buffer of one `/rfile` call, reserved only for a range that exists in the file.
-pub(crate) async fn reserve_read_file_buffer(st: &GuardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
+pub(crate) async fn reserve_read_file_buffer(state: &GuardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
     let max = configured_max_read_file_length();
     if range.length > max || range.length < 0 || range.offset < 0 {
         return Err(RequestError::InvalidArgument.into());
@@ -56,18 +56,18 @@ pub(crate) async fn reserve_read_file_buffer(st: &GuardedStorage, ctx: &Ctx, ran
     if range.length == 0 {
         return Ok(Vec::new());
     }
-    let stat = st.stat_info_file(ctx, range.volume.clone(), range.path.clone(), false).await;
+    let stat = state.stat_info_file(ctx, range.volume.clone(), range.path.clone(), false).await;
     let size = match stat.as_ref().ok().and_then(|infos| infos.first()).filter(|i| !i.dir) {
         Some(info) => info.size,
-        None => return Err(explain_unreadable(st, ctx, range, stat.err()).await),
+        None => return Err(explain_unreadable(state, ctx, range, stat.err()).await),
     };
     Ok(vec![0u8; plan_read_file(range.offset, range.length, size, max)?])
 }
 
 // The file cannot be sized (missing, a directory, no access): an empty read gives the error `ReadFile` itself would
 // have answered (FileNotFound, IsNotRegular, ...), so peers see the same typed error as before.
-async fn explain_unreadable(st: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
-    let probe = st.read_file(ctx, range.volume.clone(), range.path.clone(), range.offset, &mut [], None).await;
+async fn explain_unreadable(state: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
+    let probe = state.read_file(ctx, range.volume.clone(), range.path.clone(), range.offset, &mut [], None).await;
     match probe {
         Err(err) => err,
         Ok(_) => stat_err.unwrap_or_else(|| StorageError::PathNotFound.into()),

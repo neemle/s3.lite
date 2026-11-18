@@ -13,7 +13,7 @@ use super::*;
 // `decryptHeaders` is Some(request headers) when the stored part index is encrypted and must be decrypted
 // (awaited) before use, None when the index is stored in the clear.
 pub(crate) async fn get_compressed_offsets(
-    cfg: &'static ConfigState,
+    config: &'static ConfigState,
     oi: &ObjectInfo,
     offset: i64,
     decrypt_headers: Option<&::http::HeaderMap>,
@@ -42,18 +42,18 @@ pub(crate) async fn get_compressed_offsets(
         let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
         if is_encrypted {
             let dec = match decrypt_headers {
-                Some(h) => oi.compression_index_decrypt(cfg, &oi.parts[first_part_idx].index, h).await,
+                Some(h) => oi.compression_index_decrypt(config, &oi.parts[first_part_idx].index, h).await,
                 None => Ok(oi.parts[first_part_idx].index.clone()),
             };
             if let Ok(dec) = dec {
                 // Load Index
                 let mut idx = s2::Index::default();
-                let err = idx.load(&s2::restore_index_headers(&dec));
+                let error = idx.load(&s2::restore_index_headers(&dec));
 
                 // Find compressed/uncompressed offsets of our partskip
                 let found = idx.find(part_skip);
 
-                if let (Ok(_), Ok((comp_off, u_comp_off))) = (&err, &found) {
+                if let (Ok(_), Ok((comp_off, u_comp_off))) = (&error, &found) {
                     let (comp_off, u_comp_off) = (*comp_off, *u_comp_off);
                     if comp_off > 0 {
                         // Encrypted.
@@ -74,12 +74,12 @@ pub(crate) async fn get_compressed_offsets(
         } else {
             // Not encrypted
             let mut idx = s2::Index::default();
-            let err = idx.load(&s2::restore_index_headers(&oi.parts[first_part_idx].index));
+            let error = idx.load(&s2::restore_index_headers(&oi.parts[first_part_idx].index));
 
             // Find compressed/uncompressed offsets of our partskip
             let found = idx.find(part_skip);
 
-            if let (Ok(_), Ok((comp_off, u_comp_off))) = (&err, &found) {
+            if let (Ok(_), Ok((comp_off, u_comp_off))) = (&error, &found) {
                 let (comp_off, u_comp_off) = (*comp_off, *u_comp_off);
                 if comp_off > 0 {
                     compressed_offset += comp_off;
@@ -100,10 +100,10 @@ pub use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader, PutO
 pub(crate) async fn new_get_object_reader_from_reader(
     r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     oi: ObjectInfo,
-    opts: &ObjectOptions,
+    options: &ObjectOptions,
     cleanup_fns: Vec<Box<dyn FnOnce() + Send>>,
 ) -> Result<GetObjectReader> {
-    if let Some(f) = opts.check_precond_fn.as_ref()
+    if let Some(f) = options.check_precond_fn.as_ref()
         && f(oi.clone()).await {
             // Call the cleanup funcs
             for f in cleanup_fns.into_iter().rev() {
@@ -137,8 +137,8 @@ pub fn block_on_sync<F: std::future::Future>(f: F) -> F::Output {
 // decrypt/skip readers are sync). Blocks the current thread while reading.
 pub(crate) struct SyncIoReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 
-pub(crate) fn sync_read_from<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
-    block_on_sync(tokio::io::AsyncReadExt::read(r, p))
+pub(crate) fn sync_read_from<R: tokio::io::AsyncRead + Unpin + ?Sized>(reader: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
+    block_on_sync(tokio::io::AsyncReadExt::read(reader, p))
 }
 
 impl std::io::Read for SyncIoReader {
@@ -172,19 +172,19 @@ impl xioutil::IoCloser for SyncGetObjectReader {
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
 pub(crate) async fn new_get_object_reader(
-    cfg: &'static ConfigState,
+    config: &'static ConfigState,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
-    opts: &ObjectOptions,
-    h: &::http::HeaderMap,
+    options: &ObjectOptions,
+    headers: &::http::HeaderMap,
 ) -> Result<(ObjReaderFn, i64, i64)> {
-    if let Some(f) = opts.check_precond_fn.as_ref()
+    if let Some(f) = options.check_precond_fn.as_ref()
         && f(oi.clone()).await {
             return Err(PreConditionFailed {}.into());
         }
 
-    if rs.is_none() && opts.part_number > 0 {
-        rs = part_number_to_range_spec(&oi, opts.part_number)?;
+    if rs.is_none() && options.part_number > 0 {
+        rs = part_number_to_range_spec(&oi, options.part_number)?;
     }
 
     let (_, mut is_encrypted) = crypto::is_encrypted(&oi.user_defined);
@@ -192,7 +192,7 @@ pub(crate) async fn new_get_object_reader(
 
     // if object is encrypted and it is a restore request or if NoDecryption
     // was requested, fetch content without decrypting.
-    if opts.transition.restore_request.is_some() || opts.no_decryption {
+    if options.transition.restore_request.is_some() || options.no_decryption {
         is_encrypted = false;
         is_compressed = false;
     }
@@ -203,11 +203,11 @@ pub(crate) async fn new_get_object_reader(
     // Calculate range to read (different for encrypted/compressed objects)
     let fn_: ObjReaderFn = if is_compressed {
         let mut first_part: usize = 0;
-        if opts.part_number > 0 {
+        if options.part_number > 0 {
             // firstPart is an index to Parts slice,
             // make sure that PartNumber uses the
             // index value properly.
-            first_part = (opts.part_number - 1) as usize;
+            first_part = (options.part_number - 1) as usize;
         }
 
         // If compressed, we start from the beginning of the part.
@@ -225,7 +225,7 @@ pub(crate) async fn new_get_object_reader(
             off = o;
             length = l;
             // In case of range based queries on multiparts, the offset and length are reduced.
-            let (a, b, c, d, e) = get_compressed_offsets(cfg, &oi, off, if is_encrypted { Some(h) } else { None }).await;
+            let (a, b, c, d, e) = get_compressed_offsets(config, &oi, off, if is_encrypted { Some(headers) } else { None }).await;
             off = a;
             dec_off = b;
             first_part = c;
@@ -244,19 +244,19 @@ pub(crate) async fn new_get_object_reader(
             }
         }
         let oi = oi.clone();
-        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
-            let h = h.clone();
+        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
+            let headers = headers.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
                 let mut input_reader = input_reader;
                 let c_fns = c_fns;
                 if is_encrypted {
-                    let copy_source = !h
+                    let copy_source = !headers
                         .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
-                    match decrypt_blocks_request_r(cfg, Box::new(SyncIoReader(input_reader)), &h, seq_num, first_part, &oi, copy_source).await {
+                    match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, seq_num, first_part, &oi, copy_source).await {
                         Err(err) => {
                             // Call the cleanup funcs
                             for f in c_fns.into_iter().rev() {
@@ -327,17 +327,17 @@ pub(crate) async fn new_get_object_reader(
         // encrypted bytes. The header parameter is used to
         // provide encryption parameters.
         let oi = oi.clone();
-        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
-            let h = h.clone();
+        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
+            let headers = headers.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
-                let copy_source = !h
+                let copy_source = !headers
                     .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
-                let decrypted = match decrypt_blocks_request_r(cfg, Box::new(SyncIoReader(input_reader)), &h, seq_number, part_start, &oi, copy_source).await {
+                let decrypted = match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, seq_number, part_start, &oi, copy_source).await {
                     Err(err) => {
                         // Call the cleanup funcs
                         for f in c_fns.into_iter().rev() {
@@ -348,7 +348,7 @@ pub(crate) async fn new_get_object_reader(
                     Ok(r) => r,
                 };
 
-                oi.e_tag = get_decrypted_e_tag(cfg, &h, &oi, false).await;
+                oi.e_tag = get_decrypted_e_tag(config, &headers, &oi, false).await;
 
                 // Apply the skipLen and limit on the
                 // decrypted stream

@@ -45,9 +45,9 @@ fn verifies_the_digest_at_end_of_stream() {
 #[test]
 fn digest_mismatch_fails_the_read_at_eof() {
     let (mut c, _) = checker(DIGITS, HELLO_MD5, 9, false);
-    let err = read_all(&mut c).expect_err("wrong digest");
-    assert!(cause::<s3lite_hash::internal::hash::InvalidChecksumError>(&err).is_some(), "{err}");
-    assert_eq!(err.to_string(), ERR_INVALID_CHECKSUM.to_string());
+    let error = read_all(&mut c).expect_err("wrong digest");
+    assert!(cause::<s3lite_hash::internal::hash::InvalidChecksumError>(&error).is_some(), "{error}");
+    assert_eq!(error.to_string(), ERR_INVALID_CHECKSUM.to_string());
 }
 
 #[test]
@@ -59,8 +59,8 @@ fn truncated_stream_fails_the_digest() {
 #[test]
 fn close_without_reading_reports_the_digest_mismatch() {
     let (mut c, closed) = checker(DIGITS, DIGITS_MD5, 9, false);
-    let err = c.close().expect_err("nothing was read, the empty digest differs");
-    assert!(s3lite_errkit::find::<_, s3lite_hash::internal::hash::InvalidChecksumError>(&err).is_some());
+    let error = c.close().expect_err("nothing was read, the empty digest differs");
+    assert!(s3lite_errkit::find::<_, s3lite_hash::internal::hash::InvalidChecksumError>(&error).is_some());
     assert_eq!(*closed.lock().unwrap(), 1);
 }
 
@@ -80,6 +80,6 @@ fn empty_content_matches_the_empty_digest() {
 #[test]
 fn reading_past_the_declared_length_is_an_overread() {
     let (mut c, _) = checker(DIGITS, DIGITS_MD5, 4, false);
-    let err = read_all(&mut c).expect_err("9 bytes behind a limit of 4");
-    assert!(err.to_string().contains("more bytes"), "{err}");
+    let error = read_all(&mut c).expect_err("9 bytes behind a limit of 4");
+    assert!(error.to_string().contains("more bytes"), "{error}");
 }

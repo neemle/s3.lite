@@ -129,11 +129,11 @@ fn join_host_port53(h: &str) -> String {
     }
 }
 
-fn ensure_rooted(s: &str) -> String {
-    if s.ends_with('.') {
-        s.to_string()
+fn ensure_rooted(text: &str) -> String {
+    if text.ends_with('.') {
+        text.to_string()
     } else {
-        format!("{}.", s)
+        format!("{}.", text)
     }
 }
 
@@ -161,8 +161,8 @@ pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -
     }
     let good: Vec<SRV> = addrs.iter().filter(|a| is_domain_name(&a.target)).cloned().collect();
     if good.len() != addrs.len() {
-        let err = DNSError { err: "DNS response contained records which contain invalid names".into(), name: name.to_string(), server: String::new() };
-        return Err(err.into());
+        let error = DNSError { err: "DNS response contained records which contain invalid names".into(), name: name.to_string(), server: String::new() };
+        return Err(error.into());
     }
     Ok((cname, good))
 }
@@ -206,11 +206,11 @@ enum Reply {
 fn exchange(conf: &DnsConf, server: &str, fqdn: &str) -> std::result::Result<Reply, String> {
     let id: u16 = rand::random();
     let q = build_query(id, fqdn)?;
-    let mut resp = udp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
-    if resp.len() >= 4 && resp[2] & 0x02 != 0 {
-        resp = tcp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
+    let mut response = udp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
+    if response.len() >= 4 && response[2] & 0x02 != 0 {
+        response = tcp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
     }
-    parse_reply(id, &resp)
+    parse_reply(id, &response)
 }
 
 fn io_message(e: &std::io::Error, _server: &str) -> String {
@@ -229,29 +229,29 @@ fn first_addr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<So
 }
 
 fn udp_exchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
-    let addr = first_addr(&mut server.to_socket_addrs()?)?;
-    let sock = UdpSocket::bind(if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
+    let address = first_addr(&mut server.to_socket_addrs()?)?;
+    let sock = UdpSocket::bind(if address.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     sock.set_read_timeout(Some(conf.timeout))?;
-    sock.connect(addr)?;
+    sock.connect(address)?;
     sock.send(q)?;
-    let mut buf = vec![0u8; 65535];
-    let n = sock.recv(&mut buf)?;
-    buf.truncate(n);
-    Ok(buf)
+    let mut buffer = vec![0u8; 65535];
+    let n = sock.recv(&mut buffer)?;
+    buffer.truncate(n);
+    Ok(buffer)
 }
 
 fn tcp_exchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
-    let addr = first_addr(&mut server.to_socket_addrs()?)?;
-    let mut s = TcpStream::connect_timeout(&addr, conf.timeout)?;
+    let address = first_addr(&mut server.to_socket_addrs()?)?;
+    let mut s = TcpStream::connect_timeout(&address, conf.timeout)?;
     s.set_read_timeout(Some(conf.timeout))?;
-    let mut msg = (q.len() as u16).to_be_bytes().to_vec();
-    msg.extend_from_slice(q);
-    s.write_all(&msg)?;
+    let mut message = (q.len() as u16).to_be_bytes().to_vec();
+    message.extend_from_slice(q);
+    s.write_all(&message)?;
     let mut l = [0u8; 2];
     s.read_exact(&mut l)?;
-    let mut buf = vec![0u8; u16::from_be_bytes(l) as usize];
-    s.read_exact(&mut buf)?;
-    Ok(buf)
+    let mut buffer = vec![0u8; u16::from_be_bytes(l) as usize];
+    s.read_exact(&mut buffer)?;
+    Ok(buffer)
 }
 
 fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, String> {
@@ -286,14 +286,14 @@ fn parse_reply(id: u16, m: &[u8]) -> std::result::Result<Reply, String> {
     }
     let (mut cname, mut out) = (String::new(), Vec::new());
     for _ in 0..an {
-        let (name, typ, rd, rdlen) = read_header(m, pos)?;
+        let (name, typ, reader, rdlen) = read_header(m, pos)?;
         if typ == 33 {
-            out.push(read_srv(m, rd)?);
+            out.push(read_srv(m, reader)?);
             if cname.is_empty() {
                 cname = name;
             }
         }
-        pos = rd + rdlen;
+        pos = reader + rdlen;
     }
     if out.is_empty() {
         return Ok(Reply::NoSuchHost);
@@ -309,9 +309,9 @@ fn read_header(m: &[u8], pos: usize) -> std::result::Result<(String, u16, usize,
 }
 
 // readSRV - priority, weight, port and target of the SRV rdata at `rd`
-fn read_srv(m: &[u8], rd: usize) -> std::result::Result<SRV, String> {
-    let f = m.get(rd..rd + 6).ok_or("short read")?;
-    let (target, _) = read_name(m, rd + 6)?;
+fn read_srv(m: &[u8], reader: usize) -> std::result::Result<SRV, String> {
+    let f = m.get(reader..reader + 6).ok_or("short read")?;
+    let (target, _) = read_name(m, reader + 6)?;
     Ok(SRV { priority: u16::from_be_bytes([f[0], f[1]]), weight: u16::from_be_bytes([f[2], f[3]]), port: u16::from_be_bytes([f[4], f[5]]), target: target })
 }
 
@@ -355,15 +355,15 @@ fn read_name(m: &[u8], mut pos: usize) -> std::result::Result<(String, usize), S
 }
 
 // isDomainName - net.isDomainName
-fn is_domain_name(s: &str) -> bool {
-    if s == "." {
+fn is_domain_name(text: &str) -> bool {
+    if text == "." {
         return true;
     }
-    if s.is_empty() || s.len() > 254 || (s.len() == 254 && !s.ends_with('.')) {
+    if text.is_empty() || text.len() > 254 || (text.len() == 254 && !text.ends_with('.')) {
         return false;
     }
     let (mut last, mut non_numeric, mut partlen) = (b'.', false, 0);
-    for &c in s.as_bytes() {
+    for &c in text.as_bytes() {
         if !domain_byte_ok(c, last, partlen) {
             return false;
         }
@@ -407,9 +407,9 @@ fn shuffle_by_weight(g: &mut [SRV]) {
             n = rand::random::<u32>() % (sum + 1);
         }
         let mut acc = 0u32;
-        for (idx, a) in g[i..].iter().enumerate() {
+        for (index, a) in g[i..].iter().enumerate() {
             acc += a.weight as u32;
-            k = idx;
+            k = index;
             if acc >= n {
                 break;
             }

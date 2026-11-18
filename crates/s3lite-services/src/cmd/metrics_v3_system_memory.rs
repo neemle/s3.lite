@@ -27,9 +27,9 @@ pub(crate) static MEM_AVAILABLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|
 /// loadMemoryMetrics - `MetricsLoaderFn` for node memory metrics.
 pub(crate) fn load_memory_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
     let mem_metrics = match c.memory_metrics.get_value() {
-        Err(err) => {
-            metrics_log_if(ctx, Some(&err), &[]);
-            return Err(err);
+        Err(error) => {
+            metrics_log_if(ctx, Some(&error), &[]);
+            return Err(error);
         }
         Ok(v) => v,
     };

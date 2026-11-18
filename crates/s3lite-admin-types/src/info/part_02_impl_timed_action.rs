@@ -268,8 +268,8 @@ pub const HEALTH_DATA_TYPE_SYS_CONFIG: &str = "sysconfig";
 /// NodeInfo - Interface to abstract any struct that contains address/endpoint and error fields
 pub trait NodeInfo {
     fn get_addr(&self) -> String;
-    fn set_addr(&mut self, addr: &str);
-    fn set_error(&mut self, err: &str);
+    fn set_addr(&mut self, address: &str);
+    fn set_error(&mut self, error: &str);
 }
 
 /// NodeCommon - Common fields across most node-specific health structs
@@ -286,8 +286,8 @@ impl NodeInfo for NodeCommon {
     fn get_addr(&self) -> String {
         self.addr.clone()
     }
-    fn set_addr(&mut self, addr: &str) {
-        self.addr = addr.to_string();
+    fn set_addr(&mut self, address: &str) {
+        self.addr = address.to_string();
     }
     fn set_error(&mut self, err: &str) {
         self.error = err.to_string();

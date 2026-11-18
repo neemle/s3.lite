@@ -9,19 +9,19 @@ use crate::domain::kernel::roundtrip::RoundTripper;
 use super::*;
 
 // invalidErasureEndpoints - the config error for an invalid erasure endpoints layout.
-fn invalid_erasure_endpoints(msg: &str) -> Error {
-    config::err_invalid_erasure_endpoints(None).msg(msg).into()
+fn invalid_erasure_endpoints(message: &str) -> Error {
+    config::err_invalid_erasure_endpoints(None).msg(message).into()
 }
 
 // invalidEndpoint - the config error for an invalid single endpoint.
-fn invalid_endpoint(msg: &str) -> Error {
-    config::err_invalid_endpoint(None).msg(msg).into()
+fn invalid_endpoint(message: &str) -> Error {
+    config::err_invalid_endpoint(None).msg(message).into()
 }
 
 // singleDriveEndpoints - the single drive erasure setup of a layout with one path style endpoint.
-fn single_drive_endpoints(pools_layout: &[PoolDisksLayout], srv: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
+fn single_drive_endpoints(pools_layout: &[PoolDisksLayout], server: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
     let mut endpoint = new_endpoint(&pools_layout[0].layout[0][0])?;
-    endpoint.update_is_local(srv)?;
+    endpoint.update_is_local(server)?;
     if endpoint.type_() != PATH_ENDPOINT_TYPE {
         return Err(invalid_endpoint("use path style endpoint for single node setup"));
     }
@@ -34,8 +34,8 @@ fn single_drive_endpoints(pools_layout: &[PoolDisksLayout], srv: &EndpointCtx) -
     endpoints.push(endpoint);
 
     // Check for cross device mounts if any.
-    if let Err(err) = check_cross_device_mounts(&endpoints) {
-        return Err(invalid_endpoint(&err.to_string()));
+    if let Err(error) = check_cross_device_mounts(&endpoints) {
+        return Err(invalid_endpoint(&error.to_string()));
     }
 
     Ok((vec![endpoints], ErasureSDSetupType))
@@ -46,15 +46,15 @@ fn pool_layout_endpoints(pool_idx: usize, pool: &PoolDisksLayout) -> Result<Endp
     let mut endpoints = Endpoints::default();
     for (set_idx, set_layout) in pool.layout.iter().enumerate() {
         // Convert args to endpoints
-        let mut eps = new_endpoints(set_layout).map_err(|err| invalid_erasure_endpoints(&err.to_string()))?;
+        let mut eps = new_endpoints(set_layout).map_err(|error| invalid_erasure_endpoints(&error.to_string()))?;
 
         // Check for cross device mounts if any.
-        check_cross_device_mounts(&eps).map_err(|err| invalid_erasure_endpoints(&err.to_string()))?;
+        check_cross_device_mounts(&eps).map_err(|error| invalid_erasure_endpoints(&error.to_string()))?;
 
-        for (disk_idx, ep) in eps.iter_mut().enumerate() {
-            ep.set_pool_index(pool_idx as i64);
-            ep.set_set_index(set_idx as i64);
-            ep.set_disk_index(disk_idx as i64);
+        for (disk_idx, endpoint) in eps.iter_mut().enumerate() {
+            endpoint.set_pool_index(pool_idx as i64);
+            endpoint.set_set_index(set_idx as i64);
+            endpoint.set_disk_index(disk_idx as i64);
         }
 
         endpoints.extend(eps.0);
@@ -103,7 +103,7 @@ fn host_i_ps_cached(host_ip_cache: &mut HashMap<String, set::StringSet>, host: &
         return Ok(s.clone());
     }
     let host_ip_set = get_host_ip(host)
-        .map_err(|err| invalid_erasure_endpoints(&format!("host '{}' cannot resolve: {}", host, err)))?;
+        .map_err(|error| invalid_erasure_endpoints(&format!("host '{}' cannot resolve: {}", host, error)))?;
     host_ip_cache.insert(host.to_string(), host_ip_set.clone());
     Ok(host_ip_set)
 }
@@ -180,7 +180,7 @@ fn is_reverse_proxy_ci() -> bool {
 fn validate_pool_endpoints(
     endpoints: &mut Endpoints,
     server_addr_port: &str,
-    srv: &EndpointCtx,
+    server: &EndpointCtx,
     unique_args: &mut set::StringSet,
 ) -> Result<()> {
     // Here all endpoints are URL style.
@@ -188,7 +188,7 @@ fn validate_pool_endpoints(
 
     // If not orchestrated
     // and not setup in reverse proxy
-    if !srv.orchestrated && !is_reverse_proxy_ci() {
+    if !server.orchestrated && !is_reverse_proxy_ci() {
         check_paths_not_shared_across_ports(endpoints)?;
     }
 
@@ -237,7 +237,7 @@ fn pool_setup_type(pools: &[Endpoints], erasure_type: bool) -> SetupType {
 pub(crate) fn create_pool_endpoints(
     server_addr: &str,
     pools_layout: &[PoolDisksLayout],
-    srv: &EndpointCtx,
+    server: &EndpointCtx,
 ) -> Result<(Vec<Endpoints>, SetupType)> {
     if is_empty_layout(pools_layout) {
         return Err(invalid_erasure_endpoints("invalid number of endpoints"));
@@ -250,7 +250,7 @@ pub(crate) fn create_pool_endpoints(
 
     // For single arg, return single drive EC setup.
     if is_single_drive_layout(pools_layout) {
-        return single_drive_endpoints(pools_layout, srv);
+        return single_drive_endpoints(pools_layout, server);
     }
 
     let mut pool_endpoints = PoolEndpointList(vec![Endpoints::default(); pools_layout.len()]);
@@ -258,18 +258,18 @@ pub(crate) fn create_pool_endpoints(
         pool_endpoints[pool_idx] = pool_layout_endpoints(pool_idx, pool)?;
     }
 
-    if let Err(err) = pool_endpoints.update_is_local(srv) {
-        return Err(invalid_erasure_endpoints(&err.to_string()));
+    if let Err(error) = pool_endpoints.update_is_local(server) {
+        return Err(invalid_erasure_endpoints(&error.to_string()));
     }
 
     let mut unique_args = set::new_string_set();
     for endpoints in pool_endpoints.iter_mut() {
-        validate_pool_endpoints(endpoints, &server_addr_port, srv, &mut unique_args)?;
+        validate_pool_endpoints(endpoints, &server_addr_port, server, &mut unique_args)?;
     }
 
     let public_i_ps = env::get_value(config::ENV_PUBLIC_I_PS, "");
     if public_i_ps.len() == 0 {
-        update_domain_i_ps(unique_args.clone(), srv);
+        update_domain_i_ps(unique_args.clone(), server);
     }
 
     let erasure_type = unique_args.to_slice().len() == 1;
@@ -348,7 +348,7 @@ pub fn get_proxy_endpoints(endpoint_server_pools: &EndpointServerPools, transpor
 // `defaultPort`. None when the endpoint host is malformed.
 fn split_endpoint_host_port(e: &str, default_port: &str) -> Option<(String, String)> {
     match net::split_host_port(e) {
-        Err(err) if err.to_string().contains("missing port in address") => {
+        Err(error) if error.to_string().contains("missing port in address") => {
             Some((e.to_string(), default_port.to_string()))
         }
         Err(_) => None,
@@ -365,10 +365,10 @@ fn is_public_domain_ip(ip: &str) -> bool {
     !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
 }
 
-pub fn update_domain_i_ps(end_points: set::StringSet, srv: &EndpointCtx) {
+pub fn update_domain_i_ps(end_points: set::StringSet, server: &EndpointCtx) {
     let mut ip_list = set::new_string_set();
     for e in end_points.to_slice() {
-        let Some((host, port)) = split_endpoint_host_port(&e, &srv.srv_port) else {
+        let Some((host, port)) = split_endpoint_host_port(&e, &server.srv_port) else {
             continue;
         };
 
@@ -385,7 +385,7 @@ pub fn update_domain_i_ps(end_points: set::StringSet, srv: &EndpointCtx) {
         ip_list.add_entry(net::join_host_port(&host, &port));
     }
 
-    (srv.set_domain_i_ps)(crate::pkg::set::create_string_set(
+    (server.set_domain_i_ps)(crate::pkg::set::create_string_set(
         ip_list.func_match(|ip: &str, _match_string: &str| -> bool { is_public_domain_ip(ip) }, "").to_slice(),
     ));
 }

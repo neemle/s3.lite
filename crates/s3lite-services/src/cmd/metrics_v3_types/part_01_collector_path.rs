@@ -285,11 +285,11 @@ impl MetricValues {
 /// range to value.
 pub(crate) fn set_histogram_values<V: Copy + Into<f64>>(m: &mut MetricValues, name: impl Into<MetricName>, values: &HashMap<String, V>, labels: &[&str]) {
     let name: MetricName = name.into();
-    for (rng, val) in values {
+    for (rng, value) in values {
         let mut l: Vec<&str> = labels.to_vec();
         l.push(RANGE_L);
         l.push(rng.as_str());
-        m.set(name.clone(), (*val).into(), &l);
+        m.set(name.clone(), (*value).into(), &l);
     }
 }
 

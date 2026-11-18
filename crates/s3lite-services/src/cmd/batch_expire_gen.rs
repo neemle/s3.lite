@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl BatchJobExpire {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 6);
         o = msgp::append_string(o, "APIVersion");
         o = msgp::append_string(o, &z.api_version);
@@ -29,61 +29,61 @@ impl BatchJobExpire {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "APIVersion" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["APIVersion"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["APIVersion"])?;
                     z.api_version = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Bucket" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Prefix" => {
-                    bts = msgp::wrap(z.prefix.unmarshal_msg(bts), &["Prefix"])?;
+                    bytes = msgp::wrap(z.prefix.unmarshal_msg(bytes), &["Prefix"])?;
                 }
                 "NotificationCfg" => {
-                    bts = msgp::wrap(z.notification_cfg.unmarshal_msg(bts), &["NotificationCfg"])?;
+                    bytes = msgp::wrap(z.notification_cfg.unmarshal_msg(bytes), &["NotificationCfg"])?;
                 }
                 "Retry" => {
-                    bts = msgp::wrap(z.retry.unmarshal_msg(bts), &["Retry"])?;
+                    bytes = msgp::wrap(z.retry.unmarshal_msg(bytes), &["Retry"])?;
                 }
                 "Rules" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Rules"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Rules"])?;
+                        bytes = r;
                         let mut zv3 = std::mem::take(&mut z.rules);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            bts = msgp::wrap(zv2.unmarshal_msg(bts), &["Rules", &zv4.to_string()])?;
+                            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Rules", &zv4.to_string()])?;
                             zv3.push(zv2);
                         }
                         z.rules = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl BatchJobExpireFilter {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 8);
         o = msgp::append_string(o, "OlderThan");
         o = msgp::append_duration(o, (&z.older_than).0.as_nanos() as i64);
@@ -116,40 +116,40 @@ impl BatchJobExpireFilter {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "OlderThan" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["OlderThan"])?;
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["OlderThan"])?;
                     z.older_than.0 = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bts = r;
+                    bytes = r;
                 }
                 "CreatedBefore" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.created_before = None;
                     } else {
                         let mut zv4 = msgp::opt_default(&z.created_before);
-                        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["CreatedBefore"])?;
+                        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["CreatedBefore"])?;
                         zv4 = v;
-                        bts = r;
+                        bytes = r;
                         z.created_before = Some(zv4);
                     }
                 }
                 "Tags" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Tags"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Tags"])?;
+                        bytes = r;
                         let mut zv6 = std::mem::take(&mut z.tags);
                         zv6.clear();
                         for zv7 in 0..n {
                             let mut zv5 = msgp::vec_default(&zv6);
-                            bts = msgp::wrap(zv5.unmarshal_msg(bts), &["Tags", &zv7.to_string()])?;
+                            bytes = msgp::wrap(zv5.unmarshal_msg(bytes), &["Tags", &zv7.to_string()])?;
                             zv6.push(zv5);
                         }
                         z.tags = zv6;
@@ -157,48 +157,48 @@ impl BatchJobExpireFilter {
                 }
                 "Metadata" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Metadata"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Metadata"])?;
+                        bytes = r;
                         let mut zv9 = std::mem::take(&mut z.metadata);
                         zv9.clear();
                         for zv10 in 0..n {
                             let mut zv8 = msgp::vec_default(&zv9);
-                            bts = msgp::wrap(zv8.unmarshal_msg(bts), &["Metadata", &zv10.to_string()])?;
+                            bytes = msgp::wrap(zv8.unmarshal_msg(bytes), &["Metadata", &zv10.to_string()])?;
                             zv9.push(zv8);
                         }
                         z.metadata = zv9;
                     }
                 }
                 "Size" => {
-                    bts = msgp::wrap(z.size.unmarshal_msg(bts), &["Size"])?;
+                    bytes = msgp::wrap(z.size.unmarshal_msg(bytes), &["Size"])?;
                 }
                 "Type" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Type"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Type"])?;
                     z.type_ = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Name" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Name"])?;
                     z.name = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Purge" => {
-                    bts = msgp::wrap(z.purge.unmarshal_msg(bts), &["Purge"])?;
+                    bytes = msgp::wrap(z.purge.unmarshal_msg(bytes), &["Purge"])?;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl BatchJobExpirePurge {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 1);
         o = msgp::append_string(o, "RetainVersions");
         o = msgp::append_int(o, (*(&z.retain_versions)) as i64);
@@ -206,25 +206,25 @@ impl BatchJobExpirePurge {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "RetainVersions" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["RetainVersions"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["RetainVersions"])?;
                     z.retain_versions = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

@@ -51,11 +51,11 @@ pub(crate) fn client_config(t: &TlsSettings) -> Result<Arc<ClientConfig>> {
     } else {
         builder.with_root_certificates(root_store(&t.root_cas_pem))
     };
-    let cfg = match client_identity(t)? {
+    let config = match client_identity(t)? {
         Some((certs, key)) => builder.with_client_auth_cert(certs, key).map_err(tls_err)?,
         None => builder.with_no_client_auth(),
     };
-    Ok(Arc::new(cfg))
+    Ok(Arc::new(config))
 }
 
 /// `tls_skip_verify`: accept any server certificate (the handshake signatures are still checked).

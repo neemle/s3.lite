@@ -29,8 +29,8 @@ fn to4(ip: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// parse_ip - net.ParseIP: Some(16 byte form) for an IPv4 dotted quad or an IPv6 address without zone.
-pub fn parse_ip(s: &str) -> Option<Vec<u8>> {
-    IpAddr::from_str(s).ok().map(|ip| to_16(&ip))
+pub fn parse_ip(text: &str) -> Option<Vec<u8>> {
+    IpAddr::from_str(text).ok().map(|ip| to_16(&ip))
 }
 
 /// cidr_mask - net.CIDRMask(ones, bits).
@@ -43,11 +43,11 @@ fn cidr_mask(ones: usize, bits: usize) -> Vec<u8> {
 }
 
 /// dtoi - net.dtoi: the leading decimal digits of s, their count and whether there were any (and not too many).
-fn dtoi(s: &str) -> (usize, usize, bool) {
+fn dtoi(text: &str) -> (usize, usize, bool) {
     const BIG: usize = 0xFFFFFF;
     let mut n = 0usize;
     let mut i = 0usize;
-    for b in s.bytes() {
+    for b in text.bytes() {
         if !b.is_ascii_digit() {
             break;
         }
@@ -64,14 +64,14 @@ fn dtoi(s: &str) -> (usize, usize, bool) {
 }
 
 /// parse_cidr - net.ParseCIDR; the error carries the Go message.
-pub fn parse_cidr(s: &str) -> std::result::Result<IpNet, String> {
-    let err = || format!("invalid CIDR address: {}", s);
-    let (addr, mask) = s.split_once('/').ok_or_else(err)?;
-    let ip = IpAddr::from_str(addr).map_err(|_| err())?;
+pub fn parse_cidr(text: &str) -> std::result::Result<IpNet, String> {
+    let error = || format!("invalid CIDR address: {}", text);
+    let (address, mask) = text.split_once('/').ok_or_else(error)?;
+    let ip = IpAddr::from_str(address).map_err(|_| error())?;
     let bits = if ip.is_ipv4() { 32 } else { 128 };
     let (n, i, ok) = dtoi(mask);
     if !ok || i != mask.len() || n > bits {
-        return Err(err());
+        return Err(error());
     }
     let m = cidr_mask(n, bits);
     let ip16 = to_16(&ip);

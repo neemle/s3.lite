@@ -144,9 +144,9 @@ fn a_valid_statement_of_every_namespace_validates() {
         r#"{"Effect":"Allow","Action":["s3tables:GetTable"],"Resource":["arn:aws:s3tables:::bucket/wh/table/t"]}"#,
         r#"{"Effect":"Allow","Action":["s3vectors:PutVectors"],"Resource":["arn:aws:s3:::vb/*"]}"#,
     ] {
-        let st = statement(body);
-        assert!(st.ensure_valid().is_ok(), "{body}: {:?}", st.ensure_valid());
-        assert!(st.validate_strict().is_ok(), "{body}: {:?}", st.validate_strict());
+        let state = statement(body);
+        assert!(state.ensure_valid().is_ok(), "{body}: {:?}", state.ensure_valid());
+        assert!(state.validate_strict().is_ok(), "{body}: {:?}", state.validate_strict());
     }
 }
 
@@ -269,14 +269,14 @@ fn constructors_fill_the_matching_fields() {
     let actions = new_action_set(GET_OBJECT_ACTION);
     let resources = new_resource_strings(&["b/*"]);
     let funcs = new_functions(());
-    let st = new_statement(ID::from("sid"), ALLOW, actions.clone(), resources.clone(), funcs.clone());
-    assert_eq!((st.sid.string(), st.effect), ("sid".to_string(), ALLOW));
-    assert_eq!(st.actions, actions);
-    assert_eq!(st.resources, resources);
-    assert!(st.not_actions.is_empty() && st.not_resources.is_empty() && st.conditions.is_empty());
-    assert!(st.ensure_valid().is_ok());
-    assert!(st.is_allowed(&args(GET_OBJECT_ACTION, "b", "o")));
-    assert!(st.is_allowed_ptr(&args(GET_OBJECT_ACTION, "b", "o")));
+    let state = new_statement(ID::from("sid"), ALLOW, actions.clone(), resources.clone(), funcs.clone());
+    assert_eq!((state.sid.string(), state.effect), ("sid".to_string(), ALLOW));
+    assert_eq!(state.actions, actions);
+    assert_eq!(state.resources, resources);
+    assert!(state.not_actions.is_empty() && state.not_resources.is_empty() && state.conditions.is_empty());
+    assert!(state.ensure_valid().is_ok());
+    assert!(state.is_allowed(&args(GET_OBJECT_ACTION, "b", "o")));
+    assert!(state.is_allowed_ptr(&args(GET_OBJECT_ACTION, "b", "o")));
 
     let nr = new_statement_with_not_resource(ID::default(), DENY, actions.clone(), resources.clone(), funcs.clone());
     assert!(nr.not_resources == resources && nr.resources.is_empty());
@@ -316,11 +316,11 @@ fn legacy_toggle_is_off_by_default() {
 
 #[test]
 fn key_sets_of_a_statement_list_every_condition_key() {
-    let st = statement(
+    let state = statement(
         r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],
             "Condition":{"StringEquals":{"aws:username":["a"]},"Bool":{"aws:SecureTransport":["true"]}}}"#,
     );
-    let keys = st.conditions.key_list();
+    let keys = state.conditions.key_list();
     assert!(keys.includes(&AWS_USERNAME.to_key()));
     assert!(keys.includes(&AWS_SECURE_TRANSPORT.to_key()));
     assert_eq!(keys.to_slice().len(), 2);

@@ -49,12 +49,12 @@ fn peer_health_check(
         Box::pin(async move {
             let ctx = Ctx::background().with_timeout(timeout);
             let _defer = scopeguard::guard((), |_| ctx.cancel());
-            let (resp_body, err) = match hc.call(&ctx.to_token(), PEER_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
+            let (resp_body, error) = match hc.call(&ctx.to_token(), PEER_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
                 Ok(b) => (Some(b), None),
                 Err(e) => (None, Some(e)),
             };
             xhttp::drain_body(resp_body.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-            !is_network_error(err.as_ref())
+            !is_network_error(error.as_ref())
         })
     })
 }

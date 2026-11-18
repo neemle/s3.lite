@@ -38,22 +38,22 @@ fn nullish(v: &serde_json::Value) -> serde_json::Value {
 #[test]
 fn load_config_matches_go() {
     let fx = fixture();
-    let dir = tempfile_dir("load");
+    let directory = tempfile_dir("load");
     let mut bad: Vec<String> = Vec::new();
     for (i, c) in fx["load"].as_array().unwrap().iter().enumerate() {
         let input = c["input"].as_str().unwrap();
         if input == "<missing file>" || known_gap(input) {
             continue;
         }
-        let path = dir.join(format!("load{:03}.json", i));
+        let path = directory.join(format!("load{:03}.json", i));
         std::fs::write(&path, input.as_bytes()).unwrap();
         let p = path.to_str().unwrap();
-        let mut cfg = Cfg::default();
-        let r = quick::load_config(p, &NoEtcd::None, &mut cfg);
+        let mut config = Cfg::default();
+        let r = quick::load_config(p, &NoEtcd::None, &mut config);
         let want_ok = c["ok"].as_bool().unwrap();
         match (&r, want_ok) {
             (Ok(_), true) => {
-                let got = nullish(&serde_json::to_value(&cfg).unwrap());
+                let got = nullish(&serde_json::to_value(&config).unwrap());
                 let want = nullish(&serde_json::from_str::<serde_json::Value>(c["remarshal"].as_str().unwrap()).unwrap());
                 if got != want {
                     bad.push(format!("{:?}: remarshal rust {} go {}", input, got, want));
@@ -82,8 +82,8 @@ fn load_config_matches_go() {
 
 #[test]
 fn missing_file_is_not_exist() {
-    let mut cfg = Cfg::default();
-    let e = quick::load_config("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut cfg).unwrap_err();
+    let mut config = Cfg::default();
+    let e = quick::load_config("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut config).unwrap_err();
     assert!(s3lite_kernel::pkg::os::is_not_exist(&e));
     assert_eq!(e.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
 }
@@ -93,8 +93,8 @@ fn save_config_matches_go() {
     let fx = fixture();
     let save = fx["save"].as_array().unwrap();
     let by = |n: &str| save.iter().find(|c| c["name"] == n).unwrap().clone();
-    let dir = tempfile_dir("save");
-    let p = dir.join("sub").join("deep").join("config.json");
+    let directory = tempfile_dir("save");
+    let p = directory.join("sub").join("deep").join("config.json");
     let ps = p.to_str().unwrap();
     let c1 = Cfg {
         version: "33".into(),
@@ -121,8 +121,8 @@ fn save_config_matches_go() {
         assert_eq!(mode(p.parent().unwrap()), first["dirMode"].as_str().unwrap());
         assert_eq!(mode(std::path::Path::new(&format!("{}.old", ps))), second["dirMode"].as_str().unwrap());
     }
-    let cfg = quick::new(&c1).unwrap();
-    assert_eq!(cfg.string(), by("string")["file"].as_str().unwrap());
+    let config = quick::new(&c1).unwrap();
+    assert_eq!(config.string(), by("string")["file"].as_str().unwrap());
 }
 
 #[test]
@@ -130,8 +130,8 @@ fn check_data_rejections_match_go() {
     let fx = fixture();
     let save = fx["save"].as_array().unwrap();
     let want = |n: &str| save.iter().find(|c| c["name"] == format!("check_{}", n)).unwrap()["err"].as_str().unwrap().to_string();
-    let dir = tempfile_dir("check");
-    let f = |n: &str| dir.join(format!("{}.json", n)).to_str().unwrap().to_string();
+    let directory = tempfile_dir("check");
+    let f = |n: &str| directory.join(format!("{}.json", n)).to_str().unwrap().to_string();
     let e = |r: anyhow::Result<()>| r.unwrap_err().to_string();
     let map: BTreeMap<String, String> = [("version".to_string(), "1".to_string())].into_iter().collect();
     // a map serializes to a JSON object with a version key: Go rejects it because it is not a struct, the port cannot tell

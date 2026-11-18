@@ -174,9 +174,9 @@ impl HealSequence {
             tokio::spawn(async move { h2.traverse_and_heal(obj_api).await });
         }
 
-        let mut rx = self.traverse_and_heal_done_ch.rx.lock().await;
+        let mut receiver = self.traverse_and_heal_done_ch.rx.lock().await;
         tokio::select! {
-            v = rx.recv() => {
+            v = receiver.recv() => {
                 // err, ok := <-h.traverseAndHealDoneCh
                 let Some(err) = v else { return }; // !ok
                 let mut h = self.mutex.write();
@@ -208,8 +208,8 @@ impl HealSequence {
                     // Eventually the traversal go-routine closes
                     // the channel and returns, so this go-routine
                     // itself will not leak.
-                    let mut rx = h2.traverse_and_heal_done_ch.rx.lock().await;
-                    let _ = rx.recv().await;
+                    let mut receiver = h2.traverse_and_heal_done_ch.rx.lock().await;
+                    let _ = receiver.recv().await;
                 });
             }
         }
@@ -224,8 +224,8 @@ impl HealSequence {
             opts: self.settings(),
             ..Default::default()
         };
-        if let Some(opts) = &source.opts {
-            task.opts = opts.clone();
+        if let Some(options) = &source.opts {
+            task.opts = options.clone();
         } else {
             task.opts.scan_mode = admin_types::HEAL_NORMAL_SCAN;
         }
@@ -338,9 +338,9 @@ impl HealSequence {
     // two objects.
     pub(crate) async fn traverse_and_heal(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
         let res = self.heal_items(obj_api).await;
-        let tx = self.traverse_and_heal_done_ch.tx.lock().clone();
-        if let Some(tx) = tx {
-            let _ = tx.send(res.err()).await;
+        let sender = self.traverse_and_heal_done_ch.tx.lock().clone();
+        if let Some(sender) = sender {
+            let _ = sender.send(res.err()).await;
         }
         // xioutil.SafeClose(h.traverseAndHealDoneCh)
         self.traverse_and_heal_done_ch.tx.lock().take();

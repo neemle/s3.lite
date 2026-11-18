@@ -94,8 +94,8 @@ impl IAMSys {
         } else {
             match cache.policy_db_get(&*store, &name, false, false).await {
                 Ok((n, _)) => names = n,
-                Err(err) => {
-                    if err.to_string() != IamError::NoSuchPolicy.to_string() {
+                Err(error) => {
+                    if error.to_string() != IamError::NoSuchPolicy.to_string() {
                         return Vec::new();
                     }
                 }
@@ -135,7 +135,7 @@ impl IAMSys {
     }
 }
 
-pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
+pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
     let TagCtx { existing: _existing_tags, request: _request_tags } = tags;
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
@@ -149,7 +149,7 @@ pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &C
     let bucket = req_info.bucket_name.get();
     let object = req_info.object_name.get();
     let version_id = req_info.version_id.get();
-    let head = r;
+    let head = request_head;
     let build_values = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
         let mut values = get_condition_values_with_tags(auth.iam, &head, loc, c, tags);
         if action_uses_object_version(action) {
@@ -175,11 +175,11 @@ pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &C
             is_owner: false,
             ..Default::default()
         };
-        for st in p.statements.iter() {
-            if st.effect != policy::DENY {
+        for state in p.statements.iter() {
+            if state.effect != policy::DENY {
                 continue;
             }
-            let mut probe = st.clone();
+            let mut probe = state.clone();
             probe.effect = policy::ALLOW;
             if probe.is_allowed(&b_args) {
                 return true;
@@ -230,7 +230,7 @@ pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &C
     false
 }
 
-pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
     let (base_action, version_id) = what;
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
@@ -243,37 +243,37 @@ pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_
 
     let (ver_action, ok) = object_version_action(base_action, version_id);
     if ok {
-        if authorize_request_with_tags_with(auth, ctx, r, ver_action, tags).await == ERR_NONE {
+        if authorize_request_with_tags_with(auth, ctx, request_head, ver_action, tags).await == ERR_NONE {
             return ERR_NONE;
         }
-        if is_action_explicitly_denied_with(auth, ctx, r, ver_action, tags).await {
+        if is_action_explicitly_denied_with(auth, ctx, request_head, ver_action, tags).await {
             return ERR_ACCESS_DENIED;
         }
     }
-    authorize_request_with_tags_with(auth, ctx, r, base_action, tags).await
+    authorize_request_with_tags_with(auth, ctx, request_head, base_action, tags).await
 }
 
-pub async fn authorize_versioned_request_with_existing_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), existing_tags: &str) -> APIErrorCode {
-    authorize_versioned_request_with_tags_with(auth, ctx, r, what, TagCtx { existing: existing_tags, request: None }).await
+pub async fn authorize_versioned_request_with_existing_tags(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), existing_tags: &str) -> APIErrorCode {
+    authorize_versioned_request_with_tags_with(auth, ctx, request_head, what, TagCtx { existing: existing_tags, request: None }).await
 }
 
-pub async fn authorize_versioned_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
-    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, r, what, "").await;
+pub async fn authorize_versioned_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, request_head, what, "").await;
     if s3_err == ERR_NONE || to_api_error(ctx, read_err).http_status_code < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
         return s3_err;
     }
-    authorize_versioned_request_with_tag_candidates(auth, ctx, r, what, s3_err).await
+    authorize_versioned_request_with_tag_candidates(auth, ctx, request_head, what, s3_err).await
 }
 
-pub async fn authorize_versioned_request_with_potential_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str)) -> APIErrorCode {
-    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, r, what, "").await;
+pub async fn authorize_versioned_request_with_potential_tags(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str)) -> APIErrorCode {
+    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, request_head, what, "").await;
     if s3_err == ERR_NONE {
         return ERR_NONE;
     }
-    authorize_versioned_request_with_tag_candidates(auth, ctx, r, what, s3_err).await
+    authorize_versioned_request_with_tag_candidates(auth, ctx, request_head, what, s3_err).await
 }
 
-pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3_err: APIErrorCode) -> APIErrorCode {
+pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), s3_err: APIErrorCode) -> APIErrorCode {
     let (base_action, version_id) = what;
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
@@ -284,14 +284,14 @@ pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthC
     req_info.set_version_id(version_id.to_string());
     scopeguard::defer! { req_info.set_version_id(prev_vid); }
 
-    let mut candidates = policy_existing_object_tags_with(auth, ctx, r, base_action).await;
+    let mut candidates = policy_existing_object_tags_with(auth, ctx, request_head, base_action).await;
     let (ver_action, ok) = object_version_action(base_action, version_id);
     if ok {
-        candidates.extend(policy_existing_object_tags_with(auth, ctx, r, ver_action).await);
+        candidates.extend(policy_existing_object_tags_with(auth, ctx, request_head, ver_action).await);
     }
     candidates.dedup();
     for existing_tags in candidates.iter() {
-        if authorize_versioned_request_with_existing_tags(auth, ctx, r, what, existing_tags).await == ERR_NONE {
+        if authorize_versioned_request_with_existing_tags(auth, ctx, request_head, what, existing_tags).await == ERR_NONE {
             return ERR_NONE;
         }
     }
@@ -301,7 +301,7 @@ pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthC
 // canPotentiallyAllowAction reports whether the authenticated caller has any
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
-pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
+pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
     let ObjRef { bucket, object } = target;
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
@@ -311,14 +311,14 @@ pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r:
     let empty_tags = String::new();
     // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
     let scoped = {
-        let prev = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
+        let previous = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
         req_info.set_bucket_name(bucket.to_string());
         req_info.set_object_name(object.to_string());
         req_info.set_version_id(String::new());
-        let res = authorize_request_with_tags_with(auth, ctx, r, action, TagCtx { existing: "", request: Some(&empty_tags) }).await;
-        req_info.set_bucket_name(prev.0);
-        req_info.set_object_name(prev.1);
-        req_info.set_version_id(prev.2);
+        let res = authorize_request_with_tags_with(auth, ctx, request_head, action, TagCtx { existing: "", request: Some(&empty_tags) }).await;
+        req_info.set_bucket_name(previous.0);
+        req_info.set_object_name(previous.1);
+        req_info.set_version_id(previous.2);
         res
     };
     if scoped == ERR_NONE {
@@ -327,18 +327,18 @@ pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r:
     if req_info.owner.get() {
         return true;
     }
-    let cred = req_info.cred.get();
-    if cred.access_key.is_empty() {
+    let credentials = req_info.cred.get();
+    if credentials.access_key.is_empty() {
         let p = match auth.buckets.policy_sys.get_value(bucket).await {
             Ok(p) => p,
             Err(_err) => return false,
         };
-        let values = get_condition_values(auth.iam, r, &req_info.region.get(), &auth::anonymous_credentials());
-        for st in p.statements.iter() {
-            if st.effect != policy::ALLOW {
+        let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
+        for state in p.statements.iter() {
+            if state.effect != policy::ALLOW {
                 continue;
             }
-            let mut probe = st.clone();
+            let mut probe = state.clone();
             probe.conditions = Default::default();
             if probe.is_allowed(&policy::BucketPolicyArgs { action: action, bucket_name: bucket.to_string(), object_name: object.to_string(), condition_values: values.clone(), ..Default::default() }) {
                 return true;
@@ -349,24 +349,24 @@ pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r:
     if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.initialized() {
         return true;
     }
-    let values = get_condition_values(auth.iam, r, "", &cred);
-    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&cred).await {
+    let values = get_condition_values(auth.iam, request_head, "", &credentials);
+    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&credentials).await {
         let mut set_allows = false;
         for p in policies.iter() {
-            for st in p.statements.iter() {
-                if st.effect != policy::ALLOW {
+            for state in p.statements.iter() {
+                if state.effect != policy::ALLOW {
                     continue;
                 }
-                let mut probe = st.clone();
+                let mut probe = state.clone();
                 probe.conditions = Default::default();
                 if probe.is_allowed(&policy::Args {
-                    account_name: cred.access_key.clone(),
-                    groups: cred.groups.clone(),
+                    account_name: credentials.access_key.clone(),
+                    groups: credentials.groups.clone(),
                     action: action,
                     bucket_name: bucket.to_string(),
                     object_name: object.to_string(),
                     condition_values: values.clone(),
-                    claims: cred.claims.clone(),
+                    claims: credentials.claims.clone(),
                     ..Default::default()
                 }) {
                     set_allows = true;
@@ -380,7 +380,7 @@ pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r:
         if !policies.is_empty() && !set_allows {
             return false;
         }
-        if policies.is_empty() && cred.parent_user != auth.iam.active_cred.read().access_key && cred.access_key != auth.iam.active_cred.read().access_key {
+        if policies.is_empty() && credentials.parent_user != auth.iam.active_cred.read().access_key && credentials.access_key != auth.iam.active_cred.read().access_key {
             return false;
         }
     }

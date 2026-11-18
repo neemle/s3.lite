@@ -26,26 +26,26 @@ pub fn parse_top_locks_count(count: &str) -> std::result::Result<usize, std::num
 
 impl AdminAPIHandlers {
     // ForceUnlockHandler force unlocks requested resource
-    pub async fn force_unlock_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::FORCE_UNLOCK_ADMIN_ACTION).await?;
+    pub async fn force_unlock_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::FORCE_UNLOCK_ADMIN_ACTION).await?;
         let Some(lockers) = force_unlock_lockers(object_api.as_ref()) else {
-            return Err(c.fail(ERR_NOT_IMPLEMENTED));
+            return Err(call.fail(ERR_NOT_IMPLEMENTED));
         };
-        let resources = c.form("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
+        let resources = call.form("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
         let args = dsync::LockArgs { resources: resources, ..Default::default() };
         for locker in lockers.iter() {
-            let _ = locker.force_unlock(c.ctx.to_token().clone(), args.clone()).await; // Go ignores the returned error
+            let _ = locker.force_unlock(call.ctx.to_token().clone(), args.clone()).await; // Go ignores the returned error
         }
-        c.ok()
+        call.ok()
     }
 
     // TopLocksHandler Get list of locks in use
-    pub async fn top_locks_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::TOP_LOCKS_ADMIN_ACTION).await?;
+    pub async fn top_locks_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::TOP_LOCKS_ADMIN_ACTION).await?;
         // by default list only top 10 entries
-        let count = parse_top_locks_count(&c.form("count")).map_err(|err| c.fail_err(&Error::from(err)))?;
-        let stale = c.form("stale") == "true"; // list also stale locks
-        let peer_locks = self.app.notify.notification_sys.get_locks(&c.ctx, &c.head.host).await;
+        let count = parse_top_locks_count(&call.form("count")).map_err(|err| call.fail_err(&Error::from(err)))?;
+        let stale = call.form("stale") == "true"; // list also stale locks
+        let peer_locks = self.app.notify.notification_sys.get_locks(&call.ctx, &call.head.host).await;
         let mut top_locks = top_lock_entries(&peer_locks, stale);
         // Marshal API response upto requested count.
         if count > 0 {
@@ -53,10 +53,10 @@ impl AdminAPIHandlers {
         }
         // Go: no entry leaves the slice nil, which encoding/json writes as `null`.
         if top_locks.is_empty() {
-            return c.ok_bytes(b"null".to_vec());
+            return call.ok_bytes(b"null".to_vec());
         }
         // Reply with the locks (across nodes in a distributed setup) as json.
-        c.ok_json(&top_locks)
+        call.ok_json(&top_locks)
     }
 }
 
@@ -118,9 +118,9 @@ impl SharedBuf {
 }
 
 impl std::io::Write for SharedBuf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -152,21 +152,21 @@ impl Drop for ProfilingRun {
 
 impl AdminAPIHandlers {
     /// Authenticates a profiling call; it needs the notification system, but not the object layer.
-    async fn auth_profiling(&self, c: &AdminCall) -> std::result::Result<(), AdminErr> {
-        c.auth_cred(policy::PROFILING_ADMIN_ACTION).await?;
+    async fn auth_profiling(&self, call: &AdminCall) -> std::result::Result<(), AdminErr> {
+        call.auth_cred(policy::PROFILING_ADMIN_ACTION).await?;
         if self.app.notify.notification_sys.is_none() {
-            return Err(c.fail(ERR_SERVER_NOT_INITIALIZED));
+            return Err(call.fail(ERR_SERVER_NOT_INITIALIZED));
         }
         Ok(())
     }
 
     /// The profiling data of all nodes as a zip.
-    async fn profiling_zip(&self, c: &AdminCall) -> AdminResult {
-        let buf = SharedBuf::default();
-        if !self.app.notify.notification_sys.download_profiling_data(&c.ctx, Box::new(buf.clone())).await {
-            return Err(c.fail(ERR_ADMIN_PROFILER_NOT_ENABLED));
+    async fn profiling_zip(&self, call: &AdminCall) -> AdminResult {
+        let buffer = SharedBuf::default();
+        if !self.app.notify.notification_sys.download_profiling_data(&call.ctx, Box::new(buffer.clone())).await {
+            return Err(call.fail(ERR_ADMIN_PROFILER_NOT_ENABLED));
         }
-        let mut resp = axum::response::Response::new(axum::body::Body::from(buf.take()));
+        let mut resp = axum::response::Response::new(axum::body::Body::from(buffer.take()));
         super::super::rest_kit::set_header(&mut resp, "content-type", "application/zip");
         Ok(resp)
     }
@@ -174,16 +174,16 @@ impl AdminAPIHandlers {
     // StartProfilingHandler - POST /api/v1/profiling?profilerType={profilerType}
     // ----------
     // Enable server profiling
-    pub async fn start_profiling_handler(&self, c: AdminCall) -> AdminResult {
-        self.auth_profiling(&c).await?;
-        let profiles = split_profilers(&c.form("profilerType"));
-        let this_addr = xnet::parse_host(&self.app.rt.local_node_name.read()).map_err(|err| c.fail_err(&err))?;
+    pub async fn start_profiling_handler(&self, call: AdminCall) -> AdminResult {
+        self.auth_profiling(&call).await?;
+        let profiles = split_profilers(&call.form("profilerType"));
+        let this_addr = xnet::parse_host(&self.app.rt.local_node_name.read()).map_err(|err| call.fail_err(&err))?;
         // Stop profiler of all types if already running
         stop_profilers(self.app, Some(&profiles));
         // Start profiling on remote servers.
         let mut host_errs: Vec<NotificationPeerErr> = Vec::new();
         for profiler in profiles.iter() {
-            host_errs.extend(self.app.notify.notification_sys.start_profiling(&c.ctx, profiler).await);
+            host_errs.extend(self.app.notify.notification_sys.start_profiling(&call.ctx, profiler).await);
             // Start profiling locally as well.
             host_errs.push(NotificationPeerErr { host: this_addr.clone(), err: start_local_profiler(self.app, profiler).err() });
         }
@@ -192,21 +192,21 @@ impl AdminAPIHandlers {
             success: nerr.err.is_none(),
             error: nerr.err.as_ref().map(|err| err.to_string()).unwrap_or_default(),
         }).collect();
-        c.ok_json(&results)
+        call.ok_json(&results)
     }
 
     // ProfileHandler - POST /api/v1/profile?profilerType={profilerType}&duration={duration}
     // ----------
     // Enable server profiling
-    pub async fn profile_handler(&self, c: AdminCall) -> AdminResult {
-        self.auth_profiling(&c).await?;
-        let profiles = split_profilers(&c.form("profilerType"));
-        let duration = parse_profile_duration(&c.form("duration")).ok_or_else(|| c.fail(ERR_INVALID_REQUEST))?;
+    pub async fn profile_handler(&self, call: AdminCall) -> AdminResult {
+        self.auth_profiling(&call).await?;
+        let profiles = split_profilers(&call.form("profilerType"));
+        let duration = parse_profile_duration(&call.form("duration")).ok_or_else(|| call.fail(ERR_INVALID_REQUEST))?;
         // Stop profiler of all types if already running
         stop_profilers(self.app, None);
         for profiler in profiles.iter() {
             // Start profiling on remote servers; limit start time to max 10s.
-            let ctx = c.ctx.with_timeout(Duration::from_secs(10));
+            let ctx = call.ctx.with_timeout(Duration::from_secs(10));
             self.app.notify.notification_sys.start_profiling(&ctx, profiler).await;
             // StartProfiling blocks, so we can cancel now.
             ctx.cancel();
@@ -215,9 +215,9 @@ impl AdminAPIHandlers {
         }
         let mut run = ProfilingRun { app: self.app, done: false };
         tokio::select! {
-            () = c.ctx.cancelled() => Err(c.fail(ERR_CLIENT_DISCONNECTED)),
+            () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
             () = tokio::time::sleep(duration) => {
-                let zip = self.profiling_zip(&c).await;
+                let zip = self.profiling_zip(&call).await;
                 run.done = true;
                 zip
             }
@@ -227,9 +227,9 @@ impl AdminAPIHandlers {
     // DownloadProfilingHandler - GET /api/v1/profiling
     // ----------
     // Download profiling information of all nodes in a zip format
-    pub async fn download_profiling_handler(&self, c: AdminCall) -> AdminResult {
-        self.auth_profiling(&c).await?;
-        self.profiling_zip(&c).await
+    pub async fn download_profiling_handler(&self, call: AdminCall) -> AdminResult {
+        self.auth_profiling(&call).await?;
+        self.profiling_zip(&call).await
     }
 }
 

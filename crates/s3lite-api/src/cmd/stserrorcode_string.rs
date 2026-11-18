@@ -37,10 +37,10 @@ pub trait STSErrorCodeString {
 impl STSErrorCodeString for STSErrorCode {
     fn string(&self) -> String {
         let i = *self as i64;
-        let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _STS_ERROR_CODE_INDEX.len() - 1 {
+        let index = (i - 0) as i64;
+        if i < 0 || index as usize >= _STS_ERROR_CODE_INDEX.len() - 1 {
             return format!("STSErrorCode({})", i);
         }
-        _STS_ERROR_CODE_NAME[_STS_ERROR_CODE_INDEX[idx as usize] as usize.._STS_ERROR_CODE_INDEX[idx as usize + 1] as usize].to_string()
+        _STS_ERROR_CODE_NAME[_STS_ERROR_CODE_INDEX[index as usize] as usize.._STS_ERROR_CODE_INDEX[index as usize + 1] as usize].to_string()
     }
 }

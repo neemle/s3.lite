@@ -156,12 +156,12 @@ impl IAMStoreSys {
                 let groups_list = listed_config_items.get(GROUPS_LIST_KEY).cloned().unwrap_or_default();
                 for item in &groups_list {
                     let group = pathx::dir(item);
-                    let err = iam_os.load_group(ctx, &group, &mut cache.iam_groups_map).await;
-                    if let Err(e) = &err
+                    let error = iam_os.load_group(ctx, &group, &mut cache.iam_groups_map).await;
+                    if let Err(e) = &error
                         && !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             return Err(anyhow!("unable to load the group: {e}"));
                         }
-                    if let Err(e) = &err
+                    if let Err(e) = &error
                         && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
                             cache.iam_groups_map.remove(&group);
                             continue;
@@ -173,12 +173,12 @@ impl IAMStoreSys {
             let group_policy_mappings_list = listed_config_items.get(POLICY_DB_GROUPS_LIST_KEY).cloned().unwrap_or_default();
             for item in &group_policy_mappings_list {
                 let group = item.strip_suffix(".json").unwrap_or(item);
-                let err = iam_os.load_mapped_policy(ctx, group, REG_USER, true, &cache.iam_group_policy_map).await;
-                if let Err(e) = &err
+                let error = iam_os.load_mapped_policy(ctx, group, REG_USER, true, &cache.iam_group_policy_map).await;
+                if let Err(e) = &error
                     && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         return Err(anyhow!("unable to load the policy mapping for the group: {e}"));
                     }
-                if let Err(e) = &err
+                if let Err(e) = &error
                     && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         cache.iam_group_policy_map.remove(group);
                         continue;

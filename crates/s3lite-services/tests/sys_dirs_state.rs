@@ -5,13 +5,13 @@ use s3lite_services::cmd::*;
 
 #[test]
 fn the_runtime_state_records_the_system_directory_once() {
-    let rt = RuntimeState::new();
-    assert_eq!(rt.sys_dirs().meta(), ".s3lite.sys", "the standard name until the boot code has set it");
-    rt.set_sys_dirs(SysDirs::new(".minio.sys").unwrap()).unwrap();
-    assert_eq!(rt.sys_dirs().meta(), ".minio.sys");
-    assert!(rt.set_sys_dirs(SysDirs::new(".minio.sys").unwrap()).is_ok(), "the same value again is accepted");
-    assert!(rt.set_sys_dirs(SysDirs::standard()).is_err(), "a different value is refused, never swapped");
-    assert_eq!(rt.sys_dirs().meta(), ".minio.sys");
+    let runtime = RuntimeState::new();
+    assert_eq!(runtime.sys_dirs().meta(), ".s3lite.sys", "the standard name until the boot code has set it");
+    runtime.set_sys_dirs(SysDirs::new(".minio.sys").unwrap()).unwrap();
+    assert_eq!(runtime.sys_dirs().meta(), ".minio.sys");
+    assert!(runtime.set_sys_dirs(SysDirs::new(".minio.sys").unwrap()).is_ok(), "the same value again is accepted");
+    assert!(runtime.set_sys_dirs(SysDirs::standard()).is_err(), "a different value is refused, never swapped");
+    assert_eq!(runtime.sys_dirs().meta(), ".minio.sys");
 }
 
 #[test]

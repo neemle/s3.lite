@@ -62,12 +62,12 @@ pub(crate) fn common_set_drive_count(divisible_size: u64, set_counts: &[u64]) ->
     // Figure out largest value of total_drives_in_erasure_set which results
     // in least number of total_drives/total_drives_erasure_set ratio.
     let mut prev_d = divisible_size / set_counts[0];
-    for cnt in set_counts.iter().copied() {
-        if divisible_size.is_multiple_of(cnt) {
-            let d = divisible_size / cnt;
+    for count in set_counts.iter().copied() {
+        if divisible_size.is_multiple_of(count) {
+            let d = divisible_size / count;
             if d <= prev_d {
                 prev_d = d;
-                set_size = cnt;
+                set_size = count;
             }
         }
     }
@@ -114,8 +114,8 @@ pub(crate) fn possible_set_counts_with_symmetry(set_counts: &[u64], arg_patterns
 }
 
 // invalidNumberOfEndpoints - the config error for an endpoints count which cannot form erasure sets.
-fn invalid_number_of_endpoints(msg: &str) -> Error {
-    config::err_invalid_number_of_erasure_endpoints(None).msg(msg).into()
+fn invalid_number_of_endpoints(message: &str) -> Error {
+    config::err_invalid_number_of_erasure_endpoints(None).msg(message).into()
 }
 
 // notDivisibleBySetSizes - the error for a drive count without any supported erasure set size.
@@ -138,12 +138,12 @@ fn possible_set_counts(set_size: u64) -> Vec<u64> {
 // only meant if you want to further optimize drive distribution.
 fn custom_set_size(common_size: u64, set_counts: &[u64], set_drive_count: u64) -> Result<u64> {
     if !set_counts.contains(&set_drive_count) {
-        let msg = format!(
+        let message = format!(
             "Invalid set drive count. Acceptable values for {} number drives are {}",
             common_size,
             fmt_slice_d(set_counts)
         );
-        return Err(config::err_invalid_erasure_set_size(None).msg(&msg).into());
+        return Err(config::err_invalid_erasure_set_size(None).msg(&message).into());
     }
 
     // No automatic symmetry calculation expected, user is on their own
@@ -185,8 +185,8 @@ pub(crate) fn get_set_indexes(args: &[String], total_sizes: &[u64], set_drive_co
 
     // Check if totalSize has minimum range upto setSize
     if total_sizes.iter().any(|&total_size| total_size < SET_SIZES[0] || total_size < set_drive_count) {
-        let msg = format!("Incorrect number of endpoints provided {}", fmt_slice_s(args));
-        return Err(invalid_number_of_endpoints(&msg));
+        let message = format!("Incorrect number of endpoints provided {}", fmt_slice_s(args));
+        return Err(invalid_number_of_endpoints(&message));
     }
 
     let common_size = get_divisible_size(total_sizes);
@@ -262,7 +262,7 @@ pub(crate) fn get_total_sizes(arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64>
 // of endpoints following the ellipses pattern, this is what is used
 // by the object layer for initializing itself.
 pub(crate) fn parse_endpoint_set(set_drive_count: u64, args: &[String]) -> Result<EndpointSet> {
-    let mut ep = EndpointSet::default();
+    let mut endpoint = EndpointSet::default();
     let mut arg_patterns: Vec<ellipses::ArgPattern> = Vec::with_capacity(args.len());
     for arg in args.iter() {
         let patterns = match ellipses::find_ellipses_patterns(arg) {
@@ -274,16 +274,16 @@ pub(crate) fn parse_endpoint_set(set_drive_count: u64, args: &[String]) -> Resul
         arg_patterns.push(patterns);
     }
 
-    ep.set_indexes = match get_set_indexes(args, &get_total_sizes(&arg_patterns), set_drive_count, &arg_patterns) {
+    endpoint.set_indexes = match get_set_indexes(args, &get_total_sizes(&arg_patterns), set_drive_count, &arg_patterns) {
         Ok(v) => v,
-        Err(err) => {
-            return Err(config::err_invalid_erasure_endpoints(None).msg(&err.to_string()).into());
+        Err(error) => {
+            return Err(config::err_invalid_erasure_endpoints(None).msg(&error.to_string()).into());
         }
     };
 
-    ep.arg_patterns = arg_patterns;
+    endpoint.arg_patterns = arg_patterns;
 
-    Ok(ep)
+    Ok(endpoint)
 }
 
 // GetAllSets - parses all ellipses input arguments, expands them into

@@ -28,9 +28,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -55,9 +55,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -82,9 +82,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -92,7 +92,7 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub async fn get_metrics(&self, ctx: &Ctx, t: admin_types::MetricType, opts: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
+    pub async fn get_metrics(&self, ctx: &Ctx, t: admin_types::MetricType, options: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
         let sys = self;
         let reply: Arc<Mutex<Vec<RealtimeMetrics>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
@@ -102,12 +102,12 @@ impl NotificationSys {
                 continue;
             };
             let host = client.host.string();
-            if !opts.hosts.is_empty()
-                && !opts.hosts.contains(&host) {
+            if !options.hosts.is_empty()
+                && !options.hosts.contains(&host) {
                     continue;
                 }
 
-            let (client, ctx2, reply2, opts2) = (client.clone(), ctx.clone(), reply.clone(), opts.clone());
+            let (client, ctx2, reply2, opts2) = (client.clone(), ctx.clone(), reply.clone(), options.clone());
             g.go(async move {
                 let v = client.get_metrics(&ctx2, t, opts2).await?;
                 reply2.lock().unwrap()[index] = v;
@@ -115,9 +115,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", sys.peer_clients[index].as_ref().unwrap().string(), err)];
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", sys.peer_clients[index].as_ref().unwrap().string(), error)];
             }
         }
         
@@ -164,9 +164,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -192,9 +192,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -203,11 +203,11 @@ impl NotificationSys {
 
     pub(crate) fn add_node_err(&self, node_info: &mut dyn admin_types::NodeInfo, peer_client: &Arc<PeerRESTClient>, err: &Error) {
         let _sys = self;
-        let addr = peer_client.host.string();
-        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("remotePeer", &addr); r };
+        let address = peer_client.host.string();
+        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("remotePeer", &address); r };
         let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-        peers_log_once_if(&ctx, Some(err), &("add-node-err-".to_string() + &addr), &[]);
-        node_info.set_addr(&addr);
+        peers_log_once_if(&ctx, Some(err), &("add-node-err-".to_string() + &address), &[]);
+        node_info.set_addr(&address);
         node_info.set_error(&err.to_string());
     }
 
@@ -229,9 +229,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -256,9 +256,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         
@@ -283,9 +283,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         

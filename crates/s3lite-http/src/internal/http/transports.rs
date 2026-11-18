@@ -267,8 +267,8 @@ pub(crate) struct UaTransport {
 
 #[async_trait]
 impl RoundTripper for UaTransport {
-    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse> {
-        let mut req2 = req.clone();
+    async fn round_trip(&self, request: HttpRequest) -> Result<HttpResponse> {
+        let mut req2 = request.clone();
         req2.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
         self.rt.round_trip(req2).await
     }
@@ -285,10 +285,10 @@ impl RoundTripper for UaTransport {
 }
 
 // WithUserAgent wraps an existing transport with custom User-Agent
-pub fn with_user_agent(rt: Arc<dyn RoundTripper>, get_ua: impl Fn() -> String) -> Arc<dyn RoundTripper> {
+pub fn with_user_agent(runtime: Arc<dyn RoundTripper>, get_ua: impl Fn() -> String) -> Arc<dyn RoundTripper> {
     Arc::new(UaTransport {
         ua: get_ua(),
-        rt,
+        rt: runtime,
     })
 }
 
@@ -327,8 +327,8 @@ struct SentSignal {
 }
 
 impl SentSignal {
-    fn new(inner: ReqBody, tx: tokio::sync::oneshot::Sender<()>) -> SentSignal {
-        SentSignal { inner, tx: Some(tx) }
+    fn new(inner: ReqBody, sender: tokio::sync::oneshot::Sender<()>) -> SentSignal {
+        SentSignal { inner, tx: Some(sender) }
     }
 }
 
@@ -339,8 +339,8 @@ impl hyper::body::Body for SentSignal {
         let this = &mut *self;
         let r = std::pin::Pin::new(&mut this.inner).poll_frame(cx);
         if let std::task::Poll::Ready(None) | std::task::Poll::Ready(Some(Err(_))) = &r
-            && let Some(tx) = this.tx.take() {
-                let _ = tx.send(());
+            && let Some(sender) = this.tx.take() {
+                let _ = sender.send(());
             }
         r
     }
@@ -354,8 +354,8 @@ impl hyper::body::Body for SentSignal {
 
 impl Drop for SentSignal {
     fn drop(&mut self) {
-        if let Some(tx) = self.tx.take() {
-            let _ = tx.send(());
+        if let Some(sender) = self.tx.take() {
+            let _ = sender.send(());
         }
     }
 }
@@ -368,14 +368,14 @@ pub(crate) struct TransportConn {
 }
 
 impl hyper::rt::Read for TransportConn {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: hyper::rt::ReadBufCursor<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.io).poll_read(cx, buf)
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: hyper::rt::ReadBufCursor<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.io).poll_read(cx, buffer)
     }
 }
 
 impl hyper::rt::Write for TransportConn {
-    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        std::pin::Pin::new(&mut self.io).poll_write(cx, buf)
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.io).poll_write(cx, buffer)
     }
     fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
         std::pin::Pin::new(&mut self.io).poll_flush(cx)
@@ -436,12 +436,12 @@ fn is_loopback_host(host: &str) -> bool {
 // proxyTunnel - HTTP CONNECT through a forward proxy (`c` is the connection to the proxy).
 async fn proxy_tunnel(c: &mut Conn, target: &str, auth: Option<&http::HeaderValue>) -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut req = format!("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n", t = target);
+    let mut request = format!("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n", t = target);
     if let Some(a) = auth {
-        req.push_str(&format!("Proxy-Authorization: {}\r\n", a.to_str()?));
+        request.push_str(&format!("Proxy-Authorization: {}\r\n", a.to_str()?));
     }
-    req.push_str("\r\n");
-    c.write_all(req.as_bytes()).await?;
+    request.push_str("\r\n");
+    c.write_all(request.as_bytes()).await?;
     c.flush().await?;
     let mut head: Vec<u8> = Vec::new();
     let mut b = [0u8; 1];
@@ -476,7 +476,7 @@ impl TransportConnSettings {
         let mut via_proxy = false;
         let mut negotiated_h2 = false;
 
-        let mut conn: Conn = match &proxy {
+        let mut connection: Conn = match &proxy {
             None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|e| go_dial_error(&target, e))?,
             Some(px) => {
                 let pu = px.uri();
@@ -497,7 +497,7 @@ impl TransportConnSettings {
 
         if https {
             let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
-            let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, conn);
+            let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, connection);
             let stream = if self.tls_handshake_timeout.is_zero() {
                 hs.await.map_err(go_tls_connect_error)?
             } else {
@@ -506,9 +506,9 @@ impl TransportConnSettings {
             if stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice()) {
                 negotiated_h2 = true;
             }
-            conn = Box::new(stream);
+            connection = Box::new(stream);
         }
-        Ok(TransportConn { io: hyper_util::rt::TokioIo::new(conn), via_proxy, negotiated_h2 })
+        Ok(TransportConn { io: hyper_util::rt::TokioIo::new(connection), via_proxy, negotiated_h2 })
     }
 }
 
@@ -517,25 +517,25 @@ impl TransportConnSettings {
 fn transport_error(e: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
     // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
     // has no text of its own (the dial or TLS error is the cause).
-    let mut msg = if e.is_connect() { String::new() } else { e.to_string() };
+    let mut message = if e.is_connect() { String::new() } else { e.to_string() };
     let mut kind: Option<std::io::ErrorKind> = None;
-    let mut cur: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&e);
-    while let Some(c) = cur {
-        if !msg.is_empty() {
-            msg.push_str(": ");
+    let mut current: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&e);
+    while let Some(c) = current {
+        if !message.is_empty() {
+            message.push_str(": ");
         }
-        msg.push_str(&c.to_string());
+        message.push_str(&c.to_string());
         if kind.is_none() {
             kind = c.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
         }
-        cur = c.source();
+        current = c.source();
     }
     let m = method.as_str();
     let op = format!("{}{}", &m[..1], m[1..].to_ascii_lowercase());
-    let msg = format!("{} {:?}: {}", op, uri, msg);
+    let message = format!("{} {:?}: {}", op, uri, message);
     match kind {
-        Some(k) => Error::new(std::io::Error::new(k, msg)),
-        None => anyhow!(msg),
+        Some(k) => Error::new(std::io::Error::new(k, message)),
+        None => anyhow!(message),
     }
 }
 
@@ -584,8 +584,8 @@ impl Transport {
         }
         tokio::pin!(fut);
         let timeout = async move {
-            if let Some(rx) = sent {
-                let _ = rx.await;
+            if let Some(receiver) = sent {
+                let _ = receiver.await;
             }
             tokio::time::sleep(rht).await
         };
@@ -611,7 +611,7 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
         }
         // A reader of unknown length (no GetBody, no ContentLength: the netperf reader) is streamed.
         let streamed = req.body.is_some() && req.get_body.is_none() && req.content_length <= 0;
-        let resp = if streamed {
+        let response = if streamed {
             self.0.round_trip_stream(builder.body(reader_body(req.body.take().unwrap()))?).await?
         } else {
             let mut data = Vec::new();
@@ -620,7 +620,7 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
             }
             self.0.round_trip(builder.body(Bytes::from(data))?).await?
         };
-        let (parts, data) = resp.into_parts();
+        let (parts, data) = response.into_parts();
         Ok(crate::internal::rest::HttpResponse {
             status: parts.status.to_string(),
             status_code: parts.status.as_u16(),
@@ -634,12 +634,12 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
 fn reader_body(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> ReqBody {
     let frames = futures::stream::unfold(r, |mut r| async move {
         use std::io::Read;
-        let mut buf = vec![0u8; 128 * 1024];
-        match r.read(&mut buf) {
+        let mut buffer = vec![0u8; 128 * 1024];
+        match r.read(&mut buffer) {
             Ok(0) => None,
             Ok(n) => {
-                buf.truncate(n);
-                Some((Ok(hyper::body::Frame::data(Bytes::from(buf))), r))
+                buffer.truncate(n);
+                Some((Ok(hyper::body::Frame::data(Bytes::from(buffer))), r))
             }
             Err(e) => Some((Err(e), r)),
         }

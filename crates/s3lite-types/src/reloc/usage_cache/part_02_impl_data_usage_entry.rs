@@ -54,11 +54,11 @@ impl DataUsageCache {
     // This is an O(N*N) operation if there is no parent or it cannot be guessed.
     pub fn search_parent(&self, h: &DataUsageHash) -> Option<DataUsageHash> {
         let want = h.key();
-        if let Some(idx) = want.rfind('/')
-            && let Some(v) = self.find(&want[..idx]) {
+        if let Some(index) = want.rfind('/')
+            && let Some(v) = self.find(&want[..index]) {
                 let ok = v.children.contains(&want);
                 if ok {
-                    let found = hash_path(&want[..idx]);
+                    let found = hash_path(&want[..index]);
                     return Some(found);
                 }
             }
@@ -118,11 +118,11 @@ impl DataUsageCache {
     // copyWithChildren will copy entry with hash from src if it exists along with any children.
     // If a parent is specified it will be added to that if not already there.
     // If the parent does not exist, it will be added.
-    pub fn copy_with_children(&mut self, src: &DataUsageCache, hash: &DataUsageHash, parent: Option<&DataUsageHash>) {
+    pub fn copy_with_children(&mut self, source: &DataUsageCache, hash: &DataUsageHash, parent: Option<&DataUsageHash>) {
         if self.cache.is_empty() {
             self.cache = HashMap::with_capacity(100);
         }
-        let e = match src.cache.get(&hash.string()) {
+        let e = match source.cache.get(&hash.string()) {
             Some(e) => e.clone(),
             None => return,
         };
@@ -132,7 +132,7 @@ impl DataUsageCache {
                 scanner_log_if(&GLOBAL_CONTEXT, anyhow!("dataUsageCache.copyWithChildren: Circular reference"), &[]);
                 return;
             }
-            self.copy_with_children(src, &DataUsageHash(ch.clone()), Some(hash));
+            self.copy_with_children(source, &DataUsageHash(ch.clone()), Some(hash));
         }
         if let Some(parent) = parent {
             let mut p = self.cache.get(&parent.key()).cloned().unwrap_or_default();
@@ -304,8 +304,8 @@ fn collect_compact_leaves(d: &DataUsageCache, leaves: &mut Vec<CompactLeaf>, pat
     if e.children.len() == 0 {
         return;
     }
-    let sz = d.size_recursive(&path.key()).unwrap();
-    leaves.push(CompactLeaf { objects: sz.objects, path: path });
+    let size = d.size_recursive(&path.key()).unwrap();
+    leaves.push(CompactLeaf { objects: size.objects, path: path });
     for ch in e.children.iter() {
         collect_compact_leaves(d, leaves, DataUsageHash(ch.clone()));
     }

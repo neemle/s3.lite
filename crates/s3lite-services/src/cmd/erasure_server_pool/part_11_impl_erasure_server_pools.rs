@@ -12,7 +12,7 @@ impl ErasureServerPools {
     // DeleteBucket - deletes a bucket on all serverPools simultaneously,
     // even if one of the serverPools fail to delete buckets, we proceed to
     // undo a successful operation.
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         if self.sys().is_meta_bucket(bucket) {
             return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
@@ -24,7 +24,7 @@ impl ErasureServerPools {
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Lock the bucket name before creating.
             let lk = self.new_ns_lock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
             let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
@@ -32,7 +32,7 @@ impl ErasureServerPools {
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
 
-        let res = self.delete_bucket_locked(&ctx, bucket, opts).await;
+        let res = self.delete_bucket_locked(&ctx, bucket, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
@@ -40,9 +40,9 @@ impl ErasureServerPools {
     }
 
     // body of DeleteBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn delete_bucket_locked(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        let mut opts = opts;
-        if !opts.force {
+    pub(super) async fn delete_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        let mut options = options;
+        if !options.force {
             let (results, mut results_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
             // context.WithTimeout(ctx, time.Minute)
@@ -76,7 +76,7 @@ impl ErasureServerPools {
             verify?;
 
             // Always pass force to the lower level
-            opts.force = true;
+            options.force = true;
         }
 
         // Take the metadata writer lock before deleting anything. Failure or
@@ -88,10 +88,10 @@ impl ErasureServerPools {
         };
         // defer unlock()
 
-        let err = self.s3_peer.delete_bucket(&ctx, bucket, opts.clone()).await;
+        let err = self.s3_peer.delete_bucket(&ctx, bucket, options.clone()).await;
         if err.is_ok() || err.as_ref().err().is_some_and(is_err_bucket_not_found) {
             // If site replication is configured, hold on to deleted bucket state until sites sync
-            if opts.sr_delete_op == MARK_DELETE {
+            if options.sr_delete_op == MARK_DELETE {
                 let _ = self.s3_peer.make_bucket(&Ctx::background(), &path_join(&[self.sys().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]), MakeBucketOptions::default()).await;
             }
         }
@@ -130,27 +130,27 @@ impl ErasureServerPools {
     // List all buckets from one of the serverPools, we are not doing merge
     // sort here just for simplification. As per design it is assumed
     // that all buckets are present on all serverPools.
-    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        if opts.cached {
+    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        if options.cached {
             let z = self.arc();
             let bmeta = self.deps.buckets;
-            let opts2 = opts.clone();
+            let opts2 = options.clone();
             // The cachevalue update function is async (Go passes a context); it is awaited by GetAsync.
             LIST_BUCKETS_CACHE.init_once_async(Duration::from_secs(1),
                 cachevalue::Opts { return_last_good: true, no_wait: true, ..Default::default() },
                 Arc::new(move || -> futures::future::BoxFuture<'static, Result<Vec<BucketInfo>>> {
                     let z = z.clone();
-                    let opts = opts2.clone();
+                    let options = opts2.clone();
                     Box::pin(async move {
                         let ctx = Ctx::background();
                         // context.WithTimeout(ctx, 5*time.Second)
-                        let r = tokio::time::timeout(Duration::from_secs(5), z.s3_peer.list_buckets(&ctx, opts.clone())).await;
+                        let r = tokio::time::timeout(Duration::from_secs(5), z.s3_peer.list_buckets(&ctx, options.clone())).await;
                         let mut buckets = match r {
                             Err(_) => return Err(anyhow!("context deadline exceeded")),
                             Ok(Err(e)) => return Err(e),
                             Ok(Ok(b)) => b,
                         };
-                        if !opts.no_metadata {
+                        if !options.no_metadata {
                             for i in 0..buckets.len() {
                                 if let Ok(created_at) = bmeta.bucket_metadata_sys.created_at(&buckets[i].name).await {
                                     buckets[i].created = created_at;
@@ -165,9 +165,9 @@ impl ErasureServerPools {
             return LIST_BUCKETS_CACHE.get_async().await;
         }
 
-        let mut buckets = self.s3_peer.list_buckets(ctx, opts.clone()).await?;
+        let mut buckets = self.s3_peer.list_buckets(ctx, options.clone()).await?;
 
-        if !opts.no_metadata {
+        if !options.no_metadata {
             for i in 0..buckets.len() {
                 if let Ok(created_at) = self.deps.buckets.bucket_metadata_sys.created_at(&buckets[i].name).await {
                     buckets[i].created = created_at;
@@ -219,8 +219,8 @@ impl ErasureServerPools {
         Ok(r)
     }
 
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         // .metadata.bin healing is not needed here, it is automatically healed via read() call.
-        self.s3_peer.heal_bucket(ctx, bucket, opts).await
+        self.s3_peer.heal_bucket(ctx, bucket, options).await
     }
 }

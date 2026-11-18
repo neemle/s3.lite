@@ -87,7 +87,7 @@ pub(crate) fn unix_nano_now() -> i64 {
 impl Connection {
     // handleMessages will handle incoming messages on conn.
     // caller *must* hold reconnectMu.
-    pub(crate) async fn handle_messages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
+    pub(crate) async fn handle_messages(self: &Arc<Self>, ctx: Ctx, connection: &mut NetConn, closer: ConnHandle) {
         self.update_state(STATE_CONNECTED);
         let ctx = ctx.child();
         let cancel = ctx.clone();
@@ -109,11 +109,11 @@ impl Connection {
         }
 
         // Start reader and writer
-        let (rd, wr) = tokio::io::split(conn);
+        let (reader, wr) = tokio::io::split(connection);
         let wr = Arc::new(tokio::sync::Mutex::new(wr));
         let wr_ref: ConnWriterRef<'_> = wr.clone();
         tokio::join!(
-            self.read_stream(ctx.clone(), rd, wr_ref, closer.clone()),
+            self.read_stream(ctx.clone(), reader, wr_ref, closer.clone()),
             self.write_stream(ctx.clone(), wr.clone(), closer.clone())
         );
         cancel.cancel_with_cause(Some(err_disconnected()));
@@ -127,12 +127,12 @@ impl Connection {
     pub(crate) async fn read_stream<'a, S: tokio::io::AsyncRead + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
-        conn: S,
+        connection: S,
         ctrl_w: ConnWriterRef<'a>,
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), conn, ctrl_w, closer.clone())).catch_unwind().await;
+        let r = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), connection, ctrl_w, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
@@ -150,8 +150,8 @@ impl Connection {
     }
 
     // readDataInto (closure in Go's readStream)
-    pub(super) async fn read_data_into<'a, S: tokio::io::AsyncRead + Unpin + Send>(&self, ws_reader: &mut wsutil::Reader<'a, S>, mut dst: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
-        dst.truncate(0);
+    pub(super) async fn read_data_into<'a, S: tokio::io::AsyncRead + Unpin + Send>(&self, ws_reader: &mut wsutil::Reader<'a, S>, mut destination: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
+        destination.truncate(0);
         loop {
             let hdr = ws_reader.next_frame().await?;
             if hdr.op_code.is_control() {
@@ -163,45 +163,45 @@ impl Connection {
                 ws_reader.discard().await?;
                 continue;
             }
-            if (dst.capacity() as i64) < hdr.length + 1 {
+            if (destination.capacity() as i64) < hdr.length + 1 {
                 // Reserve only a bounded amount up front: the announced length is the peer's claim, readAllInto grows with the data.
-                dst = Vec::with_capacity(((hdr.length + (hdr.length >> 3)) as usize).min(ws::MAX_PREALLOC));
+                destination = Vec::with_capacity(((hdr.length + (hdr.length >> 3)) as usize).min(ws::MAX_PREALLOC));
             }
             let mut length = hdr.length;
             if !hdr.fin {
                 length = -1;
             }
-            dst.truncate(0);
-            return read_all_into(dst, ws_reader, length).await;
+            destination.truncate(0);
+            return read_all_into(destination, ws_reader, length).await;
         }
     }
 
-    pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: S, ctrl_w: ConnWriterRef<'a>, closer: ConnHandle) {
-        let mut ws_reader = wsutil::Reader::new(conn, self.side, Some(ctrl_w));
+    pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, connection: S, ctrl_w: ConnWriterRef<'a>, closer: ConnHandle) {
+        let mut ws_reader = wsutil::Reader::new(connection, self.side, Some(ctrl_w));
 
         // Keep reusing the same buffer.
-        let mut msg: Vec<u8> = Vec::new();
+        let mut message: Vec<u8> = Vec::new();
         while self.state.load(Ordering::SeqCst) == STATE_CONNECTED {
-            if msg.capacity() > READ_BUFFER_SIZE * 4 {
+            if message.capacity() > READ_BUFFER_SIZE * 4 {
                 // Don't keep too much memory around.
-                msg = Vec::new();
+                message = Vec::new();
             }
 
             let r = tokio::select! {
                 _ = closer.close_ch.cancelled() => { return; }
                 _ = ctx.cancelled() => { return; }
-                r = self.read_data_into(&mut ws_reader, std::mem::take(&mut msg), ws::OP_BINARY) => r,
+                r = self.read_data_into(&mut ws_reader, std::mem::take(&mut message), ws::OP_BINARY) => r,
             };
-            let Ok(read) = r.inspect_err(|err| log_read_error(&ctx, err)) else {
+            let Ok(read) = r.inspect_err(|error| log_read_error(&ctx, error)) else {
                 return;
             };
-            msg = read;
+            message = read;
             self.wait_unblocked().await;
 
             if let Some(f) = &self.incoming_bytes {
-                f(msg.len() as i64);
+                f(message.len() as i64);
             }
-            if !self.handle_received(&ctx, &msg).await {
+            if !self.handle_received(&ctx, &message).await {
                 return;
             }
         }
@@ -224,7 +224,7 @@ impl Connection {
     async fn handle_received(self: &Arc<Self>, ctx: &Ctx, msg: &[u8]) -> bool {
         // Parse the received message
         let mut m = Message::default();
-        let Ok((sub_id, remain)) = m.parse(msg).inspect_err(|err| log_unless_net_down(ctx, "ws parse package", err)) else {
+        let Ok((sub_id, remain)) = m.parse(msg).inspect_err(|error| log_unless_net_down(ctx, "ws parse package", error)) else {
             return false;
         };
         if DEBUG_PRINT {
@@ -246,14 +246,14 @@ impl Connection {
             if self.state.load(Ordering::SeqCst) != STATE_CONNECTED {
                 return false;
             }
-            let read = msgp::read_bytes_zc(remain).inspect_err(|err| log_unless_net_down(ctx, "ws read merged", err));
+            let read = msgp::read_bytes_zc(remain).inspect_err(|error| log_unless_net_down(ctx, "ws read merged", error));
             let Ok((next, rem)) = read else {
                 return false;
             };
             remain = rem;
 
             m.payload = None;
-            let Ok((sub_id, _)) = m.parse(next).inspect_err(|err| log_unless_net_down(ctx, "ws parse merged", err)) else {
+            let Ok((sub_id, _)) = m.parse(next).inspect_err(|error| log_unless_net_down(ctx, "ws parse merged", error)) else {
                 return false;
             };
             let mm = std::mem::take(&mut m);
@@ -269,11 +269,11 @@ impl Connection {
     pub(crate) async fn write_stream<W: tokio::io::AsyncWrite + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
-        conn: Arc<tokio::sync::Mutex<W>>,
+        connection: Arc<tokio::sync::Mutex<W>>,
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), conn, closer.clone())).catch_unwind().await;
+        let r = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
@@ -298,12 +298,12 @@ impl Connection {
     // Helper to write everything in buf.
     // Return false if an error occurred and the connection is unusable.
     // Buffer will be reset empty when returning successfully.
-    pub(super) async fn write_buffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, conn: &Arc<tokio::sync::Mutex<W>>, buf: &mut Vec<u8>) -> bool {
+    pub(super) async fn write_buffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, connection: &Arc<tokio::sync::Mutex<W>>, buffer: &mut Vec<u8>) -> bool {
         // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
         let r = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {
-            let mut w = conn.lock().await;
-            w.write_all(buf).await
+            let mut w = connection.lock().await;
+            w.write_all(buffer).await
         })
         .await;
         let err: Option<Error> = match r {
@@ -317,11 +317,11 @@ impl Connection {
             }
             return false;
         }
-        if buf.capacity() > WRITE_BUFFER_SIZE * 8 {
+        if buffer.capacity() > WRITE_BUFFER_SIZE * 8 {
             // Reset buffer if it gets too big, so we don't keep it around.
-            *buf = Vec::new();
+            *buffer = Vec::new();
         }
-        buf.clear();
+        buffer.clear();
         true
     }
 }
@@ -334,12 +334,12 @@ async fn drain_out_queue(c: Arc<Connection>, stop: CancellationToken) {
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         }
-        let Ok(mut rx) = c.out_queue_rx.try_lock() else {
+        let Ok(mut receiver) = c.out_queue_rx.try_lock() else {
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         };
         tokio::select! {
-            v = rx.recv() => {
+            v = receiver.recv() => {
                 if let Some(v) = v {
                     put_byte_buffer(v);
                 }

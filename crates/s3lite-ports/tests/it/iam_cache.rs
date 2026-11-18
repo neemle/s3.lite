@@ -120,8 +120,8 @@ fn an_extractor_failure_leaves_the_cache_untouched() {
     let failing = |_: &UserIdentity| -> anyhow::Result<MapClaims> { Err(anyhow::anyhow!("token signing key unavailable")) };
     let mut u = user("svc");
     u.credentials.session_token = "tok".to_string();
-    let err = c.update_user_with_claims("svc", u, &failing).unwrap_err();
-    assert_eq!(err.to_string(), "token signing key unavailable");
+    let error = c.update_user_with_claims("svc", u, &failing).unwrap_err();
+    assert_eq!(error.to_string(), "token signing key unavailable");
     assert!(c.iam_users_map.is_empty() && c.iam_sts_accounts_map.is_empty());
     assert!(c.updated_at.is_zero());
 }
@@ -145,11 +145,11 @@ impl IamMappingLoader for FakeLoader {
     fn get_users_sys_type(&self) -> String {
         self.sys.clone()
     }
-    async fn load_group(&self, _: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> anyhow::Result<()> {
+    async fn load_group(&self, _: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> anyhow::Result<()> {
         self.loads.lock().unwrap().push(format!("group {group}"));
         match self.groups.get(group) {
             Some(g) => {
-                m.insert(group.to_string(), g.clone());
+                map.insert(group.to_string(), g.clone());
                 Ok(())
             }
             None => Err(anyhow::Error::new(IamError::NoSuchGroup)),
@@ -160,14 +160,14 @@ impl IamMappingLoader for FakeLoader {
         if let Some(f) = self.fail_with {
             return Err(f());
         }
-        let src = if is_group {
+        let source = if is_group {
             &self.group_policies
         } else if user_type == STS_USER {
             &self.sts_policies
         } else {
             &self.user_policies
         };
-        match src.get(name) {
+        match source.get(name) {
             Some(mp) => {
                 m.insert(name.to_string(), mp.clone());
                 Ok(())
@@ -203,8 +203,8 @@ async fn a_group_resolves_to_its_cached_mapping_or_loads_it_once() {
 async fn an_unknown_group_is_an_error_and_a_disabled_group_has_no_policy() {
     let loader = FakeLoader { sys: SRV_USERS_SYS_TYPE.to_string(), ..Default::default() };
     let c = with_index();
-    let err = c.policy_db_get(&loader, "ghost", true, false).await.unwrap_err();
-    assert!(s3lite_errkit::has(&err, &IamError::NoSuchGroup));
+    let error = c.policy_db_get(&loader, "ghost", true, false).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &IamError::NoSuchGroup));
 
     let mut c = with_index();
     let mut g = group(&["alice"]);

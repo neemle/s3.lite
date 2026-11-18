@@ -16,25 +16,25 @@ fn b64(raw: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(raw)
 }
 
-fn signature_of(req: &Req) -> String {
-    req.header("authorization").unwrap().split("Signature=").nth(1).unwrap().to_string()
+fn signature_of(request: &Req) -> String {
+    request.header("authorization").unwrap().split("Signature=").nth(1).unwrap().to_string()
 }
 
-fn time_of(req: &Req) -> Timestamp {
-    let d = chrono::NaiveDateTime::parse_from_str(req.header("x-amz-date").unwrap(), "%Y%m%dT%H%M%SZ").unwrap();
+fn time_of(request: &Req) -> Timestamp {
+    let d = chrono::NaiveDateTime::parse_from_str(request.header("x-amz-date").unwrap(), "%Y%m%dT%H%M%SZ").unwrap();
     Timestamp(chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(d, chrono::Utc))
 }
 
 /// Rebuilds the aws-chunked framing with the signature chain of the request and compares byte by byte.
-fn assert_signature_chain(req: &Req, payload: &[u8]) {
-    let mut ch = StreamingChunker::new(SK, "us-east-1", time_of(req), &signature_of(req));
+fn assert_signature_chain(request: &Req, payload: &[u8]) {
+    let mut ch = StreamingChunker::new(SK, "us-east-1", time_of(request), &signature_of(request));
     let mut expect = Vec::new();
     for part in payload.chunks(64 * 1024) {
         expect.extend(ch.chunk(part));
     }
     expect.extend(ch.chunk(&[]));
-    assert_eq!(req.body.len(), expect.len());
-    assert!(req.body == expect, "chunk signature chain differs");
+    assert_eq!(request.body.len(), expect.len());
+    assert!(request.body == expect, "chunk signature chain differs");
 }
 
 #[tokio::test]
@@ -42,11 +42,11 @@ async fn single_put_uses_the_streaming_signature_on_plain_http() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(150_000);
-    let mut opts = PutObjectOptions { content_type: "text/plain".into(), cache_control: "no-cache".into(), ..Default::default() };
-    opts.user_metadata.insert("Color".into(), "blue".into());
-    opts.user_tags.insert("t".into(), "1".into());
-    opts.server_side_encryption = Some(encrypt::new_sse());
-    let info = c.put_object(&(), "bucket", "dir/o.bin", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let mut options = PutObjectOptions { content_type: "text/plain".into(), cache_control: "no-cache".into(), ..Default::default() };
+    options.user_metadata.insert("Color".into(), "blue".into());
+    options.user_tags.insert("t".into(), "1".into());
+    options.server_side_encryption = Some(encrypt::new_sse());
+    let info = c.put_object(&(), "bucket", "dir/o.bin", rd(data.clone()), data.len() as i64, options).await.unwrap();
     assert_eq!((info.bucket.as_str(), info.key.as_str(), info.size), ("bucket", "dir/o.bin", 150_000));
     assert_eq!(info.e_tag, md5_hex(&data));
     assert_eq!(s3.get("bucket/dir/o.bin").unwrap(), data);
@@ -67,8 +67,8 @@ async fn single_put_uses_the_streaming_signature_on_plain_http() {
 async fn existing_content_encoding_is_kept_behind_aws_chunked() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
-    let opts = PutObjectOptions { content_encoding: "gzip".into(), ..Default::default() };
-    c.put_object(&(), "bucket", "o", rd(b"abc".to_vec()), 3, opts).await.unwrap();
+    let options = PutObjectOptions { content_encoding: "gzip".into(), ..Default::default() };
+    c.put_object(&(), "bucket", "o", rd(b"abc".to_vec()), 3, options).await.unwrap();
     assert_eq!(s3.fake.last().header("content-encoding"), Some("aws-chunked,gzip"));
     assert_eq!(s3.get("bucket/o").unwrap(), b"abc");
     // an empty object is a single terminating chunk
@@ -82,8 +82,8 @@ async fn unsigned_payload_sends_the_body_as_is() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(5000);
-    let opts = PutObjectOptions { disable_content_sha256: true, ..Default::default() };
-    c.put_object(&(), "bucket", "o", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let options = PutObjectOptions { disable_content_sha256: true, ..Default::default() };
+    c.put_object(&(), "bucket", "o", rd(data.clone()), data.len() as i64, options).await.unwrap();
     let r = s3.fake.last();
     assert_eq!(r.header("x-amz-content-sha256"), Some("UNSIGNED-PAYLOAD"));
     assert!(r.header("content-encoding").is_none());
@@ -99,10 +99,10 @@ async fn md5_and_checksum_options_buffer_the_body_and_add_headers() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(2000);
-    let put = |opts: PutObjectOptions| {
+    let put = |options: PutObjectOptions| {
         let c = c.clone();
         let d = data.clone();
-        async move { c.put_object(&(), "bucket", "o", rd(d.clone()), d.len() as i64, opts).await.unwrap() }
+        async move { c.put_object(&(), "bucket", "o", rd(d.clone()), d.len() as i64, options).await.unwrap() }
     };
     put(PutObjectOptions { send_content_md5: true, ..Default::default() }).await;
     let r = s3.fake.last();
@@ -184,13 +184,13 @@ struct Failing {
 }
 
 impl tokio::io::AsyncRead for Failing {
-    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
         if this.sent >= this.after {
             return std::task::Poll::Ready(Err(std::io::Error::other("disk on fire")));
         }
-        let n = buf.remaining().min(this.after - this.sent);
-        buf.put_slice(&vec![1u8; n]);
+        let n = buffer.remaining().min(this.after - this.sent);
+        buffer.put_slice(&vec![1u8; n]);
         this.sent += n;
         std::task::Poll::Ready(Ok(()))
     }
@@ -216,8 +216,8 @@ async fn known_size_multipart_upload_splits_into_parts() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(11 * 1024 * 1024);
-    let opts = PutObjectOptions { part_size: 5 * 1024 * 1024, content_type: "application/x-test".into(), ..Default::default() };
-    let info = c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let options = PutObjectOptions { part_size: 5 * 1024 * 1024, content_type: "application/x-test".into(), ..Default::default() };
+    let info = c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, options).await.unwrap();
     assert_eq!(info.size, data.len() as i64);
     assert!(info.e_tag.ends_with("-3"), "{}", info.e_tag);
     assert_eq!(info.version_id, "v-complete");
@@ -240,8 +240,8 @@ async fn multipart_with_checksums_buffers_each_part() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = sample(6 * 1024 * 1024);
-    let opts = PutObjectOptions { part_size: 5 * 1024 * 1024, checksum: CHECKSUM_FULL_OBJECT_CRC32, ..Default::default() };
-    c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let options = PutObjectOptions { part_size: 5 * 1024 * 1024, checksum: CHECKSUM_FULL_OBJECT_CRC32, ..Default::default() };
+    c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, options).await.unwrap();
     assert!(s3.get("bucket/big").unwrap() == data);
     let reqs = s3.fake.requests();
     let init = reqs.iter().find(|r| r.has_query("uploads")).unwrap();
@@ -250,8 +250,8 @@ async fn multipart_with_checksums_buffers_each_part() {
     assert!(first.header("x-amz-checksum-crc32").is_some());
     assert!(first.header("content-encoding").is_none());
     // MD5 per part
-    let opts = PutObjectOptions { part_size: 5 * 1024 * 1024, send_content_md5: true, ..Default::default() };
-    c.put_object(&(), "bucket", "big2", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let options = PutObjectOptions { part_size: 5 * 1024 * 1024, send_content_md5: true, ..Default::default() };
+    c.put_object(&(), "bucket", "big2", rd(data.clone()), data.len() as i64, options).await.unwrap();
     let last_part = s3.fake.requests().into_iter().rev().find(|r| r.has_query("partNumber")).unwrap();
     assert!(last_part.header("content-md5").is_some());
 }
@@ -262,8 +262,8 @@ async fn failing_part_aborts_the_multipart_upload() {
     s3.state.lock().unwrap().fail_part = Some(2);
     let c = client(&s3.fake);
     let data = sample(11 * 1024 * 1024);
-    let opts = PutObjectOptions { part_size: 5 * 1024 * 1024, ..Default::default() };
-    let e = c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap_err();
+    let options = PutObjectOptions { part_size: 5 * 1024 * 1024, ..Default::default() };
+    let e = c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, options).await.unwrap_err();
     assert_eq!(to_error_response(&e).code, "InvalidPart");
     assert_eq!(s3.state.lock().unwrap().aborted, vec!["upload-1".to_string()]);
     assert!(s3.get("bucket/big").is_none());
@@ -291,8 +291,8 @@ async fn unknown_size_upload_is_always_multipart() {
     assert!(s3.get("bucket/one").unwrap() == one);
     // checksum + sse travel with every part
     let small = sample(1000);
-    let opts = PutObjectOptions { checksum: CHECKSUM_SHA256, send_content_md5: true, server_side_encryption: Some(encrypt::new_sse()), ..Default::default() };
-    c.put_object(&(), "bucket", "chk", rd(small.clone()), -1, opts).await.unwrap();
+    let options = PutObjectOptions { checksum: CHECKSUM_SHA256, send_content_md5: true, server_side_encryption: Some(encrypt::new_sse()), ..Default::default() };
+    c.put_object(&(), "bucket", "chk", rd(small.clone()), -1, options).await.unwrap();
     let part = s3.fake.requests().into_iter().find(|r| r.q("partNumber") == Some("1") && r.header("x-amz-checksum-sha256").is_some()).unwrap();
     assert_eq!(part.header("x-amz-server-side-encryption"), Some("AES256"));
     assert!(part.header("content-md5").is_some());

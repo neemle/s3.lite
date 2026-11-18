@@ -130,9 +130,9 @@ pub const METRICS_CONTENT_TYPE: &str = prom::TEXT_CONTENT_TYPE;
 
 /// Whether the request carries a bearer token that a metrics scrape may use: the token must be a prometheus token of
 /// a user that IAM allows to scrape. The error is the answer to give.
-pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> std::result::Result<(), APIError> {
+pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead) -> std::result::Result<(), APIError> {
     let denied = || to_admin_api_err(ctx, anyhow::Error::new(AuthTokenError::Authentication));
-    let (claims, groups, owner) = metrics_request_authenticate_with(auth, ctx, r).await.map_err(|_| denied())?;
+    let (claims, groups, owner) = metrics_request_authenticate_with(auth, ctx, request_head).await.map_err(|_| denied())?;
     let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.map_claims, "prometheus")) else {
         return Err(denied());
     };
@@ -149,7 +149,7 @@ pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> st
             account_name: cred.access_key.clone(),
             groups: cred.groups.clone(),
             action: policy::Action::from(policy::PROMETHEUS_ADMIN_ACTION),
-            condition_values: get_condition_values(auth.iam, r, "", &cred),
+            condition_values: get_condition_values(auth.iam, request_head, "", &cred),
             is_owner: owner,
             claims: cred.claims.clone(),
             ..Default::default()

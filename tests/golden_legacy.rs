@@ -54,11 +54,11 @@ fn i64_(v: i64) -> Vec<u8> {
     cat(&[&[0xd3], &v.to_be_bytes()])
 }
 
-fn bin(b: &[u8]) -> Vec<u8> {
-    if b.len() <= 255 {
-        cat(&[&[0xc4, b.len() as u8], b])
+fn bin(bytes: &[u8]) -> Vec<u8> {
+    if bytes.len() <= 255 {
+        cat(&[&[0xc4, bytes.len() as u8], bytes])
     } else {
-        cat(&[&[0xc5], &(b.len() as u16).to_be_bytes(), b])
+        cat(&[&[0xc5], &(bytes.len() as u16).to_be_bytes(), bytes])
     }
 }
 
@@ -75,9 +75,9 @@ fn cat(parts: &[&[u8]]) -> Vec<u8> {
 const NEW_LEN: usize = 11; // dataUsageBucketLen
 const V1_LEN: usize = 7; // dataUsageBucketLenV1
 
-fn hist(vals: &[u64]) -> Vec<u8> {
-    let mut o = arr(vals.len());
-    for v in vals {
+fn hist(values: &[u64]) -> Vec<u8> {
+    let mut o = arr(values.len());
+    for v in values {
         o.extend(u(*v));
     }
     o
@@ -259,12 +259,12 @@ fn version_body() -> Vec<u8> {
 }
 
 /// header format 3: array of 7 {VersionID bin16, ModTime int64, Signature bin4, Type, Flags, EcN, EcM}
-fn header_v3(sig: [u8; 4]) -> Vec<u8> {
-    cat(&[&arr(7), &bin(&VID), &i64_(MOD_NS), &bin(&sig), &u(2), &u(0), &u(0), &u(0)])
+fn header_v3(signal: [u8; 4]) -> Vec<u8> {
+    cat(&[&arr(7), &bin(&VID), &i64_(MOD_NS), &bin(&signal), &u(2), &u(0), &u(0), &u(0)])
 }
 
-fn header_v2(sig: [u8; 4]) -> Vec<u8> {
-    cat(&[&arr(5), &bin(&VID), &i64_(MOD_NS), &bin(&sig), &u(2), &u(0)])
+fn header_v2(signal: [u8; 4]) -> Vec<u8> {
+    cat(&[&arr(5), &bin(&VID), &i64_(MOD_NS), &bin(&signal), &u(2), &u(0)])
 }
 
 fn header_v1() -> Vec<u8> {
@@ -273,16 +273,16 @@ fn header_v1() -> Vec<u8> {
 
 /// container as AppendTo writes it: "XL2 " 1.3, bin32(meta), crc as uint32 (xxh64 low 32 bits), inline data
 fn container(hdr_ver: u8, meta_ver: u8, header: &[u8], body: &[u8], minor: u8) -> Vec<u8> {
-    let meta = cat(&[&u(hdr_ver as u64), &u(meta_ver as u64), &u(1), &bin(header), &bin(body)]);
-    let crc = xxhash_rust::xxh64::xxh64(&meta, 0) as u32;
-    cat(&[b"XL2 ", &[1, 0, minor, 0], &[0xc6], &(meta.len() as u32).to_be_bytes(), &meta, &[0xce], &crc.to_be_bytes()])
+    let metadata = cat(&[&u(hdr_ver as u64), &u(meta_ver as u64), &u(1), &bin(header), &bin(body)]);
+    let crc = xxhash_rust::xxh64::xxh64(&metadata, 0) as u32;
+    cat(&[b"XL2 ", &[1, 0, minor, 0], &[0xc6], &(metadata.len() as u32).to_be_bytes(), &metadata, &[0xce], &crc.to_be_bytes()])
 }
 
 #[test]
 fn xl_meta_format_3_delete_marker_loads_and_reencodes_exactly() {
-    let buf = container(3, 3, &header_v3(dm_signature()), &version_body(), 3);
+    let buffer = container(3, 3, &header_v3(dm_signature()), &version_body(), 3);
     let mut x = XlMetaV2::default();
-    x.load(&buf).unwrap_or_else(|e| panic!("Load: {e:#}"));
+    x.load(&buffer).unwrap_or_else(|e| panic!("Load: {e:#}"));
     assert_eq!(x.versions.len(), 1);
     assert_eq!(x.meta_v, 3);
     let h = &x.versions[0].header;
@@ -299,16 +299,16 @@ fn xl_meta_format_3_delete_marker_loads_and_reencodes_exactly() {
     assert_eq!(v.marshal_msg(Vec::new()).unwrap(), version_body());
 
     // byte exact container (bin32 meta header, uint32 CRC, no inline data)
-    assert_eq!(x.append_to(Vec::new()).unwrap(), buf);
+    assert_eq!(x.append_to(Vec::new()).unwrap(), buffer);
 
     // and a FileInfo that says delete marker
-    let fi = get_file_info(&buf, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
-    assert!(fi.deleted);
-    assert_eq!(fi.version_id, "11121314-1516-1718-191a-1b1c1d1e1f20");
-    assert_eq!(fi.mod_time.timestamp(), 1_700_000_000);
-    assert_eq!(fi.mod_time.timestamp_subsec_nanos(), 123_456_789);
-    assert_eq!(fi.num_versions, 1);
-    let fivs = get_all_file_info_versions(&buf, "bucket", "obj", true).unwrap();
+    let file_info = get_file_info(&buffer, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
+    assert!(file_info.deleted);
+    assert_eq!(file_info.version_id, "11121314-1516-1718-191a-1b1c1d1e1f20");
+    assert_eq!(file_info.mod_time.timestamp(), 1_700_000_000);
+    assert_eq!(file_info.mod_time.timestamp_subsec_nanos(), 123_456_789);
+    assert_eq!(file_info.num_versions, 1);
+    let fivs = get_all_file_info_versions(&buffer, "bucket", "obj", true).unwrap();
     assert_eq!(fivs.versions.len(), 1);
     assert!(fivs.versions[0].deleted && fivs.versions[0].is_latest);
 }
@@ -341,16 +341,16 @@ fn xl_meta_header_formats_1_2_3() {
 
 #[test]
 fn xl_meta_format_2_container_loads_and_is_upgraded_on_save() {
-    let sig = dm_signature();
-    let buf = container(2, 2, &header_v2(sig), &version_body(), 3);
+    let signal = dm_signature();
+    let buffer = container(2, 2, &header_v2(signal), &version_body(), 3);
     let mut x = XlMetaV2::default();
-    x.load(&buf).unwrap();
-    assert_eq!(x.versions[0].header.signature, sig);
+    x.load(&buffer).unwrap();
+    assert_eq!(x.versions[0].header.signature, signal);
     assert_eq!((x.versions[0].header.ec_n, x.versions[0].header.ec_m), (0, 0));
     assert_eq!(x.meta_v, 2);
     // saved as header 3 / meta 3 (what the current Go writer emits), same version
     let out = x.append_to(Vec::new()).unwrap();
-    assert_eq!(out, container(3, 3, &header_v3(sig), &version_body(), 3));
+    assert_eq!(out, container(3, 3, &header_v3(signal), &version_body(), 3));
 }
 
 #[test]
@@ -381,13 +381,13 @@ fn xl_meta_version_checks() {
 #[test]
 fn xl_meta_huge_version_count_is_a_corrupt_file() {
     // a well formed container (valid CRC) whose count claims 4 billion versions
-    let meta = cat(&[&u(3), &u(3), &[0xce, 0xff, 0xff, 0xff, 0xff]]);
-    let crc = xxhash_rust::xxh64::xxh64(&meta, 0) as u32;
-    let buf = cat(&[b"XL2 ", &[1, 0, 3, 0], &[0xc6], &(meta.len() as u32).to_be_bytes(), &meta, &[0xce], &crc.to_be_bytes()]);
+    let metadata = cat(&[&u(3), &u(3), &[0xce, 0xff, 0xff, 0xff, 0xff]]);
+    let crc = xxhash_rust::xxh64::xxh64(&metadata, 0) as u32;
+    let buffer = cat(&[b"XL2 ", &[1, 0, 3, 0], &[0xc6], &(metadata.len() as u32).to_be_bytes(), &metadata, &[0xce], &crc.to_be_bytes()]);
     let mut x = XlMetaV2::default();
-    let e = x.load(&buf).unwrap_err();
+    let e = x.load(&buffer).unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
-    let e = get_file_info(&buf, "b", "o", "", FileInfoOpts::default()).unwrap_err();
+    let e = get_file_info(&buffer, "b", "o", "", FileInfoOpts::default()).unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
 }
 
@@ -417,13 +417,13 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     x.load_or_convert(json).unwrap_or_else(|e| panic!("LoadOrConvert: {e:#}"));
     assert_eq!(x.versions.len(), 1);
     assert!(x.versions[0].header.type_ == LEGACY_TYPE);
-    let fi = get_file_info(json, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
-    assert_eq!(fi.size, 3);
-    assert_eq!(fi.name, "obj");
-    assert!(!fi.deleted);
-    assert_eq!(fi.erasure.data_blocks, 2);
-    assert_eq!(fi.erasure.parity_blocks, 2);
-    assert_eq!(fi.metadata.get("etag").map(std::string::String::as_str), Some("abc"));
+    let file_info = get_file_info(json, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
+    assert_eq!(file_info.size, 3);
+    assert_eq!(file_info.name, "obj");
+    assert!(!file_info.deleted);
+    assert_eq!(file_info.erasure.data_blocks, 2);
+    assert_eq!(file_info.erasure.parity_blocks, 2);
+    assert_eq!(file_info.metadata.get("etag").map(std::string::String::as_str), Some("abc"));
     // converted container survives a save/load round trip
     let out = x.append_to(Vec::new()).unwrap();
     let mut y = XlMetaV2::default();

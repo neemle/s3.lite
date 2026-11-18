@@ -4,8 +4,8 @@ use super::decoder::{Attr, Decoder, EndElement, Name, StartElement, Token, XmlEr
 type Raw = Result<Token, XmlErr>;
 
 impl<'a> Decoder<'a> {
-    fn fail(&mut self, msg: &str) -> XmlErr {
-        let e = self.syntax_error(msg);
+    fn fail(&mut self, message: &str) -> XmlErr {
+        let e = self.syntax_error(message);
         self.err = Some(e.clone());
         e
     }
@@ -167,15 +167,15 @@ impl<'a> Decoder<'a> {
     }
 
     // one byte of a directive body; Some(b) asks for `b` to be handled again (the "<!--" lookahead failed)
-    fn directive_byte(&mut self, b: u8, inquote: &mut u8, depth: &mut i32) -> Result<Option<u8>, XmlErr> {
-        if b == *inquote {
+    fn directive_byte(&mut self, byte: u8, inquote: &mut u8, depth: &mut i32) -> Result<Option<u8>, XmlErr> {
+        if byte == *inquote {
             *inquote = 0;
         } else if *inquote != 0 {
-        } else if b == b'\'' || b == b'"' {
-            *inquote = b;
-        } else if b == b'>' {
+        } else if byte == b'\'' || byte == b'"' {
+            *inquote = byte;
+        } else if byte == b'>' {
             *depth -= 1;
-        } else if b == b'<' {
+        } else if byte == b'<' {
             return self.directive_lt(depth);
         }
         Ok(None)
@@ -227,14 +227,14 @@ impl<'a> Decoder<'a> {
         Ok(Token::StartElement(StartElement { name: name, attr: attr }))
     }
 
-    fn empty_tag_end(&mut self, name: Name, attr: Vec<Attr>) -> Raw {
+    fn empty_tag_end(&mut self, name: Name, attribute: Vec<Attr>) -> Raw {
         let b = self.mustgetc().ok_or_else(|| self.pending())?;
         if b != b'>' {
             return Err(self.fail("expected /> in element"));
         }
         self.need_close = true;
         self.to_close = name.clone();
-        Ok(Token::StartElement(StartElement { name: name, attr: attr }))
+        Ok(Token::StartElement(StartElement { name: name, attr: attribute }))
     }
 
     fn attribute(&mut self) -> Result<Attr, XmlErr> {
@@ -263,14 +263,14 @@ impl<'a> Decoder<'a> {
 }
 
 /// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found.
-fn proc_inst_param(param: &str, s: &str) -> String {
-    let param = format!("{param}=");
-    let lenp = param.len();
+fn proc_inst_param(parameter: &str, text: &str) -> String {
+    let parameter = format!("{parameter}=");
+    let lenp = parameter.len();
     let mut i = 0usize;
     let mut sep = 0u8;
-    while i < s.len() {
-        let sub = &s[i..];
-        let k = match sub.find(&param) {
+    while i < text.len() {
+        let sub = &text[i..];
+        let k = match sub.find(&parameter) {
             Some(k) if lenp + k < sub.len() => k,
             _ => return String::new(),
         };
@@ -284,8 +284,8 @@ fn proc_inst_param(param: &str, s: &str) -> String {
     if sep == 0 {
         return String::new();
     }
-    match s[i..].find(sep as char) {
-        Some(j) => s[i..i + j].to_string(),
+    match text[i..].find(sep as char) {
+        Some(j) => text[i..i + j].to_string(),
         None => String::new(),
     }
 }

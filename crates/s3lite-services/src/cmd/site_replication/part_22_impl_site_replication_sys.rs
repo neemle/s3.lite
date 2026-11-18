@@ -102,11 +102,11 @@ impl SiteReplicationSys {
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, meta: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
+pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
     let mut r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xml_name = Default::default();
-    if !meta.lifecycle_config_xml.is_empty() {
-        let lc_cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&meta.lifecycle_config_xml)?;
+    if !metadata.lifecycle_config_xml.is_empty() {
+        let lc_cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&metadata.lifecycle_config_xml)?;
         for rl in lc_cfg.rules.iter() {
             r_map.insert(rl.id.clone(), rl.clone());
         }
@@ -117,11 +117,11 @@ pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, meta: &BucketMetadata, 
     let mut new_r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
     if let Some(exp_lc_cfg) = exp_lc_cfg {
         let exp_lc_cfg_data = base64::engine::general_purpose::STANDARD.decode(exp_lc_cfg)?;
-        let cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&exp_lc_cfg_data)?;
-        for rl in cfg.rules.iter() {
+        let config = lifecycle::Lifecycle::unmarshal_xml_bytes(&exp_lc_cfg_data)?;
+        for rl in config.rules.iter() {
             new_r_map.insert(rl.id.clone(), rl.clone());
         }
-        xml_name = cfg.xml_name;
+        xml_name = config.xml_name;
     }
 
     // check if current expiry rules are there in new one. if not remove the expiration
@@ -182,7 +182,7 @@ pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, meta: &BucketMetadata, 
     // snapshot rather than re-reading it, which would risk a re-entrant
     // metadata load while metadata.lock is held (issue #105).
     let mut rcfg = objectlock::Retention::default();
-    if let Some(olc) = &meta.object_lock_config {
+    if let Some(olc) = &metadata.object_lock_config {
         rcfg = olc.to_retention();
     }
     final_lc_cfg.ensure_valid(&rcfg)?;

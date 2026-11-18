@@ -24,8 +24,8 @@ fn vec_bytes(name: &str) -> Vec<u8> {
     hex::decode(vectors().get(name).unwrap_or_else(|| panic!("vector {name} missing")).as_str().unwrap()).unwrap()
 }
 
-fn uid(s: &str) -> [u8; 16] {
-    let h: String = s.chars().filter(|c| *c != '-').collect();
+fn uid(text: &str) -> [u8; 16] {
+    let h: String = text.chars().filter(|c| *c != '-').collect();
     hex::decode(h).unwrap().try_into().unwrap()
 }
 
@@ -37,9 +37,9 @@ fn mt_nanos() -> i64 {
     1_700_000_000i64 * 1_000_000_000 + 123_456_789
 }
 
-fn first_diff(a: &[u8], b: &[u8]) -> String {
-    let n = a.iter().zip(b.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
-    format!("len {} vs {}, first difference at {}: rust {} | go {}", a.len(), b.len(), n, hex::encode(&a[n.saturating_sub(8)..(n + 24).min(a.len())]), hex::encode(&b[n.saturating_sub(8)..(n + 24).min(b.len())]))
+fn first_diff(a: &[u8], bytes: &[u8]) -> String {
+    let n = a.iter().zip(bytes.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(bytes.len()));
+    format!("len {} vs {}, first difference at {}: rust {} | go {}", a.len(), bytes.len(), n, hex::encode(&a[n.saturating_sub(8)..(n + 24).min(a.len())]), hex::encode(&bytes[n.saturating_sub(8)..(n + 24).min(bytes.len())]))
 }
 
 macro_rules! msgp_vector {
@@ -59,8 +59,8 @@ macro_rules! msgp_vector {
     }};
 }
 
-fn sys1(k: &str, v: &[u8]) -> msgp::Nilable<IndexMap<String, Vec<u8>>> {
-    msgp::Nilable::new(IndexMap::from([(k.to_string(), v.to_vec())]))
+fn sys1(key: &str, v: &[u8]) -> msgp::Nilable<IndexMap<String, Vec<u8>>> {
+    msgp::Nilable::new(IndexMap::from([(key.to_string(), v.to_vec())]))
 }
 
 fn obj_full() -> XlMetaV2Object {

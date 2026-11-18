@@ -49,8 +49,8 @@ async fn an_invalid_compression_config_aborts_before_the_server_config_is_touche
     let applier = ConfigApplier::new(&state);
     applier.set_server_config(config::new());
     let before = state.cfg.server_config.read().clone().unwrap();
-    let err = applier.apply_with(&apply(&ctx, &s), config::COMPRESSION_SUB_SYS).await.unwrap_err();
-    assert!(err.to_string().contains("Unable to setup Compression"), "{err}");
+    let error = applier.apply_with(&apply(&ctx, &s), config::COMPRESSION_SUB_SYS).await.unwrap_err();
+    assert!(error.to_string().contains("Unable to setup Compression"), "{error}");
     let after = state.cfg.server_config.read().clone().unwrap();
     let key = |c: &config::Config| c.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT).get_value("enable");
     assert_eq!(key(&before), key(&after));
@@ -64,8 +64,8 @@ async fn a_soft_error_is_returned_after_the_server_config_was_updated() {
     let s = parsed(&["batch replication_workers_wait=-1s"]);
     let applier = ConfigApplier::new(&state);
     applier.set_server_config(config::new());
-    let err = applier.apply_with(&apply(&ctx, &s), config::BATCH_SUB_SYS).await.unwrap_err();
-    assert!(err.to_string().contains("Unable to apply batch config"), "{err}");
+    let error = applier.apply_with(&apply(&ctx, &s), config::BATCH_SUB_SYS).await.unwrap_err();
+    assert!(error.to_string().contains("Unable to apply batch config"), "{error}");
     let stored = state.cfg.server_config.read().clone().unwrap();
     assert_eq!(stored.kv(config::BATCH_SUB_SYS, config::DEFAULT).get_value("replication_workers_wait"), "-1s");
 }

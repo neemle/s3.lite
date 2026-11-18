@@ -44,15 +44,15 @@ impl AdminAPIHandlers {
     // HealthInfoHandler - GET /api/v1/health-info
     // ----------
     // Get server health info
-    pub async fn health_info_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
-        let deadline = health_deadline(&c.form("deadline")).map_err(|err| c.fail_err(&err))?;
+    pub async fn health_info_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        let deadline = health_deadline(&call.form("deadline")).map_err(|error| call.fail_err(&error))?;
         let ns_lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &["health-check-in-progress"]);
         // returns a locked lock
-        let lkctx = ns_lock.get_lock(&c.ctx, &*new_dynamic_timeout(deadline, deadline)).await.map_err(|err| c.fail_err(&err))?;
-        let query = url::parse_query(c.r.uri.query().unwrap_or_default()).unwrap_or_default();
+        let lkctx = ns_lock.get_lock(&call.ctx, &*new_dynamic_timeout(deadline, deadline)).await.map_err(|error| call.fail_err(&error))?;
+        let query = url::parse_query(call.r.uri.query().unwrap_or_default()).unwrap_or_default();
         let app = self.app;
-        Ok(stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
+        Ok(stream_reply(&call, StreamKind::Event, move |out, ctx| async move {
             let health_ctx = lkctx.context().with_timeout(deadline);
             let _unlock = scopeguard::guard((ns_lock, lkctx), |(lock, held)| lock.unlock_exclusive(held));
             let _cancel = scopeguard::guard(health_ctx.clone(), |ctx| ctx.cancel());
@@ -103,10 +103,10 @@ impl AdminAPIHandlers {
     // ServerInfoHandler - GET /api/v1/info
     // ----------
     // Get server information, across nodes in a distributed setup.
-    pub async fn server_info_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth_cred(policy::SERVER_INFO_ADMIN_ACTION).await?;
-        let metrics = c.form(PEER_REST_METRICS) == "true";
-        c.ok_json(&get_server_info(self.app, &c.ctx, true, metrics, Some(c.r.header("host"))).await)
+    pub async fn server_info_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth_cred(policy::SERVER_INFO_ADMIN_ACTION).await?;
+        let metrics = call.form(PEER_REST_METRICS) == "true";
+        call.ok_json(&get_server_info(self.app, &call.ctx, true, metrics, Some(call.r.header("host"))).await)
     }
 }
 
@@ -147,8 +147,8 @@ pub(crate) async fn fetch_kms_status(app: &'static AppState, ctx: &Ctx) -> Vec<a
     let kms = app.cfg.kms.read().clone().unwrap();
     let stat = match kms.status().await {
         Ok(s) => s,
-        Err(err) => {
-            kms_log_if(ctx, &err, &["failed to fetch KMS status information"]);
+        Err(error) => {
+            kms_log_if(ctx, &error, &["failed to fetch KMS status information"]);
             return Vec::new();
         }
     };

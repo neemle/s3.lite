@@ -46,8 +46,8 @@ impl Handlers {
 // RoundTripper provides an interface for type roundtrip serialization.
 // (msgp.Unmarshaler + msgp.Marshaler + msgp.Sizer + comparable)
 pub trait RoundTripper: Default + Send + Sync + 'static {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>;
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>;
     fn msgsize(&self) -> usize;
 
     // Go: `rAny.(Recycler)` type assertion. Override to return Some(self) for Recycler types.
@@ -196,28 +196,28 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         handle: &Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>,
         mut payload: Vec<u8>,
     ) -> (Option<Vec<u8>>, Option<RemoteErr>) {
-        let mut req = self.new_request();
-        let err = req.unmarshal_msg(&payload).map(|_| ());
-        if let Err(err) = err {
+        let mut request = self.new_request();
+        let error = request.unmarshal_msg(&payload).map(|_| ());
+        if let Err(error) = error {
             put_byte_buffer(payload);
-            let r = RemoteErr(err.to_string());
+            let r = RemoteErr(error.to_string());
             return (None, Some(r));
         }
-        let (resp, rerr) = handle(&mut req);
-        (self.recycle_req)(req);
+        let (response, rerr) = handle(&mut request);
+        (self.recycle_req)(request);
 
         if let Some(rerr) = rerr {
             put_byte_buffer(payload);
             return (None, Some(rerr));
         }
         payload.truncate(0);
-        let res = resp.marshal_msg(payload);
+        let res = response.marshal_msg(payload);
         if !self.shared_resp {
-            self.put_response(resp);
+            self.put_response(response);
         }
         match res {
-            Err(err) => {
-                let r = RemoteErr(err.to_string());
+            Err(error) => {
+                let r = RemoteErr(error.to_string());
                 (None, Some(r))
             }
             Ok(payload) => (Some(payload), None),
@@ -247,20 +247,20 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         }
         let res = res?;
         let mut r = self.new_response();
-        let err = r.unmarshal_msg(&res).map(|_| ());
+        let error = r.unmarshal_msg(&res).map(|_| ());
         put_byte_buffer(res); // defer PutByteBuffer(res)
-        if let Err(err) = err {
+        if let Err(error) = error {
             self.put_response(r);
-            return Err(err);
+            return Err(error);
         }
         Ok(r)
     }
 }
 
 // The request as trace parameter on the context of the call.
-fn with_trace_param<Req: RoundTripper>(ctx: Ctx, req: &Req) -> Ctx {
+fn with_trace_param<Req: RoundTripper>(ctx: Ctx, request: &Req) -> Ctx {
     // switch any(req).(type)
-    let req_any: &dyn Any = req;
+    let req_any: &dyn Any = request;
     if let Some(v) = req_any.downcast_ref::<MSS>() {
         return ctx.with_value(TraceParam::MSS(v.clone()));
     }
@@ -302,8 +302,8 @@ pub(crate) fn set_caller(ctx: &Ctx, cl: Option<Arc<RemoteClient>>) -> Ctx {
     }
 }
 
-pub(crate) fn set_subroute(ctx: &Ctx, s: &str) -> Ctx {
-    ctx.with_value(SubrouteValue(s.to_string()))
+pub(crate) fn set_subroute(ctx: &Ctx, text: &str) -> Ctx {
+    ctx.with_value(SubrouteValue(text.to_string()))
 }
 
 // StreamTypeHandler is a type safe handler for streaming requests.

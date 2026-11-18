@@ -152,12 +152,12 @@ fn check_target_state(target: &Arc<dyn event::Target>, must_be_online: bool) -> 
     if !must_be_online {
         return Ok(());
     }
-    let err = match active {
+    let error = match active {
         Ok(true) => return Ok(()),
         Ok(false) => err_targets_offline(),
         Err(e) => e,
     };
-    Err(anyhow!("error ({}): {}", target.id(), err))
+    Err(anyhow!("error ({}): {}", target.id(), error))
 }
 
 type DynTarget = Arc<dyn event::Target>;

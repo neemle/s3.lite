@@ -12,7 +12,7 @@ use crate::internal::hash;
 impl ObjectInfo {
     // ToLifecycleOpts returns lifecycle.ObjectOpts value for oi.
     pub fn to_lifecycle_opts(&self) -> lifecycle::ObjectOpts {
-        let oi = self;
+        let object_info = self;
         // A time that was never set is Go's zero time.Time (the default Time), which is what the lifecycle package
         // tests with IsZero. ObjectInfo.RestoreExpires is unset for every object that was not restored from a tier
         // and the latest version has no SuccessorModTime. Read as real times (when the default was the unix
@@ -20,21 +20,21 @@ impl ObjectInfo {
         // DeleteRestored(Version)Action for every version, whatever the rules said (DOS-83: the scanner emptied
         // buckets that had a lifecycle configuration).
         lifecycle::ObjectOpts {
-            name: oi.name.clone(),
-            user_tags: oi.user_tags.clone(),
-            version_id: oi.version_id.clone(),
-            mod_time: oi.mod_time,
-            size: oi.size,
-            is_latest: oi.is_latest,
-            num_versions: oi.num_versions as isize,
-            delete_marker: oi.delete_marker,
-            successor_mod_time: oi.successor_mod_time,
-            restore_ongoing: oi.restore_ongoing,
-            restore_expires: oi.restore_expires,
-            transition_status: oi.transitioned_object.status.clone(),
-            user_defined: oi.user_defined.clone(),
-            version_purge_status: oi.version_purge_status.clone(),
-            replication_status: oi.replication_status.clone(),
+            name: object_info.name.clone(),
+            user_tags: object_info.user_tags.clone(),
+            version_id: object_info.version_id.clone(),
+            mod_time: object_info.mod_time,
+            size: object_info.size,
+            is_latest: object_info.is_latest,
+            num_versions: object_info.num_versions as isize,
+            delete_marker: object_info.delete_marker,
+            successor_mod_time: object_info.successor_mod_time,
+            restore_ongoing: object_info.restore_ongoing,
+            restore_expires: object_info.restore_expires,
+            transition_status: object_info.transitioned_object.status.clone(),
+            user_defined: object_info.user_defined.clone(),
+            version_purge_status: object_info.version_purge_status.clone(),
+            replication_status: object_info.replication_status.clone(),
             ..Default::default()
         }
     }
@@ -282,8 +282,8 @@ impl ObjectInfo {
             }
             data = match dec.decrypt_object_meta(o, ssec_key, "object-checksum", data) {
                 Ok(d) => d,
-                Err(err) => {
-                    log_checksum_decrypt_error(err);
+                Err(error) => {
+                    log_checksum_decrypt_error(error);
                     return;
                 }
             };

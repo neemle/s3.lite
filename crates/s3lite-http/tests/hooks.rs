@@ -15,9 +15,9 @@ fn once_sink(_ctx: &Ctx, subsystem: &str, err: &anyhow::Error, id: &str) {
     ONCE.lock().unwrap().push(format!("{subsystem}|{err}|{id}"));
 }
 
-fn event_sink(_ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]) {
+fn event_sink(_ctx: &Ctx, subsystem: &str, message: &str, args: &[&dyn Display]) {
     let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
-    EVENTS.lock().unwrap().push(format!("{subsystem}|{msg}|{}", args.join(",")));
+    EVENTS.lock().unwrap().push(format!("{subsystem}|{message}|{}", args.join(",")));
 }
 
 // One test: the hooks are process-wide and "first wins", so the order of the steps is the point.

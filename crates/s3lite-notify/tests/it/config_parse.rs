@@ -73,14 +73,14 @@ fn a_disabled_webhook_yields_nothing_however_it_is_filled() {
 #[test]
 fn a_stored_webhook_becomes_its_arguments() {
     let _e = clean();
-    let dir = std::env::temp_dir().to_string_lossy().to_string();
-    let m = sub("notify_webhook", "primary", &[("enable", "on"), ("endpoint", "http://hooks.test:8080/x"), ("auth_token", "tok"), ("queue_limit", "42"), ("queue_dir", &dir)]);
+    let directory = std::env::temp_dir().to_string_lossy().to_string();
+    let m = sub("notify_webhook", "primary", &[("enable", "on"), ("endpoint", "http://hooks.test:8080/x"), ("auth_token", "tok"), ("queue_limit", "42"), ("queue_dir", &directory)]);
     let got = notify::get_notify_webhook(&m, None).unwrap();
     assert_eq!(got.len(), 1);
     let a = &got["primary"];
     assert!(a.enable);
     assert_eq!((a.endpoint.host.as_str(), a.endpoint.path.as_str()), ("hooks.test:8080", "/x"));
-    assert_eq!((a.auth_token.as_str(), a.queue_limit, a.queue_dir.as_str()), ("tok", 42, dir.as_str()));
+    assert_eq!((a.auth_token.as_str(), a.queue_limit, a.queue_dir.as_str()), ("tok", 42, directory.as_str()));
 }
 
 #[test]
@@ -123,8 +123,8 @@ fn bad_webhook_values_fail_the_lookup() {
 fn unknown_keys_are_rejected_only_for_enabled_targets() {
     let _e = clean();
     let on = sub("notify_webhook", config::DEFAULT, &[("enable", "on"), ("bogus_key", "x")]);
-    let err = notify::check_valid_notification_keys_for_sub_sys("notify_webhook", &on).unwrap_err().to_string();
-    assert!(err.contains("bogus_key"), "{err}");
+    let error = notify::check_valid_notification_keys_for_sub_sys("notify_webhook", &on).unwrap_err().to_string();
+    assert!(error.contains("bogus_key"), "{error}");
     let off = sub("notify_webhook", config::DEFAULT, &[("bogus_key", "x")]);
     notify::check_valid_notification_keys_for_sub_sys("notify_webhook", &off).unwrap();
     notify::check_valid_notification_keys_for_sub_sys("not_a_notify_subsystem", &on).unwrap();
@@ -165,8 +165,8 @@ async fn one_broken_sub_system_fails_the_whole_fetch() {
     let _e = clean();
     let mut c = cfg("notify_webhook", "good", &[("enable", "on"), ("endpoint", "http://one.test/x")]);
     c.insert("notify_nsq".to_string(), sub("notify_nsq", "bad", &[("enable", "on"), ("nsqd_address", "nsqd.test:4150"), ("topic", "t"), ("queue_dir", "relative")]));
-    let err = notify::fetch_enabled_targets(&CancellationToken::new(), &c, None).await.err().expect("the nsq target is invalid");
-    assert_eq!(err.to_string(), "queueDir path should be absolute", "the error of the sub-system, not a partial list");
+    let error = notify::fetch_enabled_targets(&CancellationToken::new(), &c, None).await.err().expect("the nsq target is invalid");
+    assert_eq!(error.to_string(), "queueDir path should be absolute", "the error of the sub-system, not a partial list");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -178,8 +178,8 @@ async fn testing_a_sub_system_checks_the_targets_that_must_be_online() {
     notify::test_sub_sys_notification_targets(&CancellationToken::new(), Some(must_be_up.clone()), &up, "notify_webhook", None).await.unwrap();
 
     let down = cfg("notify_webhook", "_", &[("enable", "on"), ("endpoint", &format!("http://{}/x", dead_addr()))]);
-    let err = notify::test_sub_sys_notification_targets(&CancellationToken::new(), Some(must_be_up), &down, "notify_webhook", None).await.unwrap_err().to_string();
-    assert!(err.starts_with("error (_:webhook): "), "{err}");
+    let error = notify::test_sub_sys_notification_targets(&CancellationToken::new(), Some(must_be_up), &down, "notify_webhook", None).await.unwrap_err().to_string();
+    assert!(error.starts_with("error (_:webhook): "), "{error}");
     // A target that is not required to be online may be down.
     notify::test_sub_sys_notification_targets(&CancellationToken::new(), None, &down, "notify_webhook", None).await.unwrap();
 }

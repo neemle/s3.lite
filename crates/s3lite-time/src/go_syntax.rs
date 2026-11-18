@@ -100,10 +100,10 @@ struct DurationParser<'a> {
 }
 
 impl DurationParser<'_> {
-    fn quote(&self, s: &str) -> String {
+    fn quote(&self, text: &str) -> String {
         // std time.ParseDuration quotes with time.quote (every byte of a non-ASCII rune as \xNN), the xtime copy with
         // strconv.Quote
-        if self.prefix.is_empty() { quote(s) } else { time_quote(s) }
+        if self.prefix.is_empty() { quote(text) } else { time_quote(text) }
     }
 
     fn invalid(&self) -> String {
@@ -213,10 +213,10 @@ pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -
 
 // time.quote of the time package: control characters and every byte of a non-ASCII rune are written \xNN, `"` and `\` are
 // escaped, everything else is kept.
-pub(crate) fn time_quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+pub(crate) fn time_quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in s.chars() {
+    for c in text.chars() {
         if c as u32 >= 0x80 || (c as u32) < 0x20 {
             let mut b = [0u8; 4];
             for byte in c.encode_utf8(&mut b).bytes() {
@@ -234,10 +234,10 @@ pub(crate) fn time_quote(s: &str) -> String {
 }
 
 // strconv.Quote (control characters are escaped, other runes are kept).
-pub fn quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+pub fn quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),

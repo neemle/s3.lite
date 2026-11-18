@@ -54,8 +54,8 @@ impl<K, V> DerefMut for GoMap<K, V> {
 }
 
 impl<K, V> From<HashMap<K, V>> for GoMap<K, V> {
-    fn from(m: HashMap<K, V>) -> Self {
-        GoMap { m, nil: false }
+    fn from(map: HashMap<K, V>) -> Self {
+        GoMap { m: map, nil: false }
     }
 }
 
@@ -103,8 +103,8 @@ impl<K: Serialize + Ord + Eq + Hash, V: Serialize> Serialize for GoMap<K, V> {
 }
 
 impl<'de, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>> Deserialize<'de> for GoMap<K, V> {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(match Option::<HashMap<K, V>>::deserialize(d)? {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match Option::<HashMap<K, V>>::deserialize(deserializer)? {
             Some(m) => GoMap { m, nil: false },
             None => GoMap::default(),
         })
@@ -122,6 +122,6 @@ pub fn null_if_empty_vec<T: Serialize, S: Serializer>(v: &Vec<T>, s: S) -> Resul
 }
 
 /// vec_null_ok - the decoding counterpart: `null` is the empty Vec.
-pub fn vec_null_ok<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Vec<T>, D::Error> {
-    Ok(Option::<Vec<T>>::deserialize(d)?.unwrap_or_default())
+pub fn vec_null_ok<'de, T: Deserialize<'de>, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<T>, D::Error> {
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }

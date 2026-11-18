@@ -9,7 +9,7 @@ use super::*;
 impl ErasureServerPools {
     pub(crate) async fn list_objects_generic(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, max_keys: i32, v1: bool) -> Result<ListObjectsInfo> {
         let mut loi = ListObjectsInfo::default();
-        let mut opts = ListPathOptions {
+        let mut options = ListPathOptions {
             v1: v1,
             bucket: bucket.to_string(),
             prefix: prefix.to_string(),
@@ -21,10 +21,10 @@ impl ErasureServerPools {
             host: Some(self.deps.metacache.host()),
             ..Default::default()
         };
-        opts.set_bucket_meta(ctx).await;
-        let list_fn = |ctx: Ctx, mut opts: ListPathOptions, limit_to: i32| async move {
+        options.set_bucket_meta(ctx).await;
+        let list_fn = |ctx: Ctx, mut options: ListPathOptions, limit_to: i32| async move {
             let mut loi = ListObjectsInfo::default();
-            let (mut merged, err) = self.arc().list_path(&ctx, &mut opts).await;
+            let (mut merged, err) = self.arc().list_path(&ctx, &mut options).await;
             if let Some(e) = &err
                 && !s3lite_errkit::is_stream_end(e) {
                     if !is_err_bucket_not_found(e) {
@@ -32,7 +32,7 @@ impl ErasureServerPools {
                     }
                     return Err(to_object_err(err.unwrap(), &[bucket]));
                 }
-            merged.forward_past(&opts.marker);
+            merged.forward_past(&options.marker);
             // defer merged.truncate(0) // Release when returning
 
             if context_canceled(&ctx) {
@@ -47,8 +47,8 @@ impl ErasureServerPools {
                 objects.truncate(limit_to as usize);
                 loi.is_truncated = true;
             }
-            for obj in objects.iter() {
-                if obj.is_dir && msgp::time_is_go_zero(&obj.mod_time) && !delimiter.is_empty() {
+            for object in objects.iter() {
+                if object.is_dir && msgp::time_is_go_zero(&object.mod_time) && !delimiter.is_empty() {
                     // Only add each once.
                     // With slash delimiter we only get the directory once.
                     let mut found = false;
@@ -57,14 +57,14 @@ impl ErasureServerPools {
                             if found {
                                 break;
                             }
-                            found = *p == obj.name;
+                            found = *p == object.name;
                         }
                     }
                     if !found {
-                        loi.prefixes.push(obj.name.clone());
+                        loi.prefixes.push(object.name.clone());
                     }
                 } else {
-                    loi.objects.push(obj.clone());
+                    loi.objects.push(object.clone());
                 }
             }
             if loi.is_truncated {
@@ -79,7 +79,7 @@ impl ErasureServerPools {
             }
 
             if !loi.next_marker.is_empty() {
-                loi.next_marker = opts.encode_marker(&loi.next_marker);
+                loi.next_marker = options.encode_marker(&loi.next_marker);
             }
             merged.truncate(0);
             Ok::<ListObjectsInfo, Error>(loi)
@@ -152,12 +152,12 @@ impl ErasureServerPools {
                 let r = self.get_object_info(ctx, bucket, &path_dir(prefix), ObjectOptions { no_lock: true, ..Default::default() }).await;
                 // Go reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
                 let (obj_info, err) = match r {
-                    Ok(oi) => (oi, None),
+                    Ok(object_info) => (object_info, None),
                     Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
                 };
                 if err.is_none() || obj_info.is_latest && obj_info.delete_marker {
-                    if let Some(lifecycle) = &opts.lifecycle {
-                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), opts.retention.clone(), opts.replication.config.as_ref(), obj_info.clone()).await;
+                    if let Some(lifecycle) = &options.lifecycle {
+                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), obj_info.clone()).await;
                         if evt.action.delete() {
                             if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS); }
                             if !evt.action.delete_restored() {
@@ -182,8 +182,8 @@ impl ErasureServerPools {
             // and throw a 404 exception. This is especially a problem for spark jobs overwriting the same partition
             // repeatedly. This workaround recursively lists the top 3 entries including delete markers to reflect the
             // correct state of the directory in the list results.
-            if opts.prefix.ends_with(SLASH_SEPARATOR) {
-                let mut li = list_fn(ctx.clone(), opts.clone(), max_keys).await?;
+            if options.prefix.ends_with(SLASH_SEPARATOR) {
+                let mut li = list_fn(ctx.clone(), options.clone(), max_keys).await?;
                 if li.objects.is_empty() {
                     let mut prefixes: Vec<String> = Vec::new();
                     for prefix in li.prefixes.iter() {
@@ -194,7 +194,7 @@ impl ErasureServerPools {
                         prefixes.push(prefix.clone());
                     }
                     if !prefixes.is_empty() {
-                        let obj_info = self.get_object_info(ctx, bucket, &path_join(&[&opts.prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
+                        let obj_info = self.get_object_info(ctx, bucket, &path_join(&[&options.prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
                         if obj_info.is_latest && obj_info.delete_marker {
                             return Ok(loi);
                         }
@@ -215,8 +215,8 @@ impl ErasureServerPools {
             // to avoid the need for ListObjects().
             match self.get_object_info(ctx, bucket, prefix, ObjectOptions { no_lock: true, ..Default::default() }).await {
                 Ok(obj_info) => {
-                    if let Some(lifecycle) = &opts.lifecycle {
-                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), opts.retention.clone(), opts.replication.config.as_ref(), obj_info.clone()).await;
+                    if let Some(lifecycle) = &options.lifecycle {
+                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), obj_info.clone()).await;
                         if evt.action.delete() {
                             if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS); }
                             if !evt.action.delete_restored() {
@@ -238,15 +238,15 @@ impl ErasureServerPools {
                 }
             }
         }
-        list_fn(ctx.clone(), opts, max_keys).await
+        list_fn(ctx.clone(), options, max_keys).await
     }
 
     // ListMultipartUploads lists the open uploads of the bucket from the drives (not from the cache of the uploads this
     // process started, which a restart empties), then applies the S3 prefix, delimiter, marker and page rules once.
     pub async fn list_multipart_uploads(&self, ctx: &Ctx, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32) -> Result<ListMultipartsInfo> {
         check_list_multipart_args(ctx, self.sys(), bucket, prefix, key_marker, upload_id_marker, delimiter)?;
-        if let Err(err) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
-            return Err(to_object_err(err, &[bucket]));
+        if let Err(error) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
+            return Err(to_object_err(error, &[bucket]));
         }
         let mut uploads = self.list_stored_multipart_uploads(ctx, bucket).await?;
         if !prefix.is_empty() {
@@ -256,10 +256,10 @@ impl ErasureServerPools {
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.
-    pub async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         check_new_multipart_args(ctx, self.sys(), bucket, object)?;
 
-        let res = self.new_multipart_upload_inner(ctx, bucket, object, opts).await;
+        let res = self.new_multipart_upload_inner(ctx, bucket, object, options).await;
         // defer func() { if err == nil && mp != nil { z.mpCache.Store(...) } }()
         if let Ok(mp) = &res {
             self.mp_cache.insert(mp.upload_id.clone(), MultipartInfo {
@@ -273,11 +273,11 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn new_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub(super) async fn new_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         let mut ctx = ctx.clone();
-        let mut opts = opts;
+        let mut options = options;
         if self.single_pool() {
-            return self.server_pools[0].new_multipart_upload(&ctx, bucket, object, opts).await;
+            return self.server_pools[0].new_multipart_upload(&ctx, bucket, object, options).await;
         }
 
         // The upload goes to the pool of a pending upload of the key or to the
@@ -288,36 +288,36 @@ impl ErasureServerPools {
         // semantics.
         let mut locked = false;
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.check_precond_fn.is_some() && !opts.replication_request &&
-            !opts.replica_lock_reconcile && !opts.data_movement {
-            if !opts.no_lock {
+        if options.check_precond_fn.is_some() && !options.replication_request &&
+            !options.replica_lock_reconcile && !options.data_movement {
+            if !options.no_lock {
                 let lk = self.new_ns_lock(bucket, &[&encode_dir_object(object)]);
                 let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
                 ctx = lkctx.context();
                 lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
-                opts.no_lock = true;
+                options.no_lock = true;
             }
             locked = true;
-            if let Err(err) = self.check_current_preconditions(&ctx, bucket, &encode_dir_object(object), &opts).await {
+            if let Err(error) = self.check_current_preconditions(&ctx, bucket, &encode_dir_object(object), &options).await {
                 if let Some((lk, lkctx)) = lock {
                     lk.unlock_exclusive(lkctx);
                 }
-                return Err(err);
+                return Err(error);
             }
             // Do not repeat an accepted condition against the destination's copy.
-            opts.check_precond_fn = None;
+            options.check_precond_fn = None;
         }
 
-        let res = self.new_multipart_upload_tail(&ctx, bucket, object, opts, locked).await;
+        let res = self.new_multipart_upload_tail(&ctx, bucket, object, options, locked).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
         res
     }
 
-    pub(super) async fn new_multipart_upload_tail(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
-        for (idx, pool) in self.server_pools.iter().enumerate() {
-            if self.is_suspended(idx) || self.is_pool_rebalancing(idx) {
+    pub(super) async fn new_multipart_upload_tail(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
+        for (index, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(index) || self.is_pool_rebalancing(index) {
                 continue;
             }
 
@@ -326,24 +326,24 @@ impl ErasureServerPools {
             // create the new multipart in the same pool, this will avoid
             // creating two multiparts uploads in two different pools
             if !result.uploads.is_empty() {
-                return self.server_pools[idx].new_multipart_upload(ctx, bucket, object, opts).await;
+                return self.server_pools[index].new_multipart_upload(ctx, bucket, object, options).await;
             }
         }
 
         // any parallel writes on the object will block for this poolIdx
         // to return since this holds a read lock on the namespace, or the
         // write lock taken above for a conditional upload.
-        let idx = self.get_write_pool_idx(ctx, bucket, object, -1, locked).await?;
+        let index = self.get_write_pool_idx(ctx, bucket, object, -1, locked).await?;
 
-        if opts.data_movement && idx == opts.src_pool_idx {
+        if options.data_movement && index == options.src_pool_idx {
             return Err(DataMovementOverwriteErr {
                 bucket: bucket.to_string(),
                 object: object.to_string(),
-                version_id: opts.version_id.clone(),
+                version_id: options.version_id.clone(),
                 err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
             }.into());
         }
 
-        self.server_pools[idx as usize].new_multipart_upload(ctx, bucket, object, opts).await
+        self.server_pools[index as usize].new_multipart_upload(ctx, bucket, object, options).await
     }
 }

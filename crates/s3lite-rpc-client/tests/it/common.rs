@@ -65,13 +65,13 @@ impl FakeServer {
     }
 
     /// Starts a peer on a port that was reserved earlier (the "node comes back" half of the offline / online tests).
-    pub async fn start_on(addr: SocketAddr, responder: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> FakeServer {
-        let l = TcpListener::bind(addr).await.unwrap();
+    pub async fn start_on(address: SocketAddr, responder: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> FakeServer {
+        let l = TcpListener::bind(address).await.unwrap();
         FakeServer::serve(l, Arc::new(responder))
     }
 
     fn serve(l: TcpListener, responder: Responder) -> FakeServer {
-        let addr = l.local_addr().unwrap();
+        let address = l.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
         let task = tokio::spawn(async move {
@@ -81,7 +81,7 @@ impl FakeServer {
                 tokio::spawn(async move { handle(s, log, responder).await });
             }
         });
-        FakeServer { addr, seen, task }
+        FakeServer { addr: address, seen, task }
     }
 
     pub fn host(&self) -> String {
@@ -128,29 +128,29 @@ async fn handle(mut s: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Respond
 }
 
 /// Reads until `more(buf)` says the buffer is complete; false when the peer closed first.
-async fn fill(s: &mut TcpStream, buf: &mut Vec<u8>, done: impl Fn(&[u8]) -> bool) -> bool {
-    while !done(buf) {
+async fn fill(s: &mut TcpStream, buffer: &mut Vec<u8>, done: impl Fn(&[u8]) -> bool) -> bool {
+    while !done(buffer) {
         let mut chunk = [0u8; 4096];
         match s.read(&mut chunk).await {
             Ok(0) | Err(_) => return false,
-            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Ok(n) => buffer.extend_from_slice(&chunk[..n]),
         }
     }
     true
 }
 
-fn head_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(4).position(|w| w == b"\r\n\r\n")
+fn head_end(buffer: &[u8]) -> Option<usize> {
+    buffer.windows(4).position(|w| w == b"\r\n\r\n")
 }
 
 async fn read_request(s: &mut TcpStream) -> Option<Seen> {
-    let mut buf = Vec::new();
-    if !fill(s, &mut buf, |b| head_end(b).is_some()).await {
+    let mut buffer = Vec::new();
+    if !fill(s, &mut buffer, |b| head_end(b).is_some()).await {
         return None;
     }
-    let end = head_end(&buf)?;
-    let mut seen = parse_head(&String::from_utf8_lossy(&buf[..end]));
-    let rest = buf[end + 4..].to_vec();
+    let end = head_end(&buffer)?;
+    let mut seen = parse_head(&String::from_utf8_lossy(&buffer[..end]));
+    let rest = buffer[end + 4..].to_vec();
     seen.body = if seen
         .headers
         .get("transfer-encoding")
@@ -283,7 +283,7 @@ pub fn manager_for(remote: &str) -> Arc<Manager> {
     };
     let (never, blocked) = tokio::sync::watch::channel(false);
     Box::leak(Box::new(never)); // the sender must outlive the manager, or the block is lifted
-    let opts = ManagerOptions {
+    let options = ManagerOptions {
         dialer: Some(connect_ws(Some(dialer.dial_context()), Arc::new(dummy_new_token), None)),
         local: local.clone(),
         hosts: vec![local, remote.to_string()],
@@ -293,17 +293,17 @@ pub fn manager_for(remote: &str) -> Arc<Manager> {
         route_path: ROUTE_PATH.to_string(),
         ..Default::default()
     };
-    new_manager(Ctx::background().child(), opts).unwrap()
+    new_manager(Ctx::background().child(), options).unwrap()
 }
 
 /// A storage client whose REST side talks to `srv` (the grid side is not connected).
-pub async fn storage_client(srv: &FakeServer, disk: &str, health_check: bool) -> StorageRESTClient {
-    storage_client_at(&srv.host(), disk, health_check).await
+pub async fn storage_client(server: &FakeServer, disk: &str, health_check: bool) -> StorageRESTClient {
+    storage_client_at(&server.host(), disk, health_check).await
 }
 
 pub async fn storage_client_at(host: &str, disk: &str, health_check: bool) -> StorageRESTClient {
     env();
     let remote = format!("http://{host}");
-    let ep = s3lite_types::cmd::new_endpoint(&format!("{remote}{disk}")).unwrap();
-    new_storage_rest_client(ep, health_check, &manager_for(&remote), rpc_host()).unwrap()
+    let endpoint = s3lite_types::cmd::new_endpoint(&format!("{remote}{disk}")).unwrap();
+    new_storage_rest_client(endpoint, health_check, &manager_for(&remote), rpc_host()).unwrap()
 }

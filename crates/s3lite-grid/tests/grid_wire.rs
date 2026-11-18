@@ -11,13 +11,13 @@ use s3lite_msgp as msgp;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-fn hx(s: &str) -> Vec<u8> {
-    let s: String = s.split_whitespace().collect();
-    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap()).collect()
+fn hx(text: &str) -> Vec<u8> {
+    let text: String = text.split_whitespace().collect();
+    (0..text.len() / 2).map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).unwrap()).collect()
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 // 2023-11-14T22:13:20Z plus 123456789ns: i64 1_700_000_000 = 0x6553f100, u32 123456789 = 0x075bcd15.
@@ -102,8 +102,8 @@ fn message_parse_checks_the_xxh3_crc_trailer() {
     let n = bad.len();
     bad[n - 1] ^= 1;
     let mut got = Message::default();
-    let err = got.parse(&bad).unwrap_err().to_string();
-    assert!(err.contains("crc mismatch"), "{}", err);
+    let error = got.parse(&bad).unwrap_err().to_string();
+    assert!(error.contains("crc mismatch"), "{}", error);
 
     // CRC flag set but no trailer bytes at all
     let m2 = Message { op: OP_REQUEST, flags: FLAG_CR_CXXH3, ..Default::default() };
@@ -163,14 +163,14 @@ fn zero_length_payload_is_distinct_from_nil_via_flag() {
 #[test]
 fn connect_req_is_a_map_with_bin_id_and_ext5_time() {
     // msg_gen.go:265-281. Field order ID, Host, Time, Token; ID is msgp bin (not an array of ints).
-    let req = ConnectReq { id: id16(), host: "http://h1:9000".to_string(), time: t0(), token: "tok".to_string() };
+    let request = ConnectReq { id: id16(), host: "http://h1:9000".to_string(), time: t0(), token: "tok".to_string() };
     let want = format!(
         "84 a249 44 c410 {} a448 6f7374 ae {} a454 696d65 {} a5546f6b656e a3 746f6b",
         hex(&id16()),
         hex(b"http://h1:9000"),
         T_EXT
     );
-    let b = req.marshal_msg(Vec::new()).unwrap();
+    let b = request.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), want.replace(' ', ""));
 
     let mut back = ConnectReq::default();
@@ -430,13 +430,13 @@ fn client_request_text() {
     // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-Minio-Time.
     let t = ws_parse_url("ws://node1:9000/minio/grid/v1").unwrap();
     assert_eq!((t.secure, t.address.as_str(), t.host_header.as_str(), t.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/minio/grid/v1"));
-    let req = ws_client_request(
+    let request = ws_client_request(
         &t,
         "dGhlIHNhbXBsZSBub25jZQ==",
         &[("Authorization".to_string(), "Bearer abc".to_string()), ("X-Minio-Time".to_string(), "1700000000123456789".to_string())],
     );
     let want = "GET /minio/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-Minio-Time: 1700000000123456789\r\n\r\n";
-    assert_eq!(String::from_utf8(req).unwrap(), want);
+    assert_eq!(String::from_utf8(request).unwrap(), want);
 
     let t = ws_parse_url("wss://[::1]/minio/grid/lock/v1").unwrap();
     assert_eq!((t.secure, t.address.as_str(), t.host.as_str(), t.host_header.as_str()), (true, "[::1]:443", "::1", "[::1]"));

@@ -10,9 +10,9 @@ pub(crate) struct TempDir(PathBuf);
 impl TempDir {
     pub(crate) fn new(tag: &str) -> TempDir {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("s3lite-sysio-{}-{}-{}", tag, std::process::id(), n));
-        std::fs::create_dir_all(&dir).unwrap();
-        TempDir(dir)
+        let directory = std::env::temp_dir().join(format!("s3lite-sysio-{}-{}-{}", tag, std::process::id(), n));
+        std::fs::create_dir_all(&directory).unwrap();
+        TempDir(directory)
     }
 
     pub(crate) fn path(&self) -> &Path {

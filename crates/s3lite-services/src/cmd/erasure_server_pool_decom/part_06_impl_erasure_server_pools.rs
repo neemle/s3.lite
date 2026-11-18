@@ -6,15 +6,15 @@ use crate::admin_types;
 use super::*;
 
 impl ErasureServerPools {
-    pub(crate) async fn get_decommission_pool_space_info(&self, idx: i32) -> Result<PoolSpaceInfo> {
-        if idx < 0 {
+    pub(crate) async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo> {
+        if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        if idx as usize + 1 > self.server_pools.len() {
+        if index as usize + 1 > self.server_pools.len() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut info = self.server_pools[idx as usize].storage_info(&Ctx::background()).await;
+        let mut info = self.server_pools[index as usize].storage_info(&Ctx::background()).await;
         info.backend = self.backend_info();
 
         let usable_total = get_total_usable_capacity(&info.disks, &info) as i64;
@@ -26,16 +26,16 @@ impl ErasureServerPools {
         })
     }
 
-    pub async fn status(&self, _ctx: &Ctx, idx: i32) -> Result<PoolStatus> {
-        if idx < 0 {
+    pub async fn status(&self, _ctx: &Ctx, index: i32) -> Result<PoolStatus> {
+        if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let pi = self.get_decommission_pool_space_info(idx).await?;
+        let pi = self.get_decommission_pool_space_info(index).await?;
 
         let _g = self.pool_meta_mutex.read().await;
 
-        let mut pool_info = self.pool_meta.read().pools[idx as usize].duplicate();
+        let mut pool_info = self.pool_meta.read().pools[index as usize].duplicate();
         if let Some(dec) = pool_info.decommission.as_mut() {
             dec.total_size = pi.total;
             dec.current_size = pi.free;
@@ -50,18 +50,18 @@ impl ErasureServerPools {
     }
 
     pub async fn reload_pool_meta(&self, ctx: &Ctx) -> Result<()> {
-        let mut meta = PoolMeta::default();
+        let mut metadata = PoolMeta::default();
 
-        meta.load(ctx, &self.server_pools[0], &self.server_pools).await?;
+        metadata.load(ctx, &self.server_pools[0], &self.server_pools).await?;
 
         let _g = self.pool_meta_mutex.write().await;
 
-        *self.pool_meta.write() = meta;
+        *self.pool_meta.write() = metadata;
         Ok(())
     }
 
-    pub async fn decommission_cancel(&self, ctx: &Ctx, idx: i32) -> Result<()> {
-        if idx < 0 {
+    pub async fn decommission_cancel(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -71,7 +71,7 @@ impl ErasureServerPools {
 
         let _g = self.pool_meta_mutex.write().await;
 
-        let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
+        let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
         if fn_.is_none() {
             // canceling a decommission before it started return an error.
             return Err(anyhow::Error::new(PoolOpError::DecommissionNotStarted));
@@ -80,10 +80,10 @@ impl ErasureServerPools {
 
         // defer fn() // cancel any active thread.
         let res: Result<()> = async {
-            let changed = self.pool_meta.write().decommission_cancel(idx as usize);
+            let changed = self.pool_meta.write().decommission_cancel(index as usize);
             if changed {
-                let meta = self.pool_meta.read().clone();
-                meta.save(ctx, &self.server_pools).await?;
+                let metadata = self.pool_meta.read().clone();
+                metadata.save(ctx, &self.server_pools).await?;
                 self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
             }
             Ok(())
@@ -92,8 +92,8 @@ impl ErasureServerPools {
         res
     }
 
-    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
-        if idx < 0 {
+    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -103,13 +103,13 @@ impl ErasureServerPools {
 
         let _g = self.pool_meta_mutex.write().await;
 
-        let changed = self.pool_meta.write().decommission_failed(idx as usize);
+        let changed = self.pool_meta.write().decommission_failed(index as usize);
         if changed {
-            let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
+            let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
             // defer fn() // cancel any active thread.
             let res: Result<()> = async {
-                let meta = self.pool_meta.read().clone();
-                meta.save(ctx, &self.server_pools).await?;
+                let metadata = self.pool_meta.read().clone();
+                metadata.save(ctx, &self.server_pools).await?;
                 self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
                 Ok(())
             }.await;
@@ -121,8 +121,8 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub(crate) async fn complete_decommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
-        if idx < 0 {
+    pub(crate) async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -132,13 +132,13 @@ impl ErasureServerPools {
 
         let _g = self.pool_meta_mutex.write().await;
 
-        let changed = self.pool_meta.write().decommission_complete(idx as usize);
+        let changed = self.pool_meta.write().decommission_complete(index as usize);
         if changed {
-            let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
+            let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
             // defer fn() // cancel any active thread.
             let res: Result<()> = async {
-                let meta = self.pool_meta.read().clone();
-                meta.save(ctx, &self.server_pools).await?;
+                let metadata = self.pool_meta.read().clone();
+                metadata.save(ctx, &self.server_pools).await?;
                 self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
                 Ok(())
             }.await;
@@ -208,16 +208,16 @@ impl ErasureServerPools {
 
         let _g = self.pool_meta_mutex.write().await;
 
-        for idx in indices {
-            let pi = self.get_decommission_pool_space_info(*idx).await?;
+        for index in indices {
+            let pi = self.get_decommission_pool_space_info(*index).await?;
 
-            self.pool_meta.write().decommission(*idx as usize, pi)?;
+            self.pool_meta.write().decommission(*index as usize, pi)?;
 
-            self.pool_meta.write().queue_buckets(*idx as usize, &decom_buckets);
+            self.pool_meta.write().queue_buckets(*index as usize, &decom_buckets);
         }
 
-        let meta = self.pool_meta.read().clone();
-        meta.save(ctx, &self.server_pools).await?;
+        let metadata = self.pool_meta.read().clone();
+        metadata.save(ctx, &self.server_pools).await?;
 
         self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
 
@@ -225,12 +225,12 @@ impl ErasureServerPools {
     }
 }
 
-pub(crate) async fn audit_log_decom(rt: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
+pub(crate) async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
     let mut err_str = String::new();
     if let Some(err) = err {
         err_str = err.to_string();
     }
-    audit_log_internal(rt, ctx, AuditLogOptions {
+    audit_log_internal(runtime, ctx, AuditLogOptions {
         event: "decommission".to_string(),
         api_name: api_name.to_string(),
         bucket: bucket.to_string(),

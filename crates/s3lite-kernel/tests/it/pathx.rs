@@ -133,9 +133,9 @@ fn backslashes_and_volumes_are_ordinary_characters() {
 #[test]
 fn rel_rules() {
     assert_eq!(pathx::rel("/a/b", "/a/b/../c/d").unwrap(), "../c/d");
-    let err = pathx::rel("/a", "b").unwrap_err();
-    assert_eq!(err, RelError { base: "/a".into(), target: "b".into() });
-    assert_eq!(err.to_string(), "can't make b relative to /a");
+    let error = pathx::rel("/a", "b").unwrap_err();
+    assert_eq!(error, RelError { base: "/a".into(), target: "b".into() });
+    assert_eq!(error.to_string(), "can't make b relative to /a");
     assert!(pathx::rel("../a", "b").is_err(), "cannot step out of an unknown directory");
 }
 

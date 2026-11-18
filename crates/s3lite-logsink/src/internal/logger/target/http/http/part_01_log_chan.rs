@@ -188,7 +188,7 @@ impl Target {
         let queue_length = {
             let g = self.log_ch.read();
             match &*g {
-                Some((_, rx)) => rx.len(),
+                Some((_, receiver)) => receiver.len(),
                 None => 0,
             }
         };
@@ -229,9 +229,9 @@ impl Target {
             HTTP_LOGGER_EXTENSION,
         ));
 
-        if let Err(err) = queue_store.open() {
+        if let Err(error) = queue_store.open() {
             ctx.cancel();
-            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), err));
+            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), error));
         }
 
         *self.store.write() = Some(queue_store.clone());
@@ -275,8 +275,8 @@ impl Target {
         let result = self.send_(ctx, payload, timeout).await;
         // defer func() { ... }()
         match &result {
-            Err(err) => {
-                if xnet::is_network_or_host_down(err, false) {
+            Err(error) => {
+                if xnet::is_network_or_host_down(error, false) {
                     self.set_status_unless_closed(STATUS_OFFLINE);
                 }
                 self.failed_messages.fetch_add(payload.count as i64, Ordering::SeqCst);
@@ -292,7 +292,7 @@ impl Target {
     // closed target back into an online one (it would then keep its entries instead of handing them to the migrate
     // target, and drop them once its queue is closed).
     pub(super) fn set_status_unless_closed(&self, status: i32) {
-        let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == STATUS_CLOSED { None } else { Some(status) });
+        let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |current| if current == STATUS_CLOSED { None } else { Some(status) });
     }
 
     pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, timeout: Duration) -> Result<()> {
@@ -300,19 +300,19 @@ impl Target {
         let ctx = ctx.child_token();
         let _cancel = ctx.clone().drop_guard();
 
-        let req = self.build_request(payload)?;
+        let request = self.build_request(payload)?;
         let transport = self.config.transport.clone().unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
         let sent = tokio::select! {
-            r = tokio::time::timeout(timeout, transport.round_trip(req)) => {
+            r = tokio::time::timeout(timeout, transport.round_trip(request)) => {
                 r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
             _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         };
         // The response is buffered by the transport: nothing is left to drain.
-        let resp = sent.map_err(|err| {
-            anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), err)
+        let response = sent.map_err(|error| {
+            anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), error)
         })?;
-        self.check_status(resp.status())
+        self.check_status(response.status())
     }
 
     // buildRequest is the POST of one payload with the headers the log endpoint expects.
@@ -331,7 +331,7 @@ impl Target {
             req = req.header("Authorization", self.config.auth_token.as_str());
         }
         req.body(Bytes::copy_from_slice(payload.bytes))
-            .map_err(|err| anyhow!("invalid configuration for '{}'; {}", self.endpoint(), err))
+            .map_err(|error| anyhow!("invalid configuration for '{}'; {}", self.endpoint(), error))
     }
 
     fn check_status(&self, status: ::http::StatusCode) -> Result<()> {

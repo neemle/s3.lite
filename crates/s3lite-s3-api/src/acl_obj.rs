@@ -12,11 +12,11 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 
-pub(crate) async fn get_object_acl(req: S3Request<GetObjectAclInput>) -> S3Result<S3Response<GetObjectAclOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("GetObjectACL", &req, &i.bucket, &i.key)?;
-    allow(&cx, policy::GET_BUCKET_POLICY_ACTION).await?;
-    require_object(&cx, &i.bucket, &i.key).await?;
+pub(crate) async fn get_object_acl(request: S3Request<GetObjectAclInput>) -> S3Result<S3Response<GetObjectAclOutput>> {
+    let i = &request.input;
+    let context = Cx::of("GetObjectACL", &request, &i.bucket, &i.key)?;
+    allow(&context, policy::GET_BUCKET_POLICY_ACTION).await?;
+    require_object(&context, &i.bucket, &i.key).await?;
     let owner = Owner { display_name: Some(String::new()), id: Some(String::new()) };
     let full = Grant {
         grantee: Some(Grantee { display_name: None, email_address: None, id: None, type_: Type::from_static(Type::CANONICAL_USER), uri: None }),
@@ -25,41 +25,41 @@ pub(crate) async fn get_object_acl(req: S3Request<GetObjectAclInput>) -> S3Resul
     Ok(S3Response::new(GetObjectAclOutput { grants: Some(vec![full]), owner: Some(owner), ..Default::default() }))
 }
 
-pub(crate) async fn put_object_acl(req: S3Request<PutObjectAclInput>) -> S3Result<S3Response<PutObjectAclOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("PutObjectACL", &req, &i.bucket, &i.key)?;
-    allow(&cx, policy::PUT_BUCKET_POLICY_ACTION).await?;
-    require_object(&cx, &i.bucket, &i.key).await?;
-    let canned = cx.head.value(xhttp::AMZ_ACL);
+pub(crate) async fn put_object_acl(request: S3Request<PutObjectAclInput>) -> S3Result<S3Response<PutObjectAclOutput>> {
+    let i = &request.input;
+    let context = Cx::of("PutObjectACL", &request, &i.bucket, &i.key)?;
+    allow(&context, policy::PUT_BUCKET_POLICY_ACTION).await?;
+    require_object(&context, &i.bucket, &i.key).await?;
+    let canned = context.head.value(xhttp::AMZ_ACL);
     if canned.is_empty() {
-        check_policy(&cx, i)?;
+        check_policy(&context, i)?;
     } else if canned != "private" {
-        return Err(cx.deny(ERR_NOT_IMPLEMENTED));
+        return Err(context.deny(ERR_NOT_IMPLEMENTED));
     }
     Ok(S3Response::new(PutObjectAclOutput::default()))
 }
 
 /// The ACLs are dummies: the permission check is made against the bucket (not the object), as the old handlers did.
-async fn allow(cx: &Cx, action: policy::Action) -> S3Result<()> {
-    if let Some(info) = logger::get_req_info(&cx.ctx) {
+async fn allow(context: &Cx, action: policy::Action) -> S3Result<()> {
+    if let Some(info) = logger::get_req_info(&context.ctx) {
         info.set_object_name(String::new());
     }
-    match authorize_request_with(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, action).await {
+    match authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, action).await {
         ERR_NONE => Ok(()),
-        code => Err(cx.deny(code)),
+        code => Err(context.deny(code)),
     }
 }
 
-async fn require_object(cx: &Cx, bucket: &str, key: &str) -> S3Result<()> {
-    cx.objects.get_object_info(&cx.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|e| cx.fail(&e))
+async fn require_object(context: &Cx, bucket: &str, key: &str) -> S3Result<()> {
+    context.objects.get_object_info(&context.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|e| context.fail(&e))
 }
 
 /// Without the canned ACL header the body must grant FULL_CONTROL first.
-fn check_policy(cx: &Cx, input: &PutObjectAclInput) -> S3Result<()> {
+fn check_policy(context: &Cx, input: &PutObjectAclInput) -> S3Result<()> {
     let Some(policy) = &input.access_control_policy else {
-        return Err(cx.deny(ERR_MALFORMED_XML));
+        return Err(context.deny(ERR_MALFORMED_XML));
     };
     let first = policy.grants.as_ref().and_then(|g| g.first());
     let full = first.and_then(|g| g.permission.as_ref()).is_some_and(|p| p.as_str() == Permission::FULL_CONTROL);
-    if full { Ok(()) } else { Err(cx.deny(ERR_NOT_IMPLEMENTED)) }
+    if full { Ok(()) } else { Err(context.deny(ERR_NOT_IMPLEMENTED)) }
 }

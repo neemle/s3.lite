@@ -256,29 +256,29 @@ impl AMQPTarget {
     pub fn channel(&self) -> Result<(AmqpChannel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
 
-        if let Some(conn) = conn_guard.as_ref()
-            && let Some(opened) = self.channel_on_open_conn(conn)?
+        if let Some(connection) = conn_guard.as_ref()
+            && let Some(opened) = self.channel_on_open_conn(connection)?
         {
             return Ok(opened);
         }
 
-        let conn = match dial_amqp(&self.args.url) {
+        let connection = match dial_amqp(&self.args.url) {
             Ok(c) => c,
-            Err(err) if xnet::is_conn_refused_err(&err) => return Err(store::StoreError::NotConnected.into()),
-            Err(err) => return Err(err),
+            Err(error) if xnet::is_conn_refused_err(&error) => return Err(store::StoreError::NotConnected.into()),
+            Err(error) => return Err(error),
         };
 
-        let ch = amqp_block(conn.create_channel())?;
+        let ch = amqp_block(connection.create_channel())?;
 
-        *conn_guard = Some(conn);
+        *conn_guard = Some(connection);
 
         self.with_publisher_confirms(ch)
     }
 
     // A channel of the already open connection; None when that connection turned out to be closed
     // (it is closed for good then, and the caller dials a new one).
-    fn channel_on_open_conn(&self, conn: &AmqpConnection) -> Result<Option<(AmqpChannel, bool)>> {
-        match amqp_block(conn.create_channel()) {
+    fn channel_on_open_conn(&self, connection: &AmqpConnection) -> Result<Option<(AmqpChannel, bool)>> {
+        match amqp_block(connection.create_channel()) {
             Ok(ch) => Ok(Some(self.with_publisher_confirms(ch)?)),
             Err(err) => {
                 let err: Error = err.into();
@@ -287,7 +287,7 @@ impl AMQPTarget {
                 }
 
                 // close when we know this is a network error.
-                let _ = amqp_block(conn.close(200, "OK".into()));
+                let _ = amqp_block(connection.close(200, "OK".into()));
                 Ok(None)
             }
         }
@@ -299,9 +299,9 @@ impl AMQPTarget {
             return Ok((ch, false));
         }
         // confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 1))
-        if let Err(err) = amqp_block(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
+        if let Err(error) = amqp_block(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
             let _ = amqp_block(ch.close(200, "OK".into()));
-            return Err(err.into());
+            return Err(error.into());
         }
         Ok((ch, true))
     }
@@ -364,8 +364,8 @@ impl AMQPTarget {
 
     // Save - saves the events to the store which will be replayed when the amqp connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -406,8 +406,8 @@ impl AMQPTarget {
     // Close - does nothing and available for interface compatibility.
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(conn) = self.conn.lock().unwrap().as_ref() {
-            return amqp_block(conn.close(200, "OK".into())).map_err(std::convert::Into::into);
+        if let Some(connection) = self.conn.lock().unwrap().as_ref() {
+            return amqp_block(connection.close(200, "OK".into())).map_err(std::convert::Into::into);
         }
         Ok(())
     }
@@ -417,16 +417,16 @@ impl AMQPTarget {
     }
 
     pub fn init_amqp(&self) -> Result<()> {
-        let conn = match dial_amqp(&self.args.url) {
+        let connection = match dial_amqp(&self.args.url) {
             Ok(c) => c,
-            Err(err) => {
-                if xnet::is_conn_refused_err(&err) || xnet::is_conn_reset_err(&err) {
-                    (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
+            Err(error) => {
+                if xnet::is_conn_refused_err(&error) || xnet::is_conn_reset_err(&error) {
+                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
                 }
-                return Err(err);
+                return Err(error);
             }
         };
-        *self.conn.lock().unwrap() = Some(conn);
+        *self.conn.lock().unwrap() = Some(connection);
 
         Ok(())
     }
@@ -439,8 +439,8 @@ pub fn new_amqp_target(id: &str, args: AMQPArgs, logger_once: logger::LogOnce) -
     if args.queue_dir != "" {
         let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-amqp-", id));
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-        if let Err(err) = qs.open() {
-            return Err(anyhow!("unable to initialize the queue store of AMQP `{id}`: {err}"));
+        if let Err(error) = qs.open() {
+            return Err(anyhow!("unable to initialize the queue store of AMQP `{id}`: {error}"));
         }
         queue_store = Some(Arc::new(qs));
     }

@@ -109,11 +109,11 @@ fn invalid_hex_byte(c: u8) -> String {
 }
 
 // hexByte - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
-fn hex_byte(a: u8, b: u8) -> std::result::Result<u8, String> {
-    match (hexval(a), hexval(b)) {
+fn hex_byte(a: u8, byte: u8) -> std::result::Result<u8, String> {
+    match (hexval(a), hexval(byte)) {
         (Some(h), Some(l)) => Ok((h << 4) | l),
         (None, _) => Err(invalid_hex_byte(a)),
-        (_, None) => Err(invalid_hex_byte(b)),
+        (_, None) => Err(invalid_hex_byte(byte)),
     }
 }
 
@@ -183,8 +183,8 @@ fn push_unescaped_char(c: char, builder: &mut Vec<u8>) -> Result<()> {
         '\0' => return Err(anyhow!("got unescaped NULL character")),
         _ => {}
     }
-    let mut buf = [0u8; 4];
-    builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+    let mut buffer = [0u8; 4];
+    builder.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
     Ok(())
 }
 
@@ -197,8 +197,8 @@ fn decode_escape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     }
     // If the escaped character is a special character, just add it to the builder and continue
     if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
-        let mut buf = [0u8; 4];
-        builder.extend_from_slice(s[i + 1].encode_utf8(&mut buf).as_bytes());
+        let mut buffer = [0u8; 4];
+        builder.extend_from_slice(s[i + 1].encode_utf8(&mut buffer).as_bytes());
         return Ok(2);
     }
     // Otherwise it should be a hex-encoded character of the form \XX
@@ -230,11 +230,11 @@ fn decode_string(str_: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&builder).into_owned())
 }
 
-fn set_value(s: &str) -> Result<String> {
-    if s.len() > 0 && s.as_bytes()[0] == b'#' {
-        decode_ber_value(&s[1..])
+fn set_value(text: &str) -> Result<String> {
+    if text.len() > 0 && text.as_bytes()[0] == b'#' {
+        decode_ber_value(&text[1..])
     } else {
-        decode_string(s)
+        decode_string(text)
     }
 }
 

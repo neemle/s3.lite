@@ -82,8 +82,8 @@ pub struct Source {
 }
 
 // encoding/json writes map keys sorted.
-fn sorted_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_map<S: serde::Serializer>(map: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Event represents event notification information defined in

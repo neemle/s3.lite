@@ -99,31 +99,31 @@ fn decode_principal(node: &Node) -> JR<Principal> {
 const STATEMENT_FIELDS: [&str; 7] = ["Sid", "Effect", "Action", "NotAction", "Resource", "NotResource", "Condition"];
 
 /// decode_statement_field - one member of a Statement object.
-fn decode_statement_field(dec: &mut Dec, st: &mut Statement, i: usize, v: &Node, data: &[u8]) {
+fn decode_statement_field(dec: &mut Dec, state: &mut Statement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.sid = dec_string(dec, v, "policy.ID").map_or_else(|| st.sid.clone(), ID),
-        1 => st.effect = dec_string(dec, v, "policy.Effect").map_or(st.effect, |s| Effect(intern(&s))),
-        2 => st.actions = actionset_from_node(v),
-        3 => st.not_actions = actionset_from_node(v),
-        4 => st.resources = method_result(dec, resourceset_from_node(v)),
-        5 => st.not_resources = method_result(dec, resourceset_from_node(v)),
-        _ => st.conditions = method_result(dec, condition::functions_from_node(v, data)),
+        0 => state.sid = dec_string(dec, v, "policy.ID").map_or_else(|| state.sid.clone(), ID),
+        1 => state.effect = dec_string(dec, v, "policy.Effect").map_or(state.effect, |s| Effect(intern(&s))),
+        2 => state.actions = actionset_from_node(v),
+        3 => state.not_actions = actionset_from_node(v),
+        4 => state.resources = method_result(dec, resourceset_from_node(v)),
+        5 => state.not_resources = method_result(dec, resourceset_from_node(v)),
+        _ => state.conditions = method_result(dec, condition::functions_from_node(v, data)),
     }
 }
 
 /// decode_statement - decoding into a Statement struct.
 fn decode_statement(dec: &mut Dec, node: &Node, data: &[u8]) -> Statement {
-    let mut st = Statement::default();
+    let mut state = Statement::default();
     match &node.k {
         K::Null => {}
-        K::Obj(entries) => decode_object(dec, entries, &STATEMENT_FIELDS, |dec, i, v| decode_statement_field(dec, &mut st, i, v, data)),
+        K::Obj(entries) => decode_object(dec, entries, &STATEMENT_FIELDS, |dec, i, v| decode_statement_field(dec, &mut state, i, v, data)),
         _ => dec.type_err(node.kind(), "policy.Statement"),
     }
-    st
+    state
 }
 
 /// decode_slice - a slice field: null is nil, an array decodes every element, anything else is a type error.
-fn decode_slice<T>(dec: &mut Dec, node: &Node, ty: &str, mut elem: impl FnMut(&mut Dec, &Node) -> T) -> Vec<T> {
+fn decode_slice<T>(dec: &mut Dec, node: &Node, ty: &str, mut element: impl FnMut(&mut Dec, &Node) -> T) -> Vec<T> {
     match &node.k {
         K::Null => Vec::new(),
         K::Arr(elems) => elems
@@ -131,7 +131,7 @@ fn decode_slice<T>(dec: &mut Dec, node: &Node, ty: &str, mut elem: impl FnMut(&m
             .enumerate()
             .map(|(i, e)| {
                 dec.push(&i.to_string());
-                let v = elem(dec, e);
+                let v = element(dec, e);
                 dec.pop();
                 v
             })
@@ -187,29 +187,29 @@ pub(super) fn policy_from_json(data: &[u8]) -> std::result::Result<Policy, Strin
 
 const BP_STATEMENT_FIELDS: [&str; 8] = ["Sid", "Effect", "Principal", "Action", "NotAction", "Resource", "NotResource", "Condition"];
 
-fn decode_bp_statement_field(dec: &mut Dec, st: &mut BPStatement, i: usize, v: &Node, data: &[u8]) {
+fn decode_bp_statement_field(dec: &mut Dec, state: &mut BPStatement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.sid = dec_string(dec, v, "policy.ID").map_or_else(|| st.sid.clone(), ID),
-        1 => st.effect = dec_string(dec, v, "policy.Effect").map_or(st.effect, |s| Effect(intern(&s))),
-        2 => st.principal = method_result(dec, decode_principal(v)),
-        3 => st.actions = actionset_from_node(v),
-        4 => st.not_actions = actionset_from_node(v),
-        5 => st.resources = method_result(dec, resourceset_from_node(v)),
-        6 => st.not_resources = method_result(dec, resourceset_from_node(v)),
-        _ => st.conditions = method_result(dec, condition::functions_from_node(v, data)),
+        0 => state.sid = dec_string(dec, v, "policy.ID").map_or_else(|| state.sid.clone(), ID),
+        1 => state.effect = dec_string(dec, v, "policy.Effect").map_or(state.effect, |s| Effect(intern(&s))),
+        2 => state.principal = method_result(dec, decode_principal(v)),
+        3 => state.actions = actionset_from_node(v),
+        4 => state.not_actions = actionset_from_node(v),
+        5 => state.resources = method_result(dec, resourceset_from_node(v)),
+        6 => state.not_resources = method_result(dec, resourceset_from_node(v)),
+        _ => state.conditions = method_result(dec, condition::functions_from_node(v, data)),
     }
 }
 
 fn decode_bp_statement(dec: &mut Dec, node: &Node, data: &[u8]) -> BPStatement {
-    let mut st = BPStatement::default();
+    let mut state = BPStatement::default();
     match &node.k {
         K::Null => {}
         K::Obj(entries) => {
-            decode_object(dec, entries, &BP_STATEMENT_FIELDS, |dec, i, v| decode_bp_statement_field(dec, &mut st, i, v, data))
+            decode_object(dec, entries, &BP_STATEMENT_FIELDS, |dec, i, v| decode_bp_statement_field(dec, &mut state, i, v, data))
         }
         _ => dec.type_err(node.kind(), "policy.BPStatement"),
     }
-    st
+    state
 }
 
 /// decode_bucket_policy - decoding into the subPolicy struct of BucketPolicy.
@@ -244,69 +244,69 @@ pub(super) fn bucket_policy_from_json(data: &[u8]) -> std::result::Result<Bucket
 }
 
 /// raw_text - reads the next JSON value of a serde_json deserializer as raw text.
-fn raw_text<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<u8>, D::Error> {
-    let raw = Box::<serde_json::value::RawValue>::deserialize(d)?;
+fn raw_text<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
     Ok(raw.get().as_bytes().to_vec())
 }
 
 impl<'de> serde::Deserialize<'de> for Policy {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Policy, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Policy, D::Error> {
+        let data = raw_text(deserializer)?;
         policy_from_json(&data).map_err(serde::de::Error::custom)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for BucketPolicy {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<BucketPolicy, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<BucketPolicy, D::Error> {
+        let data = raw_text(deserializer)?;
         bucket_policy_from_json(&data).map_err(serde::de::Error::custom)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Statement {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Statement, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Statement, D::Error> {
+        let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
         let mut dec = Dec::new("Statement", false);
-        let st = decode_statement(&mut dec, &node, &data);
-        dec.finish(st).map_err(|e| serde::de::Error::custom(e.text()))
+        let state = decode_statement(&mut dec, &node, &data);
+        dec.finish(state).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ActionSet {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<ActionSet, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ActionSet, D::Error> {
+        let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
         Ok(actionset_from_node(&node))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ResourceSet {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<ResourceSet, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ResourceSet, D::Error> {
+        let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
         resourceset_from_node(&node).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Resource {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Resource, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Resource, D::Error> {
+        let s = String::deserialize(deserializer)?;
         parse_resource(&s).map_err(|e| serde::de::Error::custom(e.to_string()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Principal {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Principal, D::Error> {
-        let data = raw_text(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Principal, D::Error> {
+        let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
         decode_principal(&node).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Effect {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Effect, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Effect, D::Error> {
+        let s = String::deserialize(deserializer)?;
         Ok(Effect(intern(&s)))
     }
 }

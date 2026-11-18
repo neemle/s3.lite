@@ -83,32 +83,32 @@ pub(crate) fn drive_speed_frames() -> impl FnMut(Frame<admin_types::DriveSpeedTe
 
 impl AdminAPIHandlers {
     /// Unless the root access is permitted for the speed test, the caller needs read and write access to its bucket.
-    async fn check_perf_bucket_access(&self, c: &AdminCall, creds: &auth::Credentials) -> std::result::Result<(), AdminErr> {
+    async fn check_perf_bucket_access(&self, call: &AdminCall, creds: &auth::Credentials) -> std::result::Result<(), AdminErr> {
         if self.app.cfg.api_config.permit_root_access() {
             return Ok(());
         }
-        let (rd, wr) = is_allowed_rw_access(self.app, c, creds, GLOBAL_OBJECT_PERF_BUCKET).await;
-        if rd && wr {
+        let (reader, wr) = is_allowed_rw_access(self.app, call, creds, GLOBAL_OBJECT_PERF_BUCKET).await;
+        if reader && wr {
             return Ok(());
         }
         let message = format!("{} does not have read and write access to '{}' bucket", creds.access_key, GLOBAL_OBJECT_PERF_BUCKET);
-        Err(c.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientPermissions".to_string(), message: message, status_code: STATUS_FORBIDDEN })))
+        Err(call.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientPermissions".to_string(), message: message, status_code: STATUS_FORBIDDEN })))
     }
 
     /// Makes sure the cluster has the room for the test; the bucket of the test is created when the caller named none.
     /// Returns whether the bucket has to be removed when the test is over, and whether the test may tune its concurrency.
-    async fn prepare_object_speed_test(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, p: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
-        let storage_info = object_api.storage_info(&c.ctx, false).await;
-        let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&c.ctx, &storage_info, p.concurrent, p.size, p.autotune);
+    async fn prepare_object_speed_test(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, p: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
+        let storage_info = object_api.storage_info(&call.ctx, false).await;
+        let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&call.ctx, &storage_info, p.concurrent, p.size, p.autotune);
         if !sufficient_capacity {
-            return Err(c.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientCapacity".to_string(), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
+            return Err(call.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientCapacity".to_string(), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
         }
         p.autotune &= can_autotune;
         if !p.bucket.is_empty() {
             return Ok(false);
         }
         p.bucket = GLOBAL_OBJECT_PERF_BUCKET.to_string();
-        let bucket_exists = make_object_perf_bucket(self.app, &c.ctx, &**object_api, &p.bucket).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
+        let bucket_exists = make_object_perf_bucket(self.app, &call.ctx, &**object_api, &p.bucket).await.map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
         Ok(!p.no_clear && !bucket_exists)
     }
 
@@ -116,16 +116,16 @@ impl AdminAPIHandlers {
     // GET operations on the server, supports auto tuning by default by automatically
     // increasing concurrency and stopping when we have reached the limits on the
     // system.
-    pub(crate) async fn object_speed_test_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, creds) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
-        self.check_perf_bucket_access(&c, &creds).await?;
-        let mut p = ObjectSpeedParams::parse(|key| c.form(key));
-        let drop_perf_bucket = self.prepare_object_speed_test(&c, &object_api, &mut p).await?;
+    pub(crate) async fn object_speed_test_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, creds) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        self.check_perf_bucket_access(&call, &creds).await?;
+        let mut p = ObjectSpeedParams::parse(|key| call.form(key));
+        let drop_perf_bucket = self.prepare_object_speed_test(&call, &object_api, &mut p).await?;
         let (api, app) = (*self, self.app);
         let cleanup = scopeguard::guard((object_api, p.bucket.clone(), p.no_clear), move |(object_api, bucket, no_clear)| {
             tokio::spawn(cleanup_object_perf_bucket(app, object_api, bucket, no_clear, drop_perf_bucket));
         });
-        Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
+        Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             let _cleanup = cleanup;
             api.run_object_speed_test(&out, &ctx, p, creds).await;
         }))
@@ -150,14 +150,14 @@ impl AdminAPIHandlers {
     }
 
     // DriveSpeedtestHandler - reports throughput of drives available in the cluster
-    pub(crate) async fn drive_speedtest_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
-        let opts = drive_speed_test_opts(|key| c.form(key));
+    pub(crate) async fn drive_speedtest_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        let options = drive_speed_test_opts(|key| call.form(key));
         let api = *self;
-        Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
+        Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             // Freeze all incoming S3 API calls before running speedtest.
             api.freeze_s3(&ctx).await;
-            let results = api.app.notify.notification_sys.drive_speed_test(&ctx, opts).await;
+            let results = api.app.notify.notification_sys.drive_speed_test(&ctx, options).await;
             pump(&out, &ctx, results, SPEED_TEST_BEAT, drive_speed_frames()).await;
         }))
     }
@@ -176,17 +176,17 @@ pub(crate) async fn cleanup_object_perf_bucket(app: &'static AppState, object_ap
 }
 
 pub(crate) async fn make_object_perf_bucket(app: &'static AppState, ctx: &Ctx, object_api: &dyn ObjectLayer, bucket_name: &str) -> Result<bool> {
-    let repl = &app.repl;
+    let replication = &app.repl;
     let mut bucket_exists = false;
-    if let Err(err) = object_api.make_bucket(ctx, bucket_name, MakeBucketOptions { versioning_enabled: repl.site_replication_sys.is_enabled(), ..Default::default() }).await {
-        if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
+    if let Err(error) = object_api.make_bucket(ctx, bucket_name, MakeBucketOptions { versioning_enabled: replication.site_replication_sys.is_enabled(), ..Default::default() }).await {
+        if s3lite_errkit::find::<_, BucketExists>(&error).is_none() {
             // Only BucketExists error can be ignored.
-            return Err(err);
+            return Err(error);
         }
         bucket_exists = true;
     }
 
-    if repl.site_replication_sys.is_enabled() {
+    if replication.site_replication_sys.is_enabled() {
         let config_data = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
         app.buckets.bucket_metadata_sys.update(ctx, bucket_name, BUCKET_VERSIONING_CONFIG, config_data).await?;
     }
@@ -232,9 +232,9 @@ pub(crate) fn validate_obj_perf_options(_ctx: &Ctx, storage_info: &admin_types::
 // - input entry is not of the type *admin_types.TraceInfo*
 // - errOnly entries are to be traced, not status code 2xx, 3xx.
 // - admin_types.TraceInfo type is asked by opts
-pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
+pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, options: &admin_types::ServiceTraceOpts) -> bool {
     // Reject all unwanted types.
-    let want = opts.trace_types();
+    let want = options.trace_types();
     if !want.includes(trc_info.trace_type) {
         return false;
     }
@@ -242,18 +242,18 @@ pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, opts: &admin_types
     let is_http = trc_info.trace_type.overlaps(admin_types::TRACE_INTERNAL | admin_types::TRACE_S3) && trc_info.http.is_some();
 
     // Check latency...
-    if opts.threshold > Duration::ZERO && trc_info.duration < opts.threshold {
+    if options.threshold > Duration::ZERO && trc_info.duration < options.threshold {
         return false;
     }
 
     // Check internal path
     let is_internal = is_http && has_prefix(&trc_info.http.as_ref().unwrap().req_info.path, &(SYS_RESERVED_BUCKET_PATH.to_string() + SLASH_SEPARATOR));
-    if is_internal && !opts.internal {
+    if is_internal && !options.internal {
         return false;
     }
 
     // Filter non-errors.
-    if is_http && opts.only_errors && trc_info.http.as_ref().unwrap().resp_info.status_code < 400 {
+    if is_http && options.only_errors && trc_info.http.as_ref().unwrap().resp_info.status_code < 400 {
         return false;
     }
 
@@ -262,11 +262,11 @@ pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, opts: &admin_types
 
 /// The trace options of a request (the query parameters).
 pub fn extract_trace_options(form: impl Fn(&str) -> String) -> (admin_types::ServiceTraceOpts, Result<()>) {
-    let mut opts = admin_types::ServiceTraceOpts::default();
-    if let Err(err) = opts.parse_form(&form) {
-        return (opts, Err(err));
+    let mut options = admin_types::ServiceTraceOpts::default();
+    if let Err(error) = options.parse_form(&form) {
+        return (options, Err(error));
     }
-    (opts, Ok(()))
+    (options, Ok(()))
 }
 
 #[cfg(test)]
@@ -329,19 +329,19 @@ mod tests {
 
     #[test]
     fn extract_trace_options_reads_the_flags() {
-        let (opts, res) = extract_trace_options(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
-        assert!(res.is_ok() && opts.s3 && opts.only_errors && !opts.internal);
-        assert_eq!(opts.threshold, Duration::from_secs(2));
+        let (options, res) = extract_trace_options(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
+        assert!(res.is_ok() && options.s3 && options.only_errors && !options.internal);
+        assert_eq!(options.threshold, Duration::from_secs(2));
         assert!(extract_trace_options(form(&[("threshold", "junk")])).1.is_err());
     }
 
     #[test]
     fn should_trace_filters_by_type_threshold_and_status() {
-        let opts = admin_types::ServiceTraceOpts { s3: true, ..Default::default() };
+        let options = admin_types::ServiceTraceOpts { s3: true, ..Default::default() };
         let mut info = admin_types::TraceInfo { trace_type: admin_types::TRACE_S3, ..Default::default() };
-        assert!(should_trace(&info, &opts));
+        assert!(should_trace(&info, &options));
         info.trace_type = admin_types::TRACE_OS;
-        assert!(!should_trace(&info, &opts), "type not asked for");
+        assert!(!should_trace(&info, &options), "type not asked for");
         let slow = admin_types::ServiceTraceOpts { s3: true, threshold: Duration::from_secs(1), ..Default::default() };
         info.trace_type = admin_types::TRACE_S3;
         assert!(!should_trace(&info, &slow), "faster than the threshold");

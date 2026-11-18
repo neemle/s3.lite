@@ -103,9 +103,9 @@ impl Src {
 }
 
 impl Read for Src {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match self.data.read(buf)? {
-            0 if self.fail_at_end && !buf.is_empty() => Err(std::io::Error::other("boom")),
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match self.data.read(buffer)? {
+            0 if self.fail_at_end && !buffer.is_empty() => Err(std::io::Error::other("boom")),
             n => Ok(n),
         }
     }
@@ -124,15 +124,15 @@ pub struct TestWriter {
 }
 
 impl Write for TestWriter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         if self.fail_write {
             return Err(std::io::Error::other("disk full"));
         }
         if self.zero_write {
             return Ok(0);
         }
-        let n = if self.max == 0 { buf.len() } else { buf.len().min(self.max) };
-        self.out.extend_from_slice(&buf[..n]);
+        let n = if self.max == 0 { buffer.len() } else { buffer.len().min(self.max) };
+        self.out.extend_from_slice(&buffer[..n]);
         Ok(n)
     }
 

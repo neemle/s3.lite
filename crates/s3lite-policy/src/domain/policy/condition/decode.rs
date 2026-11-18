@@ -35,8 +35,8 @@ fn decode_values(elems: &[Node], data: &[u8]) -> std::result::Result<Vec<Value>,
     for e in elems {
         match value_from_node(e, data) {
             Ok(v) => values.push(v),
-            Err(err) => {
-                first.get_or_insert(err);
+            Err(error) => {
+                first.get_or_insert(error);
             }
         }
     }

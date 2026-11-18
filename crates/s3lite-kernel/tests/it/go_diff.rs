@@ -7,8 +7,8 @@
 use s3lite_kernel::domain::kernel::{ellipses, net, wildcard};
 use serde_json::Value;
 
-fn fixture(s: &str) -> Value {
-    serde_json::from_str(s).unwrap()
+fn fixture(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
 }
 
 fn report(what: &str, bad: Vec<String>) {
@@ -250,23 +250,23 @@ fn env_semantics_match_s3lite_pkg_env() {
     // env://user:pass@host/path is fetched from the web (JWT HS512 signed with the password), cached in _KEY.
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
-    let srv = std::thread::spawn(move || {
+    let server = std::thread::spawn(move || {
         let (mut s, _) = l.accept().unwrap();
-        let mut buf = vec![0u8; 8192];
-        let n = s.read(&mut buf).unwrap();
-        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+        let mut buffer = vec![0u8; 8192];
+        let n = s.read(&mut buffer).unwrap();
+        let request = String::from_utf8_lossy(&buffer[..n]).to_string();
         let body = "http://127.0.0.{1..4}:9000/data{1...4}";
         let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
-        req
+        request
     });
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_WEB", format!("env://s3.lite:srv123@127.0.0.1:{}/webhook/v1/getenv/default/s3.lite", port)) };
     let (v, user, pwd) = env::lookup_env("PKGDIFF_ENV_WEB").unwrap();
     assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "s3.lite", "srv123"));
-    let req = srv.join().unwrap();
-    assert!(req.starts_with("GET /webhook/v1/getenv/default/s3.lite?key=PKGDIFF_ENV_WEB HTTP/1.1"), "{}", req);
-    let tok = req.lines().find_map(|l| l.strip_prefix("authorization: Bearer ").or_else(|| l.strip_prefix("Authorization: Bearer "))).expect("bearer token").trim().to_string();
-    let parts: Vec<&str> = tok.split('.').collect();
+    let request = server.join().unwrap();
+    assert!(request.starts_with("GET /webhook/v1/getenv/default/s3.lite?key=PKGDIFF_ENV_WEB HTTP/1.1"), "{}", request);
+    let token = request.lines().find_map(|l| l.strip_prefix("authorization: Bearer ").or_else(|| l.strip_prefix("Authorization: Bearer "))).expect("bearer token").trim().to_string();
+    let parts: Vec<&str> = token.split('.').collect();
     use base64::Engine;
     let dec = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).unwrap();
     let hdr: Value = serde_json::from_slice(&dec(parts[0])).unwrap();

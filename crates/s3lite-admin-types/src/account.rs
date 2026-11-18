@@ -168,6 +168,6 @@ fn ser_map_nil<S: serde::Serializer>(v: &HashMap<String, u64>, s: S) -> std::res
     if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
 }
 
-fn de_map_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, u64>, D::Error> {
-    Ok(<Option<HashMap<String, u64>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+fn de_map_nil<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, u64>, D::Error> {
+    Ok(<Option<HashMap<String, u64>> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }

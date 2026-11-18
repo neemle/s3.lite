@@ -44,19 +44,19 @@ fn hooks() {
 }
 
 fn ctx_with_request_info() -> logger::Ctx {
-    let req = new_req_info("", "", "", "", "GetObject", "photos", "cat.jpg");
-    req.append_tags("pool", "1");
-    set_req_info(&ctx(), req)
+    let request = new_req_info("", "", "", "", "GetObject", "photos", "cat.jpg");
+    request.append_tags("pool", "1");
+    set_req_info(&ctx(), request)
 }
 
 #[test]
 fn to_entry_reads_the_request_and_the_response_headers() {
     let _e = env();
-    let (req, mut resp) = (request_headers(), response_headers(&[("x-amz-request-id", "REQ1"), ("content-type", "image/jpeg")]));
+    let (request, mut response) = (request_headers(), response_headers(&[("x-amz-request-id", "REQ1"), ("content-type", "image/jpeg")]));
     // the ETag is quoted on the wire, the entry shows it without the quotes
-    resp.insert("etag", HeaderValue::from_static("\"abc\""));
+    response.insert("etag", HeaderValue::from_static("\"abc\""));
     let claims = HashMap::from([("sub".to_string(), serde_json::json!("u1"))]);
-    let e = message::to_entry(&call(&req, &resp), claims, "dep-1");
+    let e = message::to_entry(&call(&request, &response), claims, "dep-1");
     assert_eq!((e.version.as_str(), e.deployment_id.as_str()), ("1", "dep-1"));
     assert_eq!(e.remote_host, "203.0.113.5", "the client address is the one the caller resolved");
     assert_eq!((e.req_host.as_str(), e.req_path.as_str()), ("s3.local", "/photos/cat.jpg"));
@@ -82,8 +82,8 @@ fn audit_log_sends_an_incoming_entry_with_the_response_statistics() {
     hooks();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    let (req, resp) = (request_headers(), response_headers(&[("x-amz-request-id", "R2")]));
-    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), response_info());
+    let (request, response) = (request_headers(), response_headers(&[("x-amz-request-id", "R2")]));
+    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), response_info());
     let a = sink.audits.lock();
     assert_eq!(a.len(), 1);
     let e = &a[0];
@@ -104,10 +104,10 @@ fn the_status_text_is_the_one_go_prints() {
     let _e = env();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    let (req, resp) = (request_headers(), HeaderMap::new());
+    let (request, response) = (request_headers(), HeaderMap::new());
     for code in [200_u16, 413, 416, 499] {
         let info = ResponseInfo { status_code: code, ..response_info().unwrap() };
-        logger::audit_log_with(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), Some(info));
+        logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), Some(info));
     }
     let a = sink.audits.lock();
     let texts: Vec<&str> = a.iter().map(|e| e.api.status.as_str()).collect();
@@ -119,8 +119,8 @@ fn without_response_statistics_the_status_is_empty_and_the_output_unknown() {
     let _e = env();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
-    let (req, resp) = (request_headers(), HeaderMap::new());
-    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), None);
+    let (request, response) = (request_headers(), HeaderMap::new());
+    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), None);
     let a = sink.audits.lock();
     assert_eq!(a[0].api.output_bytes, -1, "-1 marks unknown output bytes");
     assert_eq!(a[0].api.status_code, 0);
@@ -133,10 +133,10 @@ fn filter_keys_are_removed_from_every_map() {
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
     let claims = HashMap::from([("secret".to_string(), serde_json::json!(1)), ("keep".to_string(), serde_json::json!(2))]);
-    let mut req = request_headers();
-    req.insert("secret", HeaderValue::from_static("x"));
-    let resp = response_headers(&[("secret", "y")]);
-    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&req, &resp)), (claims, &["secret", "Secret"]), None);
+    let mut request = request_headers();
+    request.insert("secret", HeaderValue::from_static("x"));
+    let response = response_headers(&[("secret", "y")]);
+    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (claims, &["secret", "Secret"]), None);
     let a = sink.audits.lock();
     assert!(!a[0].req_claims.contains_key("secret") && a[0].req_claims.contains_key("keep"));
     assert!(!a[0].req_header.contains_key("Secret"));
@@ -164,8 +164,8 @@ fn audit_log_without_a_call_sends_the_context_entry() {
 fn audit_log_does_nothing_without_audit_targets() {
     let _e = env();
     logger::set_http_hooks(HttpHooks { deployment_id: std::sync::Arc::new(|| -> String { panic!("must not be consulted") }), server_version: std::sync::Arc::new(String::new) });
-    let (req, resp) = (request_headers(), HeaderMap::new());
-    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&req, &resp)), (HashMap::new(), &[]), response_info());
+    let (request, response) = (request_headers(), HeaderMap::new());
+    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), response_info());
 }
 
 #[test]

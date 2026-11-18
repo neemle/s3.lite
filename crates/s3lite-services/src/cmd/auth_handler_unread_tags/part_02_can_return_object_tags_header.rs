@@ -12,7 +12,7 @@ use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
 use super::*;
 
-pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, version_id: &str, existing_tags: &str) -> bool {
+pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, version_id: &str, existing_tags: &str) -> bool {
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
         return false;
@@ -22,20 +22,20 @@ pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     req_info.set_version_id(version_id.to_string());
     scopeguard::defer! { req_info.set_version_id(prev_vid); }
 
-    if is_action_explicitly_denied_with(auth, ctx, r, policy::GET_OBJECT_TAGGING_ACTION, TagCtx { existing: existing_tags, request: None }).await {
+    if is_action_explicitly_denied_with(auth, ctx, request_head, policy::GET_OBJECT_TAGGING_ACTION, TagCtx { existing: existing_tags, request: None }).await {
         return false;
     }
     let (ver_action, ok) = object_version_action(policy::GET_OBJECT_TAGGING_ACTION, version_id);
     if ok
-        && is_action_explicitly_denied_with(auth, ctx, r, ver_action, TagCtx { existing: existing_tags, request: None }).await {
+        && is_action_explicitly_denied_with(auth, ctx, request_head, ver_action, TagCtx { existing: existing_tags, request: None }).await {
             return false;
         }
-    if authorize_versioned_request_with_existing_tags(auth, ctx, r, (policy::GET_OBJECT_TAGGING_ACTION, version_id), existing_tags).await == ERR_NONE {
+    if authorize_versioned_request_with_existing_tags(auth, ctx, request_head, (policy::GET_OBJECT_TAGGING_ACTION, version_id), existing_tags).await == ERR_NONE {
         return true;
     }
     !req_info.cred.read().access_key.is_empty() &&
-        sigv4_verify::signed_header_names(r).is_some() &&
-        authorize_request_with_existing_tags_with(auth, ctx, r, policy::REPLICATE_TAGS_ACTION, existing_tags).await == ERR_NONE
+        sigv4_verify::signed_header_names(request_head).is_some() &&
+        authorize_request_with_existing_tags_with(auth, ctx, request_head, policy::REPLICATE_TAGS_ACTION, existing_tags).await == ERR_NONE
 }
 
 // authorizeRequestWithUnreadTags decides whether to disclose readErr for an
@@ -48,18 +48,18 @@ pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
 // policies and return the storage error if normal authorization accepts one.
 // If no candidate passes, keep AccessDenied. This is not an exhaustive policy
 // solver. For any other error, NoSuchKey among them, the tags stay empty.
-pub async fn authorize_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorize_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     
-    let s3_err = authorize_request_with(auth, ctx, r, action).await;
+    let s3_err = authorize_request_with(auth, ctx, request_head, action).await;
     if s3_err == ERR_NONE || to_api_error(ctx, read_err).http_status_code < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
         return s3_err;
     }
-    authorize_request_with_tag_candidates(auth, ctx, r, action, s3_err).await
+    authorize_request_with_tag_candidates(auth, ctx, request_head, action, s3_err).await
 }
 
-pub(crate) async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3_err: APIErrorCode) -> APIErrorCode {
-    for existing_tags in policy_existing_object_tags_with(auth, ctx, r, action).await.iter() {
-        if authorize_request_with_existing_tags_with(auth, ctx, r, action, existing_tags).await == ERR_NONE {
+pub(crate) async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, s3_err: APIErrorCode) -> APIErrorCode {
+    for existing_tags in policy_existing_object_tags_with(auth, ctx, request_head, action).await.iter() {
+        if authorize_request_with_existing_tags_with(auth, ctx, request_head, action, existing_tags).await == ERR_NONE {
             return ERR_NONE;
         }
     }
@@ -78,7 +78,7 @@ pub(crate) const MAX_EXISTING_TAG_CANDIDATES: usize = 64;
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
+pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> Vec<String> {
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
         return Vec::new();
@@ -102,29 +102,29 @@ pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &C
             Ok(p) => p,
             Err(_err) => return Vec::new(),
         };
-        let values = get_condition_values(auth.iam, r, &req_info.region.get(), &auth::anonymous_credentials());
+        let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
         let mut from_set: Vec<HashMap<String, String>> = Vec::new();
-        for st in p.statements.iter() {
-            let mut match_st = st.clone();
+        for state in p.statements.iter() {
+            let mut match_st = state.clone();
             match_st.effect = policy::ALLOW;
             match_st.conditions = Default::default();
             if match_st.is_allowed(&policy::BucketPolicyArgs { action: action, bucket_name: bucket.clone(), object_name: object.clone(), condition_values: values.clone(), ..Default::default() }) {
-                add(&mut denies, st.effect, &st.conditions, &values, &mut from_set);
+                add(&mut denies, state.effect, &state.conditions, &values, &mut from_set);
             }
         }
         allows.push(from_set);
     } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.initialized() {
-        let values = get_condition_values(auth.iam, r, "", &req_info.cred.get());
+        let values = get_condition_values(auth.iam, request_head, "", &req_info.cred.get());
         let policy_sets = auth.iam.iam_sys.unread_tag_policy_sets(&req_info.cred.get()).await;
         for policies in policy_sets.iter() {
             let mut from_set: Vec<HashMap<String, String>> = Vec::new();
             for p in policies.iter() {
-                for st in p.statements.iter() {
-                    let mut match_st = st.clone();
+                for state in p.statements.iter() {
+                    let mut match_st = state.clone();
                     match_st.effect = policy::ALLOW;
                     match_st.conditions = Default::default();
                     if match_st.is_allowed(&policy::Args { action: action, bucket_name: bucket.clone(), object_name: object.clone(), condition_values: values.clone(), ..Default::default() }) {
-                        add(&mut denies, st.effect, &st.conditions, &values, &mut from_set);
+                        add(&mut denies, state.effect, &state.conditions, &values, &mut from_set);
                     }
                 }
             }

@@ -56,18 +56,18 @@ pub fn lookup_config(kvs: &KVS) -> (Config, Result<()>) {
         expiration_workers: 100,
     };
 
-    if let Err(err) = config::check_valid_keys(config::ILM_SUB_SYS, kvs, &DEFAULT_KVS, &DEPRECATED_KEYS) {
-        return (cfg, Err(err));
+    if let Err(error) = config::check_valid_keys(config::ILM_SUB_SYS, kvs, &DEFAULT_KVS, &DEPRECATED_KEYS) {
+        return (cfg, Err(error));
     }
 
     let tw: i64 = match env::get_value(ENV_ILM_TRANSITION_WORKERS, &kvs.get_with_default(TRANSITION_WORKERS, &DEFAULT_KVS)).parse() {
         Ok(v) => v,
-        Err(err) => return (cfg, Err(err.into())),
+        Err(error) => return (cfg, Err(error.into())),
     };
 
     let ew: i64 = match env::get_value(ENV_ILM_EXPIRATION_WORKERS, &kvs.get_with_default(EXPIRATION_WORKERS, &DEFAULT_KVS)).parse() {
         Ok(v) => v,
-        Err(err) => return (cfg, Err(err.into())),
+        Err(error) => return (cfg, Err(error.into())),
     };
 
     cfg.transition_workers = tw;

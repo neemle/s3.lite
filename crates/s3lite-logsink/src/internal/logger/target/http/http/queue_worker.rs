@@ -152,10 +152,10 @@ impl<'a> QueueWorker<'a> {
                 self.buf.extend_from_slice(&b);
                 true
             }
-            Err(err) => {
+            Err(error) => {
                 self.target.log_once_if(
                     self.ctx.clone(),
-                    anyhow!("unable to encode webhook log entry, err  '{err}' entry: {entry}\n"),
+                    anyhow!("unable to encode webhook log entry, err  '{error}' entry: {entry}\n"),
                     &self.name,
                 );
                 self.target.failed_messages.fetch_add(1, Ordering::SeqCst);
@@ -181,14 +181,14 @@ impl<'a> QueueWorker<'a> {
         let mut retries: isize = 0;
         loop {
             self.maybe_spawn_worker();
-            let Err(err) = self.send_batch() else { return true };
+            let Err(error) = self.send_batch() else { return true };
             // errors.Is(err, context.Canceled)
             if self.ctx.is_cancelled() {
                 return false;
             }
             self.target.log_once_if(
                 CancellationToken::new(),
-                anyhow!("unable to send audit/log entry(s) to '{}' err '{err}': {}", self.name, self.count),
+                anyhow!("unable to send audit/log entry(s) to '{}' err '{error}': {}", self.name, self.count),
                 &self.name,
             );
             std::thread::sleep(retry_intvl);
@@ -204,8 +204,8 @@ impl<'a> QueueWorker<'a> {
 
     fn send_batch(&self) -> Result<()> {
         if self.is_dir_queue {
-            let st = self.target.store.read().clone().unwrap();
-            return st.put_multiple(self.entries.clone()).map(|_| ());
+            let state = self.target.store.read().clone().unwrap();
+            return state.put_multiple(self.entries.clone()).map(|_| ());
         }
         let payload = Payload { bytes: &self.buf, count: self.count, content_type: &self.target.payload_type };
         block_on(self.target.send(self.ctx.clone(), &payload, self.target.http_timeout))

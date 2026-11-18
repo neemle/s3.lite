@@ -18,9 +18,9 @@ async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
 
 /// A state of its own; the pool and rebalance routes exist on erasure setups only.
 fn fresh(erasure: bool) -> &'static AppState {
-    let st: &'static AppState = Box::leak(Box::new(AppState::new()));
-    st.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
-    st
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    state.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
+    state
 }
 
 /// The pool and rebalance routes with a request that matches them, and the method that is not served on the path.
@@ -56,28 +56,28 @@ fn all() -> Vec<(&'static str, String, &'static str)> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_of_the_family_is_served_for_its_method_only() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, uri, other) in all() {
-        let served = status(st, m, &uri).await;
+        let served = status(state, m, &uri).await;
         assert!(served != 404 && served != 405, "{m} {uri}: {served}");
-        assert_eq!(status(st, other, &uri).await, 405, "{other} {uri}: known path, other method");
+        assert_eq!(status(state, other, &uri).await, 405, "{other} {uri}: known path, other method");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn pools_and_rebalance_exist_only_on_erasure_setups() {
-    let st = fresh(false);
+    let state = fresh(false);
     for (m, path, _) in POOLS {
-        assert_eq!(status(st, m, &format!("{A}{path}")).await, 404, "{m} {path}");
+        assert_eq!(status(state, m, &format!("{A}{path}")).await, 404, "{m} {path}");
     }
     for (m, path, _) in OTHERS {
-        assert!(status(st, m, &format!("{A}{path}")).await != 404, "{m} {path}: served on every setup");
+        assert!(status(state, m, &format!("{A}{path}")).await != 404, "{m} {path}: served on every setup");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, path) in [
         ("GET", "/minio/admin/v3/pools/list"),
         ("POST", "/minio/admin/v3/pools/decommission?pool=p"),
@@ -87,19 +87,19 @@ async fn the_old_routes_are_gone() {
         ("GET", "/minio/admin/v3/list-jobs"),
         ("POST", "/minio/admin/v3/start-job"),
     ] {
-        assert_eq!(status(st, m, path).await, 404, "{m} {path}");
+        assert_eq!(status(state, m, path).await, 404, "{m} {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, uri, _) in all() {
-        let resp = send(st, m, &uri).await;
-        assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
-        assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
-        assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
-        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let response = send(state, m, &uri).await;
+        assert_eq!(response.status().as_u16(), 503, "{m} {uri}");
+        assert_eq!(response.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+        assert!(response.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let body = String::from_utf8_lossy(&body);
         assert!(body.starts_with("{\"error\":") && body.contains("Server not initialized"), "{uri}: {body}");
     }
@@ -107,8 +107,8 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 
 #[test]
 fn a_job_id_names_the_section_of_its_job() {
-    let req = batch_request_of_id("replicate-0123").unwrap();
-    assert!(req.id == "replicate-0123" && req.replicate.is_some() && req.key_rotate.is_none() && req.expire.is_none());
+    let request = batch_request_of_id("replicate-0123").unwrap();
+    assert!(request.id == "replicate-0123" && request.replicate.is_some() && request.key_rotate.is_none() && request.expire.is_none());
     assert!(batch_request_of_id("keyrotate-1").unwrap().key_rotate.is_some());
     assert!(batch_request_of_id("expire-1").unwrap().expire.is_some());
     assert!(batch_request_of_id("bogus-1").is_err(), "unknown type prefix");
@@ -129,7 +129,7 @@ fn replicate_jobs_get_the_snowball_defaults_unless_set() {
 #[test]
 fn a_job_definition_needs_exactly_one_section() {
     for bad in ["{}", "replicate: {}\nexpire: {}\n", ":: [", "- 1\n- 2\n"] {
-        let err = parse_batch_job(bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} must not parse"));
-        assert!(err.http_status_code >= 400, "{bad:?}: {}", err.http_status_code);
+        let error = parse_batch_job(bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} must not parse"));
+        assert!(error.http_status_code >= 400, "{bad:?}: {}", error.http_status_code);
     }
 }

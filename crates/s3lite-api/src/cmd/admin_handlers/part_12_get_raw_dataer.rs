@@ -9,11 +9,11 @@ pub(crate) fn create_host_anonymizer_for_fs_mode(app: &'static AppState) -> Hash
     ]);
 
     let api_endpoints = get_api_endpoints(app);
-    for ep in api_endpoints.iter() {
-        if ep.len() == 0 {
+    for endpoint in api_endpoints.iter() {
+        if endpoint.len() == 0 {
             continue;
         }
-        if let Ok(url) = xnet::parse_httpurl(ep) {
+        if let Ok(url) = xnet::parse_httpurl(endpoint) {
             // In FS mode the drive names don't include the host.
             // So mapping just the host should be sufficient.
             host_anonymizer.insert(url.host.clone(), "server1".to_string());

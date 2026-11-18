@@ -11,42 +11,42 @@ impl AdminAPIHandlers {
     // ListIdentityProviderCfg:
     //
     // GET /api/v1/identity-providers/openid -> lists openid provider configs.
-    pub(crate) async fn list_identity_provider_cfg(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let idp_cfg_type = idp_config_type(&c)?;
-        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
+    pub(crate) async fn list_identity_provider_cfg(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let idp_cfg_type = idp_config_type(&call)?;
+        let config = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let cfg_list = match idp_cfg_type.as_str() {
-            admin_types::OPENID_IDP_CFG => self.app.iam.iam_sys.open_id_config.read().get_config_list(&cfg),
-            admin_types::LDAPIDP_CFG => self.app.iam.iam_sys.ldap_config.read().get_config_list(&cfg),
-            _ => return Err(c.fail(ERR_NOT_IMPLEMENTED)),
+            admin_types::OPENID_IDP_CFG => self.app.iam.iam_sys.open_id_config.read().get_config_list(&config),
+            admin_types::LDAPIDP_CFG => self.app.iam.iam_sys.ldap_config.read().get_config_list(&config),
+            _ => return Err(call.fail(ERR_NOT_IMPLEMENTED)),
         };
-        c.ok_json(&c.or_fail(cfg_list)?)
+        call.ok_json(&call.or_fail(cfg_list)?)
     }
 
     // GetIdentityProviderCfg:
     //
     // GET /api/v1/identity-providers/openid/dex_test
-    pub(crate) async fn get_identity_provider_cfg(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let idp_cfg_type = idp_config_type(&c)?;
-        let cfg_name = c.var("name");
-        let cfg_infos = self.idp_config_infos(&c, &idp_cfg_type, &cfg_name)?;
-        c.ok_json(&admin_types::IDPConfig { type_: idp_cfg_type, name: cfg_name, info: cfg_infos })
+    pub(crate) async fn get_identity_provider_cfg(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let idp_cfg_type = idp_config_type(&call)?;
+        let cfg_name = call.var("name");
+        let cfg_infos = self.idp_config_infos(&call, &idp_cfg_type, &cfg_name)?;
+        call.ok_json(&admin_types::IDPConfig { type_: idp_cfg_type, name: cfg_name, info: cfg_infos })
     }
 
     /// The configuration of one identity provider, as the server config and the environment give it.
-    fn idp_config_infos(&self, c: &AdminCall, idp_cfg_type: &str, cfg_name: &str) -> Failable<Vec<admin_types::IDPCfgInfo>> {
+    fn idp_config_infos(&self, call: &AdminCall, idp_cfg_type: &str, cfg_name: &str) -> Failable<Vec<admin_types::IDPCfgInfo>> {
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let infos = match idp_cfg_type {
             admin_types::OPENID_IDP_CFG => self.app.iam.iam_sys.open_id_config.read().get_config_info(&cfg, cfg_name),
             admin_types::LDAPIDP_CFG => self.app.iam.iam_sys.ldap_config.read().get_config_info(&cfg, cfg_name),
-            _ => return Err(c.fail(ERR_NOT_IMPLEMENTED)),
+            _ => return Err(call.fail(ERR_NOT_IMPLEMENTED)),
         };
-        infos.map_err(|err| {
-            if s3lite_errkit::has(&err, &crate::internal::config::identity::ProviderConfigNotFound) {
-                return c.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET);
+        infos.map_err(|error| {
+            if s3lite_errkit::has(&error, &crate::internal::config::identity::ProviderConfigNotFound) {
+                return call.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET);
             }
-            c.fail_err(&err)
+            call.fail_err(&error)
         })
     }
 
@@ -55,20 +55,20 @@ impl AdminAPIHandlers {
     // DELETE /api/v1/identity-providers/openid/dex_test
     //
     // The sub-systems of the identity providers are not dynamic: the reply tells that a restart applies the change.
-    pub(crate) async fn delete_identity_provider_cfg(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let idp_cfg_type = idp_config_type(&c)?;
-        let cfg_name = c.var("name");
+    pub(crate) async fn delete_identity_provider_cfg(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let idp_cfg_type = idp_config_type(&call)?;
+        let cfg_name = call.var("name");
         let sub_sys = idp_sub_sys(&idp_cfg_type);
-        let cfg_infos = self.idp_config_infos(&c, &idp_cfg_type, &cfg_name)?;
+        let cfg_infos = self.idp_config_infos(&call, &idp_cfg_type, &cfg_name)?;
         if cfg_infos.iter().any(|ci| ci.is_cfg && ci.is_env) {
-            return Err(c.fail(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN));
+            return Err(call.fail(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN));
         }
-        let mut cfg = c.or_fail(read_server_config_with(self.app, &c.ctx, &*object_api, &[]).await)?;
+        let mut config = call.or_fail(read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await)?;
         let cfg_key = if cfg_name == admin_types::DEFAULT { sub_sys.to_string() } else { format!("{sub_sys}:{cfg_name}") };
-        c.or_fail(cfg.del_kvs(&cfg_key))?;
-        self.validate_idp_config(&c, &cfg, sub_sys).await?;
-        c.or_fail(save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await)?;
-        c.ok_json(&serde_json::json!({ "restart": true }))
+        call.or_fail(config.del_kvs(&cfg_key))?;
+        self.validate_idp_config(&call, &config, sub_sys).await?;
+        call.or_fail(save_server_config_with(&self.app.cfg, &call.ctx, &*object_api, &config).await)?;
+        call.ok_json(&serde_json::json!({ "restart": true }))
     }
 }

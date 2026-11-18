@@ -16,8 +16,8 @@ pub(super) fn is_name_byte(c: u8) -> bool {
 
 /// isName: the bytes must be valid UTF-8 (a RuneError of size 1 is not a name) and follow the XML name production.
 pub(super) fn is_name(s: &[u8]) -> bool {
-    let Ok(st) = std::str::from_utf8(s) else { return false };
-    let mut it = st.chars();
+    let Ok(state) = std::str::from_utf8(s) else { return false };
+    let mut it = state.chars();
     match it.next() {
         Some(c) if in_table(FIRST, c) => {}
         _ => return false,

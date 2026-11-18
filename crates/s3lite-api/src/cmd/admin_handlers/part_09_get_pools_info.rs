@@ -184,14 +184,14 @@ pub(crate) async fn get_kubernetes_info(dctx: &Ctx) -> admin_types::KubernetesIn
         }
     };
 
-    let resp = match client.get(KUBERNETES_VERSION_ENDPOINT).send().await {
+    let response = match client.get(KUBERNETES_VERSION_ENDPOINT).send().await {
         Ok(r) => r,
         Err(err) => {
             ki.error = err.to_string();
             return ki;
         }
     };
-    match resp.json::<admin_types::KubernetesInfo>().await {
+    match response.json::<admin_types::KubernetesInfo>().await {
         Ok(v) => ki = v,
         Err(err) => {
             ki.error = err.to_string();

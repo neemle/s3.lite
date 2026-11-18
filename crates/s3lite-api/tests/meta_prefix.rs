@@ -14,8 +14,8 @@ fn nodes_with_a_different_prefix_do_not_join_and_the_message_names_the_variable(
     assert!(own.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite)).is_ok(), "same prefix: the nodes join");
     assert!(upstream.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream)).is_ok());
     for (a, b) in [(&own, &upstream), (&upstream, &own)] {
-        let err = a.diff(b).expect_err("a different prefix must be refused").to_string();
-        assert!(err.contains(ENV_INTERNAL_META_PREFIX), "{err}");
+        let error = a.diff(b).expect_err("a different prefix must be refused").to_string();
+        assert!(error.contains(ENV_INTERNAL_META_PREFIX), "{error}");
     }
     assert!(own.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "the default is part of the compared settings");
     assert!(!upstream.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "an upstream-prefix node sends what an upstream node sends");

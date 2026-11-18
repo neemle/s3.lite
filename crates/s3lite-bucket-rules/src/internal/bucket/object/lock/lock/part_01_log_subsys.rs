@@ -79,17 +79,17 @@ impl std::fmt::Display for LegalHoldStatus {
 }
 
 pub fn parse_legal_hold_status(hold_str: &str) -> LegalHoldStatus {
-    let mut st = LegalHoldStatus::default();
+    let mut state = LegalHoldStatus::default();
     match hold_str.to_uppercase().as_str() {
         "ON" => {
-            st = LEGAL_HOLD_ON.clone();
+            state = LEGAL_HOLD_ON.clone();
         }
         "OFF" => {
-            st = LEGAL_HOLD_OFF.clone();
+            state = LEGAL_HOLD_OFF.clone();
         }
         _ => {}
     }
-    st
+    state
 }
 
 // Bypass retention governance header.
@@ -134,9 +134,9 @@ fn to_ntp(t: std::time::SystemTime) -> [u8; 8] {
 }
 
 // nanoseconds since the Unix epoch
-fn from_ntp(b: &[u8]) -> i128 {
-    let secs = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i128 - NTP_EPOCH_OFFSET;
-    let frac = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as i128;
+fn from_ntp(bytes: &[u8]) -> i128 {
+    let secs = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as i128 - NTP_EPOCH_OFFSET;
+    let frac = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as i128;
     secs * 1_000_000_000 + ((frac * 1_000_000_000) >> 32)
 }
 
@@ -147,8 +147,8 @@ fn unix_nanos(t: std::time::SystemTime) -> i128 {
 // ntpConnect - a UDP socket with the given timeouts and the resolved address of the NTP server.
 fn ntp_connect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, std::net::SocketAddr)> {
     use std::net::{ToSocketAddrs, UdpSocket};
-    let addr = if server.starts_with('[') || server.matches(':').count() == 1 { server.to_string() } else { format!("{}:123", server) };
-    let remote = addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("ntp: cannot resolve {}", server))?;
+    let address = if server.starts_with('[') || server.matches(':').count() == 1 { server.to_string() } else { format!("{}:123", server) };
+    let remote = address.to_socket_addrs()?.next().ok_or_else(|| anyhow!("ntp: cannot resolve {}", server))?;
     let sock = UdpSocket::bind(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     sock.set_read_timeout(Some(timeout))?;
     sock.set_write_timeout(Some(timeout))?;
@@ -158,20 +158,20 @@ fn ntp_connect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, 
 // ntpTime - one SNTP (RFC 4330) exchange; returns |offset| and whether the server clock is ahead.
 fn ntp_time(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
     let (sock, remote) = ntp_connect(server, timeout)?;
-    let mut req = [0u8; 48];
-    req[0] = 0x23; // LI 0, version 4, mode 3 (client)
+    let mut request = [0u8; 48];
+    request[0] = 0x23; // LI 0, version 4, mode 3 (client)
     let t1 = std::time::SystemTime::now();
-    req[40..48].copy_from_slice(&to_ntp(t1));
-    sock.send_to(&req, remote)?;
-    let mut resp = [0u8; 48];
-    let (n, _) = sock.recv_from(&mut resp)?;
+    request[40..48].copy_from_slice(&to_ntp(t1));
+    sock.send_to(&request, remote)?;
+    let mut response = [0u8; 48];
+    let (n, _) = sock.recv_from(&mut response)?;
     let t4 = std::time::SystemTime::now();
-    let mode = resp[0] & 7;
-    if n < 48 || (mode != 4 && mode != 5) || resp[1] == 0 {
+    let mode = response[0] & 7;
+    if n < 48 || (mode != 4 && mode != 5) || response[1] == 0 {
         return Err(anyhow!("ntp: invalid response from {}", server));
     }
     let (t1, t4) = (unix_nanos(t1), unix_nanos(t4));
-    let (t2, t3) = (from_ntp(&resp[32..40]), from_ntp(&resp[40..48]));
+    let (t2, t3) = (from_ntp(&response[32..40]), from_ntp(&response[40..48]));
     // offset = ((T2 - T1) + (T3 - T4)) / 2
     let offset = i128::midpoint(t2 - t1, t3 - t4);
     Ok((Duration::from_nanos(offset.unsigned_abs().min(u64::MAX as u128) as u64), offset >= 0))
@@ -183,13 +183,13 @@ mod ntp_tests {
 
     #[test]
     fn offset_against_mock_server() {
-        let srv = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = srv.local_addr().unwrap();
+        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
         // server clock is one hour ahead
         let ahead = std::time::SystemTime::now() + Duration::from_secs(3600);
         std::thread::spawn(move || {
             let mut b = [0u8; 48];
-            let (_, from) = srv.recv_from(&mut b).unwrap();
+            let (_, from) = server.recv_from(&mut b).unwrap();
             let d = ahead.duration_since(std::time::UNIX_EPOCH).unwrap();
             let secs = (d.as_secs() + 2_208_988_800) as u32;
             let mut r = [0u8; 48];
@@ -197,9 +197,9 @@ mod ntp_tests {
             r[1] = 2; // stratum
             r[32..36].copy_from_slice(&secs.to_be_bytes());
             r[40..44].copy_from_slice(&secs.to_be_bytes());
-            srv.send_to(&r, from).unwrap();
+            server.send_to(&r, from).unwrap();
         });
-        let (off, ahead) = ntp_time(&addr.to_string(), Duration::from_secs(2)).unwrap();
+        let (off, ahead) = ntp_time(&address.to_string(), Duration::from_secs(2)).unwrap();
         assert!(ahead);
         assert!(off > Duration::from_secs(3598) && off < Duration::from_secs(3602), "{:?}", off);
     }
@@ -224,8 +224,8 @@ impl Retention {
     pub fn retain(&self, created: Timestamp) -> bool {
         let t = match utc_now_ntp() {
             Ok(t) => t,
-            Err(err) => {
-                lock_log_if(err);
+            Err(error) => {
+                lock_log_if(error);
                 // Retain
                 return true;
             }
@@ -365,8 +365,8 @@ impl Config {
 
             let t = match utc_now_ntp() {
                 Ok(t) => t,
-                Err(err) => {
-                    lock_log_if(err);
+                Err(error) => {
+                    lock_log_if(error);
                     // Do not change any configuration
                     // upon NTP failure.
                     return r;
@@ -390,10 +390,10 @@ pub const MAX_OBJECT_LOCK_CONFIG_SIZE: u64 = 1 << 12;
 
 /// ParseObjectLockConfig parses ObjectLockConfig from xml
 pub fn parse_object_lock_config(reader: &mut dyn std::io::Read) -> Result<Config> {
-    let mut buf = String::new();
-    reader.take(MAX_OBJECT_LOCK_CONFIG_SIZE).read_to_string(&mut buf)?;
+    let mut buffer = String::new();
+    reader.take(MAX_OBJECT_LOCK_CONFIG_SIZE).read_to_string(&mut buffer)?;
     let mut config = Config::default();
-    config.unmarshal_xml(&buf)?;
+    config.unmarshal_xml(&buffer)?;
 
     Ok(config)
 }

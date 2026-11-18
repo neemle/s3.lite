@@ -82,9 +82,9 @@ async fn stop_process(app: App, _handles: &RootHandles) -> bool {
     cancel_global_context();
 
     if let Some(http_server) = new_http_server_of(app)
-        && let Err(err) = http_server.shutdown()
-            && err.to_string() != "http: Server closed" {
-                shutdown_log_if(&Ctx::background(), Some(&err), &[]);
+        && let Err(error) = http_server.shutdown()
+            && error.to_string() != "http: Server closed" {
+                shutdown_log_if(&Ctx::background(), Some(&error), &[]);
             }
 
     if let Some(obj_api) = app.infra.object_layer() {
@@ -164,12 +164,12 @@ async fn stop_on_service_signal(app: App, handles: &RootHandles) {
 }
 
 // os.Signal.String() for the signals delivered on globalOSSignalCh (i32 signal numbers).
-fn os_signal_string(sig: i32) -> String {
-    match sig {
+fn os_signal_string(signal: i32) -> String {
+    match signal {
         1 => "hangup".to_string(),
         2 => "interrupt".to_string(),
         3 => "quit".to_string(),
         15 => "terminated".to_string(),
-        _ => format!("signal {sig}"),
+        _ => format!("signal {signal}"),
     }
 }

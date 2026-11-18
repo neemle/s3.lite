@@ -36,8 +36,8 @@ use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-pub(crate) async fn create(req: S3Request<CreateMultipartUploadInput>) -> S3Result<S3Response<CreateMultipartUploadOutput>> {
-    let mut init = Init::prepare(&req).await?;
+pub(crate) async fn create(request: S3Request<CreateMultipartUploadInput>) -> S3Result<S3Response<CreateMultipartUploadOutput>> {
+    let mut init = Init::prepare(&request).await?;
     init.encryption().await?;
     init.metadata_and_lock().await?;
     let verdict = init.options().await?;
@@ -67,9 +67,9 @@ struct Init {
 }
 
 impl Init {
-    async fn prepare(req: &S3Request<CreateMultipartUploadInput>) -> S3Result<Init> {
-        let i = &req.input;
-        let mut w = Write::open("NewMultipartUpload", req, &i.bucket, &i.key)?;
+    async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> S3Result<Init> {
+        let i = &request.input;
+        let mut w = Write::open("NewMultipartUpload", request, &i.bucket, &i.key)?;
         let (tags, present) = s3lite_services::cmd::get_request_header_or_query_value(&w.head, xhttp::AMZ_OBJECT_TAGGING);
         w.allowed(policy::PUT_OBJECT_ACTION, present.then_some(tags.as_str())).await?;
         w.evaluate_trust().await?;
@@ -184,15 +184,15 @@ static FAST_COMPLETION: LazyLock<Duration> = LazyLock::new(|| {
     Duration::from_millis(ms.unwrap_or(2000))
 });
 
-pub(crate) async fn complete(req: S3Request<CompleteMultipartUploadInput>) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {
-    let job = Complete::prepare(&req).await?;
+pub(crate) async fn complete(request: S3Request<CompleteMultipartUploadInput>) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {
+    let job = Complete::prepare(&request).await?;
     let mut task = tokio::spawn(job.execute());
     match tokio::time::timeout(*FAST_COMPLETION, &mut task).await {
         Ok(joined) => {
             let (out, sink) = joined.map_err(s3s::S3Error::internal_error)??;
-            let mut resp = S3Response::new(out);
-            sink.apply(&mut resp);
-            Ok(resp)
+            let mut response = S3Response::new(out);
+            sink.apply(&mut response);
+            Ok(response)
         }
         Err(_) => Ok(S3Response::new(CompleteMultipartUploadOutput { future: Some(keep_alive(task)), ..Default::default() })),
     }
@@ -215,31 +215,31 @@ struct Complete {
 }
 
 impl Complete {
-    async fn prepare(req: &S3Request<CompleteMultipartUploadInput>) -> S3Result<Complete> {
-        let i = &req.input;
-        let mut w = Write::open("CompleteMultipartUpload", req, &i.bucket, &i.key)?;
+    async fn prepare(request: &S3Request<CompleteMultipartUploadInput>) -> S3Result<Complete> {
+        let i = &request.input;
+        let mut w = Write::open("CompleteMultipartUpload", request, &i.bucket, &i.key)?;
         w.evaluate_trust().await?;
         w.apply_trust();
         let parts = parts_of(i)?;
         refuse_lock_headers(&w)?;
         let info = object_info_fn(&w);
         let none = s3lite_types::reloc::api_errors::ERR_NONE;
-        let (_, _, _, err) = s3lite_services::cmd::check_put_object_lock_allowed(
+        let (_, _, _, error) = s3lite_services::cmd::check_put_object_lock_allowed(
             &w.state.buckets, &w.cx.ctx, &w.head, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
         )
         .await;
-        if err != none {
-            return Err(from_code(err));
+        if error != none {
+            return Err(from_code(error));
         }
         let (versioned, suspended) = versioning(&w).await;
         let sweeper = sweeper(&w, &info, (versioned, suspended)).await;
-        let mut opts = complete_multipart_opts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|e| w.fail(&e))?;
-        (opts.versioned, opts.version_suspended) = (versioned, suspended);
+        let mut options = complete_multipart_opts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|e| w.fail(&e))?;
+        (options.versioned, options.version_suspended) = (versioned, suspended);
         // a replicated completion carries the internal marker: the object layer re-orders its object lock under the write lock
-        opts.replica_lock_reconcile = w.trust.trusted;
-        opts.user_defined.insert("etag".to_string(), multipart_etag(&parts));
-        let verdict = install(&w, &mut opts, Mode::Decrypt);
-        Ok(Complete { w, upload_id: i.upload_id.clone(), parts, opts, verdict, sweeper })
+        options.replica_lock_reconcile = w.trust.trusted;
+        options.user_defined.insert("etag".to_string(), multipart_etag(&parts));
+        let verdict = install(&w, &mut options, Mode::Decrypt);
+        Ok(Complete { w, upload_id: i.upload_id.clone(), parts, opts: options, verdict, sweeper })
     }
 
     /// The completion itself and everything that follows it: reply headers, replication, events, tier sweep.
@@ -249,16 +249,16 @@ impl Complete {
         if let Some(refused) = self.verdict.lock().unwrap().take() {
             return Err(refused);
         }
-        let oi = done.map_err(|e| self.w.fail(&e))?;
-        self.opts.encrypt_fn = oi.metadata_encrypt_fn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|e| self.w.fail(&e))?;
+        let object_info = done.map_err(|e| self.w.fail(&e))?;
+        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|e| self.w.fail(&e))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
-        put_headers(&mut sink, &oi, &self.w).await;
-        replicate(&self.w, &oi, oi.get_must_replicate_options(replication::OBJECT_REPLICATION_TYPE, &self.opts)).await;
-        self.count_replica(&oi);
-        let out = self.output(&oi).await;
-        announce(&self.w, event::OBJECT_CREATED_COMPLETE_MULTIPART_UPLOAD, "CompleteMultipartUpload", &oi, &mut sink).await;
-        self.tier_follow_up(oi);
+        put_headers(&mut sink, &object_info, &self.w).await;
+        replicate(&self.w, &object_info, object_info.get_must_replicate_options(replication::OBJECT_REPLICATION_TYPE, &self.opts)).await;
+        self.count_replica(&object_info);
+        let out = self.output(&object_info).await;
+        announce(&self.w, event::OBJECT_CREATED_COMPLETE_MULTIPART_UPLOAD, "CompleteMultipartUpload", &object_info, &mut sink).await;
+        self.tier_follow_up(object_info);
         Ok((out, sink))
     }
 
@@ -326,25 +326,25 @@ fn to_part(p: &CompletedPart) -> CompletePart {
 }
 
 /// Retention and governance headers do not belong to the completion; they must not reach the lock check.
-fn refuse_lock_headers(w: &Write) -> S3Result<()> {
-    let h = &w.head.headers;
+fn refuse_lock_headers(writer: &Write) -> S3Result<()> {
+    let h = &writer.head.headers;
     if objectlock::is_object_lock_requested(h) || objectlock::is_object_lock_governance_bypass_set(h) {
         return Err(from_code(ERR_INVALID_REQUEST));
     }
     Ok(())
 }
 
-async fn versioning(w: &Write) -> (bool, bool) {
-    let sys = &w.state.buckets.bucket_versioning_sys;
-    (sys.prefix_enabled(&w.bucket, &w.key).await, sys.prefix_suspended(&w.bucket, &w.key).await)
+async fn versioning(writer: &Write) -> (bool, bool) {
+    let sys = &writer.state.buckets.bucket_versioning_sys;
+    (sys.prefix_enabled(&writer.bucket, &writer.key).await, sys.prefix_suspended(&writer.bucket, &writer.key).await)
 }
 
 /// The sweeper that removes the tiered copy of the version the completion replaces.
-async fn sweeper(w: &Write, info: &s3lite_ports::cmd::object_api_interface::GetObjectInfoFn, state: (bool, bool)) -> ObjSweeper {
-    let mut os = new_obj_sweeper(&w.bucket, &w.key);
+async fn sweeper(writer: &Write, info: &s3lite_ports::cmd::object_api_interface::GetObjectInfoFn, state: (bool, bool)) -> ObjSweeper {
+    let mut os = new_obj_sweeper(&writer.bucket, &writer.key);
     os.with_versioning(state.0, state.1);
-    if !w.state.tiers.tier_config_mgr.empty()
-        && let Ok(goi) = info(w.cx.ctx.clone(), w.bucket.clone(), w.key.clone(), os.get_opts()).await
+    if !writer.state.tiers.tier_config_mgr.empty()
+        && let Ok(goi) = info(writer.cx.ctx.clone(), writer.bucket.clone(), writer.key.clone(), os.get_opts()).await
     {
         os.set_transition_state(goi.transitioned_object);
     }
@@ -367,15 +367,15 @@ fn fill_checksums(out: &mut CompleteMultipartUploadOutput, cs: &HashMap<String, 
     out.checksum_type = cs.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|v| !v.is_empty()).cloned().map(ChecksumType::from);
 }
 
-pub(crate) async fn abort(req: S3Request<AbortMultipartUploadInput>) -> S3Result<S3Response<AbortMultipartUploadOutput>> {
-    let i = &req.input;
-    let cx = crate::ctx::Cx::of("AbortMultipartUpload", &req, &i.bucket, &i.key)?;
+pub(crate) async fn abort(request: S3Request<AbortMultipartUploadInput>) -> S3Result<S3Response<AbortMultipartUploadOutput>> {
+    let i = &request.input;
+    let context = crate::ctx::Cx::of("AbortMultipartUpload", &request, &i.bucket, &i.key)?;
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
     // aborting an upload that is gone is not an error
-    if let Err(e) = cx.objects.abort_multipart_upload(&cx.ctx, upload, ObjectOptions::default()).await
+    if let Err(e) = context.objects.abort_multipart_upload(&context.ctx, upload, ObjectOptions::default()).await
         && s3lite_errkit::find::<_, s3lite_types::cmd::InvalidUploadID>(&e).is_none()
     {
-        return Err(cx.fail(&e));
+        return Err(context.fail(&e));
     }
     Ok(S3Response::with_status(AbortMultipartUploadOutput::default(), http::StatusCode::NO_CONTENT))
 }

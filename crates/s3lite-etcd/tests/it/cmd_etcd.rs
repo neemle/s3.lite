@@ -80,9 +80,9 @@ async fn delete_removes_the_key_and_is_idempotent() {
 async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
     let gw = Gateway::start().await;
     let c = plain_client(&gw);
-    let err = cmd::read_key_etcd(&Ctx::background(), &c, "nope").await.unwrap_err();
-    assert!(s3lite_errkit::has(&err, &ConfigError::NotFound), "{err}");
-    assert_eq!(err.to_string(), "config file not found");
+    let error = cmd::read_key_etcd(&Ctx::background(), &c, "nope").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &ConfigError::NotFound), "{error}");
+    assert_eq!(error.to_string(), "config file not found");
 }
 
 #[tokio::test]
@@ -91,17 +91,17 @@ async fn etcd_failures_are_reported_with_the_endpoints() {
     let c = plain_client(&gw);
     gw.state.lock().fail = Some("boom".into());
     let ctx = Ctx::background();
-    for err in [
+    for error in [
         cmd::save_key_etcd(&ctx, &c, "k", b"v", &[]).await.unwrap_err(),
         cmd::read_key_etcd(&ctx, &c, "k").await.unwrap_err(),
         cmd::delete_key_etcd(&ctx, &c, "k").await.unwrap_err(),
     ] {
         assert!(
-            err.to_string()
+            error.to_string()
                 .starts_with("unexpected error boom from etcd"),
-            "{err}"
+            "{error}"
         );
-        assert!(err.to_string().contains(&gw.endpoint), "{err}");
+        assert!(error.to_string().contains(&gw.endpoint), "{error}");
     }
 }
 
@@ -110,10 +110,10 @@ async fn a_failing_grant_fails_the_ttl_save_before_any_put() {
     let gw = Gateway::start().await;
     gw.state.lock().fail_path = Some(("/v3/lease/grant".into(), "no lease".into()));
     let c = plain_client(&gw);
-    let err = cmd::save_key_etcd_with_ttl(&Ctx::background(), &c, "k", b"v", 5)
+    let error = cmd::save_key_etcd_with_ttl(&Ctx::background(), &c, "k", b"v", 5)
         .await
         .unwrap_err();
-    assert!(err.to_string().contains("no lease"), "{err}");
+    assert!(error.to_string().contains("no lease"), "{error}");
     assert!(gw.calls("/v3/kv/put").is_empty());
 }
 

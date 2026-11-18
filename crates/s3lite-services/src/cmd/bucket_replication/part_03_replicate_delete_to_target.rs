@@ -69,7 +69,7 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
         if !is_purge && !dobj.deleted_object.delete_marker_version_id.is_empty() {
             // StatObjectPartial hands back the partial object info (ReplicationReady, version id, ...)
             // of a failed HEAD together with the error, like S3 client's StatObject.
-            let (toi, err) = tgt.stat_object_partial(ctx, &tgt.bucket, &dobj.deleted_object.object_name, s3c::StatObjectOptions {
+            let (toi, error) = tgt.stat_object_partial(ctx, &tgt.bucket, &dobj.deleted_object.object_name, s3c::StatObjectOptions {
                 version_id: version_id.clone(),
                 internal: s3c::AdvancedGetOptions {
                     replication_proxy_request: "false".to_string(),
@@ -78,7 +78,7 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
                 },
                 ..Default::default()
             }).await;
-            let serr: Option<ObjectErrView> = err.as_ref().map(|e| object_err_view(e, &[&dobj.bucket, &dobj.deleted_object.object_name, &dobj.deleted_object.version_id]));
+            let serr: Option<ObjectErrView> = error.as_ref().map(|e| object_err_view(e, &[&dobj.bucket, &dobj.deleted_object.object_name, &dobj.deleted_object.version_id]));
             if serr.as_deref().is_some_and(is_err_method_not_allowed) {
                 // delete marker already replicated
                 rinfo.replication_status = replication::COMPLETED.clone();
@@ -89,14 +89,14 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
                 // destination has some quorum issues, perform removeObject() anyways
                 // to complete the operation.
             } else {
-                if err.is_some() && s3c::is_network_or_host_down(err.as_ref().unwrap(), true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                if error.is_some() && s3c::is_network_or_host_down(error.as_ref().unwrap(), true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
                     repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                 }
                 // mark delete marker replication as failed if target cluster not ready to receive
                 // this request yet (object version not replicated yet)
-                if err.is_some() && !toi.replication_ready {
+                if error.is_some() && !toi.replication_ready {
                     rinfo.replication_status = replication::FAILED.clone();
-                    rinfo.err = err.map(Arc::new);
+                    rinfo.err = error.map(Arc::new);
                     return;
                 }
             }
@@ -146,14 +146,14 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
 /// case (the object keeps `content-type`, the replication code writes `Content-Type`) goes first. HTTP header names
 /// are case-insensitive, so two spellings would be sent as two values and the target refuses the request with
 /// `duplicate header: content-type`.
-pub(super) fn set_header_once(meta: &mut HashMap<String, String>, name: &str, value: String) {
-    meta.retain(|k, _| !k.eq_ignore_ascii_case(name));
-    meta.insert(name.to_string(), value);
+pub(super) fn set_header_once(metadata: &mut HashMap<String, String>, name: &str, value: String) {
+    metadata.retain(|k, _| !k.eq_ignore_ascii_case(name));
+    metadata.insert(name.to_string(), value);
 }
 
 pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> {
     let mut sc = sc.to_string();
-    let mut meta: HashMap<String, String> = HashMap::with_capacity(oi.user_defined.len());
+    let mut metadata: HashMap<String, String> = HashMap::with_capacity(oi.user_defined.len());
     for (k, v) in oi.user_defined.iter() {
         if has_internal_prefix(k) {
             continue;
@@ -167,32 +167,32 @@ pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, Strin
         if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
             continue;
         }
-        meta.insert(k.clone(), v.clone());
+        metadata.insert(k.clone(), v.clone());
     }
 
     if !oi.content_encoding.is_empty() {
-        set_header_once(&mut meta, xhttp::CONTENT_ENCODING, oi.content_encoding.clone());
+        set_header_once(&mut metadata, xhttp::CONTENT_ENCODING, oi.content_encoding.clone());
     }
 
     if !oi.content_type.is_empty() {
-        set_header_once(&mut meta, xhttp::CONTENT_TYPE, oi.content_type.clone());
+        set_header_once(&mut metadata, xhttp::CONTENT_TYPE, oi.content_type.clone());
     }
 
-    set_header_once(&mut meta, xhttp::AMZ_OBJECT_TAGGING, oi.user_tags.clone());
-    set_header_once(&mut meta, xhttp::AMZ_TAG_DIRECTIVE, "REPLACE".to_string());
+    set_header_once(&mut metadata, xhttp::AMZ_OBJECT_TAGGING, oi.user_tags.clone());
+    set_header_once(&mut metadata, xhttp::AMZ_TAG_DIRECTIVE, "REPLACE".to_string());
 
     if sc.is_empty() {
         sc = oi.storage_class.clone();
     }
     // drop non standard storage classes for tiering from replication
     if !sc.is_empty() && (sc == storageclass::RRS || sc == storageclass::STANDARD) {
-        set_header_once(&mut meta, xhttp::AMZ_STORAGE_CLASS, sc);
+        set_header_once(&mut metadata, xhttp::AMZ_STORAGE_CLASS, sc);
     }
 
-    set_header_once(&mut meta, xhttp::SRV_SOURCE_E_TAG, oi.e_tag.clone());
-    set_header_once(&mut meta, xhttp::SRV_SOURCE_M_TIME, rfc3339_nano(&oi.mod_time));
-    set_header_once(&mut meta, xhttp::AMZ_BUCKET_REPLICATION_STATUS, replication::REPLICA.string());
-    meta
+    set_header_once(&mut metadata, xhttp::SRV_SOURCE_E_TAG, oi.e_tag.clone());
+    set_header_once(&mut metadata, xhttp::SRV_SOURCE_M_TIME, rfc3339_nano(&oi.mod_time));
+    set_header_once(&mut metadata, xhttp::AMZ_BUCKET_REPLICATION_STATUS, replication::REPLICA.string());
+    metadata
 }
 
 // time.RFC3339Nano formatting (UTC) helper
@@ -209,8 +209,8 @@ pub(super) fn rfc3339_nano(t: &Timestamp) -> String {
 }
 
 // time.Parse(time.RFC3339Nano, s) helper
-pub(super) fn parse_rfc3339_nano(s: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
+pub(super) fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
 pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
@@ -248,9 +248,9 @@ pub(crate) fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Tim
     Ok(Timestamp::default())
 }
 
-pub(crate) async fn put_replication_opts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
-    let mut meta: HashMap<String, String> = HashMap::new();
+    let mut metadata: HashMap<String, String> = HashMap::new();
     let is_ssec = crypto::SSEC.is_encrypted(&obj_info.user_defined);
 
     // An SSE-C object is replicated as raw ciphertext, and the replication
@@ -274,20 +274,20 @@ pub(crate) async fn put_replication_opts(cfg: &'static ConfigState, _ctx: &Ctx, 
             }
         }
         if is_valid_sse_header {
-            meta.insert(VALID_SSE_REPLICATION_HEADERS[k.as_str()].to_string(), v.clone());
+            metadata.insert(VALID_SSE_REPLICATION_HEADERS[k.as_str()].to_string(), v.clone());
         } else {
-            meta.insert(k.clone(), v.clone());
+            metadata.insert(k.clone(), v.clone());
         }
     }
     let mut is_mp = obj_info.is_multipart();
     if !obj_info.checksum.is_empty() {
         // Add encrypted CRC to metadata for SSE-C objects.
         if is_ssec {
-            meta.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), base64::engine::general_purpose::STANDARD.encode(&obj_info.checksum));
+            metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), base64::engine::general_purpose::STANDARD.encode(&obj_info.checksum));
         } else {
-            let (cs, mp) = get_crc_meta(cfg, obj_info, 0, None).await;
+            let (cs, mp) = get_crc_meta(config, obj_info, 0, None).await;
             // Set object checksum.
-            meta.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
+            metadata.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
             is_mp = mp;
             if !obj_info.is_multipart() && cs.get(xhttp::AMZ_CHECKSUM_TYPE).map(std::string::String::as_str) == Some(xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT) {
                 // For objects where checksum is full object, it will be the same.
@@ -301,7 +301,7 @@ pub(crate) async fn put_replication_opts(cfg: &'static ConfigState, _ctx: &Ctx, 
         sc = obj_info.storage_class.clone();
     }
     let mut put_opts = s3c::PutObjectOptions {
-        user_metadata: meta,
+        user_metadata: metadata,
         content_type: obj_info.content_type.clone(),
         content_encoding: obj_info.content_encoding.clone(),
         expires: obj_info.expires,

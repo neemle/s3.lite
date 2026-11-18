@@ -200,19 +200,19 @@ impl PostgreSQLTarget {
     }
 
     pub fn check_active(&self) -> Result<bool> {
-        if let Err(err) = self.db_ping() {
-            if is_conn_err(&err) {
+        if let Err(error) = self.db_ping() {
+            if is_conn_err(&error) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
         Ok(true)
     }
 
     // Save - saves the events to the store if questore is configured, which will be replayed when the PostgreSQL connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
 
@@ -262,11 +262,11 @@ impl PostgreSQLTarget {
 
         self.check_active()?;
         if !self.first_ping.load(Ordering::SeqCst)
-            && let Err(err) = self.execute_stmts() {
-                if is_conn_err(&err) {
+            && let Err(error) = self.execute_stmts() {
+                if is_conn_err(&error) {
                     return Err(store::StoreError::NotConnected.into());
                 }
-                return Err(err);
+                return Err(error);
             }
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
@@ -281,11 +281,11 @@ impl PostgreSQLTarget {
             }
         };
 
-        if let Err(err) = self.send(event_data) {
-            if is_conn_err(&err) {
+        if let Err(error) = self.send(event_data) {
+            if is_conn_err(&error) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
 
         // Delete the event from store.
@@ -360,9 +360,9 @@ impl PostgreSQLTarget {
             // TODO(port): SetMaxOpenConns - a single connection is used
         }
 
-        if let Some(err) = self.ping_and_prepare() {
+        if let Some(error) = self.ping_and_prepare() {
             *self.db.lock().unwrap() = None; // target.db.Close()
-            return Err(err);
+            return Err(error);
         }
 
         let yes = self.check_active()?;

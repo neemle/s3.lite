@@ -10,9 +10,9 @@ pub struct Error {
 
 /// Errorf - formats according to a format specifier and returns
 /// the string as a value that satisfies error of type tagging.Error
-pub fn errorf(msg: String) -> anyhow::Error {
+pub fn errorf(message: String) -> anyhow::Error {
     // TODO(port): Go takes (format, a...); callers pass an already formatted String
-    anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", msg)) })
+    anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", message)) })
 }
 
 /// Rust helper: sentinel errors are `LazyLock<anyhow::Error>`; anyhow::Error is not Clone,

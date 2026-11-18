@@ -125,21 +125,21 @@ impl ErasureServerPools {
                     Ok(v) => v,
                     Err(err) => return Err(tier_ownership_unavailable(bucket, object, err)),
                 };
-                for fi in versions {
+                for file_info in versions {
                     let got = TierRemoteTuple {
-                        tier: fi.transition_tier.clone(),
-                        object: fi.transitioned_obj_name.clone(),
-                        version_id: fi.transition_version_id.clone(),
+                        tier: file_info.transition_tier.clone(),
+                        object: file_info.transitioned_obj_name.clone(),
+                        version_id: file_info.transition_version_id.clone(),
                     };
-                    if fi.tier_free_version() {
+                    if file_info.tier_free_version() {
                         history.free.push(TierFreeRecord {
                             disk: disks[drive].clone().unwrap(),
-                            info: fi,
+                            info: file_info,
                             tuple: got,
                         });
                         continue;
                     }
-                    if tier_refuses_delete_all(false, &fi.transition_status, &fi.transition_tier, &fi.transitioned_obj_name) {
+                    if tier_refuses_delete_all(false, &file_info.transition_status, &file_info.transition_tier, &file_info.transitioned_obj_name) {
                         history.live_tuples.push(got);
                     }
                 }
@@ -184,15 +184,15 @@ impl ErasureServerPools {
         // also checks the free marker and tuple, so a stale cleanup cannot remove
         // a different revision with the same local version ID.
         for record in &records {
-            let mut fi = FileInfo {
+            let mut file_info = FileInfo {
                 version_id: record.info.version_id.clone(),
                 transition_tier: tuple.tier.clone(),
                 transitioned_obj_name: tuple.object.clone(),
                 transition_version_id: tuple.version_id.clone(),
                 ..Default::default()
             };
-            fi.set_tier_free_version();
-            let err = record.disk.delete_version(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await;
+            file_info.set_tier_free_version();
+            let err = record.disk.delete_version(ctx, StoragePath::new(bucket.to_string(), object.to_string()), file_info, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
                     return Err(err);
@@ -203,11 +203,11 @@ impl ErasureServerPools {
 }
 
 pub(crate) async fn delete_tier_remote(tiers: &TiersState, ctx: &Ctx, tuple: TierRemoteTuple) -> Result<()> {
-    let err = delete_object_from_remote_tier(tiers, ctx, &tuple.object, &tuple.version_id, &tuple.tier).await;
-    match err {
+    let error = delete_object_from_remote_tier(tiers, ctx, &tuple.object, &tuple.version_id, &tuple.tier).await;
+    match error {
         Ok(()) => Ok(()),
-        Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => Ok(()),
-        Err(err) => Err(err),
+        Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => Ok(()),
+        Err(error) => Err(error),
     }
 }
 

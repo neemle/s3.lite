@@ -67,8 +67,8 @@ pub(crate) async fn is_allowed_service_account_action(iam: &IamState, cred: &aut
         };
         let combined = match iam.iam_sys.get_combined_policy(&policies).await {
             Ok(v) => v,
-            Err(err) => {
-                iam_log_if(&GLOBAL_CONTEXT, &err, &[]);
+            Err(error) => {
+                iam_log_if(&GLOBAL_CONTEXT, &error, &[]);
                 return false;
             }
         };
@@ -78,13 +78,13 @@ pub(crate) async fn is_allowed_service_account_action(iam: &IamState, cred: &aut
 }
 
 /// The object layer of the server, or the reply that says that the server is not ready.
-pub(crate) fn object_layer_of(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-    c.app.infra.object_layer().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ERR_SERVER_NOT_INITIALIZED))
+pub(crate) fn object_layer_of(call: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
+    call.app.infra.object_layer().filter(|_| call.app.notify.notification_sys.is_some()).ok_or_else(|| call.fail(ERR_SERVER_NOT_INITIALIZED))
 }
 
 /// The error reply for any error of a call: `.map_err(failWith(&c))`.
-pub fn fail_with<E: Into<Error>>(c: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
-    move |err| c.fail_err(&err.into())
+pub fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
+    move |err| call.fail_err(&err.into())
 }
 
 /// The JSON encoding of a value and a newline: what `json.NewEncoder(w).Encode(v)` writes.
@@ -104,22 +104,22 @@ pub(crate) fn set_req_info_policy_name(ctx: &Ctx, policy_name: &str) {
 // ---- local stand-ins for Go std helpers used above (private to this file) ----
 
 pub(super) fn json_marshal_indent<T: Serialize>(v: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
+    let mut buffer = Vec::new();
     let f = serde_json::ser::PrettyFormatter::with_indent(indent.as_bytes());
-    let mut ser = serde_json::Serializer::with_formatter(&mut buf, f);
+    let mut ser = serde_json::Serializer::with_formatter(&mut buffer, f);
     v.serialize(&mut ser)?;
-    Ok(buf)
+    Ok(buffer)
 }
 
-pub(super) fn io_read_all<R: Read>(mut rd: R) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    rd.read_to_end(&mut buf)?;
-    Ok(buf)
+pub(super) fn io_read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    reader.read_to_end(&mut buffer)?;
+    Ok(buffer)
 }
 
 
-pub(super) fn trim_space_bytes(b: &[u8]) -> Vec<u8> {
-    b.trim_ascii().to_vec()
+pub(super) fn trim_space_bytes(bytes: &[u8]) -> Vec<u8> {
+    bytes.trim_ascii().to_vec()
 }
 
 pub(super) fn utf8_valid_string(_s: &str) -> bool {

@@ -40,7 +40,7 @@ pub fn mkdir_all(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
         return if meta.is_dir() { Ok(()) } else { Err(not_a_directory()) };
     }
     match dir_builder(true, mode).create(path) {
-        Err(err) if err.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
         other => other,
     }
 }
@@ -55,7 +55,7 @@ pub fn remove(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
     let file_err = match fs::remove_file(path) {
         Ok(()) => return Ok(()),
-        Err(err) => err,
+        Err(error) => error,
     };
     match fs::remove_dir(path) {
         Ok(()) => Ok(()),
@@ -71,14 +71,14 @@ pub fn remove_all(path: impl AsRef<Path>) -> io::Result<()> {
     if path.as_os_str().is_empty() {
         return Ok(());
     }
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err),
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
     };
-    let removed = if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+    let removed = if metadata.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
     match removed {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
@@ -100,35 +100,35 @@ pub mod oflag {
 }
 
 fn access_options(flags: i32) -> fs::OpenOptions {
-    let mut opts = fs::OpenOptions::new();
+    let mut options = fs::OpenOptions::new();
     match flags & (oflag::RDONLY | oflag::WRONLY | oflag::RDWR) {
-        oflag::WRONLY => opts.write(true),
-        oflag::RDWR => opts.read(true).write(true),
-        _ => opts.read(true),
+        oflag::WRONLY => options.write(true),
+        oflag::RDWR => options.read(true).write(true),
+        _ => options.read(true),
     };
-    opts.append(flags & oflag::APPEND != 0).truncate(flags & oflag::TRUNC != 0);
+    options.append(flags & oflag::APPEND != 0).truncate(flags & oflag::TRUNC != 0);
     if flags & oflag::CREATE != 0 {
         if flags & oflag::EXCL != 0 {
-            opts.create_new(true);
+            options.create_new(true);
         } else {
-            opts.create(true);
+            options.create(true);
         }
     }
-    opts
+    options
 }
 
-fn platform_options(opts: &mut fs::OpenOptions, flags: i32, mode: u32) {
+fn platform_options(options: &mut fs::OpenOptions, flags: i32, mode: u32) {
     use std::os::unix::fs::OpenOptionsExt;
     let known = oflag::RDONLY | oflag::WRONLY | oflag::RDWR | oflag::APPEND | oflag::CREATE | oflag::EXCL | oflag::TRUNC;
-    opts.custom_flags((flags & !known & !libc::O_ACCMODE) | libc::O_CLOEXEC).mode(mode & 0o7777);
+    options.custom_flags((flags & !known & !libc::O_ACCMODE) | libc::O_CLOEXEC).mode(mode & 0o7777);
 }
 
 /// open(2) for a flag word of [`oflag`] bits; any other bit (`O_DIRECT`, `O_DSYNC`, ...) is passed through
 /// and the descriptor is close-on-exec. `mode` are the permission bits of a created file (the umask applies).
 pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs::File> {
-    let mut opts = access_options(flags);
-    platform_options(&mut opts, flags, mode);
-    opts.open(path)
+    let mut options = access_options(flags);
+    platform_options(&mut options, flags, mode);
+    options.open(path)
 }
 
 /// Closes `file` and reports the error of close(2): a failed earlier write (NFS, quota) can surface only here, while
@@ -142,20 +142,20 @@ pub fn close(file: fs::File) -> io::Result<()> {
     Ok(())
 }
 
-fn read_at_once(file: &fs::File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
-    std::os::unix::fs::FileExt::read_at(file, buf, offset)
+fn read_at_once(file: &fs::File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    std::os::unix::fs::FileExt::read_at(file, buffer, offset)
 }
 
 /// Reads from `offset` until `buf` is full or the file ends, without moving the file position; returns the byte count
 /// (a short count means the end of the file, 0 means `offset` is at or past it).
-pub fn read_at(file: &fs::File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
+pub fn read_at(file: &fs::File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
     let mut done = 0;
-    while done < buf.len() {
-        match read_at_once(file, &mut buf[done..], offset + done as u64) {
+    while done < buffer.len() {
+        match read_at_once(file, &mut buffer[done..], offset + done as u64) {
             Ok(0) => break,
             Ok(n) => done += n,
-            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
-            Err(err) => return Err(err),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(done)

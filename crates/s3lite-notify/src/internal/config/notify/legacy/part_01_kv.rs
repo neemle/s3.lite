@@ -176,16 +176,16 @@ pub fn set_notify_es(s: &mut config::Config, es_name: &str, cfg: target::Elastic
     Ok(())
 }
 
-fn es_kvs(cfg: &target::ElasticsearchArgs) -> KVS {
+fn es_kvs(config: &target::ElasticsearchArgs) -> KVS {
     KVS(vec![
         enabled_kv(),
-        kv(target::ELASTIC_FORMAT, cfg.format.clone()),
-        kv(target::ELASTIC_URL, cfg.url.string()),
-        kv(target::ELASTIC_INDEX, cfg.index.clone()),
-        kv(target::ELASTIC_QUEUE_DIR, cfg.queue_dir.clone()),
-        kv(target::ELASTIC_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
-        kv(target::ELASTIC_USERNAME, cfg.username.clone()),
-        kv(target::ELASTIC_PASSWORD, cfg.password.clone()),
+        kv(target::ELASTIC_FORMAT, config.format.clone()),
+        kv(target::ELASTIC_URL, config.url.string()),
+        kv(target::ELASTIC_INDEX, config.index.clone()),
+        kv(target::ELASTIC_QUEUE_DIR, config.queue_dir.clone()),
+        kv(target::ELASTIC_QUEUE_LIMIT, (config.queue_limit as i64).to_string()),
+        kv(target::ELASTIC_USERNAME, config.username.clone()),
+        kv(target::ELASTIC_PASSWORD, config.password.clone()),
     ])
 }
 
@@ -201,16 +201,16 @@ pub fn set_notify_redis(s: &mut config::Config, redis_name: &str, cfg: target::R
     Ok(())
 }
 
-fn redis_kvs(cfg: &target::RedisArgs) -> KVS {
+fn redis_kvs(config: &target::RedisArgs) -> KVS {
     KVS(vec![
         enabled_kv(),
-        kv(target::REDIS_FORMAT, cfg.format.clone()),
-        kv(target::REDIS_ADDRESS, cfg.addr.string()),
-        kv(target::REDIS_PASSWORD, cfg.password.clone()),
-        kv(target::REDIS_USER, cfg.user.clone()),
-        kv(target::REDIS_KEY, cfg.key.clone()),
-        kv(target::REDIS_QUEUE_DIR, cfg.queue_dir.clone()),
-        kv(target::REDIS_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
+        kv(target::REDIS_FORMAT, config.format.clone()),
+        kv(target::REDIS_ADDRESS, config.addr.string()),
+        kv(target::REDIS_PASSWORD, config.password.clone()),
+        kv(target::REDIS_USER, config.user.clone()),
+        kv(target::REDIS_KEY, config.key.clone()),
+        kv(target::REDIS_QUEUE_DIR, config.queue_dir.clone()),
+        kv(target::REDIS_QUEUE_LIMIT, (config.queue_limit as i64).to_string()),
     ])
 }
 
@@ -226,15 +226,15 @@ pub fn set_notify_webhook(s: &mut config::Config, wh_name: &str, cfg: target::We
     Ok(())
 }
 
-fn webhook_kvs(cfg: &target::WebhookArgs) -> KVS {
+fn webhook_kvs(config: &target::WebhookArgs) -> KVS {
     KVS(vec![
         enabled_kv(),
-        kv(target::WEBHOOK_ENDPOINT, cfg.endpoint.string()),
-        kv(target::WEBHOOK_AUTH_TOKEN, cfg.auth_token.clone()),
-        kv(target::WEBHOOK_QUEUE_DIR, cfg.queue_dir.clone()),
-        kv(target::WEBHOOK_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
-        kv(target::WEBHOOK_CLIENT_CERT, cfg.client_cert.clone()),
-        kv(target::WEBHOOK_CLIENT_KEY, cfg.client_key.clone()),
+        kv(target::WEBHOOK_ENDPOINT, config.endpoint.string()),
+        kv(target::WEBHOOK_AUTH_TOKEN, config.auth_token.clone()),
+        kv(target::WEBHOOK_QUEUE_DIR, config.queue_dir.clone()),
+        kv(target::WEBHOOK_QUEUE_LIMIT, (config.queue_limit as i64).to_string()),
+        kv(target::WEBHOOK_CLIENT_CERT, config.client_cert.clone()),
+        kv(target::WEBHOOK_CLIENT_KEY, config.client_key.clone()),
     ])
 }
 
@@ -274,15 +274,15 @@ pub fn set_notify_postgres(s: &mut config::Config, psq_name: &str, cfg: target::
     Ok(())
 }
 
-fn postgres_kvs(cfg: &target::PostgreSQLArgs) -> KVS {
+fn postgres_kvs(config: &target::PostgreSQLArgs) -> KVS {
     KVS(vec![
         enabled_kv(),
-        kv(target::POSTGRES_FORMAT, cfg.format.clone()),
-        kv(target::POSTGRES_CONNECTION_STRING, cfg.connection_string.clone()),
-        kv(target::POSTGRES_TABLE, cfg.table.clone()),
-        kv(target::POSTGRES_QUEUE_DIR, cfg.queue_dir.clone()),
-        kv(target::POSTGRES_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
-        kv(target::POSTGRES_MAX_OPEN_CONNECTIONS, (cfg.max_open_connections as i64).to_string()),
+        kv(target::POSTGRES_FORMAT, config.format.clone()),
+        kv(target::POSTGRES_CONNECTION_STRING, config.connection_string.clone()),
+        kv(target::POSTGRES_TABLE, config.table.clone()),
+        kv(target::POSTGRES_QUEUE_DIR, config.queue_dir.clone()),
+        kv(target::POSTGRES_QUEUE_LIMIT, (config.queue_limit as i64).to_string()),
+        kv(target::POSTGRES_MAX_OPEN_CONNECTIONS, (config.max_open_connections as i64).to_string()),
     ])
 }
 
@@ -362,14 +362,14 @@ pub fn set_notify_my_sql(s: &mut config::Config, sql_name: &str, cfg: target::My
     Ok(())
 }
 
-fn mysql_kvs(cfg: &target::MySQLArgs) -> KVS {
+fn mysql_kvs(config: &target::MySQLArgs) -> KVS {
     KVS(vec![
         enabled_kv(),
-        kv(target::MY_SQL_FORMAT, cfg.format.clone()),
-        kv(target::MY_SQLDSN_STRING, cfg.dsn.clone()),
-        kv(target::MY_SQL_TABLE, cfg.table.clone()),
-        kv(target::MY_SQL_QUEUE_DIR, cfg.queue_dir.clone()),
-        kv(target::MY_SQL_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
-        kv(target::MY_SQL_MAX_OPEN_CONNECTIONS, (cfg.max_open_connections as i64).to_string()),
+        kv(target::MY_SQL_FORMAT, config.format.clone()),
+        kv(target::MY_SQLDSN_STRING, config.dsn.clone()),
+        kv(target::MY_SQL_TABLE, config.table.clone()),
+        kv(target::MY_SQL_QUEUE_DIR, config.queue_dir.clone()),
+        kv(target::MY_SQL_QUEUE_LIMIT, (config.queue_limit as i64).to_string()),
+        kv(target::MY_SQL_MAX_OPEN_CONNECTIONS, (config.max_open_connections as i64).to_string()),
     ])
 }

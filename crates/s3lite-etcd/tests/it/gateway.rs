@@ -13,8 +13,8 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{broadcast, Notify};
 
-pub fn b64(b: &[u8]) -> String {
-    base64::engine::general_purpose::STANDARD.encode(b)
+pub fn b64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 #[derive(Clone, Debug)]
@@ -289,9 +289,9 @@ impl Webhook {
 }
 
 async fn serve_webhook(s: &mut tokio::net::TcpStream, rq: &Mutex<Vec<Seen>>, rp: &Mutex<(u16, String)>) {
-    let mut buf = vec![0u8; 8192];
-    let n = s.read(&mut buf).await.unwrap_or(0);
-    let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    let mut buffer = vec![0u8; 8192];
+    let n = s.read(&mut buffer).await.unwrap_or(0);
+    let head = String::from_utf8_lossy(&buffer[..n]).to_string();
     let mut first = head.lines().next().unwrap_or("").split_whitespace();
     let (method, target) = (
         first.next().unwrap_or("").to_string(),
@@ -303,9 +303,9 @@ async fn serve_webhook(s: &mut tokio::net::TcpStream, rq: &Mutex<Vec<Seen>>, rp:
         .map(|l| l[14..].trim().to_string());
     rq.lock().push((method, target, auth));
     let (status, body) = rp.lock().clone();
-    let msg = format!(
+    let message = format!(
         "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    let _ = s.write_all(msg.as_bytes()).await;
+    let _ = s.write_all(message.as_bytes()).await;
 }

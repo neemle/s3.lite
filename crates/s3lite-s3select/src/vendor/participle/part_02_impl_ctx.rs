@@ -37,18 +37,18 @@ impl<'a> Ctx<'a> {
         r
     }
 
-    pub(super) fn lit_eq(&self, t: &lexer::Token, s: &str) -> bool {
+    pub(super) fn lit_eq(&self, t: &lexer::Token, text: &str) -> bool {
         if self.ci.contains(&t.type_) {
-            t.value.to_lowercase() == s.to_lowercase()
+            t.value.to_lowercase() == text.to_lowercase()
         } else {
-            t.value == s
+            t.value == text
         }
     }
 
     // literal "s"; returns the original token text.
-    pub(super) fn lit(&mut self, s: &str) -> Option<String> {
+    pub(super) fn lit(&mut self, text: &str) -> Option<String> {
         let t = self.peek().clone();
-        if !t.eof() && self.lit_eq(&t, s) {
+        if !t.eof() && self.lit_eq(&t, text) {
             self.pos += 1;
             return Some(t.value);
         }
@@ -57,9 +57,9 @@ impl<'a> Ctx<'a> {
     }
 
     // literal "s":Type
-    pub(super) fn lit_t(&mut self, s: &str, ty: &str) -> Option<String> {
+    pub(super) fn lit_t(&mut self, text: &str, ty: &str) -> Option<String> {
         let t = self.peek().clone();
-        if !t.eof() && t.type_ == ty && self.lit_eq(&t, s) {
+        if !t.eof() && t.type_ == ty && self.lit_eq(&t, text) {
             self.pos += 1;
             return Some(t.value);
         }
@@ -257,12 +257,12 @@ impl<'a> Ctx<'a> {
     }
 
     // ( "," @@ )* appended to `dst`
-    pub(super) fn p_comma_expressions(&mut self, dst: &mut Vec<Box<Expression>>) {
+    pub(super) fn p_comma_expressions(&mut self, destination: &mut Vec<Box<Expression>>) {
         while let Some(e) = self.attempt(|c| {
             c.lit(",")?;
             c.p_expression()
         }) {
-            dst.push(Box::new(e));
+            destination.push(Box::new(e));
         }
     }
 

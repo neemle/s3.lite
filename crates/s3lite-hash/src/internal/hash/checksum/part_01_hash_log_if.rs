@@ -289,20 +289,20 @@ pub fn new_checksum_type(alg: &str, obj_type: &str) -> ChecksumType {
 }
 
 // h.Get(k): the first value of the header, "" when it is absent (or not visible ASCII).
-pub(super) fn h_get(h: &http::HeaderMap, k: &str) -> String {
-    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+pub(super) fn h_get(headers: &http::HeaderMap, key: &str) -> String {
+    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 // NewChecksumHeader returns a checksum type based on the algorithm string.
-pub fn new_checksum_header(h: &http::HeaderMap) -> ChecksumType {
-    new_checksum_type(&h_get(h, xhttp::AMZ_CHECKSUM_ALGO), &h_get(h, xhttp::AMZ_CHECKSUM_TYPE))
+pub fn new_checksum_header(headers: &http::HeaderMap) -> ChecksumType {
+    new_checksum_type(&h_get(headers, xhttp::AMZ_CHECKSUM_ALGO), &h_get(headers, xhttp::AMZ_CHECKSUM_TYPE))
 }
 
 // binary.Uvarint
-pub fn binary_uvarint(buf: &[u8]) -> (u64, i64) {
+pub fn binary_uvarint(buffer: &[u8]) -> (u64, i64) {
     let mut x: u64 = 0;
     let mut s: u32 = 0;
-    for (i, &b) in buf.iter().enumerate() {
+    for (i, &b) in buffer.iter().enumerate() {
         if i == 10 {
             // MaxVarintLen64
             return (0, -((i + 1) as i64)); // overflow
@@ -320,15 +320,15 @@ pub fn binary_uvarint(buf: &[u8]) -> (u64, i64) {
 }
 
 // binary.PutUvarint
-pub fn binary_put_uvarint(buf: &mut [u8], x: u64) -> usize {
+pub fn binary_put_uvarint(buffer: &mut [u8], x: u64) -> usize {
     let mut x = x;
     let mut i = 0;
     while x >= 0x80 {
-        buf[i] = (x as u8) | 0x80;
+        buffer[i] = (x as u8) | 0x80;
         x >>= 7;
         i += 1;
     }
-    buf[i] = x as u8;
+    buffer[i] = x as u8;
     i + 1
 }
 

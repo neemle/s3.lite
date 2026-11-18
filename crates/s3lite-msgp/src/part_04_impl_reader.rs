@@ -4,8 +4,8 @@ use super::*;
 
 impl Reader {
     /// Reset resets the Reader to read from r.
-    pub fn reset<R: Read + Send + 'static>(&mut self, r: R) {
-        self.r = Box::new(r);
+    pub fn reset<R: Read + Send + 'static>(&mut self, reader: R) {
+        self.r = Box::new(reader);
         self.buf.clear();
         self.pos = 0;
         self.eof = false;
@@ -165,8 +165,8 @@ impl Writer {
         Ok(())
     }
 
-    pub fn reset<W: Write + Send + 'static>(&mut self, w: W) {
-        self.w = Box::new(w);
+    pub fn reset<W: Write + Send + 'static>(&mut self, writer: W) {
+        self.w = Box::new(writer);
         self.buf.clear();
     }
 
@@ -205,16 +205,16 @@ impl Write for Writer {
 }
 
 /// Encode encodes a Encodable object to an io.Writer.
-pub fn encode_value<W: Write + Send + 'static, E: Encodable>(w: W, e: &E) -> Result<()> {
-    let mut wr = new_writer(w);
-    e.encode_msg(&mut wr)?;
+pub fn encode_value<W: Write + Send + 'static, E: Encodable>(writer: W, error: &E) -> Result<()> {
+    let mut wr = new_writer(writer);
+    error.encode_msg(&mut wr)?;
     wr.flush_pending()
 }
 
 /// Decode decodes a Decodable object from an io.Reader.
-pub fn decode_value<R: Read + Send + 'static, D: Decodable>(r: R, d: &mut D) -> Result<()> {
-    let mut rd = new_reader(r);
-    d.decode_msg(&mut rd)
+pub fn decode_value<R: Read + Send + 'static, D: Decodable>(reader: R, deserializer: &mut D) -> Result<()> {
+    let mut rd = new_reader(reader);
+    deserializer.decode_msg(&mut rd)
 }
 
 #[cfg(test)]

@@ -83,8 +83,8 @@ impl NATSTarget {
 
     // Save - saves the events to the store which will be replayed when the Nats connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
 
@@ -167,7 +167,7 @@ impl NATSTarget {
     pub fn init_nats(&self) -> Result<()> {
         let args = &self.args;
 
-        let err = if args.streaming.enable {
+        let error = if args.streaming.enable {
             (self.logger_once)(&Ctx::background(), Some(&anyhow::anyhow!("{}", "NATS Streaming is deprecated please migrate to JetStream".to_string())), &self.id().string(), &[]);
             let dialed = args.connect_stan().map(Arc::new);
             store_dialed(&mut self.stan_conn.lock().unwrap(), dialed)
@@ -175,11 +175,11 @@ impl NATSTarget {
             let dialed = args.connect_nats();
             store_dialed(&mut self.nats_conn.lock().unwrap(), dialed)
         };
-        if let Some(err) = err {
-            if !is_nats_err_no_servers(&err) {
-                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
+        if let Some(error) = error {
+            if !is_nats_err_no_servers(&error) {
+                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
             }
-            return Err(err);
+            return Err(error);
         }
 
         self.open_jet_stream();
@@ -215,8 +215,8 @@ pub fn new_nats_target(id: &str, args: NATSArgs, logger_once: logger::LogOnce) -
     if args.queue_dir != "" {
         let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-nats-", id));
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-        if let Err(err) = qs.open() {
-            return Err(anyhow!("unable to initialize the queue store of NATS `{id}`: {err}"));
+        if let Err(error) = qs.open() {
+            return Err(anyhow!("unable to initialize the queue store of NATS `{id}`: {error}"));
         }
         queue_store = Some(Arc::new(qs));
     }

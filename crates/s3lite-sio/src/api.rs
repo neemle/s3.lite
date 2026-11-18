@@ -50,43 +50,43 @@ impl<W: AsyncWrite + Send + Unpin + 'static> FromDare<DareWriter<W>> for Box<dyn
 
 /// EncryptReader wraps the given src and returns an io.Reader which encrypts the data read from src
 /// and returns the encrypted data. The config's Key must be 32 bytes long.
-pub fn encrypt_reader<R, O: FromDare<DareReader<R>>>(src: R, config: Config) -> Result<O> {
+pub fn encrypt_reader<R, O: FromDare<DareReader<R>>>(source: R, config: Config) -> Result<O> {
     let core = EncCore::new(&config).map_err(anyhow::Error::new)?;
-    Ok(O::from_dare(DareReader::new(src, Core::Enc(core))))
+    Ok(O::from_dare(DareReader::new(source, Core::Enc(core))))
 }
 
 /// DecryptReader wraps the given src and returns an io.Reader which decrypts the data read from src
 /// and returns the decrypted data.
-pub fn decrypt_reader<R, O: FromDare<DareReader<R>>>(src: R, config: Config) -> Result<O> {
+pub fn decrypt_reader<R, O: FromDare<DareReader<R>>>(source: R, config: Config) -> Result<O> {
     let core = DecCore::new(&config).map_err(anyhow::Error::new)?;
-    Ok(O::from_dare(DareReader::new(src, Core::Dec(core))))
+    Ok(O::from_dare(DareReader::new(source, Core::Dec(core))))
 }
 
 /// EncryptWriter wraps the given dst and returns an io.WriteCloser which encrypts the data written to it
 /// and writes the encrypted data to dst. The writer must be closed (`Close()` / `shutdown()`) to flush
 /// the final package.
-pub fn encrypt_writer<W, O: FromDare<DareWriter<W>>>(dst: W, config: Config) -> Result<O> {
+pub fn encrypt_writer<W, O: FromDare<DareWriter<W>>>(destination: W, config: Config) -> Result<O> {
     let core = EncCore::new(&config).map_err(anyhow::Error::new)?;
-    Ok(O::from_dare(DareWriter::new(dst, Core::Enc(core))))
+    Ok(O::from_dare(DareWriter::new(destination, Core::Enc(core))))
 }
 
 /// DecryptWriter wraps the given dst and returns an io.WriteCloser which decrypts the data written to it
 /// and writes the decrypted data to dst. The writer must be closed to verify the stream is complete.
-pub fn decrypt_writer<W, O: FromDare<DareWriter<W>>>(dst: W, config: Config) -> Result<O> {
+pub fn decrypt_writer<W, O: FromDare<DareWriter<W>>>(destination: W, config: Config) -> Result<O> {
     let core = DecCore::new(&config).map_err(anyhow::Error::new)?;
-    Ok(O::from_dare(DareWriter::new(dst, Core::Dec(core))))
+    Ok(O::from_dare(DareWriter::new(destination, Core::Dec(core))))
 }
 
-pub(super) fn copy_through<R: Read, W: Write>(dst: &mut W, src: &mut R, core: Core) -> Result<u64> {
-    let mut rd = DareReader::new(src, core);
+pub(super) fn copy_through<R: Read, W: Write>(destination: &mut W, source: &mut R, core: Core) -> Result<u64> {
+    let mut reader = DareReader::new(source, core);
     let mut total: u64 = 0;
-    let mut buf = vec![0u8; 32 * 1024];
+    let mut buffer = vec![0u8; 32 * 1024];
     loop {
-        let n = rd.read(&mut buf)?;
+        let n = reader.read(&mut buffer)?;
         if n == 0 {
             break;
         }
-        dst.write_all(&buf[..n])?;
+        destination.write_all(&buffer[..n])?;
         total += n as u64;
     }
     Ok(total)
@@ -94,16 +94,16 @@ pub(super) fn copy_through<R: Read, W: Write>(dst: &mut W, src: &mut R, core: Co
 
 /// Encrypt reads from src until it encounters an io.EOF and encrypts all received data.
 /// The encrypted data is written to dst. It returns the number of bytes written to dst.
-pub fn encrypt<W: Write, R: Read>(dst: &mut W, src: &mut R, config: Config) -> Result<u64> {
+pub fn encrypt<W: Write, R: Read>(destination: &mut W, source: &mut R, config: Config) -> Result<u64> {
     let core = EncCore::new(&config).map_err(anyhow::Error::new)?;
-    copy_through(dst, src, Core::Enc(core))
+    copy_through(destination, source, Core::Enc(core))
 }
 
 /// Decrypt reads from src until it encounters an io.EOF and decrypts all received data.
 /// The decrypted data is written to dst. It returns the number of bytes written to dst.
-pub fn decrypt<W: Write, R: Read>(dst: &mut W, src: &mut R, config: Config) -> Result<u64> {
+pub fn decrypt<W: Write, R: Read>(destination: &mut W, source: &mut R, config: Config) -> Result<u64> {
     let core = DecCore::new(&config).map_err(anyhow::Error::new)?;
-    copy_through(dst, src, Core::Dec(core))
+    copy_through(destination, source, Core::Dec(core))
 }
 
 /// Destination buffer of DecryptBuffer / EncryptBuffer (Go: `dst []byte`, nil allowed).
@@ -122,17 +122,17 @@ impl DstBuffer for Option<Vec<u8>> {
 }
 
 /// DecryptBuffer decrypts src and appends the plaintext to dst, returning the extended dst.
-pub fn decrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(dst: D, src: S, config: Config) -> Result<Vec<u8>> {
-    let mut out = dst.into_dst();
-    let mut input = std::io::Cursor::new(src.as_ref());
+pub fn decrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(destination: D, source: S, config: Config) -> Result<Vec<u8>> {
+    let mut out = destination.into_dst();
+    let mut input = std::io::Cursor::new(source.as_ref());
     decrypt(&mut out, &mut input, config)?;
     Ok(out)
 }
 
 /// EncryptBuffer encrypts src and appends the ciphertext to dst, returning the extended dst.
-pub fn encrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(dst: D, src: S, config: Config) -> Result<Vec<u8>> {
-    let mut out = dst.into_dst();
-    let mut input = std::io::Cursor::new(src.as_ref());
+pub fn encrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(destination: D, source: S, config: Config) -> Result<Vec<u8>> {
+    let mut out = destination.into_dst();
+    let mut input = std::io::Cursor::new(source.as_ref());
     encrypt(&mut out, &mut input, config)?;
     Ok(out)
 }
@@ -187,8 +187,8 @@ impl Serialize for Algorithm {
 }
 
 impl<'de> Deserialize<'de> for Algorithm {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         match s.as_str() {
             "AES-256-GCM" | "AES_256_GCM" => Ok(Algorithm::Aes256Gcm),
             "ChaCha20Poly1305" | "CHACHA20_POLY1305" | "ChaCha20-Poly1305" => Ok(Algorithm::ChaCha20Poly1305),
@@ -223,20 +223,20 @@ impl Stream {
     }
 
     /// EncryptReader returns an io.Reader that encrypts everything read from src.
-    pub fn encrypt_reader<R: Read>(&self, src: R, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamReader<R> {
-        StreamReader::new(src, self, nonce, associated_data, true)
+    pub fn encrypt_reader<R: Read>(&self, source: R, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamReader<R> {
+        StreamReader::new(source, self, nonce, associated_data, true)
     }
 
     /// EncryptWriter returns a writer that encrypts everything written to it and writes the ciphertext to dst. The
     /// writer must be finished with `Close` to seal the final fragment.
-    pub fn encrypt_writer<W: Write>(&self, dst: W, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamWriter<W> {
+    pub fn encrypt_writer<W: Write>(&self, destination: W, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamWriter<W> {
         let (nonce, ad) = stream_header(&self.aead, nonce, associated_data);
-        StreamWriter { dst, aead: self.aead.clone(), nonce, ad, buf_size: self.buf_size, counter: 1, buf: Vec::new(), closed: false }
+        StreamWriter { dst: destination, aead: self.aead.clone(), nonce, ad, buf_size: self.buf_size, counter: 1, buf: Vec::new(), closed: false }
     }
 
     /// DecryptReader returns an io.Reader that decrypts everything read from src.
-    pub fn decrypt_reader<R: Read>(&self, src: R, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamReader<R> {
-        StreamReader::new(src, self, nonce, associated_data, false)
+    pub fn decrypt_reader<R: Read>(&self, source: R, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamReader<R> {
+        StreamReader::new(source, self, nonce, associated_data, false)
     }
 }
 
@@ -271,9 +271,9 @@ pub struct StreamReader<R> {
 }
 
 impl<R: Read> StreamReader<R> {
-    pub(super) fn new(src: R, stream: &Stream, nonce: &[u8], ad: Option<&[u8]>, encrypt: bool) -> StreamReader<R> {
+    pub(super) fn new(source: R, stream: &Stream, nonce: &[u8], ad: Option<&[u8]>, encrypt: bool) -> StreamReader<R> {
         let (n, ad_base) = stream_header(&stream.aead, nonce, ad);
-        StreamReader { src, aead: stream.aead.clone(), nonce: n, ad: ad_base, buf_size: stream.buf_size, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), src_done: false, finished: false, err: None }
+        StreamReader { src: source, aead: stream.aead.clone(), nonce: n, ad: ad_base, buf_size: stream.buf_size, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), src_done: false, finished: false, err: None }
     }
 
     pub(super) fn chunk_nonce(&self) -> [u8; 12] {
@@ -310,10 +310,10 @@ impl<R: Read> StreamReader<R> {
     /// Reads from the source until `pending` holds inChunk+1 bytes (to know the chunk is not the last one) or it ended.
     fn fill(&mut self, in_chunk: usize) -> std::result::Result<(), SioError> {
         while self.pending.len() <= in_chunk && !self.src_done {
-            let mut tmp = vec![0u8; in_chunk + 1 - self.pending.len()];
-            match self.src.read(&mut tmp) {
+            let mut temporary = vec![0u8; in_chunk + 1 - self.pending.len()];
+            match self.src.read(&mut temporary) {
                 Ok(0) => self.src_done = true,
-                Ok(n) => self.pending.extend_from_slice(&tmp[..n]),
+                Ok(n) => self.pending.extend_from_slice(&temporary[..n]),
                 // surface IO errors as authenticity errors would hide them; keep the message.
                 Err(_) => return Err(SioError("sio: read error")),
             }
@@ -337,20 +337,20 @@ impl<R: Read> StreamReader<R> {
     }
 
     /// Moves what has been produced into `dst`.
-    fn copy_out(&mut self, dst: &mut [u8]) -> usize {
-        let n = std::cmp::min(dst.len(), self.out.len());
+    fn copy_out(&mut self, destination: &mut [u8]) -> usize {
+        let n = std::cmp::min(destination.len(), self.out.len());
         for (i, b) in self.out.drain(..n).enumerate() {
-            dst[i] = b;
+            destination[i] = b;
         }
         n
     }
 }
 
 impl<R: Read> Read for StreamReader<R> {
-    fn read(&mut self, dst: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, destination: &mut [u8]) -> std::io::Result<usize> {
         loop {
             if !self.out.is_empty() {
-                return Ok(self.copy_out(dst));
+                return Ok(self.copy_out(destination));
             }
             if let Some(e) = self.err {
                 return Err(io_err(e));

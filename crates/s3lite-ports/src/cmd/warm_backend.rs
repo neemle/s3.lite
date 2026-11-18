@@ -38,24 +38,24 @@ pub const PROBE_OBJECT: &str = "probeobject";
 pub async fn check_warm_backend(w: &dyn WarmBackend) -> Result<()> {
     let remote_version_i_dv = match w.put(PROBE_OBJECT, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
         Ok(v) => v,
-        Err(err) => return Err(probe_error(err, TIER_PUT)),
+        Err(error) => return Err(probe_error(error, TIER_PUT)),
     };
     match w.get_value(PROBE_OBJECT, RemoteVersionID(String::new()), WarmBackendGetOpts::default()).await {
         Ok(mut r) => {
             // xhttp.DrainBody(r): discard remaining bytes, then drop (close).
             let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;
         }
-        Err(err) => {
-            if s3lite_errkit::find::<_, BackendDown>(&err).is_none() {
+        Err(error) => {
+            if s3lite_errkit::find::<_, BackendDown>(&error).is_none() {
                 // The put went through: do not leave the probe object on the tier.
                 let _ = w.remove_entries(PROBE_OBJECT, remote_version_i_dv).await;
             }
-            return Err(probe_get_error(err));
+            return Err(probe_get_error(error));
         }
     }
     match w.remove_entries(PROBE_OBJECT, remote_version_i_dv).await {
         Ok(()) => Ok(()),
-        Err(err) => Err(probe_error(err, TIER_DELETE)),
+        Err(error) => Err(probe_error(error, TIER_DELETE)),
     }
 }
 

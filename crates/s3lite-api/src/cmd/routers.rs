@@ -20,9 +20,9 @@ fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
 }
 
 /// Go's canonical MIME header key (`sec-websocket-key` -> `Sec-Websocket-Key`): the grid reads the handshake by them.
-fn canonical_header_key(k: &str) -> String {
+fn canonical_header_key(key: &str) -> String {
     let mut upper = true;
-    k.chars()
+    key.chars()
         .map(|c| {
             let out = if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
             upper = c == '-';
@@ -41,7 +41,7 @@ struct GridRoute {
 /// validates the request, asks for the protocol switch (`upgrade`, which hands the 101 reply to the server) and then
 /// runs the grid on the raw connection for as long as it lives.
 async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Request) -> Response {
-    let Some(meta) = req.extensions().get::<xhttp::ConnMeta>().cloned() else {
+    let Some(metadata) = req.extensions().get::<xhttp::ConnMeta>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let r = RestReq::new(req);
@@ -50,18 +50,18 @@ async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Reques
         let v = String::from_utf8_lossy(v.as_bytes()).to_string();
         header.entry(canonical_header_key(k.as_str())).and_modify(|old| *old = format!("{old}, {v}")).or_insert(v);
     }
-    let upgrade_meta = meta.clone();
+    let upgrade_meta = metadata.clone();
     let (head_tx, head_rx) = tokio::sync::oneshot::channel::<Response>();
     let head_slot = Arc::new(parking_lot::Mutex::new(Some(head_tx)));
     let upgrade_slot = head_slot.clone();
     let upgrade: grid::UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
         let armed = upgrade_meta.take_upgrade();
-        if let (Ok(_), Some(tx)) = (&armed, upgrade_slot.lock().take()) {
+        if let (Ok(_), Some(sender)) = (&armed, upgrade_slot.lock().take()) {
             let mut resp = rest_kit::status_reply(101);
             for (k, v) in &hdrs {
                 rest_kit::set_header(&mut resp, k, v);
             }
-            let _ = tx.send(resp);
+            let _ = sender.send(resp);
         }
         Box::pin(async move {
             let up = armed?.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
@@ -73,7 +73,7 @@ async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Reques
         url: r.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default(),
         remote_addr: r.remote.clone(),
         header: header,
-        ctx: meta.conn_ctx.clone(),
+        ctx: metadata.conn_ctx.clone(),
         proto_major: 1,
         proto_minor: 1,
         host: r.header("host").to_string(),
@@ -83,12 +83,12 @@ async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Reques
     tokio::spawn(async move {
         let answer = handler(greq).await;
         // A request the grid refused is answered with the status it chose; an upgraded connection already got its 101.
-        if let Some(tx) = head_slot.lock().take() {
+        if let Some(sender) = head_slot.lock().take() {
             let mut resp = rest_kit::status_reply(answer.status);
             for (k, v) in &answer.header {
                 rest_kit::set_header(&mut resp, k, v);
             }
-            let _ = tx.send(resp);
+            let _ = sender.send(resp);
         }
     });
     let resp = head_rx.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());

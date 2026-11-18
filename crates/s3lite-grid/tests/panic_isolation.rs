@@ -17,12 +17,12 @@ fn register_panicking(m: &Manager) {
         (Some(payload), None)
     });
     m.register_single_handler(HANDLER_TEST, single, &[]).unwrap();
-    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
                 panic!("boom: grid stream handler");
             }
-            let _ = resp.send(payload).await;
+            let _ = response.send(payload).await;
             None
         })
     });
@@ -38,8 +38,8 @@ async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
     for _ in 0..3 {
-        let err = conn.request(Ctx::background(), HANDLER_TEST, b"panic").await.unwrap_err();
-        assert!(err.to_string().contains("panic"), "{}", err);
+        let error = conn.request(Ctx::background(), HANDLER_TEST, b"panic").await.unwrap_err();
+        assert!(error.to_string().contains("panic"), "{}", error);
         let ok = conn.request(Ctx::background(), HANDLER_TEST, b"still alive").await.unwrap();
         assert_eq!(ok, b"still alive");
     }
@@ -47,8 +47,8 @@ async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
     for _ in 0..2 {
         let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"panic").await.unwrap();
         let mut res = stream.responses.recv().await.unwrap();
-        let err = res.err.take().expect("error response");
-        assert!(err.to_string().contains("panic"), "{}", err);
+        let error = res.err.take().expect("error response");
+        assert!(error.to_string().contains("panic"), "{}", error);
         let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"fine").await.unwrap();
         let res = stream.responses.recv().await.unwrap();
         assert_eq!(res.msg.unwrap(), b"fine");

@@ -57,8 +57,8 @@ impl Job {
         let mut preader = new_put_obj_reader(first.clone());
         let enc = self.encryption_plan()?;
         let mut guard = CloseGuard(None);
-        if let Some(meta) = self.rotate_in_place(lock, &enc).await? {
-            self.enc_meta = meta;
+        if let Some(metadata) = self.rotate_in_place(lock, &enc).await? {
+            self.enc_meta = metadata;
             self.info.metadata_only = true;
             self.info.key_rotation = true;
         } else {
@@ -108,9 +108,9 @@ impl Job {
     /// An SSE-C key change of an object that stays where it is rewraps the object key held in the metadata; any copy that
     /// stores new data (another pool, a checksum the client asks for, a new storage class) re-encrypts instead.
     async fn rotate_in_place(&mut self, lock: &Lock, enc: &EncPlan) -> S3Result<Option<HashMap<String, String>>> {
-        let opts = self.copy_src_opts();
+        let options = self.copy_src_opts();
         let wants_checksum = hash::new_checksum_header(&self.w.head.headers).is_set();
-        let rewrites = copy_rewrites_object_data(self.info.metadata_only, &opts, &self.dst_opts);
+        let rewrites = copy_rewrites_object_data(self.info.metadata_only, &options, &self.dst_opts);
         let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.legacy && !rewrites;
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
             return Ok(None);
@@ -126,13 +126,13 @@ impl Job {
 
     async fn rewrap_key(&self, lock: &Lock, enc: &EncPlan) -> S3Result<HashMap<String, String>> {
         let old_key = parse_sse_copy_customer_request(&self.w.head.headers, &self.info.user_defined).map_err(|e| self.w.fail(&e))?;
-        let mut meta: HashMap<String, String> =
+        let mut metadata: HashMap<String, String> =
             self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
-        rotate_key(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut meta, enc.kms_ctx.clone())
+        rotate_key(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut metadata, enc.kms_ctx.clone())
             .await
             .map_err(|e| self.w.fail(&e))?;
-        Ok(meta)
+        Ok(metadata)
     }
 
     /// The copy writes new data: the stored size, the checksum, the plan, compression, encryption.
@@ -172,9 +172,9 @@ impl Job {
         if asked.is_set() {
             return self.recompute(first, asked.base());
         }
-        let stored = self.info.decrypt_checksum(&self.w.state.cfg, &self.w.head.headers).await.unwrap_or_else(|err| {
+        let stored = self.info.decrypt_checksum(&self.w.state.cfg, &self.w.head.headers).await.unwrap_or_else(|error| {
             let id = format!("copy-object-decrypt-checksums-{}{}", self.src.bucket, self.src.object);
-            enc_log_once_if(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {err}", self.src.object), &id, &[]);
+            enc_log_once_if(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {error}", self.src.object), &id, &[]);
             Vec::new()
         });
         let want = hash::checksum_from_bytes(&stored);

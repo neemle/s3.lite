@@ -39,26 +39,26 @@ impl SkipReader {
     /// Discards the first `skipCount` bytes, reading through `p` (or a pooled buffer when `p` is tiny).
     /// Returns false when the stream ended before the skip was done.
     fn skip_leading(&mut self, p: &mut [u8], mut l: i64) -> std::io::Result<bool> {
-        let mut tmp: Option<Box<disk::AlignedBuf>> = None;
+        let mut temporary: Option<Box<disk::AlignedBuf>> = None;
         if self.skip_count > l && l < SMALL_BLOCK as i64 {
             // We may get a very small buffer, so we grab a temporary buffer.
             let bufp = O_DIRECT_POOL_SMALL.get_value();
             l = bufp.len() as i64;
-            tmp = Some(bufp);
+            temporary = Some(bufp);
         }
-        let res = self.discard(p, l, &mut tmp);
-        if let Some(t) = tmp.take() {
+        let res = self.discard(p, l, &mut temporary);
+        if let Some(t) = temporary.take() {
             O_DIRECT_POOL_SMALL.put(t);
         }
         res
     }
 
-    fn discard(&mut self, p: &mut [u8], mut l: i64, tmp: &mut Option<Box<disk::AlignedBuf>>) -> std::io::Result<bool> {
+    fn discard(&mut self, p: &mut [u8], mut l: i64, temporary: &mut Option<Box<disk::AlignedBuf>>) -> std::io::Result<bool> {
         while self.skip_count > 0 {
             if l > self.skip_count {
                 l = self.skip_count;
             }
-            let n = match tmp.as_mut() {
+            let n = match temporary.as_mut() {
                 Some(t) => self.reader.read(&mut t[..l as usize])?,
                 None => self.reader.read(&mut p[..l as usize])?,
             };
@@ -99,9 +99,9 @@ impl<'a> Write for WriterOnly<'a> {
 }
 
 // Copy is exactly like io.Copy but with reusable buffers.
-pub fn copy(dst: &mut dyn Write, src: &mut dyn Read) -> std::io::Result<i64> {
+pub fn copy(destination: &mut dyn Write, source: &mut dyn Read) -> std::io::Result<i64> {
     let mut bufp = O_DIRECT_POOL_MEDIUM.get_value();
-    let res = io_copy_buffer(&mut WriterOnly { writer: dst }, src, &mut bufp[..]);
+    let res = io_copy_buffer(&mut WriterOnly { writer: destination }, source, &mut bufp[..]);
     O_DIRECT_POOL_MEDIUM.put(bufp);
     res
 }
@@ -113,9 +113,9 @@ pub fn os_same_file(fi1: &std::fs::Metadata, fi2: &std::fs::Metadata) -> bool {
 }
 
 // fi.Mode()
-pub fn os_mode(fi: &std::fs::Metadata) -> u32 {
+pub fn os_mode(file_info: &std::fs::Metadata) -> u32 {
     use std::os::unix::fs::MetadataExt;
-    fi.mode()
+    file_info.mode()
 }
 
 // SameFile returns if the files are same.
@@ -162,8 +162,8 @@ pub(crate) fn copy_with_alignment(
 
     let mut written: i64 = 0;
     loop {
-        let (buf, eof) = read_chunk(r, aligned_buf, total_size, written)?;
-        let ChunkWrite { nw, err } = write_chunk(w, buf, disable_direct_io)?;
+        let (buffer, eof) = read_chunk(r, aligned_buf, total_size, written)?;
+        let ChunkWrite { nw, err } = write_chunk(w, buffer, disable_direct_io)?;
         if nw > 0 {
             written += nw;
         }
@@ -172,7 +172,7 @@ pub(crate) fn copy_with_alignment(
             return Err(e.into());
         }
 
-        if nw != buf.len() as i64 {
+        if nw != buffer.len() as i64 {
             return Err(anyhow!("short write")); // io.ErrShortWrite
         }
 
@@ -194,22 +194,22 @@ pub(crate) fn copy_with_alignment(
 
 /// Reads the next chunk (at most the bytes still promised) into `alignedBuf`; the flag tells that EOF was hit.
 fn read_chunk<'a>(r: &mut dyn Read, aligned_buf: &'a mut [u8], total_size: i64, written: i64) -> Result<(&'a [u8], bool)> {
-    let mut buf: &mut [u8] = aligned_buf;
+    let mut buffer: &mut [u8] = aligned_buf;
     if total_size > 0 {
         let remaining = total_size - written;
-        if remaining < buf.len() as i64 {
-            buf = &mut buf[..remaining as usize];
+        if remaining < buffer.len() as i64 {
+            buffer = &mut buffer[..remaining as usize];
         }
     }
 
-    let (nr, err) = io_read_full(r, buf);
-    let eof = matches!(&err, Some(e) if e.kind() == std::io::ErrorKind::UnexpectedEof);
-    if let Some(e) = err
+    let (nr, error) = io_read_full(r, buffer);
+    let eof = matches!(&error, Some(e) if e.kind() == std::io::ErrorKind::UnexpectedEof);
+    if let Some(e) = error
         && !eof
     {
         return Err(e.into());
     }
-    Ok((&buf[..nr], eof))
+    Ok((&buffer[..nr], eof))
 }
 
 /// What `writeChunk` managed to write and the write error that stopped it, if any.
@@ -219,16 +219,16 @@ struct ChunkWrite {
 }
 
 /// Writes one buffer: the aligned head with the O_DIRECT fd as is, the unaligned tail after turning O_DIRECT off.
-fn write_chunk(w: &mut dyn Write, buf: &[u8], disable_direct_io: &mut dyn FnMut() -> Result<()>) -> Result<ChunkWrite> {
-    let remain = buf.len() % DIRECTIO_ALIGN_SIZE;
+fn write_chunk(w: &mut dyn Write, buffer: &[u8], disable_direct_io: &mut dyn FnMut() -> Result<()>) -> Result<ChunkWrite> {
+    let remain = buffer.len() % DIRECTIO_ALIGN_SIZE;
     if remain == 0 {
         // buf is aligned for directio write()
-        return Ok(match w.write(buf) {
+        return Ok(match w.write(buffer) {
             Ok(n) => ChunkWrite { nw: n as i64, err: None },
             Err(e) => ChunkWrite { nw: 0, err: Some(e) },
         });
     }
-    let mut nw: i64 = if remain < buf.len() { w.write(&buf[..buf.len() - remain])? as i64 } else { 0 };
+    let mut nw: i64 = if remain < buffer.len() { w.write(&buffer[..buffer.len() - remain])? as i64 } else { 0 };
 
     // Disable O_DIRECT on fd's on unaligned buffer
     // perform an amortized Fdatasync(fd) on the fd at
@@ -239,7 +239,7 @@ fn write_chunk(w: &mut dyn Write, buf: &[u8], disable_direct_io: &mut dyn FnMut(
     // buf is not aligned, hence use writeUnaligned()
     // for the remainder
     let mut err: Option<std::io::Error> = None;
-    match w.write(&buf[buf.len() - remain..]) {
+    match w.write(&buffer[buffer.len() - remain..]) {
         Ok(un) => nw += un as i64,
         Err(e) => err = Some(e),
     }

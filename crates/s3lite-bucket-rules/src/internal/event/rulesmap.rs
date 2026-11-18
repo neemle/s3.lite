@@ -34,8 +34,8 @@ impl RulesMap {
 
         for event_name in event_names {
             for name in event_name.expand() {
-                let cur = self.0.get(&name).cloned().unwrap_or_default();
-                self.0.insert(name, cur.union(&rules));
+                let current = self.0.get(&name).cloned().unwrap_or_default();
+                self.0.insert(name, current.union(&rules));
             }
         }
     }
@@ -54,8 +54,8 @@ impl RulesMap {
     // Add - adds given rules map.
     pub fn add_entry(&mut self, rules_map2: RulesMap) {
         for (event_name, rules) in rules_map2.0.iter() {
-            let cur = self.0.get(event_name).cloned().unwrap_or_default();
-            self.0.insert(*event_name, rules.union(&cur));
+            let current = self.0.get(event_name).cloned().unwrap_or_default();
+            self.0.insert(*event_name, rules.union(&current));
         }
     }
 

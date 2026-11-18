@@ -75,37 +75,37 @@ pub(super) fn is_zero_i64(v: &i64) -> bool {
 }
 
 impl StandardClaims {
-    pub fn verify_audience(&self, cmp: &str, req: bool) -> bool {
+    pub fn verify_audience(&self, cmp: &str, request: bool) -> bool {
         if self.audience == "" {
-            !req
+            !request
         } else {
             self.audience == cmp
         }
     }
-    pub fn verify_expires_at(&self, cmp: i64, req: bool) -> bool {
+    pub fn verify_expires_at(&self, cmp: i64, request: bool) -> bool {
         if self.expires_at == 0 {
-            !req
+            !request
         } else {
             cmp <= self.expires_at
         }
     }
-    pub fn verify_issued_at(&self, cmp: i64, req: bool) -> bool {
+    pub fn verify_issued_at(&self, cmp: i64, request: bool) -> bool {
         if self.issued_at == 0 {
-            !req
+            !request
         } else {
             cmp >= self.issued_at
         }
     }
-    pub fn verify_not_before(&self, cmp: i64, req: bool) -> bool {
+    pub fn verify_not_before(&self, cmp: i64, request: bool) -> bool {
         if self.not_before == 0 {
-            !req
+            !request
         } else {
             cmp >= self.not_before
         }
     }
-    pub fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
+    pub fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
         if self.issuer == "" {
-            !req
+            !request
         } else {
             self.issuer == cmp
         }
@@ -211,8 +211,8 @@ impl Token {
             .as_ref()
             .ok_or_else(|| anyhow!("jwt: token has no signing method"))?;
         let boxed = key.into_key();
-        let sig = method.sign(&sstr, &*boxed)?;
-        Ok(format!("{}.{}", sstr, sig))
+        let signal = method.sign(&sstr, &*boxed)?;
+        Ok(format!("{}.{}", sstr, signal))
     }
 
     /// SigningString generates the signing string. This is the most expensive part of the whole deal.
@@ -412,15 +412,15 @@ fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, key_func: F) ->
 
 /// validate_claims - the validation error for the claims' own Valid(); a plain error is flagged as "claims invalid".
 fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
-    let Err(err) = claims.valid() else {
+    let Err(error) = claims.valid() else {
         return ValidationError::default();
     };
     // If the Claims Valid returned an error, check if it is a validation error,
     // If it was another error type, create a ValidationError with a generic ClaimsInvalid flag set
-    match err.downcast::<ValidationError>() {
+    match error.downcast::<ValidationError>() {
         Ok(e) => e,
-        Err(err) => ValidationError {
-            inner: Some(err),
+        Err(error) => ValidationError {
+            inner: Some(error),
             errors: VALIDATION_ERROR_CLAIMS_INVALID,
             text: String::new(),
         },

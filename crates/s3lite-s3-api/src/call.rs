@@ -100,8 +100,8 @@ fn counts_for_bucket(state: &AppState, bucket: &str) -> bool {
     }
     let sys = state.buckets.bucket_metadata_sys.read();
     let Some(sys) = sys.as_ref() else { return false };
-    let (meta, err) = sys.get_value(bucket);
-    err.is_ok() && meta.created.timestamp() > -62_135_596_800
+    let (metadata, error) = sys.get_value(bucket);
+    error.is_ok() && metadata.created.timestamp() > -62_135_596_800
 }
 
 /// What the layers of the front hand around: the call of the request.
@@ -113,11 +113,11 @@ mod tests {
     use axum::body::Body;
     use s3lite_http::internal::http::ConnMeta;
 
-    fn begin(conn: Option<ConnMeta>) -> Call {
+    fn begin(connection: Option<ConnMeta>) -> Call {
         let state: &'static AppState = Box::leak(Box::new(AppState::new()));
         let mut req = axum::extract::Request::builder().uri("/photos/cat.png").header("host", "localhost").body(Body::empty()).unwrap();
-        if let Some(conn) = conn {
-            req.extensions_mut().insert(conn);
+        if let Some(connection) = connection {
+            req.extensions_mut().insert(connection);
         }
         Call::begin(state, &req)
     }
@@ -137,8 +137,8 @@ mod tests {
 
     #[test]
     fn the_peer_address_of_the_connection_reaches_the_request() {
-        let mut conn = ConnMeta::detached();
-        conn.remote = "10.1.2.3:5000".to_string();
-        assert_eq!(begin(Some(conn)).head.remote_addr, "10.1.2.3:5000");
+        let mut connection = ConnMeta::detached();
+        connection.remote = "10.1.2.3:5000".to_string();
+        assert_eq!(begin(Some(connection)).head.remote_addr, "10.1.2.3:5000");
     }
 }

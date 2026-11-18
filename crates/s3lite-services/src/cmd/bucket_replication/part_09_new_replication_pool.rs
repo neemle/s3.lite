@@ -8,17 +8,17 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub(crate) fn new_replication_pool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: ReplicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
+pub(crate) fn new_replication_pool(ctx: Ctx, o: Arc<dyn ObjectLayer>, options: ReplicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
     let _repl = &app.repl;
     let mut workers: usize;
     let mut failed_workers: usize;
     let mut priority = "auto".to_string();
     let mut max_workers = WORKER_MAX_LIMIT;
-    if !opts.priority.is_empty() {
-        priority = opts.priority.clone();
+    if !options.priority.is_empty() {
+        priority = options.priority.clone();
     }
-    if opts.max_workers > 0 {
-        max_workers = opts.max_workers as usize;
+    if options.max_workers > 0 {
+        max_workers = options.max_workers as usize;
     }
     match priority.as_str() {
         "fast" => {
@@ -42,8 +42,8 @@ pub(crate) fn new_replication_pool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: Repl
         failed_workers = max_workers;
     }
     let mut max_l_workers = LARGE_WORKER_COUNT;
-    if opts.max_l_workers > 0 {
-        max_l_workers = opts.max_l_workers as usize;
+    if options.max_l_workers > 0 {
+        max_l_workers = options.max_l_workers as usize;
     }
     let (mrf_replica_ch, mrf_replica_ch_rx) = tokio::sync::mpsc::channel(100000);
     let (mrf_worker_kill_ch, mrf_worker_kill_ch_rx) = tokio::sync::mpsc::channel(std::cmp::max(failed_workers, 1));
@@ -218,12 +218,12 @@ impl ReplicationPool {
             return;
         }
         while lrgworkers.len() < n {
-            let (tx, rx) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(100000);
-            lrgworkers.push(tx);
+            let (sender, receiver) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(100000);
+            lrgworkers.push(sender);
 
-            let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.active_lrg_workers.clone(), p.clone());
+            let (receiver, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(receiver)), p.active_lrg_workers.clone(), p.clone());
             spawn_supervised("replication large worker", p.ctx.to_token(), move || {
-                pp.clone().add_large_worker(rx.clone(), Some(tracker.clone()))
+                pp.clone().add_large_worker(receiver.clone(), Some(tracker.clone()))
             });
         }
         while lrgworkers.len() > n {
@@ -260,12 +260,12 @@ impl ReplicationPool {
             return;
         }
         while workers.len() < n {
-            let (tx, rx) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(10000);
-            workers.push(tx);
+            let (sender, receiver) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(10000);
+            workers.push(sender);
 
-            let (rx, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(rx)), p.active_workers.clone(), p.clone());
+            let (receiver, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(receiver)), p.active_workers.clone(), p.clone());
             spawn_supervised("replication worker", p.ctx.to_token(), move || {
-                pp.clone().add_worker(rx.clone(), Some(tracker.clone()))
+                pp.clone().add_worker(receiver.clone(), Some(tracker.clone()))
             });
         }
         while workers.len() > n {

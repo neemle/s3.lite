@@ -53,8 +53,8 @@ const LOOKAHEAD: usize = 1;
 /// error text of participle v0.7.1.
 pub fn parse(g: &Grammar, toks: &[Token], ci: &HashSet<String>) -> Result<(), String> {
     let mut ctx = PCtx { g, toks, ci, cursor: 0, deepest: None, deepest_depth: 0, apply: Vec::new() };
-    let (out, err) = ctx.node(g.root);
-    if let Some(e) = err {
+    let (out, error) = ctx.node(g.root);
+    if let Some(e) = error {
         return Err(ctx.render(&e));
     }
     if out.is_none() {
@@ -112,11 +112,11 @@ impl<'a> PCtx<'a> {
         }
     }
 
-    fn deepest_error(&self, err: PErr) -> PErr {
+    fn deepest_error(&self, error: PErr) -> PErr {
         if self.cursor >= self.deepest_depth {
-            return err;
+            return error;
         }
-        self.deepest.clone().unwrap_or(err)
+        self.deepest.clone().unwrap_or(error)
     }
 
     fn branch(&self) -> PCtx<'a> {
@@ -134,17 +134,17 @@ impl<'a> PCtx<'a> {
         }
     }
 
-    fn maybe_update_error(&mut self, err: &PErr) {
+    fn maybe_update_error(&mut self, error: &PErr) {
         if self.cursor >= self.deepest_depth {
-            self.deepest = Some(err.clone());
+            self.deepest = Some(error.clone());
             self.deepest_depth = self.cursor;
         }
     }
 
     // Stop: true when the failed branch progressed further than the lookahead allows (the branch is then accepted).
-    fn stop(&mut self, err: &PErr, branch: PCtx<'a>) -> bool {
+    fn stop(&mut self, error: &PErr, branch: PCtx<'a>) -> bool {
         if branch.cursor >= self.deepest_depth {
-            self.deepest = Some(err.clone());
+            self.deepest = Some(error.clone());
             self.deepest_depth = branch.cursor.max(branch.deepest_depth);
         }
         if branch.cursor > self.cursor + LOOKAHEAD {
@@ -165,8 +165,8 @@ impl<'a> PCtx<'a> {
     // Apply: setField of every deferred capture; the first error aborts without clearing the list.
     fn apply_all(&mut self) -> Option<PErr> {
         for d in &self.apply {
-            if let Err(msg) = set_field(&d.field, &d.values) {
-                return Some(PErr::Msg { msg, tok: None });
+            if let Err(message) = set_field(&d.field, &d.values) {
+                return Some(PErr::Msg { msg: message, tok: None });
             }
         }
         self.apply.clear();
@@ -187,8 +187,8 @@ impl<'a> PCtx<'a> {
     }
 
     fn strct(&mut self, expr: NodeId) -> PR {
-        let (out, err) = self.node(expr);
-        if let Some(e) = err {
+        let (out, error) = self.node(expr);
+        if let Some(e) = error {
             let _ = self.apply_all();
             self.maybe_update_error(&e);
             return (Some(vec![Val::Other]), Some(e));
@@ -201,8 +201,8 @@ impl<'a> PCtx<'a> {
 
     fn capture(&mut self, field: FieldRef, node: Option<NodeId>) -> PR {
         let Some(node) = node else { return (None, None) };
-        let (v, err) = self.node(node);
-        if let Some(e) = err {
+        let (v, error) = self.node(node);
+        if let Some(e) = error {
             if let Some(v) = &v {
                 self.defer(field, v);
             }
@@ -225,12 +225,12 @@ impl<'a> PCtx<'a> {
         (Some(vec![Val::Tok(t.value)]), None)
     }
 
-    fn literal(&mut self, s: &str, t: Option<&str>) -> PR {
-        let tok = self.peek();
-        let equal = if self.ci.contains(&tok.type_) { equal_fold(&tok.value, s) } else { tok.value == s };
-        if equal && t.is_none_or(|t| t == tok.type_) {
-            let tok = self.next();
-            return (Some(vec![Val::Tok(tok.value)]), None);
+    fn literal(&mut self, text: &str, t: Option<&str>) -> PR {
+        let token = self.peek();
+        let equal = if self.ci.contains(&token.type_) { equal_fold(&token.value, text) } else { token.value == text };
+        if equal && t.is_none_or(|t| t == token.type_) {
+            let token = self.next();
+            return (Some(vec![Val::Tok(token.value)]), None);
         }
         (None, None)
     }
@@ -238,21 +238,21 @@ impl<'a> PCtx<'a> {
     fn sequence(&mut self, head: NodeId) -> PR {
         let g = self.g;
         let mut out: Out = None;
-        let mut cur = Some(head);
-        while let Some(n) = cur {
+        let mut current = Some(head);
+        while let Some(n) = current {
             let (node, next) = match &g.nodes[n] {
                 Node::Seq { node, next } => (*node, *next),
                 _ => return (out, None),
             };
-            let (child, err) = self.node(node);
+            let (child, error) = self.node(node);
             append(&mut out, &child);
-            if err.is_some() {
-                return (out, err);
+            if error.is_some() {
+                return (out, error);
             }
             if child.is_none() {
                 return self.seq_miss(head, n, out);
             }
-            cur = next;
+            current = next;
         }
         (out, None)
     }
@@ -271,8 +271,8 @@ impl<'a> PCtx<'a> {
         let mut first: Option<(PErr, Out)> = None;
         for a in alts {
             let mut branch = self.branch();
-            let (value, err) = branch.node(*a);
-            if let Some(r) = self.alt_step(err, value, branch, (&mut deepest, &mut first)) {
+            let (value, error) = branch.node(*a);
+            if let Some(r) = self.alt_step(error, value, branch, (&mut deepest, &mut first)) {
                 return r;
             }
         }
@@ -287,8 +287,8 @@ impl<'a> PCtx<'a> {
 
     // alt_step - one alternative of a disjunction: Some(result) ends the disjunction (an accepted branch, or an error that
     // went further than the lookahead allows), None tries the next alternative, remembering the closest error
-    fn alt_step(&mut self, err: Option<PErr>, value: Out, branch: PCtx<'a>, closest: (&mut usize, &mut Option<(PErr, Out)>)) -> Option<PR> {
-        if let Some(e) = err {
+    fn alt_step(&mut self, error: Option<PErr>, value: Out, branch: PCtx<'a>, closest: (&mut usize, &mut Option<(PErr, Out)>)) -> Option<PR> {
+        if let Some(e) = error {
             let bcur = branch.cursor;
             if self.stop(&e, branch) {
                 return Some((value, Some(e)));
@@ -314,13 +314,13 @@ impl<'a> PCtx<'a> {
             Mode::ZeroOrMore => (0, usize::MAX),
             Mode::OneOrMore => (1, usize::MAX),
         };
-        let (mut out, matches, err) = self.repeat(expr, max);
-        if err.is_some() {
-            return (out, err);
+        let (mut out, matches, error) = self.repeat(expr, max);
+        if error.is_some() {
+            return (out, error);
         }
         if matches < min {
-            let msg = format!("sub-expression {} must match at least once", stringer(self.g, id));
-            return (out, Some(PErr::Msg { msg, tok: Some(self.peek_idx()) }));
+            let message = format!("sub-expression {} must match at least once", stringer(self.g, id));
+            return (out, Some(PErr::Msg { msg: message, tok: Some(self.peek_idx()) }));
         }
         if min == 0 && out.is_none() {
             out = Some(Vec::new());
@@ -335,9 +335,9 @@ impl<'a> PCtx<'a> {
         let mut matches = 0usize;
         while matches < max {
             let mut branch = self.branch();
-            let (v, err) = branch.node(expr);
+            let (v, error) = branch.node(expr);
             append(&mut out, &v);
-            match self.repeat_step(err, v.is_some(), branch) {
+            match self.repeat_step(error, v.is_some(), branch) {
                 Step::Next => matches += 1,
                 Step::Stop => break,
                 Step::Fail(e) => return (out, matches, Some(e)),
@@ -346,8 +346,8 @@ impl<'a> PCtx<'a> {
         (out, matches, None)
     }
 
-    fn repeat_step(&mut self, err: Option<PErr>, matched: bool, branch: PCtx<'a>) -> Step {
-        if let Some(e) = err {
+    fn repeat_step(&mut self, error: Option<PErr>, matched: bool, branch: PCtx<'a>) -> Step {
+        if let Some(e) = error {
             self.maybe_update_error(&e);
             return if self.stop(&e, branch) { Step::Fail(e) } else { Step::Stop };
         }
@@ -360,23 +360,23 @@ impl<'a> PCtx<'a> {
     }
 
     fn non_empty(&mut self, id: NodeId, expr: NodeId) -> PR {
-        let (out, err) = self.node(expr);
-        if err.is_some() {
-            return (out, err);
+        let (out, error) = self.node(expr);
+        if error.is_some() {
+            return (out, error);
         }
         if out.as_ref().is_none_or(std::vec::Vec::is_empty) {
-            let msg = format!("sub-expression {} cannot be empty", stringer(self.g, id));
-            return (out, Some(PErr::Msg { msg, tok: Some(self.peek_idx()) }));
+            let message = format!("sub-expression {} cannot be empty", stringer(self.g, id));
+            return (out, Some(PErr::Msg { msg: message, tok: Some(self.peek_idx()) }));
         }
         (out, None)
     }
 }
 
 // lexer.FormatError: "[line:col:] message"
-fn format_error(tok: Option<&Token>, msg: &str) -> String {
+fn format_error(tok: Option<&Token>, message: &str) -> String {
     match tok {
-        Some(t) if t.line != 0 || t.column != 0 => format!("{}:{}: {}", t.line, t.column, msg),
-        _ => msg.to_string(),
+        Some(t) if t.line != 0 || t.column != 0 => format!("{}:{}: {}", t.line, t.column, message),
+        _ => message.to_string(),
     }
 }
 

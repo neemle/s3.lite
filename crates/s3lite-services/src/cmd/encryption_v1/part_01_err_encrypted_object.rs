@@ -43,8 +43,8 @@ pub(super) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
 }
 
 // helper: subtle.ConstantTimeCompare(a, b) == 1
-pub(super) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && bool::from(a.ct_eq(b))
+pub(super) fn constant_time_eq(a: &[u8], bytes: &[u8]) -> bool {
+    a.len() == bytes.len() && bool::from(a.ct_eq(bytes))
 }
 
 // DecryptETags decryptes the ETag of all ObjectInfos using the KMS.
@@ -140,18 +140,18 @@ pub async fn decrypt_e_tags(ctx: &CancellationToken, k: Option<&kms::KMS>, objec
 
 // ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn parse_sse_copy_customer_request(h: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-    if crypto::S3.is_encrypted(metadata) && crypto::SSE_COPY.is_requested(h) {
+pub fn parse_sse_copy_customer_request(headers: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
+    if crypto::S3.is_encrypted(metadata) && crypto::SSE_COPY.is_requested(headers) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod));
     }
-    let k = crypto::SSE_COPY.parse_http(h)?;
+    let k = crypto::SSE_COPY.parse_http(headers)?;
     Ok(k[..].to_vec())
 }
 
 // ParseSSECustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn parse_sse_customer_request(r: &ReqHead) -> Result<Vec<u8>> {
-    parse_sse_customer_header(&r.headers)
+pub fn parse_sse_customer_request(request_head: &ReqHead) -> Result<Vec<u8>> {
+    parse_sse_customer_header(&request_head.headers)
 }
 
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
@@ -166,13 +166,13 @@ pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Ve
 }
 
 // This function rotates old to new key.
-pub async fn rotate_key(cfg: &ConfigState, ctx: &Ctx, old_key: &[u8], new_key_id: &str, new_key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, crypto_ctx: kms::Context) -> Result<()> {
+pub async fn rotate_key(config: &ConfigState, ctx: &Ctx, old_key: &[u8], new_key_id: &str, new_key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, crypto_ctx: kms::Context) -> Result<()> {
         let ctx_c = ctx.clone();
         let ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
     let (kind, _) = crypto::is_encrypted(metadata);
     let replace_context = !crypto_ctx.is_empty();
     let rot = KeyRotation { old_key, target_kind: kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context };
-    rotate_key_with_target_with(cfg, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
+    rotate_key_with_target_with(config, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
@@ -187,7 +187,7 @@ pub(crate) struct KeyRotation<'a> {
     pub replace_context: bool,
 }
 
-pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
         let ctx_c = ctx.clone();
         let _ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
     let KeyRotation { old_key, target_kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context } = rot;
@@ -199,11 +199,11 @@ pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, ro
     }
     let mut object_key = crypto::ObjectKey([0u8; 32]);
     if kind_is(kind, &crypto::S3) {
-        if cfg.kms.is_none() {
+        if config.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
         let (key_id, kms_key, sealed_key) = crypto::S3.parse_metadata(metadata)?;
-        let unseal_key = cfg.kms
+        let unseal_key = config.kms
             .as_ref()
             .unwrap()
             .decrypt(
@@ -217,10 +217,10 @@ pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, ro
             .await?;
         object_key.unseal(&unseal_key, &sealed_key, &crypto::S3.string(), bucket, object)?;
     } else if kind_is(kind, &crypto::S3KMS) {
-        if cfg.kms.is_none() {
+        if config.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        object_key = crypto::S3KMS.unseal_object_key(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        object_key = crypto::S3KMS.unseal_object_key(config.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         if kind_is(target_kind, &crypto::S3KMS) && !replace_context && crypto_ctx.is_empty() {
             let (_, _, _, c) = crypto::S3KMS.parse_metadata(metadata)?;
             crypto_ctx = c.unwrap_or_default();
@@ -246,12 +246,12 @@ pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, ro
     }
 
     if kind_is(target_kind, &crypto::S3) {
-        let gen_key = cfg.kms
+        let gen_key = config.kms
             .as_ref()
             .unwrap()
             .generate_key(
                 &mut kms::GenerateKeyRequest {
-                    name: cfg.kms.as_ref().unwrap().default_key.clone(),
+                    name: config.kms.as_ref().unwrap().default_key.clone(),
                     associated_data: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
@@ -276,7 +276,7 @@ pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, ro
         if !kms_ctx.contains_key(bucket) {
             kms_ctx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let gen_key = match cfg.kms
+        let gen_key = match config.kms
             .as_ref()
             .unwrap()
             .generate_key(

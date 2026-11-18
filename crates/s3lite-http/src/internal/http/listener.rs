@@ -151,14 +151,14 @@ fn idle_timed_out(sleep: &mut Option<std::pin::Pin<Box<tokio::time::Sleep>>>, d:
 }
 
 impl tokio::io::AsyncRead for IdleConn {
-    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         use std::sync::atomic::Ordering::SeqCst;
         let this = self.get_mut();
         if this.state.reset_read.swap(false, SeqCst) {
             this.read_sleep = None; // the mode changed: the old deadline no longer applies
         }
         let strict = this.state.read_deadline_strict.load(SeqCst);
-        match std::pin::Pin::new(&mut this.inner).poll_read(cx, buf) {
+        match std::pin::Pin::new(&mut this.inner).poll_read(cx, buffer) {
             std::task::Poll::Ready(r) => {
                 if !strict || r.is_err() {
                     this.read_sleep = None;
@@ -177,9 +177,9 @@ impl tokio::io::AsyncRead for IdleConn {
 }
 
 impl tokio::io::AsyncWrite for IdleConn {
-    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        match std::pin::Pin::new(&mut this.inner).poll_write(cx, buf) {
+        match std::pin::Pin::new(&mut this.inner).poll_write(cx, buffer) {
             std::task::Poll::Ready(r) => {
                 this.write_sleep = None;
                 std::task::Poll::Ready(r)
@@ -273,9 +273,9 @@ impl HttpListener {
     // AcceptConn - Accept plus the connection's addresses and its deadline handle (net.Conn.RemoteAddr/LocalAddr and
     // the *DeadlineConn the server's ConnState callback receives).
     pub async fn accept_conn(&self) -> Result<AcceptedConn> {
-        let mut rx = self.accept_ch.lock().await;
+        let mut receiver = self.accept_ch.lock().await;
         tokio::select! {
-            result = rx.recv() => {
+            result = receiver.recv() => {
                 let result = match result {
                     Some(r) => r,
                     None => return Err(anyhow!("invalid argument")),
@@ -283,11 +283,11 @@ impl HttpListener {
                 if let Some(e) = result.err {
                     return Err(e);
                 }
-                let conn = IdleConn::new(result.conn.unwrap(), self.opts.idle_timeout, self.opts.idle_timeout);
+                let connection = IdleConn::new(result.conn.unwrap(), self.opts.idle_timeout, self.opts.idle_timeout);
                 // Server.Init switches to rolling reads only after HTTP/1 headers are read.
-                conn.set_read_deadline_strict(true);
-                let idle = conn.handle();
-                return Ok(AcceptedConn { conn: Box::new(conn) as Conn, remote: result.remote, local: result.local, idle });
+                connection.set_read_deadline_strict(true);
+                let idle = connection.handle();
+                return Ok(AcceptedConn { conn: Box::new(connection) as Conn, remote: result.remote, local: result.local, idle });
             }
             _ = self.ctx_done_ch.cancelled() => {}
         }
@@ -308,13 +308,13 @@ impl HttpListener {
 
     // Addr - net.Listener interface compatible method returns net.Addr.  In case of multiple TCP listeners, it returns '0.0.0.0' as IP address.
     pub fn addr(&self) -> std::net::SocketAddr {
-        let addr = self.addrs[0];
+        let address = self.addrs[0];
         if self.addrs.len() == 1 {
-            return addr;
+            return address;
         }
 
         // if tcpAddr, ok := addr.(*net.TCPAddr); ok {
-        std::net::SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), addr.port())
+        std::net::SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), address.port())
         // panic("unknown address type on listener")
     }
 
@@ -358,17 +358,17 @@ impl TCPOptions {
 // httpListener is capable to
 // * listen to multiple addresses
 // * controls incoming connections only doing HTTP protocol
-pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], mut opts: TCPOptions) -> (Option<Arc<HttpListener>>, Vec<Option<Error>>) {
+pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], mut options: TCPOptions) -> (Option<Arc<HttpListener>>, Vec<Option<Error>>) {
     let mut listeners: Vec<Arc<tokio::net::TcpListener>> = Vec::with_capacity(server_addrs.len());
     let mut listen_errs: Vec<Option<Error>> = (0..server_addrs.len()).map(|_| None).collect();
 
-    if opts.trace.is_none() {
-        opts.trace = Some(Arc::new(|_msg: &str| {})); // Noop if not defined.
+    if options.trace.is_none() {
+        options.trace = Some(Arc::new(|_msg: &str| {})); // Noop if not defined.
     }
-    let trace = opts.trace.clone().unwrap();
+    let trace = options.trace.clone().unwrap();
 
     // Unix listener with special TCP options.
-    let listen_cfg_control = set_tcp_parameters_fn(opts.clone());
+    let listen_cfg_control = set_tcp_parameters_fn(options.clone());
 
     for (i, server_addr) in server_addrs.iter().enumerate() {
         let l = match net_listen_config_listen(Some(&listen_cfg_control), "tcp", server_addr).await {
@@ -392,15 +392,15 @@ pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], 
     listeners.shrink_to_fit(); // slices.Clip(listeners)
 
     let ctx = ctx.child_token(); // ctx, cancel := context.WithCancel(ctx)
-    let (tx, rx) = mpsc::channel(listeners.len());
+    let (sender, receiver) = mpsc::channel(listeners.len());
     let n = listeners.len();
     let addrs: Vec<std::net::SocketAddr> = listeners.iter().map(|l| l.local_addr().unwrap()).collect();
     let listener = Arc::new(HttpListener {
         listeners: parking_lot::Mutex::new(listeners),
         addrs,
-        accept_ch_tx: tx,
-        accept_ch: tokio::sync::Mutex::new(rx),
-        opts: opts.clone(),
+        accept_ch_tx: sender,
+        accept_ch: tokio::sync::Mutex::new(receiver),
+        opts: options.clone(),
         ctx_done_ch: ctx.clone(),
         ctx_canceler: ctx,
     });

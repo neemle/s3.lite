@@ -38,8 +38,8 @@ impl BucketTargetSys {
                         let mut m: HashMap<String, EpHealth> = HashMap::with_capacity(eps.len());
                         let start = std::time::Instant::now();
 
-                        let mut rx = sys.hc_client.as_ref().unwrap().alive(&cctx, eps);
-                        while let Some(result) = rx.recv().await {
+                        let mut receiver = sys.hc_client.as_ref().unwrap().alive(&cctx, eps);
+                        while let Some(result) = receiver.recv().await {
                             let mut last_online: Timestamp;
                             let mut offline: Duration = Duration::default();
                             //	var deploymentID string
@@ -49,23 +49,23 @@ impl BucketTargetSys {
                                 prev_opt = sys.hc.lock().get(&url_host(&result.endpoint)).cloned();
                             }
                             let ok = prev_opt.is_some();
-                            let prev = prev_opt.unwrap_or_default();
+                            let previous = prev_opt.unwrap_or_default();
                             if ok {
-                                if prev.online != result.online || !result.online {
-                                    if !msgp::time_is_go_zero(&prev.last_hc_at) {
-                                        offline = (Timestamp::now() - prev.last_hc_at).to_std().unwrap_or_default() + prev.offline_duration;
+                                if previous.online != result.online || !result.online {
+                                    if !msgp::time_is_go_zero(&previous.last_hc_at) {
+                                        offline = (Timestamp::now() - previous.last_hc_at).to_std().unwrap_or_default() + previous.offline_duration;
                                     } else {
-                                        offline = prev.offline_duration;
+                                        offline = previous.offline_duration;
                                     }
                                 } else if result.online {
-                                    offline = prev.offline_duration;
+                                    offline = previous.offline_duration;
                                 }
                             }
-                            last_online = prev.last_online;
+                            last_online = previous.last_online;
                             if result.online {
                                 last_online = Timestamp::now();
                             }
-                            let mut l = prev.latency;
+                            let mut l = previous.latency;
                             l.update(start.elapsed());
                             m.insert(url_host(&result.endpoint), EpHealth {
                                 endpoint: url_host(&result.endpoint),
@@ -114,11 +114,11 @@ impl BucketTargetSys {
                     scheme: scheme.to_string(),
                     ..Default::default()
                 };
-                if let Some(prev) = hc.get(&t.endpoint) {
-                    ep_health.last_online = prev.last_online;
-                    ep_health.offline_duration = prev.offline_duration;
-                    ep_health.last_hc_at = prev.last_hc_at;
-                    ep_health.latency = prev.latency.clone();
+                if let Some(previous) = hc.get(&t.endpoint) {
+                    ep_health.last_online = previous.last_online;
+                    ep_health.offline_duration = previous.offline_duration;
+                    ep_health.last_hc_at = previous.last_hc_at;
+                    ep_health.latency = previous.latency.clone();
                 }
                 m.insert(t.endpoint.clone(), ep_health);
             }
@@ -306,13 +306,13 @@ impl BucketTargetSys {
         let tgts = targets_map.get(bucket).cloned().unwrap_or_default();
         let mut newtgts: Vec<admin_types::BucketTarget> = vec![admin_types::BucketTarget::default(); tgts.len()];
         let mut found = false;
-        for (idx, t) in tgts.iter().enumerate() {
+        for (index, t) in tgts.iter().enumerate() {
             if t.type_ == tgt.type_ {
                 if t.arn == tgt.arn {
                     if !update {
                         return Err(BucketRemoteAlreadyExists { bucket: t.target_bucket.clone(), ..Default::default() }.into());
                     }
-                    newtgts[idx] = tgt.clone();
+                    newtgts[index] = tgt.clone();
                     found = true;
                     continue;
                 }
@@ -321,7 +321,7 @@ impl BucketTargetSys {
                     return Err(BucketRemoteAlreadyExists { bucket: t.target_bucket.clone(), ..Default::default() }.into());
                 }
             }
-            newtgts[idx] = t.clone();
+            newtgts[index] = t.clone();
         }
         if !found && !update {
             newtgts.push(tgt.clone());
@@ -334,13 +334,13 @@ impl BucketTargetSys {
     }
 
     pub(crate) fn update_bandwidth_limit(&self, bucket: &str, arn: &str, limit: i64) {
-        let repl = &self.repl;
+        let replication = &self.repl;
         if limit == 0 {
-            repl.bucket_monitor.delete_bucket_throttle(bucket, arn);
+            replication.bucket_monitor.delete_bucket_throttle(bucket, arn);
             return;
         }
         // Setup bandwidth throttling
 
-        repl.bucket_monitor.set_bandwidth_limit(bucket, arn, limit);
+        replication.bucket_monitor.set_bandwidth_limit(bucket, arn, limit);
     }
 }

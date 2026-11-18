@@ -211,11 +211,11 @@ impl BatchJobExpire {
         }
         let mut listing_err: Option<Error> = None;
         loop {
-            let msg = tokio::select! {
+            let message = tokio::select! {
                 result = results.recv() => Some(result),
                 _ = ctx.cancelled() => None,
             };
-            match msg {
+            match message {
                 None => {
                     done = true;
                 }
@@ -364,8 +364,8 @@ impl BatchJobExpire {
         save_ctx.cancel();
 
         // Notify expire jobs final status to the configured endpoint
-        let buf = serde_json::to_vec(&*ri.get()).unwrap_or_default();
-        if let Err(err) = r.notify(&app.repl, &Ctx::default(), buf).await {
+        let buffer = serde_json::to_vec(&*ri.get()).unwrap_or_default();
+        if let Err(err) = r.notify(&app.repl, &Ctx::default(), buffer).await {
             batch_log_if(&Ctx::default(), anyhow!("unable to notify {err}"), &[]);
         }
 

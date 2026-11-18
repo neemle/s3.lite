@@ -138,7 +138,7 @@ impl BucketReplicationStats {
             failed_count: self.failed_count,
         };
         // We need to copy the map, so we do not reference the one in `brs`.
-        c.stats = self.stats.iter().map(|(arn, st)| (arn.clone(), st.copy_stat())).collect();
+        c.stats = self.stats.iter().map(|(arn, state)| (arn.clone(), state.copy_stat())).collect();
         c
     }
 }
@@ -223,11 +223,11 @@ impl BucketReplicationStat {
             || self.replica_size > 0
     }
 
-    pub fn update_xfer_rate(&mut self, sz: i64, duration: Duration) {
-        if sz > MIN_LARGE_OBJ_SIZE {
-            self.xfer_rate_lrg.add_size(sz, duration);
+    pub fn update_xfer_rate(&mut self, size: i64, duration: Duration) {
+        if size > MIN_LARGE_OBJ_SIZE {
+            self.xfer_rate_lrg.add_size(size, duration);
         } else {
-            self.xfer_rate_sml.add_size(sz, duration);
+            self.xfer_rate_sml.add_size(size, duration);
         }
     }
 }

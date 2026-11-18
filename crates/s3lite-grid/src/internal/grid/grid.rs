@@ -49,34 +49,34 @@ pub use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put
 // A successful call returns err == nil, not err == EOF. Because readAllInto is
 // defined to read from src until EOF, it does not treat an EOF from Read
 // as an error to be reported.
-pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
+pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut bytes: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
     let mut read = 0i64;
     loop {
-        if b.len() == b.capacity() {
+        if bytes.len() == bytes.capacity() {
             // Add more capacity (let append pick how much).
-            b.reserve(1);
+            bytes.reserve(1);
         }
-        let l = b.len();
-        let cp = b.capacity();
-        b.resize(cp, 0);
-        let (n, err) = match r.read_into(&mut b[l..cp]).await {
+        let l = bytes.len();
+        let cp = bytes.capacity();
+        bytes.resize(cp, 0);
+        let (n, error) = match r.read_into(&mut bytes[l..cp]).await {
             Ok(n) => (n, None),
             Err(e) => (0, Some(e)),
         };
-        b.truncate(l + n);
-        if let Some(err) = err {
-            return read_ended(b, err, read + n as i64, want);
+        bytes.truncate(l + n);
+        if let Some(error) = error {
+            return read_ended(bytes, error, read + n as i64, want);
         }
         read += n as i64;
         if want >= 0 && read == want {
             // No need to read more...
-            return Ok(b);
+            return Ok(bytes);
         }
     }
 }
 
 // The read ended with `err`: io.EOF ends the message, but not before `want` bytes (when given) were read.
-fn read_ended(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
+fn read_ended(bytes: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
     if !wsutil::is_eof(&err) {
         return Err(err.into());
     }
@@ -84,7 +84,7 @@ fn read_ended(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Ve
     if want >= 0 && got != want {
         return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into()); // io.ErrUnexpectedEOF
     }
-    Ok(b)
+    Ok(bytes)
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
@@ -105,11 +105,11 @@ pub struct WriterWrapper {
 
 impl WriterWrapper {
     pub async fn write_from(&mut self, p: &[u8]) -> Result<usize> {
-        let mut buf = get_byte_buffer_cap(p.len());
-        buf.resize(p.len(), 0);
-        buf.copy_from_slice(p);
+        let mut buffer = get_byte_buffer_cap(p.len());
+        buffer.resize(p.len(), 0);
+        buffer.copy_from_slice(p);
         tokio::select! {
-            r = self.ch.send(buf) => {
+            r = self.ch.send(buffer) => {
                 match r {
                     Ok(()) => Ok(p.len()),
                     Err(_) => Err(anyhow!("channel closed")),
@@ -130,10 +130,10 @@ impl tokio::io::AsyncWrite for WriterWrapper {
         if this.ctx.err().is_some() {
             return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
         }
-        let mut buf = get_byte_buffer_cap(p.len());
-        buf.resize(p.len(), 0);
-        buf.copy_from_slice(p);
-        match this.ch.try_send(buf) {
+        let mut buffer = get_byte_buffer_cap(p.len());
+        buffer.resize(p.len(), 0);
+        buffer.copy_from_slice(p);
+        match this.ch.try_send(buffer) {
             Ok(()) => std::task::Poll::Ready(Ok(p.len())),
             Err(TrySendError::Full(_)) => {
                 // TODO(compile): no waker on a full bounded channel; yield and retry.
@@ -159,11 +159,11 @@ pub fn writer_to_channel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> Wr
 }
 
 // bytesOrLength returns small (<=100b) byte slices as string, otherwise length.
-pub(crate) fn bytes_or_length(b: &[u8]) -> String {
-    if b.len() > 100 {
-        return format!("{} bytes", b.len());
+pub(crate) fn bytes_or_length(bytes: &[u8]) -> String {
+    if bytes.len() > 100 {
+        return format!("{} bytes", bytes.len());
     }
-    String::from_utf8_lossy(b).to_string()
+    String::from_utf8_lossy(bytes).to_string()
 }
 
 // ConnDialer is a function that dials a connection to the given address.
@@ -208,8 +208,8 @@ pub fn connect_ws(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rus
 }
 
 // wsDialTLS wraps a dialed stream in TLS for wss:// targets.
-async fn ws_dial_tls(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
-    let cfg = match cfg {
+async fn ws_dial_tls(connection: NetConn, host: &str, config: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
+    let config = match config {
         Some(c) => c,
         None => {
             let mut roots = rustls::RootCertStore::empty();
@@ -220,7 +220,7 @@ async fn ws_dial_tls(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientCo
         }
     };
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {host:?}: {e}"))?;
-    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await.map_err(crate::internal::http::go_tls_connect_error)?;
+    let tls = tokio_rustls::TlsConnector::from(config).connect(name, connection).await.map_err(crate::internal::http::go_tls_connect_error)?;
     Ok(Box::new(tls))
 }
 
@@ -244,7 +244,7 @@ pub(crate) async fn ws_dial(ctx: Ctx, o: WsDialOptions, target: &WsTarget, heade
 
 // Dials the target (TLS for wss://) and runs the websocket handshake.
 async fn ws_connect(ctx: &Ctx, o: &WsDialOptions, target: &WsTarget, header: &[(String, String)]) -> Result<NetConn> {
-    let conn: NetConn = match &o.dial {
+    let connection: NetConn = match &o.dial {
         Some(d) => d
             .dial_context(ctx.clone(), "tcp".to_string(), target.address.clone())
             .await
@@ -255,9 +255,9 @@ async fn ws_connect(ctx: &Ctx, o: &WsDialOptions, target: &WsTarget, header: &[(
             Box::new(s)
         }
     };
-    let mut conn = if target.secure { ws_dial_tls(conn, &target.host, o.tls.clone()).await? } else { conn };
-    ws_client_handshake(&mut conn, target, header).await?;
-    Ok(conn)
+    let mut connection = if target.secure { ws_dial_tls(connection, &target.host, o.tls.clone()).await? } else { connection };
+    ws_client_handshake(&mut connection, target, header).await?;
+    Ok(connection)
 }
 
 // ValidateTokenFn must validate the token and return an error if it is invalid.

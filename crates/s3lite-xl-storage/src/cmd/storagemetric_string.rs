@@ -16,9 +16,9 @@ pub(crate) const _STORAGE_METRIC_INDEX: [u16; 32] = [
 // NOTE(port): storageMetric is assumed to be an integer alias (u8) defined in xl_storage_disk_id_check.rs,
 // so the method is a free function taking the value.
 pub(crate) fn storage_metric_string(i: i64) -> String {
-    let idx = (i - 0) as isize;
-    if i < 0 || idx as usize >= _STORAGE_METRIC_INDEX.len() - 1 {
+    let index = (i - 0) as isize;
+    if i < 0 || index as usize >= _STORAGE_METRIC_INDEX.len() - 1 {
         return format!("storageMetric({i})");
     }
-    _STORAGE_METRIC_NAME[_STORAGE_METRIC_INDEX[idx as usize] as usize.._STORAGE_METRIC_INDEX[idx as usize + 1] as usize].to_string()
+    _STORAGE_METRIC_NAME[_STORAGE_METRIC_INDEX[index as usize] as usize.._STORAGE_METRIC_INDEX[index as usize + 1] as usize].to_string()
 }

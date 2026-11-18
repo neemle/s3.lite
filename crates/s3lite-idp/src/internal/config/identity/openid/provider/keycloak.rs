@@ -51,13 +51,13 @@ impl Provider for KeycloakProvider {
 
         let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(values).finish();
         let client = self.client.clone().unwrap_or_default();
-        let resp = client.post(&self.oe_config.token_endpoint)
+        let response = client.post(&self.oe_config.token_endpoint)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .body(body)
             .send().await?;
         // defer resp.Body.Close()
 
-        let access_token: Token = serde_json::from_slice(&resp.bytes().await?)?;
+        let access_token: Token = serde_json::from_slice(&response.bytes().await?)?;
 
         // k.Lock()
         *self.access_token.lock() = access_token;
@@ -77,14 +77,14 @@ impl Provider for KeycloakProvider {
             return Err(err_access_token_expired());
         }
         let client = self.client.clone().unwrap_or_default();
-        let resp = client.get(req_url)
+        let response = client.get(req_url)
             .header("Authorization", format!("Bearer {}", access_token.access_token))
             .send().await?;
         // defer resp.Body.Close()
-        let status = resp.status();
+        let status = response.status();
         match status.as_u16() {
             200 | 206 => {
-                let u: User = serde_json::from_slice(&resp.bytes().await?)?;
+                let u: User = serde_json::from_slice(&response.bytes().await?)?;
                 return Ok(u);
             }
             404 => {
@@ -104,8 +104,8 @@ impl Provider for KeycloakProvider {
 }
 
 /// Go's path.Join: joins non-empty elements with "/" and cleans the result.
-fn path_join(elem: &[&str]) -> String {
-    let joined = elem.iter().filter(|e| !e.is_empty()).copied().collect::<Vec<_>>().join("/");
+fn path_join(element: &[&str]) -> String {
+    let joined = element.iter().filter(|e| !e.is_empty()).copied().collect::<Vec<_>>().join("/");
     if joined.is_empty() {
         return String::new();
     }
@@ -161,10 +161,10 @@ pub fn with_realm(realm: String) -> Option_ {
 }
 
 /// KeyCloak initializes a new keycloak provider
-pub fn key_cloak(opts: Vec<Option_>) -> Result<Arc<dyn Provider>> {
+pub fn key_cloak(options: Vec<Option_>) -> Result<Arc<dyn Provider>> {
     let mut p = KeycloakProvider::default();
 
-    for opt in opts {
+    for opt in options {
         opt(&mut p);
     }
 
@@ -172,8 +172,8 @@ pub fn key_cloak(opts: Vec<Option_>) -> Result<Arc<dyn Provider>> {
         return Err(anyhow!("Admin URL cannot be empty"));
     }
 
-    if let Err(err) = url::Url::parse(&p.admin_url) {
-        return Err(anyhow!("Unable to parse the adminURL {}: {}", p.admin_url, err));
+    if let Err(error) = url::Url::parse(&p.admin_url) {
+        return Err(anyhow!("Unable to parse the adminURL {}: {}", p.admin_url, error));
     }
 
     if p.client.is_none() {

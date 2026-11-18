@@ -27,9 +27,9 @@ impl SiteReplicationSys {
                     return Ok(());
                 }
 
-        let err: Result<()>;
+        let error: Result<()>;
         if change.is_delete_req {
-            err = self.deps().iam.iam_sys.delete_user(&ctx, &change.access_key, true).await;
+            error = self.deps().iam.iam_sys.delete_user(&ctx, &change.access_key, true).await;
         } else {
             let user_req = match &change.user_req {
                 None => return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument))),
@@ -38,19 +38,19 @@ impl SiteReplicationSys {
             if !user_req.status.is_empty() && user_req.secret_key.is_empty() {
                 // Status is set without secretKey updates means we are
                 // only changing the account status.
-                err = self.deps().iam.iam_sys.set_user_status(&ctx, &change.access_key, user_req.status.clone()).await.map(|_| ());
+                error = self.deps().iam.iam_sys.set_user_status(&ctx, &change.access_key, user_req.status.clone()).await.map(|_| ());
             } else {
                 // We don't allow internal user creation with LDAP enabled for now
                 // (both sites must have LDAP disabled).
                 if self.deps().iam.iam_sys.ldap_config.read().enabled() {
-                    err = Err(sentinel!(IamError::IAMActionNotAllowed));
+                    error = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = self.deps().iam.iam_sys.create_user(&ctx, &change.access_key, user_req).await.map(|_| ());
+                    error = self.deps().iam.iam_sys.create_user(&ctx, &change.access_key, user_req).await.map(|_| ());
                 }
             }
         }
-        if let Err(err) = err {
-            return iam_replication_result(err);
+        if let Err(error) = error {
+            return iam_replication_result(error);
         }
         Ok(())
     }
@@ -62,7 +62,7 @@ impl SiteReplicationSys {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
         let upd_req = change.update_req.clone();
-        let mut err: Result<()>;
+        let mut error: Result<()>;
 
         // skip overwrite of local update if peer sent stale info
         if !time_is_zero(&updated_at) && (!upd_req.is_remove || !upd_req.members.is_empty())
@@ -72,27 +72,27 @@ impl SiteReplicationSys {
                 }
 
         if upd_req.is_remove {
-            err = self.deps().iam.iam_sys.remove_users_from_group(&ctx, &upd_req.group, upd_req.members.clone()).await.1;
+            error = self.deps().iam.iam_sys.remove_users_from_group(&ctx, &upd_req.group, upd_req.members.clone()).await.1;
         } else {
             let snapshot: bool = ctx.value::<IamGroupSnapshot>().is_some();
             if !snapshot && !upd_req.status.is_empty() && upd_req.members.is_empty() {
-                err = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
+                error = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
             } else {
                 if self.deps().iam.iam_sys.ldap_config.read().enabled() {
                     // We don't allow internal group manipulation in this API when
                     // LDAP is enabled for now (both sites must have LDAP disabled).
-                    err = Err(sentinel!(IamError::IAMActionNotAllowed));
+                    error = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = self.deps().iam.iam_sys.add_users_to_group(&ctx, &upd_req.group, upd_req.members.clone()).await.map(|_| ());
+                    error = self.deps().iam.iam_sys.add_users_to_group(&ctx, &upd_req.group, upd_req.members.clone()).await.map(|_| ());
                 }
-                if err.is_ok() && !upd_req.status.is_empty() {
-                    err = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
+                if error.is_ok() && !upd_req.status.is_empty() {
+                    error = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
                 }
             }
         }
-        if let Err(err) = err
-            && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
-                return iam_replication_result(err);
+        if let Err(error) = error
+            && !s3lite_errkit::has(&error, &IamError::NoSuchGroup) {
+                return iam_replication_result(error);
             }
         Ok(())
     }
@@ -110,7 +110,7 @@ impl SiteReplicationSys {
                 if !trimmed_sp.is_empty() && trimmed_sp != b"null" {
                     match parse_policy_snapshot_bytes(trimmed_sp) {
                         Ok(p) => sp = Some(p),
-                        Err(err) => return iam_replication_result(err),
+                        Err(error) => return iam_replication_result(error),
                     }
                 }
             }
@@ -120,7 +120,7 @@ impl SiteReplicationSys {
                     && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            let opts = NewServiceAccountOpts {
+            let options = NewServiceAccountOpts {
                 access_key: create.access_key.clone(),
                 secret_key: create.secret_key.clone(),
                 status: create.status.clone(),
@@ -132,8 +132,8 @@ impl SiteReplicationSys {
                 preserve_empty_embedded_policy: svc_acct_claims_have_embedded_policy(&create.claims.clone().into_iter().collect()),
                 ..Default::default()
             };
-            if let Err(err) = self.deps().iam.iam_sys.new_service_account(&ctx, &create.parent, create.groups.clone(), opts).await {
-                return iam_replication_result(err);
+            if let Err(error) = self.deps().iam.iam_sys.new_service_account(&ctx, &create.parent, create.groups.clone(), options).await {
+                return iam_replication_result(error);
             }
         } else if let Some(update) = &change.update {
             let mut sp: Option<policy::Policy> = None;
@@ -142,7 +142,7 @@ impl SiteReplicationSys {
                 if !trimmed_sp.is_empty() && trimmed_sp != b"null" {
                     match parse_policy_snapshot_bytes(trimmed_sp) {
                         Ok(p) => sp = Some(p),
-                        Err(err) => return iam_replication_result(err),
+                        Err(error) => return iam_replication_result(error),
                     }
                 }
             }
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
                     && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            let opts = UpdateServiceAccountOpts {
+            let options = UpdateServiceAccountOpts {
                 secret_key: update.secret_key.clone(),
                 status: update.status.clone(),
                 name: update.name.clone(),
@@ -162,8 +162,8 @@ impl SiteReplicationSys {
                 ..Default::default()
             };
 
-            if let Err(err) = self.deps().iam.iam_sys.update_service_account(&ctx, &update.access_key, opts).await {
-                return iam_replication_result(err);
+            if let Err(error) = self.deps().iam.iam_sys.update_service_account(&ctx, &update.access_key, options).await {
+                return iam_replication_result(error);
             }
         } else if let Some(delete) = &change.delete {
             // skip overwrite of local update if peer sent stale info
@@ -172,8 +172,8 @@ impl SiteReplicationSys {
                     && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            if let Err(err) = self.deps().iam.iam_sys.delete_service_account(&ctx, &delete.access_key, true).await {
-                return iam_replication_result(err);
+            if let Err(error) = self.deps().iam.iam_sys.delete_service_account(&ctx, &delete.access_key, true).await {
+                return iam_replication_result(error);
             }
         }
 
@@ -195,7 +195,7 @@ impl SiteReplicationSys {
         if !mapping.policy.is_empty() && self.deps().iam.iam_sys.get_users_sys_type() == LDAP_USERS_SYS_TYPE && user_type == STS_USER {
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
-            let err: Result<()> = Ok(());
+            let error: Result<()> = Ok(());
             if is_group {
                 match self.deps().iam.iam_sys.ldap_config.read().get_validated_group_dn(None, &entity_name) {
                     Err(e) => {
@@ -223,13 +223,13 @@ impl SiteReplicationSys {
                     }
                 }
             }
-            if let Err(err) = err {
-                return iam_replication_result(err);
+            if let Err(error) = error {
+                return iam_replication_result(error);
             }
         }
 
-        if let Err(err) = self.deps().iam.iam_sys.policy_db_set(&ctx, &entity_name, &mapping.policy, user_type, is_group).await {
-            return iam_replication_result(err);
+        if let Err(error) = self.deps().iam.iam_sys.policy_db_set(&ctx, &entity_name, &mapping.policy, user_type, is_group).await {
+            return iam_replication_result(error);
         }
         Ok(())
     }
@@ -248,19 +248,19 @@ impl SiteReplicationSys {
                 }
         let secret_key = match get_token_signing_key(&AuthCtx::of(self.deps().app)) {
             Ok(k) => k,
-            Err(err) => return Err(err_sr_invalid_request(err)),
+            Err(error) => return Err(err_sr_invalid_request(error)),
         };
 
         // Verify the session token of the stsCred
         let claims = match auth::extract_claims(&sts_cred.session_token, &secret_key) {
             Ok(c) => c,
-            Err(err) => return Err(anyhow!("STS credential could not be verified: {err}")),
+            Err(error) => return Err(anyhow!("STS credential could not be verified: {error}")),
         };
 
         let map_claims = claims.map();
         let expiry = match auth::exp_to_int64(map_claims.get("exp").map_or(auth::ExpAny::Nil, auth::ExpAny::from)) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("Expiry claim was not found: {map_claims:?}: {err}")),
+            Err(error) => return Err(anyhow!("Expiry claim was not found: {map_claims:?}: {error}")),
         };
 
         let mut cred = auth::Credentials {
@@ -279,15 +279,15 @@ impl SiteReplicationSys {
             // Need to lookup the groups from LDAP.
             let (_, ldap_groups) = match self.deps().iam.iam_sys.ldap_config.read().lookup_user_dn(&ldap_user_name) {
                 Ok(v) => v,
-                Err(err) => return Err(anyhow!("unable to query LDAP server for {ldap_user_name}: {err}")),
+                Err(error) => return Err(anyhow!("unable to query LDAP server for {ldap_user_name}: {error}")),
             };
 
             cred.groups = ldap_groups;
         }
 
         // Set these credentials to IAM.
-        if let Err(err) = self.deps().iam.iam_sys.set_temp_user(&ctx, &cred.access_key.clone(), cred, &sts_cred.parent_policy_mapping).await {
-            return iam_replication_result(anyhow!("unable to save STS credential and/or parent policy mapping: {err}"));
+        if let Err(error) = self.deps().iam.iam_sys.set_temp_user(&ctx, &cred.access_key.clone(), cred, &sts_cred.parent_policy_mapping).await {
+            return iam_replication_result(anyhow!("unable to save STS credential and/or parent policy mapping: {error}"));
         }
 
         Ok(())
@@ -316,7 +316,7 @@ impl SiteReplicationSys {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &d) {
                             Ok(c) => c,
-                            Err(err) => return Err(wrap_sr_err(err).into()),
+                            Err(error) => return Err(wrap_sr_err(error).into()),
                         };
 
                         state.annotate_peer_err(&p.name, REPLICATE_BUCKET_METADATA, site_client.replicate_bucket_meta(item_ref.clone()).await)
@@ -335,12 +335,12 @@ impl SiteReplicationSys {
         if let Some(versioning) = &versioning {
             data = match base64::engine::general_purpose::STANDARD.decode(versioning) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
         let (_, update_err) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, Some(updated_at)).await;
-        if let Some(err) = update_err {
-            return Err(wrap_sr_err(err).into());
+        if let Some(error) = update_err {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }

@@ -77,9 +77,9 @@ fn sys_read(path: &str) -> Res<String> {
     std::fs::read_to_string(p(path)).map(|s| s.trim().to_string()).map_err(|e| go_io_err("open", path, &e))
 }
 
-fn parse_cpufreq(dir: &str) -> Res<CPUFreqStats> {
-    let u = |f: &str| read_uint_opt(&format!("{dir}/{f}"));
-    let s = |f: &str| sys_read(&format!("{dir}/{f}"));
+fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
+    let u = |f: &str| read_uint_opt(&format!("{directory}/{f}"));
+    let s = |f: &str| sys_read(&format!("{directory}/{f}"));
     Ok(CPUFreqStats {
         cpuinfo_current_frequency: u("cpuinfo_cur_freq")?,
         cpuinfo_maximum_frequency: u("cpuinfo_max_freq")?,
@@ -107,11 +107,11 @@ pub fn get_cpu_freq_stats() -> Res<Vec<CPUFreqStats>> {
         .collect();
     let mut out = vec![CPUFreqStats::default(); cpus.len()];
     for (i, cpu) in cpus.iter().enumerate() {
-        let dir = format!("{SYS_CPU}/{cpu}/cpufreq");
-        if !Path::new(&p(&dir)).exists() {
+        let directory = format!("{SYS_CPU}/{cpu}/cpufreq");
+        if !Path::new(&p(&directory)).exists() {
             continue;
         }
-        out[i] = parse_cpufreq(&dir)?;
+        out[i] = parse_cpufreq(&directory)?;
         out[i].name = cpu[3..].to_string();
     }
     if out.is_empty() {
@@ -156,8 +156,8 @@ fn thp_configs() -> serde_json::Value {
 fn xfs_max_retries_files() -> Vec<String> {
     let mut files: Vec<String> = Vec::new();
     for fs in std::fs::read_dir(p("/sys/fs/xfs")).into_iter().flatten().flatten() {
-        let meta = fs.path().join("error/metadata");
-        for kind in std::fs::read_dir(meta).into_iter().flatten().flatten() {
+        let metadata = fs.path().join("error/metadata");
+        for kind in std::fs::read_dir(metadata).into_iter().flatten().flatten() {
             files.push(kind.path().join("max_retries").to_string_lossy().to_string());
         }
     }
@@ -168,25 +168,25 @@ fn xfs_max_retries_files() -> Vec<String> {
 fn xfs_error_configs() -> Option<serde_json::Value> {
     let files = xfs_max_retries_files();
     let mut configs = Vec::new();
-    let mut err = String::new();
+    let mut error = String::new();
     for f in files.into_iter().filter(|f| Path::new(f).exists()) {
         match read_text(&f).and_then(|t| t.trim().parse::<i64>().map_err(|e| format!("strconv.Atoi: {e}"))) {
             Ok(n) => configs.push(serde_json::json!({"config_file": f, "max_retries": n})),
             Err(e) => {
-                err = e;
+                error = e;
                 break;
             }
         }
     }
-    if configs.is_empty() && err.is_empty() {
+    if configs.is_empty() && error.is_empty() {
         return None;
     }
     let mut o = serde_json::Map::new();
     if !configs.is_empty() {
         o.insert("configs".into(), configs.into());
     }
-    if !err.is_empty() {
-        o.insert("error".into(), err.into());
+    if !error.is_empty() {
+        o.insert("error".into(), error.into());
     }
     Some(o.into())
 }
@@ -201,22 +201,22 @@ fn time_info() -> serde_json::Value {
     serde_json::to_value(ti).unwrap_or_default()
 }
 
-fn append_err(cur: &mut String, msg: String) {
-    if cur.is_empty() {
-        *cur = msg;
+fn append_err(current: &mut String, message: String) {
+    if current.is_empty() {
+        *current = message;
     } else {
-        *cur = format!("{cur}, {msg}");
+        *current = format!("{current}, {message}");
     }
 }
 
 /// GetSysConfig returns config values from the system (only those affecting s3.lite performance)
-pub async fn get_sys_config<C: ?Sized>(_ctx: &C, addr: &str) -> SysConfig {
-    sys_config(addr)
+pub async fn get_sys_config<C: ?Sized>(_ctx: &C, address: &str) -> SysConfig {
+    sys_config(address)
 }
 
-fn sys_config(addr: &str) -> SysConfig {
+fn sys_config(address: &str) -> SysConfig {
     let mut sc = SysConfig::default();
-    sc.node_common.addr = addr.to_string();
+    sc.node_common.addr = address.to_string();
     match open_files_soft_limit() {
         Ok(n) => drop(sc.config.insert("rlimit-max".into(), n.into())),
         Err(e) => sc.node_common.error = format!("rlimit: {e}"),
@@ -253,13 +253,13 @@ fn selinux_service() -> Res<SysService> {
 }
 
 /// GetSysServices returns info of sys services that affect s3.lite
-pub async fn get_sys_services<C: ?Sized>(_ctx: &C, addr: &str) -> SysServices {
-    sys_services(addr)
+pub async fn get_sys_services<C: ?Sized>(_ctx: &C, address: &str) -> SysServices {
+    sys_services(address)
 }
 
-fn sys_services(addr: &str) -> SysServices {
+fn sys_services(address: &str) -> SysServices {
     let mut ss = SysServices::default();
-    ss.node_common.addr = addr.to_string();
+    ss.node_common.addr = address.to_string();
     match selinux_service() {
         Ok(s) => ss.services.push(s),
         Err(e) => ss.node_common.error = e,
@@ -268,8 +268,8 @@ fn sys_services(addr: &str) -> SysServices {
 }
 
 fn kauditd_running() -> Res<bool> {
-    let dir = std::fs::read_dir(p("/proc")).map_err(|e| go_io_err("open", "/proc", &e))?;
-    for e in dir.flatten() {
+    let directory = std::fs::read_dir(p("/proc")).map_err(|e| go_io_err("open", "/proc", &e))?;
+    for e in directory.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let comm = read_trim(&format!("/proc/{name}/comm"));
         if name.bytes().all(|b| b.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
@@ -293,14 +293,14 @@ fn in_dirs(dirs: &str, bin: &str) -> bool {
 }
 
 /// GetSysErrors returns issues in system setup/config
-pub async fn get_sys_errors<C: ?Sized>(_ctx: &C, addr: &str) -> SysErrors {
-    sys_errors(addr, &std::env::var("PATH").unwrap_or_default())
+pub async fn get_sys_errors<C: ?Sized>(_ctx: &C, address: &str) -> SysErrors {
+    sys_errors(address, &std::env::var("PATH").unwrap_or_default())
 }
 
 /// The system errors of a node whose executables are looked up in the `:` separated `path_dirs`.
-fn sys_errors(addr: &str, path_dirs: &str) -> SysErrors {
+fn sys_errors(address: &str, path_dirs: &str) -> SysErrors {
     let mut se = SysErrors::default();
-    se.node_common.addr = addr.to_string();
+    se.node_common.addr = address.to_string();
     match audit_enabled() {
         Err(e) => se.node_common.error = format!("audit: {e}"),
         Ok(true) => se.errors.push(SYS_ERR_AUDIT_ENABLED.to_string()),
@@ -320,8 +320,8 @@ fn fs_type_name(f_type: i64) -> String {
     FS_TYPE_MAP.iter().find(|(m, _)| *m == f_type).map(|(_, n)| n.to_string()).unwrap_or_default()
 }
 
-fn unescape_fstab(s: &str) -> String {
-    s.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\")
+fn unescape_fstab(text: &str) -> String {
+    text.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\")
 }
 
 struct MountEntry {
@@ -339,11 +339,11 @@ fn parse_mountinfo(line: &str) -> Option<MountEntry> {
     if l.len() < 6 || r.len() < 2 {
         return None;
     }
-    let mut opts: Vec<String> = l[5].split(',').map(std::string::ToString::to_string).collect();
+    let mut options: Vec<String> = l[5].split(',').map(std::string::ToString::to_string).collect();
     if !l[3].is_empty() && l[3] != "/" {
-        opts.push("bind".to_string());
+        options.push("bind".to_string());
     }
-    Some(MountEntry { device: r[1].to_string(), mountpoint: unescape_fstab(l[4]), fstype: r[0].to_string(), opts })
+    Some(MountEntry { device: r[1].to_string(), mountpoint: unescape_fstab(l[4]), fstype: r[0].to_string(), opts: options })
 }
 
 fn read_mounts() -> Res<Vec<MountEntry>> {
@@ -367,17 +367,17 @@ struct Usage {
 
 fn disk_usage(path: &str) -> Res<Usage> {
     let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
-    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
+    let mut state: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statfs(c.as_ptr(), &mut state) } != 0 {
         return Err(go_errno_text(&io::Error::last_os_error()));
     }
-    let bs = st.f_bsize as u64;
+    let bs = state.f_bsize as u64;
     Ok(Usage {
-        fstype: fs_type_name(st.f_type as i64),
-        total: st.f_blocks as u64 * bs,
-        free: st.f_bavail as u64 * bs,
-        inodes_total: st.f_files as u64,
-        inodes_free: st.f_ffree as u64,
+        fstype: fs_type_name(state.f_type as i64),
+        total: state.f_blocks as u64 * bs,
+        free: state.f_bavail as u64 * bs,
+        inodes_total: state.f_files as u64,
+        inodes_free: state.f_ffree as u64,
     })
 }
 
@@ -439,13 +439,13 @@ fn partition_of(m: &MountEntry) -> Partition {
 }
 
 /// GetPartitions returns all disk partitions information of a node running linux only operating system.
-pub async fn get_partitions<C: ?Sized>(_ctx: &C, addr: &str) -> Partitions {
-    partitions(addr)
+pub async fn get_partitions<C: ?Sized>(_ctx: &C, address: &str) -> Partitions {
+    partitions(address)
 }
 
-fn partitions(addr: &str) -> Partitions {
+fn partitions(address: &str) -> Partitions {
     let mut p = Partitions::default();
-    p.node_common.addr = addr.to_string();
+    p.node_common.addr = address.to_string();
     let parts = read_mounts().and_then(|m| physical_filesystems().map(|fs| (m, fs)));
     match parts {
         Err(e) => p.node_common.error = e,
@@ -516,8 +516,8 @@ struct Ifreq {
     pad: [u8; 16],
 }
 
-fn ethtool_ioctl<T>(fd: i32, iface: &str, req: &mut T) -> Res<()> {
-    let mut ifr = Ifreq { name: [0; 16], data: req as *mut T as *mut libc::c_void, pad: [0; 16] };
+fn ethtool_ioctl<T>(fd: i32, iface: &str, request: &mut T) -> Res<()> {
+    let mut ifr = Ifreq { name: [0; 16], data: request as *mut T as *mut libc::c_void, pad: [0; 16] };
     if iface.len() >= 16 {
         return Err("name too long".to_string());
     }
@@ -528,9 +528,9 @@ fn ethtool_ioctl<T>(fd: i32, iface: &str, req: &mut T) -> Res<()> {
     Ok(())
 }
 
-fn cstr(b: &[u8]) -> String {
-    let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).to_string()
+fn cstr(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|c| *c == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).to_string()
 }
 
 /// The three ethtool queries of the collector: ioctls on a socket in production, canned answers in the tests.
@@ -563,14 +563,14 @@ impl Ethtool for IoctlSocket {
 }
 
 /// GetNetInfo returns information of the given network interface
-pub fn get_net_info(addr: &str, iface: &str) -> NetInfo {
-    net_info(addr, iface, || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
+pub fn get_net_info(address: &str, iface: &str) -> NetInfo {
+    net_info(address, iface, || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
 }
 
 /// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
-fn net_info(addr: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> NetInfo {
+fn net_info(address: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> NetInfo {
     let mut ni = NetInfo::default();
-    ni.node_common.addr = addr.to_string();
+    ni.node_common.addr = address.to_string();
     ni.interface = iface.to_string();
     let fd = open_socket();
     if fd < 0 {

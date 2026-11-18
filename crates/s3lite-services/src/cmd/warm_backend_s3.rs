@@ -17,10 +17,10 @@ pub struct WarmBackendS3 {
 }
 
 impl WarmBackendS3 {
-    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
+    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, parameters: &[&str]) -> Option<anyhow::Error> {
         let mut object = "";
-        if !params.is_empty() {
-            object = params[0];
+        if !parameters.is_empty() {
+            object = parameters[0];
         }
 
         err.map(|e| error_resp_to_object_error(e, &[&self.bucket, &self.get_dest(object)]))
@@ -37,16 +37,16 @@ impl WarmBackendS3 {
 
 #[async_trait]
 impl WarmBackend for WarmBackendS3 {
-    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let res = self.client.put_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), r, length, s3_client::PutObjectOptions {
             send_content_md5: true,
             storage_class: self.storage_class.clone(),
-            user_metadata: meta,
+            user_metadata: metadata,
             ..Default::default()
         }).await;
         match res {
             Ok(res) => Ok(RemoteVersionID(res.version_id)),
-            Err(err) => Err(self.to_object_error(Some(err), &[object]).unwrap()),
+            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
         }
     }
 
@@ -54,21 +54,21 @@ impl WarmBackend for WarmBackendS3 {
         self.put_with_meta(object, r, length, HashMap::new()).await
     }
 
-    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         let mut gopts = s3_client::GetObjectOptions::default();
 
         if !rv.0.is_empty() {
             gopts.version_id = rv.0.clone();
         }
-        if opts.start_offset >= 0 && opts.length > 0
-            && let Err(err) = gopts.set_range(opts.start_offset, opts.start_offset + opts.length - 1) {
-                return Err(self.to_object_error(Some(err), &[object]).unwrap());
+        if options.start_offset >= 0 && options.length > 0
+            && let Err(error) = gopts.set_range(options.start_offset, options.start_offset + options.length - 1) {
+                return Err(self.to_object_error(Some(error), &[object]).unwrap());
             }
         let c = s3_client::Core { client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
         match c.get_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), gopts).await {
             Ok((r, _, _)) => Ok(Box::new(r)),
-            Err(err) => Err(self.to_object_error(Some(err), &[object]).unwrap()),
+            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
         }
     }
 
@@ -77,20 +77,20 @@ impl WarmBackend for WarmBackendS3 {
         if !rv.0.is_empty() {
             ropts.version_id = rv.0.clone();
         }
-        let err = self.client.remove_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), ropts).await.err();
-        self.to_object_error(err, &[object]).map_or(Ok(()), Err)
+        let error = self.client.remove_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), ropts).await.err();
+        self.to_object_error(error, &[object]).map_or(Ok(()), Err)
     }
 
     async fn in_use(&self) -> Result<bool> {
         let result = match self.core.list_objects_v2(&self.bucket, &self.prefix, "", "", SLASH_PATH_SEPARATOR, 1).await {
             Ok(r) => r,
-            Err(err) => return Err(self.to_object_error(Some(err), &[]).unwrap()),
+            Err(error) => return Err(self.to_object_error(Some(error), &[]).unwrap()),
         };
         Ok(!result.common_prefixes.is_empty() || !result.contents.is_empty())
     }
 }
 
-pub(crate) fn new_warm_backend_s3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
+pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
     let u = url::Url::parse(&conf.endpoint)?;
 
     // Validation code
@@ -134,7 +134,7 @@ pub(crate) fn new_warm_backend_s3(repl: &ReplState, conf: admin_types::TierS3, t
     let opts = s3_client::Options {
         creds: creds,
         secure: u.scheme() == "https",
-        transport: repl.remote_target_transport.clone(),
+        transport: replication.remote_target_transport.clone(),
         region: conf.region.clone(),
         ..Default::default()
     };

@@ -41,14 +41,14 @@ pub(crate) fn syntax_error<E: std::fmt::Display>(e: E) -> anyhow::Error {
 }
 
 /// Replace the characters XML 1.0 does not allow by U+FFFD, like Go's `EscapeText`.
-fn sanitize(s: String) -> String {
+fn sanitize(text: String) -> String {
     let bad = |c: char| {
         !(matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}') || c >= '\u{10000}')
     };
-    if s.chars().any(bad) {
-        s.chars().map(|c| if bad(c) { '\u{FFFD}' } else { c }).collect()
+    if text.chars().any(bad) {
+        text.chars().map(|c| if bad(c) { '\u{FFFD}' } else { c }).collect()
     } else {
-        s
+        text
     }
 }
 

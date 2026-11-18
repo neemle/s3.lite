@@ -128,27 +128,27 @@ impl ProviderCfg {
 
         let client = transport.unwrap_or_default();
 
-        let resp = client.execute(req).await?;
+        let response = client.execute(req).await?;
 
         // defer xhttp.DrainBody(resp.Body)
-        if resp.status() != reqwest::StatusCode::OK {
+        if response.status() != reqwest::StatusCode::OK {
             // uncomment this for debugging when needed.
             // reqBytes, _ := httputil.DumpRequest(req, false)
             // fmt.Println(string(reqBytes))
             // respBytes, _ := httputil.DumpResponse(resp, true)
             // fmt.Println(string(respBytes))
-            return Err(anyhow!("{}", resp.status()));
+            return Err(anyhow!("{}", response.status()));
         }
 
-        let claims: serde_json::Map<String, serde_json::Value> = match serde_json::from_slice(&resp.bytes().await?) {
+        let claims: serde_json::Map<String, serde_json::Value> = match serde_json::from_slice(&response.bytes().await?) {
             Ok(c) => c,
-            Err(err) => {
+            Err(error) => {
                 // uncomment this for debugging when needed.
                 // reqBytes, _ := httputil.DumpRequest(req, false)
                 // fmt.Println(string(reqBytes))
                 // respBytes, _ := httputil.DumpResponse(resp, true)
                 // fmt.Println(string(respBytes))
-                return Err(err.into());
+                return Err(error.into());
             }
         };
 

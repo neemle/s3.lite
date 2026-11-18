@@ -2,8 +2,8 @@
 //! with the Go layout engine). The fixture is the `time` section of the pkgdiff generator.
 use serde_json::Value;
 
-fn fixture(s: &str) -> Value {
-    serde_json::from_str(s).unwrap()
+fn fixture(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
 }
 
 fn report(what: &str, bad: Vec<String>) {

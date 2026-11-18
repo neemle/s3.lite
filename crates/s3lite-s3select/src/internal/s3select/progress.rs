@@ -101,20 +101,20 @@ impl ProgressReader {
     pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
         // This ensures that Close will block until Read has completed.
         // This allows another goroutine to close the reader.
-        let st = self.closed_mu.lock();
-        if st.closed {
+        let state = self.closed_mu.lock();
+        if state.closed {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "progressReader: read after Close"));
         }
         self.processed_reader.as_ref().unwrap().read_into(p)
     }
 
     pub fn close(&self) -> Result<()> {
-        let mut st = self.closed_mu.lock();
-        if st.closed {
+        let mut state = self.closed_mu.lock();
+        if state.closed {
             return Ok(());
         }
-        st.closed = true;
-        if let Some(closer) = st.closer.as_mut() {
+        state.closed = true;
+        if let Some(closer) = state.closer.as_mut() {
             let _ = closer.close();
         }
         self.rc.lock().close()
@@ -157,61 +157,61 @@ pub fn new_progress_reader(rc: Option<Box<dyn IoReadCloser + Send>>, comp_type: 
 }
 
 // the reader that decompresses `src` (a compType stream); readers that need closing register their closer on `pr`
-fn decompress_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
+fn decompress_reader(pr: &ProgressReader, source: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
     if comp_type == NONE_TYPE {
-        return Ok(Box::new(src));
+        return Ok(Box::new(source));
     }
     if comp_type == GZIP_TYPE {
-        return gzip_reader(pr, src, comp_type);
+        return gzip_reader(pr, source, comp_type);
     }
     if comp_type == BZIP2_TYPE {
-        return Ok(bzip2_reader(pr, src));
+        return Ok(bzip2_reader(pr, source));
     }
     if comp_type == ZSTD_TYPE {
-        return zstd_reader(pr, src, comp_type);
+        return zstd_reader(pr, source, comp_type);
     }
     if comp_type == LZ4_TYPE {
-        return Ok(Box::new(Lz4Reader::new(src)));
+        return Ok(Box::new(Lz4Reader::new(source)));
     }
     if comp_type == S2_TYPE {
         // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
-        return Ok(Box::new(s2::new_reader_sync(src)));
+        return Ok(Box::new(s2::new_reader_sync(source)));
     }
     if comp_type == SNAPPY_TYPE {
         // s2.NewReader(scannedReader, s2.ReaderMaxBlockSize(64<<10))
-        return Ok(Box::new(s2::new_reader_sync_opts(src, vec![s2::reader_max_block_size(64 << 10)])));
+        return Ok(Box::new(s2::new_reader_sync_opts(source, vec![s2::reader_max_block_size(64 << 10)])));
     }
     Err(err_invalid_compression_format(Some(anyhow!("unknown compression type '{}'", comp_type.0))).into())
 }
 
-fn gzip_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
+fn gzip_reader(pr: &ProgressReader, source: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
     // gzip.NewReader (pgzip) reads the header eagerly
-    let gzr = match gzip_new_reader(Box::new(src)) {
+    let gzr = match gzip_new_reader(Box::new(source)) {
         Ok(gzr) => gzr,
-        Err(err) if err == CompErr::Header || err == CompErr::Checksum => {
-            return Err(err_invalid_compression(Some(err.into()), comp_type).into());
+        Err(error) if error == CompErr::Header || error == CompErr::Checksum => {
+            return Err(err_invalid_compression(Some(error.into()), comp_type).into());
         }
-        Err(err) => return Err(err_truncated_input(Some(err.into())).into()),
+        Err(error) => return Err(err_truncated_input(Some(error.into())).into()),
     };
     // pr.closer = gzr  (flate2 decoders have no Close)
     pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: None }));
     Ok(Box::new(gzr))
 }
 
-fn bzip2_reader(pr: &ProgressReader, src: CountUpReaderHandle) -> Box<dyn Read + Send> {
+fn bzip2_reader(pr: &ProgressReader, source: CountUpReaderHandle) -> Box<dyn Read + Send> {
     let cancel = CancellationToken::new();
     // TODO(port): pbzip2.NewReader(ctx, scannedReader, DecompressionOptions(BZConcurrency, BZConcurrencyPool(bz2Limiter)))
-    let r = Box::new(Bzip2Reader::new(Box::new(src)));
+    let r = Box::new(Bzip2Reader::new(Box::new(source)));
     pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
     r
 }
 
-fn zstd_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
+fn zstd_reader(pr: &ProgressReader, source: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
     // Set a max window of 64MB. More than reasonable.
     // TODO(port): zstd.WithDecoderConcurrency(2)
-    let zr = match ZstdReader::new(src) {
+    let zr = match ZstdReader::new(source) {
         Ok(zr) => zr,
-        Err(err) => return Err(err_invalid_compression(Some(err.into()), comp_type).into()),
+        Err(error) => return Err(err_invalid_compression(Some(error.into()), comp_type).into()),
     };
     // pr.closer = zr.IOReadCloser()
     pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: None }));

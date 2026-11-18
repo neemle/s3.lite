@@ -43,9 +43,9 @@ impl ProxyMetric {
     }
 
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 10);
         o = msgp::append_string(o, "ptc");
         o = msgp::append_uint64(o, (*(&z.put_tag_total)) as u64);
@@ -71,23 +71,23 @@ impl ProxyMetric {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
-            bts = match z.counter(msgp::unsafe_string(field)) {
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
+            bytes = match z.counter(msgp::unsafe_string(field)) {
                 Some((slot, name)) => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &[name])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &[name])?;
                     *slot = v as _;
                     r
                 }
-                None => msgp::wrap(msgp::skip(bts), &[])?,
+                None => msgp::wrap(msgp::skip(bytes), &[])?,
             };
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     // counter is the field of a msgp key, with the name it is reported under in decoding errors.

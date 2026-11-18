@@ -11,8 +11,8 @@ fn max_threads_is_the_kernel_threads_max() {
 
 #[test]
 fn open_file_limit_round_trip() {
-    let (cur, max) = sys::get_max_open_file_limit().unwrap();
-    assert!(cur <= max);
+    let (current, max) = sys::get_max_open_file_limit().unwrap();
+    assert!(current <= max);
     // server-rlimit.go: SetMaxOpenFileLimit(maxLimit, maxLimit) raises the soft limit to the hard limit
     sys::set_max_open_file_limit(max, max).unwrap();
     assert_eq!(sys::get_max_open_file_limit().unwrap(), (max, max));
@@ -20,6 +20,6 @@ fn open_file_limit_round_trip() {
 
 #[test]
 fn memory_limit_reports_address_space() {
-    let (cur, max) = sys::get_max_memory_limit().unwrap();
-    assert!(cur <= max);
+    let (current, max) = sys::get_max_memory_limit().unwrap();
+    assert!(current <= max);
 }

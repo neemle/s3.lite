@@ -127,7 +127,7 @@ fn host(call: &Call) -> Result<(), Reject> {
     if host.is_empty() && call.state.rt.is_cicd.load(Ordering::SeqCst) {
         return Ok(());
     }
-    parse_host(host).map(|_| ()).map_err(|err| Reject::noted(ERR_INVALID_REQUEST, err.to_string()))
+    parse_host(host).map(|_| ()).map_err(|error| Reject::noted(ERR_INVALID_REQUEST, error.to_string()))
 }
 
 /// `.` and `..` components in the path and in the values of the query (a delimiter may be `.` or `..`).

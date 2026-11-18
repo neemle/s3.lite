@@ -36,11 +36,11 @@ pub fn net_perf_duration(raw: &str) -> Duration {
 
 impl AdminAPIHandlers {
     /// Takes the namespace lock `name` of the meta bucket for a speed test; the reply of the caller when it is not free.
-    pub(crate) async fn perf_lock(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
+    pub(crate) async fn perf_lock(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
         let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[name]);
-        match lock.get_lock(&c.ctx, &self.app.infra.operation_timeout).await {
+        match lock.get_lock(&call.ctx, &self.app.infra.operation_timeout).await {
             Ok(held) => Ok(PerfLock { lock, held }),
-            Err(err) => Err(c.fail(to_api_error_code(&c.ctx, err))),
+            Err(error) => Err(call.fail(to_api_error_code(&call.ctx, error))),
         }
     }
 
@@ -55,44 +55,44 @@ impl AdminAPIHandlers {
     }
 
     // BackgroundHealStatusHandler - GET /api/v1/heal-status
-    pub async fn background_heal_status_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::HEAL_ADMIN_ACTION).await?;
-        let (state, err) = get_aggregated_background_heal_state(self.app, &c.ctx, Some(object_api)).await;
-        err.map_err(|err| c.fail_err(&err))?;
-        ok_json_line(&c, &state)
+    pub async fn background_heal_status_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::HEAL_ADMIN_ACTION).await?;
+        let (state, error) = get_aggregated_background_heal_state(self.app, &call.ctx, Some(object_api)).await;
+        error.map_err(|error| call.fail_err(&error))?;
+        ok_json_line(&call, &state)
     }
 
     // SitePerfHandler -  measures network throughput between site replicated setups
-    pub(crate) async fn site_perf_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+    pub(crate) async fn site_perf_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
         if !self.app.repl.site_replication_sys.is_enabled() {
-            return Err(c.fail(ERR_NOT_IMPLEMENTED));
+            return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        let _lock = self.perf_lock(&c, &object_api, "site-net-perf").await?;
-        let duration = net_perf_duration(&c.form(PEER_REST_DURATION));
-        let results = self.app.repl.site_replication_sys.netperf(duration).await.map_err(|err| c.fail(to_api_error_code(&c.ctx, err)))?;
-        ok_json_line(&c, &results)
+        let _lock = self.perf_lock(&call, &object_api, "site-net-perf").await?;
+        let duration = net_perf_duration(&call.form(PEER_REST_DURATION));
+        let results = self.app.repl.site_replication_sys.netperf(duration).await.map_err(|error| call.fail(to_api_error_code(&call.ctx, error)))?;
+        ok_json_line(&call, &results)
     }
 
     // NetperfHandler - perform mesh style network throughput test
-    pub(crate) async fn netperf_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+    pub(crate) async fn netperf_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
         if !self.app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-            return Err(c.fail(ERR_NOT_IMPLEMENTED));
+            return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        let lock = self.perf_lock(&c, &object_api, "netperf").await?;
+        let lock = self.perf_lock(&call, &object_api, "netperf").await?;
         let ctx = lock.ctx().child();
         let _cancel = scopeguard::guard(ctx.clone(), |ctx| ctx.cancel());
         // Freeze all incoming S3 API calls before running speedtest.
         self.freeze_s3(&ctx).await;
-        let duration = net_perf_duration(&c.form(PEER_REST_DURATION));
+        let duration = net_perf_duration(&call.form(PEER_REST_DURATION));
         let results = self.app.notify.notification_sys.netperf(&ctx, duration).await;
-        ok_json_line(&c, &admin_types::NetperfResult { node_results: results, ..Default::default() })
+        ok_json_line(&call, &admin_types::NetperfResult { node_results: results, ..Default::default() })
     }
 }
 
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
-pub(crate) async fn is_allowed_rw_access(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucket_name: &str) -> (bool, bool) {
+pub(crate) async fn is_allowed_rw_access(app: &'static AppState, call: &AdminCall, cred: &auth::Credentials, bucket_name: &str) -> (bool, bool) {
     let owner = cred.access_key == app.iam.active_cred.read().access_key;
     let allowed = async |action: policy::Action| {
         app.iam.iam_sys.is_allowed(policy::Args {
@@ -100,7 +100,7 @@ pub(crate) async fn is_allowed_rw_access(app: &'static AppState, c: &AdminCall, 
             groups: cred.groups.clone(),
             action: action,
             bucket_name: bucket_name.to_string(),
-            condition_values: get_condition_values(&app.iam, &c.head, "", cred),
+            condition_values: get_condition_values(&app.iam, &call.head, "", cred),
             is_owner: owner,
             object_name: "".to_string(),
             claims: cred.claims.clone(),

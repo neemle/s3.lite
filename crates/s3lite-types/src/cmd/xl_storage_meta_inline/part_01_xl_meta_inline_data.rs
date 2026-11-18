@@ -55,17 +55,17 @@ impl XlMetaInlineData {
         if x.len() == 0 || !x.version_ok() {
             return None;
         }
-        let (sz, mut buf) = msgp::read_map_header_bytes(x.after_version()).ok()?;
-        if sz == 0 {
+        let (size, mut buffer) = msgp::read_map_header_bytes(x.after_version()).ok()?;
+        if size == 0 {
             return None;
         }
-        for _ in 0..sz {
-            let (found, val, rest) = read_entry(buf)?;
+        for _ in 0..size {
+            let (found, value, rest) = read_entry(buffer)?;
             if found == key.as_bytes() {
-                return Some(val);
+                return Some(value);
             }
             // Skip it
-            buf = rest;
+            buffer = rest;
         }
         None
     }
@@ -82,14 +82,14 @@ impl XlMetaInlineData {
             return Err(anyhow!("xlMetaInlineData: unknown version 0x{:x}", x[0]));
         }
 
-        let (sz, mut buf) = msgp::read_map_header_bytes(x.after_version()).map_err(inline_data_error)?;
+        let (size, mut buffer) = msgp::read_map_header_bytes(x.after_version()).map_err(inline_data_error)?;
 
-        for i in 0..sz {
-            let (key, rest) = msgp::read_map_key_zc(buf).map_err(inline_data_error)?;
+        for i in 0..size {
+            let (key, rest) = msgp::read_map_key_zc(buffer).map_err(inline_data_error)?;
             if key.len() == 0 {
                 return Err(anyhow!("xlMetaInlineData: key {} is length 0", i));
             }
-            (_, buf) = msgp::read_bytes_zc(rest).map_err(inline_data_error)?;
+            (_, buffer) = msgp::read_bytes_zc(rest).map_err(inline_data_error)?;
         }
 
         Ok(())
@@ -109,26 +109,26 @@ impl XlMetaInlineData {
             return;
         }
 
-        let Ok((sz, mut buf)) = msgp::read_map_header_bytes(data.after_version()) else {
+        let Ok((size, mut buffer)) = msgp::read_map_header_bytes(data.after_version()) else {
             *x = XlMetaInlineData(Vec::new());
             return;
         };
 
         // Remove all current data
-        let mut keys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let mut vals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        for _ in 0..sz {
-            let Some((key, val, rest)) = read_entry(buf) else {
+        let mut keys: Vec<&[u8]> = Vec::with_capacity(size as usize);
+        let mut values: Vec<&[u8]> = Vec::with_capacity(size as usize);
+        for _ in 0..size {
+            let Some((key, value, rest)) = read_entry(buffer) else {
                 break;
             };
             if key.len() == 0 {
                 break;
             }
-            buf = rest;
+            buffer = rest;
             keys.push(key);
-            vals.push(val);
+            values.push(value);
         }
-        x.serialize(-1, &keys, &vals);
+        x.serialize(-1, &keys, &values);
     }
 
     // validate checks if the data is valid.
@@ -143,12 +143,12 @@ impl XlMetaInlineData {
             return (Vec::new(), Err(anyhow!("xlMetaInlineData: unknown version")));
         }
 
-        let (sz, buf) = match msgp::read_map_header_bytes(x.after_version()) {
+        let (size, buffer) = match msgp::read_map_header_bytes(x.after_version()) {
             Ok(v) => v,
-            Err(err) => return (Vec::new(), Err(err.into())),
+            Err(error) => return (Vec::new(), Err(error.into())),
         };
-        let mut keys: Vec<String> = Vec::with_capacity(sz as usize);
-        let res = collect_keys(buf, sz, &mut keys);
+        let mut keys: Vec<String> = Vec::with_capacity(size as usize);
+        let res = collect_keys(buffer, size, &mut keys);
         (keys, res)
     }
 
@@ -156,10 +156,10 @@ impl XlMetaInlineData {
     // The function will panic if keys/value slices aren't of equal length.
     // Payload size can give an indication of expected payload size.
     // If plSize is <= 0 it will be calculated.
-    pub fn serialize(&mut self, pl_size: isize, keys: &[&[u8]], vals: &[&[u8]]) {
+    pub fn serialize(&mut self, pl_size: isize, keys: &[&[u8]], values: &[&[u8]]) {
         let x = self;
         let mut pl_size = pl_size;
-        if keys.len() != vals.len() {
+        if keys.len() != values.len() {
             panic!("xlMetaInlineData.serialize: keys/value number mismatch");
         }
         if keys.len() == 0 {
@@ -169,7 +169,7 @@ impl XlMetaInlineData {
         if pl_size <= 0 {
             pl_size = (1 + msgp::MAP_HEADER_SIZE) as isize;
             for i in 0..keys.len() {
-                pl_size += (keys[i].len() + vals[i].len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
+                pl_size += (keys[i].len() + values[i].len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
             }
         }
         let mut payload: Vec<u8> = Vec::with_capacity(pl_size as usize);
@@ -177,7 +177,7 @@ impl XlMetaInlineData {
         payload = msgp::append_map_header(payload, keys.len() as u32);
         for i in 0..keys.len() {
             payload = msgp::append_string_from_bytes(payload, keys[i]);
-            payload = msgp::append_bytes(payload, vals[i]);
+            payload = msgp::append_bytes(payload, values[i]);
         }
         *x = XlMetaInlineData(payload);
     }
@@ -188,35 +188,35 @@ impl XlMetaInlineData {
         if x.len() == 0 || !x.version_ok() {
             return 0;
         }
-        let sz = msgp::read_map_header_bytes(x.after_version()).map(|(sz, _)| sz).unwrap_or(0);
-        sz as usize
+        let size = msgp::read_map_header_bytes(x.after_version()).map(|(size, _)| size).unwrap_or(0);
+        size as usize
     }
 
     // replace will add or replace a key/value pair.
     pub fn replace(&mut self, key: &str, value: &[u8]) {
         let x = self;
-        let cur = x.clone();
-        let in_ = cur.after_version();
-        let (sz, mut buf) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
-        let mut keys: Vec<&[u8]> = Vec::with_capacity(sz as usize + 1);
-        let mut vals: Vec<&[u8]> = Vec::with_capacity(sz as usize + 1);
+        let current = x.clone();
+        let in_ = current.after_version();
+        let (size, mut buffer) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
+        let mut keys: Vec<&[u8]> = Vec::with_capacity(size as usize + 1);
+        let mut values: Vec<&[u8]> = Vec::with_capacity(size as usize + 1);
 
         // Version plus header...
         let mut pl_size: isize = (1 + msgp::MAP_HEADER_SIZE) as isize;
         let mut replaced = false;
-        for _ in 0..sz {
-            let Some((found, found_val, rest)) = read_entry(buf) else {
+        for _ in 0..size {
+            let Some((found, found_val, rest)) = read_entry(buffer) else {
                 break;
             };
-            buf = rest;
+            buffer = rest;
             pl_size += (found.len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
             keys.push(found);
             if found == key.as_bytes() {
-                vals.push(value);
+                values.push(value);
                 pl_size += value.len() as isize;
                 replaced = true;
             } else {
-                vals.push(found_val);
+                values.push(found_val);
                 pl_size += found_val.len() as isize;
             }
         }
@@ -224,34 +224,34 @@ impl XlMetaInlineData {
         // Add one more.
         if !replaced {
             keys.push(key.as_bytes());
-            vals.push(value);
+            values.push(value);
             pl_size += (key.len() + value.len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
         }
 
         // Reserialize...
-        x.serialize(pl_size, &keys, &vals);
+        x.serialize(pl_size, &keys, &values);
     }
 
     // rename will rename a key.
     // Returns whether the key was found.
     pub fn rename(&mut self, old_key: &str, new_key: &str) -> bool {
         let x = self;
-        let cur = x.clone();
-        let in_ = cur.after_version();
-        let (sz, mut buf) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
-        let mut keys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let mut vals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
+        let current = x.clone();
+        let in_ = current.after_version();
+        let (size, mut buffer) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
+        let mut keys: Vec<&[u8]> = Vec::with_capacity(size as usize);
+        let mut values: Vec<&[u8]> = Vec::with_capacity(size as usize);
 
         // Version plus header...
         let mut pl_size: isize = (1 + msgp::MAP_HEADER_SIZE) as isize;
         let mut found = false;
-        for _ in 0..sz {
-            let Some((found_key, found_val, rest)) = read_entry(buf) else {
+        for _ in 0..size {
+            let Some((found_key, found_val, rest)) = read_entry(buffer) else {
                 break;
             };
-            buf = rest;
+            buffer = rest;
             pl_size += (found_val.len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
-            vals.push(found_val);
+            values.push(found_val);
             if found_key != old_key.as_bytes() {
                 keys.push(found_key);
                 pl_size += found_key.len() as isize;
@@ -267,16 +267,16 @@ impl XlMetaInlineData {
         }
 
         // Reserialize...
-        x.serialize(pl_size, &keys, &vals);
+        x.serialize(pl_size, &keys, &values);
         true
     }
 }
 
 /// Reads one key/value entry of the inline data map: (key, value, rest). None when either part is malformed.
-pub(super) fn read_entry(buf: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
-    let (key, rest) = msgp::read_map_key_zc(buf).ok()?;
-    let (val, rest) = msgp::read_bytes_zc(rest).ok()?;
-    Some((key, val, rest))
+pub(super) fn read_entry(buffer: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
+    let (key, rest) = msgp::read_map_key_zc(buffer).ok()?;
+    let (value, rest) = msgp::read_bytes_zc(rest).ok()?;
+    Some((key, value, rest))
 }
 
 fn inline_data_error(err: impl std::fmt::Display) -> anyhow::Error {
@@ -284,15 +284,15 @@ fn inline_data_error(err: impl std::fmt::Display) -> anyhow::Error {
 }
 
 /// Appends the keys of the `sz` entries in `buf` to `keys`, stopping at the first malformed entry.
-fn collect_keys(mut buf: &[u8], sz: u32, keys: &mut Vec<String>) -> Result<()> {
-    for i in 0..sz {
-        let (key, rest) = msgp::read_map_key_zc(buf)?;
+fn collect_keys(mut buffer: &[u8], size: u32, keys: &mut Vec<String>) -> Result<()> {
+    for i in 0..size {
+        let (key, rest) = msgp::read_map_key_zc(buffer)?;
         if key.len() == 0 {
             return Err(anyhow!("xlMetaInlineData: key {} is length 0", i));
         }
         keys.push(String::from_utf8_lossy(key).into_owned());
         // Skip data...
-        (_, buf) = msgp::read_bytes_zc(rest)?;
+        (_, buffer) = msgp::read_bytes_zc(rest)?;
     }
     Ok(())
 }

@@ -35,18 +35,18 @@ pub fn rest_log_once_if(ctx: &Ctx, subsystem: &str, err: &Error, id: &str) {
 }
 
 /// Reports an informational line through the installed sink.
-pub fn rest_log_event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]) {
+pub fn rest_log_event(ctx: &Ctx, subsystem: &str, message: &str, args: &[&dyn Display]) {
     match LOG_EVENT_HOOK.get() {
-        Some(sink) => sink(ctx, subsystem, msg, args),
-        None => eprintln!("{subsystem}: {}", fill_placeholders(msg, args)),
+        Some(sink) => sink(ctx, subsystem, message, args),
+        None => eprintln!("{subsystem}: {}", fill_placeholders(message, args)),
     }
 }
 
 // fillPlaceholders replaces each `%s` of `msg` by the next argument; surplus placeholders stay as written.
-fn fill_placeholders(msg: &str, args: &[&dyn Display]) -> String {
-    let mut out = String::with_capacity(msg.len());
+fn fill_placeholders(message: &str, args: &[&dyn Display]) -> String {
+    let mut out = String::with_capacity(message.len());
     let mut args = args.iter();
-    let mut rest = msg;
+    let mut rest = message;
     while let Some(i) = rest.find("%s") {
         out.push_str(&rest[..i]);
         match args.next() {

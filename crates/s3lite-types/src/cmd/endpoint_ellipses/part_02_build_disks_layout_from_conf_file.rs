@@ -9,8 +9,8 @@ fn add_arg_to_endpoints_list(list: &mut EndpointsList, arg: &str) -> Result<()> 
     if ellipses::has_list(arg) {
         let patterns = ellipses::find_list_patterns(arg)?;
         for exp in patterns.expand() {
-            for ep in exp.iter() {
-                list.add(ep)?;
+            for endpoint in exp.iter() {
+                list.add(endpoint)?;
             }
         }
     } else if ellipses::has_ellipses(&[arg]) {
@@ -132,14 +132,14 @@ pub fn create_server_endpoints(
     server_addr: &str,
     pool_args: &[PoolDisksLayout],
     legacy: bool,
-    srv: &EndpointCtx,
+    server: &EndpointCtx,
 ) -> Result<(EndpointServerPools, SetupType)> {
     let mut endpoint_server_pools = EndpointServerPools::default();
     if pool_args.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    let (pool_endpoints, setup_type) = create_pool_endpoints(server_addr, pool_args, srv)?;
+    let (pool_endpoints, setup_type) = create_pool_endpoints(server_addr, pool_args, server)?;
 
     for (i, endpoint_list) in pool_endpoints.into_iter().enumerate() {
         endpoint_server_pools.add_entry(PoolEndpoints {

@@ -66,8 +66,8 @@ pub struct DeleteAllMatch {
 
 impl DeleteAllMatch {
     // matches reports whether fi is the version m identifies.
-    pub fn matches(&self, fi: &FileInfo) -> bool {
-        delete_all_version_id(&self.version_id) == delete_all_version_id(&fi.version_id) && self.mod_time == fi.mod_time
+    pub fn matches(&self, file_info: &FileInfo) -> bool {
+        delete_all_version_id(&self.version_id) == delete_all_version_id(&file_info.version_id) && self.mod_time == file_info.mod_time
     }
 }
 

@@ -26,8 +26,8 @@ fn drive_setup_sequence() {
     // 3. format file under an exclusive lock; a second opener is told so
     let fmt = d.join("format.json");
     let held = lock::try_locked_open_file(fmt.to_str().unwrap(), libc::O_RDWR | libc::O_CREAT, 0o644).unwrap();
-    let err = lock::try_locked_open_file(fmt.to_str().unwrap(), libc::O_RDWR | libc::O_CREAT, 0o644).unwrap_err();
-    assert_eq!(err.downcast_ref::<lock::ErrAlreadyLockedError>(), Some(&lock::ERR_ALREADY_LOCKED));
+    let error = lock::try_locked_open_file(fmt.to_str().unwrap(), libc::O_RDWR | libc::O_CREAT, 0o644).unwrap_err();
+    assert_eq!(error.downcast_ref::<lock::ErrAlreadyLockedError>(), Some(&lock::ERR_ALREADY_LOCKED));
     drop(held);
 
     // 4. aligned O_DIRECT block
@@ -38,10 +38,10 @@ fn drive_setup_sequence() {
 
 #[test]
 fn process_limits_are_consistent() {
-    let (cur, max) = sys::get_max_open_file_limit().unwrap();
-    assert!(cur <= max);
-    sys::set_max_open_file_limit(cur, max).unwrap();
-    assert_eq!(sys::get_max_open_file_limit().unwrap(), (cur, max));
+    let (current, max) = sys::get_max_open_file_limit().unwrap();
+    assert!(current <= max);
+    sys::set_max_open_file_limit(current, max).unwrap();
+    assert_eq!(sys::get_max_open_file_limit().unwrap(), (current, max));
     let (mcur, mmax) = sys::get_max_memory_limit().unwrap();
     assert!(mcur <= mmax);
     assert!(sys::get_max_threads().unwrap() > 0);

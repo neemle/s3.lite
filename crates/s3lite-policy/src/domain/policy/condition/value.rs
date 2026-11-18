@@ -4,12 +4,12 @@ use serde::de::Deserializer;
 use serde::ser::Serializer;
 
 /// getValuesByKey - resolves the request values of a condition key: the key's Name first, then its canonical MIME form.
-pub fn get_values_by_key(m: &HashMap<String, Vec<String>>, key: &Key) -> Vec<String> {
+pub fn get_values_by_key(map: &HashMap<String, Vec<String>>, key: &Key) -> Vec<String> {
     let name = key.name();
-    if let Some(values) = m.get(&name) {
+    if let Some(values) = map.get(&name) {
         return values.clone();
     }
-    m.get(&canonical_header_key(&name)).cloned().unwrap_or_default()
+    map.get(&canonical_header_key(&name)).cloned().unwrap_or_default()
 }
 
 /// path2BucketAndObject - splits an incoming path into bucket and object components.
@@ -30,8 +30,8 @@ pub enum Value {
 }
 
 /// NewStringValue - returns new string value.
-pub fn new_string_value(s: &str) -> Value {
-    Value::Str(s.to_string())
+pub fn new_string_value(text: &str) -> Value {
+    Value::Str(text.to_string())
 }
 /// NewIntValue - returns new int value.
 pub fn new_int_value(i: i64) -> Value {
@@ -82,13 +82,13 @@ impl fmt::Display for Value {
 }
 
 impl From<&str> for Value {
-    fn from(s: &str) -> Value {
-        Value::Str(s.to_string())
+    fn from(text: &str) -> Value {
+        Value::Str(text.to_string())
     }
 }
 impl From<String> for Value {
-    fn from(s: String) -> Value {
-        Value::Str(s)
+    fn from(text: String) -> Value {
+        Value::Str(text)
     }
 }
 impl From<bool> for Value {
@@ -113,15 +113,15 @@ impl serde::Serialize for Value {
 }
 
 impl<'de> serde::Deserialize<'de> for Value {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Value, D::Error> {
-        let (node, data) = raw_node::<D>(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Value, D::Error> {
+        let (node, data) = raw_node::<D>(deserializer)?;
         decode::value_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }
 
 /// raw_node - reads the next JSON value of a serde_json deserializer as raw text and scans it like Go.
-pub(crate) fn raw_node<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<(Node, Vec<u8>), D::Error> {
-    let raw = Box::<serde_json::value::RawValue>::deserialize(d)?;
+pub(crate) fn raw_node<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<(Node, Vec<u8>), D::Error> {
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
     let data = raw.get().as_bytes().to_vec();
     match unmarshal_node(&data) {
         Ok(n) => Ok((n, data)),
@@ -201,8 +201,8 @@ impl serde::Serialize for ValueSet {
 }
 
 impl<'de> serde::Deserialize<'de> for ValueSet {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<ValueSet, D::Error> {
-        let (node, data) = raw_node::<D>(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ValueSet, D::Error> {
+        let (node, data) = raw_node::<D>(deserializer)?;
         decode::valueset_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
     }
 }

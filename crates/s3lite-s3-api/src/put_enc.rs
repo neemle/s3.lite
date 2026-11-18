@@ -16,39 +16,39 @@ use std::sync::Arc;
 /// Wraps the stream into the encryptor when the request (or the bucket default) asks for SSE; returns the object key
 /// (all zero without encryption).
 pub(crate) async fn encrypt(
-    w: &Write,
+    writer: &Write,
     pipe: &mut Pipeline,
     metadata: &mut HashMap<String, String>,
-    opts: &mut ObjectOptions,
+    options: &mut ObjectOptions,
 ) -> S3Result<crypto::ObjectKey> {
     let none = crypto::ObjectKey::default();
-    let raw_ssec = s3lite_services::cmd::is_raw_ssec_replica(&w.head.headers, w.trust.replica);
-    if raw_ssec || !crypto::requested(&w.head.headers) {
+    let raw_ssec = s3lite_services::cmd::is_raw_ssec_replica(&writer.head.headers, writer.trust.replica);
+    if raw_ssec || !crypto::requested(&writer.head.headers) {
         return Ok(none);
     }
-    check_combination(w)?;
+    check_combination(writer)?;
     let content = Box::new(ArcHashRead(pipe.hash.clone()));
-    let (reader, key) = encrypt_request((&w.state.cfg, &w.cx.ctx), content, &w.head, ObjRef { bucket: &w.bucket, object: &w.key }, metadata).await.map_err(|e| w.fail(&e))?;
+    let (reader, key) = encrypt_request((&writer.state.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|e| writer.fail(&e))?;
     let sealed_size = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-    let encrypted = hash::new_reader(&w.cx.ctx, stream, sealed_size, "", "", pipe.actual).map_err(|e| w.fail(&e))?;
+    let encrypted = hash::new_reader(&writer.cx.ctx, stream, sealed_size, "", "", pipe.actual).map_err(|e| writer.fail(&e))?;
     pipe.hash = Arc::new(encrypted);
-    pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|e| w.fail(&e))?;
-    seal_options_index(opts, &key);
-    opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
+    pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|e| writer.fail(&e))?;
+    seal_options_index(options, &key);
+    options.encrypt_fn = Some(metadata_encrypter(key.clone()));
     Ok(key)
 }
 
 /// SSE-C cannot be combined with SSE-S3 / SSE-KMS, and the copy-source variant is not valid on a write.
-pub(crate) fn check_combination(w: &Write) -> S3Result<()> {
-    let h = &w.head.headers;
+pub(crate) fn check_combination(writer: &Write) -> S3Result<()> {
+    let h = &writer.head.headers;
     if crypto::SSE_COPY.is_requested(h) {
-        return Err(w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
+        return Err(writer.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
     let incompatible = crypto::SSEC.is_requested(h) && (crypto::S3.is_requested(h) || crypto::S3KMS.is_requested(h));
     if incompatible {
-        return Err(w.fail(&anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)));
+        return Err(writer.fail(&anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)));
     }
     Ok(())
 }
@@ -62,7 +62,7 @@ fn plain_etag(etag: &str) -> String {
 }
 
 /// The SSE parameters of the stored object as response headers; the ETag shown is the client-visible one.
-pub(crate) fn echo(w: &Write, oi: &mut ObjectInfo, key: &crypto::ObjectKey, out: &mut HeaderMap) {
+pub(crate) fn echo(writer: &Write, oi: &mut ObjectInfo, key: &crypto::ObjectKey, out: &mut HeaderMap) {
     let (kind, encrypted) = crypto::is_encrypted(&oi.user_defined);
     if !encrypted {
         return;
@@ -74,7 +74,7 @@ pub(crate) fn echo(w: &Write, oi: &mut ObjectInfo, key: &crypto::ObjectKey, out:
         kms_headers(oi, out);
         oi.e_tag = plain_etag(&oi.e_tag);
     } else if kind == crypto::SSEC {
-        let h = &w.head.headers;
+        let h = &writer.head.headers;
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
         oi.e_tag = plain_etag(&oi.e_tag);

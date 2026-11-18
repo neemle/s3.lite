@@ -220,7 +220,7 @@ impl XlMetaV2Version {
     pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
         let j = self;
         // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
-        let mut fi = if j.type_ == OBJECT_TYPE {
+        let mut file_info = if j.type_ == OBJECT_TYPE {
             j.object_v2.as_ref().unwrap().to_file_info(volume, path, all_parts)?
         } else if j.type_ == DELETE_TYPE {
             j.delete_marker.as_ref().unwrap().to_file_info(volume, path)?
@@ -229,8 +229,8 @@ impl XlMetaV2Version {
         } else {
             return Err(StorageError::FileNotFound.into());
         };
-        fi.written_by_version = j.written_by_version;
-        Ok(fi)
+        file_info.written_by_version = j.written_by_version;
+        Ok(file_info)
     }
 }
 
@@ -246,7 +246,7 @@ impl XlMetaV2DeleteMarker {
         if j.version_id != uv {
             version_id = uuid_string(j.version_id);
         }
-        let mut fi = FileInfo {
+        let mut file_info = FileInfo {
             volume: volume.to_string(),
             name: path.to_string(),
             mod_time: time_unix_nano(j.mod_time),
@@ -254,23 +254,23 @@ impl XlMetaV2DeleteMarker {
             deleted: true,
             ..Default::default()
         };
-        fi.metadata = HashMap::with_capacity(j.meta_sys.len());
+        file_info.metadata = HashMap::with_capacity(j.meta_sys.len());
         let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.meta_sys.len());
         for (k, v) in j.meta_sys.iter() {
             let logical = to_logical(k).into_owned();
-            fi.metadata.insert(logical.clone(), msgp::go_string_from_bytes(v));
+            file_info.metadata.insert(logical.clone(), msgp::go_string_from_bytes(v));
             sys.insert(logical, v.clone());
         }
 
-        fi.replication_state = get_internal_replication_state(&sys);
+        file_info.replication_state = get_internal_replication_state(&sys);
         if j.free_version() {
-            fi.set_tier_free_version();
-            fi.transition_tier = bstr(&j.meta_sys, META_TIER_NAME.as_str());
-            fi.transitioned_obj_name = bstr(&j.meta_sys, META_TIER_OBJ_NAME.as_str());
-            fi.transition_version_id = bstr(&j.meta_sys, META_TIER_VERSION_ID.as_str());
+            file_info.set_tier_free_version();
+            file_info.transition_tier = bstr(&j.meta_sys, META_TIER_NAME.as_str());
+            file_info.transitioned_obj_name = bstr(&j.meta_sys, META_TIER_OBJ_NAME.as_str());
+            file_info.transition_version_id = bstr(&j.meta_sys, META_TIER_VERSION_ID.as_str());
         }
 
-        Ok(fi)
+        Ok(file_info)
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
@@ -282,14 +282,14 @@ impl XlMetaV2DeleteMarker {
         // Marshal metadata
         let mut crc = hash_deterministic_bytes(c.meta_sys.iter());
         c.meta_sys = msgp::Nilable::nil();
-        if let Ok(bts) = c.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
-            meta_data_pool_put(bts);
+        if let Ok(bytes) = c.marshal_msg(meta_data_pool_get()) {
+            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+            meta_data_pool_put(bytes);
         }
 
         // Combine upper and lower part
-        let tmp: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();
-        tmp
+        let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();
+        temporary
     }
 }
 

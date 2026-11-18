@@ -6,11 +6,11 @@ use super::*;
 
 impl DataUsageCache {
     // serialize the contents of the cache.
-    pub fn serialize_to(&self, dst: &mut dyn Write) -> Result<()> {
+    pub fn serialize_to(&self, destination: &mut dyn Write) -> Result<()> {
         // Add version and compress.
-        dst.write_all(&[DATA_USAGE_CACHE_VER_CURRENT])?;
+        destination.write_all(&[DATA_USAGE_CACHE_VER_CURRENT])?;
         // TODO(port): zstd.WithEncoderLevel(SpeedFastest), WithWindowSize(1<<20), WithEncoderConcurrency(2)
-        let mut enc = zstd::stream::write::Encoder::new(dst, 1)?;
+        let mut enc = zstd::stream::write::Encoder::new(destination, 1)?;
         // d.EncodeMsg(mEnc): same bytes as MarshalMsg
         enc.write_all(&self.marshal_msg(Vec::new())?)?;
         enc.flush()?;

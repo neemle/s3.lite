@@ -222,11 +222,11 @@ impl ReplicationState {
     /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
     pub fn composite_replication_status(&self) -> replication::StatusType {
         if self.replication_status_internal != "" {
-            let cur = replication::StatusType(self.replication_status_internal.clone());
+            let current = replication::StatusType(self.replication_status_internal.clone());
             let known = [&*replication::PENDING, &*replication::COMPLETED, &*replication::FAILED, &*replication::REPLICA];
-            if known.iter().any(|k| cur == **k) {
+            if known.iter().any(|k| current == **k) {
                 // for backward compatibility
-                return cur;
+                return current;
             }
             return self.composite_from_targets();
         }
@@ -252,8 +252,8 @@ impl ReplicationState {
 
     /// CompositeVersionPurgeStatus returns overall replication purge status for the permanent delete being replicated.
     pub fn composite_version_purge_status(&self) -> VersionPurgeStatusType {
-        let cur = replication::VersionPurgeStatusType(self.version_purge_status_internal.clone());
-        if cur == *replication::VERSION_PURGE_PENDING || cur == *replication::VERSION_PURGE_COMPLETE || cur == *replication::VERSION_PURGE_FAILED {
+        let current = replication::VersionPurgeStatusType(self.version_purge_status_internal.clone());
+        if current == *replication::VERSION_PURGE_PENDING || current == *replication::VERSION_PURGE_COMPLETE || current == *replication::VERSION_PURGE_FAILED {
             // for backward compatibility
             replication::VersionPurgeStatusType(self.version_purge_status_internal.clone())
         } else {
@@ -263,9 +263,9 @@ impl ReplicationState {
 }
 
 /// constructs a replication status map from string representation
-pub fn replication_statuses_map(s: &str) -> HashMap<String, replication::StatusType> {
+pub fn replication_statuses_map(text: &str) -> HashMap<String, replication::StatusType> {
     let mut targets: HashMap<String, replication::StatusType> = HashMap::new();
-    for rep_stat_match in REPL_STATUS_REGEX.captures_iter(s) {
+    for rep_stat_match in REPL_STATUS_REGEX.captures_iter(text) {
         if rep_stat_match.len() != 3 {
             continue;
         }
@@ -276,9 +276,9 @@ pub fn replication_statuses_map(s: &str) -> HashMap<String, replication::StatusT
 }
 
 /// constructs a version purge status map from string representation
-pub fn version_purge_statuses_map(s: &str) -> HashMap<String, VersionPurgeStatusType> {
+pub fn version_purge_statuses_map(text: &str) -> HashMap<String, VersionPurgeStatusType> {
     let mut targets: HashMap<String, VersionPurgeStatusType> = HashMap::new();
-    for purge_status_match in REPL_STATUS_REGEX.captures_iter(s) {
+    for purge_status_match in REPL_STATUS_REGEX.captures_iter(text) {
         if purge_status_match.len() != 3 {
             continue;
         }
@@ -288,38 +288,38 @@ pub fn version_purge_statuses_map(s: &str) -> HashMap<String, VersionPurgeStatus
 }
 
 /// return the overall replication status for all the targets
-pub fn get_composite_replication_status(m: &HashMap<String, replication::StatusType>) -> replication::StatusType {
-    if m.len() == 0 {
+pub fn get_composite_replication_status(map: &HashMap<String, replication::StatusType>) -> replication::StatusType {
+    if map.len() == 0 {
         return replication::StatusType(String::new());
     }
     let mut completed = 0;
-    for v in m.values() {
+    for v in map.values() {
         if *v == *replication::FAILED {
             return replication::FAILED.clone();
         } else if *v == *replication::COMPLETED {
             completed += 1;
         }
     }
-    if completed == m.len() {
+    if completed == map.len() {
         return replication::COMPLETED.clone();
     }
     replication::PENDING.clone()
 }
 
 /// return the overall version purge status for all the targets
-pub fn get_composite_version_purge_status(m: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
-    if m.len() == 0 {
+pub fn get_composite_version_purge_status(map: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
+    if map.len() == 0 {
         return replication::VersionPurgeStatusType(String::new());
     }
     let mut completed = 0;
-    for v in m.values() {
+    for v in map.values() {
         if *v == *replication::VERSION_PURGE_FAILED {
             return replication::VERSION_PURGE_FAILED.clone();
         } else if *v == *replication::VERSION_PURGE_COMPLETE {
             completed += 1;
         }
     }
-    if completed == m.len() {
+    if completed == map.len() {
         return replication::VERSION_PURGE_COMPLETE.clone();
     }
     replication::VERSION_PURGE_PENDING.clone()
@@ -539,18 +539,18 @@ impl Clone for XferStats {
 impl XferStats {
     // Clone returns a copy of XferStats
     pub fn duplicate(&self) -> XferStats {
-        let rx = self;
-        let curr = rx.curr();
-        let mut peak = rx.peak;
+        let receiver = self;
+        let curr = receiver.curr();
+        let mut peak = receiver.peak;
         if curr > peak {
             peak = curr;
         }
         XferStats {
             curr: curr,
-            avg: rx.avg,
+            avg: receiver.avg,
             peak: peak,
-            n: rx.n,
-            measure: rx.measure.clone(),
+            n: receiver.n,
+            measure: receiver.measure.clone(),
             sma: None,
         }
     }
@@ -566,22 +566,22 @@ pub fn new_xfer_stats() -> XferStats {
 
 impl XferStats {
     pub fn string(&self) -> String {
-        let rx = self;
-        format!("curr={:.6} avg={:.6}, peak={:.6}", rx.curr(), rx.avg, rx.peak)
+        let receiver = self;
+        format!("curr={:.6} avg={:.6}, peak={:.6}", receiver.curr(), receiver.avg, receiver.peak)
     }
 
     pub fn curr(&self) -> f64 {
-        let rx = self;
-        if rx.measure.is_none() {
+        let receiver = self;
+        if receiver.measure.is_none() {
             return 0.0;
         }
-        rx.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second()
+        receiver.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second()
     }
 
     pub fn merge(&self, o: &XferStats) -> XferStats {
-        let rx = self;
-        let curr = calc_avg(rx.curr(), o.curr(), rx.n, o.n);
-        let mut peak = rx.peak;
+        let receiver = self;
+        let curr = calc_avg(receiver.curr(), o.curr(), receiver.n, o.n);
+        let mut peak = receiver.peak;
         if o.peak > peak {
             peak = o.peak;
         }
@@ -589,11 +589,11 @@ impl XferStats {
             peak = curr;
         }
         XferStats {
-            avg: calc_avg(rx.avg, o.avg, rx.n, o.n),
+            avg: calc_avg(receiver.avg, o.avg, receiver.n, o.n),
             peak: peak,
             curr: curr,
-            measure: rx.measure.clone(),
-            n: rx.n + o.n,
+            measure: receiver.measure.clone(),
+            n: receiver.n + o.n,
             sma: None,
         }
     }
@@ -615,19 +615,19 @@ pub fn calc_avg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
 
 impl XferStats {
     // Add a new transfer
-    pub fn add_size(&mut self, sz: i64, _t: Duration) {
-        let rx = self;
-        if rx.measure.is_none() {
-            rx.measure = Some(new_rate_measurement(Timestamp::now()));
+    pub fn add_size(&mut self, size: i64, _t: Duration) {
+        let receiver = self;
+        if receiver.measure.is_none() {
+            receiver.measure = Some(new_rate_measurement(Timestamp::now()));
         }
-        rx.measure.as_ref().unwrap().increment_bytes(sz as u64);
-        rx.curr = rx.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second();
-        rx.sma.as_mut().unwrap().add_sample(rx.curr);
-        rx.avg = rx.sma.as_ref().unwrap().simple_moving_avg();
-        if rx.curr > rx.peak {
-            rx.peak = rx.curr;
+        receiver.measure.as_ref().unwrap().increment_bytes(size as u64);
+        receiver.curr = receiver.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second();
+        receiver.sma.as_mut().unwrap().add_sample(receiver.curr);
+        receiver.avg = receiver.sma.as_ref().unwrap().simple_moving_avg();
+        if receiver.curr > receiver.peak {
+            receiver.peak = receiver.curr;
         }
-        rx.n += 1;
+        receiver.n += 1;
     }
 }
 
@@ -675,11 +675,11 @@ pub fn new_sma(ln: i64) -> SMA {
 impl SMA {
     pub(crate) fn add_sample(&mut self, next: f64) {
         let s = self;
-        let prev = s.buf[s.idx];
+        let previous = s.buf[s.idx];
         s.buf[s.idx] = next;
 
         if s.filled_buf {
-            s.prev_sma += (next - prev) / s.window as f64;
+            s.prev_sma += (next - previous) / s.window as f64;
             s.c_avg += (next - s.c_avg) / s.window as f64;
         } else {
             s.c_avg = s.simple_moving_avg();

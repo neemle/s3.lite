@@ -25,14 +25,14 @@ impl HealthClient {
 
     /// Probes the liveness endpoint of every server concurrently; the outcomes arrive on the channel as they are known.
     pub fn alive(&self, ctx: &CancellationToken, servers: Vec<admin_types::ServerProperties>) -> mpsc::Receiver<TargetHealth> {
-        let (tx, rx) = mpsc::channel(servers.len().max(1));
+        let (sender, receiver) = mpsc::channel(servers.len().max(1));
         for server in servers {
-            let (tx, http, ctx) = (tx.clone(), self.http.clone(), ctx.clone());
+            let (sender, http, ctx) = (sender.clone(), self.http.clone(), ctx.clone());
             tokio::spawn(async move {
-                let _ = tx.send(probe(&http, &ctx, &server).await).await;
+                let _ = sender.send(probe(&http, &ctx, &server).await).await;
             });
         }
-        rx
+        receiver
     }
 }
 
@@ -47,7 +47,7 @@ async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &admin_t
         sent = http.get(url.clone()).send() => sent.map_err(anyhow::Error::from),
     };
     match sent {
-        Ok(resp) => TargetHealth { endpoint: url, online: resp.status().as_u16() == 200, error: None },
+        Ok(response) => TargetHealth { endpoint: url, online: response.status().as_u16() == 200, error: None },
         Err(err) => TargetHealth { endpoint: url, online: false, error: Some(err) },
     }
 }
@@ -60,40 +60,40 @@ mod tests {
     /// A server that answers every request with `status`.
     async fn serve(status: &'static str) -> std::net::SocketAddr {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
+        let address = listener.local_addr().unwrap();
         tokio::spawn(accept(listener, status));
-        addr
+        address
     }
 
     async fn accept(listener: tokio::net::TcpListener, status: &'static str) {
-        while let Ok((conn, _)) = listener.accept().await {
-            tokio::spawn(answer(conn, status));
+        while let Ok((connection, _)) = listener.accept().await {
+            tokio::spawn(answer(connection, status));
         }
     }
 
-    async fn answer(mut conn: tokio::net::TcpStream, status: &'static str) {
-        let mut buf = [0u8; 1024];
-        let _ = conn.read(&mut buf).await;
-        let _ = conn.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+    async fn answer(mut connection: tokio::net::TcpStream, status: &'static str) {
+        let mut buffer = [0u8; 1024];
+        let _ = connection.read(&mut buffer).await;
+        let _ = connection.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
     }
 
-    fn server(addr: &std::net::SocketAddr, scheme: &str) -> admin_types::ServerProperties {
-        admin_types::ServerProperties { endpoint: addr.to_string(), scheme: scheme.to_string(), ..Default::default() }
+    fn server(address: &std::net::SocketAddr, scheme: &str) -> admin_types::ServerProperties {
+        admin_types::ServerProperties { endpoint: address.to_string(), scheme: scheme.to_string(), ..Default::default() }
     }
 
     #[tokio::test]
     async fn a_target_that_answers_200_is_online() {
-        let addr = serve("200 OK").await;
-        let mut rx = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&addr, "")]);
-        let r = rx.recv().await.unwrap();
+        let address = serve("200 OK").await;
+        let mut receiver = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "")]);
+        let r = receiver.recv().await.unwrap();
         assert!(r.online && r.error.is_none());
         assert_eq!(r.endpoint.path(), "/minio/health/live");
     }
 
     #[tokio::test]
     async fn a_target_that_answers_anything_else_is_offline_without_an_error() {
-        let addr = serve("503 Service Unavailable").await;
-        let r = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&addr, "http")]).recv().await.unwrap();
+        let address = serve("503 Service Unavailable").await;
+        let r = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "http")]).recv().await.unwrap();
         assert!(!r.online && r.error.is_none());
     }
 
@@ -112,8 +112,8 @@ mod tests {
     async fn the_probes_of_several_targets_all_report_and_no_target_means_no_report() {
         let (up, down) = (serve("200 OK").await, serve("500 Internal Server Error").await);
         let client = HealthClient::new().unwrap();
-        let mut rx = client.alive(&CancellationToken::new(), vec![server(&up, ""), server(&down, "")]);
-        let mut online = [rx.recv().await.unwrap().online, rx.recv().await.unwrap().online];
+        let mut receiver = client.alive(&CancellationToken::new(), vec![server(&up, ""), server(&down, "")]);
+        let mut online = [receiver.recv().await.unwrap().online, receiver.recv().await.unwrap().online];
         online.sort();
         assert_eq!(online, [false, true]);
         assert!(client.alive(&CancellationToken::new(), vec![]).recv().await.is_none());
@@ -122,9 +122,9 @@ mod tests {
     #[tokio::test]
     async fn a_canceled_probe_reports_the_cancellation() {
         let (ctx, silent) = (CancellationToken::new(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
-        let addr = silent.local_addr().unwrap();
+        let address = silent.local_addr().unwrap();
         ctx.cancel();
-        let r = HealthClient::new().unwrap().alive(&ctx, vec![server(&addr, "")]).recv().await.unwrap();
+        let r = HealthClient::new().unwrap().alive(&ctx, vec![server(&address, "")]).recv().await.unwrap();
         assert!(!r.online && r.error.is_some_and(|e| e.to_string().contains("canceled")));
     }
 }

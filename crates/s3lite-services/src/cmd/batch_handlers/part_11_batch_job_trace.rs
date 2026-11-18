@@ -143,20 +143,20 @@ impl BatchJobMetrics {
         let ctx = ctx.child();
         // defer cancel()
 
-        if let Err(err) = object_api.walk(&ctx, BucketPrefix::new(object_api.sys_dirs().meta(), BATCH_JOB_REPORTS_PREFIX), result_tx, WalkOptions::default()).await {
+        if let Err(error) = object_api.walk(&ctx, BucketPrefix::new(object_api.sys_dirs().meta(), BATCH_JOB_REPORTS_PREFIX), result_tx, WalkOptions::default()).await {
             ctx.cancel();
-            return Err(err);
+            return Err(error);
         }
 
         while let Some(result) = result_ch.recv().await {
-            if let Some(err) = result.err {
+            if let Some(error) = result.err {
                 ctx.cancel();
-                return Err(err);
+                return Err(error);
             }
             let mut ri = BatchJobInfo::default();
-            if let Err(err) = ri.load_by_path(&ctx, object_api, &result.item.name).await {
-                if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                    batch_log_if(&ctx, Some(&err), &[]);
+            if let Err(error) = ri.load_by_path(&ctx, object_api, &result.item.name).await {
+                if !s3lite_errkit::has(&error, &BatchError::NoSuchJob) {
+                    batch_log_if(&ctx, Some(&error), &[]);
                 }
                 continue;
             }
@@ -224,9 +224,9 @@ impl ObjTraceInfoer for ObjectInfo {
     }
 }
 
-pub(crate) fn lookup_style(s: &str) -> s3c::BucketLookupType {
+pub(crate) fn lookup_style(text: &str) -> s3c::BucketLookupType {
     let lookup: s3c::BucketLookupType;
-    match s {
+    match text {
         "on" => {
             lookup = s3c::BUCKET_LOOKUP_PATH;
         }
@@ -253,14 +253,14 @@ impl BatchJobPrefix {
 
 // serde glue standing in for yaml.Unmarshaler: string or slice of strings
 impl<'de> Deserialize<'de> for BatchJobPrefix {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Raw {
             Many(Vec<String>),
             One(String),
         }
-        match Raw::deserialize(d)? {
+        match Raw::deserialize(deserializer)? {
             Raw::Many(v) => Ok(BatchJobPrefix(v)),
             Raw::One(s) => Ok(BatchJobPrefix(vec![s])),
         }

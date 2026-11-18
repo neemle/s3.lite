@@ -55,9 +55,9 @@ mod go_time_map {
     #[derive(Serialize, Deserialize)]
     struct W(#[serde(with = "s3lite_time::go_json")] Timestamp);
 
-    pub fn serialize<S: Serializer>(m: &HashMap<String, Timestamp>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(map: &HashMap<String, Timestamp>, s: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        let mut sorted: Vec<(&String, &Timestamp)> = m.iter().collect();
+        let mut sorted: Vec<(&String, &Timestamp)> = map.iter().collect();
         sorted.sort_by(|a, b| a.0.cmp(b.0)); // encoding/json sorts map keys
         let mut out = s.serialize_map(Some(sorted.len()))?;
         for (k, v) in sorted {
@@ -66,15 +66,15 @@ mod go_time_map {
         out.end()
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, Timestamp>, D::Error> {
-        let m: Option<HashMap<String, W>> = Option::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, Timestamp>, D::Error> {
+        let m: Option<HashMap<String, W>> = Option::deserialize(deserializer)?;
         Ok(m.unwrap_or_default().into_iter().map(|(k, v)| (k, v.0)).collect())
     }
 }
 
-fn go_null_vec<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<String>, D::Error> {
+fn go_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
     use serde::Deserialize;
-    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
+    Ok(Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 // UserIdentity represents a user's secret key and their status
@@ -229,11 +229,11 @@ impl PolicyDoc {
         // json := jsoniter.ConfigCompatibleWithStandardLibrary
         let mut doc = PolicyDoc::default();
         match serde_json::from_slice::<PolicyDoc>(data) {
-            Err(err) => {
+            Err(error) => {
                 match serde_json::from_slice::<policy::Policy>(data) {
                     Err(_err2) => {
                         // Just return the first error.
-                        return Err(err.into());
+                        return Err(error.into());
                     }
                     Ok(p) => {
                         doc.policy = p;
@@ -363,9 +363,9 @@ impl IamRevision {
 impl IamRevisionIndex {
     pub fn parent_revision(&self, user: &str) -> IamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
-        let st = self.mu.read();
-        let p = st.parents.get(user).cloned().unwrap_or_default();
-        drop(st);
+        let state = self.mu.read();
+        let p = state.parents.get(user).cloned().unwrap_or_default();
+        drop(state);
         IamRevision { deleted: p.deleted, revoked_before: p.before, ..Default::default() }
     }
 }
@@ -388,11 +388,11 @@ pub fn iam_mapping_parent_path(path: &str) -> String {
 
 impl IamRevisionIndex {
     pub fn mapping_allowed(&self, path: &str, mp: &MappedPolicy) -> bool {
-        let idx = self;
-        if mp.deleted || idx.get(path).deleted {
+        let index = self;
+        if mp.deleted || index.get(path).deleted {
             return false;
         }
-        let r = idx.get(&iam_mapping_parent_path(path));
+        let r = index.get(&iam_mapping_parent_path(path));
         !r.deleted && (r.revoked_before.is_zero() || mp.updated_at.is_after(r.revoked_before))
     }
 }
@@ -424,7 +424,7 @@ pub struct IamRevisionIndex {
 
 impl IamRevisionIndex {
     pub fn observe(&self, path: &str, data: &[u8]) {
-        let idx = self;
+        let index = self;
         if !path.starts_with(&format!("{}/", IAM_CONFIG_PREFIX)) {
             return;
         }
@@ -433,46 +433,46 @@ impl IamRevisionIndex {
             Err(_) => return, // The caller reports malformed data using its normal decoder.
         };
         r.credentials = auth::Credentials { parent_user: r.credentials.parent_user.clone(), expiration: r.credentials.expiration.clone(), ..Default::default() };
-        let mut st = idx.mu.write();
+        let mut state = index.mu.write();
         // NOTE(port): Go defers the `parents` update (runs at function exit, before Unlock) when path is under
         // iamConfigUsersPrefix; here the body runs in observeLocked and the deferred part runs right after it.
-        Self::observe_locked(&mut st, path, r);
+        Self::observe_locked(&mut state, path, r);
         if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
             // Keep a compact name-keyed view for the authentication hot path;
             // constructing a config path on every S3 request allocates needlessly.
             let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
             let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t).to_string();
-            if let Some(current) = st.items.get(path).cloned() {
-                st.parents.insert(name, IamParentRevision { deleted: current.deleted, before: current.revoked_before.clone() });
+            if let Some(current) = state.items.get(path).cloned() {
+                state.parents.insert(name, IamParentRevision { deleted: current.deleted, before: current.revoked_before.clone() });
             } else {
-                st.parents.remove(&name);
+                state.parents.remove(&name);
             }
         }
     }
 
-    fn observe_locked(st: &mut IamRevisionIndexState, path: &str, mut r: IamRevision) {
-        if let Some(floor) = st.floors.get(path)
+    fn observe_locked(state: &mut IamRevisionIndexState, path: &str, mut r: IamRevision) {
+        if let Some(floor) = state.floors.get(path)
             && r.timestamp().is_before(floor) {
                 return;
             }
-        if let Some(previous) = st.items.get(path)
+        if let Some(previous) = state.items.get(path)
             && !Self::merge_with_previous(previous, &mut r) {
                 return;
             }
         if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
-            if st.items.remove(path).is_some() {
-                st.generation += 1;
+            if state.items.remove(path).is_some() {
+                state.generation += 1;
             }
-            st.floors.remove(path);
+            state.floors.remove(path);
             return;
         }
         if !r.deleted && r.revoked_before.is_zero() {
-            Self::untrack(st, path, &r);
+            Self::untrack(state, path, &r);
             return;
         }
-        st.items.insert(path.to_string(), r);
-        st.floors.remove(path);
-        st.generation += 1;
+        state.items.insert(path.to_string(), r);
+        state.floors.remove(path);
+        state.generation += 1;
     }
 
     // mergeWithPrevious folds the tracked `previous` revision into the observation `r`; false when `r` is stale or
@@ -489,61 +489,61 @@ impl IamRevisionIndex {
     }
 
     // untrack drops the entry of a live, never revoked item; a floor remembers how fresh the observation was.
-    fn untrack(st: &mut IamRevisionIndexState, path: &str, r: &IamRevision) {
-        let tracked = st.items.contains_key(path);
-        let has_floor = st.floors.contains_key(path);
+    fn untrack(state: &mut IamRevisionIndexState, path: &str, r: &IamRevision) {
+        let tracked = state.items.contains_key(path);
+        let has_floor = state.floors.contains_key(path);
         if tracked || has_floor {
-            st.floors.insert(path.to_string(), r.timestamp());
+            state.floors.insert(path.to_string(), r.timestamp());
         }
         if tracked {
-            st.items.remove(path);
-            st.generation += 1;
+            state.items.remove(path);
+            state.generation += 1;
         }
     }
 
     pub fn get(&self, path: &str) -> IamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
-        let st = self.mu.read();
-        st.items.get(path).cloned().unwrap_or_default()
+        let state = self.mu.read();
+        state.items.get(path).cloned().unwrap_or_default()
     }
 
     pub fn snapshot(&self) -> HashMap<String, IamRevision> {
-        let mut st = self.mu.write();
-        let paths: Vec<String> = st.items.keys().cloned().collect();
+        let mut state = self.mu.write();
+        let paths: Vec<String> = state.items.keys().cloned().collect();
         for path in paths {
-            let r = st.items.get(&path).unwrap();
+            let r = state.items.get(&path).unwrap();
             if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
-                st.items.remove(&path);
-                st.floors.remove(&path);
-                st.generation += 1;
+                state.items.remove(&path);
+                state.floors.remove(&path);
+                state.generation += 1;
             }
         }
-        st.items.clone()
+        state.items.clone()
     }
 
     pub fn count(&self) -> usize {
-        let st = self.mu.read();
-        st.items.len()
+        let state = self.mu.read();
+        state.items.len()
     }
 
     // A process-local generation plus the protocol's instance ID is sufficient
     // for acknowledgements. Avoid hashing the entire index on every IAM write.
     pub fn digest(&self) -> String {
-        let st = self.mu.read();
-        format!("{:x}:{:x}", st.generation, st.items.len())
+        let state = self.mu.read();
+        format!("{:x}:{:x}", state.generation, state.items.len())
     }
 
     pub fn forget(&self, path: &str) {
-        let mut st = self.mu.write();
-        if st.items.contains_key(path) {
-            st.items.remove(path);
-            st.generation += 1;
+        let mut state = self.mu.write();
+        if state.items.contains_key(path) {
+            state.items.remove(path);
+            state.generation += 1;
         }
-        st.floors.remove(path);
+        state.floors.remove(path);
         if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
             let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
             let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t);
-            st.parents.remove(name);
+            state.parents.remove(name);
         }
     }
 }

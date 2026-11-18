@@ -55,10 +55,10 @@ pub fn json_line<T: serde::Serialize>(v: &T) -> Option<Vec<u8>> {
 }
 
 /// 200 with the JSON encoding of the value and a newline (a reply that is not streamed).
-pub fn ok_json_line<T: serde::Serialize>(c: &AdminCall, v: &T) -> AdminResult {
+pub fn ok_json_line<T: serde::Serialize>(call: &AdminCall, v: &T) -> AdminResult {
     match json_line(v) {
-        Some(line) => c.ok_bytes(line),
-        None => Err(c.fail(ERR_INTERNAL_ERROR)),
+        Some(line) => call.ok_bytes(line),
+        None => Err(call.fail(ERR_INTERNAL_ERROR)),
     }
 }
 
@@ -79,19 +79,19 @@ struct Feed {
 
 /// Answers 200 with a streamed body at once and runs `run` in a task that writes it. `run` gets the writing end and a context
 /// of its own (a child of the request context): it is cancelled when the client goes away and when the task is done.
-pub fn stream_reply<F, Fut>(c: &AdminCall, kind: StreamKind, run: F) -> Response
+pub fn stream_reply<F, Fut>(call: &AdminCall, kind: StreamKind, run: F) -> Response
 where
     F: FnOnce(StreamOut, Ctx) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let (tx, rx) = mpsc::channel::<Bytes>(CHUNKS);
-    let ctx = c.ctx.child();
+    let (sender, receiver) = mpsc::channel::<Bytes>(CHUNKS);
+    let ctx = call.ctx.child();
     let task_ctx = ctx.clone();
     tokio::spawn(async move {
         let _end = CancelOnDrop(task_ctx.clone());
-        run(StreamOut { tx }, task_ctx).await;
+        run(StreamOut { tx: sender }, task_ctx).await;
     });
-    let feed = Feed { rx, _gone: CancelOnDrop(ctx) };
+    let feed = Feed { rx: receiver, _gone: CancelOnDrop(ctx) };
     let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), feed)) });
     let mut resp = Response::new(Body::from_stream(futures::StreamExt::fuse(body)));
     set_stream_headers(&mut resp, kind);
@@ -129,15 +129,15 @@ pub fn chunk_frames(filler: &'static [u8]) -> impl FnMut(Frame<Vec<u8>>) -> Opti
 /// Forwards the items of `rx` to the client, encoded by `encode` (`None` writes nothing), and asks `encode` for a filler
 /// whenever the channel was empty for `tick`. Returns when the channel is closed, the context is cancelled or the client
 /// is gone.
-pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut rx: mpsc::Receiver<T>, tick: Duration, mut encode: impl FnMut(Frame<T>) -> Option<Bytes>) {
+pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>, tick: Duration, mut encode: impl FnMut(Frame<T>) -> Option<Bytes>) {
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);
     loop {
         let chunk = tokio::select! {
-            item = rx.recv() => match item {
+            item = receiver.recv() => match item {
                 Some(item) => encode(Frame::Item(item)),
                 None => return,
             },
-            _ = ticker.tick() => if rx.is_empty() { encode(Frame::Idle) } else { None },
+            _ = ticker.tick() => if receiver.is_empty() { encode(Frame::Idle) } else { None },
             () = ctx.cancelled() => return,
             () = out.closed() => return,
         };
@@ -159,18 +159,18 @@ mod tests {
     }
 
     fn out() -> (StreamOut, mpsc::Receiver<Bytes>) {
-        let (tx, rx) = mpsc::channel(CHUNKS);
-        (StreamOut { tx }, rx)
+        let (sender, receiver) = mpsc::channel(CHUNKS);
+        (StreamOut { tx: sender }, receiver)
     }
 
     #[tokio::test]
     async fn pump_forwards_items_and_ends_with_the_channel() {
         let (o, mut body) = out();
-        let (tx, rx) = mpsc::channel::<u8>(4);
-        tx.send(1).await.unwrap();
-        tx.send(2).await.unwrap();
-        drop(tx);
-        pump(&o, &Ctx::background(), rx, Duration::from_secs(60), |f| match f {
+        let (sender, receiver) = mpsc::channel::<u8>(4);
+        sender.send(1).await.unwrap();
+        sender.send(2).await.unwrap();
+        drop(sender);
+        pump(&o, &Ctx::background(), receiver, Duration::from_secs(60), |f| match f {
             Frame::Item(n) => Some(Bytes::from(vec![n])),
             Frame::Idle => None,
         })
@@ -193,9 +193,9 @@ mod tests {
     #[tokio::test]
     async fn pump_stops_when_the_context_is_cancelled() {
         let (o, _body) = out();
-        let (_tx, rx) = mpsc::channel::<u8>(4);
+        let (_tx, receiver) = mpsc::channel::<u8>(4);
         let ctx = Ctx::background().child();
         ctx.cancel();
-        pump(&o, &ctx, rx, Duration::from_secs(60), |_| None).await;
+        pump(&o, &ctx, receiver, Duration::from_secs(60), |_| None).await;
     }
 }

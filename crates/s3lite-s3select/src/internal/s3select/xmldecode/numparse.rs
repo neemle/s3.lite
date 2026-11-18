@@ -3,10 +3,10 @@
 use anyhow::{anyhow, Result};
 
 /// strconv.Quote of a string.
-pub(super) fn quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+pub(super) fn quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
@@ -27,26 +27,26 @@ pub(super) fn quote(s: &str) -> String {
 }
 
 /// strconv.ParseBool
-pub(super) fn parse_bool(s: &str) -> Result<bool> {
-    match s {
+pub(super) fn parse_bool(text: &str) -> Result<bool> {
+    match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
-        _ => Err(anyhow!("strconv.ParseBool: parsing {}: invalid syntax", quote(s))),
+        _ => Err(anyhow!("strconv.ParseBool: parsing {}: invalid syntax", quote(text))),
     }
 }
 
 /// strconv.ParseUint(s, 10, 64): an overflow is reported where it happens, before a bad character further on.
-pub(super) fn parse_uint64(s: &str) -> Result<u64> {
-    let syntax = || anyhow!("strconv.ParseUint: parsing {}: invalid syntax", quote(s));
-    if s.is_empty() {
+pub(super) fn parse_uint64(text: &str) -> Result<u64> {
+    let syntax = || anyhow!("strconv.ParseUint: parsing {}: invalid syntax", quote(text));
+    if text.is_empty() {
         return Err(syntax());
     }
     let mut n: u64 = 0;
-    for c in s.chars() {
+    for c in text.chars() {
         let d = c.to_digit(10).filter(|_| c.is_ascii_digit()).ok_or_else(syntax)? as u64;
         n = match n.checked_mul(10).and_then(|v| v.checked_add(d)) {
             Some(v) => v,
-            None => return Err(anyhow!("strconv.ParseUint: parsing {}: value out of range", quote(s))),
+            None => return Err(anyhow!("strconv.ParseUint: parsing {}: value out of range", quote(text))),
         };
     }
     Ok(n)

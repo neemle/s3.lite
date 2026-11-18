@@ -19,8 +19,8 @@ use s3s::S3Result;
 use std::collections::HashMap;
 
 /// The directives and the storage class of the request must be valid.
-pub(crate) fn validate_request(w: &Write) -> S3Result<()> {
-    let h = &w.head.headers;
+pub(crate) fn validate_request(writer: &Write) -> S3Result<()> {
+    let h = &writer.head.headers;
     if !is_directive_valid(&xhttp::hdr::get(h, xhttp::AMZ_METADATA_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_METADATA_DIRECTIVE));
     }
@@ -35,33 +35,33 @@ pub(crate) fn validate_request(w: &Write) -> S3Result<()> {
 }
 
 /// The storage class the request asks for (header or query), empty for none.
-pub(crate) fn requested_class(w: &Write) -> String {
-    get_request_header_or_query_value(&w.head, xhttp::AMZ_STORAGE_CLASS).0
+pub(crate) fn requested_class(writer: &Write) -> String {
+    get_request_header_or_query_value(&writer.head, xhttp::AMZ_STORAGE_CLASS).0
 }
 
-pub(crate) fn tag_replace(h: &HeaderMap) -> bool {
-    is_directive_replace(&xhttp::hdr::get(h, xhttp::AMZ_TAG_DIRECTIVE))
+pub(crate) fn tag_replace(headers: &HeaderMap) -> bool {
+    is_directive_replace(&xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE))
 }
 
-pub(crate) fn meta_replace(h: &HeaderMap) -> bool {
-    is_directive_replace(&xhttp::hdr::get(h, xhttp::AMZ_METADATA_DIRECTIVE))
+pub(crate) fn meta_replace(headers: &HeaderMap) -> bool {
+    is_directive_replace(&xhttp::hdr::get(headers, xhttp::AMZ_METADATA_DIRECTIVE))
 }
 
 /// The destination metadata: with REPLACE the request's (plus the replica markers of a trusted replica), otherwise the
 /// source's minus its tiering state and SSE headers; the requested storage class wins either way.
-pub(crate) fn destination_metadata(w: &Write, source: &HashMap<String, String>) -> S3Result<HashMap<String, String>> {
-    let (class, _) = get_request_header_or_query_value(&w.head, xhttp::AMZ_STORAGE_CLASS);
-    let mut metadata = if meta_replace(&w.head.headers) { requested(w)? } else { inherited(source) };
+pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, String>) -> S3Result<HashMap<String, String>> {
+    let (class, _) = get_request_header_or_query_value(&writer.head, xhttp::AMZ_STORAGE_CLASS);
+    let mut metadata = if meta_replace(&writer.head.headers) { requested(writer)? } else { inherited(source) };
     if !class.is_empty() {
         metadata.insert(xhttp::AMZ_STORAGE_CLASS.to_string(), class);
     }
     Ok(metadata)
 }
 
-fn requested(w: &Write) -> S3Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata_from_req(&w.cx.ctx, &w.head).map_err(|e| w.fail(&e))?;
-    if w.trust.replica {
-        extract_replication_metadata_from_mime(&w.cx.ctx, Some(&xhttp::hdr::go_map(&w.head.headers)), &mut metadata).map_err(|e| w.fail(&e))?;
+fn requested(writer: &Write) -> S3Result<HashMap<String, String>> {
+    let mut metadata = extract_metadata_from_req(&writer.cx.ctx, &writer.head).map_err(|e| writer.fail(&e))?;
+    if writer.trust.replica {
+        extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&xhttp::hdr::go_map(&writer.head.headers)), &mut metadata).map_err(|e| writer.fail(&e))?;
     }
     Ok(metadata)
 }
@@ -75,12 +75,12 @@ fn inherited(source: &HashMap<String, String>) -> HashMap<String, String> {
 }
 
 /// The tags of the copy: the source's, or the request's with `x-amz-tagging-directive: REPLACE` (which must parse).
-pub(crate) fn destination_tags(w: &Write, source_tags: &str) -> S3Result<String> {
-    if !tag_replace(&w.head.headers) {
+pub(crate) fn destination_tags(writer: &Write, source_tags: &str) -> S3Result<String> {
+    if !tag_replace(&writer.head.headers) {
         return Ok(source_tags.to_string());
     }
-    let requested = w.head.value(xhttp::AMZ_OBJECT_TAGGING);
-    tags::parse_object_tags(&requested).map_err(|e| w.fail(&e))?;
+    let requested = writer.head.value(xhttp::AMZ_OBJECT_TAGGING);
+    tags::parse_object_tags(&requested).map_err(|e| writer.fail(&e))?;
     Ok(requested)
 }
 

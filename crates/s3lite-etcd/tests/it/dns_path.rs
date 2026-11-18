@@ -83,8 +83,8 @@ fn the_constants_keep_their_documented_values() {
 
 #[test]
 fn a_core_dns_message_is_the_skydns_json_record() {
-    let msg = dns::new_core_dns_msg("10.0.0.1", "9000", 30, Timestamp::now()).unwrap();
-    let v: serde_json::Value = serde_json::from_slice(&msg).unwrap();
+    let message = dns::new_core_dns_msg("10.0.0.1", "9000", 30, Timestamp::now()).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&message).unwrap();
     assert_eq!(v["host"], "10.0.0.1");
     assert_eq!(v["port"], 9000, "the port is a JSON number, not a string");
     assert_eq!(v["ttl"], 30);

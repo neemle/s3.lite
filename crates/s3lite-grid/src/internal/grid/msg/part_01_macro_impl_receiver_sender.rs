@@ -5,11 +5,11 @@ use crate::prelude::*;
 macro_rules! impl_receiver_sender {
     ($($t:ty),*) => {$(
         impl Receiver for $t {
-            fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::unmarshal_msg(self, b) }
+            fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> { <$t>::unmarshal_msg(self, bytes) }
             fn op(&self) -> Op { <$t>::op(self) }
         }
         impl Sender for $t {
-            fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::marshal_msg(self, b) }
+            fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> { <$t>::marshal_msg(self, bytes) }
             fn msgsize(&self) -> usize { <$t>::msgsize(self) }
             fn op(&self) -> Op { <$t>::op(self) }
         }

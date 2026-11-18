@@ -37,14 +37,14 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
     let mut reader = Reader::from_reader(data);
     let mut stack: Vec<Node> = Vec::new();
     let mut root: Option<Node> = None;
-    let mut buf = Vec::new();
+    let mut buffer = Vec::new();
     loop {
-        match reader.read_event_into(&mut buf) {
+        match reader.read_event_into(&mut buffer) {
             Err(e) => return Err(format!("XML syntax error at position {}: {}", reader.buffer_position(), e)),
             Ok(Event::Eof) => break,
             Ok(ev) => handle_event(ev, &mut stack, &mut root)?,
         }
-        buf.clear();
+        buffer.clear();
     }
     root.ok_or_else(|| "EOF".to_string())
 }
@@ -93,9 +93,9 @@ fn append_text(stack: &mut [Node], text: &str) {
 }
 
 /// Escape character data / attribute values.
-pub fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),

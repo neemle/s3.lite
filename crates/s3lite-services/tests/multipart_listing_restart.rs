@@ -43,14 +43,14 @@ struct Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        for dir in &self.dirs {
-            let _ = std::fs::remove_dir_all(dir);
+        for directory in &self.dirs {
+            let _ = std::fs::remove_dir_all(directory);
         }
     }
 }
 
-fn endpoint(dir: &PathBuf, disk: i64) -> Endpoint {
-    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+fn endpoint(directory: &PathBuf, disk: i64) -> Endpoint {
+    let mut ep = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
     ep.pool_idx = 0;
     ep.set_idx = 0;
     ep.disk_idx = disk;
@@ -68,20 +68,20 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<ErasureObjects>) {
     let _ = ctx();
     let (mut dirs, mut drives): (Vec<PathBuf>, Vec<Option<Arc<dyn s3lite_ports::ports::storage::StorageAPI>>>) = (Vec::new(), Vec::new());
     for i in 0..DRIVES {
-        let dir = std::env::temp_dir().join(format!("s3lite-mpl-{}-{}-{}-{}", tag, std::process::id(), nanos, i));
+        let directory = std::env::temp_dir().join(format!("s3lite-mpl-{}-{}-{}-{}", tag, std::process::id(), nanos, i));
         let ids: Vec<String> = (0..DRIVES).map(|d| format!("\"disk-{d}\"")).collect();
         let format = format!(
             "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-{i}\",\"sets\":[[{}]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}}}",
             ids.join(",")
         );
-        std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
-        std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&dir, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
+        std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+        std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&directory, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
         disk.set_disk_id(&format!("disk-{i}")); // a drive is online once its ID is known
         for volume in ["bkt", "other", ".minio.sys/multipart"] {
             let _ = disk.make_vol(&ctx(), volume).await; // the meta volume may exist already
         }
-        dirs.push(dir);
+        dirs.push(directory);
         drives.push(Some(disk));
     }
     let er = ErasureObjects {
@@ -99,13 +99,13 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<ErasureObjects>) {
     (Fixture { dirs }, Arc::new(er))
 }
 
-async fn start(er: &ErasureObjects, bucket: &str, object: &str) -> String {
-    er.perform_new_multipart_upload(bucket, object, ObjectOptions::default()).await.expect("newMultipartUpload").upload_id
+async fn start(erasure_objects: &ErasureObjects, bucket: &str, object: &str) -> String {
+    erasure_objects.perform_new_multipart_upload(bucket, object, ObjectOptions::default()).await.expect("newMultipartUpload").upload_id
 }
 
 // What a listing returns after a restart: the drives are scanned, nothing is remembered.
-async fn listed(er: &ErasureObjects, bucket: &str, prefix: &str, delimiter: &str, max: i32) -> ListMultipartsInfo {
-    let stored = scan_stored_multipart_uploads(&er.deps.scanner.multipart_scan_slots, &ctx(), bucket, &[(0, 0, er)]).await.expect("scan");
+async fn listed(erasure_objects: &ErasureObjects, bucket: &str, prefix: &str, delimiter: &str, max: i32) -> ListMultipartsInfo {
+    let stored = scan_stored_multipart_uploads(&erasure_objects.deps.scanner.multipart_scan_slots, &ctx(), bucket, &[(0, 0, erasure_objects)]).await.expect("scan");
     paginate_multipart_uploads(stored, prefix, "", "", delimiter, max)
 }
 

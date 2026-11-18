@@ -166,18 +166,18 @@ impl MetaCacheRPC {
     pub async fn set_err(&self, err: &str) {
         let m = self;
         let mut g = m.mu.lock().await;
-        let mut meta = g.clone();
-        if meta.status != SCAN_STATE_ERROR {
-            meta.error = err.to_string();
-            meta.status = SCAN_STATE_ERROR;
+        let mut metadata = g.clone();
+        if metadata.status != SCAN_STATE_ERROR {
+            metadata.error = err.to_string();
+            metadata.status = SCAN_STATE_ERROR;
         } else {
             // An error is already set.
             return;
         }
-        if let Ok(updated) = m.o.update_metacache_listing(meta.clone(), &m.rpc).await {
-            meta = updated;
+        if let Ok(updated) = m.o.update_metacache_listing(metadata.clone(), &m.rpc).await {
+            metadata = updated;
         }
-        *g = meta;
+        *g = metadata;
     }
 
     // getErr will return an error if the listing failed.
@@ -205,10 +205,10 @@ impl ErasureObjects {
         cancel.cancel();
         // defer func() { ... }()
         o.debugln(&[&(color::green("saveMetaCacheStream:") + "err:"), &format!("{:?}", res.as_ref().err())]);
-        if let Err(err) = &res
-            && !s3lite_errkit::is_stream_end(err) {
+        if let Err(error) = &res
+            && !s3lite_errkit::is_stream_end(error) {
                 let mc2 = mc.clone();
-                let es = err.to_string();
+                let es = error.to_string();
                 tokio::spawn(async move {
                     mc2.set_err(&es).await;
                 });
@@ -320,14 +320,14 @@ impl ErasureObjects {
                 let mut retries: i32 = 0;
                 loop {
                     let meta = b.header_kv().unwrap_or_default();
-                    let mut fi = FileInfo {
+                    let mut file_info = FileInfo {
                         metadata: HashMap::with_capacity(meta.len()),
                         ..Default::default()
                     };
                     for (k, v) in meta.iter() {
-                        fi.metadata.insert(k.clone(), v.clone());
+                        file_info.metadata.insert(k.clone(), v.clone());
                     }
-                    let r = er.update_object_meta_with_opts(er.sys().meta(), &o.object_path(0), &fi, &er.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
+                    let r = er.update_object_meta_with_opts(er.sys().meta(), &o.object_path(0), &file_info, &er.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
                     let err = match r {
                         Ok(()) => break,
                         Err(e) => e,

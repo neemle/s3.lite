@@ -10,18 +10,18 @@ use tokio::sync::mpsc::{channel, Receiver};
 async fn inputs(lists: Vec<Vec<MetaCacheEntry>>) -> Vec<Receiver<MetaCacheEntry>> {
     let mut rxs = Vec::new();
     for list in lists {
-        let (tx, rx) = channel(64);
+        let (sender, receiver) = channel(64);
         for e in list {
-            tx.send(e).await.unwrap();
+            sender.send(e).await.unwrap();
         }
-        rxs.push(rx);
+        rxs.push(receiver);
     }
     rxs
 }
 
-async fn drain(mut rx: Receiver<MetaCacheEntry>) -> Vec<MetaCacheEntry> {
+async fn drain(mut receiver: Receiver<MetaCacheEntry>) -> Vec<MetaCacheEntry> {
     let mut out = Vec::new();
-    while let Some(e) = rx.recv().await {
+    while let Some(e) = receiver.recv().await {
         out.push(e);
     }
     out
@@ -172,9 +172,9 @@ async fn a_terminal_error_of_an_input_is_returned_when_that_input_ends() {
         let lists: Vec<Vec<MetaCacheEntry>> = (0..n).map(|_| vec![live("a")]).collect();
         let mut rxs = inputs(lists).await;
         let (otx, _orx) = channel(16);
-        let terminal = |idx: usize| -> anyhow::Result<()> {
-            if idx == n - 1 {
-                Err(anyhow::anyhow!("drive {idx} failed"))
+        let terminal = |index: usize| -> anyhow::Result<()> {
+            if index == n - 1 {
+                Err(anyhow::anyhow!("drive {index} failed"))
             } else {
                 Ok(())
             }
@@ -187,16 +187,16 @@ async fn a_terminal_error_of_an_input_is_returned_when_that_input_ends() {
 #[tokio::test]
 async fn a_canceled_context_stops_the_merge_with_its_error() {
     env();
-    let cx = Ctx::background().child();
-    cx.cancel();
+    let context = Ctx::background().child();
+    context.cancel();
     let (_tx0, rx0) = channel::<MetaCacheEntry>(4);
     let (_tx1, rx1) = channel::<MetaCacheEntry>(4);
     let (otx, _orx) = channel(4);
-    let r = merge_entry_channels(env(), &cx, &mut vec![rx0, rx1], otx, 1).await;
+    let r = merge_entry_channels(env(), &context, &mut vec![rx0, rx1], otx, 1).await;
     assert!(r.is_err());
     let (_tx2, rx2) = channel::<MetaCacheEntry>(4);
     let (otx2, _orx2) = channel(4);
-    assert!(merge_entry_channels(env(), &cx, &mut vec![rx2], otx2, 1).await.is_err());
+    assert!(merge_entry_channels(env(), &context, &mut vec![rx2], otx2, 1).await.is_err());
 }
 
 #[test]

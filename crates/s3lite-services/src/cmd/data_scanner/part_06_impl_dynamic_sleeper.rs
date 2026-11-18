@@ -84,7 +84,7 @@ pub(crate) const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 // ILMTransition - audit trail for ILM transitioning.
 pub(crate) const ILM_TRANSITION: &str = " ilm:transition";
 
-pub(crate) fn audit_log_lifecycle(rt: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub(crate) fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut api_name = String::new();
     match event {
         ILM_EXPIRY => {
@@ -99,7 +99,7 @@ pub(crate) fn audit_log_lifecycle(rt: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, 
         _ => {}
     }
     audit_log_internal(
-        rt,
+        runtime,
         &ctx.clone(),
         AuditLogOptions {
             event: event.to_string(),

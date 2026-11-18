@@ -26,8 +26,8 @@ fn missing_paths_are_errors_on_either_side() {
 #[test]
 fn root_disk_check_follows_the_device_of_the_given_root() {
     let d = TempDir::new("rootdisk");
-    let tmp = d.path().to_str().unwrap();
-    assert!(is_root_disk(tmp, tmp).unwrap());
+    let temporary = d.path().to_str().unwrap();
+    assert!(is_root_disk(temporary, temporary).unwrap());
     assert!(!is_root_disk("/proc", "/").unwrap());
     assert!(is_root_disk("/definitely/not/here", "/").is_err());
 }

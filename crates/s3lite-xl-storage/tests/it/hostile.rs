@@ -134,14 +134,14 @@ async fn odd_sizes_and_offsets_never_panic() {
                 .await;
         }
         for off in [-1i64, i64::MAX, i64::MIN, 100, 101] {
-            let mut buf = vec![0u8; 10];
+            let mut buffer = vec![0u8; 10];
             let _ = api
                 .read_file(
                     &ctx(),
                     StoragePath::new("bucket-a", "f"),
                     FileSlice {
                         offset: off,
-                        buf: &mut buf,
+                        buf: &mut buffer,
                     },
                     None,
                 )
@@ -162,13 +162,13 @@ async fn odd_sizes_and_offsets_never_panic() {
         for size in [-1i64, 0, i64::MAX, i64::MIN, 1 << 40] {
             let data = [1u8; 8];
             let mut rd = &data[..];
-            let src = FileSource { size, reader: &mut rd };
+            let source = FileSource { size, reader: &mut rd };
             let _ = api
                 .create_file(
                     &ctx(),
                     String::new(),
                     StoragePath::new("bucket-a", format!("created-{size}")),
-                    src,
+                    source,
                 )
                 .await;
         }

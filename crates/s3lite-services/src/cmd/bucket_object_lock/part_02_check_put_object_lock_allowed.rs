@@ -41,29 +41,29 @@ pub async fn check_put_object_lock_allowed(buckets: &BucketsState, ctx: &Ctx, rq
         return (mode, retain_date, legal_hold, ERR_NONE);
     }
 
-    let mut opts = match get_opts(buckets, ctx, rq, bucket, object).await {
+    let mut options = match get_opts(buckets, ctx, rq, bucket, object).await {
         Ok(o) => o,
-        Err(err) => {
-            return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
+        Err(error) => {
+            return (mode, retain_date, legal_hold, to_api_error_code(ctx, error));
         }
     };
-    if is_dir_object(object) && opts.version_id.is_empty() {
-        opts.version_id = NULL_VERSION_ID.to_string();
+    if is_dir_object(object) && options.version_id.is_empty() {
+        options.version_id = NULL_VERSION_ID.to_string();
     }
 
-    if !opts.version_id.is_empty() && !replica_trusted {
-        match get_object_info_fn(ctx.clone(), bucket.to_string(), object.to_string(), opts.clone()).await {
-            Err(err) => {
-                if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) && s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_none() {
-                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
+    if !options.version_id.is_empty() && !replica_trusted {
+        match get_object_info_fn(ctx.clone(), bucket.to_string(), object.to_string(), options.clone()).await {
+            Err(error) => {
+                if !is_err_object_not_found(&error) && !is_err_version_not_found(&error) && s3lite_errkit::find::<_, MethodNotAllowed>(&error).is_none() {
+                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, error));
                 }
             }
             Ok(obj_info) => {
                 let r = objectlock::get_object_retention_meta(&obj_info.user_defined);
                 let t = match objectlock::utc_now_ntp() {
                     Ok(t) => t,
-                    Err(err) => {
-                        internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+                    Err(error) => {
+                        internal_log_if(ctx, error, &[logger::WARNING_KIND]);
                         return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
                     }
                 };
@@ -98,16 +98,16 @@ pub async fn check_put_object_lock_allowed(buckets: &BucketsState, ctx: &Ctx, rq
     if retention_requested {
         let legal_hold = match objectlock::parse_object_lock_legal_hold_headers(&rq.headers) {
             Ok(lh) => lh,
-            Err(err) => {
-                return (mode, retain_date, objectlock::ObjectLegalHold::default(), to_api_error_code(ctx, err));
+            Err(error) => {
+                return (mode, retain_date, objectlock::ObjectLegalHold::default(), to_api_error_code(ctx, error));
             }
         };
         // Go returns (mode, date, err); with replicaTrusted only the "headers missing" error is tolerated.
         let (r_mode, r_date) = match objectlock::parse_object_lock_retention_headers(&rq.headers, replica_trusted) {
             Ok(v) => v,
-            Err(err) => {
-                if !replica_trusted || !s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
-                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
+            Err(error) => {
+                if !replica_trusted || !s3lite_errkit::has(&error, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
+                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, error));
                 }
                 (objectlock::RetMode::default(), objectlock::RetentionDate::default())
             }
@@ -127,8 +127,8 @@ pub async fn check_put_object_lock_allowed(buckets: &BucketsState, ctx: &Ctx, rq
 
         let t = match objectlock::utc_now_ntp() {
             Ok(t) => t,
-            Err(err) => {
-                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+            Err(error) => {
+                internal_log_if(ctx, error, &[logger::WARNING_KIND]);
                 return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
             }
         };
@@ -142,8 +142,8 @@ pub async fn check_put_object_lock_allowed(buckets: &BucketsState, ctx: &Ctx, rq
 }
 
 // NewBucketObjectLockSys returns initialized BucketObjectLockSys
-pub fn new_bucket_object_lock_sys_over(meta: BucketMetaSlot) -> BucketObjectLockSys {
-    BucketObjectLockSys { meta }
+pub fn new_bucket_object_lock_sys_over(metadata: BucketMetaSlot) -> BucketObjectLockSys {
+    BucketObjectLockSys { meta: metadata }
 }
 
 pub fn stored_object_lock_state(metadata: &HashMap<String, String>) -> ObjectLockState {
@@ -266,12 +266,12 @@ pub(crate) fn compare_pool_retention(a: &ObjectLockState, b: &ObjectLockState, n
 // olderThan reports whether a stored replication timestamp is missing,
 // unreadable, or earlier than the source timestamp, in which case the
 // replica update wins. A zero source timestamp never wins.
-pub fn older_than(stored: &str, src: Timestamp) -> bool {
-    if timestamp_is_zero(&src) {
+pub fn older_than(stored: &str, source: Timestamp) -> bool {
+    if timestamp_is_zero(&source) {
         return false;
     }
     match parse_rfc3339_nano(stored) {
-        Ok(ondisk) => ondisk < src,
+        Ok(ondisk) => ondisk < source,
         Err(_) => true,
     }
 }
@@ -280,20 +280,20 @@ pub fn older_than(stored: &str, src: Timestamp) -> bool {
 // timestamp parser and the NTP clock of this crate. The struct itself lives in the ports crate (it is part of
 // `ExpirationOptions`), so the call syntax is kept through this extension trait.
 pub trait ObjectLockStateOps {
-    fn retention_is_older_than(&self, src: Timestamp) -> bool;
-    fn legal_hold_is_older_than(&self, src: Timestamp) -> bool;
+    fn retention_is_older_than(&self, source: Timestamp) -> bool;
+    fn legal_hold_is_older_than(&self, source: Timestamp) -> bool;
     fn compliance_would_weaken(&self, incoming: &ObjectLockState) -> bool;
     fn restore_retention(&self, metadata: &mut HashMap<String, String>);
     fn restore_legal_hold(&self, metadata: &mut HashMap<String, String>);
 }
 
 impl ObjectLockStateOps for ObjectLockState {
-    fn retention_is_older_than(&self, src: Timestamp) -> bool {
-        older_than(&self.retention_timestamp, src)
+    fn retention_is_older_than(&self, source: Timestamp) -> bool {
+        older_than(&self.retention_timestamp, source)
     }
 
-    fn legal_hold_is_older_than(&self, src: Timestamp) -> bool {
-        older_than(&self.legal_hold_timestamp, src)
+    fn legal_hold_is_older_than(&self, source: Timestamp) -> bool {
+        older_than(&self.legal_hold_timestamp, source)
     }
 
     // A peer's ordering timestamp cannot override an unexpired COMPLIANCE lock.
@@ -351,19 +351,19 @@ impl ObjectLockStateOps for ObjectLockState {
 // (an older incoming value must not win over a newer stored one just because the
 // read timed out).
 pub async fn replica_stored_lock(ctx: &Ctx, get_object_info: &GetObjectInfoFn, bucket: &str, object: &str, version_id: &str) -> Result<ObjectLockState> {
-    let oi = replica_stored_object_info(ctx, get_object_info, bucket, object, version_id).await?;
-    Ok(stored_object_lock_state(&oi.user_defined))
+    let object_info = replica_stored_object_info(ctx, get_object_info, bucket, object, version_id).await?;
+    Ok(stored_object_lock_state(&object_info.user_defined))
 }
 
 // The same destination lookup supplies both Object Lock and tag revisions.
 pub async fn replica_stored_object_info(ctx: &Ctx, get_object_info: &GetObjectInfoFn, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
     match get_object_info(ctx.clone(), bucket.to_string(), object.to_string(), ObjectOptions { version_id: version_id.to_string(), replication_request: true, ..Default::default() }).await {
         Ok(oi) => Ok(oi),
-        Err(err) => {
-            if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
+        Err(error) => {
+            if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
                 Ok(ObjectInfo::default())
             } else {
-                Err(err)
+                Err(error)
             }
         }
     }

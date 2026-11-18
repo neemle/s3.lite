@@ -42,9 +42,9 @@ fn crc_hashers_reject_a_wrong_sized_output_buffer_and_reset() {
         let mut wrong = vec![0u8; t.raw_byte_len() + 1];
         assert!(h.box_clone().finalize_into_reset(&mut wrong).is_err());
         assert!(h.finalize_into_reset(&mut wrong).is_err());
-        let mut buf = vec![0u8; t.raw_byte_len()];
-        h.finalize_into_reset(&mut buf).unwrap();
-        assert_eq!(buf, digest_of(t, DIGITS));
+        let mut buffer = vec![0u8; t.raw_byte_len()];
+        h.finalize_into_reset(&mut buffer).unwrap();
+        assert_eq!(buffer, digest_of(t, DIGITS));
         h.update(b"x");
         assert_eq!(h.box_clone().finalize().to_vec(), digest_of(t, b"x"), "the state was reset");
         h.reset();
@@ -110,9 +110,9 @@ fn checksum_from_data_matches_the_hasher() {
     assert_eq!(c.encoded, DIGITS_CRC32C_B64);
     assert!(c.valid() && c.matches(DIGITS, 0).is_ok());
     assert!(new_checksum_from_data(CHECKSUM_NONE, DIGITS).is_none());
-    let err = c.matches(b"other", 0).unwrap_err();
-    assert!(is_checksum_mismatch(&err));
-    let m = s3lite_errkit::find::<_, ChecksumMismatch>(&err).unwrap();
+    let error = c.matches(b"other", 0).unwrap_err();
+    assert!(is_checksum_mismatch(&error));
+    let m = s3lite_errkit::find::<_, ChecksumMismatch>(&error).unwrap();
     assert_eq!((m.algorithm.as_str(), m.want.as_str()), ("CRC32C", DIGITS_CRC32C_B64));
 }
 
@@ -189,9 +189,9 @@ fn append_to_skips_a_digest_of_the_wrong_size() {
 fn corrupt_stored_counts_do_not_overflow_or_allocate() {
     // type = CRC32 | MULTIPART | INCLUDESMP, digest, then a part count of 2^62 (a 9 byte varint).
     let mut b = vec![0u8; 0];
-    let mut tmp = [0u8; 5];
-    let n = binary_put_uvarint(&mut tmp, (CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART).0 as u64);
-    b.extend_from_slice(&tmp[..n]);
+    let mut temporary = [0u8; 5];
+    let n = binary_put_uvarint(&mut temporary, (CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART).0 as u64);
+    b.extend_from_slice(&temporary[..n]);
     b.extend_from_slice(&[1, 2, 3, 4]);
     b.extend_from_slice(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x40]);
     assert!(read_part_check_sums(&b).is_empty(), "no digest follows the count");
@@ -202,10 +202,10 @@ fn corrupt_stored_counts_do_not_overflow_or_allocate() {
 
 #[test]
 fn varints_round_trip_and_reject_overflow() {
-    let mut buf = [0u8; 10];
+    let mut buffer = [0u8; 10];
     for v in [0u64, 1, 127, 128, 300, u32::MAX as u64, 1 << 62] {
-        let n = binary_put_uvarint(&mut buf, v);
-        assert_eq!(binary_uvarint(&buf[..n]), (v, n as i64), "{v}");
+        let n = binary_put_uvarint(&mut buffer, v);
+        assert_eq!(binary_uvarint(&buffer[..n]), (v, n as i64), "{v}");
     }
     assert_eq!(binary_uvarint(&[]), (0, 0));
     assert_eq!(binary_uvarint(&[0x80]), (0, 0), "unterminated");

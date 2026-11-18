@@ -141,8 +141,8 @@ pub fn is_valid(sc: &str) -> bool {
 impl StorageClass {
     // UnmarshalText unmarshals storage class from its textual form into
     // storageClass structure.
-    pub fn unmarshal_text(&mut self, b: &[u8]) -> Result<()> {
-        let sc_str = String::from_utf8_lossy(b).to_string();
+    pub fn unmarshal_text(&mut self, bytes: &[u8]) -> Result<()> {
+        let sc_str = String::from_utf8_lossy(bytes).to_string();
         if sc_str == "" {
             return Ok(());
         }

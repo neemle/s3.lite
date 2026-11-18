@@ -9,9 +9,9 @@ fn request_recorder(data: &[u8]) -> xhttp::RequestRecorder {
 #[test]
 fn request_recorder_counts_every_byte_read_and_passes_them_through() {
     let mut rr = request_recorder(b"0123456789");
-    let mut buf = [0u8; 4];
-    assert_eq!(rr.read(&mut buf).unwrap(), 4);
-    assert_eq!(&buf, b"0123");
+    let mut buffer = [0u8; 4];
+    assert_eq!(rr.read(&mut buffer).unwrap(), 4);
+    assert_eq!(&buffer, b"0123");
     assert_eq!(rr.size(), 4);
     let mut rest = Vec::new();
     rr.read_to_end(&mut rest).unwrap();
@@ -33,8 +33,8 @@ fn request_body_is_a_placeholder_unless_logging_was_switched_on() {
 #[test]
 fn request_body_is_kept_when_logging_is_on_and_only_from_that_point() {
     let mut rr = request_recorder(b"abcdef");
-    let mut buf = [0u8; 2];
-    rr.read_exact(&mut buf).unwrap();
+    let mut buffer = [0u8; 2];
+    rr.read_exact(&mut buffer).unwrap();
     rr.stats().set_log_body(true);
     let mut rest = Vec::new();
     rr.read_to_end(&mut rest).unwrap();
@@ -52,36 +52,36 @@ fn request_recorder_close_is_a_no_op() {
 
 /// The statistics of a response whose writer reported `code`, the `(name, value)` header fields and `chunks` of body.
 fn stats_of(code: u16, fields: &[(&str, &str)], chunks: &[&[u8]]) -> xhttp::ResponseStats {
-    let st = xhttp::ResponseStats::new();
-    st.note_header(code, fields.iter().map(|(k, v)| (*k, v.to_string())));
+    let state = xhttp::ResponseStats::new();
+    state.note_header(code, fields.iter().map(|(k, v)| (*k, v.to_string())));
     for c in chunks {
-        st.note_write(c, c.len());
+        state.note_write(c, c.len());
     }
-    st
+    state
 }
 
 #[test]
 fn stats_record_the_status_once_and_count_the_bytes() {
-    let st = xhttp::ResponseStats::new();
-    assert_eq!((st.status_code(), st.headers_logged()), (200, false));
-    st.note_header(404, [("X-A", "b".to_string())]);
-    st.note_header(500, [("X-B", "c".to_string())]);
-    st.note_write(b"hello", 5);
-    st.note_write(b" world", 6);
-    assert_eq!((st.status_code(), st.headers_logged(), st.size()), (404, true, 11));
+    let state = xhttp::ResponseStats::new();
+    assert_eq!((state.status_code(), state.headers_logged()), (200, false));
+    state.note_header(404, [("X-A", "b".to_string())]);
+    state.note_header(500, [("X-B", "c".to_string())]);
+    state.note_write(b"hello", 5);
+    state.note_write(b" world", 6);
+    assert_eq!((state.status_code(), state.headers_logged(), state.size()), (404, true, 11));
 }
 
 #[test]
 fn header_size_counts_the_status_line_and_every_header_line() {
-    let st = stats_of(200, &[("X-A", "b")], &[]);
+    let state = stats_of(200, &[("X-A", "b")], &[]);
     // "200 OK\n" + "X-A: b\n"
-    assert_eq!(st.header_size(), "200 OK\n".len() + "X-A: b\n".len());
+    assert_eq!(state.header_size(), "200 OK\n".len() + "X-A: b\n".len());
 }
 
 #[test]
 fn bodies_are_hidden_unless_the_flags_ask_for_them() {
-    let st = stats_of(200, &[], &[b"ok body"]);
-    assert_eq!(st.body(&http::HeaderMap::new()), xhttp::BLOB_BODY.to_vec());
+    let state = stats_of(200, &[], &[b"ok body"]);
+    assert_eq!(state.body(&http::HeaderMap::new()), xhttp::BLOB_BODY.to_vec());
 }
 
 #[test]
@@ -101,11 +101,11 @@ fn error_bodies_are_kept_on_request_but_success_bodies_are_not() {
 
 #[test]
 fn log_all_body_keeps_every_response_body() {
-    let st = xhttp::ResponseStats::new();
-    st.set_log_all_body(true);
-    st.note_header(200, []);
-    st.note_write(b"all of it", 9);
-    assert_eq!(st.body(&http::HeaderMap::new()), b"all of it".to_vec());
+    let state = xhttp::ResponseStats::new();
+    state.set_log_all_body(true);
+    state.note_header(200, []);
+    state.note_write(b"all of it", 9);
+    assert_eq!(state.body(&http::HeaderMap::new()), b"all of it".to_vec());
 }
 
 fn gzip_header() -> http::HeaderMap {
@@ -120,48 +120,48 @@ fn a_gzip_body_is_logged_decompressed() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(b"plain text of the answer").unwrap();
     let packed = gz.finish().unwrap();
-    let st = xhttp::ResponseStats::new();
-    st.set_log_all_body(true);
-    st.note_header(200, []);
-    st.note_write(&packed, packed.len());
-    assert_eq!(st.body(&gzip_header()), b"plain text of the answer".to_vec());
+    let state = xhttp::ResponseStats::new();
+    state.set_log_all_body(true);
+    state.note_header(200, []);
+    state.note_write(&packed, packed.len());
+    assert_eq!(state.body(&gzip_header()), b"plain text of the answer".to_vec());
 }
 
 #[test]
 fn a_large_gzip_body_is_replaced_by_a_marker() {
-    let st = xhttp::ResponseStats::new();
-    st.set_log_all_body(true);
-    st.note_header(200, []);
+    let state = xhttp::ResponseStats::new();
+    state.set_log_all_body(true);
+    state.note_header(200, []);
     let big = vec![7u8; (1 << 20) + 1];
-    st.note_write(&big, big.len());
-    assert_eq!(st.body(&gzip_header()), xhttp::GZIPPED_BODY.to_vec());
+    state.note_write(&big, big.len());
+    assert_eq!(state.body(&gzip_header()), xhttp::GZIPPED_BODY.to_vec());
 }
 
 #[test]
 fn recording_stops_for_responses_above_ten_mebibytes() {
-    let st = xhttp::ResponseStats::new();
-    st.set_log_all_body(true);
-    st.note_header(200, []);
+    let state = xhttp::ResponseStats::new();
+    state.set_log_all_body(true);
+    state.note_header(200, []);
     let chunk = vec![1u8; 4 << 20];
     for _ in 0..3 {
-        st.note_write(&chunk, chunk.len());
+        state.note_write(&chunk, chunk.len());
     }
-    assert_eq!(st.body(&http::HeaderMap::new()), xhttp::BLOB_BODY.to_vec(), "past the limit the body log is dropped");
-    assert_eq!(st.size(), 12 << 20);
+    assert_eq!(state.body(&http::HeaderMap::new()), xhttp::BLOB_BODY.to_vec(), "past the limit the body log is dropped");
+    assert_eq!(state.size(), 12 << 20);
 }
 
 #[test]
 fn ttfb_is_zero_before_the_first_write_and_set_after() {
-    let st = xhttp::ResponseStats::new();
-    assert_eq!(st.ttfb(), std::time::Duration::ZERO);
-    st.note_header(200, []);
-    st.note_write(b"x", 1);
-    assert!(st.ttfb() < std::time::Duration::from_secs(5));
+    let state = xhttp::ResponseStats::new();
+    assert_eq!(state.ttfb(), std::time::Duration::ZERO);
+    state.note_header(200, []);
+    state.note_write(b"x", 1);
+    assert!(state.ttfb() < std::time::Duration::from_secs(5));
 }
 
 #[test]
 fn a_reply_built_as_a_value_reports_its_numbers() {
-    let st = xhttp::ResponseStats::recorded(s3lite_time::Timestamp::now(), 206, std::time::Duration::from_millis(3), 40, 99);
-    assert_eq!((st.status_code(), st.header_size(), st.size()), (206, 40, 99));
-    assert_eq!(st.ttfb(), std::time::Duration::from_millis(3));
+    let state = xhttp::ResponseStats::recorded(s3lite_time::Timestamp::now(), 206, std::time::Duration::from_millis(3), 40, 99);
+    assert_eq!((state.status_code(), state.header_size(), state.size()), (206, 40, 99));
+    assert_eq!(state.ttfb(), std::time::Duration::from_millis(3));
 }

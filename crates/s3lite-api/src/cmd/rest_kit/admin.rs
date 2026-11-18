@@ -47,9 +47,9 @@ pub struct AdminCall {
 }
 
 impl AdminCall {
-    pub fn new(app: &'static AppState, api: &'static str, r: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
-        let head = r.head();
-        AdminCall { app, api, r, ctx, vars, head }
+    pub fn new(app: &'static AppState, api: &'static str, rest_request: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
+        let head = rest_request.head();
+        AdminCall { app, api, r: rest_request, ctx, vars, head }
     }
 
     /// A query parameter (first value), else the route variable of that name, else "".
@@ -74,7 +74,7 @@ impl AdminCall {
 
     /// Reads the request body, at most `limit` bytes.
     pub async fn body(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
-        self.r.body_bytes(limit).await.map_err(|err| self.fail_text(ERR_INVALID_REQUEST, &err.to_string()))
+        self.r.body_bytes(limit).await.map_err(|error| self.fail_text(ERR_INVALID_REQUEST, &error.to_string()))
     }
 
     /// Authenticates the request (SigV4) for one of the actions and returns the object layer and the credentials of the
@@ -85,11 +85,11 @@ impl AdminCall {
         };
         let auth_ctx = self.auth_ctx();
         for action in actions.into_actions() {
-            let (cred, err) = check_admin_request_auth_with(&auth_ctx, &self.ctx, &self.head, action, "").await;
-            match err {
+            let (cred, error) = check_admin_request_auth_with(&auth_ctx, &self.ctx, &self.head, action, "").await;
+            match error {
                 ERR_NONE => return Ok((object_api, cred)),
                 ERR_ACCESS_DENIED => continue, // try another
-                _ => return Err(self.fail(err)),
+                _ => return Err(self.fail(error)),
             }
         }
         Err(self.fail(ERR_ACCESS_DENIED))
@@ -106,15 +106,15 @@ impl AdminCall {
         ERROR_CODES.to_api_err_with_region(code, None, &self.app.cfg.site.read().region())
     }
 
-    pub(crate) fn fail_api(&self, err: APIError) -> AdminErr {
-        AdminErr(json_error(&self.ctx, err, self.r.uri.path()))
+    pub(crate) fn fail_api(&self, error: APIError) -> AdminErr {
+        AdminErr(json_error(&self.ctx, error, self.r.uri.path()))
     }
 
     /// An API error code with a message of its own.
     pub(crate) fn fail_text(&self, code: APIErrorCode, text: &str) -> AdminErr {
-        let mut err = self.api_error(code);
-        err.description = text.to_string();
-        self.fail_api(err)
+        let mut error = self.api_error(code);
+        error.description = text.to_string();
+        self.fail_api(error)
     }
 
     /// The error reply of an error: its admin API error (typed errors keep their code).
@@ -133,7 +133,7 @@ impl AdminCall {
     pub(crate) fn ok_json<T: serde::Serialize>(&self, v: &T) -> AdminResult {
         match serde_json::to_vec(v) {
             Ok(body) => self.ok_bytes(body),
-            Err(err) => Err(self.fail_text(ERR_INTERNAL_ERROR, &err.to_string())),
+            Err(error) => Err(self.fail_text(ERR_INTERNAL_ERROR, &error.to_string())),
         }
     }
 
@@ -200,19 +200,19 @@ where
             let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let claims = must_get_claims_from_head_with(&AuthCtx::of(app), &call.head);
-            let mut resp = match f(call).await {
-                Ok(resp) | Err(AdminErr(resp)) => resp,
+            let mut response = match f(call).await {
+                Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut resp, app, &request_id);
-            let resp = named(name, resp);
-            audit(&ctx, &head, (claims, &[]), &resp, (started, clock));
-            resp
+            standard_headers(&mut response, app, &request_id);
+            let response = named(name, response);
+            audit(&ctx, &head, (claims, &[]), &response, (started, clock));
+            response
         })
     })
 }
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
-pub(super) fn request_context(app: &AppState, name: &str, r: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
-    new_context(app, &r.ctx, &r.head(), &vars.clone().into_iter().collect(), (name, request_id))
+pub(super) fn request_context(app: &AppState, name: &str, rest_request: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
+    new_context(app, &rest_request.ctx, &rest_request.head(), &vars.clone().into_iter().collect(), (name, request_id))
 }

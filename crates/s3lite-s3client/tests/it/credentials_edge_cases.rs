@@ -35,9 +35,9 @@ async fn providers_stay_valid_after_a_successful_retrieval() {
 
 #[test]
 fn endpoints_without_a_port_or_host_are_signed_and_then_fail_to_connect() {
-    let opts = || STSAssumeRoleOptions { access_key: "AK".into(), secret_key: "SK".into(), ..Default::default() };
+    let options = || STSAssumeRoleOptions { access_key: "AK".into(), secret_key: "SK".into(), ..Default::default() };
     // host without a port: the signed host is the bare name
-    assert!(new_sts_assume_role("http://s3lite-test.invalid/", opts()).unwrap().get_value().is_err());
+    assert!(new_sts_assume_role("http://s3lite-test.invalid/", options()).unwrap().get_value().is_err());
     // no host at all
-    assert!(new_sts_assume_role("file:///nowhere", opts()).unwrap().get_value().is_err());
+    assert!(new_sts_assume_role("file:///nowhere", options()).unwrap().get_value().is_err());
 }

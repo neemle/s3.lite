@@ -94,8 +94,8 @@ pub fn program_name() -> String {
 }
 
 // colorizeFor - like Colorize but for the stream the message goes to (Go checks the tty of that stream).
-fn colorize_for(key: &str, s: String, tty: bool) -> String {
-    colorize_if(key, s, tty && std::env::var_os("NO_COLOR").is_none())
+fn colorize_for(key: &str, text: String, tty: bool) -> String {
+    colorize_if(key, text, tty && std::env::var_os("NO_COLOR").is_none())
 }
 
 /// TaggedLine - the line a tagged message prints and where it goes (true = stdout): Info -> stdout "prog: msg",
@@ -128,17 +128,17 @@ fn nargs_of<A: ConsoleArgs + ?Sized>(a: &A) -> usize {
     a.count()
 }
 
-fn out(s: &str) {
+fn out(text: &str) {
     let so = std::io::stdout();
     let mut so = so.lock();
-    let _ = so.write_all(s.as_bytes());
+    let _ = so.write_all(text.as_bytes());
     let _ = so.flush();
 }
 
-fn err_out(s: &str) {
+fn err_out(text: &str) {
     let se = std::io::stderr();
     let mut se = se.lock();
-    let _ = se.write_all(s.as_bytes());
+    let _ = se.write_all(text.as_bytes());
     let _ = se.flush();
 }
 
@@ -275,7 +275,7 @@ pub fn log_fatal<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
 fn sprintf(format: &str, data: &[&dyn Display]) -> String {
     let mut res = String::with_capacity(format.len() + 16);
     let mut it = format.chars().peekable();
-    let mut idx = 0;
+    let mut index = 0;
     while let Some(c) = it.next() {
         if c != '%' {
             res.push(c);
@@ -296,7 +296,7 @@ fn sprintf(format: &str, data: &[&dyn Display]) -> String {
         skip_verb_flags(&mut it);
         // verb
         it.next();
-        res.push_str(&next_arg(data, &mut idx));
+        res.push_str(&next_arg(data, &mut index));
     }
     res
 }
@@ -307,11 +307,11 @@ fn skip_verb_flags(it: &mut std::iter::Peekable<std::str::Chars<'_>>) {
 }
 
 /// The Display form of the next argument, or Go's marker when the arguments ran out.
-fn next_arg(data: &[&dyn Display], idx: &mut usize) -> String {
-    let Some(arg) = data.get(*idx) else {
+fn next_arg(data: &[&dyn Display], index: &mut usize) -> String {
+    let Some(arg) = data.get(*index) else {
         return "%!v(MISSING)".to_string();
     };
-    *idx += 1;
+    *index += 1;
     arg.to_string()
 }
 

@@ -10,28 +10,28 @@ use super::*;
 
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
-    pub(crate) async fn get_site_statuses(&self, repl: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub(crate) async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for v in sites {
             let site_client = match get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key) {
                 Ok(c) => c,
-                Err(err) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, err)))),
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, error)))),
             };
 
             let info = match site_client.info().await {
                 Ok(i) => i,
-                Err(err) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", v.name, err)))),
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", v.name, error)))),
             };
 
-            let s3_client = match get_s3_client(repl, v) {
+            let s3_client = match get_s3_client(replication, v) {
                 Ok(c) => c,
-                Err(err) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", v.name, err)))),
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", v.name, error)))),
             };
 
             let buckets = match s3_client.list_buckets(&GLOBAL_CONTEXT).await {
                 Ok(b) => b,
-                Err(err) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to list buckets for {}: {}", v.name, err)))),
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to list buckets for {}: {}", v.name, error)))),
             };
 
             psi.push(PeerSiteInfo {
@@ -45,9 +45,9 @@ impl SiteReplicationSys {
     }
 
     /// AddPeerClusters - add cluster sites for replication configuration.
-    pub async fn add_peer_clusters(&self, repl: &ReplState, psites: Vec<admin_types::PeerSite>, opts: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
+    pub async fn add_peer_clusters(&self, replication: &ReplState, psites: Vec<admin_types::PeerSite>, options: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
         let deps = self.deps();
-        let (sites, serr) = self.get_site_statuses(repl, &psites).await;
+        let (sites, serr) = self.get_site_statuses(replication, &psites).await;
         serr?;
         let mut curr_deployment_i_ds_set = set::new_string_set();
         let curr_sites = match self.get_cluster_info().await {
@@ -176,7 +176,7 @@ impl SiteReplicationSys {
             let peer_replicate_ilm_expiry: bool = if replicate_ilm_expiry_set {
                 replicate_ilm_expiry_set
             } else {
-                opts.replicate_ilm_expiry
+                options.replicate_ilm_expiry
             };
             join_req.peers.insert(
                 v.deployment_id.clone(),
@@ -251,8 +251,8 @@ impl SiteReplicationSys {
             });
         }
 
-        if !repl.site_replicator_cred.is_valid() {
-            repl.site_replicator_cred.set(&svc_cred.secret_key);
+        if !replication.site_replicator_cred.is_valid() {
+            replication.site_replicator_cred.set(&svc_cred.secret_key);
         }
         let mut result = admin_types::ReplicateAddStatus {
             success: true,
@@ -260,7 +260,7 @@ impl SiteReplicationSys {
             ..Default::default()
         };
 
-        if let Err(err) = self.sync_to_all_peers(repl, opts).await {
+        if let Err(err) = self.sync_to_all_peers(replication, options).await {
             result.initial_sync_error_message = err.to_string();
         }
 
@@ -268,7 +268,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerJoinReq - internal API handler to respond to a peer cluster's request to join.
-    pub async fn peer_join_req(&self, repl: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
+    pub async fn peer_join_req(&self, replication: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
         let mut our_name = String::new();
         for (d, p) in arg.peers.iter() {
             if *d == self.deployment_id() {
@@ -300,7 +300,7 @@ impl SiteReplicationSys {
             }
         let sa = match r {
             Ok((sa, _)) => sa,
-            Err(err) => return Err(err_sr_service_account(anyhow!("unable to create service account on {our_name}: {err}"))),
+            Err(error) => return Err(err_sr_service_account(anyhow!("unable to create service account on {our_name}: {error}"))),
         };
 
         let prev_peers = self.clone_state().peers;
@@ -322,11 +322,11 @@ impl SiteReplicationSys {
             service_account_access_key: arg.svc_acct_access_key.clone(),
             updated_at: arg.updated_at,
         };
-        if let Err(err) = self.save_to_disk(state).await {
-            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {err}")));
+        if let Err(error) = self.save_to_disk(state).await {
+            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {error}")));
         }
-        if !repl.site_replicator_cred.is_valid() {
-            repl.site_replicator_cred.set(&sa.secret_key);
+        if !replication.site_replicator_cred.is_valid() {
+            replication.site_replicator_cred.set(&sa.secret_key);
         }
 
         Ok(())

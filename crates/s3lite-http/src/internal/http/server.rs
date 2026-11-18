@@ -105,9 +105,9 @@ struct ServeCfg {
 }
 
 impl ServeCfg {
-    fn state(&self, conn: &dyn std::any::Any, state: ConnState) {
+    fn state(&self, connection: &dyn std::any::Any, state: ConnState) {
         if let Some(f) = &self.conn_state {
-            f(conn, state);
+            f(connection, state);
         }
     }
 }
@@ -118,7 +118,7 @@ impl HttpServer {
         let Some(fallback) = self.fallback.clone() else {
             return Err(anyhow!("http: nil Handler"));
         };
-        let cfg = Arc::new(ServeCfg {
+        let config = Arc::new(ServeCfg {
             fallback,
             tls: tls_config.as_ref().map(ServerTls::new).transpose()?,
             conn_state: self.conn_state.clone(),
@@ -138,17 +138,17 @@ impl HttpServer {
         });
         loop {
             let accepted = l.accept_conn().await?;
-            tokio::spawn(serve_conn(cfg.clone(), accepted));
+            tokio::spawn(serve_conn(config.clone(), accepted));
         }
     }
 }
 
 // serveConn - one accepted connection: TLS handshake, then HTTP/1 or HTTP/2 until the connection ends.
-async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
+async fn serve_conn(config: Arc<ServeCfg>, accepted: AcceptedConn) {
     let AcceptedConn { conn, remote, local, idle } = accepted;
-    idle.set_timeouts(cfg.idle_timeout, cfg.read_timeout, cfg.write_timeout);
-    cfg.state(&idle, StateNew);
-    let conn_ctx = cfg.base_ctx.child(); let cancel_conn = conn_ctx.clone();
+    idle.set_timeouts(config.idle_timeout, config.read_timeout, config.write_timeout);
+    config.state(&idle, StateNew);
+    let conn_ctx = config.base_ctx.child(); let cancel_conn = conn_ctx.clone();
     // Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
     let remote_addr = remote
         .map(|a| match a {
@@ -166,7 +166,7 @@ async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
     let cancel_on_drop = cancel_conn.clone();
     let r: Result<bool> = async {
         let mut h2c = false;
-        let (io, tls_state): (Conn, Option<TlsConnInfo>) = match &cfg.tls {
+        let (io, tls_state): (Conn, Option<TlsConnInfo>) = match &config.tls {
             None => {
                 let (io, prior) = sniff_h2c(conn).await?;
                 h2c = prior;
@@ -187,8 +187,8 @@ async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
             idle.set_read_deadline_strict(false);
         }
 
-        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: cfg.clone(), idle: idle.clone(), h2, tls: tls_state.clone() });
-        let ci = Arc::new(ConnInfo { cfg: cfg.clone(), remote: remote_addr.clone(), tls: tls_state, ctx: conn_ctx.clone(), tracker, upgrade: upgrade_slot_conn, h2 });
+        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: config.clone(), idle: idle.clone(), h2, tls: tls_state.clone() });
+        let ci = Arc::new(ConnInfo { cfg: config.clone(), remote: remote_addr.clone(), tls: tls_state, ctx: conn_ctx.clone(), tracker, upgrade: upgrade_slot_conn, h2 });
         let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
             let ci = ci.clone();
             async move { Ok::<_, std::convert::Infallible>(serve_one(ci, req).await) }
@@ -202,11 +202,11 @@ async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
             // net/http writes the canonical MIME header keys for the standard headers (Content-Type, X-Amz-Request-Id) but the
             // user metadata keys as stored (lower case); hyper lower-cases all of them. Title-casing them all would make
             // clients (botocore keeps the wire case in Metadata) return x-amz-meta-foo as 'Foo', so the lower-case form stays.
-            if !cfg.read_header_timeout.is_zero() {
-                b.header_read_timeout(cfg.read_header_timeout);
+            if !config.read_header_timeout.is_zero() {
+                b.header_read_timeout(config.read_header_timeout);
             }
-            if cfg.max_header_bytes >= 8192 {
-                b.max_buf_size(cfg.max_header_bytes);
+            if config.max_header_bytes >= 8192 {
+                b.max_buf_size(config.max_header_bytes);
             }
             // net/http closeWriteAndWait: when the server ends a connection (error replies to uploads whose body was not
             // read, Connection: close) it half-closes and keeps discarding what the client still sends, so the reply is
@@ -215,12 +215,12 @@ async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
             // A handler that answered 101 Switching Protocols takes the connection over (the grid websocket): no
             // deadlines apply to it any more (the new protocol manages its own), and it is not ours to close.
             let taken = upgrade_slot.lock().take();
-            if let Some(tx) = taken {
+            if let Some(sender) = taken {
                 idle.clear_timeouts();
-                cfg.state(&idle, StateHijacked);
+                config.state(&idle, StateHijacked);
                 let inner: Conn = parts.io.into_inner();
                 let up = UpgradedConn { io: Box::new(UpgradedIoAdapter { inner, cancel: Some(cancel_on_drop) }), buffered: parts.read_buf.to_vec() };
-                if tx.send(up).is_err() {
+                if sender.send(up).is_err() {
                     // the handler is gone: nobody will close the connection
                     return Ok(false);
                 }
@@ -240,10 +240,10 @@ async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
     }
     let r = r.map(|_| ());
     if let Err(e) = r
-        && let Some(log) = &cfg.error_log {
+        && let Some(log) = &config.error_log {
             log(&format!("http: serve error from {}: {}", remote_addr, e));
         }
-    cfg.state(&idle, StateClosed);
+    config.state(&idle, StateClosed);
 }
 
 // The preface a client opens an HTTP/2 connection with (RFC 9113 3.4).
@@ -253,23 +253,23 @@ const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 // connection: the first bytes are read until they differ from the preface (HTTP/1) or complete it (h2c). A short HTTP/1
 // request is not waited for beyond its first differing byte. What was read is put back in front of the connection, both
 // protocols read it again from the start.
-async fn sniff_h2c(mut conn: Conn) -> std::io::Result<(Conn, bool)> {
+async fn sniff_h2c(mut connection: Conn) -> std::io::Result<(Conn, bool)> {
     use tokio::io::AsyncReadExt;
-    let mut buf = [0u8; H2_PREFACE.len()];
+    let mut buffer = [0u8; H2_PREFACE.len()];
     let mut have = 0;
     let h2c = loop {
-        if buf[..have] != H2_PREFACE[..have] {
+        if buffer[..have] != H2_PREFACE[..have] {
             break false;
         }
-        if have == buf.len() {
+        if have == buffer.len() {
             break true;
         }
-        match conn.read(&mut buf[have..]).await? {
+        match connection.read(&mut buffer[have..]).await? {
             0 => break false,
             n => have += n,
         }
     };
-    Ok((Box::new(Rewind { head: buf[..have].to_vec(), at: 0, inner: conn }), h2c))
+    Ok((Box::new(Rewind { head: buffer[..have].to_vec(), at: 0, inner: connection }), h2c))
 }
 
 // Rewind - a connection with bytes that were read from it put back in front.
@@ -280,20 +280,20 @@ struct Rewind {
 }
 
 impl tokio::io::AsyncRead for Rewind {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         if self.at < self.head.len() {
-            let n = (self.head.len() - self.at).min(buf.remaining());
-            buf.put_slice(&self.head[self.at..self.at + n]);
+            let n = (self.head.len() - self.at).min(buffer.remaining());
+            buffer.put_slice(&self.head[self.at..self.at + n]);
             self.at += n;
             return std::task::Poll::Ready(Ok(()));
         }
-        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buffer)
     }
 }
 
 impl tokio::io::AsyncWrite for Rewind {
-    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buffer)
     }
     fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
         std::pin::Pin::new(&mut self.inner).poll_flush(cx)
@@ -314,9 +314,9 @@ async fn linger_close(mut io: Conn) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         let _ = io.shutdown().await;
-        let mut buf = vec![0u8; 16 << 10];
+        let mut buffer = vec![0u8; 16 << 10];
         loop {
-            match io.read(&mut buf).await {
+            match io.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }
@@ -408,10 +408,10 @@ impl SharedIncoming {
 }
 
 impl tokio::io::AsyncRead for SharedIncoming {
-    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         self.1.store(true, std::sync::atomic::Ordering::SeqCst);
         let mut g = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        g.as_mut().poll_read(cx, buf)
+        g.as_mut().poll_read(cx, buffer)
     }
 }
 
@@ -421,10 +421,10 @@ async fn drain_request_body(mut body: SharedIncoming) {
     const MAX_DRAIN_BYTES: u64 = 256 << 20;
     const MAX_DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(30);
     let _ = tokio::time::timeout(MAX_DRAIN_TIME, async {
-        let mut buf = vec![0u8; 64 << 10];
+        let mut buffer = vec![0u8; 64 << 10];
         let mut total: u64 = 0;
         loop {
-            match body.read(&mut buf).await {
+            match body.read(&mut buffer).await {
                 Ok(0) | Err(_) => return,
                 Ok(n) => {
                     total += n as u64;
@@ -542,11 +542,11 @@ impl Server {
             *self.listener.lock() = Some(listener.clone());
         }
 
-        self.http_server.lock().conn_state = Some(Arc::new(move |conn: &dyn std::any::Any, state: ConnState| {
+        self.http_server.lock().conn_state = Some(Arc::new(move |connection: &dyn std::any::Any, state: ConnState| {
             // Go: a *tls.Conn that negotiated h2 owns its stream deadlines (raw = nil), otherwise the TLS layer's
             // underlying conn is the DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of
             // the deadline handle, so only HTTP/1 (plain or TLS) connections reach the downcast below.
-            let raw: Option<&dyn std::any::Any> = Some(conn);
+            let raw: Option<&dyn std::any::Any> = Some(connection);
             if let Some(raw) = raw
                 && let Some(dc) = raw.downcast_ref::<IdleHandle>() {
                     match state {
@@ -562,7 +562,7 @@ impl Server {
                     }
                 }
             if let Some(conn_state) = &conn_state {
-                conn_state(conn, state);
+                conn_state(connection, state);
             }
         }));
 
@@ -592,9 +592,9 @@ impl Server {
 
         // Close underneath HTTP listener.
         let g = self.listener_mutex.lock();
-        let err = self.listener.lock().as_ref().unwrap().close();
+        let error = self.listener.lock().as_ref().unwrap().close();
         drop(g);
-        err?;
+        error?;
 
         // Wait for opened connection to be closed up to Shutdown timeout.
         Ok(())
@@ -651,8 +651,8 @@ impl Server {
     }
 
     // UseTLSConfig pass configured TLSConfig for this HTTP *Server
-    pub fn use_tls_config(&mut self, cfg: Option<ServerTlsConfig>) -> &mut Server {
-        self.http_server.get_mut().tls_config = cfg;
+    pub fn use_tls_config(&mut self, config: Option<ServerTlsConfig>) -> &mut Server {
+        self.http_server.get_mut().tls_config = config;
         self
     }
 
@@ -670,8 +670,8 @@ impl Server {
     }
 
     // UseTCPOptions use custom TCP options on raw socket
-    pub fn use_tcp_options(&mut self, opts: TCPOptions) -> &mut Server {
-        self.tcp_options = opts;
+    pub fn use_tcp_options(&mut self, options: TCPOptions) -> &mut Server {
+        self.tcp_options = options;
         self
     }
 }

@@ -30,11 +30,11 @@ pub trait EngineHost: Send + Sync + 'static {
     /// Engine hook (`renameAll`): renames `src` to `dst`, creating the parent directories of `dst` below `base_dir`.
     /// The default is the plain filesystem call (a missing source is `FileNotFound`); the root supplies the
     /// drive's reliable rename with its error mapping.
-    fn rename_all(&self, src: &str, dst: &str, _base_dir: &str) -> Result<()> {
-        if let Some(parent) = std::path::Path::new(dst).parent() {
+    fn rename_all(&self, source: &str, destination: &str, _base_dir: &str) -> Result<()> {
+        if let Some(parent) = std::path::Path::new(destination).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        std::fs::rename(src, dst).map_err(|e| match e.kind() {
+        std::fs::rename(source, destination).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => anyhow::Error::new(StorageError::FileNotFound),
             _ => anyhow::Error::new(e),
         })

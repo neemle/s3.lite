@@ -16,8 +16,8 @@ pub(crate) fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
         let mut metrics: Vec<MetricV2> = Vec::new();
         let stat = match proc_self::stat() {
             Ok(stat) => stat,
-            Err(err) => {
-                internal_log_once_if(&ctx, err, NODE_METRIC_NAMESPACE.as_ref(), &[]);
+            Err(error) => {
+                internal_log_once_if(&ctx, error, NODE_METRIC_NAMESPACE.as_ref(), &[]);
                 return metrics;
             }
         };

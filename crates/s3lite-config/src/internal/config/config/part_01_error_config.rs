@@ -9,7 +9,7 @@ use s3lite_s3client::set;
 /// ErrorConfig holds the config error types
 /// (Go type-set constraint `ErrConfigGeneric | ErrConfigNotFound`)
 pub trait ErrorConfig: Default {
-    fn set_msg(&mut self, msg: String);
+    fn set_msg(&mut self, message: String);
 }
 
 /// ErrConfigGeneric is a generic config type
@@ -19,14 +19,14 @@ pub struct ErrConfigGeneric {
 }
 
 impl ErrorConfig for ErrConfigGeneric {
-    fn set_msg(&mut self, msg: String) {
-        self.msg = msg;
+    fn set_msg(&mut self, message: String) {
+        self.msg = message;
     }
 }
 
 impl ErrConfigGeneric {
-    pub fn set_msg(&mut self, msg: String) {
-        self.msg = msg;
+    pub fn set_msg(&mut self, message: String) {
+        self.msg = message;
     }
 
     pub fn error(&self) -> String {
@@ -50,8 +50,8 @@ pub struct ErrConfigNotFound {
 }
 
 impl ErrorConfig for ErrConfigNotFound {
-    fn set_msg(&mut self, msg: String) {
-        self.err_config_generic.set_msg(msg);
+    fn set_msg(&mut self, message: String) {
+        self.err_config_generic.set_msg(message);
     }
 }
 
@@ -72,15 +72,15 @@ impl std::error::Error for ErrConfigNotFound {}
 /// Error creates an error message and wraps
 /// it with the error type specified in the type parameter
 /// (Go's `format string, vals ...any`: pass the already formatted string)
-pub fn error<T: ErrorConfig>(msg: String) -> T {
+pub fn error<T: ErrorConfig>(message: String) -> T {
     let mut pt = T::default();
-    pt.set_msg(msg);
+    pt.set_msg(message);
     pt
 }
 
 /// Errorf formats an error and returns it as a generic config error
-pub fn errorf(msg: impl AsRef<str>) -> anyhow::Error {
-    anyhow::Error::new(error::<ErrConfigGeneric>(msg.as_ref().to_string()))
+pub fn errorf(message: impl AsRef<str>) -> anyhow::Error {
+    anyhow::Error::new(error::<ErrConfigGeneric>(message.as_ref().to_string()))
 }
 
 // Default keys
@@ -307,9 +307,9 @@ fn kvs_to_json<S: serde::Serializer>(v: &[KV], s: S) -> std::result::Result<S::O
 
 /// Go marshals a nil KVS as `null` (config.json written by Go has `"_": null` for subsystems without
 /// defaults); read it as an empty list.
-fn kvs_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<KV>, D::Error> {
+fn kvs_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<KV>, D::Error> {
     use serde::Deserialize;
-    Ok(Option::<Vec<KV>>::deserialize(d)?.unwrap_or_default())
+    Ok(Option::<Vec<KV>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 impl std::ops::Deref for KVS {

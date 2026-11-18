@@ -52,8 +52,8 @@ fn marshal_appends_to_the_given_buffer() {
 
 #[test]
 fn options_round_trip_and_leave_no_tail() {
-    let src = opts("disk-1", -7, Some("bkt-99"));
-    let b = src.marshal_msg(Vec::new()).unwrap();
+    let source = opts("disk-1", -7, Some("bkt-99"));
+    let b = source.marshal_msg(Vec::new()).unwrap();
     let mut back = Opts::default();
     let rest = back.unmarshal_msg(&b).unwrap();
     assert!(rest.is_empty());
@@ -62,8 +62,8 @@ fn options_round_trip_and_leave_no_tail() {
 
 #[test]
 fn response_round_trip_keeps_nil_and_value() {
-    let src: Resp = NsScannerResp { update: None, final_: Some(Box::new(cache("five"))) };
-    let b = src.marshal_msg(Vec::new()).unwrap();
+    let source: Resp = NsScannerResp { update: None, final_: Some(Box::new(cache("five"))) };
+    let b = source.marshal_msg(Vec::new()).unwrap();
     let mut back = Resp::default();
     assert!(back.unmarshal_msg(&b).unwrap().is_empty());
     assert!(back.update.is_none());

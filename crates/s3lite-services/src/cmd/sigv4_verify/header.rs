@@ -73,7 +73,7 @@ fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
     if !value.starts_with(ALGORITHM) {
         return Err(ERR_ACCESS_DENIED);
     }
-    let authz = AuthorizationV4::parse(value).map_err(|err| match err {
+    let authz = AuthorizationV4::parse(value).map_err(|error| match error {
         ParseAuthorizationError::InvalidSignature => ERR_SIGNATURE_DOES_NOT_MATCH,
         _ => ERR_AUTHORIZATION_HEADER_MALFORMED,
     })?;

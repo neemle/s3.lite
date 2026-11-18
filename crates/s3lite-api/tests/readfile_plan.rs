@@ -14,27 +14,27 @@ fn kind(err: &anyhow::Error) -> Option<std::io::ErrorKind> {
 #[test]
 fn a_declared_length_far_beyond_the_file_is_an_unexpected_eof_and_reserves_nothing() {
     for length in [5 * GIB, 5 * GIB - 1, i64::MAX, 1 << 20] {
-        let err = plan_read_file(0, length, 12, 5 * GIB).unwrap_err();
+        let error = plan_read_file(0, length, 12, 5 * GIB).unwrap_err();
         let over_cap = length > 5 * GIB;
         if over_cap {
-            assert!(s3lite_errkit::has(&err, &RequestError::InvalidArgument), "{length}: {err:?}");
+            assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "{length}: {error:?}");
         } else {
-            assert_eq!(kind(&err), Some(std::io::ErrorKind::UnexpectedEof), "{length}: {err:?}");
+            assert_eq!(kind(&error), Some(std::io::ErrorKind::UnexpectedEof), "{length}: {error:?}");
         }
     }
 }
 
 #[test]
 fn offset_plus_length_cannot_overflow_into_a_small_number() {
-    let err = plan_read_file(i64::MAX - 5, 100, 1000, i64::MAX).unwrap_err();
-    assert_eq!(kind(&err), Some(std::io::ErrorKind::UnexpectedEof), "{err:?}");
+    let error = plan_read_file(i64::MAX - 5, 100, 1000, i64::MAX).unwrap_err();
+    assert_eq!(kind(&error), Some(std::io::ErrorKind::UnexpectedEof), "{error:?}");
 }
 
 #[test]
 fn negative_arguments_are_invalid() {
     for (offset, length) in [(-1, 10), (0, -1), (i64::MIN, i64::MIN)] {
-        let err = plan_read_file(offset, length, 100, GIB).unwrap_err();
-        assert!(s3lite_errkit::has(&err, &RequestError::InvalidArgument), "{offset} {length}");
+        let error = plan_read_file(offset, length, 100, GIB).unwrap_err();
+        assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "{offset} {length}");
     }
 }
 

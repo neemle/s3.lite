@@ -39,9 +39,9 @@ fn every_name_prints_and_parses_back() {
 #[test]
 fn unknown_names_are_refused_with_the_name_in_the_error() {
     for bad in ["", "s3:ObjectCreated:put", "ObjectCreated:Put", "s3:*", "s3:ObjectCreated:"] {
-        let err = parse_name(bad).expect_err(bad);
-        assert!(is_event_error(&err), "{bad}: a typed event error");
-        assert!(err.to_string().contains(bad), "{bad}: {err}");
+        let error = parse_name(bad).expect_err(bad);
+        assert!(is_event_error(&error), "{bad}: a typed event error");
+        assert!(error.to_string().contains(bad), "{bad}: {error}");
     }
 }
 

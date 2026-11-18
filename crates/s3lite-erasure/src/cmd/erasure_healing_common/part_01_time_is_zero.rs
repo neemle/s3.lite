@@ -171,9 +171,9 @@ pub(crate) fn list_object_modtimes(parts_metadata: &[FileInfo], errs: &[Option<E
     mod_times
 }
 
-pub fn filter_online_disks_inplace(fi: &FileInfo, parts_metadata: &[FileInfo], online_disks: &mut [Option<Arc<dyn StorageAPI>>]) {
-    for (i, meta) in parts_metadata.iter().enumerate() {
-        if fi.xlv1 == meta.xlv1 {
+pub fn filter_online_disks_inplace(file_info: &FileInfo, parts_metadata: &[FileInfo], online_disks: &mut [Option<Arc<dyn StorageAPI>>]) {
+    for (i, metadata) in parts_metadata.iter().enumerate() {
+        if file_info.xlv1 == metadata.xlv1 {
             continue;
         }
         online_disks[i] = None;

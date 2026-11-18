@@ -43,7 +43,7 @@ impl DataUsageCacheUsage for DataUsageCache {
     }
 
     fn tiers_usage_info(&self, buckets: &[BucketInfo]) -> Option<Box<AllTierStats>> {
-        let mut dst = new_all_tier_stats();
+        let mut destination = new_all_tier_stats();
         for bucket in buckets.iter() {
             let e = self.find(&bucket.name);
             if e.is_none() {
@@ -53,18 +53,18 @@ impl DataUsageCacheUsage for DataUsageCache {
             if flat.all_tier_stats.is_none() {
                 continue;
             }
-            dst.merge(flat.all_tier_stats.as_ref().unwrap());
+            destination.merge(flat.all_tier_stats.as_ref().unwrap());
         }
-        if dst.tiers.is_empty() {
+        if destination.tiers.is_empty() {
             return None;
         }
-        Some(dst)
+        Some(destination)
     }
 
     // bucketsUsageInfo returns the buckets usage info as a map, with
     // key as bucket name
     fn buckets_usage_info(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo> {
-        let mut dst: HashMap<String, BucketUsageInfo> = HashMap::with_capacity(buckets.len());
+        let mut destination: HashMap<String, BucketUsageInfo> = HashMap::with_capacity(buckets.len());
         for bucket in buckets.iter() {
             let e = self.find(&bucket.name);
             if e.is_none() {
@@ -80,9 +80,9 @@ impl DataUsageCacheUsage for DataUsageCache {
                 object_versions_histogram: flat.obj_versions.to_map(),
                 ..Default::default()
             };
-            dst.insert(bucket.name.clone(), bui);
+            destination.insert(bucket.name.clone(), bui);
         }
-        dst
+        destination
     }
 }
 
@@ -90,8 +90,8 @@ impl DataUsageCacheUsage for DataUsageCache {
 pub trait ObjectIO: Send + Sync {
     /// The system directory of the deployment the store belongs to.
     fn store_sys_dirs(&self) -> &SysDirs;
-    async fn get_object_n_info(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader>;
-    async fn put_object(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn get_object_n_info(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader>;
+    async fn put_object(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 /// Loading and saving a cache through an `objectIO`.
@@ -125,36 +125,36 @@ impl DataUsageCacheIO for DataUsageCache {
                 let r = store.get_object_n_info(&ctx, store.store_sys_dirs().meta(), &path_join(&[BUCKET_META_PREFIX, name]), None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
                 let mut r = match r {
                     Ok(r) => r,
-                    Err(err) => {
-                        if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
+                    Err(error) => {
+                        if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() {
                             let r = store.get_object_n_info(&ctx, store.store_sys_dirs().buckets(), name, None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
                             let mut r = match r {
                                 Ok(r) => r,
-                                Err(err) => {
-                                    if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
+                                Err(error) => {
+                                    if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() {
                                         return Ok(false);
                                     }
-                                    if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
+                                    if s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some() || s3lite_errkit::find::<_, StorageError>(&error).is_some() {
                                         return Ok(true);
                                     }
-                                    return Err(err);
+                                    return Err(error);
                                 }
                             };
                             let data = s3lite_rt::io::read_all(&mut r.reader).await;
-                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
+                            let error = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
                             let _ = r.close(); // Go ignores the returned error
-                            return Ok(err.is_err());
+                            return Ok(error.is_err());
                         }
-                        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
+                        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some() || s3lite_errkit::find::<_, StorageError>(&error).is_some() {
                             return Ok(true);
                         }
-                        return Err(err);
+                        return Err(error);
                     }
                 };
                 let data = s3lite_rt::io::read_all(&mut r.reader).await;
-                            let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
+                            let error = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
                 let _ = r.close(); // Go ignores the returned error
-                Ok(err.is_err())
+                Ok(error.is_err())
             };
             tokio::time::timeout(timeout, body)
                 .await
@@ -166,8 +166,8 @@ impl DataUsageCacheIO for DataUsageCache {
         while retries < 5 {
             let retry = match load(d, ctx, &store, name, Duration::from_secs(60)).await {
                 Ok(v) => v,
-                Err(err) => {
-                    return Err(to_object_err(err, &[store.store_sys_dirs().buckets(), name]));
+                Err(error) => {
+                    return Err(to_object_err(error, &[store.store_sys_dirs().buckets(), name]));
                 }
             };
             if !retry {
@@ -203,20 +203,20 @@ impl DataUsageCacheIO for DataUsageCache {
         };
 
         // bytebufferpool.Get() -> Vec<u8>
-        let mut buf: Vec<u8> = Vec::new();
+        let mut buffer: Vec<u8> = Vec::new();
 
-        d.serialize_to(&mut buf)?;
+        d.serialize_to(&mut buffer)?;
 
         // save := func(name string, timeout time.Duration) error
         let save = |name: String, timeout: Duration| {
             let store = store.clone();
             let ctx = ctx.clone();
-            let buf = buf.clone();
+            let buffer = buffer.clone();
             async move {
                 // Abandon if more than a minute, so we don't hold up scanner.
                 tokio::time::timeout(
                     timeout,
-                    save_config(&Ctx::from(&ctx), &*store, &path_join(&[BUCKET_META_PREFIX, &name]), &buf),
+                    save_config(&Ctx::from(&ctx), &*store, &path_join(&[BUCKET_META_PREFIX, &name]), &buffer),
                 )
                 .await
                 .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))

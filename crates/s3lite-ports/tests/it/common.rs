@@ -114,7 +114,7 @@ impl StorageAPI for FakeStorage {
     fn get_disk_loc(&self) -> (isize, isize, isize) {
         self.loc
     }
-    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         versions.iter().map(|_| None).collect()
     }
     async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
@@ -135,15 +135,15 @@ impl StorageAPI for FakeStorage {
         self.vols.lock().unwrap().retain(|v| *v != volume);
         Ok(())
     }
-    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        self.deletes.lock().unwrap().push((volume.clone(), path.clone(), opts.recursive));
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        self.deletes.lock().unwrap().push((volume.clone(), path.clone(), options.recursive));
         match self.files.lock().unwrap().remove(&(volume, path)) {
             Some(_) => Ok(()),
             None => Err(anyhow!("file not found")),
         }
     }
-    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
-        self.files.lock().unwrap().insert((volume, path), b);
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+        self.files.lock().unwrap().insert((volume, path), bytes);
         Ok(())
     }
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
@@ -152,64 +152,64 @@ impl StorageAPI for FakeStorage {
             None => Err(anyhow!("file not found: {volume}/{path}")),
         }
     }
-    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
+    async fn disk_info(&self, ctx: &Ctx, options: DiskInfoOptions) -> Result<DiskInfo> {
         unsupported("DiskInfo")
     }
-    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache> {
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
         unsupported("NSScanner")
     }
     async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         unsupported("MakeVolBulk")
     }
-    async fn walk_dir(     &self,     ctx: &Ctx,     opts: WalkDirOptions,     wr: &mut (dyn AsyncWrite + Unpin + Send),   ) -> Result<()> {
+    async fn walk_dir(     &self,     ctx: &Ctx,     options: WalkDirOptions,     wr: &mut (dyn AsyncWrite + Unpin + Send),   ) -> Result<()> {
         unsupported("WalkDir")
     }
-    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+    async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         unsupported("DeleteVersion")
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         unsupported("DeleteBulk")
     }
-    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         unsupported("WriteMetadata")
     }
-    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)     -> Result<()> {
+    async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts)     -> Result<()> {
         unsupported("UpdateMetadata")
     }
-    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
         unsupported("ReadVersion")
     }
     async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
         unsupported("ReadXL")
     }
-    async fn rename_data(     &self,     ctx: &Ctx,     mv: RenameMove,     fi: FileInfo,     opts: RenameOptions,   ) -> Result<RenameDataResp> {
+    async fn rename_data(     &self,     ctx: &Ctx,     mv: RenameMove,     file_info: FileInfo,     options: RenameOptions,   ) -> Result<RenameDataResp> {
         unsupported("RenameData")
     }
-    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
         unsupported("ListDir")
     }
-    async fn read_file(     &self,     ctx: &Ctx,     p: StoragePath,     dst: FileSlice<'_>,     verifier: Option<&mut BitrotVerifier>,   ) -> Result<i64> {
+    async fn read_file(     &self,     ctx: &Ctx,     path: StoragePath,     destination: FileSlice<'_>,     verifier: Option<&mut BitrotVerifier>,   ) -> Result<i64> {
         unsupported("ReadFile")
     }
-    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
         unsupported("AppendFile")
     }
-    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
         unsupported("CreateFile")
     }
-    async fn read_file_stream(     &self,     ctx: &Ctx,     p: StoragePath,     offset: i64,     length: i64,   ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    async fn read_file_stream(     &self,     ctx: &Ctx,     path: StoragePath,     offset: i64,     length: i64,   ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         unsupported("ReadFileStream")
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         unsupported("RenameFile")
     }
-    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()> {
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
         unsupported("RenamePart")
     }
-    async fn check_parts(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
+    async fn check_parts(     &self,     ctx: &Ctx,     volume: String,     path: String,     file_info: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
         unsupported("CheckParts")
     }
-    async fn verify_file(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
+    async fn verify_file(     &self,     ctx: &Ctx,     volume: String,     path: String,     file_info: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
         unsupported("VerifyFile")
     }
     async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
@@ -311,39 +311,39 @@ impl ObjectLayer for FakeObjectLayer {
         self.record(format!("GetDisks {pool_idx} {set_idx}"));
         Ok(vec![Arc::new(FakeStorage::new("d1")), Arc::new(FakeStorage::new("d2"))])
     }
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        self.record(format!("MakeBucket {bucket} lock={} versioning={}", opts.lock_enabled, opts.versioning_enabled));
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        self.record(format!("MakeBucket {bucket} lock={} versioning={}", options.lock_enabled, options.versioning_enabled));
         self.buckets.lock().unwrap().push(bucket.to_string());
         Ok(())
     }
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        self.record(format!("GetBucketInfo {bucket} deleted={}", opts.deleted));
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        self.record(format!("GetBucketInfo {bucket} deleted={}", options.deleted));
         if self.buckets.lock().unwrap().iter().any(|b| b == bucket) {
             Ok(BucketInfo { name: bucket.to_string(), ..Default::default() })
         } else {
             Err(anyhow!("bucket not found: {bucket}"))
         }
     }
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         self.record("ListBuckets");
         Ok(self.buckets.lock().unwrap().iter().map(|b| BucketInfo { name: b.clone(), ..Default::default() }).collect())
     }
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        self.record(format!("DeleteBucket {bucket} force={}", opts.force));
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        self.record(format!("DeleteBucket {bucket} force={}", options.force));
         self.buckets.lock().unwrap().retain(|b| b != bucket);
         Ok(())
     }
-    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.record(format!("GetObjectInfo {bucket}/{object} version={}", opts.version_id));
-        *self.last_opts.lock().unwrap() = Some(opts);
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        self.record(format!("GetObjectInfo {bucket}/{object} version={}", options.version_id));
+        *self.last_opts.lock().unwrap() = Some(options);
         Ok(ObjectInfo { bucket: bucket.to_string(), name: object.to_string(), size: self.body.lock().unwrap().len() as i64, ..Default::default() })
     }
-    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
-        let range = match &req.rs {
+    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        let range = match &request.rs {
             Some(r) => format!("{}-{}", r.start, r.end),
             None => "-".to_string(),
         };
-        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, req.h.get("etag").and_then(|v| v.to_str().ok()).unwrap_or_default()));
+        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, request.h.get("etag").and_then(|v| v.to_str().ok()).unwrap_or_default()));
         if let Some(m) = self.get_error.lock().unwrap().clone() {
             return Err(anyhow!(m));
         }
@@ -360,11 +360,11 @@ impl ObjectLayer for FakeObjectLayer {
             once: std::sync::Once::new(),
         })
     }
-    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.record(format!("DeleteObject {bucket}/{object}"));
-        Ok(ObjectInfo { bucket: bucket.to_string(), name: object.to_string(), delete_marker: opts.versioned, ..Default::default() })
+        Ok(ObjectInfo { bucket: bucket.to_string(), name: object.to_string(), delete_marker: options.versioned, ..Default::default() })
     }
-    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<anyhow::Error>>) {
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<anyhow::Error>>) {
         self.record(format!("DeleteObjects {bucket} n={}", objects.len()));
         let n = objects.len();
         (vec![DeletedObject::default(); n], (0..n).map(|_| None).collect())
@@ -377,11 +377,11 @@ impl ObjectLayer for FakeObjectLayer {
         self.record(format!("LocalStorageInfo metrics={metrics}"));
         StorageInfo::default()
     }
-    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<anyhow::Error>) {
+    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<anyhow::Error>) {
         self.record(format!("HealObject {}/{} {version_id}", obj.bucket, obj.object));
         (admin_types::HealResultItem { bucket: obj.bucket.to_string(), object: obj.object.to_string(), ..Default::default() }, Some(anyhow!("heal failed")))
     }
-    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
+    async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
         self.record("Health");
         HealthResult::default()
     }
@@ -403,73 +403,73 @@ impl ObjectLayer for FakeObjectLayer {
     async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         unsupported("ListObjectVersions")
     }
-    async fn walk(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,     opts: WalkOptions,   ) -> Result<()> {
+    async fn walk(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,     options: WalkOptions,   ) -> Result<()> {
         unsupported("Walk")
     }
-    async fn put_object(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object(     &self,     ctx: &Ctx,     object: ObjectRef<'_>,     data: PutObjReader,     options: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObject")
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         unsupported("CopyObject")
     }
-    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         unsupported("TransitionObject")
     }
-    async fn restore_transitioned_object(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<()> {
+    async fn restore_transitioned_object(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: ObjectOptions,   ) -> Result<()> {
         unsupported("RestoreTransitionedObject")
     }
-    async fn restore_request(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     opts: ObjectOptions,     target: ObjectInfo,   ) -> Result<RestoreRequestStatus> {
+    async fn restore_request(     &self,     ctx: &Ctx,     object: ObjectRef<'_>,     options: ObjectOptions,     target: ObjectInfo,   ) -> Result<RestoreRequestStatus> {
         unsupported("restoreRequest")
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         unsupported("ListMultipartUploads")
     }
-    async fn new_multipart_upload(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<NewMultipartUploadResult> {
+    async fn new_multipart_upload(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: ObjectOptions,   ) -> Result<NewMultipartUploadResult> {
         unsupported("NewMultipartUpload")
     }
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         unsupported("CopyObjectPart")
     }
-    async fn put_object_part(     &self,     ctx: &Ctx,     part: PartRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<PartInfo> {
+    async fn put_object_part(     &self,     ctx: &Ctx,     part: PartRef<'_>,     data: PutObjReader,     options: ObjectOptions,   ) -> Result<PartInfo> {
         unsupported("PutObjectPart")
     }
-    async fn get_multipart_info(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     opts: ObjectOptions,   ) -> Result<MultipartInfo> {
+    async fn get_multipart_info(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     options: ObjectOptions,   ) -> Result<MultipartInfo> {
         unsupported("GetMultipartInfo")
     }
-    async fn list_object_parts(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     page: PartsPage,     opts: ObjectOptions,   ) -> Result<ListPartsInfo> {
+    async fn list_object_parts(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     page: PartsPage,     options: ObjectOptions,   ) -> Result<ListPartsInfo> {
         unsupported("ListObjectParts")
     }
-    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
         unsupported("AbortMultipartUpload")
     }
-    async fn complete_multipart_upload(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     uploaded_parts: Vec<CompletePart>,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn complete_multipart_upload(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     uploaded_parts: Vec<CompletePart>,     options: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("CompleteMultipartUpload")
     }
     async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         unsupported("HealFormat")
     }
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         unsupported("HealBucket")
     }
-    async fn heal_objects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     opts: admin_types::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
+    async fn heal_objects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     options: admin_types::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
         unsupported("HealObjects")
     }
-    async fn check_abandoned_parts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: admin_types::HealOpts,   ) -> Result<()> {
+    async fn check_abandoned_parts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: admin_types::HealOpts,   ) -> Result<()> {
         unsupported("CheckAbandonedParts")
     }
-    async fn put_object_metadata(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object_metadata(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObjectMetadata")
     }
-    async fn decom_tiered_object(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     fi: FileInfo,     opts: ObjectOptions,   ) -> Result<()> {
+    async fn decom_tiered_object(     &self,     ctx: &Ctx,     object: ObjectRef<'_>,     file_info: FileInfo,     options: ObjectOptions,   ) -> Result<()> {
         unsupported("DecomTieredObject")
     }
-    async fn put_object_tags(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     tags: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object_tags(     &self,     ctx: &Ctx,     object: ObjectRef<'_>,     tags: &str,     options: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObjectTags")
     }
-    async fn get_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<Option<tags::Tags>> {
+    async fn get_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: ObjectOptions,   ) -> Result<Option<tags::Tags>> {
         unsupported("GetObjectTags")
     }
-    async fn delete_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn delete_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     options: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("DeleteObjectTags")
     }
 }
@@ -494,15 +494,15 @@ impl WarmBackend for FakeWarmBackend {
             return Err(e());
         }
         let mut r = r;
-        let mut buf = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut r, &mut buf).await?;
-        *self.stored.lock().unwrap() = buf;
+        let mut buffer = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut r, &mut buffer).await?;
+        *self.stored.lock().unwrap() = buffer;
         Ok(RemoteVersionID("v-1".to_string()))
     }
-    async fn put_with_meta(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         self.put(object, r, length).await
     }
-    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         self.calls.lock().unwrap().push(format!("Get {object} [{rv}]"));
         if let Some(e) = self.get_err {
             return Err(e());
@@ -548,28 +548,28 @@ impl IAMStorageAPI for FakeIamStore {
     fn revision_index(&self) -> Arc<IamRevisionIndex> {
         Arc::new(IamRevisionIndex::default())
     }
-    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         unsupported("loadPolicyDoc")
     }
-    async fn load_policy_doc_with_retry(     &self,     ctx: &Ctx,     policy: &str,     m: &mut HashMap<String, PolicyDoc>,     retries: i64,   ) -> Result<()> {
+    async fn load_policy_doc_with_retry(     &self,     ctx: &Ctx,     policy: &str,     map: &mut HashMap<String, PolicyDoc>,     retries: i64,   ) -> Result<()> {
         unsupported("loadPolicyDocWithRetry")
     }
-    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         unsupported("loadPolicyDocs")
     }
-    async fn load_user(     &self,     ctx: &Ctx,     user: &str,     user_type: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
+    async fn load_user(     &self,     ctx: &Ctx,     user: &str,     user_type: IAMUserType,     map: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
         unsupported("loadUser")
     }
     async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
         unsupported("loadSecretKey")
     }
-    async fn load_users(     &self,     ctx: &Ctx,     user_type: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
+    async fn load_users(     &self,     ctx: &Ctx,     user_type: IAMUserType,     map: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
         unsupported("loadUsers")
     }
-    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroup")
     }
-    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroups")
     }
     async fn load_mapped_policy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,   ) -> Result<()> {

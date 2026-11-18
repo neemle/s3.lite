@@ -11,13 +11,13 @@ use std::time::Duration;
 /// A one-shot fake server: accepts one connection, lets `serve` talk to it, returns its address.
 fn fake_server(serve: impl FnOnce(std::net::TcpStream) + Send + 'static) -> String {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap().to_string();
+    let address = l.local_addr().unwrap().to_string();
     thread::spawn(move || {
         if let Ok((s, _)) = l.accept() {
             serve(s);
         }
     });
-    addr
+    address
 }
 
 #[cfg(feature = "nsq")]
@@ -48,8 +48,8 @@ mod nsq {
         })
     }
 
-    fn publish(addr: String) -> anyhow::Result<()> {
-        NSQProducer::new_producer(&addr, &NSQConfig::default())?.publish("t", b"hello")
+    fn publish(address: String) -> anyhow::Result<()> {
+        NSQProducer::new_producer(&address, &NSQConfig::default())?.publish("t", b"hello")
     }
 
     #[test]

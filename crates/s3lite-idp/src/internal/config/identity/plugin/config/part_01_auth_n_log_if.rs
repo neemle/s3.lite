@@ -126,19 +126,19 @@ impl Args {
     // Validate - validate configuration params.
     pub async fn ensure_valid(&self) -> Result<()> {
         let client = self.transport.clone().unwrap_or_default();
-        let mut req = client
+        let mut request = client
             .post(self.url.as_ref().unwrap().to_string())
             .body(Vec::<u8>::new());
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
         if self.auth_token != "" {
-            req = req.header("Authorization", self.auth_token.clone());
+            request = request.header("Authorization", self.auth_token.clone());
         }
 
-        let resp = req.send().await?;
+        let response = request.send().await?;
         // defer a.CloseRespFn(resp.Body)
         if let Some(f) = &self.close_resp_fn {
-            f(resp);
+            f(response);
         }
 
         Ok(())
@@ -293,7 +293,7 @@ fn plugin_args(
     let resource_id = plugin_resource_id(&plugin_url, &env::get_value(ENV_IDENTITY_PLUGIN_ROLE_ID, &kv.get_value(ROLE_ID)))?;
 
     let role_arn = arn::new_iam_role_arn(&resource_id, server_region)
-        .map_err(|err| config::errorf(format!("unable to generate ARN from the plugin config: {}", err)))?;
+        .map_err(|error| config::errorf(format!("unable to generate ARN from the plugin config: {}", error)))?;
 
     Ok(Some(Args {
         url: Some(u),
@@ -312,17 +312,17 @@ pub async fn lookup_config(
     close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
     server_region: &str,
 ) -> (Args, Result<()>) {
-    if let Err(err) = config::check_valid_keys(config::IDENTITY_PLUGIN_SUB_SYS, kv, &DEFAULT_KVS, &[]) {
-        return (Args::default(), Err(err));
+    if let Err(error) = config::check_valid_keys(config::IDENTITY_PLUGIN_SUB_SYS, kv, &DEFAULT_KVS, &[]) {
+        return (Args::default(), Err(error));
     }
 
     let args = match plugin_args(kv, transport, close_resp_fn, server_region) {
         Ok(Some(args)) => args,
         Ok(None) => return (Args::default(), Ok(())),
-        Err(err) => return (Args::default(), Err(err)),
+        Err(error) => return (Args::default(), Err(error)),
     };
-    if let Err(err) = args.ensure_valid().await {
-        return (args, Err(err));
+    if let Err(error) = args.ensure_valid().await {
+        return (args, Err(error));
     }
     (args, Ok(()))
 }

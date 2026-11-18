@@ -93,38 +93,38 @@ pub fn new_all_tier_stats() -> Box<AllTierStats> {
 
 impl AllTierStats {
     pub fn add_sizes(&mut self, tiers: &HashMap<String, TierStats>) {
-        for (tier, st) in tiers.iter() {
-            let cur = self.tiers.get(tier).cloned().unwrap_or_default();
-            self.tiers.insert(tier.clone(), cur.add(st.clone()));
+        for (tier, state) in tiers.iter() {
+            let current = self.tiers.get(tier).cloned().unwrap_or_default();
+            self.tiers.insert(tier.clone(), current.add(state.clone()));
         }
     }
 
     pub fn merge(&mut self, other: &AllTierStats) {
-        for (tier, st) in other.tiers.iter() {
-            let cur = self.tiers.get(tier).cloned().unwrap_or_default();
-            self.tiers.insert(tier.clone(), cur.add(st.clone()));
+        for (tier, state) in other.tiers.iter() {
+            let current = self.tiers.get(tier).cloned().unwrap_or_default();
+            self.tiers.insert(tier.clone(), current.add(state.clone()));
         }
     }
 
     // clone: nil receiver handled by callers via Option
     pub fn clone_(&self) -> Box<AllTierStats> {
-        let mut dst = self.clone();
-        dst.tiers = HashMap::with_capacity(self.tiers.len());
+        let mut destination = self.clone();
+        destination.tiers = HashMap::with_capacity(self.tiers.len());
         for (k, v) in self.tiers.iter() {
-            dst.tiers.insert(k.clone(), v.clone());
+            destination.tiers.insert(k.clone(), v.clone());
         }
-        Box::new(dst)
+        Box::new(destination)
     }
 
     pub fn populate_stats(&self, stats: &mut HashMap<String, admin_types::TierStats>) {
         // Update stats for tiers as they become available.
-        for (tier, st) in self.tiers.iter() {
+        for (tier, state) in self.tiers.iter() {
             stats.insert(
                 tier.clone(),
                 admin_types::TierStats {
-                    total_size: st.total_size,
-                    num_versions: st.num_versions as _,
-                    num_objects: st.num_objects as _,
+                    total_size: state.total_size,
+                    num_versions: state.num_versions as _,
+                    num_objects: state.num_objects as _,
                     ..Default::default()
                 },
             );

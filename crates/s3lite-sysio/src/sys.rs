@@ -17,8 +17,8 @@ fn getrlimit(resource: i32) -> Result<(u64, u64)> {
     Ok((rl.rlim_cur as u64, rl.rlim_max as u64))
 }
 
-fn setrlimit(resource: i32, cur: u64, max: u64) -> Result<()> {
-    let rl = libc::rlimit { rlim_cur: cur as libc::rlim_t, rlim_max: max as libc::rlim_t };
+fn setrlimit(resource: i32, current: u64, max: u64) -> Result<()> {
+    let rl = libc::rlimit { rlim_cur: current as libc::rlim_t, rlim_max: max as libc::rlim_t };
     // SAFETY: rl is a valid pointer.
     let rc = unsafe { libc::setrlimit(resource as _, &rl) };
     if rc != 0 {

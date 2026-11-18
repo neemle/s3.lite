@@ -13,12 +13,12 @@ pub(crate) fn get_notify_redis(redis_kvs: &HashMap<String, KVS>) -> Result<HashM
 }
 
 fn redis_args_from(e: &TargetEnv) -> Result<target::RedisArgs> {
-    let addr = xnet::parse_host(&e.get(target::ENV_REDIS_ADDRESS, target::REDIS_ADDRESS))?;
+    let address = xnet::parse_host(&e.get(target::ENV_REDIS_ADDRESS, target::REDIS_ADDRESS))?;
     let queue_limit: i64 = e.parse(target::ENV_REDIS_QUEUE_LIMIT, target::REDIS_QUEUE_LIMIT)?;
     let redis_args = target::RedisArgs {
         enable: true,
         format: e.get(target::ENV_REDIS_FORMAT, target::REDIS_FORMAT),
-        addr: addr,
+        addr: address,
         password: e.get(target::ENV_REDIS_PASSWORD, target::REDIS_PASSWORD),
         user: e.get(target::ENV_REDIS_USER, target::REDIS_USER),
         key: e.get(target::ENV_REDIS_KEY, target::REDIS_KEY),

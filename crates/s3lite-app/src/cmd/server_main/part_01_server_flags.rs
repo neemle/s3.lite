@@ -66,8 +66,8 @@ pub(crate) fn server_cmd_args(ctx: &StartArgs) -> Vec<String> {
 fn lookup_args_env(name: &str) -> String {
     match env::lookup_env(name) {
         Ok((v, _, _)) => v,
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Unable to validate passed arguments in %s:%s",
+        Err(error) => {
+            logger::fatal_if(Some(&error), "Unable to validate passed arguments in %s:%s",
                 &[&name, &s3lite_kernel::pkg::envname::var(name).unwrap_or_default()]);
             String::new()
         }

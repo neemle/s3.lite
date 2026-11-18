@@ -31,31 +31,31 @@ fn tier_write(mut o: Vec<u8>, fields: &[(&str, TV)]) -> Vec<u8> {
 }
 
 /// Reads a map and calls `set(key, bts)` per entry; `set` returns the rest after consuming the value (or None to skip it).
-fn tier_read<'a>(bts: &'a [u8], ctx: &str, set: &mut dyn FnMut(&str, &'a [u8]) -> Result<Option<&'a [u8]>>) -> Result<&'a [u8]> {
-    let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[ctx])?;
+fn tier_read<'a>(bytes: &'a [u8], ctx: &str, set: &mut dyn FnMut(&str, &'a [u8]) -> Result<Option<&'a [u8]>>) -> Result<&'a [u8]> {
+    let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[ctx])?;
     while n > 0 {
         n -= 1;
-        let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[ctx])?;
-        bts = match set(msgp::unsafe_string(field), rest)? {
+        let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[ctx])?;
+        bytes = match set(msgp::unsafe_string(field), rest)? {
             Some(r) => r,
             None => msgp::wrap(msgp::skip(rest), &[ctx])?,
         };
     }
-    Ok(bts)
+    Ok(bytes)
 }
 
-fn tier_str<'a>(dst: &mut String, bts: &'a [u8], name: &str) -> Result<Option<&'a [u8]>> {
-    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &[name])?;
-    *dst = v;
+fn tier_str<'a>(destination: &mut String, bytes: &'a [u8], name: &str) -> Result<Option<&'a [u8]>> {
+    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[name])?;
+    *destination = v;
     Ok(Some(r))
 }
 
 impl crate::ServicePrincipalAuth {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(tier_write(b, &[("TenantID", TV::S(&self.tenant_id)), ("ClientID", TV::S(&self.client_id)), ("ClientSecret", TV::S(&self.client_secret))]))
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(tier_write(bytes, &[("TenantID", TV::S(&self.tenant_id)), ("ClientID", TV::S(&self.client_id)), ("ClientSecret", TV::S(&self.client_secret))]))
     }
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "ServicePrincipalAuth", &mut |k, r| match k {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        tier_read(bytes, "ServicePrincipalAuth", &mut |k, r| match k {
             "TenantID" => tier_str(&mut self.tenant_id, r, k),
             "ClientID" => tier_str(&mut self.client_id, r, k),
             "ClientSecret" => tier_str(&mut self.client_secret, r, k),
@@ -65,18 +65,18 @@ impl crate::ServicePrincipalAuth {
 }
 
 impl crate::TierAzure {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = tier_write(Vec::new(), &[("Endpoint", TV::S(&self.endpoint)), ("AccountName", TV::S(&self.account_name)), ("AccountKey", TV::S(&self.account_key)), ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region)), ("StorageClass", TV::S(&self.storage_class))]);
         // 7 fields were written with a map header of 7; Go's header says 8 (SPAuth is the last entry)
         o[0] = 0x88;
-        let mut out = b;
+        let mut out = bytes;
         out.extend_from_slice(&o);
         out = msgp::append_string(out, "SPAuth");
         out = msgp::wrap(self.sp_auth.marshal_msg(out), &["SPAuth"])?;
         Ok(out)
     }
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "TierAzure", &mut |k, r| match k {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        tier_read(bytes, "TierAzure", &mut |k, r| match k {
             "Name" => tier_str(&mut self.name, r, k),
             "Endpoint" => tier_str(&mut self.endpoint, r, k),
             "AccountName" => tier_str(&mut self.account_name, r, k),
@@ -92,11 +92,11 @@ impl crate::TierAzure {
 }
 
 impl crate::TierGCS {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(tier_write(b, &[("Endpoint", TV::S(&self.endpoint)), ("Creds", TV::S(&self.creds)), ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region)), ("StorageClass", TV::S(&self.storage_class))]))
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(tier_write(bytes, &[("Endpoint", TV::S(&self.endpoint)), ("Creds", TV::S(&self.creds)), ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region)), ("StorageClass", TV::S(&self.storage_class))]))
     }
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "TierGCS", &mut |k, r| match k {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        tier_read(bytes, "TierGCS", &mut |k, r| match k {
             "Name" => tier_str(&mut self.name, r, k),
             "Endpoint" => tier_str(&mut self.endpoint, r, k),
             "Creds" => tier_str(&mut self.creds, r, k),
@@ -110,11 +110,11 @@ impl crate::TierGCS {
 }
 
 impl crate::TierSrv {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(tier_write(b, &[("Endpoint", TV::S(&self.endpoint)), ("AccessKey", TV::S(&self.access_key)), ("SecretKey", TV::S(&self.secret_key)), ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region))]))
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(tier_write(bytes, &[("Endpoint", TV::S(&self.endpoint)), ("AccessKey", TV::S(&self.access_key)), ("SecretKey", TV::S(&self.secret_key)), ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region))]))
     }
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "TierSrv", &mut |k, r| match k {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        tier_read(bytes, "TierSrv", &mut |k, r| match k {
             "Name" => tier_str(&mut self.name, r, k),
             "Endpoint" => tier_str(&mut self.endpoint, r, k),
             "AccessKey" => tier_str(&mut self.access_key, r, k),
@@ -128,16 +128,16 @@ impl crate::TierSrv {
 }
 
 impl crate::TierS3 {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(tier_write(b, &[
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(tier_write(bytes, &[
             ("Endpoint", TV::S(&self.endpoint)), ("AccessKey", TV::S(&self.access_key)), ("SecretKey", TV::S(&self.secret_key)),
             ("Bucket", TV::S(&self.bucket)), ("Prefix", TV::S(&self.prefix)), ("Region", TV::S(&self.region)), ("StorageClass", TV::S(&self.storage_class)),
             ("AWSRole", TV::B(self.aws_role)), ("AWSRoleWebIdentityTokenFile", TV::S(&self.aws_role_web_identity_token_file)), ("AWSRoleARN", TV::S(&self.aws_role_arn)),
             ("AWSRoleSessionName", TV::S(&self.aws_role_session_name)), ("AWSRoleDurationSeconds", TV::I(self.aws_role_duration_seconds)),
         ]))
     }
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        tier_read(bts, "TierS3", &mut |k, r| match k {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        tier_read(bytes, "TierS3", &mut |k, r| match k {
             "Name" => tier_str(&mut self.name, r, k),
             "Endpoint" => tier_str(&mut self.endpoint, r, k),
             "AccessKey" => tier_str(&mut self.access_key, r, k),
@@ -158,8 +158,8 @@ impl crate::TierS3 {
 
 impl crate::TierConfig {
     /// Go: map of 7, Version, Type (int), Name, then S3, Azure, GCS, s3.lite each a nested map or nil.
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_map_header(o, 7);
         o = msgp::append_string(o, "Version");
         o = msgp::append_string(o, &self.version);
@@ -190,10 +190,10 @@ impl crate::TierConfig {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         // Go: clearomitted, so a decode starts from the zero value
         *self = crate::TierConfig::default();
-        tier_read(bts, "TierConfig", &mut |k, r| match k {
+        tier_read(bytes, "TierConfig", &mut |k, r| match k {
             "Version" => tier_str(&mut self.version, r, k),
             "Type" => { let (v, r) = msgp::wrap(msgp::read_int_bytes(r), &[k])?; self.type_ = crate::TierType(v as i32); Ok(Some(r)) }
             "Name" => tier_str(&mut self.name, r, k),

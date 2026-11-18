@@ -149,12 +149,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             // TODO(port): Go `goto applyAction` is emulated by the `skipToApply` flag.
             let mut skip_to_apply = false;
             match cres {
-                Ok(oi) => {
-                    r_action = replication_action_for_target(ctx, &obj_info, &oi, ri.op_type, tgt, &tgt.bucket, &object).await;
+                Ok(object_info) => {
+                    r_action = replication_action_for_target(ctx, &obj_info, &object_info, ri.op_type, tgt, &tgt.bucket, &object).await;
                     rinfo.replication_status = replication::COMPLETED.clone();
                     if r_action == REPLICATE_NONE {
                         if ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE &&
-                            obj_info.mod_time.timestamp() > oi.last_modified.timestamp() && obj_info.version_id == NULL_VERSION_ID {
+                            obj_info.mod_time.timestamp() > object_info.last_modified.timestamp() && obj_info.version_id == NULL_VERSION_ID {
                             repl_log_if(ctx, anyhow!("unable to replicate {}/{} (null). Newer version exists on target {}", bucket, object, tgt.endpoint_url()), &[]);
                             send_event_to(app, EventArgs {
                                 event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
@@ -308,7 +308,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     header_size += k.len() + v.len();
                 }
 
-                let opts = bandwidth::MonitorReaderOptions {
+                let options = bandwidth::MonitorReaderOptions {
                     bucket_options: bandwidth::BucketOptions {
                         name: obj_info.bucket.clone(),
                         replication_arn: tgt.arn.clone(),
@@ -323,7 +323,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     new_ctx = nc;
                     cancel = Some(c_);
                 }
-                let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+                let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
                 let perr: Option<Error>;
                 if is_mp {
                     perr = replicate_object_with_multipart(&app.cfg, ctx, &c, &tgt.bucket, &object, &mut r, &obj_info, put_opts).await.err();

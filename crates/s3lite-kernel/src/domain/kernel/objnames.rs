@@ -72,8 +72,8 @@ pub fn is_valid_object_prefix(object: &str) -> bool {
 }
 
 // HasSuffix - Suffix matcher, a case sensitive match.
-pub fn has_suffix(s: &str, suffix: &str) -> bool {
-    s.ends_with(suffix)
+pub fn has_suffix(text: &str, suffix: &str) -> bool {
+    text.ends_with(suffix)
 }
 
 // Check if the incoming path has bad path components,
@@ -207,11 +207,11 @@ mod tests {
 }
 
 /// retainSlash - retains slash from a path.
-pub fn retain_slash(s: &str) -> String {
-    if s == "" {
-        return s.to_string();
+pub fn retain_slash(text: &str) -> String {
+    if text == "" {
+        return text.to_string();
     }
-    format!("{}{}", s.strip_suffix(SLASH_SEPARATOR).unwrap_or(s), SLASH_SEPARATOR)
+    format!("{}{}", text.strip_suffix(SLASH_SEPARATOR).unwrap_or(text), SLASH_SEPARATOR)
 }
 
 /// path2BucketObjectWithBasePath returns bucket and prefix, if any, of a 'path'. basePath is trimmed from the front of
@@ -227,13 +227,13 @@ pub fn path2_bucket_object_with_base_path(base_path: &str, path: &str) -> (Strin
 }
 
 /// path2BucketObject returns bucket and prefix, if any, of a 'path'.
-pub fn path2_bucket_object(s: &str) -> (String, String) {
-    path2_bucket_object_with_base_path("", s)
+pub fn path2_bucket_object(text: &str) -> (String, String) {
+    path2_bucket_object_with_base_path("", text)
 }
 
 /// pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is.
-pub fn path_clean(p: &str) -> String {
-    let cp = crate::domain::kernel::pathx::clean(p);
+pub fn path_clean(path: &str) -> String {
+    let cp = crate::domain::kernel::pathx::clean(path);
     if cp == "." {
         return String::new();
     }

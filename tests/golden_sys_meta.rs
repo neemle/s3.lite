@@ -12,13 +12,13 @@ use s3lite_ctx::Ctx;
 use std::path::PathBuf;
 
 fn extract() -> (TempDir, Vec<PathBuf>) {
-    let tmp = TempDir::new("s3.lite-sys");
-    untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), tmp.path());
-    let base = tmp.path().join("multisitea").join("data").join("disterasure");
+    let temporary = TempDir::new("s3.lite-sys");
+    untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), temporary.path());
+    let base = temporary.path().join("multisitea").join("data").join("disterasure");
     let mut drives: Vec<PathBuf> = (1..=12).map(|i| base.join(format!("xl{}", i))).collect();
     drives.retain(|d| d.is_dir());
     assert_eq!(drives.len(), 12, "12 drives expected under {}", base.display());
-    (tmp, drives)
+    (temporary, drives)
 }
 
 /// read_inline_object reads one erasure-coded object whose data is inline in xl.meta from every drive
@@ -34,17 +34,17 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         }
         let mut x = XlMetaV2::default();
         x.load(&read(&p)).ok()?;
-        let fi = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
-        let vid = if fi.version_id.is_empty() { "null".to_string() } else { fi.version_id.clone() };
+        let file_info = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
+        let vid = if file_info.version_id.is_empty() { "null".to_string() } else { file_info.version_id.clone() };
         let inline = x.data.find(&vid).map(<[u8]>::to_vec);
-        found.push((fi, inline));
+        found.push((file_info, inline));
     }
     if found.is_empty() {
         return None;
     }
-    let (fi, _) = found[0].clone();
-    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).ok()?;
-    shards.resize(fi.erasure.data_blocks + fi.erasure.parity_blocks, Vec::new());
+    let (file_info, _) = found[0].clone();
+    let e = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).ok()?;
+    shards.resize(file_info.erasure.data_blocks + file_info.erasure.parity_blocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;
         if raw.len() < 32 {
@@ -56,16 +56,16 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         assert_eq!(h.sum(&[]), &raw[..32], "bitrot hash of {} on a drive", rel);
         shards[f.erasure.index - 1] = raw[32..].to_vec();
     }
-    fi0.replace(fi.clone());
+    fi0.replace(file_info.clone());
     e.decode_data_blocks(&mut shards).ok()?;
-    let mut out: Vec<u8> = shards[..fi.erasure.data_blocks].concat();
-    out.truncate(fi.size as usize);
+    let mut out: Vec<u8> = shards[..file_info.erasure.data_blocks].concat();
+    out.truncate(file_info.size as usize);
     Some(out)
 }
 
 /// canon decodes msgp into rmpv and sorts map entries, so payloads holding Go maps (random iteration
 /// order) can be compared independent of key order.
-fn canon(b: &[u8]) -> rmpv::Value {
+fn canon(bytes: &[u8]) -> rmpv::Value {
     fn norm(v: rmpv::Value) -> rmpv::Value {
         match v {
             rmpv::Value::Map(m) => {
@@ -77,8 +77,8 @@ fn canon(b: &[u8]) -> rmpv::Value {
             o => o,
         }
     }
-    let mut cur = std::io::Cursor::new(b);
-    norm(rmpv::decode::read_value(&mut cur).expect("msgp value"))
+    let mut current = std::io::Cursor::new(bytes);
+    norm(rmpv::decode::read_value(&mut current).expect("msgp value"))
 }
 
 #[test]

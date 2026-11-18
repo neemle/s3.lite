@@ -27,8 +27,8 @@ fn hostile_strings() -> Vec<String> {
 }
 
 fn no_panic<R>(what: &str, f: impl FnOnce() -> R) {
-    if let Err(msg) = catch_panic(f) {
-        panic!("{what} panicked: {msg}");
+    if let Err(message) = catch_panic(f) {
+        panic!("{what} panicked: {message}");
     }
 }
 
@@ -69,14 +69,14 @@ fn empty_request_value_lists_do_not_panic_policy_variables() {
     no_panic("condition variable", || {
         assert!(!f.evaluate(&cv(&[("prefix", &["home/alice/"]), ("username", &[])])));
     });
-    let st = Statement {
+    let state = Statement {
         effect: ALLOW,
         actions: new_action_set(GET_OBJECT_ACTION),
         resources: new_resource_strings(&["home/${aws:username}/*"]),
         ..Default::default()
     };
     no_panic("statement", || {
-        assert!(!st.is_allowed(&args_cv(GET_OBJECT_ACTION, "home", "alice/x", empty.clone())));
+        assert!(!state.is_allowed(&args_cv(GET_OBJECT_ACTION, "home", "alice/x", empty.clone())));
     });
 }
 
@@ -122,9 +122,9 @@ fn hostile_documents_are_rejected_without_panicking() {
     }
     // flip every byte to a few troublesome values, including invalid UTF-8 and multi-byte lead bytes
     for i in 0..bytes.len() {
-        for repl in [0x00u8, 0x22, 0x5c, 0x7b, 0x7d, 0xc3, 0xff] {
+        for replication in [0x00u8, 0x22, 0x5c, 0x7b, 0x7d, 0xc3, 0xff] {
             let mut doc = bytes.to_vec();
-            doc[i] = repl;
+            doc[i] = replication;
             no_panic("ParseConfig mutation", || {
                 let _ = parse_config(doc.as_slice());
                 let _ = parse_config_strict(doc.as_slice());

@@ -33,8 +33,8 @@ pub trait AnyReader: Read + Send {
 // Plain io.Reader (neither *Reader nor Tagger).
 pub struct PlainReader(pub Box<dyn Read + Send>);
 impl Read for PlainReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 impl AnyReader for PlainReader {}
@@ -42,11 +42,11 @@ impl AnyReader for PlainReader {}
 // io.Reader -> AsyncRead (the wrapped reader never blocks the executor longer than a plain Read does).
 pub(crate) struct AsyncAdapter<R: Read + Send + Unpin>(pub R);
 impl<R: Read + Send + Unpin> tokio::io::AsyncRead for AsyncAdapter<R> {
-    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        match this.0.read(buf.initialize_unfilled()) {
+        match this.0.read(buffer.initialize_unfilled()) {
             Ok(n) => {
-                buf.advance(n);
+                buffer.advance(n);
                 std::task::Poll::Ready(Ok(()))
             }
             Err(e) => std::task::Poll::Ready(Err(e)),
@@ -57,10 +57,10 @@ impl<R: Read + Send + Unpin> tokio::io::AsyncRead for AsyncAdapter<R> {
 // AsyncRead -> io.Reader (polls to completion on the calling thread).
 pub struct SyncAdapter<T: tokio::io::AsyncRead + Send + Unpin>(pub T);
 impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buf);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let mut rb = tokio::io::ReadBuf::new(buffer);
         let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }
@@ -68,10 +68,10 @@ impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
 // etag.Wrap(..) result as a hash.AnyReader (always a Tagger).
 pub(crate) struct EtagWrapReader(pub etag::WrapReader);
 impl Read for EtagWrapReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buf);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let mut rb = tokio::io::ReadBuf::new(buffer);
         let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }
@@ -87,10 +87,10 @@ impl AnyReader for EtagWrapReader {
 // etag.NewReader(..) result as a hash.AnyReader (always a Tagger).
 pub struct EtagReader(pub etag::Reader);
 impl Read for EtagReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buf);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let mut rb = tokio::io::ReadBuf::new(buffer);
         let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|cx| std::pin::Pin::new(&mut *inner).poll_read(cx, &mut rb)))?;
+        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
         Ok(rb.filled().len())
     }
 }
@@ -106,8 +106,8 @@ impl AnyReader for EtagReader {
 // A shared handle to a single src, as Go happily aliases the same reader in two wrappers.
 pub(crate) struct SharedAny(pub Arc<PMutex<Box<dyn AnyReader>>>);
 impl Read for SharedAny {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.lock().read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.lock().read(buffer)
     }
 }
 impl etag::Tagger for SharedAny {
@@ -185,10 +185,10 @@ pub struct Options {
 
 // NewReaderWithOpts is like NewReader but takes `Options` as argument, allowing
 // callers to indicate if they want to disable md5sum checksum.
-pub fn new_reader_with_opts(ctx: &Ctx, src: Box<dyn AnyReader>, opts: Options) -> Result<Reader> {
+pub fn new_reader_with_opts(ctx: &Ctx, source: Box<dyn AnyReader>, opts: Options) -> Result<Reader> {
     let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     // return hard limited reader
-    create_reader(ctx, src, &opts)
+    create_reader(ctx, source, &opts)
 }
 
 // NewReader returns a new Reader that wraps src and computes
@@ -206,7 +206,7 @@ pub fn new_reader_with_opts(ctx: &Ctx, src: Box<dyn AnyReader>, opts: Options) -
 // checksums multiple times.
 // NewReader enforces S3 compatibility strictly by ensuring caller
 // does not send more content than specified size.
-pub fn new_reader(ctx: &Ctx, src: Box<dyn AnyReader>, size: i64, md5_hex: &str, sha256_hex: &str, actual_size: i64) -> Result<Reader> {
+pub fn new_reader(ctx: &Ctx, source: Box<dyn AnyReader>, size: i64, md5_hex: &str, sha256_hex: &str, actual_size: i64) -> Result<Reader> {
     let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let opts = Options {
         md5_hex: md5_hex.to_string(),
@@ -215,7 +215,7 @@ pub fn new_reader(ctx: &Ctx, src: Box<dyn AnyReader>, size: i64, md5_hex: &str, 
         actual_size: actual_size,
         ..Default::default()
     };
-    create_reader(ctx, src, &opts)
+    create_reader(ctx, source, &opts)
 }
 
 // decodeDigests decodes the hex encoded reference MD5 and SHA256 values.
@@ -291,16 +291,16 @@ fn merge_into_hash_reader(mut taken: Reader, opts: &Options, md5: Vec<u8>, sha25
 }
 
 // wrapSource wraps src into the hard size limit and the MD5 (ETag) calculation that opts ask for.
-fn wrap_source(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options, md5: &[u8]) -> Box<dyn AnyReader> {
+fn wrap_source(ctx: CancellationToken, source: Box<dyn AnyReader>, opts: &Options, md5: &[u8]) -> Box<dyn AnyReader> {
     if opts.size < 0 {
-        if src.is_tagger() || opts.disable_md5 {
-            return src;
+        if source.is_tagger() || opts.disable_md5 {
+            return source;
         }
-        let r = AsyncAdapter(PlainReader2(src));
+        let r = AsyncAdapter(PlainReader2(source));
         return Box::new(EtagReader(etag::new_reader(ctx, Box::new(r), etag::ETag(md5.to_vec()), &opts.force_md5)));
     }
-    let is_tagger = src.is_tagger();
-    let shared = Arc::new(PMutex::new(src));
+    let is_tagger = source.is_tagger();
+    let shared = Arc::new(PMutex::new(source));
     let r = ioutil::hard_limit_reader(Box::new(SharedAny(shared.clone())), opts.size);
     if opts.disable_md5 {
         Box::new(PlainReader(r))
@@ -311,18 +311,18 @@ fn wrap_source(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options, 
     }
 }
 
-pub fn create_reader(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options) -> Result<Reader> {
+pub fn create_reader(ctx: CancellationToken, source: Box<dyn AnyReader>, opts: &Options) -> Result<Reader> {
     let (md5, sha256) = decode_digests(&opts.md5_hex, &opts.sha256_hex)?;
 
-    let mut src = src;
+    let mut source = source;
 
     // Merge the size, MD5 and SHA256 values if src is a Reader.
     // The size may be set to -1 by callers if unknown.
-    if let Some(taken) = src.take_hash_reader() {
+    if let Some(taken) = source.take_hash_reader() {
         return merge_into_hash_reader(taken, opts, md5, sha256);
     }
 
-    let src = wrap_source(ctx, src, opts, &md5);
+    let source = wrap_source(ctx, source, opts, &md5);
     let mut h: Option<Box<dyn DynDigest + Send>> = None;
     if sha256.len() != 0 {
         h = Some(Box::new(sha256::new()));
@@ -331,7 +331,7 @@ pub fn create_reader(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Opt
         size: opts.size,
         actual_size: opts.actual_size,
         state: PMutex::new(ReaderState {
-            src: src,
+            src: source,
             checksum: etag::ETag(md5),
             content_sha256: sha256,
             sha256: h,
@@ -352,8 +352,8 @@ pub fn create_reader(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Opt
 // Box<dyn AnyReader> as a plain Box<dyn Read> source.
 pub(crate) struct PlainReader2(pub Box<dyn AnyReader>);
 impl Read for PlainReader2 {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 

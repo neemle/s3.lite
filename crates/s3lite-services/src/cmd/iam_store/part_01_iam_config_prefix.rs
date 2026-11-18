@@ -38,10 +38,10 @@ pub(crate) async fn save_iam_format(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn I
     bootstrap_trace_msg(auth, "Load IAM format file");
     let mut iam_fmt = IamFormat::default();
     let path = get_iam_format_file_path();
-    if let Err(err) = store.load_iam_config(ctx, &mut iam_fmt, &path).await
-        && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
+    if let Err(error) = store.load_iam_config(ctx, &mut iam_fmt, &path).await
+        && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
             // if IAM format
-            return Err(err);
+            return Err(error);
         }
 
     if iam_fmt.version >= IAM_FORMAT_VERSION1 {

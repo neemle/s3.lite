@@ -13,46 +13,46 @@ use super::*;
 
 impl SiteReplicationSys {
     /// PeerBucketMakeWithVersioningHandler - creates bucket and enables versioning.
-    pub(crate) async fn peer_bucket_make_with_versioning_handler(&self, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn peer_bucket_make_with_versioning_handler(&self, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         // A create older than the local deletion tombstone is a replay: it must not resurrect the bucket (upstream #241).
-        if let Err(err) = check_bucket_create_not_stale(&obj_api, bucket, opts.created_at).await {
-            return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(err)).unwrap_err()).into());
+        if let Err(error) = check_bucket_create_not_stale(&obj_api, bucket, options.created_at).await {
+            return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(error)).unwrap_err()).into());
         }
 
-        if let Err(err) = obj_api.make_bucket(&GLOBAL_CONTEXT, bucket, opts.clone()).await {
+        if let Err(error) = obj_api.make_bucket(&GLOBAL_CONTEXT, bucket, options.clone()).await {
             // Check if this is a bucket exists error.
-            let ok1 = s3lite_errkit::find::<_, BucketExists>(&err).is_some();
-            let ok2 = s3lite_errkit::find::<_, BucketAlreadyExists>(&err).is_some();
+            let ok1 = s3lite_errkit::find::<_, BucketExists>(&error).is_some();
+            let ok2 = s3lite_errkit::find::<_, BucketAlreadyExists>(&error).is_some();
             if !ok1 && !ok2 {
-                return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(err)).unwrap_err()).into());
+                return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(error)).unwrap_err()).into());
             }
         }
         let (_lock_ctx, unlock) = match lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &obj_api, bucket).await {
             Ok(u) => u,
-            Err(err) => return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(err)).unwrap_err()).into()),
+            Err(error) => return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(error)).unwrap_err()).into()),
         };
         let res: Result<()> = async {
-            let mut meta = load_bucket_metadata_parse(self.deps().app, &GLOBAL_CONTEXT, &obj_api, bucket, true).await?;
-            let old_created = meta.created;
-            meta.set_created_at(opts.created_at);
-            rebase_bucket_config_defaults(&mut meta, old_created);
+            let mut metadata = load_bucket_metadata_parse(self.deps().app, &GLOBAL_CONTEXT, &obj_api, bucket, true).await?;
+            let old_created = metadata.created;
+            metadata.set_created_at(options.created_at);
+            rebase_bucket_config_defaults(&mut metadata, old_created);
 
-            let lock_enabled_for_versioning = opts.lock_enabled || !meta.object_lock_config_xml.is_empty();
-            enable_peer_bucket_versioning(&mut meta, lock_enabled_for_versioning)?;
-            if opts.lock_enabled && meta.object_lock_config_xml.is_empty() {
-                meta.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
-                if time_is_zero(&meta.object_lock_config_updated_at) {
-                    meta.object_lock_config_updated_at = meta.created;
+            let lock_enabled_for_versioning = options.lock_enabled || !metadata.object_lock_config_xml.is_empty();
+            enable_peer_bucket_versioning(&mut metadata, lock_enabled_for_versioning)?;
+            if options.lock_enabled && metadata.object_lock_config_xml.is_empty() {
+                metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
+                if time_is_zero(&metadata.object_lock_config_updated_at) {
+                    metadata.object_lock_config_updated_at = metadata.created;
                 }
             }
-            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &obj_api, &mut meta).await
+            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &obj_api, &mut metadata).await
         }
         .await;
         unlock();
-        if let Err(err) = res {
-            return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(err)).unwrap_err()).into());
+        if let Err(error) = res {
+            return Err(wrap_sr_err(self.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(error)).unwrap_err()).into());
         }
 
         // Load updated bucket metadata into memory as new metadata updated.
@@ -62,12 +62,12 @@ impl SiteReplicationSys {
 
     /// PeerBucketConfigureReplHandler - configures replication remote and
     /// replication rules to all other peers for the local bucket.
-    pub(crate) async fn peer_bucket_configure_repl_handler(&self, repl: &ReplState, bucket: &str) -> Result<()> {
+    pub(crate) async fn peer_bucket_configure_repl_handler(&self, replication: &ReplState, bucket: &str) -> Result<()> {
         let deps = self.deps();
         let state = self.clone_state();
         let creds = match state.get_peer_creds(deps.iam) {
             Ok(c) => c,
-            Err(err) => return Err(wrap_sr_err(err).into()),
+            Err(error) => return Err(wrap_sr_err(error).into()),
         };
 
         // The following function, creates a bucket remote and sets up a bucket
@@ -78,14 +78,14 @@ impl SiteReplicationSys {
             if *d == self.deployment_id() {
                 continue;
             }
-            err_map.insert(d.clone(), ConfigurePeerCtx { repl, deps: self.deps(), state: &state, creds: &creds }.configure_peer_fn(bucket, d, peer).await);
+            err_map.insert(d.clone(), ConfigurePeerCtx { repl: replication, deps: self.deps(), state: &state, creds: &creds }.configure_peer_fn(bucket, d, peer).await);
         }
         state.to_error_from_err_map(&err_map, CONFIGURE_REPLICATION)
     }
 
     /// PeerBucketDeleteHandler - deletes bucket on local in response to a delete
     /// bucket request from a peer.
-    pub(crate) async fn peer_bucket_delete_handler(&self, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn peer_bucket_delete_handler(&self, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -95,12 +95,12 @@ impl SiteReplicationSys {
         if let Some(dns) = self.deps().cfg.dns_config.as_ref() {
             dns.delete(bucket).await?;
         }
-        if let Err(err) = obj_api.delete_bucket(&GLOBAL_CONTEXT, bucket, opts).await {
+        if let Err(error) = obj_api.delete_bucket(&GLOBAL_CONTEXT, bucket, options).await {
             if let Some(dns) = self.deps().cfg.dns_config.as_ref()
                 && let Err(err2) = dns.put(bucket).await {
                     repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to restore bucket DNS entry {err2}, please fix it manually"), &[]);
                 }
-            return Err(err);
+            return Err(error);
         }
 
         self.deps().notify.notification_sys.delete_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
@@ -150,11 +150,11 @@ impl SiteReplicationSys {
         }
 
         let (versioned, repl_item_err) = self.replication_item(&GLOBAL_CONTEXT, item).await;
-        if let Err(err) = repl_item_err {
-            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+        if let Err(error) = repl_item_err {
+            if s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) {
                 return Ok(());
             }
-            return Err(err);
+            return Err(error);
         }
 
         let (state, ok) = self.state_snapshot();
@@ -172,7 +172,7 @@ impl SiteReplicationSys {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &d) {
                             Ok(c) => c,
-                            Err(err) => return Err(wrap_sr_err(err).into()),
+                            Err(error) => return Err(wrap_sr_err(error).into()),
                         };
 
                         let (_, r) = execute_iam_revision_request(&site_client, Some(&IamRevisionBatch { version: IAM_REVISION_PROTOCOL, items: vec![versioned_ref.clone()] })).await;
@@ -196,7 +196,7 @@ impl SiteReplicationSys {
                 && p.update_date > updated_at {
                     return Ok(());
                 }
-        let err: Result<()> = match p {
+        let error: Result<()> = match p {
             None => {
                 self.deps().iam.iam_sys.delete_policy(&ctx, policy_name, true).await
             }
@@ -204,8 +204,8 @@ impl SiteReplicationSys {
                 self.deps().iam.iam_sys.set_policy(&ctx, policy_name, p).await.map(|_| ())
             }
         };
-        if let Err(err) = err {
-            return iam_replication_error(err).map_or(Ok(()), Err);
+        if let Err(error) = error {
+            return iam_replication_error(error).map_or(Ok(()), Err);
         }
         Ok(())
     }
@@ -236,10 +236,10 @@ async fn configure_peer_fn(&self, bucket: &str, d: &str, peer: &admin_types::Pee
     // rule ID - if the rule already exists, it is just replaced.
     let replication_config_s = match self.deps.buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
         Ok((c, _)) => Some(c),
-        Err(err) => {
-            let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err).is_some();
+        Err(error) => {
+            let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some();
             if !ok {
-                return Err(err);
+                return Err(error);
             }
             None
         }
@@ -293,19 +293,19 @@ async fn configure_peer_fn(&self, bucket: &str, d: &str, peer: &admin_types::Pee
         if update_bw {
             target_to_update.bandwidth_limit = peer.default_bandwidth.limit as i64;
         }
-        if let Err(err) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, &target_to_update, true).await {
-            return state.annotate_peer_err(&peer.name, "Bucket target update error", Err(err));
+        if let Err(error) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, &target_to_update, true).await {
+            return state.annotate_peer_err(&peer.name, "Bucket target update error", Err(error));
         }
         let targets = match repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket) {
             Ok(t) => t,
-            Err(err) => return Err(wrap_sr_err(err).into()),
+            Err(error) => return Err(wrap_sr_err(error).into()),
         };
         let tgt_bytes = match serde_json::to_vec(&targets) {
             Ok(t) => t,
-            Err(err) => return Err(wrap_sr_err(err).into()),
+            Err(error) => return Err(wrap_sr_err(error).into()),
         };
-        if let Err(err) = self.deps.buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, tgt_bytes).await {
-            return Err(wrap_sr_err(err).into());
+        if let Err(error) = self.deps.buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, tgt_bytes).await {
+            return Err(wrap_sr_err(error).into());
         }
     }
     // no replication rule for this peer or target ARN missing in bucket targets
@@ -331,8 +331,8 @@ async fn configure_peer_fn(&self, bucket: &str, d: &str, peer: &admin_types::Pee
         (bucket_target.arn, exists) = repl.bucket_target_sys.get_remote_arn(bucket, Some(&bucket_target), &peer.deployment_id);
         if !exists {
             // persist newly generated ARN to targets and metadata on disk
-            if let Err(err) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, &bucket_target, false).await {
-                return state.annotate_peer_err(&peer.name, "Bucket target creation error", Err(err));
+            if let Err(error) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, &bucket_target, false).await {
+                return state.annotate_peer_err(&peer.name, "Bucket target creation error", Err(error));
             }
             let targets = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket)?;
             let tgt_bytes = serde_json::to_vec(&targets)?;
@@ -360,26 +360,26 @@ async fn configure_peer_fn(&self, bucket: &str, d: &str, peer: &admin_types::Pee
         ..Default::default()
     };
 
-    let mut err: Result<()> = Ok(());
+    let mut error: Result<()> = Ok(());
     if has_rule {
         if rule_arn != opts.dest_bucket {
             // remove stale replication rule and replace rule with correct target ARN
             if replication_config.rules.len() > 1 {
-                err = replication_config.remove_rule(&opts);
+                error = replication_config.remove_rule(&opts);
             } else {
                 replication_config = replication::Config::default();
             }
-            if err.is_ok() {
-                err = replication_config.add_rule(&opts);
+            if error.is_ok() {
+                error = replication_config.add_rule(&opts);
             }
         } else {
-            err = replication_config.edit_rule(&opts);
+            error = replication_config.edit_rule(&opts);
         }
     } else {
-        err = replication_config.add_rule(&opts);
+        error = replication_config.add_rule(&opts);
     }
-    if let Err(err) = err {
-        return state.annotate_peer_err(&peer.name, "Error adding bucket replication rule", Err(err));
+    if let Err(error) = error {
+        return state.annotate_peer_err(&peer.name, "Error adding bucket replication rule", Err(error));
     }
 
     // Now convert the configuration back to server's type so we can

@@ -112,8 +112,8 @@ pub trait XlStorageHost: Send + Sync + 'static {
         Vec::with_capacity(cap)
     }
     /// Engine hook: runs the data scanner over `disk`. Without an installed scanner the call fails.
-    async fn ns_scanner(&self, _disk: &Arc<XlStorage>, _ctx: &Ctx, req: NsScanRequest) -> Result<DataUsageCache> {
-        crate::support::close_updates(req.updates);
+    async fn ns_scanner(&self, _disk: &Arc<XlStorage>, _ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
+        crate::support::close_updates(request.updates);
         Err(anyhow!("data scanner is not installed"))
     }
     /// `scannerIdleMode`: whether the scanner should sleep between folders (throttled mode).
@@ -128,8 +128,8 @@ pub trait XlStorageHost: Send + Sync + 'static {
     /// Engine hook: migrates the `format.json` below `export` to the current version and returns its bytes and file
     /// info.
     /// The default reads the file as it is.
-    fn format_migrate(&self, export: &str, sys: &SysDirs) -> Result<(Vec<u8>, std::fs::Metadata)> {
-        crate::support::read_format_file(export, sys)
+    fn format_migrate(&self, export: &str, sys_dirs: &SysDirs) -> Result<(Vec<u8>, std::fs::Metadata)> {
+        crate::support::read_format_file(export, sys_dirs)
     }
     /// Engine hook: moves the temporary area of the drive at `disk_path` aside on start-up (default: nothing).
     fn cleanup_tmp(&self, _disk_path: &str, _sys: &SysDirs) {}

@@ -29,8 +29,8 @@ pub fn empty_body() -> ReqBody {
 
 /// A body streamed from an async reader (no length is known: the request goes out chunked unless it carries its own
 /// Content-Length).
-pub fn async_reader_body<R: tokio::io::AsyncRead + Send + 'static>(r: R) -> ReqBody {
-    reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(r)).map_err(std::io::Error::other).boxed_unsync()
+pub fn async_reader_body<R: tokio::io::AsyncRead + Send + 'static>(reader: R) -> ReqBody {
+    reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(reader)).map_err(std::io::Error::other).boxed_unsync()
 }
 
 /// A streamed body as an async reader of its data frames.
@@ -47,9 +47,9 @@ pub async fn collect_response(resp: http::Response<ReqBody>) -> Result<HttpRespo
 }
 
 /// Sends a buffered request until `ctx` ends (Go: a request built with `NewRequestWithContext`).
-pub async fn round_trip_ctx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, req: HttpRequest) -> Result<HttpResponse> {
+pub async fn round_trip_ctx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, request: HttpRequest) -> Result<HttpResponse> {
     tokio::select! {
-        r = tr.round_trip(req) => r,
+        r = tr.round_trip(request) => r,
         _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
     }
 }
@@ -87,8 +87,8 @@ impl<T: RoundTripper + ?Sized> RoundTripper for Arc<T> {
         (**self).round_trip_stream(req).await
     }
 
-    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse> {
-        (**self).round_trip(req).await
+    async fn round_trip(&self, request: HttpRequest) -> Result<HttpResponse> {
+        (**self).round_trip(request).await
     }
 }
 

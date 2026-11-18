@@ -29,12 +29,12 @@ impl Sink {
 
     /// The headers set so far are added to the s3s response (a header of the same name replaces the one s3s derived from
     /// the output fields); a status the helpers wrote becomes the status of the response.
-    pub(crate) fn apply<T>(self, resp: &mut S3Response<T>) {
+    pub(crate) fn apply<T>(self, response: &mut S3Response<T>) {
         // HeaderMap::extend replaces the values of a name once and appends the following ones, as the helpers wrote them.
-        resp.headers.extend(self.headers);
+        response.headers.extend(self.headers);
         if let Some(status) = self.status {
-            resp.status = Some(status);
-            resp.extensions.insert(StatusOverride(status));
+            response.status = Some(status);
+            response.extensions.insert(StatusOverride(status));
         }
     }
 }

@@ -265,14 +265,14 @@ impl IAMStoreSys {
         // Keep cache writers serialized, but let authentication use the committed
         // cache while the replacement is loaded into this private map.
         cache.unlock_cache();
-        let err: Result<()> = async {
+        let error: Result<()> = async {
             self.load_policy_docs(ctx, &mut m).await?;
             ctx.err().map_or(Ok(()), |e| Err(e.into()))
         }.await;
         cache.relock_cache();
-        err?;
-        if let Some(err) = ctx.err() {
-            return Err(err.into());
+        error?;
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
         }
 
         // Sets default canned policies
@@ -298,14 +298,14 @@ impl IAMStoreSys {
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
         cache.unlock_cache();
-        let err: Result<()> = async {
+        let error: Result<()> = async {
             self.load_policy_docs(ctx, &mut m).await?;
             ctx.err().map_or(Ok(()), |e| Err(e.into()))
         }.await;
         cache.relock_cache();
-        err?;
-        if let Some(err) = ctx.err() {
-            return Err(err.into());
+        error?;
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
         }
 
         // Sets default canned policies

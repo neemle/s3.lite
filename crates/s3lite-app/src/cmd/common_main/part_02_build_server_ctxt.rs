@@ -15,20 +15,20 @@ pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Resul
 
     let cxml = ctx.crossdomain_xml.clone();
     if cxml != "" {
-        let buf = std::fs::read(&cxml)?;
-        ctxt.cross_domain_xml = String::from_utf8_lossy(&buf).to_string();
+        let buffer = std::fs::read(&cxml)?;
+        ctxt.cross_domain_xml = String::from_utf8_lossy(&buffer).to_string();
     }
 
     // Check "no-compat" flag from command line argument.
     ctxt.strict_s3_compat = !ctx.no_compat;
 
-    if let Some(dir) = &ctx.config_dir {
-        ctxt.config_dir = dir.clone();
+    if let Some(directory) = &ctx.config_dir {
+        ctxt.config_dir = directory.clone();
         ctxt.config_dir_set = true;
     }
 
-    if let Some(dir) = &ctx.certs_dir {
-        ctxt.certs_dir = dir.clone();
+    if let Some(directory) = &ctx.certs_dir {
+        ctxt.certs_dir = directory.clone();
         ctxt.certs_dir_set = true;
     }
 
@@ -96,11 +96,11 @@ pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
         logger::enable_anonymous();
     }
 
-    let addr = ctxt.addr.clone();
+    let address = ctxt.addr.clone();
 
-    set_server_host_port(app, &addr);
+    set_server_host_port(app, &address);
 
-    *app.rt.srv_addr.write() = addr;
+    *app.rt.srv_addr.write() = address;
 
     init_config_dir(app, &ctxt.config_dir, ctxt.config_dir_set);
     init_certs_dirs(app, &ctxt.certs_dir, ctxt.certs_dir_set, ctxt.config_dir_set);
@@ -110,8 +110,8 @@ pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
 }
 
 /// The host and the port of the S3 address; port 0 selects a free port.
-fn set_server_host_port(app: App, addr: &str) {
-    let (h, p) = must_split_host_port(addr);
+fn set_server_host_port(app: App, address: &str) {
+    let (h, p) = must_split_host_port(address);
     *app.rt.srv_host.write() = h;
     *app.rt.srv_port.write() = p;
     if *app.rt.srv_port.read() == "0" {
@@ -124,8 +124,8 @@ fn set_server_host_port(app: App, addr: &str) {
 fn must_get_free_port(failure: &str) -> String {
     match xnet::get_free_port() {
         Ok(p) => p.string(),
-        Err(err) => {
-            logger::log_fatal(&err, failure, &[]);
+        Err(error) => {
+            logger::log_fatal(&error, failure, &[]);
             unreachable!()
         }
     }
@@ -138,8 +138,8 @@ fn init_config_dir(app: App, config_dir: &str, config_set: bool) {
         Ok(d) => {
             *app.rt.config_dir.write() = d;
         }
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Unable to initialize the (deprecated) config directory", &[]);
+        Err(error) => {
+            logger::fatal_if(Some(&error), "Unable to initialize the (deprecated) config directory", &[]);
         }
     }
     if !config_set {
@@ -172,8 +172,8 @@ fn init_certs_dirs(app: App, certs_dir_: &str, certs_set: bool, config_set: bool
         Ok(d) => {
             *app.rt.certs_dir.write() = d;
         }
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Unable to initialize the certs directory", &[]);
+        Err(error) => {
+            logger::fatal_if(Some(&error), "Unable to initialize the certs directory", &[]);
         }
     }
 
@@ -280,14 +280,14 @@ pub(crate) fn pars_env_entry(env_entry: &str) -> Result<EnvKV> {
 }
 
 /// Remove quotes from the value if found
-fn unquote_env_value(val: String) -> String {
-    if val.len() >= 2 {
-        let quote = val.as_bytes()[0];
-        if (quote == b'"' || quote == b'\'') && val.as_bytes()[val.len() - 1] == quote {
-            return val[1..val.len() - 1].to_string();
+fn unquote_env_value(value: String) -> String {
+    if value.len() >= 2 {
+        let quote = value.as_bytes()[0];
+        if (quote == b'"' || quote == b'\'') && value.as_bytes()[value.len() - 1] == quote {
+            return value[1..value.len() - 1].to_string();
         }
     }
-    val
+    value
 }
 
 /// Similar to os.Environ returns a copy of strings representing
@@ -302,12 +302,12 @@ pub(crate) fn srv_environ_from_file(env_config_file: &str) -> Result<Vec<EnvKV>>
     for line in scanner.lines() {
         let line = match line {
             Ok(l) => l,
-            Err(err) => return Err(anyhow!("{env_config_file}: {err}")),
+            Err(error) => return Err(anyhow!("{env_config_file}: {error}")),
         };
         line_no += 1;
         let ekv = match pars_env_entry(&line) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("{env_config_file}:{line_no}: {err}")),
+            Err(error) => return Err(anyhow!("{env_config_file}:{line_no}: {error}")),
         };
         if ekv.skip {
             // Skips empty lines

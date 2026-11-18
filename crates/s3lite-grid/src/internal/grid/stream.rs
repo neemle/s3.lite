@@ -34,10 +34,10 @@ pub struct Stream {
 
 impl Stream {
     // Send a payload to the remote server.
-    pub async fn deliver_entry(&self, b: Vec<u8>) -> Result<()> {
+    pub async fn deliver_entry(&self, bytes: Vec<u8>) -> Result<()> {
         let Some(requests) = &self.requests else { return Err(anyhow!("stream does not accept requests")) };
         tokio::select! {
-            r = requests.send(b) => {
+            r = requests.send(bytes) => {
                 match r {
                     Ok(()) => Ok(()),
                     Err(e) => Err(anyhow::Error::new(e)),

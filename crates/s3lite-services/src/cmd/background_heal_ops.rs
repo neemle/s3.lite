@@ -103,7 +103,7 @@ pub(crate) async fn wait_for_low_http_req(app: &AppState) {
 }
 
 pub(crate) async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
-    let (heal, rt) = (&app.heal, &app.rt);
+    let (heal, runtime) = (&app.heal, &app.rt);
     let bg_seq = new_bg_heal_sequence(app);
     // Run the background healer
     for _ in 0..heal.background_heal_routine.workers {
@@ -114,7 +114,7 @@ pub(crate) async fn init_background_healing(app: &'static AppState, ctx: &Ctx, o
         });
     }
 
-    heal.background_heal_state.launch_new_heal_sequence(rt, bg_seq, obj_api).await;
+    heal.background_heal_state.launch_new_heal_sequence(runtime, bg_seq, obj_api).await;
 }
 
 impl HealRoutine {
@@ -176,8 +176,8 @@ pub(crate) fn new_heal_routine() -> HealRoutine {
     let env_heal_workers = env::get_value("_S3LITE_HEAL_WORKERS", "");
     if !env_heal_workers.is_empty() {
         match env_heal_workers.parse::<i64>() {
-            Err(err) => {
-                bug_log_if(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {err}"), &[]);
+            Err(error) => {
+                bug_log_if(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {error}"), &[]);
             }
             Ok(num_healers) => {
                 workers = num_healers as usize;
@@ -190,25 +190,25 @@ pub(crate) fn new_heal_routine() -> HealRoutine {
     }
 
     // unbuffered Go channel approximated by a capacity-1 mpsc channel
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
     HealRoutine {
-        tasks: tx,
-        tasks_rx: Arc::new(tokio::sync::Mutex::new(rx)),
+        tasks: sender,
+        tasks_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         workers,
     }
 }
 
 // healDiskFormat - heals format.json, return value indicates if a
 // failure error occurred.
-pub(crate) async fn heal_disk_format(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-    let res = obj_api.heal_format(ctx, opts.dry_run).await;
+pub(crate) async fn heal_disk_format(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    let res = obj_api.heal_format(ctx, options.dry_run).await;
 
     // return any error, ignore error returned when disks have
     // already healed.
     match res {
-        Err(err) => {
-            if err.to_string() != ErasureError::NoHealRequired.to_string() {
-                return Err(err);
+        Err(error) => {
+            if error.to_string() != ErasureError::NoHealRequired.to_string() {
+                return Err(error);
             }
             Ok(admin_types::HealResultItem::default())
         }

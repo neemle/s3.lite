@@ -131,14 +131,14 @@ impl ReplicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
+pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
     let mut r = ReplicateDecision {
         targets_map: HashMap::new(),
     };
-    if s.is_empty() {
+    if text.is_empty() {
         return (r, None);
     }
-    for p in s.split(',') {
+    for p in text.split(',') {
         if p.is_empty() {
             continue;
         }

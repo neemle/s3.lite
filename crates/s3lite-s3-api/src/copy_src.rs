@@ -38,36 +38,36 @@ pub(crate) struct Source {
 
 impl Source {
     /// The header is a percent-encoded `/bucket/key?versionId=...`; an empty bucket or key is an invalid source.
-    pub(crate) fn parse(cx: &Cx, header: &str, trim_slash: bool) -> S3Result<Source> {
+    pub(crate) fn parse(context: &Cx, header: &str, trim_slash: bool) -> S3Result<Source> {
         let (path, version) = match nu::parse_text(header) {
             Ok(u) => (u.path.clone(), u.query().get_value(xhttp::VERSION_ID).trim().to_string()),
             Err(_) => (header.to_string(), String::new()),
         };
         let (bucket, object) = path2_bucket_object(&path);
         if bucket.is_empty() || object.is_empty() {
-            return Err(cx.deny(ERR_INVALID_COPY_SOURCE));
+            return Err(context.deny(ERR_INVALID_COPY_SOURCE));
         }
         let object = if trim_slash { trim_leading_slash(&object) } else { object };
         let src = Source { bucket, object, version };
-        src.check_version(cx)?;
+        src.check_version(context)?;
         Ok(src)
     }
 
     /// A version id is `null` or a UUID; anything else names no version.
-    fn check_version(&self, cx: &Cx) -> S3Result<()> {
+    fn check_version(&self, context: &Cx) -> S3Result<()> {
         let v = &self.version;
         if v.is_empty() || v == NULL_VERSION_ID || uuid::Uuid::parse_str(v).is_ok() {
             return Ok(());
         }
         let err = VersionNotFound { bucket: self.bucket.clone(), object: self.object.clone(), version_id: v.clone(), ..Default::default() };
-        Err(cx.fail(&anyhow::Error::new(err)))
+        Err(context.fail(&anyhow::Error::new(err)))
     }
 
     /// GetObject on the source before it is read: the tags the policy may ask for are not known yet, so every candidate counts.
-    pub(crate) async fn authorize_potential(&self, cx: &Cx) -> S3Result<()> {
-        let auth = cx.auth();
-        let code = with_scoped_req_object(&cx.ctx, &self.bucket, &self.object, &self.version, || {
-            authorize_versioned_request_with_potential_tags(&auth, &cx.ctx, &cx.head, (policy::GET_OBJECT_ACTION, &self.version))
+    pub(crate) async fn authorize_potential(&self, context: &Cx) -> S3Result<()> {
+        let auth = context.auth();
+        let code = with_scoped_req_object(&context.ctx, &self.bucket, &self.object, &self.version, || {
+            authorize_versioned_request_with_potential_tags(&auth, &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &self.version))
         })
         .await;
         verdict(code)
@@ -110,9 +110,9 @@ impl SourceReader {
 }
 
 impl AsyncRead for SourceReader {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let mut inner = self.0.lock().unwrap();
-        Pin::new(&mut *inner).poll_read(cx, buf)
+        Pin::new(&mut *inner).poll_read(cx, buffer)
     }
 }
 
@@ -160,8 +160,8 @@ impl Seen {
         if code != ERR_NONE {
             return Some(from_code(code));
         }
-        if let (_, Some(err)) = decrypt_object_info((&self.state.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
-            return Some(from_err(&self.ctx, &err));
+        if let (_, Some(error)) = decrypt_object_info((&self.state.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
+            return Some(from_err(&self.ctx, &error));
         }
         precondition(&self.head, &oi).or_else(|| self.range_err.clone().map(from_api))
     }
@@ -182,25 +182,25 @@ impl Seen {
 
 /// Opens the source for reading under `ctx` (the lock context of the copy) with the callback that authorizes the existing
 /// tags and evaluates the copy-source preconditions against the stored object.
-pub(crate) async fn open(w: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan) -> S3Result<Opened> {
+pub(crate) async fn open(writer: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan) -> S3Result<Opened> {
     let seen = Seen {
-        state: w.state,
-        ctx: w.cx.ctx.clone(),
-        head: Arc::new(w.head.clone()),
+        state: writer.state,
+        ctx: writer.cx.ctx.clone(),
+        head: Arc::new(writer.head.clone()),
         src: src.clone(),
         tags: Arc::default(),
         verdict: Verdict::default(),
         range_err: plan.range_err.take(),
     };
     plan.opts.check_precond_fn = Some(seen.callback());
-    let request = ReadRequest { rs: plan.range, h: w.head.headers.clone() };
-    let got = w.cx.objects.get_object_n_info(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
+    let request = ReadRequest { rs: plan.range, h: writer.head.headers.clone() };
+    let got = writer.cx.objects.get_object_n_info(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
     if let Some(refused) = seen.verdict.lock().unwrap().take() {
         return Err(refused);
     }
     match got {
         Ok(gr) => finish_open(&seen, gr).await,
-        Err(err) => Err(read_failure(w, &seen, &err).await),
+        Err(error) => Err(read_failure(writer, &seen, &error).await),
     }
 }
 
@@ -215,7 +215,7 @@ async fn finish_open(seen: &Seen, gr: GetObjectReader) -> S3Result<Opened> {
 }
 
 /// A source that cannot be read: the caller who may not read it sees AccessDenied, not the reason.
-async fn read_failure(w: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
+async fn read_failure(writer: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
     let stored = seen.tags.lock().unwrap().clone();
     let code = match stored {
         Some(tags) => seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), &tags).await,
@@ -224,7 +224,7 @@ async fn read_failure(w: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
     if code != ERR_NONE {
         return from_code(code);
     }
-    w.fail(err)
+    writer.fail(err)
 }
 
 /// `x-amz-copy-source-if-*`: modified-since, unmodified-since, match and none-match, all answered with 412 (the object's

@@ -70,14 +70,14 @@ impl IAMStoreSys {
                     // Retain writeMu to serialize cache revisions, but let cached
                     // authorization readers proceed while storage is unavailable.
                     cache.unlock_cache();
-                    let err: Result<()> = self.load_policy_doc(&ctx, name, &mut loaded).await;
+                    let error: Result<()> = self.load_policy_doc(&ctx, name, &mut loaded).await;
                     cache.relock_cache();
                     ctx.cancel();
-                    if let Err(e) = &err
+                    if let Err(e) = &error
                         && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                             continue;
                         }
-                    if let Err(e) = err {
+                    if let Err(e) = error {
                         return Err(anyhow!("load IAM policy {name:?}: {e}"));
                     }
                     match loaded.get(name) {

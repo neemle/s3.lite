@@ -161,21 +161,21 @@ pub type Targets = Vec<Target>;
 
 impl Config {
     /// GetKVS - get kvs from specific subsystem.
-    pub fn get_kvs(&self, s: &str, default_kvs: &HashMap<String, KVS>) -> Result<Targets> {
-        if s.len() == 0 {
+    pub fn get_kvs(&self, text: &str, default_kvs: &HashMap<String, KVS>) -> Result<Targets> {
+        if text.len() == 0 {
             return Err(errorf("input cannot be empty".to_string()).into());
         }
-        let inputs: Vec<&str> = s.split_whitespace().collect();
+        let inputs: Vec<&str> = text.split_whitespace().collect();
         if inputs.len() > 1 {
-            return Err(errorf(format!("invalid number of arguments {}", s)).into());
+            return Err(errorf(format!("invalid number of arguments {}", text)).into());
         }
         let sub_system_value: Vec<String> =
             inputs[0].splitn(2, SUB_SYSTEM_SEPARATOR).map(std::string::ToString::to_string).collect();
         if !is_known_sub_system(&sub_system_value) {
-            return Err(errorf(format!("unknown sub-system {}", s)).into());
+            return Err(errorf(format!("unknown sub-system {}", text)).into());
         }
         if sub_system_value.len() == 2 {
-            let wanted = SingleTarget { input: s, sub_system: inputs[0], parts: &sub_system_value };
+            let wanted = SingleTarget { input: text, sub_system: inputs[0], parts: &sub_system_value };
             return Ok(vec![self.single_target(&wanted, default_kvs)?]);
         }
         Ok(self.targets_with_prefix(&sub_system_value[0], default_kvs))
@@ -243,9 +243,9 @@ impl Config {
     }
 
     /// DelKVS - delete a specific key.
-    pub fn del_kvs(&mut self, s: &str) -> Result<()> {
+    pub fn del_kvs(&mut self, text: &str) -> Result<()> {
         let c = self;
-        let (sub_sys, inputs, tgt, err) = get_sub_sys(s);
+        let (sub_sys, inputs, tgt, err) = get_sub_sys(text);
         if let Some(err) = err {
             if !SUB_SYSTEMS.includes(&sub_sys) && inputs.len() == 1 {
                 // Unknown sub-system found try to remove it anyways.
@@ -331,19 +331,19 @@ fn del_keys_from(mut curr_kvs: KVS, sub_sys: &str, del_keys: &str) -> Result<KVS
 
 /// GetSubSys - extracts subssystem info from given config string
 /// Go returns (subSys, inputs, tgt, e error); here the 4th value is Option<error>.
-pub fn get_sub_sys(s: &str) -> (String, Vec<String>, String, Option<anyhow::Error>) {
+pub fn get_sub_sys(text: &str) -> (String, Vec<String>, String, Option<anyhow::Error>) {
     let mut sub_sys = String::new();
     let mut inputs: Vec<String> = Vec::new();
     let mut tgt = DEFAULT.to_string();
-    if s.len() == 0 {
+    if text.len() == 0 {
         return (sub_sys, inputs, tgt, Some(errorf("input arguments cannot be empty".to_string()).into()));
     }
-    inputs = s.splitn(2, KV_SPACE_SEPARATOR).map(std::string::ToString::to_string).collect();
+    inputs = text.splitn(2, KV_SPACE_SEPARATOR).map(std::string::ToString::to_string).collect();
 
     let sub_system_value: Vec<String> = inputs[0].splitn(2, SUB_SYSTEM_SEPARATOR).map(std::string::ToString::to_string).collect();
     sub_sys = sub_system_value[0].to_string();
     if !SUB_SYSTEMS.includes(&sub_sys) {
-        return (sub_sys, inputs, tgt, Some(errorf(format!("unknown sub-system {}", s)).into()));
+        return (sub_sys, inputs, tgt, Some(errorf(format!("unknown sub-system {}", text)).into()));
     }
 
     if SUB_SYSTEMS_SINGLE_TARGETS.includes(&sub_system_value[0]) && sub_system_value.len() == 2 {

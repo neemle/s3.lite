@@ -115,9 +115,9 @@ pub(crate) fn get_last_keypath_component(e: &Expression) -> (String, bool) {
         return (String::new(), false);
     }
     let mut ps = jpath.string();
-    if let Some(idx) = ps.rfind('.') {
+    if let Some(index) = ps.rfind('.') {
         // Get last part of path string.
-        ps = ps[idx + 1..].to_string();
+        ps = ps[index + 1..].to_string();
     }
     (ps, true)
 }

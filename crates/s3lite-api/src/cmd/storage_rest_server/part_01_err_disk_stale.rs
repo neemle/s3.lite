@@ -46,8 +46,8 @@ pub struct StorageRESTServer {
 
 impl StorageRESTServer {
     pub fn get_storage(&self) -> Option<GuardedStorage> {
-        let st = get_storage_via_endpoint(&self.drives, &self.endpoint);
-        let st = match st {
+        let state = get_storage_via_endpoint(&self.drives, &self.endpoint);
+        let state = match state {
             None => {
                 // Must stay an untyped nil. IsAuthValid and checkID compare the result
                 // against nil before authenticating, and a nil interface wrapped in a
@@ -56,11 +56,11 @@ impl StorageRESTServer {
                 // into a nil dereference.
                 return None;
             }
-            Some(st) => st,
+            Some(state) => state,
         };
         // Reject traversal in paths carried by request bodies and grid RPC frames,
         // neither of which the global HTTP middleware can see. See guardedStorage.
-        Some(GuardedStorage { storage_api: st, meta: self.meta })
+        Some(GuardedStorage { storage_api: state, meta: self.meta })
     }
 
 }

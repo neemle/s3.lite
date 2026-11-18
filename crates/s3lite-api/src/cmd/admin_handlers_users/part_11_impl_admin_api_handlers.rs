@@ -82,24 +82,24 @@ impl IamImport {
 }
 
 /// The error reply of a file of the import that cannot be read (the API error code and the cause).
-fn import_fail(c: &AdminCall, code: APIErrorCode, err: impl std::fmt::Display, file: &str, entity: &str) -> AdminErr {
-    c.fail_api(import_error_with_api_err(&c.ctx, code, err, file, entity))
+fn import_fail(call: &AdminCall, code: APIErrorCode, error: impl std::fmt::Display, file: &str, entity: &str) -> AdminErr {
+    call.fail_api(import_error_with_api_err(&call.ctx, code, error, file, entity))
 }
 
 /// The error reply of an entity of the import that cannot be applied.
-fn import_failed(c: &AdminCall, err: impl std::fmt::Display, file: &str, entity: &str) -> AdminErr {
-    c.fail_api(import_error(&c.ctx, err, file, entity))
+fn import_failed(call: &AdminCall, error: impl std::fmt::Display, file: &str, entity: &str) -> AdminErr {
+    call.fail_api(import_error(&call.ctx, error, file, entity))
 }
 
 /// The JSON document of a file of the import, or none when the zip has no such file.
-fn zip_entry_json<T: serde::de::DeserializeOwned>(c: &AdminCall, zr: &mut ZipIn, file: &str) -> std::result::Result<Option<T>, AdminErr> {
+fn zip_entry_json<T: serde::de::DeserializeOwned>(call: &AdminCall, zr: &mut ZipIn, file: &str) -> std::result::Result<Option<T>, AdminErr> {
     let mut entry = match zr.open(&path_join(&[IAM_ASSETS_DIR, file])) {
-        Err(err) if os_err_not_exist_is(&err) => return Ok(None),
-        Err(err) => return Err(import_fail(c, ERR_INVALID_REQUEST, &err, file, "")),
+        Err(error) if os_err_not_exist_is(&error) => return Ok(None),
+        Err(error) => return Err(import_fail(call, ERR_INVALID_REQUEST, &error, file, "")),
         Ok(entry) => entry,
     };
-    let data = io_read_all(&mut entry).map_err(|err| import_fail(c, ERR_INVALID_REQUEST, &err, file, ""))?;
-    serde_json::from_slice(&data).map(Some).map_err(|err| import_fail(c, ERR_ADMIN_CONFIG_BAD_JSON, &err, file, ""))
+    let data = io_read_all(&mut entry).map_err(|error| import_fail(call, ERR_INVALID_REQUEST, &error, file, ""))?;
+    serde_json::from_slice(&data).map(Some).map_err(|error| import_fail(call, ERR_ADMIN_CONFIG_BAD_JSON, &error, file, ""))
 }
 
 /// The names of the policies of a mapping value (`a,b`).
@@ -110,60 +110,60 @@ pub fn mapped_policy_names(policies: &str) -> Vec<String> {
 impl AdminAPIHandlers {
 
     // ImportIAMV2 - PUT /api/v1/iam/import: imports all IAM info (a zip) and reports what it did
-    pub(crate) async fn import_iamv2(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn import_iamv2(&self, mut call: AdminCall) -> AdminResult {
         // Validate signature, permissions and get current object layer instance.
-        c.auth(policy::IMPORT_IAM_ACTION).await?;
-        let data = c.body(MAX_IAM_IMPORT_SIZE).await.map_err(|_| c.fail(ERR_INVALID_REQUEST))?;
-        let mut zr = ZipIn::new(data.to_vec()).map_err(|_| c.fail(ERR_INVALID_REQUEST))?;
+        call.auth(policy::IMPORT_IAM_ACTION).await?;
+        let data = call.body(MAX_IAM_IMPORT_SIZE).await.map_err(|_| call.fail(ERR_INVALID_REQUEST))?;
+        let mut zr = ZipIn::new(data.to_vec()).map_err(|_| call.fail(ERR_INVALID_REQUEST))?;
         let mut res = IamImport::default();
 
-        self.import_policies(&c, &mut zr, &mut res).await?;
-        self.import_users(&c, &mut zr, &mut res).await?;
-        self.import_groups(&c, &mut zr, &mut res).await?;
-        self.import_service_accounts(&c, &mut zr, &mut res).await?;
+        self.import_policies(&call, &mut zr, &mut res).await?;
+        self.import_users(&call, &mut zr, &mut res).await?;
+        self.import_groups(&call, &mut zr, &mut res).await?;
+        self.import_service_accounts(&call, &mut zr, &mut res).await?;
         for mapping in [Mapping::User, Mapping::Group, Mapping::Sts] {
-            self.import_mappings(&c, &mut zr, mapping, &mut res).await?;
+            self.import_mappings(&call, &mut zr, mapping, &mut res).await?;
         }
 
         let iamr = admin_types::ImportIAMResult { skipped: res.skipped, removed: res.removed, added: res.added, failed: res.failed, ..Default::default() };
-        c.ok_json(&iamr)
+        call.ok_json(&iamr)
     }
 
     /// Imports the policies: the whole file is validated first, an empty policy removes the policy.
-    async fn import_policies(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
+    async fn import_policies(&self, call: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = ALL_POLICIES_FILE;
-        let Some(policy_documents) = zip_entry_json::<HashMap<String, serde_json::Value>>(c, zr, file)? else {
+        let Some(policy_documents) = zip_entry_json::<HashMap<String, serde_json::Value>>(call, zr, file)? else {
             return Ok(());
         };
         // Validate the entire policy file before applying any entries. Keep
         // legacy semantic validation, but never discard unknown wire fields.
         let mut all_policies: HashMap<String, policy::Policy> = HashMap::with_capacity(policy_documents.len());
         for (policy_name, document) in policy_documents.iter() {
-            let parsed = parse_policy_snapshot_bytes(document.to_string().as_bytes()).map_err(|err| import_fail(c, ERR_ADMIN_CONFIG_BAD_JSON, &err, file, policy_name))?;
+            let parsed = parse_policy_snapshot_bytes(document.to_string().as_bytes()).map_err(|error| import_fail(call, ERR_ADMIN_CONFIG_BAD_JSON, &error, file, policy_name))?;
             all_policies.insert(policy_name.clone(), parsed);
         }
         for (policy_name, pol) in all_policies.iter() {
             let result = if pol.is_blank() {
                 res.removed.policies.push(policy_name.clone());
-                self.app.iam.iam_sys.delete_policy(&c.ctx, policy_name, true).await
+                self.app.iam.iam_sys.delete_policy(&call.ctx, policy_name, true).await
             } else {
                 res.added.policies.push(policy_name.clone());
-                self.app.iam.iam_sys.set_policy(&c.ctx, policy_name, pol.clone()).await.map(|_| ())
+                self.app.iam.iam_sys.set_policy(&call.ctx, policy_name, pol.clone()).await.map(|_| ())
             };
-            result.map_err(|err| import_failed(c, &err, file, policy_name))?;
+            result.map_err(|error| import_failed(call, &error, file, policy_name))?;
         }
         Ok(())
     }
 
     /// Imports the built-in users; the failures of single users are reported in the result.
-    async fn import_users(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
+    async fn import_users(&self, call: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = ALL_USERS_FILE;
-        let Some(user_accts) = zip_entry_json::<HashMap<String, admin_types::AddOrUpdateUserReq>>(c, zr, file)? else {
+        let Some(user_accts) = zip_entry_json::<HashMap<String, admin_types::AddOrUpdateUserReq>>(call, zr, file)? else {
             return Ok(());
         };
         for (access_key, ureq) in user_accts.iter() {
-            self.check_imported_user(c, access_key).await?;
-            match self.app.iam.iam_sys.create_user(&c.ctx, access_key, ureq.clone()).await {
+            self.check_imported_user(call, access_key).await?;
+            match self.app.iam.iam_sys.create_user(&call.ctx, access_key, ureq.clone()).await {
                 Err(err) => res.failed.users.push(admin_types::IAMErrEntity { name: access_key.clone(), error: err.into(), ..Default::default() }),
                 Ok(_) => res.added.users.push(access_key.clone()),
             }
@@ -173,30 +173,30 @@ impl AdminAPIHandlers {
 
     /// An imported user must not be the root credential, a temporary credential or a service account, and a new one
     /// has no spaces at the begin and the end of its access key.
-    async fn check_imported_user(&self, c: &AdminCall, access_key: &str) -> std::result::Result<(), AdminErr> {
+    async fn check_imported_user(&self, call: &AdminCall, access_key: &str) -> std::result::Result<(), AdminErr> {
         // TODO(port): Go passes the (nil) shadowed `err` to importErrorWithAPIErr
         let nil_err = "<nil>";
         // Not allowed to add a user with same access key as root credential
         if access_key == self.app.iam.active_cred.read().access_key {
-            return Err(import_fail(c, ERR_ADD_USER_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
+            return Err(import_fail(call, ERR_ADD_USER_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
         }
-        let (user, exists) = self.app.iam.iam_sys.get_user(&c.ctx, access_key).await;
+        let (user, exists) = self.app.iam.iam_sys.get_user(&call.ctx, access_key).await;
         if exists && (user.credentials.is_temp() || user.credentials.is_service_account()) {
             // Updating STS credential is not allowed, and this API does not
             // support updating service accounts.
-            return Err(import_fail(c, ERR_ADD_USER_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
+            return Err(import_fail(call, ERR_ADD_USER_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
         }
         // Check if accessKey has beginning and end space characters, this only applies to new users.
         if !exists && has_space_be(access_key) {
-            return Err(import_fail(c, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
+            return Err(import_fail(call, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, nil_err, ALL_USERS_FILE, access_key));
         }
         Ok(())
     }
 
     /// Imports the groups with their members and status.
-    async fn import_groups(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
+    async fn import_groups(&self, call: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = ALL_GROUPS_FILE;
-        let Some(grp_infos) = zip_entry_json::<HashMap<String, GroupInfo>>(c, zr, file)? else {
+        let Some(grp_infos) = zip_entry_json::<HashMap<String, GroupInfo>>(call, zr, file)? else {
             return Ok(());
         };
         for (group, grp_info) in grp_infos.iter() {
@@ -205,9 +205,9 @@ impl AdminAPIHandlers {
                 && err_eq!(gerr, IamError::NoSuchGroup)
                 && has_space_be(group)
             {
-                return Err(import_fail(c, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, &gerr, file, group));
+                return Err(import_fail(call, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, &gerr, file, group));
             }
-            match self.import_group(&c.ctx, group, grp_info).await {
+            match self.import_group(&call.ctx, group, grp_info).await {
                 Err(gerr) => res.failed.groups.push(admin_types::IAMErrEntity { name: group.clone(), error: gerr.into(), ..Default::default() }),
                 Ok(()) => res.added.groups.push(group.clone()),
             }
@@ -226,29 +226,29 @@ impl AdminAPIHandlers {
     }
 
     /// Imports the service accounts: an existing one is removed first for a clean import.
-    async fn import_service_accounts(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
+    async fn import_service_accounts(&self, call: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = ALL_SVC_ACCTS_FILE;
-        let Some(mut service_acct_reqs) = zip_entry_json::<HashMap<String, admin_types::SRSvcAccCreate>>(c, zr, file)? else {
+        let Some(mut service_acct_reqs) = zip_entry_json::<HashMap<String, admin_types::SRSvcAccCreate>>(call, zr, file)? else {
             return Ok(());
         };
         // Validations for LDAP enabled deployments.
         if self.app.iam.iam_sys.ldap_config.read().enabled() {
-            let (skipped_access_keys, err) = self.app.iam.iam_sys.normalize_ldap_access_keypairs(&c.ctx, &mut service_acct_reqs).await;
+            let (skipped_access_keys, err) = self.app.iam.iam_sys.normalize_ldap_access_keypairs(&call.ctx, &mut service_acct_reqs).await;
             res.skipped.service_accounts.extend(skipped_access_keys);
             if let Some(err) = err {
-                return Err(import_failed(c, &err, file, ""));
+                return Err(import_failed(call, &err, file, ""));
             }
         }
         for (user, svc_acct_req) in service_acct_reqs.iter().filter(|(user, _)| !res.skipped.service_accounts.contains(user)) {
-            let sp = imported_session_policy(c, svc_acct_req, user)?;
+            let sp = imported_session_policy(call, svc_acct_req, user)?;
             // service account access key cannot have space characters
             // beginning and end of the string.
             if has_space_be(&svc_acct_req.access_key) {
-                return Err(c.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
+                return Err(call.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
             }
-            self.remove_existing_service_account(c, svc_acct_req, user).await?;
-            let opts = imported_service_account_opts(user, svc_acct_req, sp);
-            match self.app.iam.iam_sys.new_service_account(&c.ctx, &svc_acct_req.parent, svc_acct_req.groups.clone(), opts).await {
+            self.remove_existing_service_account(call, svc_acct_req, user).await?;
+            let options = imported_service_account_opts(user, svc_acct_req, sp);
+            match self.app.iam.iam_sys.new_service_account(&call.ctx, &svc_acct_req.parent, svc_acct_req.groups.clone(), options).await {
                 Err(err) => res.failed.service_accounts.push(admin_types::IAMErrEntity { name: user.clone(), error: err.into(), ..Default::default() }),
                 Ok(_) => res.added.service_accounts.push(user.clone()),
             }
@@ -257,28 +257,28 @@ impl AdminAPIHandlers {
     }
 
     /// If the service account exists, it is removed to ensure a clean import.
-    async fn remove_existing_service_account(&self, c: &AdminCall, svc_acct_req: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<(), AdminErr> {
+    async fn remove_existing_service_account(&self, call: &AdminCall, svc_acct_req: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<(), AdminErr> {
         let iam = &self.app.iam.iam_sys;
-        match iam.get_service_account(&c.ctx, &svc_acct_req.access_key).await {
-            Err(err) if err_eq!(err, IamError::NoSuchServiceAccount) => return Ok(()),
-            Err(err) => return Err(import_failed(c, &err, ALL_SVC_ACCTS_FILE, user)),
+        match iam.get_service_account(&call.ctx, &svc_acct_req.access_key).await {
+            Err(error) if err_eq!(error, IamError::NoSuchServiceAccount) => return Ok(()),
+            Err(error) => return Err(import_failed(call, &error, ALL_SVC_ACCTS_FILE, user)),
             Ok(_) => {}
         }
-        iam.delete_service_account(&c.ctx, &svc_acct_req.access_key, true).await.map_err(|err| {
-            let del_err = anyhow!("failed to delete existing service account ({}) before importing it: {}", svc_acct_req.access_key, err);
-            import_failed(c, &del_err, ALL_SVC_ACCTS_FILE, user)
+        iam.delete_service_account(&call.ctx, &svc_acct_req.access_key, true).await.map_err(|error| {
+            let del_err = anyhow!("failed to delete existing service account ({}) before importing it: {}", svc_acct_req.access_key, error);
+            import_failed(call, &del_err, ALL_SVC_ACCTS_FILE, user)
         })
     }
 
     /// Imports the policy mappings of the users, the groups or the STS users.
-    async fn import_mappings(&self, c: &AdminCall, zr: &mut ZipIn, kind: Mapping, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
+    async fn import_mappings(&self, call: &AdminCall, zr: &mut ZipIn, kind: Mapping, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = kind.file();
-        let Some(mut mappings) = zip_entry_json::<HashMap<String, MappedPolicy>>(c, zr, file)? else {
+        let Some(mut mappings) = zip_entry_json::<HashMap<String, MappedPolicy>>(call, zr, file)? else {
             return Ok(());
         };
         // Validations for LDAP enabled deployments.
         if kind.normalized_with_ldap() && self.app.iam.iam_sys.ldap_config.read().enabled() {
-            let skipped_dn = self.app.iam.iam_sys.normalize_ldap_mapping_import(&c.ctx, kind.is_group(), &mut mappings).await.map_err(|err| import_failed(c, &err, file, ""))?;
+            let skipped_dn = self.app.iam.iam_sys.normalize_ldap_mapping_import(&call.ctx, kind.is_group(), &mut mappings).await.map_err(|err| import_failed(call, &err, file, ""))?;
             res.skipped_names(kind).extend(skipped_dn);
         }
         for (name, pm) in mappings.iter() {
@@ -286,10 +286,10 @@ impl AdminAPIHandlers {
                 continue;
             }
             if kind.rejects_temp_users() {
-                self.check_not_temp_user(c, file, name)?;
+                self.check_not_temp_user(call, file, name)?;
             }
             let names = mapped_policy_names(&pm.policies);
-            match self.app.iam.iam_sys.policy_db_set(&c.ctx, name, &pm.policies, kind.user_type(), kind.is_group()).await {
+            match self.app.iam.iam_sys.policy_db_set(&call.ctx, name, &pm.policies, kind.user_type(), kind.is_group()).await {
                 Err(err) => res.failed_mappings(kind).push(admin_types::IAMErrPolicyEntity { name: name.clone(), policies: names, error: err.into(), ..Default::default() }),
                 Ok(_) => res.added_mappings(kind).push(HashMap::from([(name.clone(), names)])),
             }
@@ -298,26 +298,26 @@ impl AdminAPIHandlers {
     }
 
     /// Disallows setting a policy mapping if the user is a temporary user.
-    fn check_not_temp_user(&self, c: &AdminCall, file: &str, user: &str) -> std::result::Result<(), AdminErr> {
+    fn check_not_temp_user(&self, call: &AdminCall, file: &str, user: &str) -> std::result::Result<(), AdminErr> {
         let is_temp = match self.app.iam.iam_sys.is_temp_user(user) {
             Ok((ok, _)) => ok,
-            Err(err) if err_eq!(err, IamError::NoSuchUser) => false,
-            Err(err) => return Err(import_failed(c, &err, file, user)),
+            Err(error) if err_eq!(error, IamError::NoSuchUser) => false,
+            Err(error) => return Err(import_failed(call, &error, file, user)),
         };
         if is_temp {
-            return Err(import_failed(c, &IamError::IAMActionNotAllowed, file, user));
+            return Err(import_failed(call, &IamError::IAMActionNotAllowed, file, user));
         }
         Ok(())
     }
 }
 
 /// The session policy of an imported service account (none when empty or `null`).
-fn imported_session_policy(c: &AdminCall, svc_acct_req: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<Option<policy::Policy>, AdminErr> {
+fn imported_session_policy(call: &AdminCall, svc_acct_req: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<Option<policy::Policy>, AdminErr> {
     let trimmed_sp = trim_space_bytes(&svc_acct_req.session_policy);
     if trimmed_sp.is_empty() || trimmed_sp == b"null" {
         return Ok(None);
     }
-    parse_policy_snapshot_bytes(&trimmed_sp).map(Some).map_err(|err| import_failed(c, &err, ALL_SVC_ACCTS_FILE, user))
+    parse_policy_snapshot_bytes(&trimmed_sp).map(Some).map_err(|error| import_failed(call, &error, ALL_SVC_ACCTS_FILE, user))
 }
 
 /// The options to create the imported service account with.

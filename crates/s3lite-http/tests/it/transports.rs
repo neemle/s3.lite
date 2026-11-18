@@ -12,22 +12,22 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-fn get(addr: std::net::SocketAddr, path: &str) -> http::Request<Bytes> {
-    http::Request::builder().method("GET").uri(format!("http://{addr}{path}")).body(Bytes::new()).unwrap()
+fn get(address: std::net::SocketAddr, path: &str) -> http::Request<Bytes> {
+    http::Request::builder().method("GET").uri(format!("http://{address}{path}")).body(Bytes::new()).unwrap()
 }
 
 fn echo() -> axum::Router {
-    app(|req| async move {
-        match req.uri().path() {
+    app(|request| async move {
+        match request.uri().path() {
             "/gzip" => {
                 let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
                 gz.write_all(b"compressed answer").unwrap();
-                if header_of(&req, "accept-encoding") == "gzip" {
+                if header_of(&request, "accept-encoding") == "gzip" {
                     let packed = gz.finish().unwrap();
-                    let mut resp = reply(200, "");
-                    resp.headers_mut().insert("content-encoding", "gzip".parse().unwrap());
-                    *resp.body_mut() = axum::body::Body::from(packed);
-                    resp
+                    let mut response = reply(200, "");
+                    response.headers_mut().insert("content-encoding", "gzip".parse().unwrap());
+                    *response.body_mut() = axum::body::Body::from(packed);
+                    response
                 } else {
                     reply(200, "plain answer")
                 }
@@ -36,7 +36,7 @@ fn echo() -> axum::Router {
                 tokio::time::sleep(Duration::from_secs(3)).await;
                 reply(200, "late")
             }
-            _ => reply(200, &format!("ua={}", header_of(&req, "user-agent"))),
+            _ => reply(200, &format!("ua={}", header_of(&request, "user-agent"))),
         }
     })
 }
@@ -85,9 +85,9 @@ fn the_remote_target_transport_has_no_header_timeout_and_honours_insecure() {
 
 #[tokio::test]
 async fn a_client_certificate_pair_wires_a_certificate_provider_into_the_transport() {
-    let dir = std::env::temp_dir().join(format!("s3lite-http-tr-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let (c, k) = (dir.join("c.crt"), dir.join("c.key"));
+    let directory = std::env::temp_dir().join(format!("s3lite-http-tr-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let (c, k) = (directory.join("c.crt"), directory.join("c.key"));
     std::fs::write(&c, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
     std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
     let tr = settings().new_http_transport_with_client_certs(CancellationToken::new(), &c.to_string_lossy(), &k.to_string_lossy()).await.unwrap();
@@ -98,21 +98,21 @@ async fn a_client_certificate_pair_wires_a_certificate_provider_into_the_transpo
     assert!(none.tls_client_config.as_ref().unwrap().get_client_certificate.is_none());
     let missing = settings().new_http_transport_with_client_certs(CancellationToken::new(), "/no/such.crt", "/no/such.key").await;
     assert!(missing.is_err());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
 async fn the_internode_transport_round_trips_to_a_plain_server() {
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let tr = settings().new_internode_http_transport(0)();
-    let resp = tr.round_trip(get(addr, "/hello")).await.unwrap();
-    assert_eq!(resp.status(), 200);
-    assert_eq!(resp.body().as_ref(), b"ua=");
+    let response = tr.round_trip(get(address, "/hello")).await.unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.body().as_ref(), b"ua=");
 }
 
 #[tokio::test]
 async fn the_configured_dial_function_is_used_for_every_connection() {
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let dialed = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let log = dialed.clone();
     let real = x::new_internode_dial_context(Duration::from_secs(5), x::TCPOptions::default());
@@ -121,40 +121,40 @@ async fn the_configured_dial_function_is_used_for_every_connection() {
         real(ctx, net, a)
     });
     let tr = ConnSettings { dial_context: Some(dial), ..settings() }.get_default_transport(0);
-    tr.round_trip(get(addr, "/")).await.unwrap();
-    assert_eq!(*dialed.lock(), vec![addr.to_string()]);
+    tr.round_trip(get(address, "/")).await.unwrap();
+    assert_eq!(*dialed.lock(), vec![address.to_string()]);
 }
 
 #[tokio::test]
 async fn the_user_agent_wrapper_sets_the_header_on_every_request() {
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().get_default_transport(0));
     let tr = x::with_user_agent(tr, || "S3Lite (test)".to_string());
-    let resp = tr.round_trip(get(addr, "/")).await.unwrap();
-    assert_eq!(resp.body().as_ref(), b"ua=S3Lite (test)");
+    let response = tr.round_trip(get(address, "/")).await.unwrap();
+    assert_eq!(response.body().as_ref(), b"ua=S3Lite (test)");
 }
 
 #[tokio::test]
 async fn a_slow_server_hits_the_response_header_timeout() {
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let tr = settings().new_http_transport_with_timeout(Duration::from_millis(300));
     let t = std::time::Instant::now();
-    let e = tr.round_trip(get(addr, "/slow")).await.unwrap_err();
+    let e = tr.round_trip(get(address, "/slow")).await.unwrap_err();
     assert_eq!(e.to_string(), "net/http: timeout awaiting response headers");
     assert!(t.elapsed() < Duration::from_secs(2));
 }
 
 #[tokio::test]
 async fn gzip_is_requested_and_decoded_transparently_unless_compression_is_disabled() {
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let mut tr = settings().get_default_transport(0);
     tr.disable_compression = false;
-    let resp = tr.round_trip(get(addr, "/gzip")).await.unwrap();
-    assert_eq!(resp.body().as_ref(), b"compressed answer");
-    assert!(resp.headers().get("content-encoding").is_none(), "the decoded response no longer claims gzip");
+    let response = tr.round_trip(get(address, "/gzip")).await.unwrap();
+    assert_eq!(response.body().as_ref(), b"compressed answer");
+    assert!(response.headers().get("content-encoding").is_none(), "the decoded response no longer claims gzip");
 
     let plain = settings().get_default_transport(0);
-    assert_eq!(plain.round_trip(get(addr, "/gzip")).await.unwrap().body().as_ref(), b"plain answer");
+    assert_eq!(plain.round_trip(get(address, "/gzip")).await.unwrap().body().as_ref(), b"plain answer");
 }
 
 #[tokio::test]
@@ -168,34 +168,34 @@ async fn a_refused_connection_is_an_error() {
 
 #[tokio::test]
 async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones_do_not() {
-    let dir = std::env::temp_dir().join(format!("s3lite-http-tr2-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let (c, k) = (dir.join("s.crt"), dir.join("s.key"));
+    let directory = std::env::temp_dir().join(format!("s3lite-http-tr2-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let (c, k) = (directory.join("s.crt"), directory.join("s.key"));
     std::fs::write(&c, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
     std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
     let m = s3lite_http::pkg::certs::new_manager(&Ctx::background(), &c.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::load_x509_key_pair).unwrap();
-    let addr = start_https(&m, ok_handler("secret")).await;
-    let url = format!("https://{addr}/");
+    let address = start_https(&m, ok_handler("secret")).await;
+    let url = format!("https://{address}/");
     let req = || http::Request::builder().uri(url.clone()).body(Bytes::new()).unwrap();
 
     let secure = settings().new_remote_target_http_transport(false)();
     assert!(secure.round_trip(req()).await.is_err(), "a certificate of an unknown CA must be refused");
     let insecure = settings().new_remote_target_http_transport(true)();
-    let resp = insecure.round_trip(req()).await.unwrap();
-    assert_eq!(resp.body().as_ref(), b"secret");
-    let _ = std::fs::remove_dir_all(dir);
+    let response = insecure.round_trip(req()).await.unwrap();
+    assert_eq!(response.body().as_ref(), b"secret");
+    let _ = std::fs::remove_dir_all(directory);
 }
 
 #[tokio::test]
 async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
-    let h = app(|req| async move {
-        let (method, path) = (req.method().clone(), req.uri().path().to_string());
-        let body = axum::body::to_bytes(req.into_body(), usize::MAX).await.unwrap_or_default();
+    let h = app(|request| async move {
+        let (method, path) = (request.method().clone(), request.uri().path().to_string());
+        let body = axum::body::to_bytes(request.into_body(), usize::MAX).await.unwrap_or_default();
         reply(200, &format!("{method} {path} body={}", String::from_utf8_lossy(&body)))
     });
-    let (_srv, addr) = serve(h).await;
+    let (_srv, address) = serve(h).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().get_default_transport(0));
-    let client = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{addr}")).unwrap(), Arc::new(x::RestAdapter(tr)), None));
+    let client = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), Arc::new(x::RestAdapter(tr)), None));
     let body = rest::RequestBody::Buffer(Bytes::from_static(b"abc"));
     let mut out = client.call(&CancellationToken::new(), "v1/rpc", &Default::default(), Some(body), -1).await.unwrap();
     let mut s = String::new();
@@ -206,13 +206,13 @@ async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
 #[tokio::test]
 async fn the_streaming_round_trip_hands_over_the_response_body_as_a_stream() {
     use tokio::io::AsyncReadExt;
-    let (_srv, addr) = serve(echo()).await;
+    let (_srv, address) = serve(echo()).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().get_default_transport(0));
-    let (parts, _) = get(addr, "/").into_parts();
-    let resp = tr.round_trip_streaming(http::Request::from_parts(parts, x::empty_body())).await.unwrap();
-    assert_eq!(resp.status(), 200);
+    let (parts, _) = get(address, "/").into_parts();
+    let response = tr.round_trip_streaming(http::Request::from_parts(parts, x::empty_body())).await.unwrap();
+    assert_eq!(response.status(), 200);
     let mut text = String::new();
-    x::body_reader(resp.into_body()).read_to_string(&mut text).await.unwrap();
+    x::body_reader(response.into_body()).read_to_string(&mut text).await.unwrap();
     assert!(text.starts_with("ua="), "{text}");
 }
 

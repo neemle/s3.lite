@@ -75,15 +75,15 @@ pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, m: &mut MetricValues)
 
 pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, m: &mut MetricValues) {
     match proc_self::stat() {
-        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
         Ok(stat) => load_proc_stat_metrics(&stat, m),
     }
     match proc_self::io() {
-        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
         Ok(io) => load_proc_io_metrics(&io, m),
     }
     match proc_self::limits() {
-        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
         Ok(l) => {
             if l.open_files > 0 {
                 m.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, l.open_files as f64, &[]);
@@ -94,7 +94,7 @@ pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, m: &mut MetricValues) {
         }
     }
     match proc_self::open_fds() {
-        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
         Ok(open_f_ds) => {
             if open_f_ds > 0 {
                 m.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_f_ds as f64, &[]);
@@ -116,9 +116,9 @@ pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValu
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
         && let Some(lock_server) = app.infra.lock_server.read().as_ref() {
-            let st = lock_server.stats();
-            m.set(PROCESS_LOCKS_READ_TOTAL, st.reads as f64, &[]);
-            m.set(PROCESS_LOCKS_WRITE_TOTAL, st.writes as f64, &[]);
+            let state = lock_server.stats();
+            m.set(PROCESS_LOCKS_READ_TOTAL, state.reads as f64, &[]);
+            m.set(PROCESS_LOCKS_WRITE_TOTAL, state.writes as f64, &[]);
         }
     Ok(())
 }

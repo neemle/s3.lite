@@ -77,10 +77,10 @@ fn a_panicking_unlock_leaves_the_release_retryable() {
 
 #[test]
 fn a_restore_request_status_starts_empty() {
-    let st = RestoreRequestStatus::default();
-    assert!(st.attempt.is_none() && st.owner.is_none());
-    assert_eq!(st.date, "");
-    assert_eq!(st.obj_info.name, "");
+    let state = RestoreRequestStatus::default();
+    assert!(state.attempt.is_none() && state.owner.is_none());
+    assert_eq!(state.date, "");
+    assert_eq!(state.obj_info.name, "");
 }
 
 #[tokio::test]

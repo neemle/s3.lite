@@ -27,21 +27,21 @@ impl SiteBackend for Fake {
     async fn info(&self, _: pb::Empty) -> Result<pb::InfoReply, Status> {
         Ok(pb::InfoReply { deployment_id: "dep-1".into() })
     }
-    async fn join(&self, req: pb::JoinRequest) -> Result<(), Status> {
-        let mut peers: Vec<_> = req.peers.keys().cloned().collect();
+    async fn join(&self, request: pb::JoinRequest) -> Result<(), Status> {
+        let mut peers: Vec<_> = request.peers.keys().cloned().collect();
         peers.sort();
-        self.log.lock().unwrap().push(format!("join {} {}", req.svc_acct_access_key, peers.join(",")));
+        self.log.lock().unwrap().push(format!("join {} {}", request.svc_acct_access_key, peers.join(",")));
         Ok(())
     }
-    async fn edit_peer(&self, req: pb::PeerInfo) -> Result<(), Status> {
-        self.log.lock().unwrap().push(format!("edit {} {}", req.deployment_id, req.endpoint));
+    async fn edit_peer(&self, request: pb::PeerInfo) -> Result<(), Status> {
+        self.log.lock().unwrap().push(format!("edit {} {}", request.deployment_id, request.endpoint));
         Ok(())
     }
-    async fn remove_peer(&self, req: pb::RemoveRequest) -> Result<(), Status> {
-        if req.site_names.is_empty() && !req.remove_all {
+    async fn remove_peer(&self, request: pb::RemoveRequest) -> Result<(), Status> {
+        if request.site_names.is_empty() && !request.remove_all {
             return Err(Status::invalid_argument("nothing to remove"));
         }
-        self.log.lock().unwrap().push(format!("remove {} {}", req.site_names.join(","), req.remove_all));
+        self.log.lock().unwrap().push(format!("remove {} {}", request.site_names.join(","), request.remove_all));
         Ok(())
     }
     async fn edit_state(&self, _: pb::StateRequest) -> Result<(), Status> {
@@ -53,8 +53,8 @@ impl SiteBackend for Fake {
     async fn replicate_iam_item(&self, _: pb::Document) -> Result<(), Status> {
         Ok(())
     }
-    async fn iam_revisions(&self, req: pb::IamRevisionsRequest) -> Result<pb::IamRevisionsReply, Status> {
-        let errors = if req.batch_json.is_empty() { vec![] } else { vec!["item 0: refused".to_string()] };
+    async fn iam_revisions(&self, request: pb::IamRevisionsRequest) -> Result<pb::IamRevisionsReply, Status> {
+        let errors = if request.batch_json.is_empty() { vec![] } else { vec!["item 0: refused".to_string()] };
         Ok(pb::IamRevisionsReply { version: 1, node: "n1".into(), instance: "i1".into(), digest: "d1".into(), errors })
     }
     async fn bucket_op(&self, _: pb::BucketOpRequest) -> Result<(), Status> {
@@ -107,8 +107,8 @@ fn unsigned(fake: &Fake) -> SiteClient<tonic::transport::Channel> {
     SiteClient::new(tonic::transport::Endpoint::from_static("http://site.test").connect_with_connector_lazy(connector))
 }
 
-fn signed_request<T>(msg: T, key: &str, secret: &str, path: &str, time: i64) -> tonic::Request<T> {
-    let mut req = tonic::Request::new(msg);
+fn signed_request<T>(message: T, key: &str, secret: &str, path: &str, time: i64) -> tonic::Request<T> {
+    let mut req = tonic::Request::new(message);
     let md = req.metadata_mut();
     md.insert(KEY_HEADER, key.parse().unwrap());
     md.insert(TIME_HEADER, time.to_string().parse().unwrap());
@@ -136,8 +136,8 @@ async fn join_edit_and_remove_reach_the_backend() {
 #[tokio::test]
 async fn a_backend_error_is_the_status_of_the_reply() {
     let fake = Fake::default();
-    let err = client(&fake, KEY, SECRET).remove_peer(pb::RemoveRequest::default()).await.unwrap_err();
-    assert_eq!((err.code(), err.message()), (Code::InvalidArgument, "nothing to remove"));
+    let error = client(&fake, KEY, SECRET).remove_peer(pb::RemoveRequest::default()).await.unwrap_err();
+    assert_eq!((error.code(), error.message()), (Code::InvalidArgument, "nothing to remove"));
 }
 
 #[tokio::test]
@@ -156,28 +156,28 @@ async fn documents_and_streams_pass_through() {
 #[tokio::test]
 async fn a_wrong_secret_is_rejected() {
     let fake = Fake::default();
-    let err = client(&fake, KEY, "not-the-secret").info(pb::Empty {}).await.unwrap_err();
-    assert_eq!((err.code(), err.message()), (Code::Unauthenticated, "bad token"));
+    let error = client(&fake, KEY, "not-the-secret").info(pb::Empty {}).await.unwrap_err();
+    assert_eq!((error.code(), error.message()), (Code::Unauthenticated, "bad token"));
 }
 
 #[tokio::test]
 async fn an_unknown_account_and_a_missing_permission_are_rejected() {
     let fake = Fake::default();
-    let err = client(&fake, "nobody", SECRET).info(pb::Empty {}).await.unwrap_err();
-    assert_eq!(err.code(), Code::Unauthenticated);
+    let error = client(&fake, "nobody", SECRET).info(pb::Empty {}).await.unwrap_err();
+    assert_eq!(error.code(), Code::Unauthenticated);
     let mut reader = client(&fake, "reader", "reader-secret");
     reader.info(pb::Empty {}).await.unwrap();
-    let err = reader.remove_peer(pb::RemoveRequest { remove_all: true, ..Default::default() }).await.unwrap_err();
-    assert_eq!(err.code(), Code::Unauthenticated);
+    let error = reader.remove_peer(pb::RemoveRequest { remove_all: true, ..Default::default() }).await.unwrap_err();
+    assert_eq!(error.code(), Code::Unauthenticated);
     assert!(fake.log.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn a_token_of_another_call_does_not_open_this_one() {
     let fake = Fake::default();
-    let req = signed_request(pb::Empty {}, KEY, SECRET, &format!("{SERVICE_PREFIX}Info"), now_nanos());
-    let err = unsigned(&fake).idp_settings(req).await.unwrap_err();
-    assert_eq!((err.code(), err.message()), (Code::Unauthenticated, "bad token"));
+    let request = signed_request(pb::Empty {}, KEY, SECRET, &format!("{SERVICE_PREFIX}Info"), now_nanos());
+    let error = unsigned(&fake).idp_settings(request).await.unwrap_err();
+    assert_eq!((error.code(), error.message()), (Code::Unauthenticated, "bad token"));
 }
 
 #[tokio::test]
@@ -186,9 +186,9 @@ async fn a_skewed_time_is_rejected_and_the_edge_is_accepted() {
     let fake = Fake::default();
     let path = format!("{SERVICE_PREFIX}Info");
     for late in [now_nanos() - 16 * minute, now_nanos() + 16 * minute] {
-        let err = unsigned(&fake).info(signed_request(pb::Empty {}, KEY, SECRET, &path, late)).await.unwrap_err();
-        assert_eq!(err.code(), Code::Unauthenticated, "{late}");
-        assert!(err.message().contains("too far"), "{}", err.message());
+        let error = unsigned(&fake).info(signed_request(pb::Empty {}, KEY, SECRET, &path, late)).await.unwrap_err();
+        assert_eq!(error.code(), Code::Unauthenticated, "{late}");
+        assert!(error.message().contains("too far"), "{}", error.message());
     }
     let ok = unsigned(&fake).info(signed_request(pb::Empty {}, KEY, SECRET, &path, now_nanos() - 14 * minute)).await;
     assert!(ok.is_ok(), "{ok:?}");
@@ -197,6 +197,6 @@ async fn a_skewed_time_is_rejected_and_the_edge_is_accepted() {
 #[tokio::test]
 async fn a_call_without_a_token_is_rejected() {
     let fake = Fake::default();
-    let err = unsigned(&fake).info(pb::Empty {}).await.unwrap_err();
-    assert_eq!((err.code(), err.message()), (Code::Unauthenticated, "missing x-site-key"));
+    let error = unsigned(&fake).info(pb::Empty {}).await.unwrap_err();
+    assert_eq!((error.code(), error.message()), (Code::Unauthenticated, "missing x-site-key"));
 }

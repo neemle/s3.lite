@@ -53,9 +53,9 @@ const MAX_VALUE_LENGTH: usize = 256;
 const MAX_OBJECT_TAG_COUNT: usize = 10;
 const MAX_TAG_COUNT: usize = 50;
 
-fn valid_tag_key_value(s: &str) -> bool {
+fn valid_tag_key_value(text: &str) -> bool {
     // ^[a-zA-Z0-9-+\-._:/@ ]+$ (empty handled by callers)
-    s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '+' | '.' | '_' | ':' | '/' | '@' | ' ' | '='))
+    text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '+' | '.' | '_' | ':' | '/' | '@' | ' ' | '='))
 }
 
 fn check_key(key: &str) -> std::result::Result<(), Error> {
@@ -230,9 +230,9 @@ impl std::fmt::Display for Tags {
 }
 
 fn parse_xml<R: std::io::Read>(mut reader: R, is_object: bool) -> Result<Tags> {
-    let mut buf = Vec::new();
-    reader.read_to_end(&mut buf)?;
-    let s = String::from_utf8(buf)?;
+    let mut buffer = Vec::new();
+    reader.read_to_end(&mut buffer)?;
+    let s = String::from_utf8(buffer)?;
     let mut tags: Tags = quick_xml::de::from_str(&s)?;
     tags.tag_set.is_object = is_object;
     tags.validate()?;
@@ -281,9 +281,9 @@ pub fn map_to_bucket_tags(tag_map: &HashMap<String, String>) -> Result<Tags> {
     new_tags_internal(tag_map, false)
 }
 
-fn parse_query(s: &str) -> Result<HashMap<String, String>> {
+fn parse_query(text: &str) -> Result<HashMap<String, String>> {
     let mut m: HashMap<String, String> = HashMap::new();
-    for (k, v) in url::form_urlencoded::parse(s.as_bytes()) {
+    for (k, v) in url::form_urlencoded::parse(text.as_bytes()) {
         let k = k.into_owned();
         if m.contains_key(&k) {
             return Err(anyhow::Error::new(err_invalid_tag_key_unique()));
@@ -295,17 +295,17 @@ fn parse_query(s: &str) -> Result<HashMap<String, String>> {
 
 // Parse decodes HTTP query formatted string into tags which is limited by isObject.
 // A query formatted string is like "key1=value1&key2=value2".
-pub fn parse_text(s: &str, is_object: bool) -> Result<Tags> {
-    let m = parse_query(s)?;
+pub fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
+    let m = parse_query(text)?;
     new_tags_internal(&m, is_object)
 }
 
 // ParseObjectTags decodes HTTP query formatted string into tags. A query formatted string is like "key1=value1&key2=value2".
-pub fn parse_object_tags(s: &str) -> Result<Tags> {
-    parse_text(s, true)
+pub fn parse_object_tags(text: &str) -> Result<Tags> {
+    parse_text(text, true)
 }
 
 // ParseBucketTags decodes HTTP query formatted string into bucket tags.
-pub fn parse_bucket_tags(s: &str) -> Result<Tags> {
-    parse_text(s, false)
+pub fn parse_bucket_tags(text: &str) -> Result<Tags> {
+    parse_text(text, false)
 }

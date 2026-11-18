@@ -28,15 +28,15 @@ fn server(crt: &[u8], key: &[u8]) -> Arc<rustls::ServerConfig> {
 }
 
 // handshake - a TLS client (trusting `ca`, asking for `host`) against a server with the given certificate.
-async fn handshake(srv: Arc<rustls::ServerConfig>, host: &str, ca: &[u8]) -> anyhow::Result<()> {
+async fn handshake(server: Arc<rustls::ServerConfig>, host: &str, ca: &[u8]) -> anyhow::Result<()> {
     let (c, s) = tokio::io::duplex(16 << 10);
-    let acceptor = tokio_rustls::TlsAcceptor::from(srv);
+    let acceptor = tokio_rustls::TlsAcceptor::from(server);
     let task = tokio::spawn(async move {
         let _ = acceptor.accept(s).await;
     });
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).unwrap();
-    let cfg = Arc::new(roots_client_config(roots(ca)));
-    let r = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error);
+    let config = Arc::new(roots_client_config(roots(ca)));
+    let r = tokio_rustls::TlsConnector::from(config).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error);
     task.abort();
     r
 }
@@ -87,8 +87,8 @@ async fn tls_client_against_a_plain_http_server() {
         let _ = s.shutdown().await;
     });
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
-    let cfg = Arc::new(roots_client_config(roots(CA1)));
-    let e = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error).unwrap_err();
+    let config = Arc::new(roots_client_config(roots(CA1)));
+    let e = tokio_rustls::TlsConnector::from(config).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error).unwrap_err();
     assert_eq!(e.to_string(), "tls: first record does not look like a TLS handshake");
     assert_eq!(go_err_type(&e), "tls.RecordHeaderError");
 }
@@ -107,9 +107,9 @@ async fn plain_http_request_on_a_tls_port_gets_the_net_http_answer() {
 async fn tls_client_hello_is_accepted_after_the_peek() {
     let (c, s) = tokio::io::duplex(16 << 10);
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
-    let cfg = Arc::new(roots_client_config(roots(CA1)));
+    let config = Arc::new(roots_client_config(roots(CA1)));
     let client = tokio::spawn(async move {
-        let _ = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await;
+        let _ = tokio_rustls::TlsConnector::from(config).connect(name, c).await;
     });
     let start = accept_tls(Box::new(s)).await.unwrap();
     assert_eq!(start.client_hello().server_name(), Some("node2"));

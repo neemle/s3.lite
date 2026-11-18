@@ -100,12 +100,12 @@ async fn the_madmin_paths_are_gone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn without_an_object_layer_the_reply_is_the_json_error() {
     for (method, path) in ROUTES {
-        let resp = send(fresh(), method, &format!("{A}{path}")).await;
-        assert_eq!(resp.status().as_u16(), 503, "{method} {path}");
-        assert_eq!(resp.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
-        assert!(resp.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
-        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|err| panic!("{method} {path}: {err}"));
+        let response = send(fresh(), method, &format!("{A}{path}")).await;
+        assert_eq!(response.status().as_u16(), 503, "{method} {path}");
+        assert_eq!(response.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
+        assert!(response.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{method} {path}: {error}"));
         assert!(json["error"].as_str().is_some_and(|e| e.contains("Server not initialized")), "{method} {path}: {json}");
     }
 }
@@ -118,9 +118,9 @@ fn call(app: &'static AppState, method: &str, uri: &str, vars: &[(&str, &str)]) 
 
 /// The status and the JSON body of the error reply of a failed call.
 async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
-    let AdminErr(resp) = r.err().expect("the call ends with an error reply");
-    let status = resp.status().as_u16();
-    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let AdminErr(response) = r.err().expect("the call ends with an error reply");
+    let status = response.status().as_u16();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, serde_json::from_slice(&body).expect("a JSON error body"))
 }
 

@@ -22,7 +22,7 @@ impl Trickle {
 }
 
 impl AsyncRead for Trickle {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         self.pending_next = !self.pending_next;
         if !self.pending_next {
             cx.waker().wake_by_ref();
@@ -31,8 +31,8 @@ impl AsyncRead for Trickle {
         if self.pos >= self.data.len() && self.fail_at_end {
             return Poll::Ready(Err(std::io::Error::other("boom")));
         }
-        let n = self.step.min(self.data.len() - self.pos).min(buf.remaining());
-        buf.put_slice(&self.data[self.pos..self.pos + n]);
+        let n = self.step.min(self.data.len() - self.pos).min(buffer.remaining());
+        buffer.put_slice(&self.data[self.pos..self.pos + n]);
         self.pos += n;
         Poll::Ready(Ok(()))
     }
@@ -70,12 +70,12 @@ impl SlowSink {
     }
 }
 
-fn other(msg: &str) -> std::io::Error {
-    std::io::Error::other(msg.to_string())
+fn other(message: &str) -> std::io::Error {
+    std::io::Error::other(message.to_string())
 }
 
 impl AsyncWrite for SlowSink {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
         match self.mode {
             Mode::FailWrite => return Poll::Ready(Err(other("disk full"))),
             Mode::ZeroWrite => return Poll::Ready(Ok(0)),
@@ -84,8 +84,8 @@ impl AsyncWrite for SlowSink {
         if self.pend(cx) {
             return Poll::Pending;
         }
-        let n = buf.len().min(self.max);
-        self.out.extend_from_slice(&buf[..n]);
+        let n = buffer.len().min(self.max);
+        self.out.extend_from_slice(&buffer[..n]);
         Poll::Ready(Ok(n))
     }
 
@@ -126,14 +126,14 @@ async fn async_readers_round_trip_through_every_output_type() {
 async fn async_readers_survive_pending_and_tiny_reads() {
     let plain = data(70000);
     let ct = seal(cfg(V20, CHACHA20_POLY1305), &plain);
-    let src = Trickle::new(ct, 1000);
-    let mut dec: DareReader<Trickle> = decrypt_reader(src, open_cfg()).unwrap();
+    let source = Trickle::new(ct, 1000);
+    let mut dec: DareReader<Trickle> = decrypt_reader(source, open_cfg()).unwrap();
     let mut got = Vec::new();
-    let mut buf = [0u8; 333];
+    let mut buffer = [0u8; 333];
     loop {
-        match dec.read(&mut buf).await.unwrap() {
+        match dec.read(&mut buffer).await.unwrap() {
             0 => break,
-            n => got.extend_from_slice(&buf[..n]),
+            n => got.extend_from_slice(&buffer[..n]),
         }
     }
     assert_eq!(got, plain);
@@ -145,9 +145,9 @@ async fn async_readers_survive_pending_and_tiny_reads() {
 
 #[tokio::test]
 async fn async_reader_errors_are_reported_and_sticky() {
-    let mut src = Trickle::new(data(10), 100);
-    src.fail_at_end = true;
-    let mut enc: DareReader<Trickle> = encrypt_reader(src, cfg(V20, AES_GCM)).unwrap();
+    let mut source = Trickle::new(data(10), 100);
+    source.fail_at_end = true;
+    let mut enc: DareReader<Trickle> = encrypt_reader(source, cfg(V20, AES_GCM)).unwrap();
     let e = enc.read_to_end(&mut Vec::new()).await.unwrap_err();
     assert_eq!(e.to_string(), "boom");
 

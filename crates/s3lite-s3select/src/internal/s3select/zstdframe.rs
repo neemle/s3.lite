@@ -15,8 +15,8 @@ const MAX_WINDOW: u64 = 64 << 20;
 const MAX_DECODED: u64 = 64 << 30;
 const FCS_UNKNOWN: u64 = u64::MAX;
 
-fn other(s: &str) -> CompErr {
-    CompErr::Other(s.to_string())
+fn other(text: &str) -> CompErr {
+    CompErr::Other(text.to_string())
 }
 
 /// What the frame header said.
@@ -131,11 +131,11 @@ fn zstd_err(e: &std::io::Error) -> CompErr {
 
 impl<R: Read> ZstdReader<R> {
     /// zstd.NewReader(r, WithDecoderMaxWindow(64 MiB)): nothing is read yet
-    pub fn new(r: R) -> std::io::Result<ZstdReader<R>> {
+    pub fn new(reader: R) -> std::io::Result<ZstdReader<R>> {
         let mut dec = zstd::stream::raw::Decoder::new()?;
         dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26))?;
         Ok(ZstdReader {
-            r,
+            r: reader,
             dec,
             frame: None,
             out: Vec::new(),
@@ -147,10 +147,10 @@ impl<R: Read> ZstdReader<R> {
 
     // readerWrapper.readSmall / readBig: io.ReadFull, an end of the input is io.ErrUnexpectedEOF
     fn read_small(&mut self, n: usize) -> Result<Vec<u8>, CompErr> {
-        let mut buf = vec![0u8; n];
+        let mut buffer = vec![0u8; n];
         let mut got = 0;
         while got < n {
-            match self.r.read(&mut buf[got..]) {
+            match self.r.read(&mut buffer[got..]) {
                 Ok(0) => return Err(CompErr::UnexpectedEof),
                 Ok(k) => got += k,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
@@ -161,7 +161,7 @@ impl<R: Read> ZstdReader<R> {
                 }
             }
         }
-        Ok(buf)
+        Ok(buffer)
     }
 
     // the magic of the next frame, skippable frames are skipped; io.EOF when nothing is left
@@ -169,9 +169,9 @@ impl<R: Read> ZstdReader<R> {
         loop {
             let first = self.read_small(1).map_err(|_| CompErr::Eof)?;
             let rest = self.read_small(3)?;
-            let sig = [first[0], rest[0], rest[1], rest[2]];
-            if sig[1..4] != [0x2a, 0x4d, 0x18] || sig[0] & 0xf0 != 0x50 {
-                return Ok(sig);
+            let signal = [first[0], rest[0], rest[1], rest[2]];
+            if signal[1..4] != [0x2a, 0x4d, 0x18] || signal[0] & 0xf0 != 0x50 {
+                return Ok(signal);
             }
             let n = self.read_small(4)?;
             let n = u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize;
@@ -192,8 +192,8 @@ impl<R: Read> ZstdReader<R> {
 
     // frameDec.reset: the frame header
     fn read_frame(&mut self) -> Result<Frame, CompErr> {
-        let sig = self.read_magic()?;
-        if sig != [0x28, 0xb5, 0x2f, 0xfd] {
+        let signal = self.read_magic()?;
+        if signal != [0x28, 0xb5, 0x2f, 0xfd] {
             return Err(CompErr::ZstdMagicMismatch);
         }
         let fhd = self.read_small(1)?[0];
@@ -291,15 +291,15 @@ impl<R: Read> ZstdReader<R> {
                 return Err(e);
             }
         };
-        let err = self.check_block(&out, last, want_crc);
+        let error = self.check_block(&out, last, want_crc);
         if last {
             self.frame = None;
             self.dec.reinit().map_err(|e| zstd_err(&e))?;
         }
-        if err.is_some() {
+        if error.is_some() {
             self.drain();
         }
-        Ok((out, err))
+        Ok((out, error))
     }
 
     // the content of a block (the frame header goes in with the first one); a block may not decode to more than the
@@ -397,7 +397,7 @@ impl<R: Read> Read for ZstdReader<R> {
                 return self.finish(e);
             }
             match self.next_block() {
-                Ok((data, err)) => (self.out, self.pos, self.pending) = (data, 0, err),
+                Ok((data, error)) => (self.out, self.pos, self.pending) = (data, 0, error),
                 Err(e) => self.pending = Some(e),
             }
         }

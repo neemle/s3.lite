@@ -89,30 +89,30 @@ impl RestoreCapabilityPeer for RestorePeerClient {
     fn restore_connection(&self) -> (String, bool) {
         let c = self;
         let Some(p) = &c.peer_rest_client else { return (String::new(), false) };
-        let conn = (p.grid_conn)();
-        let Some(conn) = conn else { return (String::new(), false) };
-        let st = conn.stats();
-        if st.connected == 0 {
+        let connection = (p.grid_conn)();
+        let Some(connection) = connection else { return (String::new(), false) };
+        let state = connection.stats();
+        if state.connected == 0 {
             return (String::new(), false);
         }
         // Keys are compared by the position of their server.
-        let nanos = st.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
-        (format!("{}/{}", nanos, st.reconnect_count), true)
+        let nanos = state.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
+        (format!("{}/{}", nanos, state.reconnect_count), true)
     }
 
     async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
         let c = self;
         let p = c.peer_rest_client.as_ref().unwrap();
-        let conn = (p.grid_conn)();
-        let Some(conn) = conn else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
-        let resp = RESTORE_CAPABILITY_RPC
+        let connection = (p.grid_conn)();
+        let Some(connection) = connection else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
+        let response = RESTORE_CAPABILITY_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                Some(&*conn as &dyn grid::Requester),
+                Some(&*connection as &dyn grid::Requester),
                 grid::new_mss(),
             )
             .await?;
-        Ok(resp.get_value(PEER_REST_RESTORE_CAPABILITY))
+        Ok(response.get_value(PEER_REST_RESTORE_CAPABILITY))
     }
 }
 

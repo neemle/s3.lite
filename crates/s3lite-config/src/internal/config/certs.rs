@@ -36,8 +36,8 @@ pub fn parse_public_cert_file(cert_file: &str) -> Result<Vec<Vec<u8>>> {
             };
         current = rest;
 
-        if let Err(err) = x509_parser::parse_x509_certificate(&pem_bytes) {
-            return Err(err_tls_unexpected_data(None).msgf(format!("Failed to parse `{}`: {}", cert_file, err)).into());
+        if let Err(error) = x509_parser::parse_x509_certificate(&pem_bytes) {
+            return Err(err_tls_unexpected_data(None).msgf(format!("Failed to parse `{}`: {}", cert_file, error)).into());
         }
 
         x509_certs.push(pem_bytes);
@@ -82,9 +82,9 @@ fn pem_decode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 /// decrypted using the ENV_VAR: S3LITE_CERT_PASSWD.
 pub fn load_x509_key_pair(cert_file: &str, key_file: &str) -> Result<TlsCertificate> {
     let cert_pem_block = std::fs::read(cert_file)
-        .map_err(|err| err_tls_read_error(None).msgf(format!("Unable to read the public key: {}", err)))?;
+        .map_err(|error| err_tls_read_error(None).msgf(format!("Unable to read the public key: {}", error)))?;
     let key_pem_block = std::fs::read(key_file)
-        .map_err(|err| err_tls_read_error(None).msgf(format!("Unable to read the private key: {}", err)))?;
+        .map_err(|error| err_tls_read_error(None).msgf(format!("Unable to read the private key: {}", error)))?;
     let key_str = String::from_utf8_lossy(&key_pem_block).to_string();
     check_private_key_text(&key_str)?;
     // x509.IsEncryptedPEMBlock(key): legacy "DEK-Info" header
@@ -169,15 +169,15 @@ pub fn decrypt_legacy_pem(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> 
         return Err(anyhow!("x509: decryption password incorrect"));
     }
     let key = evp_bytes_to_key(password, &iv, key_size);
-    let mut buf = data.to_vec();
-    cbc_decrypt_in_place(mode, &key, &iv, &mut buf)?;
+    let mut buffer = data.to_vec();
+    cbc_decrypt_in_place(mode, &key, &iv, &mut buffer)?;
     // PKCS#7-like padding: N bytes of value N
-    let last = *buf.last().unwrap() as usize;
-    if last == 0 || last > block_size || last > buf.len() || buf[buf.len() - last..].iter().any(|c| *c as usize != last) {
+    let last = *buffer.last().unwrap() as usize;
+    if last == 0 || last > block_size || last > buffer.len() || buffer[buffer.len() - last..].iter().any(|c| *c as usize != last) {
         return Err(anyhow!("x509: decryption password incorrect"));
     }
-    buf.truncate(buf.len() - last);
-    Ok(buf)
+    buffer.truncate(buffer.len() - last);
+    Ok(buffer)
 }
 
 /// The (key size, block size) of a legacy PEM cipher.
@@ -210,14 +210,14 @@ fn evp_bytes_to_key(password: &[u8], iv: &[u8], key_size: usize) -> Vec<u8> {
 }
 
 /// Decrypts `buf` in place with the CBC cipher the legacy PEM mode names (the padding is checked by the caller).
-fn cbc_decrypt_in_place(mode: &str, key: &[u8], iv: &[u8], buf: &mut [u8]) -> Result<()> {
+fn cbc_decrypt_in_place(mode: &str, key: &[u8], iv: &[u8], buffer: &mut [u8]) -> Result<()> {
     use cbc::cipher::block_padding::NoPadding;
     use cbc::cipher::{BlockModeDecrypt, KeyIvInit};
     macro_rules! dec {
         ($c:ty) => {
             cbc::Decryptor::<$c>::new_from_slices(key, iv)
                 .map_err(anyhow::Error::msg)?
-                .decrypt_padded::<NoPadding>(buf)
+                .decrypt_padded::<NoPadding>(buffer)
                 .map(|_| ())
                 .map_err(anyhow::Error::msg)?
         };

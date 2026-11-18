@@ -49,8 +49,8 @@ impl IAMObjectStore {
 
     pub async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
         let iam_os = self;
-        let (p, err) = iam_os.load_mapped_policy_internal(ctx, name, user_type, is_group).await;
-        err?;
+        let (p, error) = iam_os.load_mapped_policy_internal(ctx, name, user_type, is_group).await;
+        error?;
         m.insert(name.to_string(), p);
         Ok(())
     }
@@ -71,15 +71,15 @@ impl IAMObjectStore {
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), base_path);
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.err {
-                return Err(err);
+            if let Some(error) = item.err {
+                return Err(error);
             }
 
             let policy_file = item.item;
             let user_or_group_name = policy_file.strip_suffix(".json").unwrap_or(&policy_file).to_string();
-            if let Err(err) = iam_os.load_mapped_policy(&ctx, &user_or_group_name, user_type, is_group, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return Err(err);
+            if let Err(error) = iam_os.load_mapped_policy(&ctx, &user_or_group_name, user_type, is_group, m).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
+                    return Err(error);
                 }
         }
         Ok(())
@@ -96,9 +96,9 @@ pub(crate) const POLICY_DB_USERS_LIST_KEY: &str = "policydb/users/";
 pub(crate) const POLICY_DBSTS_USERS_LIST_KEY: &str = "policydb/sts-users/";
 pub(crate) const POLICY_DB_GROUPS_LIST_KEY: &str = "policydb/groups/";
 
-pub(crate) fn find_second_index(s: &str, substr: &str) -> isize {
-    let Some(first) = s.find(substr) else { return -1 };
-    let Some(second) = s[first + 1..].find(substr) else {
+pub(crate) fn find_second_index(text: &str, substr: &str) -> isize {
+    let Some(first) = text.find(substr) else { return -1 };
+    let Some(second) = text[first + 1..].find(substr) else {
         return -1;
     };
     (first + second + 1) as isize
@@ -106,19 +106,19 @@ pub(crate) fn find_second_index(s: &str, substr: &str) -> isize {
 
 // splitPath splits a path into a top-level directory and a child item. The
 // parent directory retains the trailing slash.
-pub(crate) fn split_path(s: &str, second_index: bool) -> (String, String) {
+pub(crate) fn split_path(text: &str, second_index: bool) -> (String, String) {
     let i: isize;
     if second_index {
-        i = find_second_index(s, "/");
+        i = find_second_index(text, "/");
     } else {
-        i = match s.find('/') { Some(i) => i as isize, None => -1 };
+        i = match text.find('/') { Some(i) => i as isize, None => -1 };
     }
     if i == -1 {
-        return (s.to_string(), String::new());
+        return (text.to_string(), String::new());
     }
     // Include the trailing slash in the parent directory.
     let i = i as usize;
-    (s[..i + 1].to_string(), s[i + 1..].to_string())
+    (text[..i + 1].to_string(), text[i + 1..].to_string())
 }
 
 pub(crate) const MAX_IAM_LOAD_OP_TIME: Duration = Duration::from_secs(5);

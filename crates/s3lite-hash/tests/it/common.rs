@@ -34,11 +34,11 @@ pub fn src(data: &[u8]) -> Box<dyn AnyReader> {
 /// Reads to the end in 7 byte steps (odd step on purpose: it never lines up with block sizes).
 pub fn read_all(r: &mut dyn Read) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
-    let mut buf = [0u8; 7];
+    let mut buffer = [0u8; 7];
     loop {
-        match r.read(&mut buf)? {
+        match r.read(&mut buffer)? {
             0 => return Ok(out),
-            n => out.extend_from_slice(&buf[..n]),
+            n => out.extend_from_slice(&buffer[..n]),
         }
     }
 }

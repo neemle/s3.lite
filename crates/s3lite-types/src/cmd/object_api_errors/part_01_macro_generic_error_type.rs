@@ -106,18 +106,18 @@ fn object_err_rule(texts: impl IntoIterator<Item = String>, build: ObjectErrBuil
 }
 
 // bucketParam - the bucket positional param, empty when it is not given.
-fn bucket_param(params: &[&str]) -> String {
-    params.first().map_or_else(String::new, |bucket| bucket.to_string())
+fn bucket_param(parameters: &[&str]) -> String {
+    parameters.first().map_or_else(String::new, |bucket| bucket.to_string())
 }
 
 // objectParam - the object positional param, empty when it is not given.
-fn object_param(params: &[&str]) -> String {
-    params.get(1).map_or_else(String::new, |object| decode_dir_object(object))
+fn object_param(parameters: &[&str]) -> String {
+    parameters.get(1).map_or_else(String::new, |object| decode_dir_object(object))
 }
 
 // versionParam - the third positional param (version or upload id), empty when it is not given.
-fn version_param(params: &[&str]) -> String {
-    params.get(2).map_or_else(String::new, |id| id.to_string())
+fn version_param(parameters: &[&str]) -> String {
+    parameters.get(2).map_or_else(String::new, |id| id.to_string())
 }
 
 // paramErr - an object layer error of type `$T` with the given fields set from the positional params.
@@ -129,10 +129,10 @@ macro_rules! param_err {
     }};
 }
 
-fn insufficient_read_quorum_err(params: &[&str], oerr: &Error) -> Error {
+fn insufficient_read_quorum_err(parameters: &[&str], oerr: &Error) -> Error {
     let mut api_err = InsufficientReadQuorum::default();
-    api_err.bucket = bucket_param(params);
-    api_err.object = object_param(params);
+    api_err.bucket = bucket_param(parameters);
+    api_err.object = object_param(parameters);
     if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(oerr) {
         api_err.type_ = v.type_;
     }
@@ -220,7 +220,7 @@ static OBJECT_ERR_RULES: std::sync::LazyLock<Vec<ObjectErrRule>> = std::sync::La
 // Converts underlying storage error. Convenience function written to
 // handle all cases where we have known types of errors returned by
 // underlying storage layer.
-pub fn to_object_err(oerr: Error, params: &[&str]) -> Error {
+pub fn to_object_err(oerr: Error, parameters: &[&str]) -> Error {
     // if oerr == nil { return nil } -> callers map over Option<Error>
 
     // Unwarp the error first
@@ -231,7 +231,7 @@ pub fn to_object_err(oerr: Error, params: &[&str]) -> Error {
 
     // switch err.Error() {
     match OBJECT_ERR_RULES.iter().find(|rule| rule.texts.contains(&err_str)) {
-        Some(rule) => (rule.build)(params, &oerr),
+        Some(rule) => (rule.build)(parameters, &oerr),
         None => oerr,
     }
 }
@@ -357,8 +357,8 @@ impl GenericError {
 
 // InvalidArgument incorrect input argument
 generic_error_type!(InvalidArgument, "InvalidArgument", |e| {
-    if let Some(err) = &e.err {
-        "Invalid arguments provided for ".to_string() + &e.bucket + "/" + &e.object + ": (" + &err.to_string() + ")"
+    if let Some(error) = &e.err {
+        "Invalid arguments provided for ".to_string() + &e.bucket + "/" + &e.object + ": (" + &error.to_string() + ")"
     } else {
         "Invalid arguments provided for ".to_string() + &e.bucket + "/" + &e.object
     }

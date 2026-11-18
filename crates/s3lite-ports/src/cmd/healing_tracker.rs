@@ -109,13 +109,13 @@ pub struct HealingTracker {
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
-pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys: &SysDirs) -> Result<HealingTracker> {
+pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys_dirs: &SysDirs) -> Result<HealingTracker> {
     if disk.is_none() {
         return Err(anyhow!("loadHealingTracker: nil drive given"));
     }
     let disk = disk.unwrap();
     let disk_id = disk.get_disk_id()?;
-    let b = disk.read_all(ctx, sys.meta().to_string(),
+    let b = disk.read_all(ctx, sys_dirs.meta().to_string(),
         path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME])).await?;
     let mut h = HealingTracker::default();
     h.unmarshal_msg(&b)?;
@@ -123,7 +123,7 @@ pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, 
         return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", h.id, disk_id));
     }
     h.disk = Some(disk);
-    h.sys = Some(sys.clone());
+    h.sys = Some(sys_dirs.clone());
     h.id = disk_id;
     h.mu = Arc::new(parking_lot::RwLock::new(()));
     Ok(h)
@@ -137,9 +137,9 @@ pub fn new_healing_tracker() -> HealingTracker {
     }
 }
 
-pub fn init_healing_tracker(disk: Arc<dyn StorageAPI>, heal_id: &str, sys: &SysDirs) -> HealingTracker {
+pub fn init_healing_tracker(disk: Arc<dyn StorageAPI>, heal_id: &str, sys_dirs: &SysDirs) -> HealingTracker {
     let mut h = new_healing_tracker();
-    h.sys = Some(sys.clone());
+    h.sys = Some(sys_dirs.clone());
     let disk_id = disk.get_disk_id().unwrap_or_default();
     h.disk = Some(disk.clone());
     h.id = disk_id;
@@ -305,8 +305,8 @@ impl HealingTracker {
 
         let b = match serde_json::to_vec_pretty(self) {
             Ok(b) => b,
-            Err(err) => {
-                let _ = writer.write_all(err.to_string().as_bytes()); // Go ignores the returned error
+            Err(error) => {
+                let _ = writer.write_all(error.to_string().as_bytes()); // Go ignores the returned error
                 return;
             }
         };

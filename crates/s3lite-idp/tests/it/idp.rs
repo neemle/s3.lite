@@ -30,8 +30,8 @@ pub struct Idp {
     pub state: Arc<Mutex<State>>,
 }
 
-pub fn b64(b: &[u8]) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+pub fn b64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
 pub fn jwk_of(sk: &p256::ecdsa::SigningKey, kid: &str) -> Value {
@@ -55,8 +55,8 @@ impl Idp {
             kc_user: json!({"id": "u1", "username": "alice", "enabled": true}),
         }));
         let st = state.clone();
-        let srv = HttpServer::start(move |base, req| respond(&st, base, req));
-        Idp { srv, sk, state }
+        let server = HttpServer::start(move |base, request| respond(&st, base, request));
+        Idp { srv: server, sk, state }
     }
 
     pub fn config_url(&self) -> String {
@@ -77,9 +77,9 @@ impl Idp {
     }
 }
 
-fn respond(st: &Mutex<State>, base: &str, req: &Req) -> Resp {
+fn respond(st: &Mutex<State>, base: &str, request: &Req) -> Resp {
     let s = st.lock().unwrap();
-    match (req.method.as_str(), req.path()) {
+    match (request.method.as_str(), request.path()) {
         ("GET", "/.well-known/openid-configuration") if s.discovery_status != 200 => Resp::text(s.discovery_status, "no discovery"),
         ("GET", "/.well-known/openid-configuration") => Resp::json(200, &discovery(&s, base)),
         ("GET", "/keys") if s.jwks_status != 200 => Resp::text(s.jwks_status, "no keys"),
@@ -87,7 +87,7 @@ fn respond(st: &Mutex<State>, base: &str, req: &Req) -> Resp {
         ("POST", "/userinfo") if s.userinfo_status != 200 => Resp::text(s.userinfo_status, "denied"),
         ("POST", "/userinfo") => Resp::json(200, &s.userinfo),
         ("POST", "/token") => Resp::json(200, &json!({"access_token": s.kc_token, "expires_in": 60})),
-        ("GET", p) if p.starts_with("/admin/realms/") => keycloak_user(&s, req),
+        ("GET", p) if p.starts_with("/admin/realms/") => keycloak_user(&s, request),
         _ => Resp::text(404, "not found"),
     }
 }
@@ -107,15 +107,15 @@ fn discovery(s: &State, base: &str) -> Value {
     d
 }
 
-fn keycloak_user(s: &State, req: &Req) -> Resp {
+fn keycloak_user(s: &State, request: &Req) -> Resp {
     let want = format!("Bearer {}", s.kc_valid_token);
-    if req.header("authorization") != Some(want.as_str()) {
+    if request.header("authorization") != Some(want.as_str()) {
         return Resp::empty(401);
     }
-    if req.path().contains("/realms/boom/") {
+    if request.path().contains("/realms/boom/") {
         return Resp::text(500, "kaput");
     }
-    if req.path().ends_with("/users/missing") {
+    if request.path().ends_with("/users/missing") {
         return Resp::empty(404);
     }
     Resp::json(200, &s.kc_user)

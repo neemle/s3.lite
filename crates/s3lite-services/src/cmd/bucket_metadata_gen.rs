@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl BucketMetadata {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 27);
         o = msgp::append_string(o, "Name");
         o = msgp::append_string(o, &z.name);
@@ -68,155 +68,155 @@ impl BucketMetadata {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Name" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Name"])?;
                     z.name = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Created" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Created"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Created"])?;
                     z.created = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "LockEnabled" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["LockEnabled"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["LockEnabled"])?;
                     z.lock_enabled = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "PolicyConfigJSON" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["PolicyConfigJSON"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["PolicyConfigJSON"])?;
                     z.policy_config_json = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "NotificationConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["NotificationConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["NotificationConfigXML"])?;
                     z.notification_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "LifecycleConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["LifecycleConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["LifecycleConfigXML"])?;
                     z.lifecycle_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ObjectLockConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["ObjectLockConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["ObjectLockConfigXML"])?;
                     z.object_lock_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "VersioningConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["VersioningConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["VersioningConfigXML"])?;
                     z.versioning_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "EncryptionConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["EncryptionConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["EncryptionConfigXML"])?;
                     z.encryption_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "TaggingConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["TaggingConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["TaggingConfigXML"])?;
                     z.tagging_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "QuotaConfigJSON" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["QuotaConfigJSON"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["QuotaConfigJSON"])?;
                     z.quota_config_json = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ReplicationConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["ReplicationConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["ReplicationConfigXML"])?;
                     z.replication_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "BucketTargetsConfigJSON" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["BucketTargetsConfigJSON"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["BucketTargetsConfigJSON"])?;
                     z.bucket_targets_config_json = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "BucketTargetsConfigMetaJSON" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["BucketTargetsConfigMetaJSON"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["BucketTargetsConfigMetaJSON"])?;
                     z.bucket_targets_config_meta_json = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "CorsConfigXML" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["CorsConfigXML"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["CorsConfigXML"])?;
                     z.cors_config_xml = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "PolicyConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["PolicyConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["PolicyConfigUpdatedAt"])?;
                     z.policy_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ObjectLockConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ObjectLockConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ObjectLockConfigUpdatedAt"])?;
                     z.object_lock_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "EncryptionConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["EncryptionConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["EncryptionConfigUpdatedAt"])?;
                     z.encryption_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "TaggingConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["TaggingConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["TaggingConfigUpdatedAt"])?;
                     z.tagging_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "QuotaConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["QuotaConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["QuotaConfigUpdatedAt"])?;
                     z.quota_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ReplicationConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ReplicationConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ReplicationConfigUpdatedAt"])?;
                     z.replication_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "VersioningConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["VersioningConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["VersioningConfigUpdatedAt"])?;
                     z.versioning_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "LifecycleConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LifecycleConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LifecycleConfigUpdatedAt"])?;
                     z.lifecycle_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "NotificationConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["NotificationConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["NotificationConfigUpdatedAt"])?;
                     z.notification_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "BucketTargetsConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["BucketTargetsConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["BucketTargetsConfigUpdatedAt"])?;
                     z.bucket_targets_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "BucketTargetsConfigMetaUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["BucketTargetsConfigMetaUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["BucketTargetsConfigMetaUpdatedAt"])?;
                     z.bucket_targets_config_meta_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "CorsConfigUpdatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["CorsConfigUpdatedAt"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["CorsConfigUpdatedAt"])?;
                     z.cors_config_updated_at = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

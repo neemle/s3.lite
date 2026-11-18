@@ -182,7 +182,7 @@ fn percent_v_formatting_of_decoded_values() {
     assert_eq!(v("[1,\"a\",[true]]"), "[1 a [true]]");
     assert_eq!(v(r#"{"b":2,"a":{"c":null}}"#), "map[a:map[c:<nil>] b:2]");
     assert_eq!(v(r#"{"a":1,"a":2}"#), "map[a:2]", "the last duplicate wins");
-    for (num, want) in [
+    for (count, want) in [
         ("0", "0"),
         ("-0", "-0"),
         ("1", "1"),
@@ -200,7 +200,7 @@ fn percent_v_formatting_of_decoded_values() {
         ("1.5e-7", "1.5e-07"),
         ("12.375", "12.375"),
     ] {
-        assert_eq!(v(num), want, "number {num}");
+        assert_eq!(v(count), want, "number {count}");
     }
     assert_eq!(v("1e999"), "+Inf", "an overflowing literal is infinite");
     assert_eq!(v("-1e999"), "-Inf");

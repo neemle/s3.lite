@@ -40,8 +40,8 @@ impl std::fmt::Debug for Client {
 }
 
 /// New - instantiate s3.lite client Client, adds automatic verification of signature.
-pub fn new<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
-    let opts = opts.into_options();
+pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
+    let options = options.into_options();
     if endpoint.trim() == "" {
         return Err(anyhow::Error::new(ErrorResponse {
             status_code: 400,
@@ -53,7 +53,7 @@ pub fn new<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
     // endpoint may carry a scheme; otherwise derive from opts.Secure.
     let (scheme, host) = match endpoint.split_once("://") {
         Some((s, h)) => (s.to_string(), h.trim_end_matches('/').to_string()),
-        None => (if opts.secure { "https".to_string() } else { "http".to_string() }, endpoint.trim_end_matches('/').to_string()),
+        None => (if options.secure { "https".to_string() } else { "http".to_string() }, endpoint.trim_end_matches('/').to_string()),
     };
     if host.contains('/') {
         // endpoint with a path prefix is kept in Path
@@ -63,7 +63,7 @@ pub fn new<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Client> {
         None => (host, String::new()),
     };
     let endpoint_url = URL { scheme: scheme, host: host, path: path, raw_query: String::new() };
-    Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, opts)?) })
+    Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options)?) })
 }
 
 /// DefaultTransport - this default transport is similar to http.DefaultTransport
@@ -216,12 +216,12 @@ async fn partial_stat(dest: ObjectRef<'_>, version_id: &str, resp: reqwest::Resp
 }
 
 /// The DELETE request of an object (version), with the replication headers of the internal options.
-fn remove_meta(bucket_name: &str, object_name: &str, opts: &RemoveObjectOptions) -> ReqMeta {
-    let i = &opts.internal;
+fn remove_meta(bucket_name: &str, object_name: &str, options: &RemoveObjectOptions) -> ReqMeta {
+    let i = &options.internal;
     ReqMeta::new(bucket_name, object_name)
-        .q_if(opts.version_id != "", "versionId", &opts.version_id)
-        .h_if(opts.governance_bypass, "X-Amz-Bypass-Governance-Retention", "true")
-        .h_if(opts.force_delete, "X-Minio-Force-Delete", "true")
+        .q_if(options.version_id != "", "versionId", &options.version_id)
+        .h_if(options.governance_bypass, "X-Amz-Bypass-Governance-Retention", "true")
+        .h_if(options.force_delete, "X-Minio-Force-Delete", "true")
         .h_if(i.replication_delete_marker, "X-Minio-Source-DeleteMarker", "true")
         .h_if(!i.replication_m_time.is_zero(), "X-Minio-Source-Mtime", &format_rfc3339_nano(&i.replication_m_time))
         .h_if(i.replication_status.0 != "", "X-Amz-Replication-Status", &i.replication_status.0)
@@ -230,9 +230,9 @@ fn remove_meta(bucket_name: &str, object_name: &str, opts: &RemoveObjectOptions)
 }
 
 /// Task behind `RemoveObjects`: deletes the objects received on `objectsCh` in batches of 1000 and reports failures.
-async fn remove_objects_task(inner: Arc<ClientInner>, bucket: String, mut objects_ch: mpsc::Receiver<ObjectInfo>, governance_bypass: bool, tx: mpsc::Sender<RemoveObjectError>) {
+async fn remove_objects_task(inner: Arc<ClientInner>, bucket: String, mut objects_ch: mpsc::Receiver<ObjectInfo>, governance_bypass: bool, sender: mpsc::Sender<RemoveObjectError>) {
     if let Err(e) = check_bucket(&bucket) {
-        let _ = tx.send(RemoveObjectError { err: Some(e), ..Default::default() }).await;
+        let _ = sender.send(RemoveObjectError { err: Some(e), ..Default::default() }).await;
         return;
     }
     loop {
@@ -241,7 +241,7 @@ async fn remove_objects_task(inner: Arc<ClientInner>, bucket: String, mut object
             break;
         }
         for e in inner.remove_multi_objects(&bucket, &batch, governance_bypass).await {
-            if tx.send(e).await.is_err() {
+            if sender.send(e).await.is_err() {
                 return;
             }
         }
@@ -336,30 +336,30 @@ impl Client {
     // ---- buckets -------------------------------------------------------------------------------
 
     /// MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
-    pub async fn make_bucket<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, options: MakeBucketOptions) -> Result<()> {
         // S3 client makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
         super::pkg::s3utils::check_valid_bucket_name_strict(bucket_name)?;
         let c = &*self.inner;
-        let location = if opts.region != "" {
-            opts.region.clone()
+        let location = if options.region != "" {
+            options.region.clone()
         } else if c.opts.region != "" {
             c.opts.region.clone()
         } else {
             c.bucket_region_cached("")
         };
-        let mut meta = ReqMeta::new(bucket_name, "");
-        meta.location = location.clone();
-        if opts.object_locking {
-            meta = meta.h("X-Amz-Bucket-Object-Lock-Enabled", "true");
+        let mut metadata = ReqMeta::new(bucket_name, "");
+        metadata.location = location.clone();
+        if options.object_locking {
+            metadata = metadata.h("X-Amz-Bucket-Object-Lock-Enabled", "true");
         }
-        if opts.force_create {
-            meta = meta.h("X-Minio-Force-Create", "true");
+        if options.force_create {
+            metadata = metadata.h("X-Minio-Force-Create", "true");
         }
         if location != DEFAULT_REGION {
             let body = format!("{}<CreateBucketConfiguration xmlns=\"{}\"><LocationConstraint>{}</LocationConstraint></CreateBucketConfiguration>", XML_HEADER, S3_NAMESPACE, escape(&location));
-            meta = meta.xml_body(body.into_bytes());
+            metadata = metadata.xml_body(body.into_bytes());
         }
-        c.execute("PUT", meta).await?;
+        c.execute("PUT", metadata).await?;
         c.bucket_loc.lock().insert(bucket_name.to_string(), location);
         Ok(())
     }
@@ -380,8 +380,8 @@ impl Client {
 
     /// ListBuckets list all buckets owned by this authenticated user.
     pub async fn list_buckets<C: ?Sized>(&self, _ctx: &C) -> Result<Vec<BucketInfo>> {
-        let resp = self.inner.execute("GET", ReqMeta::new("", "")).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", ReqMeta::new("", "")).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         let mut out = Vec::new();
         if let Some(buckets) = root.child("Buckets") {
@@ -395,30 +395,30 @@ impl Client {
     /// GetBucketVersioning gets the versioning configuration set on a bucket.
     pub async fn get_bucket_versioning<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<BucketVersioningConfiguration> {
         check_bucket(bucket_name)?;
-        let resp = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q("versioning", "")).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
-        let mut cfg = BucketVersioningConfiguration::default();
+        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q("versioning", "")).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
+        let mut config = BucketVersioningConfiguration::default();
         if body.is_empty() {
-            return Ok(cfg);
+            return Ok(config);
         }
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
-        cfg.status = root.text_of("Status");
-        cfg.mfa_delete = root.text_of("MfaDelete");
+        config.status = root.text_of("Status");
+        config.mfa_delete = root.text_of("MfaDelete");
         if let Some(ex) = root.child("ExcludedPrefixes") {
             for p in ex.all("Prefix") {
-                cfg.excluded_prefixes.push(p.text.clone());
+                config.excluded_prefixes.push(p.text.clone());
             }
         }
-        cfg.exclude_folders = root.text_of("ExcludeFolders") == "true";
-        Ok(cfg)
+        config.exclude_folders = root.text_of("ExcludeFolders") == "true";
+        Ok(config)
     }
 
     /// GetObjectLockConfig gets object lock configuration of given bucket.
     /// Returns (objectLock, mode, validity, unit).
     pub async fn get_object_lock_config<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<(String, Option<RetentionMode>, Option<u32>, Option<String>)> {
         check_bucket(bucket_name)?;
-        let resp = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q("object-lock", "")).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q("object-lock", "")).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         let object_lock = root.text_of("ObjectLockEnabled");
         let (mut mode, mut validity, mut unit) = (None, None, None);
@@ -444,8 +444,8 @@ impl Client {
     /// `tagging`, `policy`, `notification`, `encryption`, `cors`, ...).
     pub async fn get_bucket_config<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, subresource: &str) -> Result<Vec<u8>> {
         check_bucket(bucket_name)?;
-        let resp = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q(subresource, "")).await?;
-        Ok(resp.bytes().await.map_err(anyhow::Error::new)?.to_vec())
+        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").q(subresource, "")).await?;
+        Ok(response.bytes().await.map_err(anyhow::Error::new)?.to_vec())
     }
 
     /// GetBucketLifecycle returns the lifecycle configuration XML.
@@ -473,112 +473,112 @@ impl Client {
 
     /// StatObject verifies if object exists, you have permission to access it
     /// and returns information about the object.
-    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
-        self.inner.stat_object(bucket_name, object_name, &opts).await
+    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: StatObjectOptions) -> Result<ObjectInfo> {
+        self.inner.stat_object(bucket_name, object_name, &options).await
     }
 
     /// StatObjectPartial is StatObject returning, together with the error, the partial object
     /// information carried by the failed response (version id, delete marker, replication ready).
-    pub async fn stat_object_partial<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: StatObjectOptions) -> (ObjectInfo, Option<anyhow::Error>) {
+    pub async fn stat_object_partial<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: StatObjectOptions) -> (ObjectInfo, Option<anyhow::Error>) {
         if let Err(e) = check_bucket(bucket_name).and_then(|_| check_object(object_name)) {
             return (ObjectInfo::default(), Some(e));
         }
-        let meta = super::object::get_meta(bucket_name, object_name, &opts);
-        match self.inner.execute_raw("HEAD", meta).await {
+        let metadata = super::object::get_meta(bucket_name, object_name, &options);
+        match self.inner.execute_raw("HEAD", metadata).await {
             Err(e) => (ObjectInfo::default(), Some(e)),
-            Ok(resp) => partial_stat(ObjectRef::new(bucket_name, object_name), &opts.version_id, resp).await,
+            Ok(response) => partial_stat(ObjectRef::new(bucket_name, object_name), &options.version_id, response).await,
         }
     }
 
     /// GetObject wrapper function that accepts a request context. The returned object is lazy:
     /// the first Read / Stat issues the request.
-    pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: GetObjectOptions) -> Result<Object> {
+    pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: GetObjectOptions) -> Result<Object> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        Ok(Object::lazy(self.inner.clone(), bucket_name, object_name, opts))
+        Ok(Object::lazy(self.inner.clone(), bucket_name, object_name, options))
     }
 
     /// PutObject creates an object in a bucket.
     ///
     /// Sizes below the part size (16MiB by default) are uploaded with one PUT, larger ones with a
     /// multipart upload; `size == -1` streams the reader in `PartSize` (default 64MiB) buffers.
-    pub async fn put_object<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket_name: &str, object_name: &str, mut reader: R, size: i64, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn put_object<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket_name: &str, object_name: &str, mut reader: R, size: i64, options: PutObjectOptions) -> Result<UploadInfo> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         let c = &*self.inner;
         let dest = ObjectRef::new(bucket_name, object_name);
-        if size < 0 && opts.disable_multipart {
+        if size < 0 && options.disable_multipart {
             return Err(err_invalid_argument("Object size -1 is not supported with DisableMultipart"));
         }
-        let part_size = if opts.part_size > 0 { opts.part_size as i64 } else { MIN_PART_SIZE };
-        let args = PutArgs { dest, size, opts: &opts, md5_base64: "", sha256_hex: "" };
-        if size >= 0 && (size < part_size || opts.disable_multipart) {
+        let part_size = if options.part_size > 0 { options.part_size as i64 } else { MIN_PART_SIZE };
+        let args = PutArgs { dest, size, opts: &options, md5_base64: "", sha256_hex: "" };
+        if size >= 0 && (size < part_size || options.disable_multipart) {
             return c.put_object_single(&args, &mut reader).await;
         }
         if size < 0 {
-            return c.put_object_unknown_size(dest, &mut reader, &opts).await;
+            return c.put_object_unknown_size(dest, &mut reader, &options).await;
         }
         c.put_object_multipart(&args, &mut reader).await
     }
 
     /// RemoveObject removes an object from a bucket.
-    pub async fn remove_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: RemoveObjectOptions) -> Result<()> {
+    pub async fn remove_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: RemoveObjectOptions) -> Result<()> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        self.inner.execute("DELETE", remove_meta(bucket_name, object_name, &opts)).await?;
+        self.inner.execute("DELETE", remove_meta(bucket_name, object_name, &options)).await?;
         Ok(())
     }
 
     /// RemoveObjects removes multiple objects from a bucket while it is possible to specify objects
     /// versions which are received from objectsCh. Remove failures are sent back via error channel.
-    pub fn remove_objects<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, objects_ch: mpsc::Receiver<ObjectInfo>, opts: RemoveObjectsOptions) -> mpsc::Receiver<RemoveObjectError> {
-        let (tx, rx) = mpsc::channel::<RemoveObjectError>(1);
-        tokio::spawn(remove_objects_task(self.inner.clone(), bucket_name.to_string(), objects_ch, opts.governance_bypass, tx));
-        rx
+    pub fn remove_objects<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, objects_ch: mpsc::Receiver<ObjectInfo>, options: RemoveObjectsOptions) -> mpsc::Receiver<RemoveObjectError> {
+        let (sender, receiver) = mpsc::channel::<RemoveObjectError>(1);
+        tokio::spawn(remove_objects_task(self.inner.clone(), bucket_name.to_string(), objects_ch, options.governance_bypass, sender));
+        receiver
     }
 
     /// ListObjects returns objects list after evaluating the passed options.
     /// A listing error is delivered as an ObjectInfo with `Err` set.
-    pub fn list_objects<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, opts: ListObjectsOptions) -> mpsc::Receiver<ObjectInfo> {
-        let (tx, rx) = mpsc::channel::<ObjectInfo>(1);
+    pub fn list_objects<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, options: ListObjectsOptions) -> mpsc::Receiver<ObjectInfo> {
+        let (sender, receiver) = mpsc::channel::<ObjectInfo>(1);
         let inner = self.inner.clone();
         let bucket = bucket_name.to_string();
         tokio::spawn(async move {
-            inner.list_task(&bucket, opts, tx).await;
+            inner.list_task(&bucket, options, sender).await;
         });
-        rx
+        receiver
     }
 
     // ---- tagging / retention ------------------------------------------------------------------
 
     /// GetObjectTagging fetches object tag(s) with options to target a specific object version in a versioned bucket.
-    pub async fn get_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: GetObjectTaggingOptions) -> Result<Tags> {
+    pub async fn get_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: GetObjectTaggingOptions) -> Result<Tags> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let meta = tagging_meta(bucket_name, object_name, &opts.version_id, &opts.internal.replication_proxy_request);
-        let resp = self.inner.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let metadata = tagging_meta(bucket_name, object_name, &options.version_id, &options.internal.replication_proxy_request);
+        let response = self.inner.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         super::pkg::tags::parse_object_xml(&body[..])
     }
 
     /// PutObjectTagging replaces or creates object tag(s) with options
     /// to specify a version ID
-    pub async fn put_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, object_tags: &Tags, opts: PutObjectTaggingOptions) -> Result<()> {
+    pub async fn put_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, object_tags: &Tags, options: PutObjectTaggingOptions) -> Result<()> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let meta = tagging_meta(bucket_name, object_name, &opts.version_id, &opts.internal.replication_proxy_request);
-        let meta = meta.xml_body(object_tags.marshal_xml()?);
-        self.inner.execute("PUT", meta).await?;
+        let metadata = tagging_meta(bucket_name, object_name, &options.version_id, &options.internal.replication_proxy_request);
+        let metadata = metadata.xml_body(object_tags.marshal_xml()?);
+        self.inner.execute("PUT", metadata).await?;
         Ok(())
     }
 
     /// RemoveObjectTagging removes object tag(s) with options to control a specific object
     /// version in a versioned bucket
-    pub async fn remove_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: RemoveObjectTaggingOptions) -> Result<()> {
+    pub async fn remove_object_tagging<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: RemoveObjectTaggingOptions) -> Result<()> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let meta = tagging_meta(bucket_name, object_name, &opts.version_id, &opts.internal.replication_proxy_request);
-        self.inner.execute("DELETE", meta).await?;
+        let metadata = tagging_meta(bucket_name, object_name, &options.version_id, &options.internal.replication_proxy_request);
+        self.inner.execute("DELETE", metadata).await?;
         Ok(())
     }
 
@@ -586,12 +586,12 @@ impl Client {
     pub async fn get_object_retention<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, version_id: &str) -> Result<(Option<RetentionMode>, Option<Timestamp>)> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let mut meta = ReqMeta::new(bucket_name, object_name).q("retention", "");
+        let mut metadata = ReqMeta::new(bucket_name, object_name).q("retention", "");
         if version_id != "" {
-            meta = meta.q("versionId", version_id);
+            metadata = metadata.q("versionId", version_id);
         }
-        let resp = self.inner.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         let mode = root.text_of("Mode");
         let until = root.text_of("RetainUntilDate");
@@ -603,11 +603,11 @@ impl Client {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         let body = retention_body(&retention);
-        let meta = ReqMeta::new(bucket_name, object_name)
+        let metadata = ReqMeta::new(bucket_name, object_name)
             .q("retention", "")
             .q_if(retention.version_id != "", "versionId", retention.version_id)
             .h_if(retention.governance_bypass, "X-Amz-Bypass-Governance-Retention", "true");
-        self.inner.execute("PUT", meta.xml_body(body.into_bytes())).await?;
+        self.inner.execute("PUT", metadata.xml_body(body.into_bytes())).await?;
         Ok(())
     }
 
@@ -615,15 +615,15 @@ impl Client {
     pub async fn get_object_legal_hold<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, version_id: &str) -> Result<Option<LegalHoldStatus>> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let mut meta = ReqMeta::new(bucket_name, object_name).q("legal-hold", "");
+        let mut metadata = ReqMeta::new(bucket_name, object_name).q("legal-hold", "");
         if version_id != "" {
-            meta = meta.q("versionId", version_id);
+            metadata = metadata.q("versionId", version_id);
         }
-        let resp = self.inner.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
-        let st = root.text_of("Status");
-        Ok(if st == "" { None } else { Some(LegalHoldStatus(st)) })
+        let state = root.text_of("Status");
+        Ok(if state == "" { None } else { Some(LegalHoldStatus(state)) })
     }
 
     /// PutObjectLegalHold sets the legal-hold status (`ON` / `OFF`) of an object version.
@@ -631,8 +631,8 @@ impl Client {
         check_bucket(dest.bucket_name)?;
         check_object(dest.object_name)?;
         let body = format!("{}<LegalHold xmlns=\"{}\"><Status>{}</Status></LegalHold>", XML_HEADER, S3_NAMESPACE, escape(&status.0));
-        let meta = ReqMeta::new(dest.bucket_name, dest.object_name).q("legal-hold", "").q_if(version_id != "", "versionId", version_id);
-        self.inner.execute("PUT", meta.xml_body(body.into_bytes())).await?;
+        let metadata = ReqMeta::new(dest.bucket_name, dest.object_name).q("legal-hold", "").q_if(version_id != "", "versionId", version_id);
+        self.inner.execute("PUT", metadata.xml_body(body.into_bytes())).await?;
         Ok(())
     }
 }
@@ -656,8 +656,8 @@ impl std::ops::Deref for Core {
 /// NewCore - Returns new initialized a Core client, this CoreClient should be
 /// only used under special conditions such as need to access lower primitives
 /// and being able to use them to write your own wrappers.
-pub fn new_core<O: IntoOptions>(endpoint: &str, opts: O) -> Result<Core> {
-    let client = new(endpoint, opts)?;
+pub fn new_core<O: IntoOptions>(endpoint: &str, options: O) -> Result<Core> {
+    let client = new(endpoint, options)?;
     Ok(Core { client: client })
 }
 
@@ -665,14 +665,14 @@ impl Core {
     /// ListObjects - List all the objects at a prefix (V1 API).
     pub async fn list_objects(&self, bucket: &str, args: ListArgs<'_>) -> Result<ListBucketResult> {
         check_bucket(bucket)?;
-        let meta = ReqMeta::new(bucket, "")
+        let metadata = ReqMeta::new(bucket, "")
             .q("prefix", args.prefix)
             .q("marker", args.marker)
             .q("delimiter", args.delimiter)
             .q("encoding-type", "url")
             .q_if(args.max_keys > 0, "max-keys", &args.max_keys.to_string());
-        let resp = self.inner.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         parse_list_result(&body, bucket, false)
     }
 
@@ -680,7 +680,7 @@ impl Core {
     /// continuationToken instead of marker to support iteration over the results.
     pub async fn list_objects_v2(&self, bucket_name: &str, object_prefix: &str, start_after: &str, continuation_token: &str, delimiter: &str, maxkeys: i32) -> Result<ListBucketV2Result> {
         check_bucket(bucket_name)?;
-        let meta = ReqMeta::new(bucket_name, "")
+        let metadata = ReqMeta::new(bucket_name, "")
             .q("list-type", "2")
             .q("prefix", object_prefix)
             .q("delimiter", delimiter)
@@ -688,8 +688,8 @@ impl Core {
             .q_if(continuation_token != "", "continuation-token", continuation_token)
             .q_if(start_after != "", "start-after", start_after)
             .q_if(maxkeys > 0, "max-keys", &maxkeys.to_string());
-        let resp = self.inner.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         parse_list_result(&body, bucket_name, true)
     }
 
@@ -701,9 +701,9 @@ impl Core {
         check_object(dest_object)?;
         let meta = copy_object_meta(ObjectRef::new(dest_bucket, dest_object), &metadata, &dst_opts);
         let meta = copy_source_headers(meta, source_bucket, source_object, &src_opts);
-        let resp = self.inner.execute("PUT", meta).await?;
-        let h = resp.headers().clone();
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.inner.execute("PUT", meta).await?;
+        let h = response.headers().clone();
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         if root.name == "Error" {
             return Err(error_document(&root, dest_bucket, dest_object));
@@ -720,9 +720,9 @@ impl Core {
     /// CopyObjectPart - creates a part in a multipart upload by copying (a part of) an existing object.
     pub async fn copy_object_part<C: ?Sized>(&self, _ctx: &C, args: CopyPartArgs<'_>) -> Result<CompletePart> {
         args.validate()?;
-        let meta = args.request_meta()?;
-        let resp = self.inner.execute("PUT", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let metadata = args.request_meta()?;
+        let response = self.inner.execute("PUT", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         if root.name == "Error" {
             return Err(error_document(&root, args.dest.bucket_name, args.dest.object_name));
@@ -731,36 +731,36 @@ impl Core {
     }
 
     /// PutObject - Upload object. Uploads using single PUT call.
-    pub async fn put_object<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5_base64: &str, sha256_hex: &str, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn put_object<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5_base64: &str, sha256_hex: &str, options: PutObjectOptions) -> Result<UploadInfo> {
         check_bucket(bucket)?;
         check_object(object)?;
-        let args = PutArgs { dest: ObjectRef::new(bucket, object), size, opts: &opts, md5_base64, sha256_hex };
+        let args = PutArgs { dest: ObjectRef::new(bucket, object), size, opts: &options, md5_base64, sha256_hex };
         self.inner.put_object_single(&args, &mut data).await
     }
 
     /// NewMultipartUpload - Initiates new multipart upload and returns the new uploadID.
-    pub async fn new_multipart_upload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, opts: PutObjectOptions) -> Result<String> {
+    pub async fn new_multipart_upload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, options: PutObjectOptions) -> Result<String> {
         check_bucket(bucket)?;
         check_object(object)?;
-        self.inner.perform_new_multipart_upload(bucket, object, &opts).await
+        self.inner.perform_new_multipart_upload(bucket, object, &options).await
     }
 
     /// PutObjectPart - Upload an object part.
-    pub async fn put_object_part<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, upload_id: &str, part_id: i32, mut data: R, size: i64, opts: PutObjectPartOptions) -> Result<ObjectPart> {
+    pub async fn put_object_part<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, upload_id: &str, part_id: i32, mut data: R, size: i64, options: PutObjectPartOptions) -> Result<ObjectPart> {
         check_bucket(bucket)?;
         check_object(object)?;
         check_part_args(upload_id, part_id)?;
-        let meta = part_request_meta(UploadRef::new(bucket, object, upload_id), part_id, &opts);
+        let metadata = part_request_meta(UploadRef::new(bucket, object, upload_id), part_id, &options);
         if size < 0 {
             // unknown size: buffer
-            let mut buf = Vec::new();
-            read_to_end(&mut data, &mut buf).await?;
-            let sz = buf.len() as i64;
-            let resp = self.inner.execute("PUT", ReqMeta { body: Bytes::from(buf), ..meta }).await?;
-            return Ok(part_from_response(part_id, sz, resp.headers()));
+            let mut buffer = Vec::new();
+            read_to_end(&mut data, &mut buffer).await?;
+            let sz = buffer.len() as i64;
+            let response = self.inner.execute("PUT", ReqMeta { body: Bytes::from(buffer), ..metadata }).await?;
+            return Ok(part_from_response(part_id, sz, response.headers()));
         }
-        let resp = self.inner.execute_stream(meta, &mut data, size).await?;
-        Ok(part_from_response(part_id, size, resp.headers()))
+        let response = self.inner.execute_stream(metadata, &mut data, size).await?;
+        Ok(part_from_response(part_id, size, response.headers()))
     }
 
     /// ListObjectParts - List uploaded parts of an incomplete upload.x
@@ -773,11 +773,11 @@ impl Core {
         let mut out = Vec::new();
         let mut marker = part_number_marker;
         loop {
-            let meta = ReqMeta::new(up.dest.bucket_name, up.dest.object_name)
+            let metadata = ReqMeta::new(up.dest.bucket_name, up.dest.object_name)
                 .q("uploadId", up.upload_id)
                 .q_if(marker > 0, "part-number-marker", &marker.to_string())
                 .q_if(max_parts > 0, "max-parts", &max_parts.to_string());
-            let root = self.inner.execute_xml("GET", meta).await?;
+            let root = self.inner.execute_xml("GET", metadata).await?;
             out.extend(root.all("Part").map(parse_object_part));
             let truncated = root.text_of("IsTruncated").trim() == "true";
             if !truncated || max_parts > 0 {
@@ -792,10 +792,10 @@ impl Core {
     }
 
     /// CompleteMultipartUpload - Concatenate uploaded parts and commit to an object.
-    pub async fn complete_multipart_upload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, upload_id: &str, parts: Vec<CompletePart>, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn complete_multipart_upload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, upload_id: &str, parts: Vec<CompletePart>, options: PutObjectOptions) -> Result<UploadInfo> {
         check_bucket(bucket)?;
         check_object(object)?;
-        self.inner.complete_multipart_upload(UploadRef::new(bucket, object, upload_id), &parts, &opts).await
+        self.inner.complete_multipart_upload(UploadRef::new(bucket, object, upload_id), &parts, &options).await
     }
 
     /// AbortMultipartUpload - Abort an incomplete upload.
@@ -809,21 +809,21 @@ impl Core {
     /// partial objects and also downloading objects with special conditions
     /// matching etag, modtime etc.
     /// Returns (body, object info, response headers).
-    pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
+    pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         let c = &*self.inner;
-        let meta = super::object::get_meta(bucket_name, object_name, &opts);
-        let resp = c.execute("GET", meta).await?;
-        let h = header_map_of(resp.headers());
-        let info = to_object_info(bucket_name, object_name, resp.headers())?;
-        let obj = Object::from_response(bucket_name, object_name, body_stream(resp), info.clone());
+        let metadata = super::object::get_meta(bucket_name, object_name, &options);
+        let response = c.execute("GET", metadata).await?;
+        let h = header_map_of(response.headers());
+        let info = to_object_info(bucket_name, object_name, response.headers())?;
+        let obj = Object::from_response(bucket_name, object_name, body_stream(response), info.clone());
         Ok((obj, info, h))
     }
 
     /// StatObject is a lower level API implemented to support special conditions matching etag, modtime on a request.
-    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
-        self.inner.stat_object(bucket_name, object_name, &opts).await
+    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: StatObjectOptions) -> Result<ObjectInfo> {
+        self.inner.stat_object(bucket_name, object_name, &options).await
     }
 }
 
@@ -850,9 +850,9 @@ impl CopyPartArgs<'_> {
 
     /// The UploadPartCopy request: source and optional byte range as headers.
     fn request_meta(&self) -> Result<ReqMeta> {
-        let (src, dest) = (self.src, self.dest);
+        let (source, dest) = (self.src, self.dest);
         let meta = ReqMeta::new(dest.bucket_name, dest.object_name).q("partNumber", &self.part_id.to_string()).q("uploadId", self.upload_id);
-        let meta = sorted_headers(meta, &self.metadata).h("x-amz-copy-source", &signer::encode_path(&format!("{}/{}", src.bucket_name, src.object_name)));
+        let meta = sorted_headers(meta, &self.metadata).h("x-amz-copy-source", &signer::encode_path(&format!("{}/{}", source.bucket_name, source.object_name)));
         if self.start_offset < 0 {
             return Err(err_invalid_argument("startOffset must be non-negative"));
         }
@@ -877,17 +877,17 @@ fn error_document(root: &xml::Node, bucket: &str, key: &str) -> anyhow::Error {
 }
 
 /// The PUT of a part: part number, upload id, encryption, custom headers and digests of the options.
-fn part_request_meta(up: UploadRef<'_>, part_id: i32, opts: &PutObjectPartOptions) -> ReqMeta {
-    let mut meta = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &part_id.to_string()).q("uploadId", up.upload_id).with_sse(&opts.sse);
-    for (k, vs) in opts.custom_header.iter() {
+fn part_request_meta(up: UploadRef<'_>, part_id: i32, options: &PutObjectPartOptions) -> ReqMeta {
+    let mut metadata = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &part_id.to_string()).q("uploadId", up.upload_id).with_sse(&options.sse);
+    for (k, vs) in options.custom_header.iter() {
         for v in vs {
-            meta.headers.push((k.clone(), v.clone()));
+            metadata.headers.push((k.clone(), v.clone()));
         }
     }
-    meta.md5 = opts.md5_base64.clone();
-    meta.sha256 = opts.sha256_hex.clone();
-    meta.unsigned = opts.disable_content_sha256;
-    meta
+    metadata.md5 = options.md5_base64.clone();
+    metadata.sha256 = options.sha256_hex.clone();
+    metadata.unsigned = options.disable_content_sha256;
+    metadata
 }
 
 /// The CopyObject request: user metadata, the replication headers, tags and encryption of the destination options.
@@ -939,8 +939,8 @@ fn parse_object_part(p: &xml::Node) -> ObjectPart {
     }
 }
 
-fn part_from_response(part_id: i32, size: i64, h: &reqwest::header::HeaderMap) -> ObjectPart {
-    let hv = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+fn part_from_response(part_id: i32, size: i64, headers: &reqwest::header::HeaderMap) -> ObjectPart {
+    let hv = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     ObjectPart {
         part_number: part_id,
         e_tag: trim_etag(&hv("etag")),
@@ -954,39 +954,39 @@ fn part_from_response(part_id: i32, size: i64, h: &reqwest::header::HeaderMap) -
     }
 }
 
-fn copy_source_headers(mut meta: ReqMeta, src_bucket: &str, src_object: &str, s: &CopySrcOptions) -> ReqMeta {
-    let mut src = signer::encode_path(&format!("{src_bucket}/{src_object}"));
+fn copy_source_headers(mut metadata: ReqMeta, src_bucket: &str, src_object: &str, s: &CopySrcOptions) -> ReqMeta {
+    let mut source = signer::encode_path(&format!("{src_bucket}/{src_object}"));
     let version_id = if s.version_id != "" { s.version_id.clone() } else { String::new() };
     if version_id != "" {
-        src.push_str(&format!("?versionId={version_id}"));
+        source.push_str(&format!("?versionId={version_id}"));
     }
-    meta = meta.h("x-amz-copy-source", &src);
+    metadata = metadata.h("x-amz-copy-source", &source);
     if s.match_e_tag != "" {
-        meta = meta.h("x-amz-copy-source-if-match", &s.match_e_tag);
+        metadata = metadata.h("x-amz-copy-source-if-match", &s.match_e_tag);
     }
     if s.no_match_e_tag != "" {
-        meta = meta.h("x-amz-copy-source-if-none-match", &s.no_match_e_tag);
+        metadata = metadata.h("x-amz-copy-source-if-none-match", &s.no_match_e_tag);
     }
     if let Some(t) = &s.match_modified_since {
-        meta = meta.h("x-amz-copy-source-if-modified-since", &format_http_time(t));
+        metadata = metadata.h("x-amz-copy-source-if-modified-since", &format_http_time(t));
     }
     if let Some(t) = &s.match_unmodified_since {
-        meta = meta.h("x-amz-copy-source-if-unmodified-since", &format_http_time(t));
+        metadata = metadata.h("x-amz-copy-source-if-unmodified-since", &format_http_time(t));
     }
     if s.match_range {
-        meta = meta.h("x-amz-copy-source-range", &format!("bytes={}-{}", s.start, s.end));
+        metadata = metadata.h("x-amz-copy-source-range", &format!("bytes={}-{}", s.start, s.end));
     }
     if let Some(sse) = &s.encryption {
-        sse.marshal_to(|k, v| meta.headers.push((k.to_string(), v.to_string())));
+        sse.marshal_to(|k, v| metadata.headers.push((k.to_string(), v.to_string())));
     }
-    meta
+    metadata
 }
 
 // ---------------------------------------------------------------------------------------------
 // list parsing
 
-fn url_unescape(s: &str) -> String {
-    let replaced = s.replace('+', " ");
+fn url_unescape(text: &str) -> String {
+    let replaced = text.replace('+', " ");
     percent_decode(&replaced)
 }
 
@@ -1028,8 +1028,8 @@ fn parse_list_entry(n: &xml::Node, decode: bool) -> ObjectInfo {
 }
 
 /// Decodes a url-encoded listing value when the listing says it is encoded.
-fn decode_if(decode: bool, s: String) -> String {
-    if decode { url_unescape(&s) } else { s }
+fn decode_if(decode: bool, text: String) -> String {
+    if decode { url_unescape(&text) } else { text }
 }
 
 pub(super) fn parse_list_result(body: &[u8], bucket: &str, v2: bool) -> Result<ListBucketV2Result> {
@@ -1080,19 +1080,19 @@ fn v1_next_marker(root: &xml::Node, res: &ListBucketV2Result, decode: bool) -> S
 }
 
 impl ClientInner {
-    async fn execute_raw(&self, method: &str, meta: ReqMeta) -> Result<reqwest::Response> {
+    async fn execute_raw(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         // Like execute() but hands back non-2xx responses (not retried) for the caller to inspect.
-        let region = if meta.location != "" { meta.location.clone() } else { self.bucket_region(&meta.bucket).await? };
+        let region = if metadata.location != "" { metadata.location.clone() } else { self.bucket_region(&metadata.bucket).await? };
         let creds = self.opts.creds.get_value()?;
-        let payload_hash = if meta.sha256 != "" { meta.sha256.clone() } else { hex::encode(signer::sum256(&meta.body)) };
-        let (url, headers) = self.prepare(method, &meta, &Signing::new(&region, &creds), &payload_hash);
-        self.send(method, &url, &headers, meta.body.clone()).await
+        let payload_hash = if metadata.sha256 != "" { metadata.sha256.clone() } else { hex::encode(signer::sum256(&metadata.body)) };
+        let (url, headers) = self.prepare(method, &metadata, &Signing::new(&region, &creds), &payload_hash);
+        self.send(method, &url, &headers, metadata.body.clone()).await
     }
 
     /// Executes a request and parses the XML document of the answer.
-    pub(super) async fn execute_xml(&self, method: &str, meta: ReqMeta) -> Result<xml::Node> {
-        let resp = self.execute(method, meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+    pub(super) async fn execute_xml(&self, method: &str, metadata: ReqMeta) -> Result<xml::Node> {
+        let response = self.execute(method, metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         xml::parse(&body).map_err(|e| anyhow!(e))
     }
 
@@ -1104,14 +1104,14 @@ impl ClientInner {
 
     // ---- put ----------------------------------------------------------------------------------
 
-    fn put_meta(&self, bucket: &str, object: &str, opts: &PutObjectOptions) -> ReqMeta {
-        let mut meta = ReqMeta::new(bucket, object).header_map(&opts.header());
-        meta.unsigned = opts.disable_content_sha256;
-        meta
+    fn put_meta(&self, bucket: &str, object: &str, options: &PutObjectOptions) -> ReqMeta {
+        let mut metadata = ReqMeta::new(bucket, object).header_map(&options.header());
+        metadata.unsigned = options.disable_content_sha256;
+        metadata
     }
 
-    fn upload_info(&self, bucket: &str, object: &str, size: i64, h: &reqwest::header::HeaderMap) -> UploadInfo {
-        let hv = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn upload_info(&self, bucket: &str, object: &str, size: i64, headers: &reqwest::header::HeaderMap) -> UploadInfo {
+        let hv = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let exp = hv("x-amz-expiration");
         let mut ui = UploadInfo {
             bucket: bucket.to_string(),
@@ -1140,53 +1140,53 @@ impl ClientInner {
 
     /// Single PUT of `size` bytes (`size < 0`: read to EOF into memory).
     pub(super) async fn put_object_single<R: tokio::io::AsyncRead + Unpin + Send>(&self, args: &PutArgs<'_>, reader: &mut R) -> Result<UploadInfo> {
-        let (ObjectRef { bucket_name: bucket, object_name: object }, size, opts) = (args.dest, args.size, args.opts);
-        let mut meta = self.put_meta(bucket, object, opts);
-        if opts.internal.source_version_id != "" {
-            meta = meta.q("versionId", &opts.internal.source_version_id);
+        let (ObjectRef { bucket_name: bucket, object_name: object }, size, options) = (args.dest, args.size, args.opts);
+        let mut metadata = self.put_meta(bucket, object, options);
+        if options.internal.source_version_id != "" {
+            metadata = metadata.q("versionId", &options.internal.source_version_id);
         }
-        meta.md5 = args.md5_base64.to_string();
-        meta.sha256 = args.sha256_hex.to_string();
-        let need_buffer = size < 0 || opts.send_content_md5 || opts.checksum.is_set();
+        metadata.md5 = args.md5_base64.to_string();
+        metadata.sha256 = args.sha256_hex.to_string();
+        let need_buffer = size < 0 || options.send_content_md5 || options.checksum.is_set();
         if !need_buffer {
-            let resp = self.execute_stream(meta, reader, size).await?;
-            return Ok(self.upload_info(bucket, object, size, resp.headers()));
+            let response = self.execute_stream(metadata, reader, size).await?;
+            return Ok(self.upload_info(bucket, object, size, response.headers()));
         }
         let data = read_exact(reader, size, bucket, object).await?;
         let sz = data.len() as i64;
-        if opts.send_content_md5 && meta.md5 == "" {
-            meta.md5 = super::pkg::s3utils::sum_md5_base64(&data);
+        if options.send_content_md5 && metadata.md5 == "" {
+            metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
         }
-        if opts.checksum.is_set() {
-            meta = meta.h(opts.checksum.key(), &checksum_base64(opts.checksum, &data));
+        if options.checksum.is_set() {
+            metadata = metadata.h(options.checksum.key(), &checksum_base64(options.checksum, &data));
         }
-        meta.body = Bytes::from(data);
-        let resp = self.execute("PUT", meta).await?;
-        Ok(self.upload_info(bucket, object, sz, resp.headers()))
+        metadata.body = Bytes::from(data);
+        let response = self.execute("PUT", metadata).await?;
+        Ok(self.upload_info(bucket, object, sz, response.headers()))
     }
 
     // S3 client putObjectMultipartStreamNoLength: an upload of unknown size is always a multipart upload (even for an
     // empty or a one part object), in parts of optimalPartInfo(-1) = ceil(5TiB / 10000 / 16MiB) * 16MiB bytes.
-    pub(super) async fn put_object_unknown_size<R: tokio::io::AsyncRead + Unpin + Send>(&self, dest: ObjectRef<'_>, reader: &mut R, opts: &PutObjectOptions) -> Result<UploadInfo> {
+    pub(super) async fn put_object_unknown_size<R: tokio::io::AsyncRead + Unpin + Send>(&self, dest: ObjectRef<'_>, reader: &mut R, options: &PutObjectOptions) -> Result<UploadInfo> {
         const UNKNOWN_SIZE_PART: usize = 33 * 16 * 1024 * 1024;
-        let part_size = if opts.part_size > 0 { opts.part_size as usize } else { UNKNOWN_SIZE_PART };
+        let part_size = if options.part_size > 0 { options.part_size as usize } else { UNKNOWN_SIZE_PART };
         // the upload is initiated before the first byte is read (a failure shows at the first write, not at close)
-        let upload_id = self.perform_new_multipart_upload(dest.bucket_name, dest.object_name, opts).await?;
+        let upload_id = self.perform_new_multipart_upload(dest.bucket_name, dest.object_name, options).await?;
         let up = UploadRef { dest, upload_id: &upload_id };
-        let res = self.upload_unknown_size(up, reader, part_size, opts).await;
+        let res = self.upload_unknown_size(up, reader, part_size, options).await;
         self.abort_if_failed(up, res).await
     }
 
     /// Uploads the parts of a reader of unknown size and completes the upload.
-    async fn upload_unknown_size<R: tokio::io::AsyncRead + Unpin + Send>(&self, up: UploadRef<'_>, reader: &mut R, part_size: usize, opts: &PutObjectOptions) -> Result<UploadInfo> {
+    async fn upload_unknown_size<R: tokio::io::AsyncRead + Unpin + Send>(&self, up: UploadRef<'_>, reader: &mut R, part_size: usize, options: &PutObjectOptions) -> Result<UploadInfo> {
         let mut parts: Vec<CompletePart> = Vec::new();
         let mut total: i64 = 0;
-        let (mut buf, _eof) = read_up_to(reader, part_size).await?;
+        let (mut buffer, _eof) = read_up_to(reader, part_size).await?;
         let mut part_number = 1;
         loop {
             check_part_number(part_number)?;
-            total += buf.len() as i64;
-            parts.push(self.put_part_buffered(up, part_number, Bytes::from(buf), opts).await?);
+            total += buffer.len() as i64;
+            parts.push(self.put_part_buffered(up, part_number, Bytes::from(buffer), options).await?);
             part_number += 1;
             let (next, eof) = read_up_to(reader, part_size).await?;
             if next.is_empty() {
@@ -1194,12 +1194,12 @@ impl ClientInner {
             }
             if eof {
                 total += next.len() as i64;
-                parts.push(self.put_part_buffered(up, part_number, Bytes::from(next), opts).await?);
+                parts.push(self.put_part_buffered(up, part_number, Bytes::from(next), options).await?);
                 break;
             }
-            buf = next;
+            buffer = next;
         }
-        let mut ui = self.complete_multipart_upload(up, &parts, opts).await?;
+        let mut ui = self.complete_multipart_upload(up, &parts, options).await?;
         ui.size = total;
         Ok(ui)
     }
@@ -1234,50 +1234,50 @@ impl ClientInner {
     }
 
     /// Uploads one part of `part.len` bytes read from the reader (buffered when digests are needed, else streamed).
-    async fn put_streamed_part<R: tokio::io::AsyncRead + Unpin + Send>(&self, part: &PartSlice<'_>, reader: &mut R, opts: &PutObjectOptions) -> Result<CompletePart> {
+    async fn put_streamed_part<R: tokio::io::AsyncRead + Unpin + Send>(&self, part: &PartSlice<'_>, reader: &mut R, options: &PutObjectOptions) -> Result<CompletePart> {
         let (up, n) = (part.up, part.part_number);
-        if opts.checksum.is_set() || opts.send_content_md5 {
+        if options.checksum.is_set() || options.send_content_md5 {
             let data = read_exact(reader, part.len, up.dest.bucket_name, up.dest.object_name).await?;
-            return self.put_part_buffered(up, n, Bytes::from(data), opts).await;
+            return self.put_part_buffered(up, n, Bytes::from(data), options).await;
         }
-        let mut meta = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &n.to_string()).q("uploadId", up.upload_id).with_sse(&opts.server_side_encryption);
-        meta.unsigned = opts.disable_content_sha256;
-        let resp = self.execute_stream(meta, reader, part.len).await?;
-        Ok(complete_part_of(part_from_response(n, part.len, resp.headers())))
+        let mut metadata = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &n.to_string()).q("uploadId", up.upload_id).with_sse(&options.server_side_encryption);
+        metadata.unsigned = options.disable_content_sha256;
+        let response = self.execute_stream(metadata, reader, part.len).await?;
+        Ok(complete_part_of(part_from_response(n, part.len, response.headers())))
     }
 
-    async fn put_part_buffered(&self, up: UploadRef<'_>, part_number: i32, data: Bytes, opts: &PutObjectOptions) -> Result<CompletePart> {
-        let mut meta = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &part_number.to_string()).q("uploadId", up.upload_id);
-        meta.unsigned = opts.disable_content_sha256;
-        meta = meta.with_sse(&opts.server_side_encryption);
-        if opts.send_content_md5 {
-            meta.md5 = super::pkg::s3utils::sum_md5_base64(&data);
+    async fn put_part_buffered(&self, up: UploadRef<'_>, part_number: i32, data: Bytes, options: &PutObjectOptions) -> Result<CompletePart> {
+        let mut metadata = ReqMeta::new(up.dest.bucket_name, up.dest.object_name).q("partNumber", &part_number.to_string()).q("uploadId", up.upload_id);
+        metadata.unsigned = options.disable_content_sha256;
+        metadata = metadata.with_sse(&options.server_side_encryption);
+        if options.send_content_md5 {
+            metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
         }
-        if opts.checksum.is_set() {
-            meta = meta.h(opts.checksum.key(), &checksum_base64(opts.checksum, &data));
+        if options.checksum.is_set() {
+            metadata = metadata.h(options.checksum.key(), &checksum_base64(options.checksum, &data));
         }
-        meta.body = data;
-        let resp = self.execute("PUT", meta).await?;
-        Ok(complete_part_of(part_from_response(part_number, 0, resp.headers())))
+        metadata.body = data;
+        let response = self.execute("PUT", metadata).await?;
+        Ok(complete_part_of(part_from_response(part_number, 0, response.headers())))
     }
 
-    pub(super) async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, opts: &PutObjectOptions) -> Result<String> {
-        let mut meta = self.put_meta(bucket, object, opts).q("uploads", "");
+    pub(super) async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, options: &PutObjectOptions) -> Result<String> {
+        let mut metadata = self.put_meta(bucket, object, options).q("uploads", "");
         // S3 client initiateMultipartUpload: a replicated multipart upload keeps the version id of the source
-        if opts.internal.source_version_id != "" {
-            if opts.internal.source_version_id != "null" && uuid::Uuid::parse_str(&opts.internal.source_version_id).is_err() {
-                return Err(err_invalid_argument(&format!("invalid versionId {:?}", opts.internal.source_version_id)));
+        if options.internal.source_version_id != "" {
+            if options.internal.source_version_id != "null" && uuid::Uuid::parse_str(&options.internal.source_version_id).is_err() {
+                return Err(err_invalid_argument(&format!("invalid versionId {:?}", options.internal.source_version_id)));
             }
-            meta = meta.q("versionId", &opts.internal.source_version_id);
+            metadata = metadata.q("versionId", &options.internal.source_version_id);
         }
-        if opts.checksum.is_set() {
-            meta = meta.h("X-Amz-Checksum-Algorithm", opts.checksum.string());
-            if opts.checksum.full_object_requested() {
-                meta = meta.h("X-Amz-Checksum-Type", "FULL_OBJECT");
+        if options.checksum.is_set() {
+            metadata = metadata.h("X-Amz-Checksum-Algorithm", options.checksum.string());
+            if options.checksum.full_object_requested() {
+                metadata = metadata.h("X-Amz-Checksum-Type", "FULL_OBJECT");
             }
         }
-        let resp = self.execute("POST", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let response = self.execute("POST", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
         let id = root.text_of("UploadId");
         if id == "" {
@@ -1286,18 +1286,18 @@ impl ClientInner {
         Ok(id)
     }
 
-    pub(super) async fn complete_multipart_upload(&self, up: UploadRef<'_>, parts: &[CompletePart], opts: &PutObjectOptions) -> Result<UploadInfo> {
+    pub(super) async fn complete_multipart_upload(&self, up: UploadRef<'_>, parts: &[CompletePart], options: &PutObjectOptions) -> Result<UploadInfo> {
         let ObjectRef { bucket_name: bucket, object_name: object } = up.dest;
-        let mut hdrs = opts.header();
+        let mut hdrs = options.header();
         // Content-Type of the complete request is the XML; object metadata travels in the same headers
         // as S3 client (customHeader: opts.Header()) except the ones that would collide.
         hdrs.remove("Content-Type");
         let body = complete_upload_body(parts).into_bytes();
-        let mut meta = ReqMeta::new(bucket, object).q("uploadId", up.upload_id).header_map(&hdrs).xml_body(body);
-        drop_kms_key_for_amazon(&self.endpoint_url.host, &mut meta.headers);
-        let resp = self.execute("POST", meta).await?;
-        let h = resp.headers().clone();
-        let rbody = resp.bytes().await.map_err(anyhow::Error::new)?;
+        let mut metadata = ReqMeta::new(bucket, object).q("uploadId", up.upload_id).header_map(&hdrs).xml_body(body);
+        drop_kms_key_for_amazon(&self.endpoint_url.host, &mut metadata.headers);
+        let response = self.execute("POST", metadata).await?;
+        let h = response.headers().clone();
+        let rbody = response.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&rbody).map_err(|e| anyhow!(e))?;
         if root.name == "Error" {
             return Err(anyhow::Error::new(ErrorResponse { status_code: 200, code: root.text_of("Code"), message: root.text_of("Message"), bucket_name: bucket.to_string(), key: object.to_string(), request_id: root.text_of("RequestId"), host_id: root.text_of("HostId"), ..Default::default() }));
@@ -1324,60 +1324,60 @@ impl ClientInner {
     // ---- delete multiple ---------------------------------------------------------------------
 
     async fn remove_multi_objects(&self, bucket: &str, batch: &[ObjectInfo], governance_bypass: bool) -> Vec<RemoveObjectError> {
-        let meta = ReqMeta::new(bucket, "")
+        let metadata = ReqMeta::new(bucket, "")
             .q("delete", "")
             .xml_body(delete_batch_body(batch).into_bytes())
             .h_if(governance_bypass, "X-Amz-Bypass-Governance-Retention", "true");
-        match self.execute_xml("POST", meta).await {
+        match self.execute_xml("POST", metadata).await {
             Ok(root) => delete_errors(&root, bucket),
             Err(e) => {
-                let msg = format!("{e}");
-                batch.iter().map(|o| RemoveObjectError { object_name: o.key.clone(), version_id: o.version_id.clone(), err: Some(anyhow!("{msg}")) }).collect()
+                let message = format!("{e}");
+                batch.iter().map(|o| RemoveObjectError { object_name: o.key.clone(), version_id: o.version_id.clone(), err: Some(anyhow!("{message}")) }).collect()
             }
         }
     }
 
     // ---- list --------------------------------------------------------------------------------
 
-    async fn list_task(&self, bucket: &str, opts: ListObjectsOptions, tx: mpsc::Sender<ObjectInfo>) {
+    async fn list_task(&self, bucket: &str, options: ListObjectsOptions, sender: mpsc::Sender<ObjectInfo>) {
         let send_err = |e: anyhow::Error| ObjectInfo { err: Some(e), ..Default::default() };
-        if let Err(e) = check_bucket(bucket).and_then(|_| super::pkg::s3utils::check_valid_object_name_prefix(&opts.prefix).map_err(|e| err_invalid_object_name(&e.to_string()))) {
-            let _ = tx.send(send_err(e)).await;
+        if let Err(e) = check_bucket(bucket).and_then(|_| super::pkg::s3utils::check_valid_object_name_prefix(&options.prefix).map_err(|e| err_invalid_object_name(&e.to_string()))) {
+            let _ = sender.send(send_err(e)).await;
             return;
         }
-        let mut cursor = ListCursor { token: String::new(), key_marker: opts.start_after.clone(), version_marker: String::new(), first: true, more: false };
+        let mut cursor = ListCursor { token: String::new(), key_marker: options.start_after.clone(), version_marker: String::new(), first: true, more: false };
         loop {
-            let items = match self.list_page(bucket, &opts, &mut cursor).await {
+            let items = match self.list_page(bucket, &options, &mut cursor).await {
                 Ok(items) => items,
                 Err(e) => {
-                    let _ = tx.send(send_err(e)).await;
+                    let _ = sender.send(send_err(e)).await;
                     return;
                 }
             };
-            if !send_all(&tx, items).await || !cursor.more {
+            if !send_all(&sender, items).await || !cursor.more {
                 return;
             }
         }
     }
 
     /// Fetches the next listing page and advances the cursor.
-    async fn list_page(&self, bucket: &str, opts: &ListObjectsOptions, cursor: &mut ListCursor) -> Result<Vec<ObjectInfo>> {
-        let meta = list_request(bucket, opts, cursor);
+    async fn list_page(&self, bucket: &str, options: &ListObjectsOptions, cursor: &mut ListCursor) -> Result<Vec<ObjectInfo>> {
+        let metadata = list_request(bucket, options, cursor);
         cursor.first = false;
-        let resp = self.execute("GET", meta).await?;
-        let body = resp.bytes().await.map_err(anyhow::Error::new)?;
-        if opts.with_versions {
+        let response = self.execute("GET", metadata).await?;
+        let body = response.bytes().await.map_err(anyhow::Error::new)?;
+        if options.with_versions {
             cursor.take_versions_page(&body)
         } else {
-            cursor.take_result_page(&body, bucket, opts.use_v1)
+            cursor.take_result_page(&body, bucket, options.use_v1)
         }
     }
 }
 
 /// Sends the entries to the listing channel; false when the receiver is gone.
-async fn send_all(tx: &mpsc::Sender<ObjectInfo>, items: Vec<ObjectInfo>) -> bool {
+async fn send_all(sender: &mpsc::Sender<ObjectInfo>, items: Vec<ObjectInfo>) -> bool {
     for it in items {
-        if tx.send(it).await.is_err() {
+        if sender.send(it).await.is_err() {
             return false;
         }
     }
@@ -1436,28 +1436,28 @@ fn version_entry(n: &xml::Node, decode: bool) -> Option<ObjectInfo> {
 }
 
 /// The GET of the next listing page: versions, V1 or V2 query, depending on the options.
-fn list_request(bucket: &str, opts: &ListObjectsOptions, cursor: &ListCursor) -> ReqMeta {
-    let delimiter = if opts.recursive { "" } else { "/" };
-    let meta = ReqMeta::new(bucket, "");
-    let meta = if opts.with_versions {
-        meta.q("versions", "")
-            .q("prefix", &opts.prefix)
+fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor) -> ReqMeta {
+    let delimiter = if options.recursive { "" } else { "/" };
+    let metadata = ReqMeta::new(bucket, "");
+    let metadata = if options.with_versions {
+        metadata.q("versions", "")
+            .q("prefix", &options.prefix)
             .q("delimiter", delimiter)
             .q("encoding-type", "url")
             .q_if(cursor.key_marker != "", "key-marker", &cursor.key_marker)
             .q_if(cursor.version_marker != "", "version-id-marker", &cursor.version_marker)
-    } else if opts.use_v1 {
-        meta.q("prefix", &opts.prefix).q("delimiter", delimiter).q("encoding-type", "url").q_if(cursor.key_marker != "", "marker", &cursor.key_marker)
+    } else if options.use_v1 {
+        metadata.q("prefix", &options.prefix).q("delimiter", delimiter).q("encoding-type", "url").q_if(cursor.key_marker != "", "marker", &cursor.key_marker)
     } else {
-        meta.q("list-type", "2")
-            .q("prefix", &opts.prefix)
+        metadata.q("list-type", "2")
+            .q("prefix", &options.prefix)
             .q("delimiter", delimiter)
             .q("encoding-type", "url")
             .q("fetch-owner", "true")
             .q_if(cursor.token != "", "continuation-token", &cursor.token)
             .q_if(cursor.first && cursor.key_marker != "", "start-after", &cursor.key_marker)
     };
-    meta.q_if(opts.max_keys > 0, "max-keys", &opts.max_keys.to_string())
+    metadata.q_if(options.max_keys > 0, "max-keys", &options.max_keys.to_string())
 }
 
 /// The Delete document of a multi-object delete (quiet mode).
@@ -1509,18 +1509,18 @@ fn complete_part_xml(p: &CompletePart) -> String {
     x
 }
 
-fn amz_expiration(s: &str) -> (Timestamp, String) {
+fn amz_expiration(text: &str) -> (Timestamp, String) {
     let mut date = go_time0();
     let mut rule = String::new();
-    if let Some(i) = s.find("expiry-date=\"") {
-        let rest = &s[i + "expiry-date=\"".len()..];
+    if let Some(i) = text.find("expiry-date=\"") {
+        let rest = &text[i + "expiry-date=\"".len()..];
         if let Some(j) = rest.find('"')
             && let Some(t) = parse_http_time(&rest[..j]) {
                 date = t;
             }
     }
-    if let Some(i) = s.find("rule-id=\"") {
-        let rest = &s[i + "rule-id=\"".len()..];
+    if let Some(i) = text.find("rule-id=\"") {
+        let rest = &text[i + "rule-id=\"".len()..];
         if let Some(j) = rest.find('"') {
             rule = rest[..j].to_string();
         }
@@ -1589,30 +1589,30 @@ pub(super) async fn read_to_end<R: tokio::io::AsyncRead + Unpin + Send>(reader: 
 /// Reads exactly `size` bytes (or to EOF when `size < 0`).
 async fn read_exact<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, size: i64, bucket: &str, object: &str) -> Result<Vec<u8>> {
     if size < 0 {
-        let mut buf = Vec::new();
-        read_to_end(reader, &mut buf).await?;
-        return Ok(buf);
+        let mut buffer = Vec::new();
+        read_to_end(reader, &mut buffer).await?;
+        return Ok(buffer);
     }
-    let (buf, _eof) = read_up_to(reader, size as usize).await?;
-    if (buf.len() as i64) != size {
-        return Err(anyhow::Error::new(err_unexpected_eof(buf.len() as i64, size, bucket, object)));
+    let (buffer, _eof) = read_up_to(reader, size as usize).await?;
+    if (buffer.len() as i64) != size {
+        return Err(anyhow::Error::new(err_unexpected_eof(buffer.len() as i64, size, bucket, object)));
     }
-    Ok(buf)
+    Ok(buffer)
 }
 
 /// Reads up to `max` bytes; the flag tells whether EOF was reached.
 async fn read_up_to<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, max: usize) -> Result<(Vec<u8>, bool)> {
-    let mut buf = Vec::new();
+    let mut buffer = Vec::new();
     let mut chunk = vec![0u8; std::cmp::min(max, 1 << 20).max(1)];
-    while buf.len() < max {
-        let want = std::cmp::min(chunk.len(), max - buf.len());
+    while buffer.len() < max {
+        let want = std::cmp::min(chunk.len(), max - buffer.len());
         let n = read_some(&mut *reader, &mut chunk[..want]).await?;
         if n == 0 {
-            return Ok((buf, true));
+            return Ok((buffer, true));
         }
-        buf.extend_from_slice(&chunk[..n]);
+        buffer.extend_from_slice(&chunk[..n]);
     }
-    Ok((buf, false))
+    Ok((buffer, false))
 }
 
 pub(crate) fn checksum_base64(t: ChecksumType, data: &[u8]) -> String {

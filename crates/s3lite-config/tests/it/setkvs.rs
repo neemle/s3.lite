@@ -45,8 +45,8 @@ fn set_kvs_rejects_bad_input() {
         ("api:t2 requests_max=1", "only supports single target"),
     ];
     for (line, want) in cases {
-        let err = set(&mut c, line).unwrap_err().to_string();
-        assert!(err.contains(want), "{line:?}: {err}");
+        let error = set(&mut c, line).unwrap_err().to_string();
+        assert!(error.contains(want), "{line:?}: {error}");
     }
 }
 
@@ -74,8 +74,8 @@ fn set_kvs_comment_is_kept_and_checked_last() {
 fn set_kvs_requires_non_optional_keys_when_enabled() {
     let _e = clean();
     let mut c = config::new();
-    let err = set(&mut c, &format!("{MULTI} enable=on")).unwrap_err().to_string();
-    assert!(err.contains("'endpoint' is not optional"), "{err}");
+    let error = set(&mut c, &format!("{MULTI} enable=on")).unwrap_err().to_string();
+    assert!(error.contains("'endpoint' is not optional"), "{error}");
     // switched off, the key may stay empty
     set(&mut c, &format!("{MULTI}:one enable=off")).unwrap();
     set(&mut c, &format!("{MULTI}:two endpoint=http://h enable=on")).unwrap();
@@ -122,8 +122,8 @@ fn get_kvs_rejects_bad_selectors() {
         ("nosuch:x", "unknown sub-system"),
     ];
     for (sel, want) in cases {
-        let err = c.get_kvs(sel, &d).unwrap_err().to_string();
-        assert!(err.contains(want), "{sel:?}: {err}");
+        let error = c.get_kvs(sel, &d).unwrap_err().to_string();
+        assert!(error.contains(want), "{sel:?}: {error}");
     }
 }
 
@@ -160,12 +160,12 @@ fn del_kvs_resets_keys_and_removes_targets() {
 fn del_kvs_failures_and_unknown_sub_systems() {
     let _e = clean();
     let mut c = config::new();
-    let err = c.del_kvs(&format!("{MULTI}:ghost")).unwrap_err();
-    assert!(err.downcast_ref::<config::ErrConfigNotFound>().is_some(), "{err}");
-    assert!(err.to_string().contains("already deleted or does not exist"));
+    let error = c.del_kvs(&format!("{MULTI}:ghost")).unwrap_err();
+    assert!(error.downcast_ref::<config::ErrConfigNotFound>().is_some(), "{error}");
+    assert!(error.to_string().contains("already deleted or does not exist"));
     set(&mut c, &format!("{MULTI}:one endpoint=http://one")).unwrap();
-    let err = c.del_kvs(&format!("{MULTI}:one nosuchkey")).unwrap_err();
-    assert!(err.downcast_ref::<config::ErrConfigNotFound>().is_some());
+    let error = c.del_kvs(&format!("{MULTI}:one nosuchkey")).unwrap_err();
+    assert!(error.downcast_ref::<config::ErrConfigNotFound>().is_some());
     // an unknown sub-system is removed without complaint when named alone
     c.insert("legacy_thing".into(), HashMap::new());
     c.del_kvs("legacy_thing").unwrap();
@@ -242,9 +242,9 @@ fn check_valid_keys_function() {
     let valid = kvs(&[("a", "")]);
     config::check_valid_keys("api", &ok, &valid, &["old"]).unwrap();
     let bad = kvs(&[("a", "1"), ("zzz", "secret")]);
-    let err = config::check_valid_keys("api", &bad, &valid, &[]).unwrap_err().to_string();
-    assert!(err.contains("invalid keys (zzz) for 'api'"), "{err}");
-    assert!(!err.contains("secret"), "values never appear in the error");
+    let error = config::check_valid_keys("api", &bad, &valid, &[]).unwrap_err().to_string();
+    assert!(error.contains("invalid keys (zzz) for 'api'"), "{error}");
+    assert!(!error.contains("secret"), "values never appear in the error");
 }
 
 #[test]
@@ -253,19 +253,19 @@ fn check_valid_keys_method_validates_stored_keys_and_env() {
     let mut c = config::new();
     c.check_valid_keys("api", &[]).unwrap();
     c.get_mut("api").unwrap().get_mut("_").unwrap().set("bogus", "v");
-    let err = c.check_valid_keys("api", &[]).unwrap_err().to_string();
-    assert!(err.contains("found invalid keys (bogus) for 'api:_'"), "{err}");
+    let error = c.check_valid_keys("api", &[]).unwrap_err().to_string();
+    assert!(error.contains("found invalid keys (bogus) for 'api:_'"), "{error}");
     c.check_valid_keys("api", &["bogus".to_string()]).unwrap_err(); // deprecated list only excludes valid keys
-    let err = c.check_valid_keys("nosuch", &[]).unwrap_err().to_string();
-    assert!(err.contains("Subsystem nosuch does not exist"));
+    let error = c.check_valid_keys("nosuch", &[]).unwrap_err().to_string();
+    assert!(error.contains("Subsystem nosuch does not exist"));
 }
 
 #[test]
 fn check_valid_keys_method_rejects_unknown_env_vars() {
     let _e = env_with(&[("S3LITE_API_NOT_A_KEY", "1")]);
     let c = config::new();
-    let err = c.check_valid_keys("api", &[]).unwrap_err().to_string();
-    assert!(err.contains("environment variables are unknown: S3LITE_API_NOT_A_KEY"), "{err}");
+    let error = c.check_valid_keys("api", &[]).unwrap_err().to_string();
+    assert!(error.contains("environment variables are unknown: S3LITE_API_NOT_A_KEY"), "{error}");
     drop(_e);
     // multi-target: S3LITE_NOTIFY_WEBHOOK_ENDPOINT_<target> is valid, a stray suffix on an unknown key is not
     let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_primary", "http://x"), ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT", "http://d")]);
@@ -289,8 +289,8 @@ fn available_targets_merge_store_and_env() {
     let t = c.get_available_targets(MULTI).unwrap();
     assert_eq!(t, vec!["_", "envone", "envtwo", "stored"]);
     assert_eq!(c.get_available_targets("api").unwrap(), vec!["_"], "single-target sub-systems have only the default");
-    let err = c.get_available_targets("nosuch").unwrap_err().to_string();
-    assert!(err.contains("Subsystem nosuch does not exist"));
+    let error = c.get_available_targets("nosuch").unwrap_err().to_string();
+    assert!(error.contains("Subsystem nosuch does not exist"));
 }
 
 #[test]
@@ -312,8 +312,8 @@ fn resolve_config_param_precedence() {
     assert_eq!(c.resolve_config_param("api", "_", "requests_max", false).1, config::VALUE_SOURCE_ABSENT);
     assert_eq!(c.resolve_config_param(SECRETS, "_", "nosuchkey", false).1, config::VALUE_SOURCE_ABSENT);
     // default, then stored, then env
-    let (v, src, red) = c.resolve_config_param(SECRETS, "", "client_id", false);
-    assert_eq!((v.as_str(), src, red), ("", config::VALUE_SOURCE_DEF, false));
+    let (v, source, red) = c.resolve_config_param(SECRETS, "", "client_id", false);
+    assert_eq!((v.as_str(), source, red), ("", config::VALUE_SOURCE_DEF, false));
     c.insert(SECRETS.to_string(), HashMap::from([("_".to_string(), kvs(&[("client_id", "from-store")]))]));
     assert_eq!(c.resolve_config_param(SECRETS, "_", "client_id", false), ("from-store".to_string(), config::VALUE_SOURCE_CFG, false));
     drop(_e);
@@ -322,16 +322,16 @@ fn resolve_config_param_precedence() {
     // the comment key is always resolvable
     assert_eq!(c.resolve_config_param(SECRETS, "_", "comment", false).1, config::VALUE_SOURCE_DEF);
     // a secret is redacted on request, whatever its source
-    let (v, src, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
-    assert_eq!((v.as_str(), src, red), ("", config::VALUE_SOURCE_DEF, true));
+    let (v, source, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
+    assert_eq!((v.as_str(), source, red), ("", config::VALUE_SOURCE_DEF, true));
 }
 
 #[test]
 fn resolved_params_list_sources_and_skip_redacted_secrets() {
     let _e = clean();
     let mut c = config::new();
-    let err = c.get_resolved_config_params("api", "_", false).unwrap_err().to_string();
-    assert!(err.contains("unsupported subsystem"));
+    let error = c.get_resolved_config_params("api", "_", false).unwrap_err().to_string();
+    assert!(error.contains("unsupported subsystem"));
     c.get_mut(SECRETS).unwrap().get_mut("_").unwrap().set("client_id", "cid");
     c.get_mut(SECRETS).unwrap().get_mut("_").unwrap().set("comment", "hello");
     let r = c.get_resolved_config_params(SECRETS, "_", true).unwrap();
@@ -364,8 +364,8 @@ fn subsys_info_reports_config_defaults_and_env() {
     let red_def = c.get_subsys_info(MULTI, "_", true).unwrap();
     assert!(!red_def[0].env_map.contains_key("auth_token"));
     assert!(red_def[0].env_map.contains_key("endpoint"));
-    let err = c.get_subsys_info(MULTI, "nope", false).unwrap_err().to_string();
-    assert!(err.contains("there is no target `nope`"), "{err}");
+    let error = c.get_subsys_info(MULTI, "nope", false).unwrap_err().to_string();
+    assert!(error.contains("there is no target `nope`"), "{error}");
     assert!(c.get_subsys_info("nosuch", "", false).is_err());
 }
 

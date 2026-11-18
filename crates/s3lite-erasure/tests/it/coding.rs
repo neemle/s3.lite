@@ -109,14 +109,14 @@ async fn write_data_blocks_writes_the_requested_window() {
 async fn write_data_blocks_survives_short_writes_of_a_bounded_pipe() {
     use tokio::io::AsyncReadExt;
     let blocks = vec![payload(40_000), payload(40_000), vec![9u8; 40_000]];
-    let (mut tx, mut rx) = tokio::io::duplex(7);
+    let (mut sender, mut receiver) = tokio::io::duplex(7);
     let reader = tokio::spawn(async move {
         let mut got = Vec::new();
-        rx.read_to_end(&mut got).await.unwrap();
+        receiver.read_to_end(&mut got).await.unwrap();
         got
     });
-    let n = write_data_blocks(&mut tx, &blocks, 2, 100, 60_000).await.unwrap();
-    drop(tx);
+    let n = write_data_blocks(&mut sender, &blocks, 2, 100, 60_000).await.unwrap();
+    drop(sender);
     let got = reader.await.unwrap();
     let want: Vec<u8> = blocks[0].iter().chain(blocks[1].iter()).copied().skip(100).take(60_000).collect();
     assert_eq!(n, 60_000);

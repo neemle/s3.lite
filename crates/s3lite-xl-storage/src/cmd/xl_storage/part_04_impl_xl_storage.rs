@@ -35,7 +35,7 @@ impl XlStorage {
 
     pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
         let s = self;
-        lstat(&*s.host, &s.format_file).map_err(|err| s.format_file_err(err))
+        lstat(&*s.host, &s.format_file).map_err(|error| s.format_file_err(error))
     }
 
     // The drive found at (m, n) of the format must be at the place the endpoint says.
@@ -104,8 +104,8 @@ impl XlStorage {
         let s = self;
         for volume in volumes.iter() {
             let r = s.make_vol(ctx, volume).await;
-            if let Err(err) = &r
-                && !s3lite_errkit::has(err, &StorageError::VolumeExists) {
+            if let Err(error) = &r
+                && !s3lite_errkit::has(error, &StorageError::VolumeExists) {
                     return r;
                 }
             disk_health_check_ok(ctx, r.as_ref().err());
@@ -122,13 +122,13 @@ impl XlStorage {
 
         let volume_dir = s.get_vol_dir(volume)?;
 
-        if let Err(err) = check_access(&*s.host, &volume_dir) {
+        if let Err(error) = check_access(&*s.host, &volume_dir) {
             // Volume does not exist we proceed to create.
-            let res: Result<()> = if os_is_not_exist(&err) {
+            let res: Result<()> = if os_is_not_exist(&error) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
                 make_all_directories(&*s.host, &volume_dir, FileMode(0o777), &s.drive_path)
             } else {
-                Err(err)
+                Err(error)
             };
             return res.map_err(make_vol_err);
         }
@@ -156,8 +156,8 @@ fn list_vols_err(err: Error) -> Error {
 }
 
 // Parses the content of format.json of a drive.
-fn parse_format_file(b: &[u8]) -> Result<DiskFormat> {
-    serde_json::from_slice(b).map_err(|err| {
+fn parse_format_file(bytes: &[u8]) -> Result<DiskFormat> {
+    serde_json::from_slice(bytes).map_err(|err| {
         bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
         StorageError::CorruptedFormat.into()
     })

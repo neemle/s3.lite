@@ -168,12 +168,12 @@ impl SubsysInfo {
     pub fn add_env_string(&self, b: &mut String) {
         let cs = self;
         for v in cs.defaults.iter() {
-            if let Some(ep) = cs.env_map.get(&v.key) {
+            if let Some(endpoint) = cs.env_map.get(&v.key) {
                 b.push_str(KV_COMMENT);
                 b.push_str(KV_SPACE_SEPARATOR);
-                b.push_str(&ep.name);
+                b.push_str(&endpoint.name);
                 b.push_str(ENV_SEPARATOR);
-                b.push_str(&ep.value);
+                b.push_str(&endpoint.value);
                 b.push_str(KV_NEWLINE);
             }
         }

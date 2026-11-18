@@ -38,7 +38,7 @@ fn nested(depth: usize) -> String {
 fn assert_errors_without_panicking<T>(name: &str, parse: impl Fn(&[u8]) -> anyhow::Result<T>) {
     for (i, input) in corpus().iter().enumerate() {
         let outcome =
-            catch_panic(|| parse(input)).unwrap_or_else(|msg| panic!("{name} panicked on corpus[{i}]: {msg}"));
+            catch_panic(|| parse(input)).unwrap_or_else(|message| panic!("{name} panicked on corpus[{i}]: {message}"));
         assert!(outcome.is_err(), "{name} accepted corpus[{i}] {:?}", String::from_utf8_lossy(input));
     }
 }
@@ -51,9 +51,9 @@ fn lifecycle_parser_never_panics() {
 #[test]
 fn replication_parser_never_panics() {
     assert_errors_without_panicking("replication", |b| {
-        let cfg = replication::parse_config(&mut &*b)?;
-        anyhow::ensure!(!cfg.rules.is_empty(), "no rule in the document");
-        Ok(cfg)
+        let config = replication::parse_config(&mut &*b)?;
+        anyhow::ensure!(!config.rules.is_empty(), "no rule in the document");
+        Ok(config)
     });
 }
 
@@ -87,9 +87,9 @@ fn bucket_encryption_parser_never_panics() {
 fn notification_parser_never_panics() {
     let targets = Targets::of(&[tid("1", "webhook")]);
     assert_errors_without_panicking("notification", |b| {
-        let cfg = parse_config(b, "", &targets)?;
-        anyhow::ensure!(!cfg.queue_list.is_empty(), "no queue in the document");
-        Ok(cfg)
+        let config = parse_config(b, "", &targets)?;
+        anyhow::ensure!(!config.queue_list.is_empty(), "no queue in the document");
+        Ok(config)
     });
 }
 

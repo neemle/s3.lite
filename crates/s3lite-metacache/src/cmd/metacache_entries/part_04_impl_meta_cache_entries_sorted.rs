@@ -39,13 +39,13 @@ impl MetaCacheEntriesSorted {
     }
 
     // filterPrefix will filter m to only contain entries with the specified prefix.
-    pub fn filter_prefix(&mut self, s: &str) {
-        if s == "" {
+    pub fn filter_prefix(&mut self, text: &str) {
+        if text == "" {
             return;
         }
-        self.forward_to(s);
+        self.forward_to(text);
         for i in 0..self.o.len() {
-            if !self.o[i].has_prefix(s) {
+            if !self.o[i].has_prefix(text) {
                 self.o.0.truncate(i);
                 break;
             }
@@ -70,14 +70,14 @@ impl MetaCacheEntriesSorted {
     // Order is preserved, but the underlying slice is modified.
     pub fn filter_recursive_entries(&mut self, prefix: &str, separator: &str) {
         self.forward_to(prefix);
-        let dst: Vec<MetaCacheEntry> = self
+        let destination: Vec<MetaCacheEntry> = self
             .o
             .0
             .iter()
             .filter(|o| o.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
             .cloned()
             .collect();
-        self.o = MetaCacheEntries(dst);
+        self.o = MetaCacheEntries(destination);
     }
 
     // truncate the number of entries to maximum n.

@@ -120,11 +120,11 @@ async fn settings_expose_hashed_secrets_per_role_and_for_the_claim_provider() {
     let role = format!("identity_openid:r config_url={url} client_id=c-role client_secret=role-secret role_policy=p1");
     let claim = format!("identity_openid:c config_url={url} client_id=c-claim client_secret=claim-secret claim_userinfo=off");
     let c = lookup(&[&role, &claim], "us-east-1").await.unwrap();
-    let st = c.get_settings();
+    let state = c.get_settings();
     let hashed = |s: &str| b64(&sha2::Sha256::digest(s.as_bytes()));
-    assert_eq!(st.claim_provider.client_id, "c-claim");
-    assert_eq!(st.claim_provider.hashed_client_secret, hashed("claim-secret"));
-    let roles = st.roles.expect("roles");
+    assert_eq!(state.claim_provider.client_id, "c-claim");
+    assert_eq!(state.claim_provider.hashed_client_secret, hashed("claim-secret"));
+    let roles = state.roles.expect("roles");
     let r = &roles[&role_arn_of("c-role", "us-east-1").string()];
     assert_eq!((r.role_policy.as_str(), r.client_id.as_str()), ("p1", "c-role"));
     assert_eq!(r.hashed_client_secret, hashed("role-secret"));

@@ -4,12 +4,12 @@ use crate::codes::NAMES;
 use s3lite_ldap::pkg::go_ldap as g;
 use s3lite_ldap::pkg::ldap;
 
-fn parse(s: &str) -> g::DN {
-    g::parse_dn(s).unwrap_or_else(|e| panic!("ParseDN({:?}) failed: {}", s, e))
+fn parse(text: &str) -> g::DN {
+    g::parse_dn(text).unwrap_or_else(|e| panic!("ParseDN({:?}) failed: {}", text, e))
 }
 
-fn err(s: &str) -> String {
-    g::parse_dn(s).expect_err(s).to_string()
+fn err(text: &str) -> String {
+    g::parse_dn(text).expect_err(text).to_string()
 }
 
 #[test]

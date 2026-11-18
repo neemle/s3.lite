@@ -11,8 +11,8 @@ impl ErasureObjects {
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub(crate) async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
-        if !opts.remove || opts.dry_run {
+    pub(crate) async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: &admin_types::HealOpts) -> Result<()> {
+        if !options.remove || options.dry_run {
             return Ok(());
         }
 
@@ -21,7 +21,7 @@ impl ErasureObjects {
         let res: Result<()> = async {
             let mut ctx = ctx.clone();
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-            if !opts.no_lock {
+            if !options.no_lock {
                 let lk = self.new_ns_lock(bucket, object);
                 let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
                 ctx = lkctx.context();

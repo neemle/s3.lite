@@ -10,11 +10,11 @@ use super::*;
 impl ReplicationResyncer {
     /// resyncBucket resyncs all qualifying objects as per replication rules for the target
     /// ARN
-    pub(crate) async fn resync_bucket(self: &Arc<Self>, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, heal: bool, opts: ResyncOpts) {
+    pub(crate) async fn resync_bucket(self: &Arc<Self>, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, heal: bool, options: ResyncOpts) {
         let s = self;
         let app = s.app;
         let repl = &app.repl;
-        let Some((ctx, cancel)) = s.register_resync(ctx, &opts).await else {
+        let Some((ctx, cancel)) = s.register_resync(ctx, &options).await else {
             return;
         };
         // TODO(port): Go `defer` blocks are emulated by running the body in an async block and running the deferred code after it (LIFO).
@@ -27,8 +27,8 @@ impl ReplicationResyncer {
             }
             _ = ctx.cancelled() => {
                 if ctx.cause().is_some_and(|e| e.is::<ErrResyncCanceled>()) {
-                    let status = s.mark_status(RESYNC_CANCELED, &opts, object_api.clone()).await;
-                    repl.site_resync_metrics.inc_bucket(repl, &opts, status);
+                    let status = s.mark_status(RESYNC_CANCELED, &options, object_api.clone()).await;
+                    repl.site_resync_metrics.inc_bucket(repl, &options, status);
                 }
                 false
             }
@@ -42,16 +42,16 @@ impl ReplicationResyncer {
             async {
                 // Allocate new results channel to receive ObjectInfo.
                 let (obj_info_ch_tx, mut obj_info_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
-                let cfg = match get_replication_config(&app.buckets, &ctx, &opts.bucket).await {
+                let cfg = match get_replication_config(&app.buckets, &ctx, &options.bucket).await {
                     Err(err) => {
-                        repl_log_if(&ctx, anyhow!("replication resync of {} for arn {} failed with {}", opts.bucket, opts.arn, err), &[]);
+                        repl_log_if(&ctx, anyhow!("replication resync of {} for arn {} failed with {}", options.bucket, options.arn, err), &[]);
                         return;
                     }
                     Ok(cfg) => cfg,
                 };
-                let tgts = match repl.bucket_target_sys.list_bucket_targets(&ctx, &opts.bucket) {
+                let tgts = match repl.bucket_target_sys.list_bucket_targets(&ctx, &options.bucket) {
                     Err(err) => {
-                        repl_log_if(&ctx, anyhow!("replication resync of {} for arn {} failed  {}", opts.bucket, opts.arn, err), &[]);
+                        repl_log_if(&ctx, anyhow!("replication resync of {} for arn {} failed  {}", options.bucket, options.arn, err), &[]);
                         return;
                     }
                     Ok(tgts) => tgts,
@@ -63,46 +63,46 @@ impl ReplicationResyncer {
                 let tgt_arns = cfg.as_ref().unwrap().filter_target_arns(
                     &replication::ObjectOpts {
                         op_type: replication::RESYNC_REPLICATION_TYPE,
-                        target_arn: opts.arn.clone(),
+                        target_arn: options.arn.clone(),
                         ..Default::default()
                     });
                 if tgt_arns.len() != 1 {
-                    repl_log_if(&ctx, anyhow!("replication resync failed for {} - arn specified {} is missing in the replication config", opts.bucket, opts.arn), &[]);
+                    repl_log_if(&ctx, anyhow!("replication resync failed for {} - arn specified {} is missing in the replication config", options.bucket, options.arn), &[]);
                     return;
                 }
-                let tgt = repl.bucket_target_sys.get_remote_target_client(&opts.bucket, &opts.arn);
+                let tgt = repl.bucket_target_sys.get_remote_target_client(&options.bucket, &options.arn);
                 let Some(tgt) = tgt else {
                     repl_log_if(
                         &ctx,
                         anyhow!(
                             "replication resync failed for {} - target could not be created for arn {}",
-                            opts.bucket,
-                            opts.arn
+                            options.bucket,
+                            options.arn
                         ),
                         &[],
                     );
                     return;
                 };
                 // mark resync status as resync started
-                if !heal && s.mark_status(RESYNC_STARTED, &opts, object_api.clone()).await != RESYNC_STARTED {
+                if !heal && s.mark_status(RESYNC_STARTED, &options, object_api.clone()).await != RESYNC_STARTED {
                     return;
                 }
 
                 // Walk through all object versions - Walk() is always in ascending order needed to ensure
                 // delete marker replicated to target after object version is first created.
-                if let Err(err) = object_api.walk(&ctx, BucketPrefix::new(&opts.bucket, ""), obj_info_ch_tx, WalkOptions::default()).await {
+                if let Err(err) = object_api.walk(&ctx, BucketPrefix::new(&options.bucket, ""), obj_info_ch_tx, WalkOptions::default()).await {
                     repl_log_if(&ctx, err, &[]);
                     return;
                 }
 
-                let st = {
+                let state = {
                     let _g = s.rw_mutex.read().await;
-                    let m = s.status_map.lock().get(&opts.bucket).cloned().unwrap_or_default();
-                    m.targets_map.get(&opts.arn).cloned().unwrap_or_default()
+                    let m = s.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
+                    m.targets_map.get(&options.arn).cloned().unwrap_or_default()
                 };
                 let mut last_checkpoint = String::new();
-                if st.resync_status == RESYNC_STARTED || st.resync_status == RESYNC_FAILED {
-                    last_checkpoint = st.object.clone();
+                if state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_FAILED {
+                    last_checkpoint = state.object.clone();
                 }
                 workers = (0..RESYNC_PARALLEL_ROUTINES).map(|_| None).collect();
                 // results consumes each worker's per-object outcome and folds it into the
@@ -110,7 +110,7 @@ impl ReplicationResyncer {
                 // every result before the deferred markStatus persists, so a Completed status
                 // cannot race the last incStats. Registered after the markStatus finalizer, so
                 // LIFO runs finish first.
-                results = Some(s.new_resync_results(&opts));
+                results = Some(s.new_resync_results(&options));
                 let results_ch = results.as_ref().unwrap().ch.clone().unwrap();
                 for i in 0..RESYNC_PARALLEL_ROUTINES {
                     let (wtx, mut wrx) = tokio::sync::mpsc::channel::<ReplicateObjectInfo>(100);
@@ -118,7 +118,7 @@ impl ReplicationResyncer {
                     let ctx = ctx.clone();
                     let s = s.clone();
                     let tgt = tgt.clone();
-                    let opts = opts.clone();
+                    let options = options.clone();
                     let object_api = object_api.clone();
                     let results_ch = results_ch.clone();
                     wg.push(tokio::spawn(async move {
@@ -126,7 +126,7 @@ impl ReplicationResyncer {
                             if ctx.err().is_some() {
                                 return;
                             }
-                            let trace_fn = s.trace(&tgt.reset_id, &format!("{}/{} ({})", opts.bucket, roi.name, roi.version_id));
+                            let trace_fn = s.trace(&tgt.reset_id, &format!("{}/{} ({})", options.bucket, roi.name, roi.version_id));
                             let rinfos: ReplicatedInfos;
                             if roi.delete_marker || !roi.version_purge_status.empty() {
                                 let mut version_id = String::new();
@@ -162,18 +162,18 @@ impl ReplicationResyncer {
                             // Classify success/failure from the actual replication outcome
                             // for this target, not from whether the target version merely
                             // exists (a rejected update leaves the old version in place).
-                            let st = resync_result_for(&rinfos, &opts.arn, &roi);
+                            let state = resync_result_for(&rinfos, &options.arn, &roi);
                             let mut trace_size: i64 = 0;
                             let mut trace_err: Option<Arc<Error>> = None;
                             for i in 0..rinfos.targets.len() {
-                                if rinfos.targets[i].arn == opts.arn {
+                                if rinfos.targets[i].arn == options.arn {
                                     trace_size = rinfos.targets[i].size;
                                     trace_err = rinfos.targets[i].err.clone();
                                     break;
                                 }
                             }
                             trace_fn(trace_size, trace_err.as_deref());
-                            if !s.send_resync_result(&ctx, &results_ch, st).await {
+                            if !s.send_resync_result(&ctx, &results_ch, state).await {
                                 return;
                             }
                         }
@@ -211,7 +211,7 @@ impl ReplicationResyncer {
                     // target (each target has its own resync). Without this, a cross-target
                     // object leaves opts.arn absent from its per-object result and is
                     // miscounted as an opts.arn failure.
-                    if !object_needs_resync_for_arn(&roi, &opts.arn) {
+                    if !object_needs_resync_for_arn(&roi, &options.arn) {
                         continue;
                     }
                     let h = xxhash_rust::xxh3::xxh3_64(format!("{}{}", roi.bucket, roi.name).as_bytes());
@@ -238,66 +238,66 @@ impl ReplicationResyncer {
             // deferred #2
             // Runs after workers/results drain and before our own deferred cancel.
             resync_status = final_resync_status(resync_status, ctx.cause().as_deref());
-            resync_status = s.mark_status(resync_status, &opts, object_api.clone()).await;
-            repl.site_resync_metrics.inc_bucket(repl, &opts, resync_status);
+            resync_status = s.mark_status(resync_status, &options, object_api.clone()).await;
+            repl.site_resync_metrics.inc_bucket(repl, &options, resync_status);
             let _ = s.worker_ch.send(()).await;
         }
         // deferred #1
         cancel.cancel();
         let _g = s.rw_mutex.write().await;
-        s.cancel_resyncs.lock().remove(&opts);
+        s.cancel_resyncs.lock().remove(&options);
     }
 
     /// start replication resync for the remote target ARN specified
-    pub async fn start(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, opts: ResyncOpts) -> Result<()> {
+    pub async fn start(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, options: ResyncOpts) -> Result<()> {
         let s = self;
-        if opts.bucket.is_empty() {
+        if options.bucket.is_empty() {
             return Err(anyhow!("bucket name is empty"));
         }
-        if opts.arn.is_empty() {
+        if options.arn.is_empty() {
             return Err(anyhow!("target ARN specified for resync is empty"));
         }
         // Check if the current bucket has quota restrictions, if not skip it
-        let cfg = get_replication_config(&self.app.buckets, ctx, &opts.bucket).await?;
-        let tgt_arns = cfg.as_ref().unwrap().filter_target_arns(
+        let config = get_replication_config(&self.app.buckets, ctx, &options.bucket).await?;
+        let tgt_arns = config.as_ref().unwrap().filter_target_arns(
             &replication::ObjectOpts {
                 op_type: replication::RESYNC_REPLICATION_TYPE,
-                target_arn: opts.arn.clone(),
+                target_arn: options.arn.clone(),
                 ..Default::default()
             });
 
         if tgt_arns.is_empty() {
-            return Err(anyhow!("arn {} specified for resync not found in replication config", opts.arn));
+            return Err(anyhow!("arn {} specified for resync not found in replication config", options.arn));
         }
         let _g = s.rw_mutex.write().await;
-        let existing = s.status_map.lock().get(&opts.bucket).cloned();
+        let existing = s.status_map.lock().get(&options.bucket).cloned();
         let mut data = match existing {
             Some(data) => data,
-            None => load_bucket_resync_metadata(ctx, &opts.bucket, obj_api.clone()).await?,
+            None => load_bucket_resync_metadata(ctx, &options.bucket, obj_api.clone()).await?,
         };
         // validate if resync is in progress for this arn
-        for (t_arn, st) in data.targets_map.iter() {
-            if opts.arn == *t_arn && (st.resync_status == RESYNC_STARTED || st.resync_status == RESYNC_PENDING) {
-                return Err(anyhow!("Resync of bucket {} is already in progress for remote bucket {}", opts.bucket, opts.arn));
+        for (t_arn, state) in data.targets_map.iter() {
+            if options.arn == *t_arn && (state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING) {
+                return Err(anyhow!("Resync of bucket {} is already in progress for remote bucket {}", options.bucket, options.arn));
             }
         }
 
         let status = TargetReplicationResyncStatus {
-            resync_id: opts.resync_id.clone(),
-            resync_before_date: opts.resync_before,
+            resync_id: options.resync_id.clone(),
+            resync_before_date: options.resync_before,
             start_time: utc_now(),
             resync_status: RESYNC_PENDING,
-            bucket: opts.bucket.clone(),
+            bucket: options.bucket.clone(),
             ..Default::default()
         };
         data.targets_map = data.clone_tgt_stats();
-        data.targets_map.insert(opts.arn.clone(), status);
-        save_resync_status(ctx, &opts.bucket, &data, obj_api.clone()).await?;
+        data.targets_map.insert(options.arn.clone(), status);
+        save_resync_status(ctx, &options.bucket, &data, obj_api.clone()).await?;
 
-        s.status_map.lock().insert(opts.bucket.clone(), data);
+        s.status_map.lock().insert(options.bucket.clone(), data);
         {
             let s = s.clone();
-            tokio::spawn(async move { s.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, opts).await });
+            tokio::spawn(async move { s.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
         }
         Ok(())
     }
@@ -308,17 +308,17 @@ impl ReplicationResyncer {
         let resync_id = resync_id.to_string();
         let path = path.to_string();
         let app = self.app;
-        Box::new(move |sz: i64, err: Option<&Error>| {
+        Box::new(move |size: i64, err: Option<&Error>| {
             let duration = start_time.elapsed();
             if app.tele.trace.num_subscribers(admin_types::TRACE_REPLICATION_RESYNC) > 0 {
                 let node_name = app.rt.local_node_name.read().clone();
-                app.tele.trace.publish(replication_resync_trace(node_name, &resync_id, start_time_utc, duration, &path, err, sz));
+                app.tele.trace.publish(replication_resync_trace(node_name, &resync_id, start_time_utc, duration, &path, err, size));
             }
         })
     }
 }
 
-pub(crate) fn replication_resync_trace(node_name: String, resync_id: &str, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
+pub(crate) fn replication_resync_trace(node_name: String, resync_id: &str, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>, size: i64) -> admin_types::TraceInfo {
     let mut err_str = String::new();
     if let Some(err) = err {
         err_str = err.to_string();
@@ -332,7 +332,7 @@ pub(crate) fn replication_resync_trace(node_name: String, resync_id: &str, start
         duration: duration,
         path: path.to_string(),
         error: err_str,
-        bytes: sz,
+        bytes: size,
         ..Default::default()
     }
 }

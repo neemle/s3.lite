@@ -29,13 +29,13 @@ fn register_single(m: &Manager) {
 
 // handlerTest: echo with the initial payload as prefix. handlerTest2: fail on the first request.
 fn register_streams(m: &Manager) {
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             let mut request = request.expect("input stream");
             while let Some(r) = request.recv().await {
                 let mut b = payload.clone();
                 b.extend_from_slice(&r);
-                if resp.send(b).await.is_err() {
+                if response.send(b).await.is_err() {
                     break;
                 }
             }
@@ -85,26 +85,26 @@ async fn single_roundtrip_both_directions() {
 
     // 1: echo, in both directions (one of the two sides dialled, both use the same websocket)
     for conn in [&to_remote, &to_local] {
-        let resp = conn.request(Ctx::background(), HANDLER_TEST, b"Hello Grid World!").await.unwrap();
-        assert_eq!(resp, b"Hello Grid World!");
+        let response = conn.request(Ctx::background(), HANDLER_TEST, b"Hello Grid World!").await.unwrap();
+        assert_eq!(response, b"Hello Grid World!");
     }
 
     // 2: the remote handler's error comes back as a RemoteErr with the same text
-    let err = to_remote.request(Ctx::background(), HANDLER_TEST2, b"Hello Grid World!").await.unwrap_err();
-    assert_eq!(is_remote_err(&err), Some(RemoteErr("Hello Grid World!".to_string())), "{err}");
+    let error = to_remote.request(Ctx::background(), HANDLER_TEST2, b"Hello Grid World!").await.unwrap_err();
+    assert_eq!(is_remote_err(&error), Some(RemoteErr("Hello Grid World!".to_string())), "{error}");
 
     // 3: empty payload stays empty (FlagPayloadIsZero), 1 MiB payload is one websocket message
-    let resp = to_remote.request(Ctx::background(), HANDLER_TEST, b"").await.unwrap();
-    assert!(resp.is_empty());
+    let response = to_remote.request(Ctx::background(), HANDLER_TEST, b"").await.unwrap();
+    assert!(response.is_empty());
     let huge = vec![b'?'; 1 << 20];
-    let resp = to_remote.request(Ctx::background(), HANDLER_TEST, &huge).await.unwrap();
-    assert_eq!(resp.len(), huge.len());
-    assert!(resp == huge);
+    let response = to_remote.request(Ctx::background(), HANDLER_TEST, &huge).await.unwrap();
+    assert_eq!(response.len(), huge.len());
+    assert!(response == huge);
 
     // 4: the request has no registered handler on the far side
     let unregistered = HandlerID(HANDLER_TEST.0 - 1);
-    let err = to_remote.request(Ctx::background(), unregistered, b"x").await.unwrap_err();
-    assert!(err.to_string().contains("Invalid Handler for type"), "{}", err);
+    let error = to_remote.request(Ctx::background(), unregistered, b"x").await.unwrap_err();
+    assert!(error.to_string().contains("Invalid Handler for type"), "{}", error);
 
     assert_no_active(&to_remote);
     assert_no_active(&to_local);
@@ -157,11 +157,11 @@ async fn caller_name_is_the_remote_host() {
     let seen: Arc<parking_lot::Mutex<Option<String>>> = Arc::new(parking_lot::Mutex::new(None));
     let h: StreamHandlerFn = {
         let seen = seen.clone();
-        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, _request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, _request: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
             let seen = seen.clone();
             Box::pin(async move {
                 *seen.lock() = get_caller(&ctx).map(|c| c.name.clone());
-                let _ = resp.send(b"hi".to_vec()).await;
+                let _ = response.send(b"hi".to_vec()).await;
                 None
             })
         })
@@ -196,10 +196,10 @@ async fn stream_roundtrip_and_error() {
     let mut n = 0;
     requests.send(n.to_string().into_bytes()).await.unwrap();
     let mut requests = Some(requests);
-    while let Some(resp) = stream.responses.recv().await {
-        let msg = resp.err.map(|e| panic!("{}", e)).unwrap_or(()).clone();
-        let _ = msg;
-        let b = resp.msg.unwrap();
+    while let Some(response) = stream.responses.recv().await {
+        let message = response.err.map(|e| panic!("{}", e)).unwrap_or(()).clone();
+        let _ = message;
+        let b = response.msg.unwrap();
         assert_eq!(b, format!("Hello Grid World!{n}").into_bytes());
         if n == 10 {
             requests.take(); // close(stream.Requests)
@@ -215,8 +215,8 @@ async fn stream_roundtrip_and_error() {
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"Hello Grid World!").await.unwrap();
     stream.requests.as_ref().unwrap().send(b" 1".to_vec()).await.unwrap();
     let mut res = stream.responses.recv().await.unwrap();
-    let err = res.err.take().expect("error response");
-    assert_eq!(is_remote_err(&err), Some(RemoteErr("Hello Grid World! 1".to_string())), "{err}");
+    let error = res.err.take().expect("error response");
+    assert_eq!(is_remote_err(&error), Some(RemoteErr("Hello Grid World! 1".to_string())), "{error}");
     assert!(stream.responses.recv().await.is_none());
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.size() == 0 && conn.in_stream.size() == 0).await;
     assert_no_active(&grid.managers[1].connection(&grid.hosts[0]).unwrap());
@@ -227,12 +227,12 @@ async fn stream_roundtrip_and_error() {
 async fn stream_cancel_reaches_the_server() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let (tx, mut rx) = mpsc::unbounded_channel::<()>();
+    let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
     let h: StreamHandlerFn = Arc::new(move |ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
-        let tx = tx.clone();
+        let sender = sender.clone();
         Box::pin(async move {
             ctx.cancelled().await;
-            let _ = tx.send(());
+            let _ = sender.send(());
             None
         })
     });
@@ -246,9 +246,9 @@ async fn stream_cancel_reaches_the_server() {
     let mut stream = conn.new_stream(ctx.clone(), HANDLER_TEST, b"x").await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     ctx.cancel();
-    tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("server handler context was not canceled").unwrap();
+    tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await.expect("server handler context was not canceled").unwrap();
     let r = stream.responses.recv().await;
-    if let Some(resp) = r { assert!(resp.err.is_some()) }
+    if let Some(response) = r { assert!(response.err.is_some()) }
     eventually("muxes released", Duration::from_secs(3), || conn.outgoing.size() == 0 && grid.managers[1].connection(&grid.hosts[0]).unwrap().in_stream.size() == 0).await;
     grid.cleanup();
 }
@@ -389,10 +389,10 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
     // idle server handler: answers after 1.5s while the client pings every 100ms (testServerStreamPingRunning)
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(1500)).await;
-            let _ = resp.send(b"done".to_vec()).await;
+            let _ = response.send(b"done".to_vec()).await;
             None
         })
     });
@@ -414,30 +414,30 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
 // authentication and handshake failures against a real server
 // ---------------------------------------------------------------------------
 
-async fn raw_http(addr: &str, request: &str) -> String {
-    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+async fn raw_http(address: &str, request: &str) -> String {
+    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
     s.write_all(request.as_bytes()).await.unwrap();
-    let mut buf = vec![0u8; 4096];
-    let n = tokio::time::timeout(Duration::from_secs(3), s.read(&mut buf)).await.unwrap().unwrap();
-    String::from_utf8_lossy(&buf[..n]).to_string()
+    let mut buffer = vec![0u8; 4096];
+    let n = tokio::time::timeout(Duration::from_secs(3), s.read(&mut buffer)).await.unwrap().unwrap();
+    String::from_utf8_lossy(&buffer[..n]).to_string()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn server_rejects_bad_handshakes() {
     let grid = setup_test_grid(2).await.unwrap();
-    let addr = grid.hosts[0].trim_start_matches("http://").to_string();
+    let address = grid.hosts[0].trim_start_matches("http://").to_string();
     // plain GET without Upgrade headers
-    let r = raw_http(&addr, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    let r = raw_http(&address, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 400"), "{}", r);
     // POST
-    let r = raw_http(&addr, "POST /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").await;
+    let r = raw_http(&address, "POST /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 405"), "{}", r);
     // wrong websocket version: 426 with the version we speak
-    let r = raw_http(&addr, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n").await;
+    let r = raw_http(&address, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 426"), "{}", r);
     assert!(r.to_ascii_lowercase().contains("sec-websocket-version: 13"), "{}", r);
     // unknown route
-    let r = raw_http(&addr, "GET /minio/grid/v2 HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    let r = raw_http(&address, "GET /minio/grid/v2 HTTP/1.1\r\nHost: x\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 404"), "{}", r);
     grid.cleanup();
 }
@@ -518,7 +518,7 @@ async fn hand_written_client_connects_requests_and_pings() {
     // a peer name for which the server side must not initiate (the peer dials us)
     let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
     let all = vec![server_host.clone(), peer.clone()];
-    let (_tx, rx) = tokio::sync::watch::channel(true);
+    let (_tx, receiver) = tokio::sync::watch::channel(true);
     let m = new_manager(
         Ctx::background(),
         ManagerOptions {
@@ -527,7 +527,7 @@ async fn hand_written_client_connects_requests_and_pings() {
             hosts: all,
             auth_fn: Some(Arc::new(dummy_new_token)),
             auth_token: Some(Arc::new(dummy_token_validate)),
-            block_connect: Some(rx),
+            block_connect: Some(receiver),
             route_path: ROUTE_PATH.to_string(),
             ..Default::default()
         },
@@ -539,13 +539,13 @@ async fn hand_written_client_connects_requests_and_pings() {
     let server = start_http_server(listeners.remove(0), &router);
 
     // opening handshake, byte for byte as gobwas writes it
-    let addr = server_host.trim_start_matches("http://").to_string();
-    let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    let address = server_host.trim_start_matches("http://").to_string();
+    let mut s = tokio::net::TcpStream::connect(&address).await.unwrap();
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
-    let req = format!(
-        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
+    let request = format!(
+        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
     );
-    s.write_all(req.as_bytes()).await.unwrap();
+    s.write_all(request.as_bytes()).await.unwrap();
     let mut head = vec![];
     let mut one = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
@@ -561,8 +561,8 @@ async fn hand_written_client_connects_requests_and_pings() {
 
     // connect message: message{Op: OpConnect, Payload: connectReq} as one masked binary frame
     let t = std::time::SystemTime::now();
-    let req = ConnectReq { id: [7u8; 16], host: peer.clone(), time: t, token: "debug".to_string() };
-    let payload = req.marshal_msg(Vec::new()).unwrap();
+    let request = ConnectReq { id: [7u8; 16], host: peer.clone(), time: t, token: "debug".to_string() };
+    let payload = request.marshal_msg(Vec::new()).unwrap();
     let frame = Message { op: OP_CONNECT, payload: Some(payload), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     wsutil::write_message(&mut s, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, frame).await.unwrap();
 
@@ -572,10 +572,10 @@ async fn hand_written_client_connects_requests_and_pings() {
     let mut msg = Message::default();
     msg.parse(&data).unwrap();
     assert_eq!(msg.op, OP_CONNECT_RESPONSE);
-    let mut resp = ConnectResp::default();
-    resp.unmarshal_msg(msg.payload.as_deref().unwrap()).unwrap();
-    assert!(resp.accepted, "{}", resp.rejected_reason);
-    assert_eq!(resp.id, *m.id.as_bytes());
+    let mut response = ConnectResp::default();
+    response.unmarshal_msg(msg.payload.as_deref().unwrap()).unwrap();
+    assert!(response.accepted, "{}", response.rejected_reason);
+    assert_eq!(response.id, *m.id.as_bytes());
 
     // connection level ping (mux 0): the pong echoes pingMsg.T
     let pt = std::time::SystemTime::now();
@@ -649,7 +649,7 @@ async fn rejected_connect_carries_a_reason() {
     let (hosts, mut listeners) = get_hosts(1).unwrap();
     let server_host = hosts[0].clone();
     let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
-    let (_tx, rx) = tokio::sync::watch::channel(true);
+    let (_tx, receiver) = tokio::sync::watch::channel(true);
     let m = new_manager(
         Ctx::background(),
         ManagerOptions {
@@ -658,7 +658,7 @@ async fn rejected_connect_carries_a_reason() {
             hosts: vec![server_host.clone(), peer.clone()],
             auth_fn: Some(Arc::new(dummy_new_token)),
             auth_token: Some(Arc::new(dummy_token_validate)),
-            block_connect: Some(rx),
+            block_connect: Some(receiver),
             route_path: ROUTE_PATH.to_string(),
             ..Default::default()
         },
@@ -667,13 +667,13 @@ async fn rejected_connect_carries_a_reason() {
     let router = MuxRouter::new();
     router.handle(ROUTE_PATH, m.handler(Arc::new(dummy_request_validate)));
     let server = start_http_server(listeners.remove(0), &router);
-    let addr = server_host.trim_start_matches("http://").to_string();
+    let address = server_host.trim_start_matches("http://").to_string();
 
     // helper: handshake, send a connect with the given host/token/time, return the connectResp
-    async fn try_connect(addr: &str, host: &str, token: &str, time: std::time::SystemTime) -> ConnectResp {
-        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    async fn try_connect(address: &str, host: &str, token: &str, time: std::time::SystemTime) -> ConnectResp {
+        let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
         let wsreq = format!(
-            "GET /minio/grid/v1 HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
+            "GET /minio/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
         );
         s.write_all(wsreq.as_bytes()).await.unwrap();
         let mut head = vec![];
@@ -682,29 +682,29 @@ async fn rejected_connect_carries_a_reason() {
             s.read_exact(&mut one).await.unwrap();
             head.push(one[0]);
         }
-        let req = ConnectReq { id: [9u8; 16], host: host.to_string(), time: time, token: token.to_string() };
-        let frame = Message { op: OP_CONNECT, payload: Some(req.marshal_msg(Vec::new()).unwrap()), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+        let request = ConnectReq { id: [9u8; 16], host: host.to_string(), time: time, token: token.to_string() };
+        let frame = Message { op: OP_CONNECT, payload: Some(request.marshal_msg(Vec::new()).unwrap()), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
         wsutil::write_message(&mut s, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, frame).await.unwrap();
         let (data, _) = wsutil::read_data(&mut s, ws::STATE_CLIENT_SIDE).await.unwrap();
         let mut msg = Message::default();
         msg.parse(&data).unwrap();
         assert_eq!(msg.op, OP_CONNECT_RESPONSE);
-        let mut resp = ConnectResp::default();
-        resp.unmarshal_msg(msg.payload.as_deref().unwrap()).unwrap();
-        resp
+        let mut response = ConnectResp::default();
+        response.unmarshal_msg(msg.payload.as_deref().unwrap()).unwrap();
+        response
     }
 
     let now = std::time::SystemTime::now();
     // unknown host (manager.go: "unknown incoming host: %v")
-    let r = try_connect(&addr, "http://nobody:9000", "debug", now).await;
+    let r = try_connect(&address, "http://nobody:9000", "debug", now).await;
     assert!(!r.accepted);
     assert!(r.rejected_reason.contains("unknown incoming host"), "{}", r.rejected_reason);
     // bad token ("auth token: ...")
-    let r = try_connect(&addr, &peer, "nope", now).await;
+    let r = try_connect(&address, &peer, "nope", now).await;
     assert!(!r.accepted);
     assert!(r.rejected_reason.contains("auth token"), "{}", r.rejected_reason);
     // clock skew above 5 minutes ("time difference too large between servers")
-    let r = try_connect(&addr, &peer, "debug", now - Duration::from_secs(600)).await;
+    let r = try_connect(&address, &peer, "debug", now - Duration::from_secs(600)).await;
     assert!(!r.accepted);
     assert!(r.rejected_reason.contains("time difference too large"), "{}", r.rejected_reason);
     m.debug_msg(DEBUG_SHUTDOWN, &[]);

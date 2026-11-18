@@ -316,7 +316,7 @@ impl std::error::Error for BatchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn ensure_valid(&self, cfg: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&self, config: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
@@ -328,19 +328,19 @@ impl BatchJobKeyRotateV1 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if let Err(err) = o.get_bucket_info(ctx, &r.bucket, BucketOptions::default()).await {
-            if is_err_bucket_not_found(&err) {
+        if let Err(error) = o.get_bucket_info(ctx, &r.bucket, BucketOptions::default()).await {
+            if is_err_bucket_not_found(&error) {
                 return Err(BatchKeyRotationJobError {
                     description: "The specified source bucket does not exist".to_string(),
                 }
                 .into());
             }
-            return Err(err);
+            return Err(error);
         }
-        if cfg.kms.is_none() {
+        if config.kms.is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
-        r.encryption.ensure_valid(cfg).await?;
+        r.encryption.ensure_valid(config).await?;
 
         for tag in r.flags.filter.tags.iter() {
             tag.ensure_valid()?;

@@ -56,8 +56,8 @@ pub(crate) async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore,
     match slots.try_acquire() {
         Ok(permit) => permit.forget(),
         Err(_) => {
-            if let Some(err) = ctx.err() {
-                return Err(err.into());
+            if let Some(error) = ctx.err() {
+                return Err(error.into());
             }
             return Err(SlowDown {}.into());
         }
@@ -82,7 +82,7 @@ impl MultipartScan {
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub(crate) async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
+    pub(crate) async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, directory: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
         if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
@@ -91,13 +91,13 @@ impl MultipartScan {
             return Err(SlowDown {}.into());
         }
         // Request one extra entry to detect overflow, never a silently partial page.
-        let entries = disk.list_dir(&self.ctx, bucket.to_string(), StoragePath::new(sys.multipart().to_string(), dir.to_string()), remaining as isize + 1).await;
+        let entries = disk.list_dir(&self.ctx, bucket.to_string(), StoragePath::new(sys_dirs.multipart().to_string(), directory.to_string()), remaining as isize + 1).await;
         let entries = match entries {
-            Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
                     return Ok(Vec::new());
                 }
-                return Err(err);
+                return Err(error);
             }
             Ok(entries) => entries,
         };
@@ -107,15 +107,15 @@ impl MultipartScan {
         Ok(entries)
     }
 
-    pub(crate) async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
-        let hash_dirs = self.list_dir(disk, bucket, "", sys).await?;
+    pub(crate) async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
+        let hash_dirs = self.list_dir(disk, bucket, "", sys_dirs).await?;
         let mut candidates: Vec<String> = Vec::new();
         for hash_dir in hash_dirs {
             if !hash_dir.ends_with(SLASH_SEPARATOR) {
                 continue;
             }
             let hash_dir = hash_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&hash_dir).to_string();
-            let upload_dirs = self.list_dir(disk, bucket, &hash_dir, sys).await?;
+            let upload_dirs = self.list_dir(disk, bucket, &hash_dir, sys_dirs).await?;
             for upload_dir in upload_dirs {
                 if upload_dir.ends_with(SLASH_SEPARATOR) {
                     candidates.push(path_join(&[&hash_dir, upload_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&upload_dir)]));
@@ -130,9 +130,9 @@ impl ErasureObjects {
     // Identity is immutable at hash/uploadUUID. Check the hash before using even
     // a single source drive to exclude another bucket. Missing/bad identities must
     // fall back to the full metadata read; they cannot prove absence.
-    pub(crate) fn multipart_identity(&self, fi: &FileInfo, sha_dir: &str) -> (String, String, bool) {
-        let bucket = fi.metadata.get(MULTIPART_META_BUCKET).cloned().unwrap_or_default();
-        let object = fi.metadata.get(MULTIPART_META_OBJECT).cloned().unwrap_or_default();
+    pub(crate) fn multipart_identity(&self, file_info: &FileInfo, sha_dir: &str) -> (String, String, bool) {
+        let bucket = file_info.metadata.get(MULTIPART_META_BUCKET).cloned().unwrap_or_default();
+        let object = file_info.metadata.get(MULTIPART_META_OBJECT).cloned().unwrap_or_default();
         let ok = !bucket.is_empty() && !object.is_empty() && is_valid_bucket_or_sys_name(self.sys(), &bucket) &&
             is_valid_object_prefix(&object) && self.get_multipart_sha_dir(&bucket, &object) == sha_dir;
         (bucket, object, ok)
@@ -141,9 +141,9 @@ impl ErasureObjects {
 
 // Only the absence of both fields identifies the historical format. Empty,
 // partial or invalid identities must not hide a damaged new upload as legacy.
-pub(crate) fn multipart_legacy_identity(fi: &FileInfo) -> bool {
-    let bucket_present = fi.metadata.contains_key(MULTIPART_META_BUCKET);
-    let object_present = fi.metadata.contains_key(MULTIPART_META_OBJECT);
+pub(crate) fn multipart_legacy_identity(file_info: &FileInfo) -> bool {
+    let bucket_present = file_info.metadata.contains_key(MULTIPART_META_BUCKET);
+    let object_present = file_info.metadata.contains_key(MULTIPART_META_OBJECT);
     !bucket_present && !object_present
 }
 

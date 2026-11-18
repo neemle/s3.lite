@@ -113,7 +113,7 @@ pub(crate) fn ilm_expiry_refused(reason: &str) -> bool {
 // reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
 // reports nothing and returns false when err says the version is already
 // gone; the caller reports that as it did before.
-pub(crate) fn report_ilm_expiry_not_done(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lc_event: lifecycle::Event, src: LcEventSrc, err: Option<&Error>, log_id: &str, trace_fn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
+pub(crate) fn report_ilm_expiry_not_done(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lc_event: lifecycle::Event, source: LcEventSrc, err: Option<&Error>, log_id: &str, trace_fn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
     let (reason, counted) = ilm_expiry_not_done(err);
     if !counted {
         return false;
@@ -124,7 +124,7 @@ pub(crate) fn report_ilm_expiry_not_done(app: &AppState, ctx: &Ctx, oi: &ObjectI
         return true;
     }
     trace_fn(ILM_EXPIRY, HashMap::from([("result".to_string(), "failed".to_string()), ("reason".to_string(), reason.clone()), ("version-id".to_string(), oi.version_id.clone())]), err);
-    let mut tags = new_lifecycle_audit_event(src, lc_event).tags();
+    let mut tags = new_lifecycle_audit_event(source, lc_event).tags();
     tags.insert("version-id".to_string(), oi.version_id.clone());
     tags.insert("ilm-incomplete-reason".to_string(), reason);
     let err = err.unwrap();

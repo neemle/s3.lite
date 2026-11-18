@@ -23,12 +23,12 @@ impl SiteReplicationSys {
 
             let site_client = match get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key) {
                 Ok(c) => c,
-                Err(err) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, err))),
+                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, error))),
             };
 
             let is = match site_client.idp_settings().await {
                 Ok(i) => i,
-                Err(err) => return Err(err_sr_peer_resp(anyhow!("unable to fetch IDP settings from {}: {}", v.name, err))),
+                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to fetch IDP settings from {}: {}", v.name, error))),
             };
             s.push(is);
         }
@@ -127,8 +127,8 @@ pub(crate) fn errors_unwrap(e: Result<()>) -> Result<()> {
 pub(super) fn xml_marshal<T: Serialize>(v: &T) -> Result<Vec<u8>> {
     Ok(quick_xml::se::to_string(v)?.into_bytes())
 }
-pub(super) fn xml_unmarshal<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
-    Ok(quick_xml::de::from_str(std::str::from_utf8(b)?)?)
+pub(super) fn xml_unmarshal<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    Ok(quick_xml::de::from_str(std::str::from_utf8(bytes)?)?)
 }
 pub(super) fn time_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
@@ -143,7 +143,7 @@ impl SiteReplicationSys {
     /// replication is enabled. It is responsible for the creation of the same bucket
     /// on remote clusters, and creating replication rules on local and peer
     /// clusters.
-    pub async fn make_bucket_hook(&self, bucket: &str, mut opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket_hook(&self, bucket: &str, mut options: MakeBucketOptions) -> Result<()> {
         let deps = self.deps();
         // At this point, the local bucket is created.
 
@@ -153,26 +153,26 @@ impl SiteReplicationSys {
         }
 
         let mut opts_map: HashMap<String, String> = HashMap::new();
-        if opts.lock_enabled {
+        if options.lock_enabled {
             opts_map.insert("lockEnabled".to_string(), "true".to_string());
             opts_map.insert("versioningEnabled".to_string(), "true".to_string());
         }
-        if opts.versioning_enabled {
+        if options.versioning_enabled {
             opts_map.insert("versioningEnabled".to_string(), "true".to_string());
         }
-        if opts.force_create {
+        if options.force_create {
             opts_map.insert("forceCreate".to_string(), "true".to_string());
         }
         let mut created_at = self.deps().buckets.bucket_metadata_sys.created_at(bucket).await.unwrap_or_default();
         if time_is_zero(&created_at) {
-            created_at = opts.created_at;
+            created_at = options.created_at;
         }
         if time_is_zero(&created_at) {
             // Never send a create without a time: peers holding a deletion tombstone could not order it (upstream #241).
             created_at = utc_now();
         }
         opts_map.insert("createdAt".to_string(), created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
-        opts.created_at = created_at;
+        options.created_at = created_at;
 
         let state_ref = &state;
         let opts_map_ref = &opts_map;
@@ -183,7 +183,7 @@ impl SiteReplicationSys {
                 deps.repl,
                 Some(Box::new(|| {
                     async {
-                        state.annotate_err(MAKE_BUCKET_WITH_VERSION, self.peer_bucket_make_with_versioning_handler(bucket, opts.clone()).await)
+                        state.annotate_err(MAKE_BUCKET_WITH_VERSION, self.peer_bucket_make_with_versioning_handler(bucket, options.clone()).await)
                     }
                     .boxed()
                 })),
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
-                            Err(err) => return Err(err),
+                            Err(error) => return Err(error),
                         };
 
                         state.annotate_peer_err(&p.name, MAKE_BUCKET_WITH_VERSION, site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(opts_map_ref)).await)
@@ -215,7 +215,7 @@ impl SiteReplicationSys {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
-                            Err(err) => return Err(err),
+                            Err(error) => return Err(error),
                         };
 
                         state.annotate_peer_err(&p.name, CONFIGURE_REPLICATION, site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await)
@@ -257,7 +257,7 @@ impl SiteReplicationSys {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
-                            Err(err) => return Err(wrap_sr_err(err).into()),
+                            Err(error) => return Err(wrap_sr_err(error).into()),
                         };
 
                         state.annotate_peer_err(&p.name, DELETE_BUCKET, site_client.bucket_ops(bucket, op_ref.clone(), None).await)
@@ -275,31 +275,31 @@ impl SiteReplicationSys {
 /// created or adopted. With lockEnabled, Object Lock requires every object to
 /// be versioned: the S3 API rejects suspended or prefix-excluded versioning on
 /// a locked bucket, so such a configuration is replaced rather than preserved.
-pub(crate) fn enable_peer_bucket_versioning(meta: &mut BucketMetadata, lock_enabled: bool) -> Result<()> {
-    if meta.versioning_config_xml.is_empty() {
-        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
-        if time_is_zero(&meta.versioning_config_updated_at) {
-            meta.versioning_config_updated_at = meta.created;
+pub(crate) fn enable_peer_bucket_versioning(metadata: &mut BucketMetadata, lock_enabled: bool) -> Result<()> {
+    if metadata.versioning_config_xml.is_empty() {
+        metadata.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        if time_is_zero(&metadata.versioning_config_updated_at) {
+            metadata.versioning_config_updated_at = metadata.created;
         }
         return Ok(());
     }
-    let mut xml_reader: &[u8] = &meta.versioning_config_xml[..];
+    let mut xml_reader: &[u8] = &metadata.versioning_config_xml[..];
     let parsed = versioning::parse_config(&mut xml_reader);
     let Ok(mut config) = parsed else {
-        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
-        meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
+        metadata.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        metadata.versioning_config_updated_at = local_bucket_config_updated_at(metadata.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
         return Ok(());
     };
     if lock_enabled && (config.suspended() || config.prefixes_excluded()) {
-        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
-        meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
+        metadata.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        metadata.versioning_config_updated_at = local_bucket_config_updated_at(metadata.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
         return Ok(());
     }
     if config.enabled() {
         return Ok(());
     }
     config.status = versioning::ENABLED.to_string();
-    meta.versioning_config_xml = xml_marshal(&config)?;
-    meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
+    metadata.versioning_config_xml = xml_marshal(&config)?;
+    metadata.versioning_config_updated_at = local_bucket_config_updated_at(metadata.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
     Ok(())
 }

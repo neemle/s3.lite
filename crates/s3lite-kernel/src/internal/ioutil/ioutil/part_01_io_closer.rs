@@ -32,10 +32,10 @@ impl<T: IoWriter + IoCloser + ?Sized> IoWriteCloser for T {}
 
 // io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as
 // ErrorKind::UnexpectedEof, with Go's two texts "EOF" and "unexpected EOF".
-pub fn io_read_full(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io::Error>) {
+pub fn io_read_full(r: &mut dyn Read, buffer: &mut [u8]) -> (usize, Option<std::io::Error>) {
     let mut n = 0;
-    while n < buf.len() {
-        match r.read(&mut buf[n..]) {
+    while n < buffer.len() {
+        match r.read(&mut buffer[n..]) {
             Ok(0) => return (n, Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, if n == 0 { "EOF" } else { "unexpected EOF" }))),
             Ok(m) => n += m,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -46,16 +46,16 @@ pub fn io_read_full(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io:
 }
 
 // io_CopyBuffer - stand-in for io.CopyBuffer
-pub fn io_copy_buffer(dst: &mut dyn Write, src: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<i64> {
+pub fn io_copy_buffer(destination: &mut dyn Write, source: &mut dyn Read, buffer: &mut [u8]) -> std::io::Result<i64> {
     let mut written: i64 = 0;
     loop {
-        let nr = match src.read(buf) {
+        let nr = match source.read(buffer) {
             Ok(0) => return Ok(written),
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         };
-        dst.write_all(&buf[..nr])?;
+        destination.write_all(&buffer[..nr])?;
         written += nr as i64;
     }
 }
@@ -181,12 +181,12 @@ where
 {
     let ctx = ctx.child_token(); // context.WithTimeout(ctx, timeout); defer cancel()
 
-    let (c, rx) = tokio::sync::oneshot::channel::<Ioret<V>>();
+    let (c, receiver) = tokio::sync::oneshot::channel::<Ioret<V>>();
     let wctx = ctx.clone();
     tokio::spawn(run_deadline_work(work, wctx, c));
 
     let res = tokio::select! {
-        v = rx => into_result(v),
+        v = receiver => into_result(v),
         _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         _ = tokio::time::sleep(timeout) => Err(anyhow!("context deadline exceeded")),
     };
@@ -225,7 +225,7 @@ fn report_deadline_work_panic<V>(r: &(dyn std::any::Any + Send)) -> Ioret<V> {
     // log amplification - one small request each. The error below
     // is returned every time regardless, so the caller's own
     // (rate-limited) logging still sees each occurrence.
-    let msg = if let Some(s) = r.downcast_ref::<&str>() {
+    let message = if let Some(s) = r.downcast_ref::<&str>() {
         s.to_string()
     } else if let Some(s) = r.downcast_ref::<String>() {
         s.clone()
@@ -233,9 +233,9 @@ fn report_deadline_work_panic<V>(r: &(dyn std::any::Any + Send)) -> Ioret<V> {
         "unknown panic".to_string()
     };
     if DEADLINE_WORK_PANICS.fetch_add(1, Ordering::SeqCst) + 1 <= MAX_DEADLINE_WORK_PANIC_STACKS {
-        eprintln!("panic in deadline-bounded work: {}\n{}\n", msg, std::backtrace::Backtrace::force_capture());
+        eprintln!("panic in deadline-bounded work: {}\n{}\n", message, std::backtrace::Backtrace::force_capture());
     }
-    Ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) }
+    Ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", message)) }
 }
 
 // into_result unpacks what the work task sent; a dropped sender means the task was torn down before it answered.
@@ -288,13 +288,13 @@ pub fn new_deadline_writer(w: Box<dyn IoWriteCloser>, timeout: Duration) -> Dead
 }
 
 impl DeadlineWriter {
-    pub async fn write_from(&mut self, buf: &[u8]) -> Result<usize> {
+    pub async fn write_from(&mut self, buffer: &[u8]) -> Result<usize> {
         if let Some(e) = &self.err {
             return Err(anyhow!(e.clone()));
         }
 
         let wc = self.write_closer.clone();
-        let b = buf.to_vec();
+        let b = buffer.to_vec();
         let r = with_deadline::<usize, _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move {
             let n = tokio::task::spawn_blocking(move || wc.lock().write(&b)).await??;
             Ok(n)
@@ -306,12 +306,12 @@ impl DeadlineWriter {
 
     // Close closer interface to close the underlying closer
     pub fn close(&mut self) -> Result<()> {
-        let err = self.write_closer.lock().close();
-        self.err = err.as_ref().err().map(std::string::ToString::to_string);
-        if err.is_ok() {
+        let error = self.write_closer.lock().close();
+        self.err = error.as_ref().err().map(std::string::ToString::to_string);
+        if error.is_ok() {
             self.err = Some("we are closed".to_string()); // Avoids any reuse on the Write() side.
         }
-        err
+        error
     }
 }
 

@@ -43,11 +43,11 @@ impl Evaluator {
     }
 
     /// IsPendingReplication checks if the object is pending replication.
-    pub fn is_pending_replication(&self, obj: &ObjectOpts) -> bool {
+    pub fn is_pending_replication(&self, object: &ObjectOpts) -> bool {
         let Some(repl_cfg) = &self.repl_cfg else {
             return false;
         };
-        if repl_cfg.has_active_rules(&obj.name, true) && !obj.version_purge_status.empty() {
+        if repl_cfg.has_active_rules(&object.name, true) && !object.version_purge_status.empty() {
             return true;
         }
 
@@ -57,22 +57,22 @@ impl Evaluator {
     /// IsObjectLocked checks if it is appropriate to remove an
     /// object according to locking configuration when this is lifecycle/ bucket quota asking.
     /// (copied over from enforceRetentionForDeletion)
-    pub fn is_object_locked(&self, obj: &ObjectOpts) -> bool {
+    pub fn is_object_locked(&self, object: &ObjectOpts) -> bool {
         let _lock_retention = match &self.lock_retention {
             Some(lr) if lr.lock_enabled => lr,
             _ => return false,
         };
 
-        if obj.delete_marker {
+        if object.delete_marker {
             return false;
         }
 
-        let lhold = objlock::get_object_legal_hold_meta(&obj.user_defined);
+        let lhold = objlock::get_object_legal_hold_meta(&object.user_defined);
         if lhold.status.valid() && lhold.status == *objlock::LEGAL_HOLD_ON {
             return true;
         }
 
-        let ret = objlock::get_object_retention_meta(&obj.user_defined);
+        let ret = objlock::get_object_retention_meta(&object.user_defined);
         if ret.mode.valid() && (ret.mode == *objlock::RET_COMPLIANCE || ret.mode == *objlock::RET_GOVERNANCE) {
             let t = match objlock::utc_now_ntp() {
                 Ok(t) => t,
@@ -93,8 +93,8 @@ impl Evaluator {
     pub fn eval(&self, objs: &[ObjectOpts], now: Timestamp) -> Vec<Event> {
         let mut events: Vec<Event> = vec![Event::default(); objs.len()];
         let mut newer_noncurrent_versions: isize = 0;
-        for (i, obj) in objs.iter().enumerate() {
-            let mut event = self.policy.eval(obj, now, newer_noncurrent_versions);
+        for (i, object) in objs.iter().enumerate() {
+            let mut event = self.policy.eval(object, now, newer_noncurrent_versions);
             // Skip if bucket has object locking enabled; To prevent the
             // possibility of violating an object retention on one of the
             // noncurrent versions of this object.
@@ -107,10 +107,10 @@ impl Evaluator {
             if event.action.delete_all() {
                 event = Event::default();
             } else if event.action.delete_versioned() {
-                event = self.guard_version_delete(obj, event);
+                event = self.guard_version_delete(object, event);
             }
             // a noncurrent version that will not be expired is spared
-            if !obj.is_latest && event.action != DELETE_VERSION_ACTION {
+            if !object.is_latest && event.action != DELETE_VERSION_ACTION {
                 newer_noncurrent_versions += 1;
             }
             events[i] = event;
@@ -119,12 +119,12 @@ impl Evaluator {
     }
 
     /// The no-op event instead of `event` when deleting this version must not happen.
-    fn guard_version_delete(&self, obj: &ObjectOpts, mut event: Event) -> Event {
+    fn guard_version_delete(&self, object: &ObjectOpts, mut event: Event) -> Event {
         // Defensive code, should never happen
-        if obj.version_id.is_empty() {
+        if object.version_id.is_empty() {
             event.action = NONE_ACTION;
         }
-        if self.is_object_locked(obj) || self.is_pending_replication(obj) {
+        if self.is_object_locked(object) || self.is_pending_replication(object) {
             return Event::default();
         }
         event

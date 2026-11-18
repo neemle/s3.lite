@@ -97,10 +97,10 @@ fn mysql_net_addr(netaddr: &str) -> &str {
 }
 
 #[cfg(feature = "mysql")]
-fn mysql_host_port(addr: &str) -> (&str, u16) {
-    match addr.rfind(':') {
-        Some(i) => (&addr[..i], addr[i + 1..].parse::<u16>().unwrap_or(3306)),
-        None => (addr, 3306),
+fn mysql_host_port(address: &str) -> (&str, u16) {
+    match address.rfind(':') {
+        Some(i) => (&address[..i], address[i + 1..].parse::<u16>().unwrap_or(3306)),
+        None => (address, 3306),
     }
 }
 

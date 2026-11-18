@@ -60,17 +60,17 @@ fn encode_token(token: &str) -> Option<String> {
     (!token.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(token.as_bytes()))
 }
 
-pub(crate) async fn list_objects_v2(req: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
-    let cx = Cx::of("ListObjectsV2", &req, &req.input.bucket, "")?;
-    let q = Query::of(&req.input)?;
-    let mut info = cx.objects.list_objects_v2(&cx.ctx, q.args()).await.map_err(|e| cx.fail(&e))?;
-    reveal_etags(&cx, &mut info.objects).await?;
-    Ok(S3Response::new(output(&cx, &q, &info)))
+pub(crate) async fn list_objects_v2(request: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
+    let context = Cx::of("ListObjectsV2", &request, &request.input.bucket, "")?;
+    let q = Query::of(&request.input)?;
+    let mut info = context.objects.list_objects_v2(&context.ctx, q.args()).await.map_err(|e| context.fail(&e))?;
+    reveal_etags(&context, &mut info.objects).await?;
+    Ok(S3Response::new(output(&context, &q, &info)))
 }
 
-fn output(cx: &Cx, q: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {
+fn output(context: &Cx, q: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {
     let who = q.fetch_owner.then(owner);
-    let contents: Vec<_> = named(&info.objects).map(|o| object_of(cx, &q.view, o, who.clone())).collect();
+    let contents: Vec<_> = named(&info.objects).map(|o| object_of(context, &q.view, o, who.clone())).collect();
     let prefixes = q.view.common_prefixes(&info.prefixes);
     ListObjectsV2Output {
         name: Some(q.bucket.clone()),

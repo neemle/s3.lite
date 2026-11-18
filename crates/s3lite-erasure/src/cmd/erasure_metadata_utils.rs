@@ -189,7 +189,7 @@ pub use s3lite_types::reloc::erasure::hash_order;
 pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, version_id: &str, read_data: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
     let mut metadata_array: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
 
-    let opts = ReadOptions {
+    let options = ReadOptions {
         read_data: read_data,
         healing: healing,
         ..Default::default()
@@ -199,20 +199,20 @@ pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>]
     // Read `xl.meta` in parallel across disks.
     let mut futs = Vec::with_capacity(disks.len());
     for index in 0..disks.len() {
-        let opts = opts.clone();
+        let options = options.clone();
         futs.push(async move {
             if disks[index].is_none() {
                 return (FileInfo::default(), Some(StorageError::DiskNotFound.into()));
             }
-            match disks[index].as_ref().unwrap().read_version(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), version_id: version_id.to_string() }, opts).await {
-                Ok(fi) => (fi, None),
+            match disks[index].as_ref().unwrap().read_version(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), version_id: version_id.to_string() }, options).await {
+                Ok(file_info) => (file_info, None),
                 Err(err) => (FileInfo::default(), Some(err)),
             }
         });
     }
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(disks.len());
-    for (index, (fi, err)) in futures::future::join_all(futs).await.into_iter().enumerate() {
-        metadata_array[index] = fi;
+    for (index, (file_info, err)) in futures::future::join_all(futs).await.into_iter().enumerate() {
+        metadata_array[index] = file_info;
         errs.push(err);
     }
 
@@ -222,13 +222,13 @@ pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>]
 // shuffleDisksAndPartsMetadataByIndex this function should be always used by GetObjectNInfo()
 // and CompleteMultipartUpload code path, it is not meant to be used with PutObject,
 // NewMultipartUpload metadata shuffling.
-pub fn shuffle_disks_and_parts_metadata_by_index(disks: &[Option<Arc<dyn StorageAPI>>], meta_arr: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
+pub fn shuffle_disks_and_parts_metadata_by_index(disks: &[Option<Arc<dyn StorageAPI>>], meta_arr: &[FileInfo], file_info: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
     let mut shuffled_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
     let mut shuffled_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
-    let distribution = &fi.erasure.distribution;
+    let distribution = &file_info.erasure.distribution;
 
     let mut inconsistent = 0;
-    for (i, meta) in meta_arr.iter().enumerate() {
+    for (i, metadata) in meta_arr.iter().enumerate() {
         if disks[i].is_none() {
             // Assuming offline drives as inconsistent,
             // to be safe and fallback to original
@@ -236,46 +236,46 @@ pub fn shuffle_disks_and_parts_metadata_by_index(disks: &[Option<Arc<dyn Storage
             inconsistent += 1;
             continue;
         }
-        if !meta.is_valid() {
+        if !metadata.is_valid() {
             inconsistent += 1;
             continue;
         }
-        if meta.xlv1 != fi.xlv1 {
+        if metadata.xlv1 != file_info.xlv1 {
             inconsistent += 1;
             continue;
         }
         // check if erasure distribution order matches the index
         // position if this is not correct we discard the disk
         // and move to collect others
-        if distribution[i] != meta.erasure.index {
+        if distribution[i] != metadata.erasure.index {
             inconsistent += 1; // keep track of inconsistent entries
             continue;
         }
-        shuffled_disks[meta.erasure.index - 1] = disks[i].clone();
-        shuffled_parts_metadata[meta.erasure.index - 1] = meta_arr[i].clone();
+        shuffled_disks[metadata.erasure.index - 1] = disks[i].clone();
+        shuffled_parts_metadata[metadata.erasure.index - 1] = meta_arr[i].clone();
     }
 
     // Inconsistent meta info is with in the limit of
     // expected quorum, proceed with EcIndex based
     // disk order.
-    if inconsistent < fi.erasure.parity_blocks {
+    if inconsistent < file_info.erasure.parity_blocks {
         return (shuffled_disks, shuffled_parts_metadata);
     }
 
     // fall back to original distribution based order.
-    shuffle_disks_and_parts_metadata(disks, meta_arr, fi)
+    shuffle_disks_and_parts_metadata(disks, meta_arr, file_info)
 }
 
 // Return shuffled partsMetadata depending on fi.Distribution.
 // additional validation is attempted and invalid metadata is
 // automatically skipped only when fi.ModTime is non-zero
 // indicating that this is called during read-phase
-pub fn shuffle_disks_and_parts_metadata(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
+pub fn shuffle_disks_and_parts_metadata(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: &[FileInfo], file_info: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
     let mut shuffled_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
     let mut shuffled_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); parts_metadata.len()];
-    let distribution = &fi.erasure.distribution;
+    let distribution = &file_info.erasure.distribution;
 
-    let init = timestamp_is_zero(&fi.mod_time);
+    let init = timestamp_is_zero(&file_info.mod_time);
     // Shuffle slice xl metadata for expected distribution.
     for index in 0..parts_metadata.len() {
         if disks[index].is_none() {
@@ -287,7 +287,7 @@ pub fn shuffle_disks_and_parts_metadata(disks: &[Option<Arc<dyn StorageAPI>>], p
             // if object was ever written previously.
             continue;
         }
-        if !init && fi.xlv1 != parts_metadata[index].xlv1 {
+        if !init && file_info.xlv1 != parts_metadata[index].xlv1 {
             continue;
         }
         let block_index = distribution[index];

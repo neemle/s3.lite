@@ -114,8 +114,8 @@ impl Ctx {
     /// The nearest value of type `V` stored by `with_value`.
     pub fn value<V: Clone + 'static>(&self) -> Option<V> {
         let key = TypeId::of::<V>();
-        let mut cur = Some(self);
-        while let Some(ctx) = cur {
+        let mut current = Some(self);
+        while let Some(ctx) = current {
             let hit = ctx
                 .node
                 .slot
@@ -125,7 +125,7 @@ impl Ctx {
             if let Some(v) = hit {
                 return Some(v.clone());
             }
-            cur = ctx.node.parent.as_ref();
+            current = ctx.node.parent.as_ref();
         }
         None
     }

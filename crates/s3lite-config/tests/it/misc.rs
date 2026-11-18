@@ -11,8 +11,8 @@ fn parse_bool_accepts_the_go_forms_plus_on_off_enabled() {
         assert!(!config::parse_bool(f).unwrap(), "{f}");
     }
     for bad in ["", "yes", "no", "2", " true"] {
-        let err = config::parse_bool(bad).unwrap_err().to_string();
-        assert!(err.contains("invalid syntax"), "{bad:?}: {err}");
+        let error = config::parse_bool(bad).unwrap_err().to_string();
+        assert!(error.contains("invalid syntax"), "{bad:?}: {error}");
     }
     assert_eq!(config::format_bool(true), "on");
     assert_eq!(config::format_bool(false), "off");
@@ -61,8 +61,8 @@ fn trusted_proxies_parse_and_match() {
 
 #[test]
 fn trusted_proxies_reject_catch_all_and_garbage() {
-    let err = config::parse_trusted_proxies("0.0.0.0/0", "trusted proxies").unwrap_err().to_string();
-    assert!(err.contains("trusted proxies") && err.contains("too broad"), "{err}");
+    let error = config::parse_trusted_proxies("0.0.0.0/0", "trusted proxies").unwrap_err().to_string();
+    assert!(error.contains("trusted proxies") && error.contains("too broad"), "{error}");
     assert!(config::parse_trusted_proxies("::/0", "w").is_err());
     assert!(config::parse_trusted_proxies("1.2.3.4, bogus", "w").unwrap_err().to_string().contains("invalid w"));
     let empty = config::parse_trusted_proxies("  ,; ", "w").unwrap();
@@ -106,14 +106,14 @@ fn site_lookup_defaults_and_validation() {
 #[test]
 fn site_lookup_rejects_invalid_values() {
     let _e = clean();
-    let err = config::lookup_site(&kvs(&[("region", "9bad")]), &kvs(&[])).unwrap_err().to_string();
-    assert!(err.contains("region '9bad' is invalid"), "{err}");
-    let err = config::lookup_site(&kvs(&[("name", "Bad Name")]), &kvs(&[])).unwrap_err().to_string();
-    assert!(err.contains("site name 'Bad Name' is invalid"), "{err}");
-    let err = config::lookup_site(&kvs(&[("bogus", "x")]), &kvs(&[])).unwrap_err().to_string();
-    assert!(err.contains("invalid keys (bogus) for 'site'"), "{err}");
-    let err = config::lookup_site(&kvs(&[]), &kvs(&[("bogus", "x")])).unwrap_err().to_string();
-    assert!(err.contains("could not load region from legacy configuration"), "{err}");
+    let error = config::lookup_site(&kvs(&[("region", "9bad")]), &kvs(&[])).unwrap_err().to_string();
+    assert!(error.contains("region '9bad' is invalid"), "{error}");
+    let error = config::lookup_site(&kvs(&[("name", "Bad Name")]), &kvs(&[])).unwrap_err().to_string();
+    assert!(error.contains("site name 'Bad Name' is invalid"), "{error}");
+    let error = config::lookup_site(&kvs(&[("bogus", "x")]), &kvs(&[])).unwrap_err().to_string();
+    assert!(error.contains("invalid keys (bogus) for 'site'"), "{error}");
+    let error = config::lookup_site(&kvs(&[]), &kvs(&[("bogus", "x")])).unwrap_err().to_string();
+    assert!(error.contains("could not load region from legacy configuration"), "{error}");
 }
 
 #[test]

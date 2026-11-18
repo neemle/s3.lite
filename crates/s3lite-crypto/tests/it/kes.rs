@@ -15,11 +15,11 @@ type Keys = Arc<Mutex<HashSet<String>>>;
 fn b64(d: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(d)
 }
-fn unb64(s: &str) -> Vec<u8> {
-    base64::engine::general_purpose::STANDARD.decode(s).unwrap()
+fn unb64(text: &str) -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD.decode(text).unwrap()
 }
-fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<Value>) {
-    (status, Json(json!({ "message": msg })))
+fn err(status: StatusCode, message: &str) -> (StatusCode, Json<Value>) {
+    (status, Json(json!({ "message": message })))
 }
 
 pub async fn start_mock() -> String {
@@ -72,9 +72,9 @@ pub async fn start_mock() -> String {
         )
         .with_state(keys);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap();
+    let address = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
-    format!("http://{}", addr)
+    format!("http://{}", address)
 }
 
 pub fn api_key() -> String {
@@ -88,16 +88,16 @@ pub fn api_key() -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_client_against_mock() {
-    let ep = start_mock().await;
+    let endpoint = start_mock().await;
     let key = kes::parse_api_key(&api_key()).expect("parse api key");
     // identity = hex(sha256(PKIX public key))
     assert_eq!(key.identity().len(), 64);
-    let c = kes::new_client(&ep, key).expect("client");
+    let c = kes::new_client(&endpoint, key).expect("client");
 
     assert_eq!(c.version().await.unwrap(), "mock-1");
-    let st = c.status().await.unwrap();
-    assert_eq!((st.version.as_str(), st.cp_us, st.usable_cp_us), ("mock-1", 8, 4));
-    assert_eq!(st.up_time, std::time::Duration::from_secs(5));
+    let state = c.status().await.unwrap();
+    assert_eq!((state.version.as_str(), state.cp_us, state.usable_cp_us), ("mock-1", 8, 4));
+    assert_eq!(state.up_time, std::time::Duration::from_secs(5));
 
     c.create_key("my-key").await.expect("create");
     c.create_key("my-key-2").await.expect("create 2");

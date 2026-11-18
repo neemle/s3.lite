@@ -91,8 +91,8 @@ fn split_authority(url: &mut URL, rest: &mut String) -> Result<()> {
 }
 
 /// ParseURL - parses string into URL.
-pub fn parse_url(s: &str) -> Result<URL> {
-    let mut uu = parse_go_url(s)?;
+pub fn parse_url(text: &str) -> Result<URL> {
+    let mut uu = parse_go_url(text)?;
     if uu.hostname().is_empty() {
         if !uu.scheme.is_empty() {
             return Err(anyhow!("scheme appears with empty host"));
@@ -114,15 +114,15 @@ pub fn parse_url(s: &str) -> Result<URL> {
         uu.path = path_clean(&uu.path);
     }
     // path.Clean removes the trailing '/' and converts '//' to '/'.
-    if s.ends_with('/') && !uu.path.ends_with('/') {
+    if text.ends_with('/') && !uu.path.ends_with('/') {
         uu.path.push('/');
     }
     Ok(uu)
 }
 
 /// ParseHTTPURL - parses a string into HTTP URL, string is expected to be of form http:// or https://
-pub fn parse_httpurl(s: &str) -> Result<URL> {
-    let u = parse_url(s)?;
+pub fn parse_httpurl(text: &str) -> Result<URL> {
+    let u = parse_url(text)?;
     match u.scheme.as_str() {
         "http" | "https" => {}
         _ => return Err(anyhow!("unexpected scheme found {}", u.scheme)),
@@ -265,10 +265,10 @@ fn cause_network_verdict(cause: &(dyn std::error::Error + 'static), expect_timeo
 }
 
 // path.Clean: purely lexical shortest equivalent path.
-fn path_clean(p: &str) -> String {
-    let rooted = p.starts_with('/');
+fn path_clean(path: &str) -> String {
+    let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
+    for seg in path.split('/') {
         match seg {
             "" | "." => {}
             ".." => {

@@ -8,17 +8,17 @@ use super::*;
 // NewJSONPool returns a new JSONPool.
 pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
     let t = T::default();
-    let mut sz = 128;
+    let mut size = 128;
     match serde_json::to_vec(&t) {
         // NOTE: Go bug retained: `err != nil` then len(b) (b is empty on error).
         Err(_) => {
-            sz = 0;
+            size = 0;
         }
         Ok(_) => {}
     }
     Arc::new(JSONPool {
         pool: PMutex::new(Vec::new()),
-        empty_sz: sz,
+        empty_sz: size,
     })
 }
 
@@ -40,8 +40,8 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned> JSONPool<T> {
     }
 
     // NewJSONWith returns a new JSON with the provided value.
-    pub fn new_json_with(self: &Arc<Self>, val: Box<T>) -> JSON<T> {
-        JSON { p: self.clone(), val: Some(val) }
+    pub fn new_json_with(self: &Arc<Self>, value: Box<T>) -> JSON<T> {
+        JSON { p: self.clone(), val: Some(value) }
     }
 }
 
@@ -84,18 +84,18 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     }
 
     // MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(val) = &self.val else { return Ok(msgp_append_nil(b)) };
-        let mut buf = get_byte_buffer();
-        buf.truncate(0);
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(value) = &self.val else { return Ok(msgp_append_nil(bytes)) };
+        let mut buffer = get_byte_buffer();
+        buffer.truncate(0);
         // enc.Encode appends a trailing newline
-        let r = serde_json::to_writer(&mut buf, &**val);
-        buf.push(b'\n');
+        let r = serde_json::to_writer(&mut buffer, &**value);
+        buffer.push(b'\n');
         let res = match r {
             Err(err) => Err(Error::from(err)),
-            Ok(()) => Ok(msgp_append_bytes(b, &buf)),
+            Ok(()) => Ok(msgp_append_bytes(bytes, &buffer)),
         };
-        put_byte_buffer(buf);
+        put_byte_buffer(buffer);
         res
     }
 
@@ -109,14 +109,14 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
             self.val = None;
             return Ok(bytes);
         }
-        let (val, bytes) = msgp_read_bytes_zc(bytes)?;
+        let (value, bytes) = msgp_read_bytes_zc(bytes)?;
         if self.val.is_none() {
             self.val = Some(self.p.new());
         } else {
             let t = T::default();
             **self.val.as_mut().unwrap() = t;
         }
-        match serde_json::from_slice::<T>(val) {
+        match serde_json::from_slice::<T>(value) {
             Ok(v) => {
                 **self.val.as_mut().unwrap() = v;
                 Ok(bytes)
@@ -189,16 +189,16 @@ impl<T: RoundTripper> ArrayOf<T> {
     }
 
     // NewWith returns a new Array with the provided value (not copied).
-    pub fn new_with(self: &Arc<Self>, val: Vec<T>) -> Array<T> {
+    pub fn new_with(self: &Arc<Self>, value: Vec<T>) -> Array<T> {
         Array {
             p: self.clone(),
-            val: Some(val),
+            val: Some(value),
         }
     }
 
-    pub(crate) fn new_a(&self, sz: u32) -> Vec<T> {
+    pub(crate) fn new_a(&self, size: u32) -> Vec<T> {
         match self.a_pool.lock().pop() {
-            None => Vec::with_capacity(sz as usize),
+            None => Vec::with_capacity(size as usize),
             Some(mut t2) => {
                 t2.clear();
                 t2
@@ -229,12 +229,12 @@ pub struct Array<T: RoundTripper> {
 impl<T: RoundTripper> Array<T> {
     // Msgsize returns the size of the array in bytes.
     pub fn msgsize(&self) -> usize {
-        let Some(val) = &self.val else { return MSGP_NIL_SIZE };
-        let mut sz = MSGP_ARRAY_HEADER_SIZE;
-        for v in val.iter() {
-            sz += v.msgsize();
+        let Some(value) = &self.val else { return MSGP_NIL_SIZE };
+        let mut size = MSGP_ARRAY_HEADER_SIZE;
+        for v in value.iter() {
+            size += v.msgsize();
         }
-        sz
+        size
     }
 
     // Value returns the underlying value.
@@ -258,8 +258,8 @@ impl<T: RoundTripper> Array<T> {
     }
 
     // Set the underlying value.
-    pub fn set(&mut self, val: Option<Vec<T>>) {
-        self.val = val;
+    pub fn set(&mut self, value: Option<Vec<T>>) {
+        self.val = value;
     }
 
     // Recycle the underlying value.
@@ -270,16 +270,16 @@ impl<T: RoundTripper> Array<T> {
     }
 
     // MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(val) = &self.val else { return Ok(msgp_append_nil(b)) };
-        if val.len() as u64 > u32::MAX as u64 {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(value) = &self.val else { return Ok(msgp_append_nil(bytes)) };
+        if value.len() as u64 > u32::MAX as u64 {
             return Err(anyhow!("array: length of array exceeds math.MaxUint32"));
         }
-        let mut b = msgp_append_array_header(b, val.len() as u32);
-        for v in val.iter() {
-            b = v.marshal_msg(b)?;
+        let mut bytes = msgp_append_array_header(bytes, value.len() as u32);
+        for v in value.iter() {
+            bytes = v.marshal_msg(bytes)?;
         }
-        Ok(b)
+        Ok(bytes)
     }
 
     // UnmarshalMsg will JSON marshal the value and wrap as a msgp byte array.
@@ -316,33 +316,33 @@ pub(crate) const MSGP_MAP_HEADER_SIZE: usize = 5;
 pub(crate) const MSGP_ARRAY_HEADER_SIZE: usize = 5;
 pub(crate) const MSGP_STRING_PREFIX_SIZE: usize = 5;
 
-pub(crate) fn msgp_is_nil(b: &[u8]) -> bool {
-    !b.is_empty() && b[0] == 0xc0
+pub(crate) fn msgp_is_nil(bytes: &[u8]) -> bool {
+    !bytes.is_empty() && bytes[0] == 0xc0
 }
 
-pub(crate) fn msgp_append_nil(mut b: Vec<u8>) -> Vec<u8> {
-    b.push(0xc0);
-    b
+pub(crate) fn msgp_append_nil(mut bytes: Vec<u8>) -> Vec<u8> {
+    bytes.push(0xc0);
+    bytes
 }
 
-pub(crate) fn msgp_append_map_header(mut b: Vec<u8>, n: u32) -> Vec<u8> {
-    rmp::encode::write_map_len(&mut b, n).unwrap();
-    b
+pub(crate) fn msgp_append_map_header(mut bytes: Vec<u8>, n: u32) -> Vec<u8> {
+    rmp::encode::write_map_len(&mut bytes, n).unwrap();
+    bytes
 }
 
-pub(crate) fn msgp_append_array_header(mut b: Vec<u8>, n: u32) -> Vec<u8> {
-    rmp::encode::write_array_len(&mut b, n).unwrap();
-    b
+pub(crate) fn msgp_append_array_header(mut bytes: Vec<u8>, n: u32) -> Vec<u8> {
+    rmp::encode::write_array_len(&mut bytes, n).unwrap();
+    bytes
 }
 
-pub(crate) fn msgp_append_string(mut b: Vec<u8>, s: &str) -> Vec<u8> {
-    rmp::encode::write_str(&mut b, s).unwrap();
-    b
+pub(crate) fn msgp_append_string(mut bytes: Vec<u8>, text: &str) -> Vec<u8> {
+    rmp::encode::write_str(&mut bytes, text).unwrap();
+    bytes
 }
 
-pub(crate) fn msgp_append_bytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
-    rmp::encode::write_bin(&mut b, s).unwrap();
-    b
+pub(crate) fn msgp_append_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
+    rmp::encode::write_bin(&mut bytes, s).unwrap();
+    bytes
 }
 
 // msgp_BoundedCount passes a decoded map/array count through only when `n * min_each` bytes can still follow: every
@@ -355,41 +355,41 @@ pub(crate) fn msgp_bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<u
     Ok(n)
 }
 
-pub(crate) fn msgp_read_map_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let mut rd = b;
-    let n = rmp::decode::read_map_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((msgp_bounded_count(n, 2, rd)?, rd))
+pub(crate) fn msgp_read_map_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    let mut reader = bytes;
+    let n = rmp::decode::read_map_len(&mut reader).map_err(anyhow::Error::new)?;
+    Ok((msgp_bounded_count(n, 2, reader)?, reader))
 }
 
-pub(crate) fn msgp_read_array_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let mut rd = b;
-    let n = rmp::decode::read_array_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((msgp_bounded_count(n, 1, rd)?, rd))
+pub(crate) fn msgp_read_array_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    let mut reader = bytes;
+    let n = rmp::decode::read_array_len(&mut reader).map_err(anyhow::Error::new)?;
+    Ok((msgp_bounded_count(n, 1, reader)?, reader))
 }
 
-pub(crate) fn msgp_read_string_bytes(b: &[u8]) -> Result<(String, &[u8])> {
-    let mut rd = b;
-    let n = rmp::decode::read_str_len(&mut rd).map_err(anyhow::Error::new)? as usize;
-    if rd.len() < n {
+pub(crate) fn msgp_read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
+    let mut reader = bytes;
+    let n = rmp::decode::read_str_len(&mut reader).map_err(anyhow::Error::new)? as usize;
+    if reader.len() < n {
         bail!("msgp: too short");
     }
-    let s = String::from_utf8(rd[..n].to_vec())?;
-    Ok((s, &rd[n..]))
+    let s = String::from_utf8(reader[..n].to_vec())?;
+    Ok((s, &reader[n..]))
 }
 
-pub(crate) fn msgp_read_nil_bytes(b: &[u8]) -> Result<&[u8]> {
-    if msgp_is_nil(b) {
-        Ok(&b[1..])
+pub(crate) fn msgp_read_nil_bytes(bytes: &[u8]) -> Result<&[u8]> {
+    if msgp_is_nil(bytes) {
+        Ok(&bytes[1..])
     } else {
         Err(anyhow!("msgp: not nil"))
     }
 }
 
-pub(crate) fn msgp_read_bytes_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
-    let mut rd = b;
-    let n = rmp::decode::read_bin_len(&mut rd).map_err(anyhow::Error::new)? as usize;
-    if rd.len() < n {
+pub(crate) fn msgp_read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+    let mut reader = bytes;
+    let n = rmp::decode::read_bin_len(&mut reader).map_err(anyhow::Error::new)? as usize;
+    if reader.len() < n {
         bail!("msgp: too short");
     }
-    Ok((&rd[..n], &rd[n..]))
+    Ok((&reader[..n], &reader[n..]))
 }

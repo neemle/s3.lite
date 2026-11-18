@@ -13,15 +13,15 @@ fn t() -> Timestamp {
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (GET Object)
 #[test]
 fn sigv4_header_get_object() {
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "GET".into(),
         host: "examplebucket.s3.amazonaws.com".into(),
         path: "/test.txt".into(),
         query: vec![],
         headers: vec![("Range".into(), "bytes=0-9".into()), ("X-Amz-Content-Sha256".into(), EMPTY_SHA256.into())],
     };
-    sign_v4(&mut req, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
-    let auth = req.header("Authorization").unwrap();
+    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    let auth = request.header("Authorization").unwrap();
     assert!(auth.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), "{}", auth);
     assert!(auth.contains("SignedHeaders=host;range;x-amz-content-sha256;x-amz-date"), "{}", auth);
 }
@@ -29,10 +29,10 @@ fn sigv4_header_get_object() {
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
 #[test]
 fn sigv4_presigned_get_object() {
-    let req = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/test.txt".into(), query: vec![], headers: vec![] };
-    let q = pre_sign_v4(&req, &SignParams::new(AK, SK, "", "us-east-1"), 86400, t());
-    let sig = &q.iter().find(|(k, _)| k == "X-Amz-Signature").unwrap().1;
-    assert_eq!(sig, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
+    let request = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/test.txt".into(), query: vec![], headers: vec![] };
+    let q = pre_sign_v4(&request, &SignParams::new(AK, SK, "", "us-east-1"), 86400, t());
+    let signal = &q.iter().find(|(k, _)| k == "X-Amz-Signature").unwrap().1;
+    assert_eq!(signal, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
 }
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html (chunk signatures for the seed signature)
@@ -57,8 +57,8 @@ fn sigv4_streaming_chunks() {
 // SigV2 presign example of the AWS docs (GET /johnsmith/photos/puppy.jpg, Expires 1175139620).
 #[test]
 fn sigv2_presign() {
-    let req = SignRequest { method: "GET".into(), host: "s3.amazonaws.com".into(), path: "/johnsmith/photos/puppy.jpg".into(), query: vec![], headers: vec![] };
-    let q = pre_sign_v2(&req, "/johnsmith/photos/puppy.jpg", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", 1175139620);
-    let sig = &q.iter().find(|(k, _)| k == "Signature").unwrap().1;
-    assert_eq!(sig, "NpgCjnDzrM+WFzoENXmpNDUsSn8=");
+    let request = SignRequest { method: "GET".into(), host: "s3.amazonaws.com".into(), path: "/johnsmith/photos/puppy.jpg".into(), query: vec![], headers: vec![] };
+    let q = pre_sign_v2(&request, "/johnsmith/photos/puppy.jpg", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", 1175139620);
+    let signal = &q.iter().find(|(k, _)| k == "Signature").unwrap().1;
+    assert_eq!(signal, "NpgCjnDzrM+WFzoENXmpNDUsSn8=");
 }

@@ -55,12 +55,12 @@ impl LifecycleSys {
 }
 
 // NewLifecycleSys - creates new lifecycle system.
-pub fn new_lifecycle_sys_over(meta: BucketMetaSlot, tele: &'static TeleState, rt: &'static RuntimeState) -> Box<LifecycleSys> {
-    Box::new(LifecycleSys { meta, tele, rt })
+pub fn new_lifecycle_sys_over(metadata: BucketMetaSlot, tele: &'static TeleState, runtime: &'static RuntimeState) -> Box<LifecycleSys> {
+    Box::new(LifecycleSys { meta: metadata, tele, rt: runtime })
 }
 
 pub(crate) fn ilm_trace(start_time: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> admin_types::TraceInfo {
-    let sz = oi.get_actual_size().unwrap_or_default();
+    let size = oi.get_actual_size().unwrap_or_default();
     let mut metadata = metadata.unwrap_or_default();
     metadata.insert("version-id".to_string(), oi.version_id.clone());
     admin_types::TraceInfo {
@@ -70,7 +70,7 @@ pub(crate) fn ilm_trace(start_time: Timestamp, duration: std::time::Duration, oi
         func_name: event.to_string(),
         duration: duration,
         path: path_join(&[&oi.bucket, &oi.name]),
-        bytes: sz,
+        bytes: size,
         error: err.to_string(),
         message: get_source(4),
         custom: metadata,
@@ -81,7 +81,7 @@ pub(crate) fn ilm_trace(start_time: Timestamp, duration: std::time::Duration, oi
 impl LifecycleSys {
     pub fn trace(&self, oi: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
         let start_time = Timestamp::now();
-        let (tele, rt) = (self.tele, self.rt);
+        let (tele, runtime) = (self.tele, self.rt);
         Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
             let duration = start_time.elapsed();
             if tele.trace.num_subscribers(admin_types::TRACE_ILM) > 0 {
@@ -90,7 +90,7 @@ impl LifecycleSys {
                     e = err.to_string();
                 }
                 let mut info = ilm_trace(start_time, duration, &oi, event, metadata, &e);
-                info.node_name = rt.local_node_name.read().clone();
+                info.node_name = runtime.local_node_name.read().clone();
                 tele.trace.publish(info);
             }
         })
@@ -257,8 +257,8 @@ impl ExpiryState {
     }
 
     // enqueueByDays enqueues object versions expired by days for expiry.
-    pub(crate) fn enqueue_by_days(&self, oi: ObjectInfo, event: lifecycle::Event, src: LcEventSrc) {
-        let task = ExpiryTask { obj_info: oi, event: event, src: src };
+    pub(crate) fn enqueue_by_days(&self, oi: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+        let task = ExpiryTask { obj_info: oi, event: event, src: source };
         let wrkr = self.get_worker_ch(task.op_hash());
         if wrkr.is_none() {
             self.stats.missed_expiry_tasks.fetch_add(1, Ordering::SeqCst);

@@ -14,23 +14,23 @@ impl XlStorage {
         let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        let st = match lstat(&*s.host, &volume_dir) {
-            Ok(st) => st,
-            Err(err) => {
-                if os_is_not_exist(&err) {
+        let state = match lstat(&*s.host, &volume_dir) {
+            Ok(state) => state,
+            Err(error) => {
+                if os_is_not_exist(&error) {
                     return Err(StorageError::VolumeNotFound.into());
-                } else if os_is_permission(&err) {
+                } else if os_is_permission(&error) {
                     return Err(StorageError::DiskAccessDenied.into());
-                } else if is_sys_err_io(&err) {
+                } else if is_sys_err_io(&error) {
                     return Err(StorageError::FaultyDisk.into());
                 } else {
-                    return Err(err);
+                    return Err(error);
                 }
             }
         };
         // As os.Lstat() doesn't carry other than ModTime(), use ModTime()
         // as CreatedTime.
-        let created_time = mod_time(&st);
+        let created_time = mod_time(&state);
         Ok(VolInfo {
             name: volume.to_string(),
             created: created_time, ..Default::default()
@@ -50,19 +50,19 @@ impl XlStorage {
             r = remove_entries(&*s.host, &volume_dir);
         }
 
-        if let Err(err) = r {
-            if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+        if let Err(error) = r {
+            if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
                 return Err(StorageError::VolumeNotFound.into());
-            } else if os_is_not_exist(&err) {
+            } else if os_is_not_exist(&error) {
                 return Err(StorageError::VolumeNotFound.into());
-            } else if is_sys_err_not_empty(&err) {
+            } else if is_sys_err_not_empty(&error) {
                 return Err(StorageError::VolumeNotEmpty.into());
-            } else if os_is_permission(&err) {
+            } else if os_is_permission(&error) {
                 return Err(StorageError::DiskAccessDenied.into());
-            } else if is_sys_err_io(&err) {
+            } else if is_sys_err_io(&error) {
                 return Err(StorageError::FaultyDisk.into());
             } else {
-                return Err(err);
+                return Err(error);
             }
         }
         Ok(())
@@ -93,7 +93,7 @@ impl XlStorage {
             return Ok(());
         }
         let origvolume_dir = s.get_vol_dir(origvolume)?;
-        check_access(&*s.host, &origvolume_dir).map_err(|err| convert_access_error(err, StorageError::VolumeAccessDenied.into()))
+        check_access(&*s.host, &origvolume_dir).map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied.into()))
     }
 
     // The error of ListDir for an error of reading the directory: a missing directory in a missing volume is told by
@@ -115,12 +115,12 @@ impl XlStorage {
         let s = self;
         let legacy = s.r_lock().format_legacy;
         match s.read_all_data_with_dm_time(ctx, volume, volume_dir, &path_join(&[volume_dir, path, XL_STORAGE_FORMAT_FILE])) {
-            Ok((buf, _)) => Ok((buf, false)),
+            Ok((buffer, _)) => Ok((buffer, false)),
             Err(e) if !s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(e),
             Err(_) if legacy => {
                 let v1_path = path_join(&[volume_dir, path, XL_STORAGE_FORMAT_FILE_V1]);
-                let (buf, _) = s.read_all_data_with_dm_time(ctx, volume, volume_dir, &v1_path)?;
-                Ok((buf, true))
+                let (buffer, _) = s.read_all_data_with_dm_time(ctx, volume, volume_dir, &v1_path)?;
+                Ok((buffer, true))
             }
             Err(_) if s.skip_access_checks(volume) => Ok((Vec::new(), false)),
             Err(_) => {
@@ -135,21 +135,21 @@ impl XlStorage {
 
     // Removes the version of fi from xlMeta; the data directory of the version, if it has one. A version that does not
     // exist is ignored (None).
-    fn remove_version_from_meta(xl_meta: &mut XlMetaV2, fi: &FileInfo) -> Result<Option<String>> {
-        match xl_meta.delete_version(fi.clone()) {
+    fn remove_version_from_meta(xl_meta: &mut XlMetaV2, file_info: &FileInfo) -> Result<Option<String>> {
+        match xl_meta.delete_version(file_info.clone()) {
             Ok(data_dir) => Ok(Some(data_dir)),
-            Err(err) => {
-                let missing = s3lite_errkit::has(&err, &StorageError::FileNotFound)
-                    || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound);
+            Err(error) => {
+                let missing = s3lite_errkit::has(&error, &StorageError::FileNotFound)
+                    || s3lite_errkit::has(&error, &StorageError::FileVersionNotFound);
                 // Ignore these since they do not exist
-                if !fi.deleted && missing { Ok(None) } else { Err(err) }
+                if !file_info.deleted && missing { Ok(None) } else { Err(error) }
             }
         }
     }
 
     // Drops the inline data of a version that was removed from xlMeta.
-    pub(super) fn drop_inline_data(xl_meta: &mut XlMetaV2, fi: &FileInfo, data_dir: &str) {
-        let mut version_id = fi.version_id.clone();
+    pub(super) fn drop_inline_data(xl_meta: &mut XlMetaV2, file_info: &FileInfo, data_dir: &str) {
+        let mut version_id = file_info.version_id.clone();
         if version_id == "" {
             version_id = NULL_VERSION_ID.to_string();
         }
@@ -168,7 +168,7 @@ impl XlStorage {
         // where we potentially leave "DataDir"
         check_path_length(file_path)?;
         match self.move_to_trash(file_path, true, false).await {
-            Err(err) if !s3lite_errkit::has(&err, &StorageError::FileNotFound) => Err(err),
+            Err(error) if !s3lite_errkit::has(&error, &StorageError::FileNotFound) => Err(error),
             _ => Ok(()),
         }
     }
@@ -178,7 +178,7 @@ impl XlStorage {
         let volume_dir = s.get_vol_dir(volume)?;
 
         let volume_dir_ref = volume_dir.as_str();
-        let (buf, legacy_json) = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |ctx| async move {
+        let (buffer, legacy_json) = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |ctx| async move {
             s.read_meta_for_delete_versions(&ctx, volume, volume_dir_ref, path)
         }).await?;
 
@@ -189,14 +189,14 @@ impl XlStorage {
         }
 
         let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl_meta.load_or_convert(&buf)?;
+        xl_meta.load_or_convert(&buffer)?;
 
-        for fi in fis.iter() {
-            let Some(data_dir) = Self::remove_version_from_meta(&mut xl_meta, fi)? else {
+        for file_info in fis.iter() {
+            let Some(data_dir) = Self::remove_version_from_meta(&mut xl_meta, file_info)? else {
                 continue;
             };
             if data_dir != "" {
-                Self::drop_inline_data(&mut xl_meta, fi, &data_dir);
+                Self::drop_inline_data(&mut xl_meta, file_info, &data_dir);
                 s.trash_version_data_dir(&path_join(&[&volume_dir, path, &data_dir])).await?;
             }
         }
@@ -236,13 +236,13 @@ impl XlStorage {
 
     pub(crate) async fn cleanup_trash_immediate_callers(&self, ctx: &Ctx) {
         let s = self;
-        let Some(mut rx) = s.immediate_purge_rx.lock().take() else { return };
+        let Some(mut receiver) = s.immediate_purge_rx.lock().take() else { return };
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                entry = rx.recv() => {
+                entry = receiver.recv() => {
                     let Some(entry) = entry else { return };
                     // Add deadlines such that immediate purge is not
                     // perpetually hung here.
@@ -271,11 +271,11 @@ impl XlStorage {
         let target_path = pathx::join(&[s.drive_path.as_str(), s.sys.trash(), &path_uuid]);
         let meta_dir = pathx::join(&[s.drive_path.as_str(), s.sys.meta()]);
 
-        let err: Result<()>;
+        let error: Result<()>;
         if recursive {
-            err = rename_all(&*s.host, file_path, &target_path, &meta_dir);
+            error = rename_all(&*s.host, file_path, &target_path, &meta_dir);
         } else {
-            err = rename(&*s.host, file_path, &target_path);
+            error = rename(&*s.host, file_path, &target_path);
         }
 
         let mut target_path2 = String::new();
@@ -286,13 +286,13 @@ impl XlStorage {
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case
-        if let Err(e) = &err
+        if let Err(e) = &error
             && (s3lite_errkit::has(e, &StorageError::DiskFull) || is_sys_err_no_space(e)) {
                 // Avoid the immediate purge since not needed
                 return if recursive { remove_directory_tree(&*s.host, file_path) } else { remove_entries(&*s.host, file_path) };
             }
 
-        err?;
+        error?;
 
         // immediately purge the target
         if immediate_purge || s.disk_almost_filled() {

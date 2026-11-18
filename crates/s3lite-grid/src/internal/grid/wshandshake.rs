@@ -204,8 +204,8 @@ pub(crate) async fn ws_client_handshake<S: AsyncRead + AsyncWrite + Unpin>(s: &m
             return Err(anyhow!("ws: handshake response too large"));
         }
     }
-    let resp = ws_parse_response_head(&head[..head.len() - 4])?;
-    ws_check_response(&resp, &key)
+    let response = ws_parse_response_head(&head[..head.len() - 4])?;
+    ws_check_response(&response, &key)
 }
 
 // ---------------------------------------------------------------------------
@@ -300,23 +300,23 @@ impl<S> PrefixedConn<S> {
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for PrefixedConn<S> {
-    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let pos = this.prefix.position() as usize;
         let data = this.prefix.get_ref();
         if pos < data.len() {
-            let n = std::cmp::min(buf.remaining(), data.len() - pos);
-            buf.put_slice(&data[pos..pos + n]);
+            let n = std::cmp::min(buffer.remaining(), data.len() - pos);
+            buffer.put_slice(&data[pos..pos + n]);
             this.prefix.set_position((pos + n) as u64);
             return std::task::Poll::Ready(Ok(()));
         }
-        std::pin::Pin::new(&mut this.inner).poll_read(cx, buf)
+        std::pin::Pin::new(&mut this.inner).poll_read(cx, buffer)
     }
 }
 
 impl<S: AsyncWrite + Unpin> AsyncWrite for PrefixedConn<S> {
-    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        std::pin::Pin::new(&mut self.get_mut().inner).poll_write(cx, buf)
+    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.get_mut().inner).poll_write(cx, buffer)
     }
     fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
         std::pin::Pin::new(&mut self.get_mut().inner).poll_flush(cx)

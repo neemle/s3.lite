@@ -195,8 +195,8 @@ impl ConditionOperand {
 impl Operand {
     pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         self.left.as_ref().unwrap().aggregate_row(r, table_alias)?;
-        for rt in self.right.iter() {
-            rt.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
+        for runtime in self.right.iter() {
+            runtime.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
         }
         Ok(())
     }
@@ -205,8 +205,8 @@ impl Operand {
 impl MultOp {
     pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         self.left.as_ref().unwrap().aggregate_row(r, table_alias)?;
-        for rt in self.right.iter() {
-            rt.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
+        for runtime in self.right.iter() {
+            runtime.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
         }
         Ok(())
     }

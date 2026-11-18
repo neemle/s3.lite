@@ -29,8 +29,8 @@ pub fn int(tag: u8, v: i64) -> Vec<u8> {
     tlv(tag, &b[start..])
 }
 
-pub fn oct(tag: u8, b: &[u8]) -> Vec<u8> {
-    tlv(tag, b)
+pub fn oct(tag: u8, bytes: &[u8]) -> Vec<u8> {
+    tlv(tag, bytes)
 }
 
 pub fn boolean(v: bool) -> Vec<u8> {
@@ -76,39 +76,39 @@ impl El {
 }
 
 /// Parses one element from the front of `buf`; returns it and the number of bytes consumed.
-pub fn parse(buf: &[u8]) -> Option<(El, usize)> {
-    let tag = *buf.first()?;
-    let l0 = *buf.get(1)? as usize;
+pub fn parse(buffer: &[u8]) -> Option<(El, usize)> {
+    let tag = *buffer.first()?;
+    let l0 = *buffer.get(1)? as usize;
     let (len, hdr) = if l0 & 0x80 == 0 {
         (l0, 2)
     } else {
         let n = l0 & 0x7f;
-        let lb = buf.get(2..2 + n)?;
+        let lb = buffer.get(2..2 + n)?;
         (lb.iter().fold(0usize, |a, b| (a << 8) | *b as usize), 2 + n)
     };
-    let content = buf.get(hdr..hdr + len)?.to_vec();
+    let content = buffer.get(hdr..hdr + len)?.to_vec();
     Some((El { tag, content }, hdr + len))
 }
 
 /// Reads one complete TLV from a stream (the raw bytes, header included).
-pub fn read_frame<R: Read>(r: &mut R) -> io::Result<Vec<u8>> {
+pub fn read_frame<R: Read>(reader: &mut R) -> io::Result<Vec<u8>> {
     let mut raw = vec![0u8; 2];
-    r.read_exact(&mut raw)?;
+    reader.read_exact(&mut raw)?;
     let len = if raw[1] & 0x80 == 0 {
         raw[1] as usize
     } else {
         let n = (raw[1] & 0x7f) as usize;
         let mut lb = vec![0u8; n];
-        r.read_exact(&mut lb)?;
+        reader.read_exact(&mut lb)?;
         raw.extend_from_slice(&lb);
         lb.iter().fold(0usize, |a, b| (a << 8) | *b as usize)
     };
     let at = raw.len();
     raw.resize(at + len, 0);
-    r.read_exact(&mut raw[at..])?;
+    reader.read_exact(&mut raw[at..])?;
     Ok(raw)
 }
 
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{:02x}", x)).collect()
 }

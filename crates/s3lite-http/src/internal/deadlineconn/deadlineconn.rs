@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// net.Conn - generic stream-oriented network connection (Go interface).
 /// `Option<SystemTime>` == time.Time where None is the zero value.
 pub trait NetConn: Send + Sync {
-    fn read_into(&mut self, b: &mut [u8]) -> Result<usize>;
-    fn write_from(&mut self, b: &[u8]) -> Result<usize>;
+    fn read_into(&mut self, bytes: &mut [u8]) -> Result<usize>;
+    fn write_from(&mut self, bytes: &[u8]) -> Result<usize>;
     fn close(&mut self) -> Result<()>;
     fn set_deadline(&mut self, t: Option<SystemTime>) -> Result<()>;
     fn set_read_deadline(&mut self, t: Option<SystemTime>) -> Result<()>;
@@ -113,23 +113,23 @@ impl DeadlineConn {
     }
 
     // Read - reads data from the connection using wrapped buffered reader.
-    pub fn read_into(&mut self, b: &mut [u8]) -> Result<usize> {
+    pub fn read_into(&mut self, bytes: &mut [u8]) -> Result<usize> {
         if self.abort_reads.load(Ordering::SeqCst) {
             return Err(deadline_exceeded());
         }
         self.arm_read_deadline();
         
-        self.conn.read_into(b)
+        self.conn.read_into(bytes)
     }
 
     // Write - writes data to the connection.
-    pub fn write_from(&mut self, b: &[u8]) -> Result<usize> {
+    pub fn write_from(&mut self, bytes: &[u8]) -> Result<usize> {
         if self.abort_writes.load(Ordering::SeqCst) {
             return Err(deadline_exceeded());
         }
         self.arm_write_deadline();
         
-        self.conn.write_from(b)
+        self.conn.write_from(bytes)
     }
 
     // SetDeadline will set the deadline for reads and writes.

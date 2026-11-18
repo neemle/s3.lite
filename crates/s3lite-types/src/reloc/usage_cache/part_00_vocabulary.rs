@@ -100,7 +100,7 @@ impl ReplicationConfig {
         self.config.is_none()
     }
 
-    pub fn replicate(&self, opts: &replication::ObjectOpts) -> bool {
-        self.config.as_ref().unwrap().replicate(opts)
+    pub fn replicate(&self, options: &replication::ObjectOpts) -> bool {
+        self.config.as_ref().unwrap().replicate(options)
     }
 }

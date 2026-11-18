@@ -106,10 +106,10 @@ fn fatal_in_json_mode_is_one_fatal_entry() {
 #[test]
 fn a_custom_error_renderer_replaces_the_default_one() {
     let e = env();
-    logger::register_error(std::sync::Arc::new(|intro, err, _json| format!("custom[{intro}|{err}]")));
+    logger::register_error(std::sync::Arc::new(|intro, error, _json| format!("custom[{intro}|{error}]")));
     logger::log_fatal(anyhow!("why"), "what", &[]);
     assert!(e.out.text().contains("custom[what|why]"), "{}", e.out.text());
-    logger::register_error(std::sync::Arc::new(|intro, err, _| format!("msg: {intro}\n err:{err}")));
+    logger::register_error(std::sync::Arc::new(|intro, error, _| format!("msg: {intro}\n err:{error}")));
 }
 
 #[test]

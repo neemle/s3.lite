@@ -83,8 +83,8 @@ use sha2::Digest as _;
 
 #[tokio::test]
 async fn an_admin_request_signed_with_the_root_secret_is_the_root_caller() {
-    let (cred, owner, code) = admin(&Sign::admin("/api/v1/info").head(&[]), "").await;
-    assert_eq!((code, cred.access_key.as_str(), owner), (ERR_NONE, ACCESS, true));
+    let (credentials, owner, code) = admin(&Sign::admin("/api/v1/info").head(&[]), "").await;
+    assert_eq!((code, credentials.access_key.as_str(), owner), (ERR_NONE, ACCESS, true));
 }
 
 #[tokio::test]

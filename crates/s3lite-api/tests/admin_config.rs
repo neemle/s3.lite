@@ -36,43 +36,43 @@ const ROUTES: &[(&str, &str, &str)] = &[
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_of_the_family_is_served_for_its_method_only() {
-    let st = fresh();
+    let state = fresh();
     for (m, path, other) in ROUTES {
         let uri = format!("{A}{path}");
-        let served = status(st, m, &uri).await;
+        let served = status(state, m, &uri).await;
         assert!(served != 404 && served != 405, "{m} {uri}: {served}");
-        assert_eq!(status(st, other, &uri).await, 405, "{other} {uri}: known path, other method");
+        assert_eq!(status(state, other, &uri).await, 405, "{other} {uri}: known path, other method");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn routes_with_query_patterns_need_their_query() {
-    let st = fresh();
+    let state = fresh();
     for path in ["/config/help", "/config/help?subSys=api"] {
-        assert_eq!(status(st, "GET", &format!("{A}{path}")).await, 404, "GET {path} without its query");
+        assert_eq!(status(state, "GET", &format!("{A}{path}")).await, 404, "GET {path} without its query");
     }
     // the path of the kv calls is served for PUT and DELETE as well: GET without its key is the wrong method there
-    assert_eq!(status(st, "GET", &format!("{A}/config/kv")).await, 405, "GET /config/kv without its key");
+    assert_eq!(status(state, "GET", &format!("{A}/config/kv")).await, 405, "GET /config/kv without its key");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
-    let st = fresh();
+    let state = fresh();
     for (m, path) in [("GET", "/minio/admin/v3/get-config-kv?key=api"), ("PUT", "/minio/admin/v3/set-config-kv"), ("GET", "/minio/admin/v3/config")] {
-        assert_eq!(status(st, m, path).await, 404, "{m} {path}");
+        assert_eq!(status(state, m, path).await, 404, "{m} {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
-    let st = fresh();
+    let state = fresh();
     for (m, path, _) in ROUTES {
         let uri = format!("{A}{path}");
-        let resp = send(st, m, &uri).await;
-        assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
-        assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
-        assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
-        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let response = send(state, m, &uri).await;
+        assert_eq!(response.status().as_u16(), 503, "{m} {uri}");
+        assert_eq!(response.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+        assert!(response.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let body = String::from_utf8_lossy(&body);
         assert!(body.starts_with("{\"error\":") && body.contains("Server not initialized"), "{uri}: {body}");
     }
@@ -90,9 +90,9 @@ fn call(method: &str, uri: &str, length: Option<usize>) -> AdminCall {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_config_body_above_the_limit_is_refused_as_json() {
     let mut c = call("PUT", &format!("{A}/config/kv"), Some(300_000));
-    let AdminErr(resp) = config_body(&mut c).await.err().expect("an error reply");
-    assert_eq!(resp.status().as_u16(), 400);
-    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let AdminErr(response) = config_body(&mut c).await.err().expect("an error reply");
+    assert_eq!(response.status().as_u16(), 400);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     assert!(String::from_utf8_lossy(&body).starts_with("{\"error\":"));
     let mut c = call("PUT", &format!("{A}/config/kv"), Some(0));
     assert!(config_body(&mut c).await.is_ok(), "an empty body passes");

@@ -76,12 +76,12 @@ pub fn get_byte_buffer_cap(want_sz: usize) -> Vec<u8> {
 
 // PutByteBuffer is for returning byte buffers (see GetByteBuffer).
 // Buffers smaller than minBufferSize or at least biggerBufMax are dropped.
-pub fn put_byte_buffer(b: Vec<u8>) {
-    if b.capacity() >= BIGGER_BUF_MIN && b.capacity() < BIGGER_BUF_MAX {
-        INTERNAL32_K_BYTE_BUFFER.put(b);
+pub fn put_byte_buffer(bytes: Vec<u8>) {
+    if bytes.capacity() >= BIGGER_BUF_MIN && bytes.capacity() < BIGGER_BUF_MAX {
+        INTERNAL32_K_BYTE_BUFFER.put(bytes);
         return;
     }
-    if b.capacity() >= MIN_BUFFER_SIZE && b.capacity() < BIGGER_BUF_MIN {
-        INTERNAL_BYTE_BUFFER.put(b);
+    if bytes.capacity() >= MIN_BUFFER_SIZE && bytes.capacity() < BIGGER_BUF_MIN {
+        INTERNAL_BYTE_BUFFER.put(bytes);
     }
 }

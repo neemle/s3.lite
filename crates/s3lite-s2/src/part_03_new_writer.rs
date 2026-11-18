@@ -8,9 +8,9 @@ use super::*;
 // NewWriter returns a new Writer that compresses data to w using the S2 framing format.
 // Options are applied in order, exactly like the Go implementation (an invalid option puts the
 // writer in an error state that is reported by the first Write/Flush/Close).
-pub fn new_writer<W: AsyncWrite + Send + Unpin + 'static>(w: W, opts: Vec<WriterOption>) -> Writer {
+pub fn new_writer<W: AsyncWrite + Send + Unpin + 'static>(w: W, options: Vec<WriterOption>) -> Writer {
     let mut wr = Writer::with_sink(Box::new(w));
-    for o in opts {
+    for o in options {
         if let Err(e) = wr.apply_option(o) {
             wr.err_state = Some(e.to_string());
             return wr;
@@ -92,16 +92,16 @@ impl Writer {
         }
     }
 
-    pub(super) async fn write_full(&mut self, b: &[u8]) -> Result<()> {
+    pub(super) async fn write_full(&mut self, bytes: &[u8]) -> Result<()> {
         let mut off = 0;
-        while off < b.len() {
-            let n = self.w.write(&b[off..]).await?;
+        while off < bytes.len() {
+            let n = self.w.write(&bytes[off..]).await?;
             if n == 0 {
                 return Err(anyhow::Error::new(s3lite_errkit::short_write()));
             }
             off += n;
         }
-        self.written += b.len() as i64;
+        self.written += bytes.len() as i64;
         Ok(())
     }
 
@@ -219,14 +219,14 @@ impl Writer {
 
     // Flushes, then writes the index (when asked for; it is kept in `idx` even if a later write fails), the padding and
     // the appended index.
-    async fn write_trailer(&mut self, with_index: bool, idx: &mut Vec<u8>) -> Result<()> {
+    async fn write_trailer(&mut self, with_index: bool, index: &mut Vec<u8>) -> Result<()> {
         self.flush_buf().await?;
         if with_index {
-            *idx = self.closing_index();
+            *index = self.closing_index();
         }
         self.write_padding().await?;
-        if !idx.is_empty() && self.append_index {
-            self.write_full(idx).await?;
+        if !index.is_empty() && self.append_index {
+            self.write_full(index).await?;
         }
         Ok(())
     }
@@ -239,10 +239,10 @@ impl Writer {
             self.closed = true;
             return (Vec::new(), Err(e));
         }
-        let mut idx: Vec<u8> = Vec::new();
-        let r = self.write_trailer(with_index, &mut idx).await;
+        let mut index: Vec<u8> = Vec::new();
+        let r = self.write_trailer(with_index, &mut index).await;
         self.closed = true;
-        (idx, r)
+        (index, r)
     }
 
     // Close calls Flush and then closes the Writer (the underlying writer is not closed).
@@ -259,25 +259,25 @@ impl Writer {
 
     // copy_from compresses everything `src` yields (32 KiB per write, like io.Copy) and returns the number of
     // uncompressed bytes taken.
-    pub async fn copy_from<R: AsyncRead + Unpin + ?Sized>(&mut self, src: &mut R) -> Result<i64> {
-        let mut buf = vec![0u8; 32 * 1024];
+    pub async fn copy_from<R: AsyncRead + Unpin + ?Sized>(&mut self, source: &mut R) -> Result<i64> {
+        let mut buffer = vec![0u8; 32 * 1024];
         let mut total = 0i64;
         loop {
-            let n = src.read(&mut buf).await?;
+            let n = source.read(&mut buffer).await?;
             if n == 0 {
                 return Ok(total);
             }
-            self.write_from(&buf[..n]).await?;
+            self.write_from(&buffer[..n]).await?;
             total += n as i64;
         }
     }
 
     // Reset discards the writer's state and switches the Snappy writer to write to w.
-    pub fn reset<W: AsyncWrite + Send + Unpin + 'static>(&mut self, w: W) {
+    pub fn reset<W: AsyncWrite + Send + Unpin + 'static>(&mut self, writer: W) {
         if self.err_state.is_some() {
             return;
         }
-        self.w = Box::new(w);
+        self.w = Box::new(writer);
         self.buf.clear();
         self.wrote_header = false;
         self.written = 0;
@@ -385,7 +385,7 @@ impl Decoder {
         Ok(())
     }
 
-    pub(super) fn new(opts: &[ReaderOption]) -> Decoder {
+    pub(super) fn new(options: &[ReaderOption]) -> Decoder {
         let mut d = Decoder {
             buf: Vec::new(),
             pos: 0,
@@ -397,7 +397,7 @@ impl Decoder {
             snappy_frame: false,
             opt_err: None,
         };
-        for o in opts {
+        for o in options {
             if let Err(e) = d.set_option(o) {
                 d.opt_err = Some(e.to_string());
                 return d;
@@ -406,7 +406,7 @@ impl Decoder {
         d
     }
 
-    pub(super) fn push(&mut self, b: &[u8]) {
+    pub(super) fn push(&mut self, bytes: &[u8]) {
         if self.pos > 0 && self.pos == self.buf.len() {
             self.buf.clear();
             self.pos = 0;
@@ -414,7 +414,7 @@ impl Decoder {
             self.buf.drain(..self.pos);
             self.pos = 0;
         }
-        self.buf.extend_from_slice(b);
+        self.buf.extend_from_slice(bytes);
     }
 
     /// The bytes to read from the source for the next step: what is missing of the chunk header (4 bytes) or of the chunk
@@ -546,8 +546,8 @@ pub struct Reader {
 }
 
 // NewReader returns a new Reader that decompresses from r, using the framing format.
-pub fn new_reader<R: tokio::io::AsyncRead + Send + Unpin + 'static>(r: R, opts: Vec<ReaderOption>) -> Reader {
-    Reader { r: Box::new(r), dec: Decoder::new(&opts), out: Vec::new(), out_pos: 0, skip: 0, eof: false, tmp: vec![0u8; 64 << 10] }
+pub fn new_reader<R: tokio::io::AsyncRead + Send + Unpin + 'static>(r: R, options: Vec<ReaderOption>) -> Reader {
+    Reader { r: Box::new(r), dec: Decoder::new(&options), out: Vec::new(), out_pos: 0, skip: 0, eof: false, tmp: vec![0u8; 64 << 10] }
 }
 
 impl Reader {

@@ -57,8 +57,8 @@ impl std::ops::Deref for SrILMExpiryRule {
 
 impl SiteReplicationSys {
     /// SiteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn site_replication_status(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRStatusInfo> {
-        let sinfo = self.compute_site_replication_status(repl, obj_api, opts.clone()).await?;
+    pub async fn site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRStatusInfo> {
+        let sinfo = self.compute_site_replication_status(replication, obj_api, options.clone()).await?;
         let mut info = admin_types::SRStatusInfo {
             enabled: sinfo.enabled,
             max_buckets: sinfo.max_buckets,
@@ -79,61 +79,61 @@ impl SiteReplicationSys {
         info.ilm_expiry_stats = GoMap::make();
         let num_sites = info.sites.len();
         for (b, stat) in sinfo.bucket_stats.iter() {
-            for (d_id, st) in stat.iter() {
-                if st.tag_mismatch
-                    || st.versioning_config_mismatch
-                    || st.o_lock_config_mismatch
-                    || st.sse_config_mismatch
-                    || st.cors_cfg_mismatch
-                    || st.policy_mismatch
-                    || st.replication_cfg_mismatch
-                    || st.quota_cfg_mismatch
-                    || opts.entity == admin_types::SR_BUCKET_ENTITY
+            for (d_id, state) in stat.iter() {
+                if state.tag_mismatch
+                    || state.versioning_config_mismatch
+                    || state.o_lock_config_mismatch
+                    || state.sse_config_mismatch
+                    || state.cors_cfg_mismatch
+                    || state.policy_mismatch
+                    || state.replication_cfg_mismatch
+                    || state.quota_cfg_mismatch
+                    || options.entity == admin_types::SR_BUCKET_ENTITY
                 {
                     if !info.bucket_stats.contains_key(b) {
                         info.bucket_stats.insert(b.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.bucket_stats.get_mut(b).unwrap().insert(d_id.clone(), st.sr_bucket_stats_summary.clone());
+                    info.bucket_stats.get_mut(b).unwrap().insert(d_id.clone(), state.sr_bucket_stats_summary.clone());
                 }
             }
         }
         for (u, stat) in sinfo.user_stats.iter() {
-            for (d_id, st) in stat.iter() {
-                if st.policy_mismatch || st.user_info_mismatch || opts.entity == admin_types::SR_USER_ENTITY {
+            for (d_id, state) in stat.iter() {
+                if state.policy_mismatch || state.user_info_mismatch || options.entity == admin_types::SR_USER_ENTITY {
                     if !info.user_stats.contains_key(u) {
                         info.user_stats.insert(u.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.user_stats.get_mut(u).unwrap().insert(d_id.clone(), st.sr_user_stats_summary.clone());
+                    info.user_stats.get_mut(u).unwrap().insert(d_id.clone(), state.sr_user_stats_summary.clone());
                 }
             }
         }
         for (g, stat) in sinfo.group_stats.iter() {
-            for (d_id, st) in stat.iter() {
-                if st.policy_mismatch || st.group_desc_mismatch || opts.entity == admin_types::SR_GROUP_ENTITY {
+            for (d_id, state) in stat.iter() {
+                if state.policy_mismatch || state.group_desc_mismatch || options.entity == admin_types::SR_GROUP_ENTITY {
                     if !info.group_stats.contains_key(g) {
                         info.group_stats.insert(g.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.group_stats.get_mut(g).unwrap().insert(d_id.clone(), st.sr_group_stats_summary.clone());
+                    info.group_stats.get_mut(g).unwrap().insert(d_id.clone(), state.sr_group_stats_summary.clone());
                 }
             }
         }
         for (p, stat) in sinfo.policy_stats.iter() {
-            for (d_id, st) in stat.iter() {
-                if st.policy_mismatch || opts.entity == admin_types::SR_POLICY_ENTITY {
+            for (d_id, state) in stat.iter() {
+                if state.policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY {
                     if !info.policy_stats.contains_key(p) {
                         info.policy_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.policy_stats.get_mut(p).unwrap().insert(d_id.clone(), st.sr_policy_stats_summary.clone());
+                    info.policy_stats.get_mut(p).unwrap().insert(d_id.clone(), state.sr_policy_stats_summary.clone());
                 }
             }
         }
         for (p, stat) in sinfo.ilm_expiry_rules_stats.iter() {
-            for (d_id, st) in stat.iter() {
-                if st.ilm_expiry_rule_mismatch || opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+            for (d_id, state) in stat.iter() {
+                if state.ilm_expiry_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
                     if !info.ilm_expiry_stats.contains_key(p) {
                         info.ilm_expiry_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.ilm_expiry_stats.get_mut(p).unwrap().insert(d_id.clone(), st.srilm_expiry_stats_summary.clone());
+                    info.ilm_expiry_stats.get_mut(p).unwrap().insert(d_id.clone(), state.srilm_expiry_stats_summary.clone());
                 }
             }
         }

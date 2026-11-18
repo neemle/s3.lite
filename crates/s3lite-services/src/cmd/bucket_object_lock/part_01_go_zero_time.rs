@@ -32,8 +32,8 @@ pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
 }
 
 // time.Parse(time.RFC3339Nano, s)
-pub(super) fn parse_rfc3339_nano(s: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
+pub(super) fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
 // t.Format(time.RFC3339Nano)
@@ -61,14 +61,14 @@ impl BucketObjectLockSys {
         let r = objectlock::Retention::default();
         let (config, _) = match self.meta.get_object_lock_config(bucket_name).await {
             Ok(v) => v,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &BucketObjectLockConfigNotFound { bucket: bucket_name.to_string(), ..Default::default() }) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &BucketObjectLockConfigNotFound { bucket: bucket_name.to_string(), ..Default::default() }) {
                     return Ok(r);
                 }
-                if s3lite_errkit::has(&err, &RequestError::InvalidArgument) {
-                    return Err(err);
+                if s3lite_errkit::has(&error, &RequestError::InvalidArgument) {
+                    return Err(error);
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         Ok(config.to_retention())
@@ -91,8 +91,8 @@ pub fn enforce_retention_for_deletion(ctx: &Ctx, obj_info: &ObjectInfo) -> bool 
     if ret.mode.valid() && (ret.mode == *objectlock::RET_COMPLIANCE || ret.mode == *objectlock::RET_GOVERNANCE) {
         let t = match objectlock::utc_now_ntp() {
             Ok(t) => t,
-            Err(err) => {
-                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+            Err(error) => {
+                internal_log_if(ctx, error, &[logger::WARNING_KIND]);
                 return true;
             }
         };
@@ -109,7 +109,7 @@ pub fn enforce_retention_for_deletion(ctx: &Ctx, obj_info: &ObjectInfo) -> bool 
 // For objects in "Governance" mode, overwrite is allowed if a) object retention date is past OR
 // governance bypass headers are set and user has governance bypass permissions.
 // Objects in "Compliance" mode can be overwritten only if retention date is past.
-pub async fn enforce_retention_bypass_for_delete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
+pub async fn enforce_retention_bypass_for_delete(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
     if let Some(gerr) = gerr { // error from GetObjectInfo
         if s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             // This happens usually for a delete marker
@@ -164,7 +164,7 @@ pub async fn enforce_retention_bypass_for_delete(auth: &AuthCtx<'_>, ctx: &Ctx, 
             // as a request header with any request that requires overriding
             // governance mode.
             //
-            let by_pass_set = objectlock::is_object_lock_governance_bypass_set(&r.headers);
+            let by_pass_set = objectlock::is_object_lock_governance_bypass_set(&request_head.headers);
             if !by_pass_set {
                 let t = match objectlock::utc_now_ntp() {
                     Ok(t) => t,
@@ -185,7 +185,7 @@ pub async fn enforce_retention_bypass_for_delete(auth: &AuthCtx<'_>, ctx: &Ctx, 
                 req_info.set_bucket_name(bucket.to_string());
                 req_info.set_object_name(object.object_name.clone());
             }
-            if authorize_request_with(auth, ctx, r, policy::BYPASS_GOVERNANCE_RETENTION_ACTION).await != ERR_NONE {
+            if authorize_request_with(auth, ctx, request_head, policy::BYPASS_GOVERNANCE_RETENTION_ACTION).await != ERR_NONE {
                 return Err(AuthTokenError::Authentication.into());
             }
         }.clone().clone()
@@ -197,12 +197,12 @@ pub async fn enforce_retention_bypass_for_delete(auth: &AuthCtx<'_>, ctx: &Ctx, 
 // with the object-lock condition keys derived from the requested retention.
 // The keys come from the request, not from the stored version, so the
 // handler can decide s3:PutObjectRetention before reading any object state.
-pub async fn is_retention_action_allowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, obj_retention: &objectlock::ObjectRetention, r: &ReqHead, cred: &auth::Credentials, owner: bool) -> bool {
+pub async fn is_retention_action_allowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, obj_retention: &objectlock::ObjectRetention, request_head: &ReqHead, cred: &auth::Credentials, owner: bool) -> bool {
     if cred.access_key.is_empty() {
         return false;
     }
     let Ok(t) = objectlock::utc_now_ntp() else { return false };
-    let mut conditions = get_condition_values(iam, r, "", cred);
+    let mut conditions = get_condition_values(iam, request_head, "", cred);
     conditions.insert("object-lock-mode".to_string(), vec![obj_retention.mode.to_string()]);
     let until = obj_retention.retain_until_date.time.unwrap_or_else(go_zero_time);
     conditions.insert("object-lock-retain-until-date".to_string(), vec![until.to_rfc3339_opts(SecondsFormat::Secs, true)]);
@@ -241,7 +241,7 @@ pub async fn is_retention_action_allowed(iam: &IamState, action: policy::Action,
 // GOVERNANCE retention may be shortened, removed or have its mode changed only
 // with the bypass header and s3:BypassGovernanceRetention. Unexpired
 // COMPLIANCE retention may only be extended.
-pub async fn enforce_retention_bypass_for_put(iam: &IamState, ctx: &Ctx, r: &ReqHead, oi: &ObjectInfo, obj_retention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
+pub async fn enforce_retention_bypass_for_put(iam: &IamState, ctx: &Ctx, request_head: &ReqHead, oi: &ObjectInfo, obj_retention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
     let ret = objectlock::get_object_retention_meta(&oi.user_defined);
     if !ret.mode.valid() {
         return Ok(());
@@ -249,8 +249,8 @@ pub async fn enforce_retention_bypass_for_put(iam: &IamState, ctx: &Ctx, r: &Req
 
     let t = match objectlock::utc_now_ntp() {
         Ok(t) => t,
-        Err(err) => {
-            internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+        Err(error) => {
+            internal_log_if(ctx, error, &[logger::WARNING_KIND]);
             return Err(ObjectLocked { bucket: oi.bucket.clone(), object: oi.name.clone(), version_id: oi.version_id.clone(), ..Default::default() }.into());
         }
     };
@@ -264,10 +264,10 @@ pub async fn enforce_retention_bypass_for_put(iam: &IamState, ctx: &Ctx, r: &Req
     }
     if ret.mode == *objectlock::RET_GOVERNANCE {
         // https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html#object-lock-bypass-governance
-        if !objectlock::is_object_lock_governance_bypass_set(&r.headers) {
+        if !objectlock::is_object_lock_governance_bypass_set(&request_head.headers) {
             return Err(ObjectLocked { bucket: oi.bucket.clone(), object: oi.name.clone(), version_id: oi.version_id.clone(), ..Default::default() }.into());
         }
-        if !is_retention_action_allowed(iam, policy::BYPASS_GOVERNANCE_RETENTION_ACTION, &oi.bucket, &oi.name, obj_retention, r, cred, owner).await {
+        if !is_retention_action_allowed(iam, policy::BYPASS_GOVERNANCE_RETENTION_ACTION, &oi.bucket, &oi.name, obj_retention, request_head, cred, owner).await {
             return Err(AuthTokenError::Authentication.into());
         }
         Ok(())
@@ -296,12 +296,12 @@ pub(crate) async fn check_object_locked_for_overwrite(buckets: &BucketsState, ct
         no_audit_log: true,
         ..Default::default()
     }).await {
-        Ok(oi) => oi,
-        Err(err) => {
-            if is_err_object_not_found(&err) || is_err_version_not_found(&err) || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
+        Ok(object_info) => object_info,
+        Err(error) => {
+            if is_err_object_not_found(&error) || is_err_version_not_found(&error) || s3lite_errkit::find::<_, MethodNotAllowed>(&error).is_some() {
                 return Ok(());
             }
-            return Err(err);
+            return Err(error);
         }
     };
     if objectlock::get_object_legal_hold_meta(&obj_info.user_defined).status == *objectlock::LEGAL_HOLD_ON {
@@ -311,8 +311,8 @@ pub(crate) async fn check_object_locked_for_overwrite(buckets: &BucketsState, ct
     if r.mode == *objectlock::RET_COMPLIANCE || r.mode == *objectlock::RET_GOVERNANCE {
         let t = match objectlock::utc_now_ntp() {
             Ok(t) => t,
-            Err(err) => {
-                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+            Err(error) => {
+                internal_log_if(ctx, error, &[logger::WARNING_KIND]);
                 return Err(ObjectLocked { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: NULL_VERSION_ID.to_string(), ..Default::default() }.into());
             }
         };
@@ -327,10 +327,10 @@ pub(crate) async fn check_object_locked_for_overwrite(buckets: &BucketsState, ct
 // whether a write would replace the stored version versionID (the null
 // version if empty) while Object Lock protects it. It reads the version's own
 // metadata, whatever the bucket configuration, and a failed read is an error.
-pub(crate) async fn check_version_locked_for_overwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str, &str, &str), get_object_info_fn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+pub(crate) async fn check_version_locked_for_overwrite(ctx: &Ctx, sys_dirs: &SysDirs, obj: (&str, &str, &str), get_object_info_fn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
     let (bucket, object, version_id) = obj;
     let mut version_id = version_id.to_string();
-    if sys.is_meta_bucket(bucket) {
+    if sys_dirs.is_meta_bucket(bucket) {
         return Ok(());
     }
     if version_id.is_empty() {
@@ -343,13 +343,13 @@ pub(crate) async fn check_version_locked_for_overwrite(ctx: &Ctx, sys: &SysDirs,
         no_audit_log: true,
         ..Default::default()
     }).await {
-        Ok(oi) => oi,
-        Err(err) => {
+        Ok(object_info) => object_info,
+        Err(error) => {
             // A delete marker is not protected.
-            if is_err_object_not_found(&err) || is_err_version_not_found(&err) || s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some() {
+            if is_err_object_not_found(&error) || is_err_version_not_found(&error) || s3lite_errkit::find::<_, MethodNotAllowed>(&error).is_some() {
                 return Ok(());
             }
-            return Err(err);
+            return Err(error);
         }
     };
     if enforce_retention_for_deletion(ctx, &obj_info) {

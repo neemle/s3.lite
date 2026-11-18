@@ -46,26 +46,26 @@ pub(super) fn err_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
-pub(super) fn crc(b: &[u8]) -> u32 {
-    let c = crc32c::crc32c(b);
+pub(super) fn crc(bytes: &[u8]) -> u32 {
+    let c = crc32c::crc32c(bytes);
     ((c >> 15) | (c << 17)).wrapping_add(0xa282ead8)
 }
 
 // ---------------------------------------------------------------------------------------------
 // varints
 // ---------------------------------------------------------------------------------------------
-pub(super) fn append_uvarint(b: &mut Vec<u8>, mut x: u64) {
+pub(super) fn append_uvarint(bytes: &mut Vec<u8>, mut x: u64) {
     while x >= 0x80 {
-        b.push((x as u8) | 0x80);
+        bytes.push((x as u8) | 0x80);
         x >>= 7;
     }
-    b.push(x as u8);
+    bytes.push(x as u8);
 }
 
-pub(super) fn read_uvarint(b: &[u8]) -> Option<(u64, usize)> {
+pub(super) fn read_uvarint(bytes: &[u8]) -> Option<(u64, usize)> {
     let mut x: u64 = 0;
     let mut s: u32 = 0;
-    for (i, &c) in b.iter().enumerate() {
+    for (i, &c) in bytes.iter().enumerate() {
         if i >= 10 {
             return None;
         }
@@ -78,16 +78,16 @@ pub(super) fn read_uvarint(b: &[u8]) -> Option<(u64, usize)> {
     None
 }
 
-pub(super) fn append_varint(b: &mut Vec<u8>, x: i64) {
+pub(super) fn append_varint(bytes: &mut Vec<u8>, x: i64) {
     let mut ux = (x as u64) << 1;
     if x < 0 {
         ux = !ux;
     }
-    append_uvarint(b, ux);
+    append_uvarint(bytes, ux);
 }
 
-pub(super) fn read_varint(b: &[u8]) -> Option<(i64, usize)> {
-    let (ux, n) = read_uvarint(b)?;
+pub(super) fn read_varint(bytes: &[u8]) -> Option<(i64, usize)> {
+    let (ux, n) = read_uvarint(bytes)?;
     let mut x = (ux >> 1) as i64;
     if ux & 1 != 0 {
         x = !x;
@@ -100,43 +100,43 @@ pub(super) fn read_varint(b: &[u8]) -> Option<(i64, usize)> {
 // ---------------------------------------------------------------------------------------------
 
 // Encode returns the encoded form of src (a single S2 block).
-pub fn encode_value(src: &[u8]) -> Vec<u8> {
-    let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
-    append_uvarint(&mut dst, src.len() as u64);
-    if src.is_empty() {
-        return dst;
+pub fn encode_value(source: &[u8]) -> Vec<u8> {
+    let mut destination: Vec<u8> = Vec::with_capacity(source.len() / 2 + 16);
+    append_uvarint(&mut destination, source.len() as u64);
+    if source.is_empty() {
+        return destination;
     }
-    if src.len() >= MIN_NON_LITERAL_BLOCK_SIZE && src.len() <= u32::MAX as usize {
-        let mark = dst.len();
-        if encode_block(&mut dst, src, false) {
-            return dst;
+    if source.len() >= MIN_NON_LITERAL_BLOCK_SIZE && source.len() <= u32::MAX as usize {
+        let mark = destination.len();
+        if encode_block(&mut destination, source, false) {
+            return destination;
         }
-        dst.truncate(mark);
+        destination.truncate(mark);
     }
     // Not compressible (or too small): a single literal run.
-    emit_literal(&mut dst, src);
-    dst
+    emit_literal(&mut destination, source);
+    destination
 }
 
 
 // EncodeSnappy returns the encoded form of src as a Snappy compatible block.
-pub fn encode_snappy(src: &[u8]) -> Vec<u8> {
-    let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
-    append_uvarint(&mut dst, src.len() as u64);
-    if src.is_empty() {
-        return dst;
+pub fn encode_snappy(source: &[u8]) -> Vec<u8> {
+    let mut destination: Vec<u8> = Vec::with_capacity(source.len() / 2 + 16);
+    append_uvarint(&mut destination, source.len() as u64);
+    if source.is_empty() {
+        return destination;
     }
     // Snappy copies cannot reach back further than 64KiB: compress 64KiB windows independently
     // is not possible inside one block, so only compress when the block fits one window.
-    if src.len() >= MIN_NON_LITERAL_BLOCK_SIZE && src.len() <= 1 << 16 {
-        let mark = dst.len();
-        if encode_block(&mut dst, src, true) {
-            return dst;
+    if source.len() >= MIN_NON_LITERAL_BLOCK_SIZE && source.len() <= 1 << 16 {
+        let mark = destination.len();
+        if encode_block(&mut destination, source, true) {
+            return destination;
         }
-        dst.truncate(mark);
+        destination.truncate(mark);
     }
-    emit_literal(&mut dst, src);
-    dst
+    emit_literal(&mut destination, source);
+    destination
 }
 
 // MaxEncodedLen returns the maximum length of a block-encoded form of srcLen bytes, or -1 if too large.
@@ -161,8 +161,8 @@ pub fn max_encoded_len(src_len: usize) -> i64 {
 }
 
 // DecodedLen returns the length of the decoded block.
-pub fn decoded_len(src: &[u8]) -> Result<usize> {
-    let (v, _n) = read_uvarint(src).ok_or_else(err_corrupt)?;
+pub fn decoded_len(source: &[u8]) -> Result<usize> {
+    let (v, _n) = read_uvarint(source).ok_or_else(err_corrupt)?;
     if v > 0xffff_ffff {
         return Err(err_too_large());
     }
@@ -171,77 +171,77 @@ pub fn decoded_len(src: &[u8]) -> Result<usize> {
 
 // The `n` byte little endian number at `s`.
 #[inline]
-fn read_le(src: &[u8], s: usize, n: usize) -> Result<usize> {
-    if s + n > src.len() {
+fn read_le(source: &[u8], s: usize, n: usize) -> Result<usize> {
+    if s + n > source.len() {
         return Err(err_corrupt());
     }
-    Ok((0..n).fold(0usize, |v, i| v | (src[s + i] as usize) << (8 * i)))
+    Ok((0..n).fold(0usize, |v, i| v | (source[s + i] as usize) << (8 * i)))
 }
 
 // The literal run at `s` (tag 0): checks it against `src` and the output size and appends it to `dst`; returns the
 // position after the run.
 #[inline]
-fn decode_literal(src: &[u8], s: usize, dst: &mut Vec<u8>, dlen: usize) -> Result<usize> {
-    let x = (src[s] >> 2) as usize;
-    let (length, start) = if x < 60 { (x + 1, s + 1) } else { (read_le(src, s + 1, x - 59)? + 1, s + x - 58) };
-    if start + length > src.len() || dst.len() + length > dlen {
+fn decode_literal(source: &[u8], s: usize, destination: &mut Vec<u8>, dlen: usize) -> Result<usize> {
+    let x = (source[s] >> 2) as usize;
+    let (length, start) = if x < 60 { (x + 1, s + 1) } else { (read_le(source, s + 1, x - 59)? + 1, s + x - 58) };
+    if start + length > source.len() || destination.len() + length > dlen {
         return Err(err_corrupt());
     }
-    dst.extend_from_slice(&src[start..start + length]);
+    destination.extend_from_slice(&source[start..start + length]);
     Ok(start + length)
 }
 
 // The S2 repeat code (a tag 1 copy with offset 0): its length, which is extended by 0 to 3 bytes at `s` for the
 // length codes 5, 6 and 7; returns (length, position after the extension).
 #[inline]
-fn decode_repeat_length(src: &[u8], s: usize, length: usize) -> Result<(usize, usize)> {
+fn decode_repeat_length(source: &[u8], s: usize, length: usize) -> Result<(usize, usize)> {
     let (extra, base) = match length {
         5 => (1, 8),
         6 => (2, 260),
         7 => (3, 65540),
         _ => return Ok((length + 4, s)),
     };
-    Ok((read_le(src, s, extra)? + base, s + extra))
+    Ok((read_le(source, s, extra)? + base, s + extra))
 }
 
 // The copy element at `s` (tags 1 to 3): (length, offset, position after the element). `lastOffset` is what an
 // S2 repeat code takes the offset from.
 #[inline]
-fn decode_copy(src: &[u8], s: usize, last_offset: usize) -> Result<(usize, usize, usize)> {
-    let tag = src[s];
+fn decode_copy(source: &[u8], s: usize, last_offset: usize) -> Result<(usize, usize, usize)> {
+    let tag = source[s];
     let length = (tag >> 2) as usize + 1;
     match tag & 3 {
         1 => {
             let length = ((tag >> 2) & 7) as usize;
-            let offset = (((tag as usize) & 0xe0) << 3) | read_le(src, s + 1, 1)?;
+            let offset = (((tag as usize) & 0xe0) << 3) | read_le(source, s + 1, 1)?;
             if offset != 0 {
                 return Ok((length + 4, offset, s + 2));
             }
-            let (length, next) = decode_repeat_length(src, s + 2, length)?;
+            let (length, next) = decode_repeat_length(source, s + 2, length)?;
             Ok((length, last_offset, next))
         }
-        2 => Ok((length, read_le(src, s + 1, 2)?, s + 3)),
-        _ => Ok((length, read_le(src, s + 1, 4)?, s + 5)),
+        2 => Ok((length, read_le(source, s + 1, 2)?, s + 3)),
+        _ => Ok((length, read_le(source, s + 1, 4)?, s + 5)),
     }
 }
 
 // Appends `length` bytes that start `offset` bytes back in `dst` (an overlapping copy repeats the pattern).
 #[inline]
-fn copy_back(dst: &mut Vec<u8>, offset: usize, length: usize) {
-    let start = dst.len() - offset;
+fn copy_back(destination: &mut Vec<u8>, offset: usize, length: usize) {
+    let start = destination.len() - offset;
     if offset >= length {
-        dst.extend_from_within(start..start + length);
+        destination.extend_from_within(start..start + length);
     } else {
         for i in 0..length {
-            let b = dst[start + i];
-            dst.push(b);
+            let b = destination[start + i];
+            destination.push(b);
         }
     }
 }
 
 // The decoded length of a block (read from the block itself, up to 2 GiB) and the position after it.
-fn decode_header(src: &[u8]) -> Result<(usize, usize)> {
-    let (dlen, s) = read_uvarint(src).ok_or_else(err_corrupt)?;
+fn decode_header(source: &[u8]) -> Result<(usize, usize)> {
+    let (dlen, s) = read_uvarint(source).ok_or_else(err_corrupt)?;
     if dlen > (1u64 << 31) {
         return Err(err_too_large());
     }
@@ -249,28 +249,28 @@ fn decode_header(src: &[u8]) -> Result<(usize, usize)> {
 }
 
 // Decode returns the decoded form of src (a single S2/snappy block).
-pub fn decode_value(src: &[u8]) -> Result<Vec<u8>> {
-    let (dlen, mut s) = decode_header(src)?;
+pub fn decode_value(source: &[u8]) -> Result<Vec<u8>> {
+    let (dlen, mut s) = decode_header(source)?;
     // `dlen` is read from the block itself (up to 2 GiB): the output grows with the bytes that really decode
-    let mut dst: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
+    let mut destination: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
     let mut last_offset: usize = 0;
-    while s < src.len() {
-        if src[s] & 3 == 0 {
-            s = decode_literal(src, s, &mut dst, dlen)?;
+    while s < source.len() {
+        if source[s] & 3 == 0 {
+            s = decode_literal(source, s, &mut destination, dlen)?;
             continue;
         }
-        let (length, offset, next) = decode_copy(src, s, last_offset)?;
+        let (length, offset, next) = decode_copy(source, s, last_offset)?;
         s = next;
-        if offset == 0 || offset > dst.len() || dst.len() + length > dlen {
+        if offset == 0 || offset > destination.len() || destination.len() + length > dlen {
             return Err(err_corrupt());
         }
         last_offset = offset;
-        copy_back(&mut dst, offset, length);
+        copy_back(&mut destination, offset, length);
     }
-    if dst.len() != dlen {
+    if destination.len() != dlen {
         return Err(err_corrupt());
     }
-    Ok(dst)
+    Ok(destination)
 }
 
 // ---------------------------------------------------------------------------------------------

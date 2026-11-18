@@ -277,10 +277,10 @@ impl TargetList {
         }
         let _deferred = Deferred(self, id);
 
-        if let Err(err) = target.save(event.clone()) {
+        if let Err(error) = target.save(event.clone()) {
             self.events_errors_total.fetch_add(1, Ordering::SeqCst);
             self.inc_failed_events(id);
-            log_target_error(id, &err);
+            log_target_error(id, &error);
         }
     }
 
@@ -292,9 +292,9 @@ impl TargetList {
         }
         if self.queue.try_send(AsyncEvent { ev: event, target_set: target_i_dset.duplicate() }).is_err() {
             self.events_skipped.fetch_add(1, Ordering::SeqCst);
-            let err = anyhow!("concurrent target notifications exceeded {MAX_CONCURRENT_ASYNC_SEND}, configured notification target is too slow to accept events for the incoming request rate");
+            let error = anyhow!("concurrent target notifications exceeded {MAX_CONCURRENT_ASYNC_SEND}, configured notification target is too slow to accept events for the incoming request rate");
             for id in target_i_dset.iter() {
-                log_target_error(id, &err);
+                log_target_error(id, &error);
             }
         }
     }
@@ -318,8 +318,8 @@ impl TargetList {
         t.target_stats = HashMap::with_capacity(g.len());
         for (id, target) in g.iter() {
             let mut current_queue: usize = 0;
-            if let Some(st) = target.store() {
-                current_queue = st.length() as usize;
+            if let Some(state) = target.store() {
+                current_queue = state.length() as usize;
             }
             let stats = self.get_stats_by_target_id(id);
             t.target_stats.insert(id.clone(), TargetStat {
@@ -340,7 +340,7 @@ impl TargetList {
         }
         let wk = match workers::new(worker_count as i32) {
             Ok(wk) => Arc::new(wk),
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         for _ in 0..worker_count {
             wk.take().await;
@@ -385,9 +385,9 @@ async fn run_send_worker(list: Arc<TargetList>) {
 
 // The next queued event; None once the list is cancelled or the queue closed.
 async fn next_async_event(list: &TargetList) -> Option<AsyncEvent> {
-    let mut rx = list.queue_rx.lock().await;
+    let mut receiver = list.queue_rx.lock().await;
     tokio::select! {
-        av = rx.recv() => av,
+        av = receiver.recv() => av,
         _ = list.ctx.cancelled() => None,
     }
 }

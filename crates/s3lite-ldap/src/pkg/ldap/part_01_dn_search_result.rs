@@ -44,7 +44,7 @@ pub struct BaseDNInfo {
 pub fn normalize_dn(dn: &str) -> Result<String> {
     match goldap::parse_dn(dn) {
         Ok(parsed_dn) => Ok(parsed_dn.string()),
-        Err(err) => Err(anyhow!("DN ({}) parse failure: {}", dn, err)),
+        Err(error) => Err(anyhow!("DN ({}) parse failure: {}", dn, error)),
     }
 }
 
@@ -60,15 +60,15 @@ fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
 
 /// pushRune - the UTF-8 bytes of `c` go to the builder.
 fn push_rune(c: char, builder: &mut Vec<u8>) {
-    let mut buf = [0u8; 4];
-    builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+    let mut buffer = [0u8; 4];
+    builder.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
 }
 
-fn hex_digit(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
         _ => None,
     }
 }
@@ -128,19 +128,19 @@ pub fn decode_dn(str_: &str) -> Result<String> {
 }
 
 // fmt's %#U of a byte value: "U+0067 'g'" (the character is only shown when printable).
-fn fmt_sharp_u(b: u8) -> String {
-    let c = b as char;
-    if (0x20..0x7f).contains(&b) {
-        format!("U+{:04X} '{}'", b, c)
+fn fmt_sharp_u(byte: u8) -> String {
+    let c = byte as char;
+    if (0x20..0x7f).contains(&byte) {
+        format!("U+{:04X} '{}'", byte, c)
     } else {
-        format!("U+{:04X}", b)
+        format!("U+{:04X}", byte)
     }
 }
 
 /// LookupDN looks a given DN and returns its normalized form along with any requested attributes. It only performs
 /// a base object search to check if the DN exists. If the DN does not exist on the server, it returns a None result
 /// and no error.
-pub fn lookup_dn(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
+pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
     let attrs_to_fetch = if attrs.len() > 0 { attrs.to_vec() } else { no_attrs_spec() };
 
     // Check if the DN is valid.
@@ -153,17 +153,17 @@ pub fn lookup_dn(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<
     };
 
     // This search should return at most one result as it is a base object search.
-    let search_result = match conn.search_entries(&search_request) {
+    let search_result = match connection.search_entries(&search_request) {
         Ok(r) => r,
-        Err(err) => {
+        Err(error) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
             //
             // Return no DN and nil error.
-            if goldap::is_error_with_code(&err, goldap::LDAP_RESULT_NO_SUCH_OBJECT) {
+            if goldap::is_error_with_code(&error, goldap::LDAP_RESULT_NO_SUCH_OBJECT) {
                 return Ok(None);
             }
-            return Err(anyhow!("ldap client: {}", err));
+            return Err(anyhow!("ldap client: {}", error));
         }
     };
 
@@ -178,8 +178,8 @@ pub fn lookup_dn(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<
 pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResult> {
     let norm_dn = normalize_dn(&entry.dn)?;
     let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.attributes.len());
-    for attr in entry.attributes.iter() {
-        attrs.insert(attr.name.clone(), attr.values.clone());
+    for attribute in entry.attributes.iter() {
+        attrs.insert(attribute.name.clone(), attribute.values.clone());
     }
     Ok(DNSearchResult { norm_dn: norm_dn, actual_dn: entry.dn.clone(), attributes: attrs })
 }
@@ -290,8 +290,8 @@ impl TlsConfig {
     pub fn to_rustls(&self) -> Result<Arc<rustls::ClientConfig>> {
         let roots: rustls::RootCertStore =
             self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |r| (**r).clone());
-        let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
-        Ok(Arc::new(cfg))
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
+        Ok(Arc::new(config))
     }
 }
 

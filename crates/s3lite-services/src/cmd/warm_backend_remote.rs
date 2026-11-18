@@ -55,8 +55,8 @@ pub(crate) fn optimal_part_size(object_size: i64) -> Result<i64> {
 
 impl WarmBackendRemote {
     // embedded warmBackendS3 delegation
-    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
-        self.warm_backend_s3.to_object_error(err, params)
+    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, parameters: &[&str]) -> Option<anyhow::Error> {
+        self.warm_backend_s3.to_object_error(err, parameters)
     }
 
     pub(crate) fn get_dest(&self, object: &str) -> String {
@@ -66,19 +66,19 @@ impl WarmBackendRemote {
 
 #[async_trait]
 impl WarmBackend for WarmBackendRemote {
-    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let m = self;
         let part_size = optimal_part_size(length)?;
         let res = m.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, &m.warm_backend_s3.bucket, &m.get_dest(object), r, length, s3c::PutObjectOptions {
             storage_class: m.warm_backend_s3.storage_class.clone(),
             part_size: part_size as u64,
             disable_content_sha256: true,
-            user_metadata: meta,
+            user_metadata: metadata,
             ..Default::default()
         }).await;
         match res {
             Ok(res) => Ok(RemoteVersionID(res.version_id)),
-            Err(err) => Err(m.to_object_error(Some(err), &[object]).unwrap()),
+            Err(error) => Err(m.to_object_error(Some(error), &[object]).unwrap()),
         }
     }
 
@@ -87,8 +87,8 @@ impl WarmBackend for WarmBackendRemote {
     }
 
     // promoted from embedded warmBackendS3
-    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.warm_backend_s3.get_value(object, rv, opts).await
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.warm_backend_s3.get_value(object, rv, options).await
     }
 
     async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
@@ -100,7 +100,7 @@ impl WarmBackend for WarmBackendRemote {
     }
 }
 
-pub(crate) fn new_warm_backend_srv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<WarmBackendRemote> {
+pub(crate) fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<WarmBackendRemote> {
     // Validation of credentials
     if conf.access_key.is_empty() || conf.secret_key.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));
@@ -116,7 +116,7 @@ pub(crate) fn new_warm_backend_srv(repl: &ReplState, conf: admin_types::TierSrv,
     let opts = s3c::Options {
         creds: creds,
         secure: u.scheme() == "https",
-        transport: repl.remote_target_transport.clone(),
+        transport: replication.remote_target_transport.clone(),
         trailing_headers: true,
         max_retries: s3c::NO_RETRIES,
         ..Default::default()

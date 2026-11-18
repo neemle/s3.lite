@@ -227,10 +227,10 @@ pub mod mtls {
 
     /// ParsePrivateKey parses an mTLS private key (API key) string.
     // TODO(port): validate/decode the key like aead.dev/mtls does.
-    pub(crate) fn parse_private_key(s: &str) -> anyhow::Result<PrivateKey> {
-        if s.is_empty() {
+    pub(crate) fn parse_private_key(text: &str) -> anyhow::Result<PrivateKey> {
+        if text.is_empty() {
             return Err(anyhow::anyhow!("mtls: empty private key"));
         }
-        Ok(PrivateKey { raw: s.to_string() })
+        Ok(PrivateKey { raw: text.to_string() })
     }
 }

@@ -110,8 +110,8 @@ impl DRWMutex {
     // If the lock is already in use, the calling go routine
     // blocks until the mutex is available.
     pub async fn lock_exclusive(&self, id: &str, source: &str) {
-        let req = LockRequest { id, source, is_read_lock: false };
-        self.lock_blocking(CancellationToken::new(), None, req, Options { timeout: DRW_MUTEX_INFINITE, ..Default::default() })
+        let request = LockRequest { id, source, is_read_lock: false };
+        self.lock_blocking(CancellationToken::new(), None, request, Options { timeout: DRW_MUTEX_INFINITE, ..Default::default() })
             .await;
     }
 
@@ -136,8 +136,8 @@ impl DRWMutex {
     // If one or more read locks are already in use, it will grant another lock.
     // Otherwise the calling go routine blocks until the mutex is available.
     pub async fn r_lock(&self, id: &str, source: &str) {
-        let req = LockRequest { id, source, is_read_lock: true };
-        self.lock_blocking(CancellationToken::new(), None, req, Options { timeout: DRW_MUTEX_INFINITE, ..Default::default() })
+        let request = LockRequest { id, source, is_read_lock: true };
+        self.lock_blocking(CancellationToken::new(), None, request, Options { timeout: DRW_MUTEX_INFINITE, ..Default::default() })
             .await;
     }
 
@@ -195,7 +195,7 @@ impl DRWMutex {
         &self,
         ctx: CancellationToken,
         lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>,
-        req: LockRequest<'_>,
+        request: LockRequest<'_>,
         opts: Options,
     ) -> bool {
         let (rest_clnts, _) = (self.clnt.get_lockers)();
@@ -206,8 +206,8 @@ impl DRWMutex {
         // Add total timeout
         let (ctx, _cancel) = with_timeout(&ctx, opts.timeout);
 
-        let (tolerance, quorum) = lock_quorum(rest_clnts.len(), req.is_read_lock);
-        let mut attempt = LockAttempt { req, tolerance, quorum, names: &self.names };
+        let (tolerance, quorum) = lock_quorum(rest_clnts.len(), request.is_read_lock);
+        let mut attempt = LockAttempt { req: request, tolerance, quorum, names: &self.names };
         log(attempt.describe(&opts, rest_clnts.len()));
 
         attempt.tolerance = rest_clnts.len() as isize - quorum;

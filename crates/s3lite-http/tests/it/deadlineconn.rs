@@ -18,14 +18,14 @@ struct Log {
 struct Fake(Arc<parking_lot::Mutex<Log>>);
 
 impl NetConn for Fake {
-    fn read_into(&mut self, b: &mut [u8]) -> Result<usize> {
+    fn read_into(&mut self, bytes: &mut [u8]) -> Result<usize> {
         self.0.lock().reads += 1;
-        b[0] = 42;
+        bytes[0] = 42;
         Ok(1)
     }
-    fn write_from(&mut self, b: &[u8]) -> Result<usize> {
-        self.0.lock().writes.push(b.to_vec());
-        Ok(b.len())
+    fn write_from(&mut self, bytes: &[u8]) -> Result<usize> {
+        self.0.lock().writes.push(bytes.to_vec());
+        Ok(bytes.len())
     }
     fn close(&mut self) -> Result<()> {
         self.0.lock().closed = true;

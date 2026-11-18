@@ -4,8 +4,8 @@
 
 const FINAL_INVALID: u16 = 0xffff;
 
-fn structural(s: &str) -> String {
-    format!("bzip2 data invalid: {s}")
+fn structural(text: &str) -> String {
+    format!("bzip2 data invalid: {text}")
 }
 
 /// bitReader over the bytes of one block.
@@ -246,10 +246,10 @@ fn crc_table() -> &'static [u32; 256] {
 }
 
 impl Crc {
-    fn update(&mut self, buf: &[u8]) {
+    fn update(&mut self, buffer: &[u8]) {
         let t = crc_table();
         let mut c = !self.val;
-        for &b in buf {
+        for &b in buffer {
             c = (c << 8) ^ t[((c >> 24) as u8 ^ b) as usize];
         }
         self.val = !c;
@@ -285,7 +285,7 @@ fn read_symbols(br: &mut BitReader) -> Result<Vec<u8>, String> {
 fn read_selectors(br: &mut BitReader, num_trees: usize) -> Result<Vec<u8>, String> {
     let num_selectors = br.read_bits(15);
     let mut mtf = Mtf((0..num_trees as u8).collect());
-    let mut idx = Vec::with_capacity(num_selectors);
+    let mut index = Vec::with_capacity(num_selectors);
     for _ in 0..num_selectors {
         let mut c = 0;
         while br.read_bit() {
@@ -294,9 +294,9 @@ fn read_selectors(br: &mut BitReader, num_trees: usize) -> Result<Vec<u8>, Strin
         if c >= num_trees {
             return Err(structural("tree index too large"));
         }
-        idx.push(mtf.decode(c));
+        index.push(mtf.decode(c));
     }
-    Ok(idx)
+    Ok(index)
 }
 
 fn read_trees(br: &mut BitReader, num_trees: usize, alphabet: usize) -> Result<Vec<Tree>, String> {
@@ -496,14 +496,14 @@ pub struct Decoded {
 }
 
 /// NewBlockReader(blockSize, src, start) read to the end (io.ReadAll).
-pub(crate) fn decompress_block(block_size: usize, src: &[u8], start: u32) -> Decoded {
-    if src.is_empty() {
+pub(crate) fn decompress_block(block_size: usize, source: &[u8], start: u32) -> Decoded {
+    if source.is_empty() {
         return Decoded {
             data: Vec::new(),
             err: None,
         };
     }
-    let mut br = BitReader::new(src);
+    let mut br = BitReader::new(source);
     br.read_bits64(start);
     let (mut blk, n) = match read_block(&mut br, block_size) {
         Ok(x) => x,
@@ -518,6 +518,6 @@ pub(crate) fn decompress_block(block_size: usize, src: &[u8], start: u32) -> Dec
     let data = run_length_decode(&blk.tt[..n], t_pos);
     let mut crc = Crc::default();
     crc.update(&data);
-    let err = (crc.val != blk.want_crc).then(|| "block checksum mismatch".to_string());
-    Decoded { data, err }
+    let error = (crc.val != blk.want_crc).then(|| "block checksum mismatch".to_string());
+    Decoded { data, err: error }
 }

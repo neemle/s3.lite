@@ -16,47 +16,47 @@ type OpenIDUsers = HashMap<String, HashMap<String, admin_types::OpenIDUserAccess
 
 impl AdminAPIHandlers {
     // ListAccessKeysOpenIDBulk - GET /api/v1/openid/access-keys?listType=...[&configName=...|&allConfigs=true][&users=...|&all=true]
-    pub(crate) async fn list_access_keys_open_id_bulk(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
+    pub(crate) async fn list_access_keys_open_id_bulk(&self, call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
         if !self.app.iam.iam_sys.open_id_config.read().enabled {
-            return Err(c.fail(ERR_ADMIN_OPEN_ID_NOT_ENABLED));
+            return Err(call.fail(ERR_ADMIN_OPEN_ID_NOT_ENABLED));
         }
-        let user_list = self.openid_requested_users(&c, &cred, owner).await?;
-        let kinds = access_key_list_kinds(&c.form("listType")).ok_or_else(|| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
-        let all_configs = c.form("allConfigs") == "true";
-        let cfg_name = Some(c.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| admin_types::DEFAULT.to_string());
-        let (role_arn_map, mut cfg_to_users_map) = self.openid_targets(&c, all_configs, &cfg_name)?;
-        let access_keys = c.or_fail(self.app.iam.iam_sys.list_all_access_keys(&c.ctx).await)?;
+        let user_list = self.openid_requested_users(&call, &credentials, owner).await?;
+        let kinds = access_key_list_kinds(&call.form("listType")).ok_or_else(|| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
+        let all_configs = call.form("allConfigs") == "true";
+        let cfg_name = Some(call.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| admin_types::DEFAULT.to_string());
+        let (role_arn_map, mut cfg_to_users_map) = self.openid_targets(&call, all_configs, &cfg_name)?;
+        let access_keys = call.or_fail(self.app.iam.iam_sys.list_all_access_keys(&call.ctx).await)?;
         // skip the keys that are not of the type we want
         for access_key in access_keys.iter().filter(|k| if k.is_service_account() { kinds.1 } else { kinds.0 }) {
             if let Some(matching_cfg_name) = openid_config_of(&self.app.iam.iam_sys, access_key, &role_arn_map) {
                 self.add_open_id_key(&mut cfg_to_users_map, &matching_cfg_name, access_key, &user_list);
             }
         }
-        c.ok_json(&openid_response(cfg_to_users_map))
+        call.ok_json(&openid_response(cfg_to_users_map))
     }
 
     /// The users the request lists the keys of (the caller alone without any), after the checks of what the caller may list.
-    async fn openid_requested_users(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<Vec<String>> {
-        let mut user_list = c.r.form_values("users");
-        let is_all = c.form("all") == "true";
+    async fn openid_requested_users(&self, call: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<Vec<String>> {
+        let mut user_list = call.r.form_values("users");
+        let is_all = call.form("all") == "true";
         // This should be checked on client side, so return generic error
         if is_all && !user_list.is_empty() {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
         let mut self_only = !is_all && user_list.is_empty();
         if is_all {
             // Empty user list and not self, list access keys for all users
-            if !c.is_allowed(c.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
-                return Err(c.fail(ERR_ACCESS_DENIED));
+            if !call.is_allowed(call.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
+                return Err(call.fail(ERR_ACCESS_DENIED));
             }
         } else if user_list.len() == 1 && user_list[0] == cred.parent_user {
             self_only = true;
         }
-        let mut args = c.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        let mut args = call.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
         args.deny_only = self_only;
-        if !c.is_allowed(args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        if !call.is_allowed(args).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         if self_only && user_list.is_empty() {
             user_list.push(parent_or_self(cred).to_string());
@@ -65,9 +65,9 @@ impl AdminAPIHandlers {
     }
 
     /// The role ARN (the dummy one for a claim-based provider) to the name of each config asked for, and the empty user lists.
-    fn openid_targets(&self, c: &AdminCall, all_configs: bool, cfg_name: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
+    fn openid_targets(&self, call: &AdminCall, all_configs: bool, cfg_name: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
         let s = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let configs = c.or_fail(self.app.iam.iam_sys.open_id_config.read().get_config_list(&s))?;
+        let configs = call.or_fail(self.app.iam.iam_sys.open_id_config.read().get_config_list(&s))?;
         let mut role_arn_map = HashMap::new();
         let mut cfg_to_users_map = HashMap::new();
         for config in configs.iter().filter(|config| all_configs || cfg_name == config.name) {
@@ -76,7 +76,7 @@ impl AdminAPIHandlers {
             cfg_to_users_map.insert(config.name.clone(), HashMap::new());
         }
         if role_arn_map.is_empty() {
-            return Err(c.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET));
+            return Err(call.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET));
         }
         Ok((role_arn_map, cfg_to_users_map))
     }
@@ -120,7 +120,7 @@ fn openid_config_of(iam: &IAMSys, access_key: &auth::Credentials, role_arn_map: 
 
 /// The configs with their users, both sorted by name.
 fn openid_response(cfg_to_users_map: OpenIDUsers) -> Vec<admin_types::ListAccessKeysOpenIDResp> {
-    let mut resp: Vec<_> = cfg_to_users_map
+    let mut response: Vec<_> = cfg_to_users_map
         .into_iter()
         .map(|(config_name, users_map)| {
             let mut users: Vec<_> = users_map.into_values().collect();
@@ -128,6 +128,6 @@ fn openid_response(cfg_to_users_map: OpenIDUsers) -> Vec<admin_types::ListAccess
             admin_types::ListAccessKeysOpenIDResp { config_name, users }
         })
         .collect();
-    resp.sort_by(|a, b| a.config_name.cmp(&b.config_name));
-    resp
+    response.sort_by(|a, b| a.config_name.cmp(&b.config_name));
+    response
 }

@@ -125,18 +125,18 @@ pub fn configure_source_ip_trust() -> Result<()> {
     // as "unset" and quietly reinstate the trust-any-peer default: a fetch that
     // failed is not a statement that no proxy is trusted.
     let value = match env::lookup_env(ENV_TRUSTED_PROXIES) {
-        Err(err) => {
+        Err(error) => {
             *SOURCE_IP_POLICY.write() = TrustNoPeer;
             *TRUSTED_PROXIES.write() = config::TrustedProxies::default();
-            return Err(config::errorf(format!("{} could not be read: {}", ENV_TRUSTED_PROXIES, err)));
+            return Err(config::errorf(format!("{} could not be read: {}", ENV_TRUSTED_PROXIES, error)));
         }
         Ok((value, _, _)) => value,
     };
 
-    let (policy, prefixes, err) = lookup_source_ip_trust(&value);
+    let (policy, prefixes, error) = lookup_source_ip_trust(&value);
     *SOURCE_IP_POLICY.write() = policy;
     *TRUSTED_PROXIES.write() = prefixes;
-    match err {
+    match error {
         Some(e) => Err(e),
         None => Ok(()),
     }
@@ -202,13 +202,13 @@ pub(crate) fn req_host(r: &SourceReq<'_>) -> String {
 }
 
 // r.Header.Get(k): the first value of the header
-pub(crate) fn hdr_get(r: &SourceReq<'_>, k: &str) -> String {
-    r.headers.get(k).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
+pub(crate) fn hdr_get(r: &SourceReq<'_>, key: &str) -> String {
+    r.headers.get(key).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // r.Header.Values(k)
-pub(crate) fn hdr_values(r: &SourceReq<'_>, k: &str) -> Vec<String> {
-    r.headers.get_all(k).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
+pub(crate) fn hdr_values(r: &SourceReq<'_>, key: &str) -> Vec<String> {
+    r.headers.get_all(key).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
 }
 
 // net.SplitHostPort: Some((host, port)) on success, None on error.
@@ -239,8 +239,8 @@ pub fn net_split_host_port(hostport: &str) -> Option<(String, String)> {
 }
 
 // net.ParseIP(s).String()
-pub(crate) fn net_parse_ip(s: &str) -> Option<IpAddr> {
-    s.parse::<IpAddr>().ok()
+pub(crate) fn net_parse_ip(text: &str) -> Option<IpAddr> {
+    text.parse::<IpAddr>().ok()
 }
 
 pub(crate) fn ip_string(ip: &IpAddr) -> String {
@@ -350,7 +350,7 @@ pub fn get_source_ip_from_headers(r: &SourceReq<'_>) -> String {
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
 pub(crate) fn unverified_source_ip(r: &SourceReq<'_>) -> String {
-    let mut addr = String::new();
+    let mut address = String::new();
 
     if *ENABLE_XFF_HEADER {
         let fwd = hdr_get(r, X_FORWARDED_FOR);
@@ -359,16 +359,16 @@ pub(crate) fn unverified_source_ip(r: &SourceReq<'_>) -> String {
             // 10.1.1.1' is a valid key for X-Forwarded-For where addresses after
             // the first may represent forwarding proxies earlier in the chain.
             let s = fwd.find(", ").unwrap_or(fwd.len());
-            addr = fwd[..s].to_string();
+            address = fwd[..s].to_string();
         }
     }
 
-    if addr == "" {
+    if address == "" {
         let fwd = hdr_get(r, X_REAL_IP);
         if fwd != "" {
             // X-Real-IP should only contain one IP address (the client making the
             // request).
-            addr = fwd;
+            address = fwd;
         } else {
             let fwd = hdr_get(r, FORWARDED);
             if fwd != "" {
@@ -381,11 +381,11 @@ pub(crate) fn unverified_source_ip(r: &SourceReq<'_>) -> String {
                     && m.len() > 1 {
                         // IPv6 addresses in Forwarded headers are quoted-strings. We strip
                         // these quotes.
-                        addr = m.get(1).unwrap().as_str().trim_matches('"').to_string();
+                        address = m.get(1).unwrap().as_str().trim_matches('"').to_string();
                     }
             }
         }
     }
 
-    addr
+    address
 }

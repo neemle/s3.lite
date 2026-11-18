@@ -153,8 +153,8 @@ fn read(name: &str) -> Vec<u8> {
     std::fs::read(dir().join(name)).unwrap_or_else(|e| panic!("read {name}: {e}"))
 }
 
-fn sha(b: &[u8]) -> String {
-    hex::encode(Sha256::digest(b))
+fn sha(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
 }
 
 // ---- helpers over the vendor::s2 API ----
@@ -176,16 +176,16 @@ impl tokio::io::AsyncWrite for Sink {
 }
 
 /// Compress like s3.lite's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
-fn rust_compress(plain: &[u8], opts: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
+fn rust_compress(plain: &[u8], options: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
     let sink = Sink::default();
-    let mut w = s2::new_writer(sink.clone(), opts);
+    let mut w = s2::new_writer(sink.clone(), options);
     for c in plain.chunks(chunk.max(1)) {
         block_on(w.write_from(c)).expect("write");
     }
-    let (idx, r) = block_on(w.close_index());
+    let (index, r) = block_on(w.close_index());
     r.expect("close");
     let out = sink.0.lock().unwrap().clone();
-    (out, idx)
+    (out, index)
 }
 
 fn decode_all(stream: &[u8]) -> Vec<u8> {
@@ -376,22 +376,22 @@ fn uncompressed_writer_is_byte_identical_to_go() {
     // WriterUncompressed has no heuristics: framing, CRCs and the index must equal Go's bytes exactly.
     let c = manifest().cases.into_iter().find(|c| c.name == "mixed40k_uncompressed").unwrap();
     let plain = c.plain.bytes();
-    let (out, idx) = rust_compress(&plain, vec![s2::writer_uncompressed()], 32 << 10);
+    let (out, index) = rust_compress(&plain, vec![s2::writer_uncompressed()], 32 << 10);
     assert_eq!(out, read(&c.file), "stream bytes");
-    assert_eq!(idx, read(c.index_file.as_ref().unwrap()), "index bytes");
+    assert_eq!(index, read(c.index_file.as_ref().unwrap()), "index bytes");
 }
 
 #[test]
 fn rust_streams_roundtrip_all_variants() {
-    for (name, plain, opts, snappy) in variants() {
+    for (name, plain, options, snappy) in variants() {
         for chunk in [32 << 10, 1 << 20, 4 << 20, 777] {
-            let (out, idx) = rust_compress(&plain, opts(), chunk);
+            let (out, index) = rust_compress(&plain, options(), chunk);
             assert_eq!(decode_all(&out), plain, "{name} chunk {chunk}");
             if snappy && !out.is_empty() {
                 assert_eq!(&out[..10], b"\xff\x06\x00\x00sNaPpY");
             }
-            if !idx.is_empty() {
-                let stripped = s2::remove_index_headers(&idx);
+            if !index.is_empty() {
+                let stripped = s2::remove_index_headers(&index);
                 assert!(!stripped.is_empty(), "{}", name);
                 for off in offsets(plain.len()) {
                     let n = 20_000.min(plain.len() - off as usize);
@@ -539,18 +539,18 @@ fn rust_outputs_for_go_verification() {
             n => panic!("no spec for {n}"),
         }
     };
-    for (name, plain, opts, snappy) in variants() {
+    for (name, plain, options, snappy) in variants() {
         let p = spec(&name);
         assert_eq!(p.bytes(), plain, "{name}");
         for chunk in [32usize << 10, 8 << 20] {
-            let (out, idx) = rust_compress(&plain, opts(), chunk);
+            let (out, index) = rust_compress(&plain, options(), chunk);
             let cname = format!("rust_{}_w{}", name, chunk >> 10);
             let file = format!("{cname}.s2");
             write(&file, &out);
             let mut index_file = None;
-            if !idx.is_empty() && idx.len() > 4 {
+            if !index.is_empty() && index.len() > 4 {
                 let f = format!("{cname}.idx");
-                write(&f, &idx);
+                write(&f, &index);
                 index_file = Some(f);
             }
             cases.push(RustCase { name: cname, kind: "s2stream".into(), file, plain: p.clone(), opts: format!("rust {} (write size {}KiB){}", name, chunk >> 10, if snappy { " snappy" } else { "" }), index_file });

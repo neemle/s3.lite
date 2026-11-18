@@ -8,7 +8,7 @@ impl Connection {
 
     pub(crate) async fn handle_pong(&self, ctx: &Ctx, mut m: Message) {
         let mut pong = PongMsg::default();
-        let err = pong.unmarshal_msg(m.payload.as_deref().unwrap_or(&[])).map(|_| ());
+        let error = pong.unmarshal_msg(m.payload.as_deref().unwrap_or(&[])).map(|_| ());
         if let Some(p) = m.payload.take() {
             put_byte_buffer(p);
         }
@@ -20,7 +20,7 @@ impl Connection {
             self.last_ping_dur.store(since.as_nanos() as i64, Ordering::SeqCst);
             return;
         }
-        grid_log_if(ctx, err);
+        grid_log_if(ctx, error);
         if m.mux_id == 0 {
             self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
             return;
@@ -38,8 +38,8 @@ impl Connection {
         let mut ping = PingMsg::default();
         if m.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
             let r = ping.unmarshal_msg(m.payload.as_deref().unwrap()).map(|_| ());
-            if let Err(err) = r {
-                grid_log_if(ctx, err);
+            if let Err(error) = r {
+                grid_log_if(ctx, error);
             }
         }
         // c.queueMsg will reuse m.Payload
@@ -200,8 +200,8 @@ impl Connection {
         // We must obtain the lock before closing
         // Otherwise others may pick up the error before close is called.
         {
-            let mut st = v.resp_mu.lock();
-            v.close_locked(&mut st);
+            let mut state = v.resp_mu.lock();
+            v.close_locked(&mut state);
         }
         if DEBUG_REQS {
             println!("{} {} handleMuxServerMsg: DELETING MUX", mux_id, self.string());
@@ -256,14 +256,14 @@ impl Connection {
 
     // Stats returns the current connection stats.
     pub fn stats(&self) -> crate::admin_types::RPCMetrics {
-        let conn = i32::from(self.state() == STATE_CONNECTED);
+        let connection = i32::from(self.state() == STATE_CONNECTED);
         let last_conn = (*self.last_connect.lock()).unwrap_or(SystemTime::UNIX_EPOCH);
         let ping_ms = self.last_ping_dur.load(Ordering::SeqCst) as f64 / 1_000_000f64;
         let last_pong = self.last_pong.load(Ordering::SeqCst);
         let mut m = crate::admin_types::RPCMetrics {
             collected_at: SystemTime::now(),
-            connected: conn,
-            disconnected: 1 - conn,
+            connected: connection,
+            disconnected: 1 - connection,
             incoming_streams: self.in_stream.size() as i64,
             outgoing_streams: self.outgoing.size() as i64,
             incoming_bytes: self.in_bytes.load(Ordering::SeqCst),
@@ -344,17 +344,17 @@ impl Connection {
             Some(DebugArg::U64(v)) => *v,
             _ => 0,
         };
-        let resp = match args.get(1) {
+        let response = match args.get(1) {
             Some(DebugArg::BoolFn(f)) => f.clone(),
             _ => return,
         };
         match self.outgoing.load(&mux_id) {
             None => {
-                resp(true);
+                response(true);
             }
             Some(mid) => {
-                let st = mid.resp_mu.lock();
-                resp(st.closed);
+                let state = mid.resp_mu.lock();
+                response(state.closed);
             }
         }
     }

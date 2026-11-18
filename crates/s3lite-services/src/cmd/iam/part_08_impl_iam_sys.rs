@@ -72,9 +72,9 @@ impl IAMSys {
             let mut is_temp = false;
             match self.is_temp_user(&user_or_group) {
                 Ok((t, _)) => is_temp = t,
-                Err(err) => {
-                    if err.to_string() != IamError::NoSuchUser.to_string() {
-                        return Err(err);
+                Err(error) => {
+                    if error.to_string() != IamError::NoSuchUser.to_string() {
+                        return Err(error);
                     }
                 }
             }
@@ -139,9 +139,9 @@ impl IAMSys {
         if !r.user.is_empty() {
             let dn_result = match self.ldap_config.read().get_validated_dn_for_username(&r.user) {
                 Ok(v) => v,
-                Err(err) => {
-                    iam_log_if(ctx, Some(&err), &[]);
-                    return Err(err);
+                Err(error) => {
+                    iam_log_if(ctx, Some(&error), &[]);
+                    return Err(error);
                 }
             };
             match dn_result {
@@ -161,9 +161,9 @@ impl IAMSys {
         } else {
             let (dn_result, under_base_dn) = match self.ldap_config.read().get_validated_group_dn(None, &r.group) {
                 Ok(v) => v,
-                Err(err) => {
-                    iam_log_if(ctx, Some(&err), &[]);
-                    return Err(err);
+                Err(error) => {
+                    iam_log_if(ctx, Some(&error), &[]);
+                    return Err(error);
                 }
             };
             match dn_result {

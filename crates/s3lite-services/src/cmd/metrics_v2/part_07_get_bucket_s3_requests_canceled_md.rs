@@ -220,10 +220,10 @@ pub(crate) fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGro
     Arc::new(mg)
 }
 
-pub(crate) fn get_iam_node_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {

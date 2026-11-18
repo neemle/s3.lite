@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl ServerSystemConfig {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 4);
         o = msgp::append_string(o, "NEndpoints");
         o = msgp::append_int(o, (*(&z.n_endpoints)) as i64);
@@ -29,30 +29,30 @@ impl ServerSystemConfig {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "NEndpoints" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["NEndpoints"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["NEndpoints"])?;
                     z.n_endpoints = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "CmdLines" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["CmdLines"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["CmdLines"])?;
+                        bytes = r;
                         let mut zv5 = std::mem::take(&mut z.cmd_lines);
                         zv5.clear();
                         for zv6 in 0..n {
                             let mut zv4 = msgp::vec_default(&zv5);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["CmdLines", &zv6.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["CmdLines", &zv6.to_string()])?;
                             zv4 = v.into();
-                            bts = r;
+                            bytes = r;
                             zv5.push(zv4);
                         }
                         z.cmd_lines = zv5;
@@ -60,35 +60,35 @@ impl ServerSystemConfig {
                 }
                 "MinioEnv" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["MinioEnv"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["MinioEnv"])?;
+                        bytes = r;
                         let mut zv9 = std::mem::take(&mut z.srv_env);
                         zv9.clear();
                         for _ in 0..n {
                             let mut zv7 = msgp::KeyDefault::key_default(&zv9);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["MinioEnv"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["MinioEnv"])?;
                             zv7 = v.into();
-                            bts = r;
+                            bytes = r;
                             let mut zv8 = msgp::ValDefault::val_default(&zv9);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["MinioEnv"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["MinioEnv"])?;
                             zv8 = v.into();
-                            bts = r;
+                            bytes = r;
                             zv9.insert(zv7, zv8);
                         }
                         z.srv_env = zv9;
                     }
                 }
                 "Checksum" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Checksum"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Checksum"])?;
                     z.checksum = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

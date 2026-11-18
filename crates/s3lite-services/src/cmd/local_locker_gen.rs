@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl LockRequesterInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 9);
         o = msgp::append_string(o, "Name");
         o = msgp::append_string(o, &z.name);
@@ -32,73 +32,73 @@ impl LockRequesterInfo {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Name" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Name"])?;
                     z.name = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Writer" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Writer"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Writer"])?;
                     z.writer = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "UID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["UID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["UID"])?;
                     z.uid = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Timestamp" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Timestamp"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Timestamp"])?;
                     z.timestamp = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "TimeLastRefresh" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["TimeLastRefresh"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["TimeLastRefresh"])?;
                     z.time_last_refresh = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Source" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Source"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Source"])?;
                     z.source = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Group" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Group"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Group"])?;
                     z.group = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "Owner" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Owner"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Owner"])?;
                     z.owner = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Quorum" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Quorum"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Quorum"])?;
                     z.quorum = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl LockStats {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 6);
         o = msgp::append_string(o, "Total");
         o = msgp::append_int(o, (*(&z.total)) as i64);
@@ -121,57 +121,57 @@ impl LockStats {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Total" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Total"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Total"])?;
                     z.total = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Writes" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Writes"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Writes"])?;
                     z.writes = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Reads" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Reads"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Reads"])?;
                     z.reads = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "LockQueue" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["LockQueue"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["LockQueue"])?;
                     z.lock_queue = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "LocksAbandoned" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["LocksAbandoned"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["LocksAbandoned"])?;
                     z.locks_abandoned = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "LastCleanup" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.last_cleanup = None;
                     } else {
                         let mut zv2 = msgp::opt_default(&z.last_cleanup);
-                        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LastCleanup"])?;
+                        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastCleanup"])?;
                         zv2 = v;
-                        bts = r;
+                        bytes = r;
                         z.last_cleanup = Some(zv2);
                     }
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
@@ -181,10 +181,10 @@ impl LockStats {
 
 // PORTED(msgp): localLockMap is a Go map type (map[string][]lockRequesterInfo); the Rust alias of HashMap cannot
 // carry methods, so the codec is a pair of free functions.
-pub fn local_lock_map_marshal_msg(z: &LocalLockMap, b: Vec<u8>) -> Result<Vec<u8>> {
-    let mut o = b;
-    o = msgp::append_map_header(o, z.len() as u32);
-    for (k, v) in z.iter() {
+pub fn local_lock_map_marshal_msg(local_lock_map: &LocalLockMap, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let mut o = bytes;
+    o = msgp::append_map_header(o, local_lock_map.len() as u32);
+    for (k, v) in local_lock_map.iter() {
         o = msgp::append_string(o, k);
         o = msgp::append_array_header(o, v.len() as u32);
         for (i, e) in v.iter().enumerate() {
@@ -194,24 +194,24 @@ pub fn local_lock_map_marshal_msg(z: &LocalLockMap, b: Vec<u8>) -> Result<Vec<u8
     Ok(o)
 }
 
-pub fn local_lock_map_unmarshal_msg<'a>(z: &mut LocalLockMap, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
-    z.clear();
+pub fn local_lock_map_unmarshal_msg<'a>(local_lock_map: &mut LocalLockMap, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
+    local_lock_map.clear();
     while n > 0 {
         n -= 1;
-        let (k, r) = msgp::wrap(msgp::read_string_bytes(bts), &[])?;
-        let (cnt, mut r) = msgp::wrap(msgp::read_array_header_bytes(r), &[&k])?;
-        if cnt as usize > r.len() {
+        let (k, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[])?;
+        let (count, mut r) = msgp::wrap(msgp::read_array_header_bytes(r), &[&k])?;
+        if count as usize > r.len() {
             return Err(msgp::err_short_bytes());
         }
-        let mut v: Vec<LockRequesterInfo> = Vec::with_capacity(cnt as usize);
-        for i in 0..cnt {
+        let mut v: Vec<LockRequesterInfo> = Vec::with_capacity(count as usize);
+        for i in 0..count {
             let mut e = LockRequesterInfo::default();
             r = msgp::wrap(e.unmarshal_msg(r), &[&k, &i.to_string()])?;
             v.push(e);
         }
-        z.insert(k, v);
-        bts = r;
+        local_lock_map.insert(k, v);
+        bytes = r;
     }
-    Ok(bts)
+    Ok(bytes)
 }

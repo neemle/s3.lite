@@ -3,19 +3,19 @@ use rand::rngs::StdRng;
 use super::*;
 
 // Reads one varint off the front of `b`.
-fn read_varint_advance(b: &mut &[u8]) -> Result<i64> {
-    let (v, n) = read_varint(b).ok_or_else(err_corrupt)?;
-    *b = &b[n..];
+fn read_varint_advance(bytes: &mut &[u8]) -> Result<i64> {
+    let (v, n) = read_varint(bytes).ok_or_else(err_corrupt)?;
+    *bytes = &bytes[n..];
     Ok(v)
 }
 
 // The delta-coded index offset `delta` resolved against the previous entry (None for the first one): the
 // predicted step is added to the previous offset, and the result has to be above it. It must not be negative.
-fn resolve_offset(delta: i64, prev: Option<i64>, step: i64) -> Result<i64> {
+fn resolve_offset(delta: i64, previous: Option<i64>, step: i64) -> Result<i64> {
     let mut off = delta;
-    if let Some(prev) = prev {
-        off += prev + step;
-        if off <= prev {
+    if let Some(previous) = previous {
+        off += previous + step;
+        if off <= previous {
             return Err(err_corrupt());
         }
     }
@@ -26,23 +26,23 @@ fn resolve_offset(delta: i64, prev: Option<i64>, step: i64) -> Result<i64> {
 }
 
 // The body of an index chunk after its chunk header and the index header (the chunk length is validated).
-fn index_chunk_body(b: &[u8]) -> Result<&[u8]> {
-    if b.len() <= 4 + S2_INDEX_HEADER.len() + S2_INDEX_TRAILER.len() {
+fn index_chunk_body(bytes: &[u8]) -> Result<&[u8]> {
+    if bytes.len() <= 4 + S2_INDEX_HEADER.len() + S2_INDEX_TRAILER.len() {
         return Err(err_unexpected_eof());
     }
-    if b[0] != CHUNK_TYPE_INDEX {
+    if bytes[0] != CHUNK_TYPE_INDEX {
         return Err(err_corrupt());
     }
-    let chunk_len = b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16;
-    let b = &b[4..];
+    let chunk_len = bytes[1] as usize | (bytes[2] as usize) << 8 | (bytes[3] as usize) << 16;
+    let bytes = &bytes[4..];
     // Validate we have enough...
-    if b.len() < chunk_len {
+    if bytes.len() < chunk_len {
         return Err(err_unexpected_eof());
     }
-    if &b[..S2_INDEX_HEADER.len()] != S2_INDEX_HEADER {
+    if &bytes[..S2_INDEX_HEADER.len()] != S2_INDEX_HEADER {
         return Err(err_unsupported());
     }
-    Ok(&b[S2_INDEX_HEADER.len()..])
+    Ok(&bytes[S2_INDEX_HEADER.len()..])
 }
 
 impl Index {
@@ -127,12 +127,12 @@ impl Index {
         while self.est_block_uncomp * (remove_n + 1) < MIN_INDEX_DIST && (self.info.len() as i64) / (remove_n + 1) > 1000 {
             remove_n += 1;
         }
-        let src = std::mem::take(&mut self.info);
-        let mut j: Vec<IndexInfo> = Vec::with_capacity(src.len() / (remove_n as usize + 1) + 1);
-        let mut idx = 0usize;
-        while idx < src.len() {
-            j.push(src[idx].clone());
-            idx += 1 + remove_n as usize;
+        let source = std::mem::take(&mut self.info);
+        let mut j: Vec<IndexInfo> = Vec::with_capacity(source.len() / (remove_n as usize + 1) + 1);
+        let mut index = 0usize;
+        while index < source.len() {
+            j.push(source[index].clone());
+            index += 1 + remove_n as usize;
         }
         self.info = j;
         // Update maxblock estimate.
@@ -149,85 +149,85 @@ impl Index {
     }
 
     // Add uncompressed offsets
-    fn append_uncompressed_offsets(&self, b: &mut Vec<u8>) {
-        for (idx, info) in self.info.iter().enumerate() {
+    fn append_uncompressed_offsets(&self, bytes: &mut Vec<u8>) {
+        for (index, info) in self.info.iter().enumerate() {
             let mut v = info.uncompressed_offset;
-            if idx > 0 {
-                let prev = &self.info[idx - 1];
-                v -= prev.uncompressed_offset + self.est_block_uncomp;
+            if index > 0 {
+                let previous = &self.info[index - 1];
+                v -= previous.uncompressed_offset + self.est_block_uncomp;
             }
-            append_varint(b, v);
+            append_varint(bytes, v);
         }
     }
 
     // Add compressed offsets
-    fn append_compressed_offsets(&self, b: &mut Vec<u8>) {
+    fn append_compressed_offsets(&self, bytes: &mut Vec<u8>) {
         let mut c_predict = self.est_block_uncomp / 2;
-        for (idx, info) in self.info.iter().enumerate() {
+        for (index, info) in self.info.iter().enumerate() {
             let mut v = info.compressed_offset;
-            if idx > 0 {
-                let prev = &self.info[idx - 1];
-                v -= prev.compressed_offset + c_predict;
+            if index > 0 {
+                let previous = &self.info[index - 1];
+                v -= previous.compressed_offset + c_predict;
                 // Update compressed size prediction, with half the error.
                 c_predict += v / 2;
             }
-            append_varint(b, v);
+            append_varint(bytes, v);
         }
     }
 
     // appendTo serializes the index (with chunk headers) onto b.
-    pub(super) fn append_to(&mut self, mut b: Vec<u8>, uncomp_total: i64, comp_total: i64) -> Vec<u8> {
+    pub(super) fn append_to(&mut self, mut bytes: Vec<u8>, uncomp_total: i64, comp_total: i64) -> Vec<u8> {
         self.reduce();
-        let initial = b.len();
-        b.extend_from_slice(&[CHUNK_TYPE_INDEX, 0, 0, 0]);
-        b.extend_from_slice(S2_INDEX_HEADER);
+        let initial = bytes.len();
+        bytes.extend_from_slice(&[CHUNK_TYPE_INDEX, 0, 0, 0]);
+        bytes.extend_from_slice(S2_INDEX_HEADER);
         // Add total sizes
-        append_varint(&mut b, uncomp_total);
-        append_varint(&mut b, comp_total);
-        append_varint(&mut b, self.est_block_uncomp);
-        append_varint(&mut b, self.info.len() as i64);
+        append_varint(&mut bytes, uncomp_total);
+        append_varint(&mut bytes, comp_total);
+        append_varint(&mut bytes, self.est_block_uncomp);
+        append_varint(&mut bytes, self.info.len() as i64);
         let has_uncompressed = self.has_irregular_uncompressed();
-        b.push(has_uncompressed as u8);
+        bytes.push(has_uncompressed as u8);
         if has_uncompressed {
-            self.append_uncompressed_offsets(&mut b);
+            self.append_uncompressed_offsets(&mut bytes);
         }
-        self.append_compressed_offsets(&mut b);
+        self.append_compressed_offsets(&mut bytes);
         // Add total size.
-        let total = (b.len() - initial + 4 + S2_INDEX_TRAILER.len()) as u32;
-        b.extend_from_slice(&total.to_le_bytes());
+        let total = (bytes.len() - initial + 4 + S2_INDEX_TRAILER.len()) as u32;
+        bytes.extend_from_slice(&total.to_le_bytes());
         // Trailer
-        b.extend_from_slice(S2_INDEX_TRAILER);
+        bytes.extend_from_slice(S2_INDEX_TRAILER);
         // Update chunk length
-        let chunk_len = b.len() - initial - SKIPPABLE_FRAME_HEADER;
-        b[initial + 1] = chunk_len as u8;
-        b[initial + 2] = (chunk_len >> 8) as u8;
-        b[initial + 3] = (chunk_len >> 16) as u8;
-        b
+        let chunk_len = bytes.len() - initial - SKIPPABLE_FRAME_HEADER;
+        bytes[initial + 1] = chunk_len as u8;
+        bytes[initial + 2] = (chunk_len >> 8) as u8;
+        bytes[initial + 3] = (chunk_len >> 16) as u8;
+        bytes
     }
 
     // The index fields after the header: the totals and the entry count (the entries are allocated, not read yet).
     // Returns the flag of whether the uncompressed offsets are stored.
-    fn load_fields(&mut self, b: &mut &[u8]) -> Result<u8> {
-        let v = read_varint_advance(b)?;
+    fn load_fields(&mut self, bytes: &mut &[u8]) -> Result<u8> {
+        let v = read_varint_advance(bytes)?;
         if v < 0 {
             return Err(err_corrupt());
         }
         self.total_uncompressed = v;
         // Total compressed size is -1 when unknown (e.g. padded streams).
-        self.total_compressed = read_varint_advance(b)?;
-        self.est_block_uncomp = read_varint_advance(b)?;
+        self.total_compressed = read_varint_advance(bytes)?;
+        self.est_block_uncomp = read_varint_advance(bytes)?;
         if self.est_block_uncomp < 0 {
             return Err(err_corrupt());
         }
-        let entries = read_varint_advance(b)?;
+        let entries = read_varint_advance(bytes)?;
         if !(0..=MAX_INDEX_ENTRIES).contains(&entries) {
             return Err(err_corrupt());
         }
         self.info = vec![IndexInfo::default(); entries as usize];
-        let Some((&has_uncompressed, rest)) = b.split_first() else {
+        let Some((&has_uncompressed, rest)) = bytes.split_first() else {
             return Err(err_unexpected_eof());
         };
-        *b = rest;
+        *bytes = rest;
         if has_uncompressed & 1 != has_uncompressed {
             return Err(err_corrupt());
         }
@@ -235,25 +235,25 @@ impl Index {
     }
 
     // Add each uncompressed entry
-    fn load_uncompressed_offsets(&mut self, b: &mut &[u8], has_uncompressed: u8) -> Result<()> {
-        for idx in 0..self.info.len() {
-            let delta = if has_uncompressed != 0 { read_varint_advance(b)? } else { 0 };
-            let prev = idx.checked_sub(1).map(|p| self.info[p].uncompressed_offset);
-            let u_off = resolve_offset(delta, prev, self.est_block_uncomp)?;
-            self.info[idx].uncompressed_offset = if has_uncompressed == 0 { idx as i64 * self.est_block_uncomp } else { u_off };
+    fn load_uncompressed_offsets(&mut self, bytes: &mut &[u8], has_uncompressed: u8) -> Result<()> {
+        for index in 0..self.info.len() {
+            let delta = if has_uncompressed != 0 { read_varint_advance(bytes)? } else { 0 };
+            let previous = index.checked_sub(1).map(|p| self.info[p].uncompressed_offset);
+            let u_off = resolve_offset(delta, previous, self.est_block_uncomp)?;
+            self.info[index].uncompressed_offset = if has_uncompressed == 0 { index as i64 * self.est_block_uncomp } else { u_off };
         }
         Ok(())
     }
 
     // Add each compressed entry
-    fn load_compressed_offsets(&mut self, b: &mut &[u8]) -> Result<()> {
+    fn load_compressed_offsets(&mut self, bytes: &mut &[u8]) -> Result<()> {
         // Initial compressed size estimate.
         let mut c_predict = self.est_block_uncomp / 2;
-        for idx in 0..self.info.len() {
-            let delta = read_varint_advance(b)?;
-            let prev = idx.checked_sub(1).map(|p| self.info[p].compressed_offset);
-            self.info[idx].compressed_offset = resolve_offset(delta, prev, c_predict)?;
-            if idx > 0 {
+        for index in 0..self.info.len() {
+            let delta = read_varint_advance(bytes)?;
+            let previous = index.checked_sub(1).map(|p| self.info[p].compressed_offset);
+            self.info[index].compressed_offset = resolve_offset(delta, previous, c_predict)?;
+            if index > 0 {
                 // Update compressed size prediction, with half the error.
                 c_predict += delta / 2;
             }
@@ -262,22 +262,22 @@ impl Index {
     }
 
     // Load a binary index (with chunk headers). The remaining bytes are returned.
-    pub fn load(&mut self, b: &[u8]) -> Result<Vec<u8>> {
-        let mut b = index_chunk_body(b)?;
-        let has_uncompressed = self.load_fields(&mut b)?;
-        self.load_uncompressed_offsets(&mut b, has_uncompressed)?;
-        self.load_compressed_offsets(&mut b)?;
-        if b.len() < 4 + S2_INDEX_TRAILER.len() {
+    pub fn load(&mut self, bytes: &[u8]) -> Result<Vec<u8>> {
+        let mut bytes = index_chunk_body(bytes)?;
+        let has_uncompressed = self.load_fields(&mut bytes)?;
+        self.load_uncompressed_offsets(&mut bytes, has_uncompressed)?;
+        self.load_compressed_offsets(&mut bytes)?;
+        if bytes.len() < 4 + S2_INDEX_TRAILER.len() {
             return Err(err_unexpected_eof());
         }
         // Skip size...
-        b = &b[4..];
+        bytes = &bytes[4..];
 
         // Check trailer...
-        if &b[..S2_INDEX_TRAILER.len()] != S2_INDEX_TRAILER {
+        if &bytes[..S2_INDEX_TRAILER.len()] != S2_INDEX_TRAILER {
             return Err(err_corrupt());
         }
-        Ok(b[S2_INDEX_TRAILER.len()..].to_vec())
+        Ok(bytes[S2_INDEX_TRAILER.len()..].to_vec())
     }
 
     // LoadStream will load an index from the end of the supplied stream.
@@ -289,11 +289,11 @@ impl Index {
         if &tail[4..] != S2_INDEX_TRAILER {
             return Err(err_unsupported());
         }
-        let sz = u32::from_le_bytes(tail[..4].try_into().unwrap()) as usize;
-        if sz > data.len() {
+        let size = u32::from_le_bytes(tail[..4].try_into().unwrap()) as usize;
+        if size > data.len() {
             return Err(err_corrupt());
         }
-        self.load(&data[data.len() - sz..])?;
+        self.load(&data[data.len() - size..])?;
         Ok(())
     }
 
@@ -317,31 +317,31 @@ impl Index {
 
 // RemoveIndexHeaders will trim all headers and trailers from a given index.
 // This is expected to save 20 bytes. Returns an empty vector (nil in Go) if the index is not valid.
-pub fn remove_index_headers(b: &[u8]) -> Vec<u8> {
+pub fn remove_index_headers(bytes: &[u8]) -> Vec<u8> {
     const MIN_CHUNK_LEN: usize = 6 + 6 + 4;
     const SAVE: usize = SKIPPABLE_FRAME_HEADER + MIN_CHUNK_LEN;
-    if b.len() <= SAVE || b[0] != CHUNK_TYPE_INDEX {
+    if bytes.len() <= SAVE || bytes[0] != CHUNK_TYPE_INDEX {
         return Vec::new();
     }
-    let chunk_len = b[1] as usize | (b[2] as usize) << 8 | (b[3] as usize) << 16;
-    let b = &b[4..];
+    let chunk_len = bytes[1] as usize | (bytes[2] as usize) << 8 | (bytes[3] as usize) << 16;
+    let bytes = &bytes[4..];
     // Validate we have enough, and that the chunk itself is long enough to hold what is trimmed off below.
-    if b.len() < chunk_len || chunk_len < MIN_CHUNK_LEN {
+    if bytes.len() < chunk_len || chunk_len < MIN_CHUNK_LEN {
         return Vec::new();
     }
-    let b = &b[..chunk_len];
-    if &b[..S2_INDEX_HEADER.len()] != S2_INDEX_HEADER {
+    let bytes = &bytes[..chunk_len];
+    if &bytes[..S2_INDEX_HEADER.len()] != S2_INDEX_HEADER {
         return Vec::new();
     }
-    let b = &b[S2_INDEX_HEADER.len()..];
-    if !b.ends_with(S2_INDEX_TRAILER) {
+    let bytes = &bytes[S2_INDEX_HEADER.len()..];
+    if !bytes.ends_with(S2_INDEX_TRAILER) {
         return Vec::new();
     }
-    let b = &b[..b.len() - S2_INDEX_TRAILER.len()];
-    if b.len() < 4 {
+    let bytes = &bytes[..bytes.len() - S2_INDEX_TRAILER.len()];
+    if bytes.len() < 4 {
         return Vec::new();
     }
-    b[..b.len() - 4].to_vec()
+    bytes[..bytes.len() - 4].to_vec()
 }
 
 // RestoreIndexHeaders will index restore headers removed by RemoveIndexHeaders.

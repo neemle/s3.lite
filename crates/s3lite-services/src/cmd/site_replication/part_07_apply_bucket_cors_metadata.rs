@@ -25,27 +25,27 @@ pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dy
     let (_lock_ctx, unlock_fn) = lock_bucket_metadata(deps.app, &GLOBAL_CONTEXT, object_api, bucket).await?;
     let mut unlock = Some(unlock_fn);
     let res: Result<Timestamp> = async {
-        let mut meta: BucketMetadata;
+        let mut metadata: BucketMetadata;
         if local {
-            meta = load_bucket_metadata_parse(deps.app, &GLOBAL_CONTEXT, object_api, bucket, true).await?;
+            metadata = load_bucket_metadata_parse(deps.app, &GLOBAL_CONTEXT, object_api, bucket, true).await?;
         } else {
-            let (m, err) = read_bucket_metadata(&GLOBAL_CONTEXT, object_api, bucket).await;
-            if let Some(err) = err {
-                return Err(err);
+            let (m, error) = read_bucket_metadata(&GLOBAL_CONTEXT, object_api, bucket).await;
+            if let Some(error) = error {
+                return Err(error);
             }
-            meta = m;
+            metadata = m;
         }
 
-        let local_state = new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at);
+        let local_state = new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at);
         let mut updated_at = source_updated_at;
         if local {
-            updated_at = local_cors_updated_at(&meta, utc_now());
+            updated_at = local_cors_updated_at(&metadata, utc_now());
         } else {
             // CreatedAt is the bucket-lineage floor: an event from an older
             // incarnation of the bucket must not change the current one.
-            if updated_at < meta.created {
+            if updated_at < metadata.created {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updated_at, meta.created),
+                    &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updated_at, metadata.created),
                     &format!("cors-event-before-bucket-creation-{bucket}"), &[],
                 );
                 return Ok(local_state.updated_at);
@@ -56,9 +56,9 @@ pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dy
             }
         }
 
-        meta.cors_config_xml = config_data.clone().unwrap_or_default();
-        meta.cors_config_updated_at = updated_at;
-        deps.buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut meta).await?;
+        metadata.cors_config_xml = config_data.clone().unwrap_or_default();
+        metadata.cors_config_updated_at = updated_at;
+        deps.buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
         if let Some(u) = unlock.take() {
             u();
         }
@@ -83,10 +83,10 @@ impl SiteReplicationSys {
 
         let config_data = match decode_cors_replication_payload(cors_config.as_deref()) {
             Ok(d) => d,
-            Err(err) => return Err(wrap_sr_err(err).into()),
+            Err(error) => return Err(wrap_sr_err(error).into()),
         };
-        if let Err(err) = apply_bucket_cors_metadata(self.deps(), &object_api, CorsUpdate { bucket, config_data, source_updated_at: updated_at, local: false }).await {
-            return Err(wrap_sr_err(err).into());
+        if let Err(error) = apply_bucket_cors_metadata(self.deps(), &object_api, CorsUpdate { bucket, config_data, source_updated_at: updated_at, local: false }).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -97,11 +97,11 @@ impl SiteReplicationSys {
         if let Some(quota) = &quota {
             data = match serde_json::to_vec(quota) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(err).into());
+        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -110,21 +110,21 @@ impl SiteReplicationSys {
     pub(crate) async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
         if !time_is_zero(&updated_at)
-            && let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await
-                && cfg.expiry_updated_at.is_some_and(|t| t > updated_at) {
+            && let Ok((config, _)) = self.deps().buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await
+                && config.expiry_updated_at.is_some_and(|t| t > updated_at) {
                     return Ok(());
                 }
 
         if let Some(exp_lc_config) = &exp_lc_config {
-            if let Err(err) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, Some(exp_lc_config.as_str()), updated_at).await {
-                return Err(wrap_sr_err(err).into());
+            if let Err(error) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, Some(exp_lc_config.as_str()), updated_at).await {
+                return Err(wrap_sr_err(error).into());
             }
             return Ok(());
         }
 
         // Delete ILM config
-        if let Err(err) = self.deps().buckets.bucket_metadata_sys.delete(&GLOBAL_CONTEXT, bucket, BUCKET_LIFECYCLE_CONFIG).await {
-            return Err(wrap_sr_err(err).into());
+        if let Err(error) = self.deps().buckets.bucket_metadata_sys.delete(&GLOBAL_CONTEXT, bucket, BUCKET_LIFECYCLE_CONFIG).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }

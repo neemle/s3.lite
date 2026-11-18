@@ -46,9 +46,9 @@ pub trait Conn: Send + Sync {
     async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>>;
 
     // CreateKey creates a new key at the KMS with the given key ID.
-    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()>;
+    async fn create_key(&self, request: &CreateKeyRequest) -> Result<()>;
 
-    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)>;
+    async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)>;
 
     // GenerateKey generates a new data encryption key using the
     // key referenced by the key ID.
@@ -62,16 +62,16 @@ pub trait Conn: Send + Sync {
     // should be decrypted. Therefore, it is the callers
     // responsibility to remember the corresponding context for
     // a particular DEK. The context may be nil.
-    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK>;
+    async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK>;
 
     // DecryptKey decrypts the ciphertext with the key referenced
     // by the key ID. The context must match the context value
     // used to generate the ciphertext.
-    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>>;
+    async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>>;
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    async fn mac(&self, req: &MACRequest) -> Result<Vec<u8>>;
+    async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>>;
 }
 
 // compiler checks
@@ -146,8 +146,8 @@ mod b64bytes {
         s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        let o: Option<String> = Option::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        let o: Option<String> = Option::deserialize(deserializer)?;
         match o {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD

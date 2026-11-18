@@ -9,12 +9,12 @@ use super::*;
 impl ReplicationResyncer {
     /// sendResyncResult delivers a worker's computed per-object result to ch,
     /// returning false if the run's context was canceled first.
-    pub(crate) async fn send_resync_result(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, st: TargetReplicationResyncStatus) -> bool {
+    pub(crate) async fn send_resync_result(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, state: TargetReplicationResyncStatus) -> bool {
         tokio::select! {
             _ = ctx.cancelled() => {
                 false
             }
-            r = ch.send(st) => {
+            r = ch.send(state) => {
                 r.is_ok()
             }
         }
@@ -60,7 +60,7 @@ pub(crate) fn resync_target_succeeded(t: &ReplicatedTargetInfo, roi: &ReplicateO
 /// attempted for this object (its arn absent from the result) counts as a
 /// failure, and the failed byte count is recorded (previously always zero).
 pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
-    let mut st = TargetReplicationResyncStatus { object: roi.name.clone(), bucket: roi.bucket.clone(), ..Default::default() };
+    let mut state = TargetReplicationResyncStatus { object: roi.name.clone(), bucket: roi.bucket.clone(), ..Default::default() };
     for t in rinfos.targets.iter() {
         if t.arn != arn {
             continue;
@@ -70,19 +70,19 @@ pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &Repli
             if sz == 0 {
                 sz = roi.size;
             }
-            st.replicated_count += 1;
-            st.replicated_size += sz;
+            state.replicated_count += 1;
+            state.replicated_size += sz;
         } else {
-            st.failed_count += 1;
-            st.failed_size += roi.size;
+            state.failed_count += 1;
+            state.failed_size += roi.size;
         }
-        return st;
+        return state;
     }
     // arn was not attempted for this object: a resync that cannot confirm the
     // object reached the target is not a success.
-    st.failed_count += 1;
-    st.failed_size += roi.size;
-    st
+    state.failed_count += 1;
+    state.failed_size += roi.size;
+    state
 }
 
 /// objectNeedsResyncForARN reports whether roi must be resynced for target arn

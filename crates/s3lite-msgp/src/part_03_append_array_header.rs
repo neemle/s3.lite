@@ -3,174 +3,174 @@ use s3lite_time::Timestamp;
 use std::io::Read;
 use super::*;
 
-pub fn append_array_header(mut b: Vec<u8>, sz: u32) -> Vec<u8> {
-    if sz <= 15 {
-        b.push(0x90 | sz as u8);
-    } else if sz <= u16::MAX as u32 {
-        b.push(0xdc);
-        b.extend_from_slice(&(sz as u16).to_be_bytes());
+pub fn append_array_header(mut bytes: Vec<u8>, size: u32) -> Vec<u8> {
+    if size <= 15 {
+        bytes.push(0x90 | size as u8);
+    } else if size <= u16::MAX as u32 {
+        bytes.push(0xdc);
+        bytes.extend_from_slice(&(size as u16).to_be_bytes());
     } else {
-        b.push(0xdd);
-        b.extend_from_slice(&sz.to_be_bytes());
+        bytes.push(0xdd);
+        bytes.extend_from_slice(&size.to_be_bytes());
     }
-    b
+    bytes
 }
 
-pub fn append_int64(b: Vec<u8>, i: i64) -> Vec<u8> {
+pub fn append_int64(bytes: Vec<u8>, i: i64) -> Vec<u8> {
     if i >= 0 {
-        return append_non_negative_int(b, i);
+        return append_non_negative_int(bytes, i);
     }
-    append_negative_int(b, i)
+    append_negative_int(bytes, i)
 }
 
-fn append_non_negative_int(mut b: Vec<u8>, i: i64) -> Vec<u8> {
+fn append_non_negative_int(mut bytes: Vec<u8>, i: i64) -> Vec<u8> {
     if i <= i8::MAX as i64 {
-        b.push(i as u8);
+        bytes.push(i as u8);
     } else if i <= i16::MAX as i64 {
-        b.push(0xd1);
-        b.extend_from_slice(&(i as i16).to_be_bytes());
+        bytes.push(0xd1);
+        bytes.extend_from_slice(&(i as i16).to_be_bytes());
     } else if i <= i32::MAX as i64 {
-        b.push(0xd2);
-        b.extend_from_slice(&(i as i32).to_be_bytes());
+        bytes.push(0xd2);
+        bytes.extend_from_slice(&(i as i32).to_be_bytes());
     } else {
-        b.push(0xd3);
-        b.extend_from_slice(&i.to_be_bytes());
+        bytes.push(0xd3);
+        bytes.extend_from_slice(&i.to_be_bytes());
     }
-    b
+    bytes
 }
 
-fn append_negative_int(mut b: Vec<u8>, i: i64) -> Vec<u8> {
+fn append_negative_int(mut bytes: Vec<u8>, i: i64) -> Vec<u8> {
     if i >= -32 {
-        b.push(i as i8 as u8);
+        bytes.push(i as i8 as u8);
     } else if i >= i8::MIN as i64 {
-        b.push(0xd0);
-        b.push(i as i8 as u8);
+        bytes.push(0xd0);
+        bytes.push(i as i8 as u8);
     } else if i >= i16::MIN as i64 {
-        b.push(0xd1);
-        b.extend_from_slice(&(i as i16).to_be_bytes());
+        bytes.push(0xd1);
+        bytes.extend_from_slice(&(i as i16).to_be_bytes());
     } else if i >= i32::MIN as i64 {
-        b.push(0xd2);
-        b.extend_from_slice(&(i as i32).to_be_bytes());
+        bytes.push(0xd2);
+        bytes.extend_from_slice(&(i as i32).to_be_bytes());
     } else {
-        b.push(0xd3);
-        b.extend_from_slice(&i.to_be_bytes());
+        bytes.push(0xd3);
+        bytes.extend_from_slice(&i.to_be_bytes());
     }
-    b
+    bytes
 }
 
-pub fn append_int(b: Vec<u8>, i: i64) -> Vec<u8> {
-    append_int64(b, i)
+pub fn append_int(bytes: Vec<u8>, i: i64) -> Vec<u8> {
+    append_int64(bytes, i)
 }
-pub fn append_int32(b: Vec<u8>, i: i32) -> Vec<u8> {
-    append_int64(b, i as i64)
+pub fn append_int32(bytes: Vec<u8>, i: i32) -> Vec<u8> {
+    append_int64(bytes, i as i64)
 }
 
-pub fn append_uint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
+pub fn append_uint64(mut bytes: Vec<u8>, u: u64) -> Vec<u8> {
     if u <= i8::MAX as u64 {
-        b.push(u as u8);
+        bytes.push(u as u8);
     } else if u <= u8::MAX as u64 {
-        b.push(0xcc);
-        b.push(u as u8);
+        bytes.push(0xcc);
+        bytes.push(u as u8);
     } else if u <= u16::MAX as u64 {
-        b.push(0xcd);
-        b.extend_from_slice(&(u as u16).to_be_bytes());
+        bytes.push(0xcd);
+        bytes.extend_from_slice(&(u as u16).to_be_bytes());
     } else if u <= u32::MAX as u64 {
-        b.push(0xce);
-        b.extend_from_slice(&(u as u32).to_be_bytes());
+        bytes.push(0xce);
+        bytes.extend_from_slice(&(u as u32).to_be_bytes());
     } else {
-        b.push(0xcf);
-        b.extend_from_slice(&u.to_be_bytes());
+        bytes.push(0xcf);
+        bytes.extend_from_slice(&u.to_be_bytes());
     }
-    b
+    bytes
 }
 
-pub fn append_uint(b: Vec<u8>, u: u64) -> Vec<u8> {
-    append_uint64(b, u)
+pub fn append_uint(bytes: Vec<u8>, u: u64) -> Vec<u8> {
+    append_uint64(bytes, u)
 }
-pub fn append_uint32(b: Vec<u8>, u: u32) -> Vec<u8> {
-    append_uint64(b, u as u64)
+pub fn append_uint32(bytes: Vec<u8>, u: u32) -> Vec<u8> {
+    append_uint64(bytes, u as u64)
 }
-pub fn append_uint8(b: Vec<u8>, u: u8) -> Vec<u8> {
-    append_uint64(b, u as u64)
-}
-
-pub fn append_float64(mut b: Vec<u8>, f: f64) -> Vec<u8> {
-    b.push(0xcb);
-    b.extend_from_slice(&f.to_bits().to_be_bytes());
-    b
+pub fn append_uint8(bytes: Vec<u8>, u: u8) -> Vec<u8> {
+    append_uint64(bytes, u as u64)
 }
 
-pub fn append_float32(mut b: Vec<u8>, f: f32) -> Vec<u8> {
-    b.push(0xca);
-    b.extend_from_slice(&f.to_bits().to_be_bytes());
-    b
+pub fn append_float64(mut bytes: Vec<u8>, f: f64) -> Vec<u8> {
+    bytes.push(0xcb);
+    bytes.extend_from_slice(&f.to_bits().to_be_bytes());
+    bytes
 }
 
-pub fn append_duration(b: Vec<u8>, d: i64) -> Vec<u8> {
-    append_int64(b, d)
+pub fn append_float32(mut bytes: Vec<u8>, f: f32) -> Vec<u8> {
+    bytes.push(0xca);
+    bytes.extend_from_slice(&f.to_bits().to_be_bytes());
+    bytes
 }
 
-pub fn append_bytes(mut b: Vec<u8>, data: &[u8]) -> Vec<u8> {
-    let sz = data.len();
-    if sz <= u8::MAX as usize {
-        b.push(0xc4);
-        b.push(sz as u8);
-    } else if sz <= u16::MAX as usize {
-        b.push(0xc5);
-        b.extend_from_slice(&(sz as u16).to_be_bytes());
+pub fn append_duration(bytes: Vec<u8>, d: i64) -> Vec<u8> {
+    append_int64(bytes, d)
+}
+
+pub fn append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
+    let size = data.len();
+    if size <= u8::MAX as usize {
+        bytes.push(0xc4);
+        bytes.push(size as u8);
+    } else if size <= u16::MAX as usize {
+        bytes.push(0xc5);
+        bytes.extend_from_slice(&(size as u16).to_be_bytes());
     } else {
-        b.push(0xc6);
-        b.extend_from_slice(&(sz as u32).to_be_bytes());
+        bytes.push(0xc6);
+        bytes.extend_from_slice(&(size as u32).to_be_bytes());
     }
-    b.extend_from_slice(data);
-    b
+    bytes.extend_from_slice(data);
+    bytes
 }
 
-pub fn append_string(b: Vec<u8>, s: &str) -> Vec<u8> {
+pub fn append_string(bytes: Vec<u8>, text: &str) -> Vec<u8> {
     // a String made from Go string bytes (GoStringFromBytes) goes back out as the same bytes
-    append_string_from_bytes(b, &go_string_to_bytes(s))
+    append_string_from_bytes(bytes, &go_string_to_bytes(text))
 }
 
-pub fn append_string_from_bytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
-    let sz = s.len();
-    if sz < 32 {
-        b.push(0xa0 | sz as u8);
-    } else if sz <= u8::MAX as usize {
-        b.push(0xd9);
-        b.push(sz as u8);
-    } else if sz <= u16::MAX as usize {
-        b.push(0xda);
-        b.extend_from_slice(&(sz as u16).to_be_bytes());
+pub fn append_string_from_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
+    let size = s.len();
+    if size < 32 {
+        bytes.push(0xa0 | size as u8);
+    } else if size <= u8::MAX as usize {
+        bytes.push(0xd9);
+        bytes.push(size as u8);
+    } else if size <= u16::MAX as usize {
+        bytes.push(0xda);
+        bytes.extend_from_slice(&(size as u16).to_be_bytes());
     } else {
-        b.push(0xdb);
-        b.extend_from_slice(&(sz as u32).to_be_bytes());
+        bytes.push(0xdb);
+        bytes.extend_from_slice(&(size as u32).to_be_bytes());
     }
-    b.extend_from_slice(s);
-    b
+    bytes.extend_from_slice(s);
+    bytes
 }
 
-pub fn append_time(mut b: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
+pub fn append_time(mut bytes: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
     let t = t.into().0;
-    b.extend_from_slice(&[0xc7, 12, 5]);
-    b.extend_from_slice(&t.timestamp().to_be_bytes());
-    b.extend_from_slice(&t.timestamp_subsec_nanos().to_be_bytes());
-    b
+    bytes.extend_from_slice(&[0xc7, 12, 5]);
+    bytes.extend_from_slice(&t.timestamp().to_be_bytes());
+    bytes.extend_from_slice(&t.timestamp_subsec_nanos().to_be_bytes());
+    bytes
 }
 
-pub fn append_map_str_str(mut b: Vec<u8>, m: &HashMap<String, String>) -> Vec<u8> {
-    b = append_map_header(b, m.len() as u32);
-    for (k, v) in m.iter() {
-        b = append_string(b, k);
-        b = append_string(b, v);
+pub fn append_map_str_str(mut bytes: Vec<u8>, map: &HashMap<String, String>) -> Vec<u8> {
+    bytes = append_map_header(bytes, map.len() as u32);
+    for (k, v) in map.iter() {
+        bytes = append_string(bytes, k);
+        bytes = append_string(bytes, v);
     }
-    b
+    bytes
 }
 
-pub fn read_map_str_str_bytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
-    let (sz, mut rest) = read_map_header_bytes(b)?;
+pub fn read_map_str_str_bytes(bytes: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
+    let (size, mut rest) = read_map_header_bytes(bytes)?;
     // every entry takes at least two bytes: never allocate from the declared size alone
-    let mut m = HashMap::with_capacity((sz as usize).min(rest.len() / 2));
-    for _ in 0..sz {
+    let mut m = HashMap::with_capacity((size as usize).min(rest.len() / 2));
+    for _ in 0..size {
         let (k, r) = read_string_bytes(rest)?;
         let (v, r) = read_string_bytes(r)?;
         m.insert(k, v);
@@ -185,13 +185,13 @@ pub fn read_map_str_str_bytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8
 
 /// Marshaler is the interface implemented by types that know how to marshal themselves as MessagePack.
 pub trait Marshaler {
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>;
     fn msgsize(&self) -> usize;
 }
 
 /// Unmarshaler is the interface fulfilled by objects that know how to unmarshal themselves from a []byte.
 pub trait Unmarshaler {
-    fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]>;
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>;
 }
 
 /// Encodable is the interface fulfilled by objects that know how to write themselves to a msgp.Writer.
@@ -226,8 +226,8 @@ pub fn new_reader<R: Read + Send + 'static>(r: R) -> Reader {
 }
 
 /// NewReaderSize is NewReader with a buffer size hint.
-pub fn new_reader_size<R: Read + Send + 'static>(r: R, sz: usize) -> Reader {
+pub fn new_reader_size<R: Read + Send + 'static>(r: R, size: usize) -> Reader {
     let mut rd = new_reader(r);
-    rd.buf.reserve(sz);
+    rd.buf.reserve(size);
     rd
 }

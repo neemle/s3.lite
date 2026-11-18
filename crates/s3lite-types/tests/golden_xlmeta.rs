@@ -31,19 +31,19 @@ fn is_pre_v_key(orig: &[u8], again: &[u8]) -> bool {
         && again.ends_with(&[0xa1, b'v', 0x00])
 }
 
-fn is_v13(buf: &[u8]) -> bool {
-    buf.len() > 8 && &buf[..4] == b"XL2 " && buf[4..8] == [1, 0, 3, 0]
+fn is_v13(buffer: &[u8]) -> bool {
+    buffer.len() > 8 && &buffer[..4] == b"XL2 " && buffer[4..8] == [1, 0, 3, 0]
 }
 
 /// check_xl_meta decodes buf, re-marshals every version, re-computes every header (signature) and, for
 /// current-format files, re-encodes the whole container. Every comparison is on bytes.
-fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
+fn check_xl_meta(label: &str, buffer: &[u8]) -> Stats {
     let mut x = XlMetaV2::default();
-    x.load(buf).unwrap_or_else(|e| panic!("{}: Load failed: {:#}", label, e));
-    let mut st = Stats { versions: x.versions.len(), ..Default::default() };
-    if is_v13(buf) && buf.len() > 20 {
-        st.header_ver = buf[13];
-        st.meta_ver = buf[14];
+    x.load(buffer).unwrap_or_else(|e| panic!("{}: Load failed: {:#}", label, e));
+    let mut state = Stats { versions: x.versions.len(), ..Default::default() };
+    if is_v13(buffer) && buffer.len() > 20 {
+        state.header_ver = buffer[13];
+        state.meta_ver = buffer[14];
     }
     for (i, sv) in x.versions.iter().enumerate() {
         // Decode the per-version msgp body with the 1:1 ported codec.
@@ -51,9 +51,9 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
         let rest = v.unmarshal_msg(&sv.meta).unwrap_or_else(|e| panic!("{} v{}: UnmarshalMsg: {:#}", label, i, e));
         assert!(rest.is_empty(), "{} v{}: {} trailing bytes after version body", label, i, rest.len());
         match v.type_ {
-            t if t == OBJECT_TYPE => st.objects += 1,
-            t if t == DELETE_TYPE => st.deletes += 1,
-            _ => st.legacy += 1,
+            t if t == OBJECT_TYPE => state.objects += 1,
+            t if t == DELETE_TYPE => state.deletes += 1,
+            _ => state.legacy += 1,
         }
         // (b) re-encode: byte identical to what Go wrote.
         let again = v.marshal_msg(Vec::new()).unwrap_or_else(|e| panic!("{} v{}: MarshalMsg: {:#}", label, i, e));
@@ -61,7 +61,7 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
             // Versions written before the `v` (WrittenByVersion) key existed lack it; the current Go encoder always
             // writes `v`, so the only legitimate difference is the trailing `"v": 0` and one more map entry.
             assert!(is_pre_v_key(&sv.meta, &again), "{} v{}: re-encoded version body differs from the Go bytes", label, i);
-            st.pre_v += 1;
+            state.pre_v += 1;
         }
         // The header carries Signature = xxh64(msgp bytes) ^ deterministic map hashes: recomputing it from the
         // decoded struct must give what Go stored (headers of format v2 predate EcN/EcM and store 0/0).
@@ -83,11 +83,11 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
     // The container header says which header/meta formats it carries: the current Go writer always emits header
     // format 3 (7-field tuples) and meta format 3, so only files already in that format re-encode byte for byte.
     // Older ones (header format 2 has 5 fields, no EcN/EcM) are upgraded on save, by Go as well.
-    if is_v13(buf) && buf.len() > 20 && buf[13] == 3 && buf[14] == 3 {
+    if is_v13(buffer) && buffer.len() > 20 && buffer[13] == 3 && buffer[14] == 3 {
         let out = x.append_to(Vec::new()).unwrap_or_else(|e| panic!("{}: AppendTo: {:#}", label, e));
-        assert_eq!(out.len(), buf.len(), "{}: container length", label);
-        assert!(out == buf, "{}: re-encoded container differs from the Go bytes", label);
-        st.exact_containers += 1;
+        assert_eq!(out.len(), buffer.len(), "{}: container length", label);
+        assert!(out == buffer, "{}: re-encoded container differs from the Go bytes", label);
+        state.exact_containers += 1;
     } else {
         // Older formats are rewritten as v1.3 on save: the rewritten file must load to the same versions.
         let out = x.append_to(Vec::new()).unwrap();
@@ -99,8 +99,8 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
             assert!(a.meta == b.meta, "{}: version body after upgrade", label);
         }
     }
-    eprintln!("ok {:<70} {:?}", label, st);
-    st
+    eprintln!("ok {:<70} {:?}", label, state);
+    state
 }
 
 #[test]
@@ -115,8 +115,8 @@ fn golden_cicd_corpus_xlmeta_decode_reencode() {
             assert_eq!(d, 1, "only disk1 may lack xl.meta");
             continue;
         }
-        let st = check_xl_meta(&format!("cicd-corpus/disk{}/xl.meta", d), &read(&p));
-        if st.versions == 2 {
+        let state = check_xl_meta(&format!("cicd-corpus/disk{}/xl.meta", d), &read(&p));
+        if state.versions == 2 {
             two_versions += 1;
         }
         n += 1;
@@ -158,16 +158,16 @@ fn golden_corrupt_xlmeta_does_not_panic() {
 
 #[test]
 fn golden_undeleteable_object_tgz_xlmeta() {
-    let tmp = TempDir::new("undeleteable");
-    let files = untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), tmp.path());
+    let temporary = TempDir::new("undeleteable");
+    let files = untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), temporary.path());
     assert!(!files.is_empty());
     let mut checked = 0;
     let mut drives = std::collections::BTreeSet::new();
-    for f in walk(tmp.path()) {
+    for f in walk(temporary.path()) {
         if !f.ends_with("/xl.meta") {
             continue;
         }
-        let data = read(&tmp.path().join(&f));
+        let data = read(&temporary.path().join(&f));
         check_xl_meta(&format!("undeleteable-object.tgz!{}", f), &data);
         drives.insert(f.split('/').nth(3).unwrap().to_string());
         checked += 1;

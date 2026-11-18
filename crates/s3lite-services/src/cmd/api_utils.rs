@@ -26,9 +26,9 @@ pub(crate) fn should_escape(c: u8) -> bool {
 // while considering some S3 exceptions:
 //   - Avoid encoding '/' and '*'
 //   - Force encoding of '~'
-pub(crate) fn s3_url_encode(s: &str) -> String {
+pub(crate) fn s3_url_encode(text: &str) -> String {
     let (mut space_count, mut hex_count) = (0usize, 0usize);
-    let sb = s.as_bytes();
+    let sb = text.as_bytes();
     for i in 0..sb.len() {
         let c = sb[i];
         if should_escape(c) {
@@ -41,15 +41,15 @@ pub(crate) fn s3_url_encode(s: &str) -> String {
     }
 
     if space_count == 0 && hex_count == 0 {
-        return s.to_string();
+        return text.to_string();
     }
 
-    let buf = [0u8; 64];
+    let buffer = [0u8; 64];
     let mut t: Vec<u8>;
 
     let required = sb.len() + 2 * hex_count;
-    if required <= buf.len() {
-        t = buf[..required].to_vec();
+    if required <= buffer.len() {
+        t = buffer[..required].to_vec();
     } else {
         t = vec![0u8; required];
     }
@@ -93,24 +93,24 @@ pub fn s3_encode_name(name: &str, encoding_type: &str) -> String {
 
 // getObjectLocation gets the fully qualified URL of an object (`secure`: the server speaks TLS, for a request that carries no
 // scheme of its own).
-pub fn get_object_location(r: &ReqHead, secure: bool, domains: &[String], bucket: &str, object: &str) -> String {
+pub fn get_object_location(request_head: &ReqHead, secure: bool, domains: &[String], bucket: &str, object: &str) -> String {
     // unit tests do not have host set.
-    if r.host == "" {
-        return pathx::clean(&r.url.path);
+    if request_head.host == "" {
+        return pathx::clean(&request_head.url.path);
     }
-    let mut proto = handlers::get_source_scheme(&r.source());
+    let mut proto = handlers::get_source_scheme(&request_head.source());
     if proto == "" {
         proto = get_url_scheme(secure);
     }
     let mut u = url::URL {
-        host: r.host.clone(),
+        host: request_head.host.clone(),
         path: pathx::join(&[SLASH_SEPARATOR, bucket, object]),
         scheme: proto,
         ..Default::default()
     };
     // If domain is set then we need to use bucket DNS style.
     for domain in domains.iter() {
-        if r.host.starts_with(&format!("{}.{}", bucket, domain)) {
+        if request_head.host.starts_with(&format!("{}.{}", bucket, domain)) {
             u.path = pathx::join(&[SLASH_SEPARATOR, object]);
             break;
         }

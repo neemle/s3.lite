@@ -80,7 +80,7 @@ impl BatchJobExpire {
             // An empty version ID would add a delete marker instead.
             version_id = NULL_VERSION_ID.to_string();
         }
-        let mut opts = ObjectOptions {
+        let mut options = ObjectOptions {
             version_id: version_id.clone(),
             versioned: vc.prefix_enabled(&exp.name),
             version_suspended: vc.suspended(),
@@ -90,7 +90,7 @@ impl BatchJobExpire {
         let exp_name = exp.name.clone();
         let ctx2 = ctx.clone();
         let version_id2 = version_id.clone();
-        opts.set_eval_retention_bypass_fn(Arc::new(move |goi: ObjectInfo, gerr: Option<Error>| -> BoxFuture<'static, Result<()>> {
+        options.set_eval_retention_bypass_fn(Arc::new(move |goi: ObjectInfo, gerr: Option<Error>| -> BoxFuture<'static, Result<()>> {
             let (r, p, exp_name, version_id, ctx) = (r.clone(), p.clone(), exp_name.clone(), version_id2.clone(), ctx2.clone());
             Box::pin(async move {
                 // A delete marker reads as MethodNotAllowed; any other error,
@@ -103,13 +103,13 @@ impl BatchJobExpire {
                 if enforce_retention_for_deletion(&ctx, &goi) {
                     return Err(ObjectLocked { bucket: r.bucket.clone(), object: exp_name.clone(), version_id: version_id.clone(), ..Default::default() }.into());
                 }
-                for req in r.expire_authz_requests(&exp_name, &version_id, &goi.user_tags) {
-                    p.authorize(req).await?;
+                for request in r.expire_authz_requests(&exp_name, &version_id, &goi.user_tags) {
+                    p.authorize(request).await?;
                 }
                 Ok(())
             })
         }));
-        ObjectLayer::delete_object(&api, ctx, &self.bucket, &exp.name, opts).await?;
+        ObjectLayer::delete_object(&api, ctx, &self.bucket, &exp.name, options).await?;
         Ok(())
     }
 
@@ -133,18 +133,18 @@ impl BatchJobExpire {
                     }
                     return Ok(());
                 }
-                Err(err) => {
-                    if is_batch_job_stopped(&err) {
-                        return Err(err);
-                    } else if is_err_object_locked(&err) {
+                Err(error) => {
+                    if is_batch_job_stopped(&error) {
+                        return Err(error);
+                    } else if is_err_object_locked(&error) {
                         // Left in place, not retried and not a failure.
                         res.versions_skipped += 1;
                         return Ok(());
-                    } else if is_err_version_not_found(&err) || is_err_object_not_found(&err) {
+                    } else if is_err_version_not_found(&error) || is_err_object_not_found(&error) {
                         // Removed concurrently.
                         return Ok(());
                     }
-                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} versionID={} due to {} (attempts={})", self.bucket, exp.name, exp.version_id, err, attempts), &[]);
+                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} versionID={} due to {} (attempts={})", self.bucket, exp.name, exp.version_id, error, attempts), &[]);
                     if attempts < retry_attempts {
                         tokio::time::sleep(delay).await;
                     }
@@ -208,25 +208,25 @@ impl BatchJobExpire {
             stop_fn(exp, result.as_ref().err());
             match result {
                 Ok(()) => return Ok(()),
-                Err(err) => {
-                    if is_batch_job_stopped(&err) {
-                        return Err(err);
-                    } else if errors_is(&err, &DeleteAllError::DeleteAllChanged) {
+                Err(error) => {
+                    if is_batch_job_stopped(&error) {
+                        return Err(error);
+                    } else if errors_is(&error, &DeleteAllError::DeleteAllChanged) {
                         // Changed since the walk matched it: not expired.
                         return Ok(());
-                    } else if is_err_object_locked(&err) || errors_is(&err, &DeleteAllError::DeleteAllTiered) {
+                    } else if is_err_object_locked(&error) || errors_is(&error, &DeleteAllError::DeleteAllTiered) {
                         // Refused as a whole: nothing removed, not retried and not a
                         // failure. A later run of the job checks the key again.
                         res.keys_refused += 1;
                         return Ok(());
-                    } else if errors_is(&err, &DeleteAllError::DeleteAllBudget) && purge.removed > 0 {
+                    } else if errors_is(&error, &DeleteAllError::DeleteAllBudget) && purge.removed > 0 {
                         // progress
                         continue;
                     }
                     if ctx.is_cancelled() {
                         return Err(anyhow!("context canceled"));
                     }
-                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} due to {} (attempts={})", exp.bucket, exp.name, err, attempts), &[]);
+                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} due to {} (attempts={})", exp.bucket, exp.name, error, attempts), &[]);
                 }
             }
             attempts += 1;
@@ -245,8 +245,8 @@ impl BatchJobExpire {
             let (r, p, name) = (r.clone(), p.clone(), name.clone());
             Box::pin(async move {
                 for v in versions.iter() {
-                    for req in r.expire_authz_requests(&name, &v.version_id, &v.user_tags) {
-                        p.authorize(req).await?;
+                    for request in r.expire_authz_requests(&name, &v.version_id, &v.user_tags) {
+                        p.authorize(request).await?;
                     }
                 }
                 Ok(())

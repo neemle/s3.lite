@@ -41,13 +41,13 @@ impl PartialEq<u16> for Port {
 }
 
 /// ParsePort - parses string into Port
-pub fn parse_port(s: &str) -> Result<Port> {
-    if s == "https" {
+pub fn parse_port(text: &str) -> Result<Port> {
+    if text == "https" {
         return Ok(Port(443));
-    } else if s == "http" {
+    } else if text == "http" {
         return Ok(Port(80));
     }
-    let i: i64 = match s.parse::<i64>() {
+    let i: i64 = match text.parse::<i64>() {
         Ok(i) => i,
         Err(_) => return Err(anyhow!("invalid port number")),
     };
@@ -63,8 +63,8 @@ pub fn get_free_port() -> Result<Port> {
 }
 
 // freePortOn binds `addr` and reports the port the OS picked.
-pub(super) fn free_port_on(addr: &str) -> Result<Port> {
-    let bound = std::net::TcpListener::bind(addr).and_then(|l| l.local_addr());
+pub(super) fn free_port_on(address: &str) -> Result<Port> {
+    let bound = std::net::TcpListener::bind(address).and_then(|l| l.local_addr());
     bound.map(|a| Port(a.port())).map_err(anyhow::Error::from)
 }
 
@@ -145,8 +145,8 @@ impl serde::Serialize for Host {
 }
 
 impl<'de> serde::Deserialize<'de> for Host {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         if s.is_empty() {
             return Ok(Host::default());
         }
@@ -199,13 +199,13 @@ fn trim_i_pv6(host: &str) -> Result<String> {
 }
 
 /// ParseHost - parses string into Host
-pub fn parse_host(s: &str) -> Result<Host> {
-    if s.is_empty() {
+pub fn parse_host(text: &str) -> Result<Host> {
+    if text.is_empty() {
         return Err(anyhow!("invalid argument"));
     }
-    let (mut host, port) = match split_host_and_port(s) {
-        Err(err) if err.to_string().contains("missing port in address") => (s.to_string(), None),
-        Err(err) => return Err(err),
+    let (mut host, port) = match split_host_and_port(text) {
+        Err(error) if error.to_string().contains("missing port in address") => (text.to_string(), None),
+        Err(error) => return Err(error),
         Ok((h, port_str)) => (h, Some(parse_port(&port_str)?)),
     };
     if !host.is_empty() {
@@ -229,8 +229,8 @@ pub fn parse_host(s: &str) -> Result<Host> {
 }
 
 /// MustParseHost - parses given string to Host, panics on error.
-pub fn must_parse_host(s: &str) -> Host {
-    parse_host(s).unwrap_or_else(|e| panic!("{}", e))
+pub fn must_parse_host(text: &str) -> Host {
+    parse_host(text).unwrap_or_else(|e| panic!("{}", e))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -286,9 +286,9 @@ pub(super) fn should_escape_path(c: u8) -> bool {
     !matches!(c, b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'@')
 }
 
-pub(super) fn escape_bytes(s: &str, should: impl Fn(u8) -> bool) -> String {
-    let mut out = String::with_capacity(s.len());
-    for &c in s.as_bytes() {
+pub(super) fn escape_bytes(text: &str, should: impl Fn(u8) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for &c in text.as_bytes() {
         if should(c) {
             out.push_str(&format!("%{:02X}", c));
         } else {
@@ -298,8 +298,8 @@ pub(super) fn escape_bytes(s: &str, should: impl Fn(u8) -> bool) -> String {
     out
 }
 
-pub(super) fn escape_user(s: &str) -> String {
-    escape_bytes(s, |c| {
+pub(super) fn escape_user(text: &str) -> String {
+    escape_bytes(text, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
@@ -307,8 +307,8 @@ pub(super) fn escape_user(s: &str) -> String {
     })
 }
 
-pub(super) fn escape_host(s: &str) -> String {
-    escape_bytes(s, |c| {
+pub(super) fn escape_host(text: &str) -> String {
+    escape_bytes(text, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
@@ -335,8 +335,8 @@ pub(super) fn escape_host(s: &str) -> String {
     })
 }
 
-pub(super) fn escape_fragment(s: &str) -> String {
-    escape_bytes(s, |c| {
+pub(super) fn escape_fragment(text: &str) -> String {
+    escape_bytes(text, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }

@@ -46,23 +46,23 @@ fn the_default_trace_bus_belongs_to_the_host_and_has_no_subscribers() {
 
 #[test]
 fn the_default_format_hook_reads_the_file_as_it_is_and_cleanup_does_nothing() {
-    let dir = std::env::temp_dir().join(format!("s3lite-xl-envdef-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
-    std::fs::write(dir.join(".minio.sys/format.json"), b"{\"version\":\"1\"}").unwrap();
+    let directory = std::env::temp_dir().join(format!("s3lite-xl-envdef-{}", std::process::id()));
+    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::write(directory.join(".minio.sys/format.json"), b"{\"version\":\"1\"}").unwrap();
     let env = DefaultXlStorageHost::new();
-    let (data, meta) = env.format_migrate(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let (data, metadata) = env.format_migrate(directory.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).unwrap();
     assert_eq!(data, b"{\"version\":\"1\"}");
-    assert_eq!(meta.len(), data.len() as u64);
+    assert_eq!(metadata.len(), data.len() as u64);
 
-    env.cleanup_tmp(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap());
+    env.cleanup_tmp(directory.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap());
     assert!(
-        dir.join(".minio.sys/format.json").exists(),
+        directory.join(".minio.sys/format.json").exists(),
         "the default cleanup touches nothing"
     );
 
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
     assert!(
-        env.format_migrate(dir.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).is_err(),
+        env.format_migrate(directory.to_str().unwrap(), &SysDirs::new(".minio.sys").unwrap()).is_err(),
         "a missing format file is an error, not an empty format"
     );
 }

@@ -29,9 +29,9 @@ impl IAMSys {
     async fn watch_iam_config(&self, ctx: &Ctx, watcher: Arc<dyn IamConfigWatcher>) {
         let mut ch = watcher.watch(ctx, IAM_CONFIG_PREFIX);
         while let Some(event) = ch.recv().await {
-            if let Err(err) = self.load_watched_event(ctx, event).await {
+            if let Err(error) = self.load_watched_event(ctx, event).await {
                 // we simply log errors
-                iam_log_if(ctx, Some(&anyhow!("Failure in loading watch event: {err}")), &[logger::WARNING_KIND]);
+                iam_log_if(ctx, Some(&anyhow!("Failure in loading watch event: {error}")), &[logger::WARNING_KIND]);
             }
         }
     }
@@ -145,43 +145,43 @@ impl IAMSys {
         let _cancel = scopeguard::guard((), |_| cancel.cancel());
         let ctx = &ctx;
 
-        let mut err: Result<()> = Ok(());
+        let mut error: Result<()> = Ok(());
         if users_prefix {
             let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(&event.key_path));
-            err = self.store().user_notification_handler(ctx, &access_key, REG_USER).await;
+            error = self.store().user_notification_handler(ctx, &access_key, REG_USER).await;
         } else if sts_prefix {
             let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_STS_PREFIX).unwrap_or(&event.key_path));
-            err = self.store().user_notification_handler(ctx, &access_key, STS_USER).await;
+            error = self.store().user_notification_handler(ctx, &access_key, STS_USER).await;
         } else if svc_prefix {
             let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX).unwrap_or(&event.key_path));
-            err = self.store().user_notification_handler(ctx, &access_key, SVC_USER).await;
+            error = self.store().user_notification_handler(ctx, &access_key, SVC_USER).await;
         } else if groups_prefix {
             let group = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_GROUPS_PREFIX).unwrap_or(&event.key_path));
-            err = self.store().group_notification_handler(ctx, &group).await;
+            error = self.store().group_notification_handler(ctx, &group).await;
         } else if policy_prefix {
             let policy_name = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_POLICIES_PREFIX).unwrap_or(&event.key_path));
-            err = self.store().policy_notification_handler(ctx, &policy_name).await;
+            error = self.store().policy_notification_handler(ctx, &policy_name).await;
         } else if policy_db_users_prefix {
             let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DB_USERS_PREFIX).unwrap_or(&event.key_path);
             let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
-            err = self.store().policy_mapping_notification_handler(ctx, user, false, REG_USER).await;
+            error = self.store().policy_mapping_notification_handler(ctx, user, false, REG_USER).await;
         } else if policy_dbsts_users_prefix {
             let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX).unwrap_or(&event.key_path);
             let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
-            err = self.store().policy_mapping_notification_handler(ctx, user, false, STS_USER).await;
+            error = self.store().policy_mapping_notification_handler(ctx, user, false, STS_USER).await;
         } else if policy_db_groups_prefix {
             let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DB_GROUPS_PREFIX).unwrap_or(&event.key_path);
             let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
-            err = self.store().policy_mapping_notification_handler(ctx, user, true, REG_USER).await;
+            error = self.store().policy_mapping_notification_handler(ctx, user, true, REG_USER).await;
         }
-        err
+        error
     }
 
     // GetRolePolicy - returns policies associated with a role ARN.
     pub fn get_role_policy(&self, arn_str: &str) -> Result<(arn::ARN, String)> {
         let role_arn = match arn::parse_text(arn_str) {
             Ok(a) => a,
-            Err(err) => return Err(anyhow!("RoleARN parse err: {err}")),
+            Err(error) => return Err(anyhow!("RoleARN parse err: {error}")),
         };
         let role_policy = match self.roles_map.read().get(&role_arn) {
             Some(p) => p.clone(),
@@ -202,19 +202,19 @@ impl IAMSys {
         if !replicated && notify_peers {
             for v in policy::DEFAULT_POLICIES.iter() {
                 if v.name == policy_name {
-                    let err: Result<()>;
+                    let error: Result<()>;
                     let iam_store = self.store();
                     if let Some(object_store) = iam_store.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
-                        err = check_config(ctx, object_store.obj_api.as_ref().unwrap().as_ref(), &get_policy_doc_path(policy_name)).await;
+                        error = check_config(ctx, object_store.obj_api.as_ref().unwrap().as_ref(), &get_policy_doc_path(policy_name)).await;
                     } else {
                         let mut r = IamRevision::default();
-                        err = self.store().load_iam_config(ctx, &mut r, &get_policy_doc_path(policy_name)).await;
+                        error = self.store().load_iam_config(ctx, &mut r, &get_policy_doc_path(policy_name)).await;
                     }
-                    if let Err(e) = &err
+                    if let Err(e) = &error
                         && s3lite_errkit::has(e, &ConfigError::NotFound) {
                             return Err(anyhow!("inbuilt policy `{policy_name}` not allowed to be deleted"));
                         }
-                    err?;
+                    error?;
                 }
             }
         }
@@ -300,7 +300,7 @@ impl IAMSys {
         }
 
         // TODO(compile): store.RevokeTokens returns Result<Vec<String>>, so the committed keys of a partially failed revocation are not available.
-        let (keys, err) = match self.store().revoke_tokens(ctx, access_key, token_revoke_type).await {
+        let (keys, error) = match self.store().revoke_tokens(ctx, access_key, token_revoke_type).await {
             Ok(keys) => (keys, None),
             Err(e) => (Vec::new(), Some(e)),
         };
@@ -311,7 +311,7 @@ impl IAMSys {
             let e = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem { type_: IAM_STS_DELETE_TYPE.to_string(), name: key.to_string(), ..Default::default() }).await;
             iam_log_if(ctx, e.err().as_ref(), &[]);
         }
-        err.map_or(Ok(()), Err)
+        error.map_or(Ok(()), Err)
     }
 
     // DeleteUser - delete user (only for long-term users not STS users).
@@ -320,18 +320,18 @@ impl IAMSys {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let err = self.store().delete_user(ctx, access_key, REG_USER).await;
+        let error = self.store().delete_user(ctx, access_key, REG_USER).await;
         let mut has_cleanup_err = false;
-        let mut retained = match &err {
+        let mut retained = match &error {
             Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
             Ok(_) => false,
         };
-        if let Err(e) = &err {
+        if let Err(e) = &error {
             if let Some(c) = s3lite_errkit::find::<_, IamCommittedCleanupError>(&e) {
                 has_cleanup_err = true;
                 retained = c.retained;
             } else if !retained {
-                return err;
+                return error;
             }
         }
         // Publish the committed state even when dependent cleanup must be retried.
@@ -348,7 +348,7 @@ impl IAMSys {
             }
         }
         if has_cleanup_err {
-            return err;
+            return error;
         }
         Ok(())
     }

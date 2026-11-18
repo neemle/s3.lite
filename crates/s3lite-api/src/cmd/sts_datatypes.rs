@@ -37,8 +37,8 @@ pub(crate) mod xmlcreds {
         View { access_key_id: c.access_key.clone(), secret_access_key: c.secret_key.clone(), session_token: c.session_token.clone(), expiration: c.expiration }.serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<auth::Credentials, D::Error> {
-        let v = View::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<auth::Credentials, D::Error> {
+        let v = View::deserialize(deserializer)?;
         Ok(auth::Credentials { access_key: v.access_key_id, secret_key: v.secret_access_key, session_token: v.session_token, expiration: v.expiration, ..Default::default() })
     }
 }

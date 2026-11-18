@@ -28,8 +28,8 @@ fn decommission_status_json_has_the_go_fields_only() {
         bytes_failed: 4,
         ..Default::default()
     };
-    let st = PoolStatus { id: 1, cmd_line: "/data/p{1...4}".into(), last_update: info.start_time, decommission: Some(info) };
-    let v = serde_json::to_value(&st).unwrap();
+    let state = PoolStatus { id: 1, cmd_line: "/data/p{1...4}".into(), last_update: info.start_time, decommission: Some(info) };
+    let v = serde_json::to_value(&state).unwrap();
     let mut top: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     top.sort();
     assert_eq!(top, ["cmdline", "decommissionInfo", "id", "lastUpdate"]);
@@ -46,8 +46,8 @@ fn decommission_status_json_has_the_go_fields_only() {
 
 #[test]
 fn pool_without_decommission_reports_go_zero_time() {
-    let st = PoolStatus { decommission: Some(PoolDecommissionInfo::default()), ..Default::default() };
-    let v = serde_json::to_value(&st).unwrap();
+    let state = PoolStatus { decommission: Some(PoolDecommissionInfo::default()), ..Default::default() };
+    let v = serde_json::to_value(&state).unwrap();
     assert_eq!(v["lastUpdate"], "0001-01-01T00:00:00Z");
     assert_eq!(v["decommissionInfo"]["startTime"], "0001-01-01T00:00:00Z");
 }

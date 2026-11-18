@@ -28,12 +28,12 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
     }
 
     // Get buckets in the DNS
-    let (dns_buckets, err) = match app.cfg.dns_config.list_all().await {
+    let (dns_buckets, error) = match app.cfg.dns_config.list_all().await {
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e)),
     };
-    if err.is_some() && !is_err_ignored(err.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
-        dns_log_if(&GLOBAL_CONTEXT, err.unwrap(), &[]);
+    if error.is_some() && !is_err_ignored(error.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
+        dns_log_if(&GLOBAL_CONTEXT, error.unwrap(), &[]);
         return;
     }
 
@@ -43,7 +43,7 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
 
     // This means that domain is updated, we should update
     // all bucket entries with new domain name.
-    let domain_missing = match &err { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
+    let domain_missing = match &error { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
     if let Some(dns_buckets) = &dns_buckets {
         for bucket in buckets.iter() {
             buckets_set.add_entry(bucket.clone());
@@ -94,8 +94,8 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
     }
 
     let ctx = GLOBAL_CONTEXT.clone();
-    for err in g.wait().await.into_iter().flatten() {
-        dns_log_if(&ctx, err, &[]);
+    for error in g.wait().await.into_iter().flatten() {
+        dns_log_if(&ctx, error, &[]);
         return;
     }
 
@@ -120,9 +120,9 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
             tasks.spawn(async move {
                 // We go to here, so we know the bucket no longer exists,
                 // but is registered in DNS to this server
-                if let Err(err) = app.cfg.dns_config.delete(&bucket).await {
+                if let Err(error) = app.cfg.dns_config.delete(&bucket).await {
                     dns_log_if(&GLOBAL_CONTEXT, anyhow!("Failed to remove DNS entry for {} due to {}",
-                        bucket, err), &[]);
+                        bucket, error), &[]);
                 }
             });
         }

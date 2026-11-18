@@ -37,9 +37,9 @@ struct Collect {
 }
 
 impl std::io::Write for Collect {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.out.lock().extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.out.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -59,15 +59,15 @@ pub fn request(expr: &str, input: &str, output: &str) -> String {
 pub const CSV_OUT: &str = "<CSV/>";
 
 /// Splits an event stream into messages: (headers, payload). Panics on a framing error (the tests want to know).
-pub fn frames(b: &[u8]) -> Vec<(HashMap<String, String>, Vec<u8>)> {
+pub fn frames(bytes: &[u8]) -> Vec<(HashMap<String, String>, Vec<u8>)> {
     let (mut out, mut i) = (Vec::new(), 0usize);
-    while i + 12 <= b.len() {
-        let total = u32::from_be_bytes(b[i..i + 4].try_into().unwrap()) as usize;
-        let hl = u32::from_be_bytes(b[i + 4..i + 8].try_into().unwrap()) as usize;
-        out.push((headers(&b[i + 12..i + 12 + hl]), b[i + 12 + hl..i + total - 4].to_vec()));
+    while i + 12 <= bytes.len() {
+        let total = u32::from_be_bytes(bytes[i..i + 4].try_into().unwrap()) as usize;
+        let hl = u32::from_be_bytes(bytes[i + 4..i + 8].try_into().unwrap()) as usize;
+        out.push((headers(&bytes[i + 12..i + 12 + hl]), bytes[i + 12 + hl..i + total - 4].to_vec()));
         i += total;
     }
-    assert_eq!(i, b.len(), "the stream ends on a message boundary");
+    assert_eq!(i, bytes.len(), "the stream ends on a message boundary");
     out
 }
 
@@ -94,8 +94,8 @@ fn summarize(stream: &[u8]) -> Outcome {
             "Records" => o.records.push_str(&String::from_utf8_lossy(&payload)),
             "Stats" => o.stats = Some(String::from_utf8_lossy(&payload).to_string()),
             _ if hd.get(":message-type").map(String::as_str) == Some("error") => {
-                let msg = hd.get(":error-message").cloned().unwrap_or_default();
-                o.stream_error = Some((kind, msg));
+                let message = hd.get(":error-message").cloned().unwrap_or_default();
+                o.stream_error = Some((kind, message));
             }
             _ => {}
         }
@@ -117,8 +117,8 @@ fn object_reader(object: Vec<u8>) -> NewReader {
 type NewReader = s3lite_s3select::internal::s3select::ObjectReadSeekCloser;
 
 /// Runs one request over `object`. A rejected request (decode, validation or `Open`) is `request_error`.
-pub async fn run(object: &[u8], req: &str) -> Outcome {
-    let mut sel = match new_s3_select(&mut Cursor::new(req.as_bytes().to_vec())) {
+pub async fn run(object: &[u8], request: &str) -> Outcome {
+    let mut sel = match new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())) {
         Ok(s) => s,
         Err(e) => return rejected(&e),
     };
@@ -135,9 +135,9 @@ pub async fn run(object: &[u8], req: &str) -> Outcome {
 }
 
 fn rejected(e: &anyhow::Error) -> Outcome {
-    let (code, msg) = match as_select_error(e) {
-        Some((code, msg, _)) => (code, msg),
+    let (code, message) = match as_select_error(e) {
+        Some((code, message, _)) => (code, message),
         None => ("?".to_string(), e.to_string()),
     };
-    Outcome { request_error: Some((code, msg)), ..Outcome::default() }
+    Outcome { request_error: Some((code, message)), ..Outcome::default() }
 }

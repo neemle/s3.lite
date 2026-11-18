@@ -22,15 +22,15 @@ pub type KeepAlive = BoxFuture<'static, anyhow::Result<Vec<u8>>>;
 /// read (the token fires on end of the body or when the operation closes it), because a reply written earlier makes the
 /// peer stop sending. `ctx` is the request context: it ends the wait for the body read.
 pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>) -> Response {
-    let (tx, rx) = mpsc::channel::<Bytes>(4);
+    let (sender, receiver) = mpsc::channel::<Bytes>(4);
     let (ready_tx, ready_rx) = oneshot::channel::<()>();
     let wait_for_body = body_read.is_some();
-    tokio::spawn(feed(Feed { tx, ok: true }, work, ctx, body_read, ready_tx));
+    tokio::spawn(feed(Feed { tx: sender, ok: true }, work, ctx, body_read, ready_tx));
     if wait_for_body {
         // The reply starts once the request body is read: an answer sent earlier makes the peer stop sending.
         let _ = ready_rx.await;
     }
-    let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
+    let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|b| (Ok::<_, std::io::Error>(b), receiver)) });
     Response::new(Body::from_stream(futures::StreamExt::fuse(stream)))
 }
 
@@ -55,9 +55,9 @@ impl Feed {
                 out.extend_from_slice(&payload);
                 self.put(out.into()).await;
             }
-            Err(err) => {
+            Err(error) => {
                 let mut out = vec![1u8];
-                out.extend_from_slice(err.to_string().as_bytes());
+                out.extend_from_slice(error.to_string().as_bytes());
                 self.put(out.into()).await;
             }
         }

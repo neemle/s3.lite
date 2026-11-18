@@ -51,9 +51,9 @@ pub fn new_byte_pool_cap(max_size: u64, width: isize, capwidth: isize) -> BytePo
 impl BytePoolCap {
     /// Populate - populates and pre-warms the byte pool, this function is non-blocking.
     pub fn populate(&self) {
-        for mut buf in alloc_aligned(self.c_cap, self.wcap) {
-            buf.truncate(self.w);
-            self.put(buf);
+        for mut buffer in alloc_aligned(self.c_cap, self.wcap) {
+            buffer.truncate(self.w);
+            self.put(buffer);
         }
     }
 
@@ -71,10 +71,10 @@ impl BytePoolCap {
     }
 
     /// Put returns the given Buffer to the BytePool.
-    pub fn put(&self, mut b: Vec<u8>) {
+    pub fn put(&self, mut bytes: Vec<u8>) {
         // (Go: `if bp == nil { return }` - no nil receivers in Rust)
 
-        if b.capacity() != self.wcap {
+        if bytes.capacity() != self.wcap {
             // someone tried to put back buffer which is not part of this buffer pool
             // we simply don't put this back into pool, a modified buffer provided
             // by this package is no more usable, callers make sure to not modify
@@ -85,8 +85,8 @@ impl BytePoolCap {
         let mut c = self.c.lock();
         if c.len() < self.c_cap {
             // buffer went back into pool
-            b.truncate(self.w);
-            c.push_back(b);
+            bytes.truncate(self.w);
+            c.push_back(bytes);
         } else {
             // buffer didn't go back into pool, just discard
         }

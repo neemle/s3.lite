@@ -23,8 +23,8 @@ fn comp_err(e: FErr) -> CompErr {
 }
 
 // io.ReadFull: an empty read at the end of the input is io.EOF, a short one io.ErrUnexpectedEOF
-fn read_full(r: &mut Br, buf: &mut [u8]) -> Result<(), CompErr> {
-    match flate_read_full(r, buf).1 {
+fn read_full(r: &mut Br, buffer: &mut [u8]) -> Result<(), CompErr> {
+    match flate_read_full(r, buffer).1 {
         None => Ok(()),
         Some(e) => Err(comp_err(e)),
     }
@@ -157,36 +157,36 @@ impl GzipReader {
     // io.ReadFull(decomp, buf) with the special cases of the goroutine for io.ErrUnexpectedEOF, then the trailer at the
     // end of a member (a member that goes on with another one carries no error)
     fn fill_block(&mut self) -> Msg {
-        let mut buf = vec![0u8; BLOCK_SIZE];
-        let (n, mut err) = self.dec.read_full(&mut self.r, &mut buf);
-        if err == Some(FErr::UnexpectedEof) {
-            err = if n > 0 {
+        let mut buffer = vec![0u8; BLOCK_SIZE];
+        let (n, mut error) = self.dec.read_full(&mut self.r, &mut buffer);
+        if error == Some(FErr::UnexpectedEof) {
+            error = if n > 0 {
                 None
             } else {
                 self.dec.read(&mut self.r, &mut []).1
             };
-            err = err.filter(|e| *e != FErr::Eof);
+            error = error.filter(|e| *e != FErr::Eof);
         }
-        buf.truncate(n);
-        self.crc.update(&buf);
-        let mut err = err.map(comp_err);
-        if err == Some(CompErr::Eof) {
-            err = self.member_end();
+        buffer.truncate(n);
+        self.crc.update(&buffer);
+        let mut error = error.map(comp_err);
+        if error == Some(CompErr::Eof) {
+            error = self.member_end();
         }
-        Msg { b: buf, err }
+        Msg { b: buffer, err: error }
     }
 
     // the goroutine's loop up to the next message (an empty block without error is not sent)
     fn produce(&mut self) {
         loop {
-            let msg = self.fill_block();
-            if msg.err.is_none() && msg.b.is_empty() {
+            let message = self.fill_block();
+            if message.err.is_none() && message.b.is_empty() {
                 continue;
             }
-            if msg.err.is_some() {
+            if message.err.is_some() {
                 self.running = false;
             }
-            self.queue.push_back(msg);
+            self.queue.push_back(message);
             return;
         }
     }
@@ -202,14 +202,14 @@ impl GzipReader {
     // dropped)
     fn next_message(&mut self) -> Result<(), CompErr> {
         self.run_ahead();
-        let msg = self.queue.pop_front().expect("message");
-        match msg.err {
+        let message = self.queue.pop_front().expect("message");
+        match message.err {
             Some(CompErr::Eof) => self.last_block = true,
             Some(e) => return Err(e),
             None => {}
         }
         self.holding = true;
-        self.current = msg.b;
+        self.current = message.b;
         self.roff = 0;
         Ok(())
     }

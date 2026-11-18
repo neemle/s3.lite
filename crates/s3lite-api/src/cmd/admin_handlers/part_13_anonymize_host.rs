@@ -17,10 +17,10 @@ pub(crate) fn anonymize_host(host_anonymizer: &mut HashMap<String, String>, endp
     let current_url = endpoint.string();
 
     // mapIfNotPresent - Maps the given key to the value only if the key is not present in the map
-    let map_if_not_present = |m: &mut HashMap<String, String>, key: &str, val: &str| {
+    let map_if_not_present = |m: &mut HashMap<String, String>, key: &str, value: &str| {
         let found = m.contains_key(key);
         if !found {
-            m.insert(key.to_string(), val.to_string());
+            m.insert(key.to_string(), value.to_string());
         }
     };
 

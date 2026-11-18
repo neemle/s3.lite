@@ -68,7 +68,7 @@ impl KVS {
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
 pub(crate) fn go_marshal_value(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
     match v {
-        serde_json::Value::String(st) => go_marshal_string(st, out),
+        serde_json::Value::String(state) => go_marshal_string(state, out),
         serde_json::Value::Number(n) if n.is_f64() => {
             out.extend_from_slice(crate::internal::s3select::json::json_float(n.as_f64().unwrap_or(0.0)).as_bytes());
         }
@@ -113,14 +113,14 @@ pub(crate) fn go_marshal_key(key: &str, out: &mut Vec<u8>) {
 
 /// goMarshalString appends the encoding/json encoding of a string with the HTML escaping json.Marshal and json.Encoder
 /// apply by default: `<`, `>`, `&`, U+2028 and U+2029 become \u escapes (serde_json writes the other escapes alike).
-pub(crate) fn go_marshal_string(st: &str, out: &mut Vec<u8>) {
+pub(crate) fn go_marshal_string(state: &str, out: &mut Vec<u8>) {
     // an invalid byte is written as U+FFFD
-    go_marshal_string_keep_bytes(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(st), out);
+    go_marshal_string_keep_bytes(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(state), out);
 }
 
 // goMarshalString where the stand-ins of invalid bytes stay what they are
-fn go_marshal_string_keep_bytes(st: &str, out: &mut Vec<u8>) {
-    let plain = serde_json::to_string(st).unwrap_or_default();
+fn go_marshal_string_keep_bytes(state: &str, out: &mut Vec<u8>) {
+    let plain = serde_json::to_string(state).unwrap_or_default();
     for c in plain.chars() {
         match c {
             '<' => out.extend_from_slice(b"\\u003c"),
@@ -219,7 +219,7 @@ impl std::ops::DerefMut for DecoderCore {
 /// If emitDepth is < 0, values at every depth will be emitted.
 pub fn new_decoder(r: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
     let (meta_tx, meta_rx) = bounded::<Box<MetaValue>>(128);
-    let err = Arc::new(PMutex::new(None));
+    let error = Arc::new(PMutex::new(None));
     let pos = Arc::new(AtomicI64::new(0));
     let mut d = DecoderCore {
         scanner: new_scanner(r),
@@ -231,7 +231,7 @@ pub fn new_decoder(r: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         depth: 0,
         scratch: Scratch { data: vec![0u8; 1024], fill: 0 },
         meta_ch: meta_tx,
-        err: err.clone(),
+        err: error.clone(),
         pos_shared: pos.clone(),
         line_no: 0,
         line_start: 0,
@@ -240,7 +240,7 @@ pub fn new_decoder(r: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         d.emit_depth = 0;
         d.emit_recursive = true;
     }
-    Decoder { core: Some(Box::new(d)), meta_ch: meta_rx, err, pos }
+    Decoder { core: Some(Box::new(d)), meta_ch: meta_rx, err: error, pos }
 }
 
 impl Decoder {

@@ -18,17 +18,17 @@ impl XlMetaV2 {
     /// stay as is, if you wish to update all values you should
     /// update all metadata freshly before calling this function
     /// in-case you wish to clear existing metadata.
-    pub fn update_object_version(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn update_object_version(&mut self, file_info: FileInfo) -> Result<()> {
         let x = self;
-        let mut fi = fi;
-        if fi.version_id == "" {
+        let mut file_info = file_info;
+        if file_info.version_id == "" {
             // this means versioning is not yet
             // enabled or suspend i.e all versions
             // are basically default value i.e "null"
-            fi.version_id = NULL_VERSION_ID.to_string();
+            file_info.version_id = NULL_VERSION_ID.to_string();
         }
 
-        let uv = version_id_bytes(&fi.version_id)?;
+        let uv = version_id_bytes(&file_info.version_id)?;
 
         for i in 0..x.versions.len() {
             if x.versions[i].header.version_id != uv {
@@ -39,7 +39,7 @@ impl XlMetaV2 {
                 return Err(RequestError::MethodNotAllowed.into());
             } else if htype == OBJECT_TYPE {
                 let mut ver = x.get_idx(i as isize)?;
-                apply_metadata_update(ver.object_v2.as_mut().unwrap(), &fi);
+                apply_metadata_update(ver.object_v2.as_mut().unwrap(), &file_info);
                 return x.set_idx(i as isize, ver);
             }
         }
@@ -48,31 +48,31 @@ impl XlMetaV2 {
     }
 
     /// AddVersion adds a new version
-    pub fn add_version(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn add_version(&mut self, file_info: FileInfo) -> Result<()> {
         let x = self;
-        let mut fi = fi;
+        let mut file_info = file_info;
         // Refuse to persist metadata no shard size can be derived from. This is the
         // single funnel every version write passes through, so rejecting here keeping
         // the poison off disk rather than relying on every reader to cope with it.
-        if fi.has_negative_part_size() {
+        if file_info.has_negative_part_size() {
             return Err(StorageError::FileCorrupt.into());
         }
 
-        if fi.version_id == "" {
+        if file_info.version_id == "" {
             // this means versioning is not yet
             // enabled or suspend i.e all versions
             // are basically default value i.e "null"
-            fi.version_id = NULL_VERSION_ID.to_string();
+            file_info.version_id = NULL_VERSION_ID.to_string();
         }
 
-        let uv = version_id_bytes(&fi.version_id)?;
+        let uv = version_id_bytes(&file_info.version_id)?;
 
         let mut dd = [0u8; 16];
-        if fi.data_dir != "" {
-            dd = *uuid::Uuid::parse_str(&fi.data_dir)?.as_bytes();
+        if file_info.data_dir != "" {
+            dd = *uuid::Uuid::parse_str(&file_info.data_dir)?.as_bytes();
         }
 
-        let ventry = x.new_version_entry(&fi, uv, dd);
+        let ventry = x.new_version_entry(&file_info, uv, dd);
         if !ventry.valid() {
             return Err(anyhow!("internal error: invalid version entry generated"));
         }
@@ -91,26 +91,26 @@ impl XlMetaV2 {
     }
 
     /// The version entry that AddVersion stores for fi; an object version also saves the inline data of fi.
-    fn new_version_entry(&mut self, fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Version {
+    fn new_version_entry(&mut self, file_info: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Version {
         let mut ventry = XlMetaV2Version {
             written_by_version: self.settings.version_unix,
             ..Default::default()
         };
 
-        if fi.deleted {
+        if file_info.deleted {
             ventry.type_ = DELETE_TYPE;
             ventry.delete_marker = Some(Box::new(XlMetaV2DeleteMarker {
                 version_id: uv,
-                mod_time: fi.mod_time.unix_nanos(),
-                meta_sys: msgp::Nilable::new(delete_marker_metadata(fi.clone()).into_iter().collect()),
+                mod_time: file_info.mod_time.unix_nanos(),
+                meta_sys: msgp::Nilable::new(delete_marker_metadata(file_info.clone()).into_iter().collect()),
             }));
         } else {
             ventry.type_ = OBJECT_TYPE;
-            ventry.object_v2 = Some(Box::new(new_object_version(fi, uv, dd)));
+            ventry.object_v2 = Some(Box::new(new_object_version(file_info, uv, dd)));
             // If asked to save data.
-            let fi_data_len = fi.data.as_ref().map_or(0, std::vec::Vec::len);
-            if fi_data_len > 0 || fi.size == 0 {
-                self.data.replace(&fi.version_id, fi.data.as_deref().unwrap_or(&[]));
+            let fi_data_len = file_info.data.as_ref().map_or(0, std::vec::Vec::len);
+            if fi_data_len > 0 || file_info.size == 0 {
+                self.data.replace(&file_info.version_id, file_info.data.as_deref().unwrap_or(&[]));
             }
         }
         ventry
@@ -178,14 +178,14 @@ impl XlMetaV2 {
     }
 
     /// ToFileInfoFor is ToFileInfo with the request in a struct.
-    pub fn to_file_info_for(&self, req: &FileInfoRequest) -> Result<FileInfo> {
+    pub fn to_file_info_for(&self, request: &FileInfoRequest) -> Result<FileInfo> {
         let x = self;
-        let uv = requested_version_bytes(req.version_id)?;
+        let uv = requested_version_bytes(request.version_id)?;
         let mut scan = VersionScan::new(x.versions.len());
         for ver in x.versions.iter() {
-            scan.visit(x, ver, req, uv)?;
+            scan.visit(x, ver, request, uv)?;
         }
-        scan.into_result(req)
+        scan.into_result(request)
     }
 
     /// ListVersions lists current versions, and current deleted
@@ -196,12 +196,12 @@ impl XlMetaV2 {
         let x = self;
         let mut versions: Vec<FileInfo> = Vec::with_capacity(x.versions.len());
 
-        let mut dst = XlMetaV2Version::default();
+        let mut destination = XlMetaV2Version::default();
         for version in x.versions.iter() {
-            dst.unmarshal_v(x.meta_v, &version.meta)?;
-            let mut fi = dst.to_file_info(volume, path, all_parts)?;
-            fi.num_versions = x.versions.len() as isize;
-            versions.push(fi);
+            destination.unmarshal_v(x.meta_v, &version.meta)?;
+            let mut file_info = destination.to_file_info(volume, path, all_parts)?;
+            file_info.num_versions = x.versions.len() as isize;
+            versions.push(file_info);
         }
 
         for i in 0..versions.len() {
@@ -249,14 +249,14 @@ impl VersionScan {
         }
     }
 
-    fn visit(&mut self, x: &XlMetaV2, ver: &XlMetaV2ShallowVersion, req: &FileInfoRequest, uv: [u8; 16]) -> Result<()> {
+    fn visit(&mut self, x: &XlMetaV2, ver: &XlMetaV2ShallowVersion, request: &FileInfoRequest, uv: [u8; 16]) -> Result<()> {
         let header = &ver.header;
         // skip listing free-version unless explicitly requested via versionID
         if header.free_version() {
             self.non_free_versions -= 1;
             // remember the latest free version; will return this FileInfo if no non-free version remain
-            if req.incl_free_vers && self.free_fi.is_none() {
-                self.free_fi = x.free_version_file_info(ver, req);
+            if request.incl_free_vers && self.free_fi.is_none() {
+                self.free_fi = x.free_version_file_info(ver, request);
             }
 
             if header.version_id != uv {
@@ -268,7 +268,7 @@ impl VersionScan {
         }
 
         // We need a specific version, skip...
-        if req.version_id != "" && uv != header.version_id {
+        if request.version_id != "" && uv != header.version_id {
             self.is_latest = false;
             self.succ_mod_time = header.mod_time;
             return Ok(());
@@ -278,7 +278,7 @@ impl VersionScan {
         self.found = true;
         let mut version = XlMetaV2Version::default();
         version.unmarshal_v(x.meta_v, &ver.meta)?;
-        self.fi = version.to_file_info(req.volume, req.path, req.all_parts)?;
+        self.fi = version.to_file_info(request.volume, request.path, request.all_parts)?;
         self.fi.is_latest = self.is_latest;
         if self.succ_mod_time != 0 {
             self.fi.successor_mod_time = time_unix_nano(self.succ_mod_time);
@@ -286,16 +286,16 @@ impl VersionScan {
         Ok(())
     }
 
-    fn into_result(self, req: &FileInfoRequest) -> Result<FileInfo> {
+    fn into_result(self, request: &FileInfoRequest) -> Result<FileInfo> {
         if self.found {
-            let mut fi = self.fi;
-            fi.num_versions = self.non_free_versions;
-            return Ok(fi);
+            let mut file_info = self.fi;
+            file_info.num_versions = self.non_free_versions;
+            return Ok(file_info);
         }
-        if req.version_id != "" {
+        if request.version_id != "" {
             return Err(StorageError::FileVersionNotFound.into());
         }
-        if req.incl_free_vers
+        if request.incl_free_vers
             && self.non_free_versions == 0
             && let Some(free_fi) = self.free_fi
         {
@@ -308,10 +308,10 @@ impl VersionScan {
 impl XlMetaV2 {
     /// The FileInfo of a free version, as the latest free version remaining. Decoding errors give None, which
     /// ends up as StorageError::FileNotFound.
-    fn free_version_file_info(&self, ver: &XlMetaV2ShallowVersion, req: &FileInfoRequest) -> Option<FileInfo> {
+    fn free_version_file_info(&self, ver: &XlMetaV2ShallowVersion, request: &FileInfoRequest) -> Option<FileInfo> {
         let mut free_ver = XlMetaV2Version::default();
         free_ver.unmarshal_v(self.meta_v, &ver.meta).ok()?;
-        let mut free_fi = free_ver.to_file_info(req.volume, req.path, req.all_parts).ok()?;
+        let mut free_fi = free_ver.to_file_info(request.volume, request.path, request.all_parts).ok()?;
         free_fi.is_latest = true; // when this is returned, it would be the latest free version remaining.
         Some(free_fi)
     }
@@ -341,77 +341,77 @@ fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
 }
 
 /// Metadata is only updated to new values, existing values stay as is.
-fn apply_metadata_update(o2: &mut XlMetaV2Object, fi: &FileInfo) {
-    for (k, v) in fi.metadata.iter() {
+fn apply_metadata_update(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
+    for (k, v) in file_info.metadata.iter() {
         if has_reserved_prefix_longer_equal_fold(k) {
             o2.meta_sys.insert(to_logical(k).into_owned(), msgp::go_string_to_bytes(v).into_owned());
         } else {
             o2.meta_user.insert(k.clone(), v.clone());
         }
     }
-    if !fi.mod_time.is_zero() {
-        o2.mod_time = fi.mod_time.unix_nanos();
+    if !file_info.mod_time.is_zero() {
+        o2.mod_time = file_info.mod_time.unix_nanos();
     }
 }
 
 /// The object version that AddVersion stores for fi (not a delete marker).
-fn new_object_version(fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Object {
+fn new_object_version(file_info: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Object {
     let mut o2 = XlMetaV2Object {
         version_id: uv,
         data_dir: dd,
-        size: fi.size,
-        mod_time: fi.mod_time.unix_nanos(),
+        size: file_info.size,
+        mod_time: file_info.mod_time.unix_nanos(),
         erasure_algorithm: REED_SOLOMON,
-        erasure_m: fi.erasure.data_blocks,
-        erasure_n: fi.erasure.parity_blocks,
-        erasure_block_size: fi.erasure.block_size,
-        erasure_index: fi.erasure.index,
+        erasure_m: file_info.erasure.data_blocks,
+        erasure_n: file_info.erasure.parity_blocks,
+        erasure_block_size: file_info.erasure.block_size,
+        erasure_index: file_info.erasure.index,
         bitrot_checksum_algo: HIGHWAY_HASH,
-        erasure_dist: vec![0u8; fi.erasure.distribution.len()],
-        part_numbers: vec![0usize; fi.parts.len()],
+        erasure_dist: vec![0u8; file_info.erasure.distribution.len()],
+        part_numbers: vec![0usize; file_info.parts.len()],
         part_e_tags: msgp::Nilable::nil(),
-        part_sizes: vec![0i64; fi.parts.len()],
-        part_actual_sizes: msgp::Nilable::new(vec![0i64; fi.parts.len()]),
+        part_sizes: vec![0i64; file_info.parts.len()],
+        part_actual_sizes: msgp::Nilable::new(vec![0i64; file_info.parts.len()]),
         meta_sys: msgp::Nilable::make(),
-        meta_user: msgp::Nilable::new(IndexMap::with_capacity(fi.metadata.len())),
+        meta_user: msgp::Nilable::new(IndexMap::with_capacity(file_info.metadata.len())),
         ..Default::default()
     };
-    fill_parts(&mut o2, fi);
-    for i in 0..fi.erasure.distribution.len() {
-        o2.erasure_dist[i] = fi.erasure.distribution[i] as u8;
+    fill_parts(&mut o2, file_info);
+    for i in 0..file_info.erasure.distribution.len() {
+        o2.erasure_dist[i] = file_info.erasure.distribution[i] as u8;
     }
-    copy_metadata(&mut o2, fi);
-    copy_transition(&mut o2, fi);
+    copy_metadata(&mut o2, file_info);
+    copy_transition(&mut o2, file_info);
     o2
 }
 
-fn fill_parts(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+fn fill_parts(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
     // Only add etags if any.
-    if fi.parts.iter().any(|part| part.e_tag != "") {
-        o2.part_e_tags = msgp::Nilable::new(vec![String::new(); fi.parts.len()]);
+    if file_info.parts.iter().any(|part| part.e_tag != "") {
+        o2.part_e_tags = msgp::Nilable::new(vec![String::new(); file_info.parts.len()]);
     }
     // Only add indices if any.
-    if fi.parts.iter().any(|part| part.index.len() > 0) {
-        o2.part_indices = msgp::Nilable::new(vec![Vec::new(); fi.parts.len()]);
+    if file_info.parts.iter().any(|part| part.index.len() > 0) {
+        o2.part_indices = msgp::Nilable::new(vec![Vec::new(); file_info.parts.len()]);
     }
 
-    for i in 0..fi.parts.len() {
-        o2.part_sizes[i] = fi.parts[i].size;
-        if o2.part_e_tags.len() > 0 && fi.parts[i].e_tag != "" {
-            o2.part_e_tags[i] = fi.parts[i].e_tag.clone();
+    for i in 0..file_info.parts.len() {
+        o2.part_sizes[i] = file_info.parts[i].size;
+        if o2.part_e_tags.len() > 0 && file_info.parts[i].e_tag != "" {
+            o2.part_e_tags[i] = file_info.parts[i].e_tag.clone();
         }
-        o2.part_numbers[i] = fi.parts[i].number;
-        o2.part_actual_sizes[i] = fi.parts[i].actual_size;
+        o2.part_numbers[i] = file_info.parts[i].number;
+        o2.part_actual_sizes[i] = file_info.parts[i].actual_size;
         if o2.part_indices.len() > i {
-            o2.part_indices[i] = fi.parts[i].index.clone();
+            o2.part_indices[i] = file_info.parts[i].index.clone();
         }
     }
 }
 
-fn copy_metadata(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+fn copy_metadata(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
     let tier_fvid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID);
     let tier_fv_marker_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER);
-    for (k, v) in fi.metadata.iter() {
+    for (k, v) in file_info.metadata.iter() {
         if !has_reserved_prefix_longer_equal_fold(k) {
             o2.meta_user.insert(k.clone(), v.clone());
             continue;
@@ -430,19 +430,19 @@ fn copy_metadata(o2: &mut XlMetaV2Object, fi: &FileInfo) {
 }
 
 /// Records the tiering state and the checksum of fi in the system metadata.
-fn copy_transition(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+fn copy_transition(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
     let tier_fields = [
-        (&META_TIER_STATUS, &fi.transition_status),
-        (&META_TIER_OBJ_NAME, &fi.transitioned_obj_name),
-        (&META_TIER_VERSION_ID, &fi.transition_version_id),
-        (&META_TIER_NAME, &fi.transition_tier),
+        (&META_TIER_STATUS, &file_info.transition_status),
+        (&META_TIER_OBJ_NAME, &file_info.transitioned_obj_name),
+        (&META_TIER_VERSION_ID, &file_info.transition_version_id),
+        (&META_TIER_NAME, &file_info.transition_tier),
     ];
     for (key, value) in tier_fields {
         if value != "" {
             o2.meta_sys.insert(key.to_string(), value.clone().into_bytes());
         }
     }
-    if let Some(cs) = &fi.checksum
+    if let Some(cs) = &file_info.checksum
         && cs.len() > 0
     {
         o2.meta_sys.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "crc"), cs.clone());

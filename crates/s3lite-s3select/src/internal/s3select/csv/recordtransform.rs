@@ -93,14 +93,14 @@ impl RecordTransform {
 
 // every occurrence of the one-byte record delimiter becomes a newline
 fn replace_delimiter(p: &mut [u8], delimiter: &[u8]) {
-    let mut idx: usize = 0;
-    while idx < p.len() {
-        let i = bytes_index(&p[idx..], delimiter);
+    let mut index: usize = 0;
+    while index < p.len() {
+        let i = bytes_index(&p[index..], delimiter);
         if i < 0 {
             break;
         }
-        idx += i as usize;
-        p[idx] = b'\n';
+        index += i as usize;
+        p[index] = b'\n';
     }
 }
 
@@ -108,16 +108,16 @@ fn replace_delimiter(p: &mut [u8], delimiter: &[u8]) {
 // p = append(p[:idx+1], p[idx+2:]...) shrinks the slice in place; plen tracks len(p).
 fn collapse_delimiter(p: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
     let mut plen: usize = p.len();
-    let mut idx: usize = 0;
-    while idx < plen {
-        let i = bytes_index(&p[idx..plen], delimiter);
+    let mut index: usize = 0;
+    while index < plen {
+        let i = bytes_index(&p[index..plen], delimiter);
         if i < 0 {
             break;
         }
-        idx += i as usize;
+        index += i as usize;
 
-        p[idx] = b'\n';
-        p.copy_within(idx + 2..plen, idx + 1);
+        p[index] = b'\n';
+        p.copy_within(index + 2..plen, index + 1);
         plen -= 1;
         n -= 1;
     }

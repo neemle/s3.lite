@@ -57,7 +57,7 @@ fn ports_are_object_safe_and_thread_safe() {
 #[test]
 fn the_fakes_coerce_to_the_trait_objects_the_root_crate_uses() {
     let ol: Arc<dyn ObjectLayer> = Arc::new(FakeObjectLayer::default());
-    let st: Arc<dyn StorageAPI> = Arc::new(FakeStorage::new("d"));
+    let state: Arc<dyn StorageAPI> = Arc::new(FakeStorage::new("d"));
     let lk: Arc<dyn RWLocker> = Arc::new(FakeRWLocker::default());
     let iam: Arc<dyn IAMStorageAPI> = Arc::new(FakeIamStore::new());
     let wb: Box<dyn WarmBackend> = Box::new(FakeWarmBackend::default());
@@ -67,7 +67,7 @@ fn the_fakes_coerce_to_the_trait_objects_the_root_crate_uses() {
     }
     assert!(takes_layer(&ol));
     assert!(takes_layer(&*ol));
-    assert_eq!(st.string(), "d");
+    assert_eq!(state.string(), "d");
     drop((lk, iam, wb));
 }
 

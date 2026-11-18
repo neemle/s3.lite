@@ -14,8 +14,8 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use std::sync::atomic::Ordering;
 
 /// `setPutObjHeaders`: ETag, version id, the lifecycle expiration prediction and the stored checksums.
-pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
-    let (checksums, _) = oi.decrypt_checksums(&w.state.cfg, 0, &w.head.headers).await;
+pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, writer: &Write) {
+    let (checksums, _) = oi.decrypt_checksums(&writer.state.cfg, 0, &writer.head.headers).await;
     let checksums = checksums.unwrap_or_default();
     let out = &mut sink.headers;
     if !oi.e_tag.is_empty() {
@@ -26,7 +26,7 @@ pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
     }
     if !oi.bucket.is_empty()
         && !oi.name.is_empty()
-        && let Ok(lc) = w.state.ilm.lifecycle_sys.get_value(&oi.bucket).await
+        && let Ok(lc) = writer.state.ilm.lifecycle_sys.get_value(&oi.bucket).await
     {
         { let h = &mut *out; lc.set_prediction_headers(h, &oi.to_lifecycle_opts()); }
     }
@@ -34,34 +34,34 @@ pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
 }
 
 /// The request id the events carry as a response element (the front sets the same value on the reply).
-pub(crate) fn stamp_request_id(sink: &mut Sink, w: &Write) {
-    if let Some(info) = logger::get_req_info(&w.cx.ctx) {
+pub(crate) fn stamp_request_id(sink: &mut Sink, writer: &Write) {
+    if let Some(info) = logger::get_req_info(&writer.cx.ctx) {
         xhttp::hdr::set(&mut sink.headers, xhttp::AMZ_REQUEST_ID, &info.request_id);
     }
 }
 
 /// Sends the object-created event (and the many-versions event with its audit entry) of a finished write.
-pub(crate) async fn announce(w: &Write, name: event::Name, api: &str, oi: &ObjectInfo, sink: &mut Sink) {
+pub(crate) async fn announce(writer: &Write, name: event::Name, api: &str, oi: &ObjectInfo, sink: &mut Sink) {
     let mut evt = EventArgs {
         event_name: name,
-        bucket_name: w.bucket.clone(),
+        bucket_name: writer.bucket.clone(),
         object: oi.clone(),
-        req_params: event_params(w.state, &w.cx.ctx, &w.head),
+        req_params: event_params(writer.state, &writer.cx.ctx, &writer.head),
         resp_elements: extract_resp_elements(&mut sink.headers),
-        user_agent: w.head.value("User-Agent"),
-        host: handlers::get_source_ip(&w.head.source()),
+        user_agent: writer.head.value("User-Agent"),
+        host: handlers::get_source_ip(&writer.head.source()),
     };
-    send_event_to(w.state, evt.clone());
-    if oi.num_versions > w.state.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
+    send_event_to(writer.state, evt.clone());
+    if oi.num_versions > writer.state.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
         evt.event_name = event::OBJECT_MANY_VERSIONS;
-        send_event_to(w.state, evt);
-        audit_many_versions(&w.state.rt, api, oi);
+        send_event_to(writer.state, evt);
+        audit_many_versions(&writer.state.rt, api, oi);
     }
 }
 
-fn audit_many_versions(rt: &RuntimeState, api: &str, oi: &ObjectInfo) {
+fn audit_many_versions(runtime: &RuntimeState, api: &str, oi: &ObjectInfo) {
     audit_log_internal(
-        rt,
+        runtime,
         &s3lite_ctx::Ctx::background(),
         AuditLogOptions {
             event: "scanner:manyversions".to_string(),
@@ -76,9 +76,9 @@ fn audit_many_versions(rt: &RuntimeState, api: &str, oi: &ObjectInfo) {
 }
 
 /// Schedules the replication of the written object when the replication rules ask for it.
-pub(crate) async fn replicate(w: &Write, oi: &ObjectInfo, opts: s3lite_services::cmd::MustReplicateOptions) {
-    let dsc = must_replicate(w.state, &w.cx.ctx, &w.bucket, &w.key, opts).await;
+pub(crate) async fn replicate(writer: &Write, oi: &ObjectInfo, options: s3lite_services::cmd::MustReplicateOptions) {
+    let dsc = must_replicate(writer.state, &writer.cx.ctx, &writer.bucket, &writer.key, options).await;
     if dsc.replicate_any() {
-        schedule_replication(w.state, &w.cx.ctx, oi.clone(), dsc, replication::OBJECT_REPLICATION_TYPE).await;
+        schedule_replication(writer.state, &writer.cx.ctx, oi.clone(), dsc, replication::OBJECT_REPLICATION_TYPE).await;
     }
 }

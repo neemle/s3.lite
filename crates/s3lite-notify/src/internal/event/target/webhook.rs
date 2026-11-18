@@ -124,17 +124,17 @@ impl WebhookTarget {
 
     pub fn check_active(&self) -> Result<bool> {
         use std::net::ToSocketAddrs;
-        let conn = (|| -> Result<std::net::TcpStream> {
+        let connection = (|| -> Result<std::net::TcpStream> {
             let a = self.addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("no address"))?;
             Ok(std::net::TcpStream::connect_timeout(&a, Duration::from_secs(5))?)
         })();
-        let _conn = match conn {
+        let _conn = match connection {
             Ok(c) => c,
-            Err(err) => {
-                if crate::pkg::net::is_network_or_host_down(&err, false) {
+            Err(error) => {
+                if crate::pkg::net::is_network_or_host_down(&error, false) {
                     return Err(store::StoreError::NotConnected.into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         // defer conn.Close() -> Drop
@@ -144,17 +144,17 @@ impl WebhookTarget {
     // Save - saves the events to the store if queuestore is configured,
     // which will be replayed when the webhook connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
-        let err = self.send(event_data);
-        if let Err(err) = &err
-            && crate::pkg::net::is_network_or_host_down(err, false) {
+        let error = self.send(event_data);
+        if let Err(error) = &error
+            && crate::pkg::net::is_network_or_host_down(error, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-        err
+        error
     }
 
     // send - sends an event to the webhook.
@@ -166,7 +166,7 @@ impl WebhookTarget {
 
         // TODO(port): http.NewRequest + httpClient.Do is async in reqwest; using blocking bridge
         let client = self.http_client.read().clone().unwrap();
-        let mut req = client.post(self.args.endpoint.string()).body(data);
+        let mut request = client.post(self.args.endpoint.string()).body(data);
 
         // Verify if the authToken already contains
         // <Key> <Token> like format, if this is
@@ -175,20 +175,20 @@ impl WebhookTarget {
         let tokens: Vec<&str> = self.args.auth_token.split_whitespace().collect();
         match tokens.len() {
             2 => {
-                req = req.header("Authorization", self.args.auth_token.clone());
+                request = request.header("Authorization", self.args.auth_token.clone());
             }
             1 => {
-                req = req.header("Authorization", format!("{}{}", "Bearer ", self.args.auth_token));
+                request = request.header("Authorization", format!("{}{}", "Bearer ", self.args.auth_token));
             }
             _ => {}
         }
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
 
-        let resp = s3lite_rt::block_on(req.send())?;
-        let status = resp.status();
+        let response = s3lite_rt::block_on(request.send())?;
+        let status = response.status();
         let status_str = status.to_string();
-        let _ = s3lite_rt::block_on(resp.bytes());
+        let _ = s3lite_rt::block_on(response.bytes());
 
         if status.as_u16() >= 200 && status.as_u16() <= 299 {
             // accepted HTTP status codes.
@@ -215,11 +215,11 @@ impl WebhookTarget {
             }
         };
 
-        if let Err(err) = self.send(event_data) {
-            if crate::pkg::net::is_network_or_host_down(&err, false) {
+        if let Err(error) = self.send(event_data) {
+            if crate::pkg::net::is_network_or_host_down(&error, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
 
         // Delete the event from store.
@@ -276,7 +276,7 @@ pub fn new_webhook_target(ctx: tokio_util::sync::CancellationToken, id: &str, ar
     let cancel = ctx.clone();
 
     let queue_store = open_webhook_queue_store(id, &args).inspect_err(|_| cancel.cancel())?;
-    let addr = webhook_addr(&args)?;
+    let address = webhook_addr(&args)?;
 
     let target = Arc::new(WebhookTarget {
         init_once: Default::default(),
@@ -288,7 +288,7 @@ pub fn new_webhook_target(ctx: tokio_util::sync::CancellationToken, id: &str, ar
         store: queue_store,
         cancel,
         cancel_ch: ctx,
-        addr,
+        addr: address,
     });
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.cancel_ch.clone(), target.logger_once.clone());
@@ -304,27 +304,27 @@ fn open_webhook_queue_store(id: &str, args: &WebhookArgs) -> Result<Option<Arc<d
     }
     let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-webhook-", id));
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-    if let Err(err) = qs.open() {
-        return Err(anyhow!("unable to initialize the queue store of Webhook `{id}`: {err}"));
+    if let Err(error) = qs.open() {
+        return Err(anyhow!("unable to initialize the queue store of Webhook `{id}`: {error}"));
     }
     Ok(Some(Arc::new(qs)))
 }
 
 // The webhook addr with the port number format: the endpoint host, plus the default port of the scheme when it has none.
 fn webhook_addr(args: &WebhookArgs) -> Result<String> {
-    let mut addr = args.endpoint.host.clone();
+    let mut address = args.endpoint.host.clone();
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missing_port = crate::pkg::net::split_host_and_port(&args.endpoint.host)
         .err()
         .is_some_and(|e| e.to_string().contains("missing port in address"));
     if missing_port {
         match args.endpoint.scheme.to_lowercase().as_str() {
-            "http" => addr += ":80",
-            "https" => addr += ":443",
+            "http" => address += ":80",
+            "https" => address += ":443",
             _ => return Err(anyhow!("unsupported scheme")),
         }
     }
-    Ok(addr)
+    Ok(address)
 }
 
 impl store::Target for WebhookTarget {

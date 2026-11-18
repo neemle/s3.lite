@@ -77,12 +77,12 @@ impl<'a> WalkDirState<'a> {
         Box::pin(async move {
             let mut current = current;
             let ctx = self.ctx;
-            let opts = self.opts;
+            let options = self.opts;
             let s = self.s;
             if context_canceled(ctx) {
                 return Err(walk_ctx_err(ctx));
             }
-            if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
+            if options.limit > 0 && self.objs_returned >= options.limit as usize {
                 return Ok(());
             }
 
@@ -90,12 +90,12 @@ impl<'a> WalkDirState<'a> {
             // (bytebufferpool is not used; pathJoin allocates)
 
             let mut forward = String::new();
-            if !opts.forward_to.is_empty() && opts.forward_to.starts_with(&current) {
-                forward = opts.forward_to[current.len()..].to_string();
+            if !options.forward_to.is_empty() && options.forward_to.starts_with(&current) {
+                forward = options.forward_to[current.len()..].to_string();
                 // Trim further directories and trailing slash.
-                if let Some(idx) = forward.find('/')
-                    && idx > 0 {
-                        forward.truncate(idx);
+                if let Some(index) = forward.find('/')
+                    && index > 0 {
+                        forward.truncate(index);
                     }
             }
 
@@ -103,7 +103,7 @@ impl<'a> WalkDirState<'a> {
                 Some(mu) => Some(mu.lock().await),
                 None => None,
             };
-            let res = s.list_dir(ctx, "", &opts.bucket, &current, -1).await;
+            let res = s.list_dir(ctx, "", &options.bucket, &current, -1).await;
             drop(guard);
             let mut entries: Vec<String> = match res {
                 Err(err) => {
@@ -111,7 +111,7 @@ impl<'a> WalkDirState<'a> {
                     if !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         internal_log_once_if(ctx, Some(&err), "metacache-walk-scan-dir", &[]);
                     }
-                    let ret: Option<Error> = if opts.report_not_found && s3lite_errkit::has(&err, &StorageError::FileNotFound) && current == opts.base_dir {
+                    let ret: Option<Error> = if options.report_not_found && s3lite_errkit::has(&err, &StorageError::FileNotFound) && current == options.base_dir {
                         Some(anyhow::Error::new(StorageError::FileNotFound))
                     } else {
                         None
@@ -134,7 +134,7 @@ impl<'a> WalkDirState<'a> {
                 if context_canceled(ctx) {
                     return Err(walk_ctx_err(ctx));
                 }
-                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
+                if options.limit > 0 && self.objs_returned >= options.limit as usize {
                     return Ok(());
                 }
                 if !self.prefix.is_empty() && !entry.starts_with(&self.prefix) {
@@ -242,7 +242,7 @@ impl<'a> WalkDirState<'a> {
                 if context_canceled(ctx) {
                     return Err(walk_ctx_err(ctx));
                 }
-                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
+                if options.limit > 0 && self.objs_returned >= options.limit as usize {
                     return Ok(());
                 }
                 if entry.is_empty() {
@@ -254,7 +254,7 @@ impl<'a> WalkDirState<'a> {
                 while !dir_stack.is_empty() && *dir_stack.last().unwrap() < meta.name {
                     let pop = dir_stack.last().unwrap().clone();
                     self.out_send(MetaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
-                    if opts.recursive {
+                    if options.recursive {
                         // Scan folder we found. Should be in correct sort order where we are.
                         let r = self.scan_dir(pop).await;
                         if let Err(err) = r {
@@ -320,7 +320,7 @@ impl<'a> WalkDirState<'a> {
 
             // If directory entry left on stack, pop it now.
             while !dir_stack.is_empty() {
-                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
+                if options.limit > 0 && self.objs_returned >= options.limit as usize {
                     return Ok(());
                 }
                 if context_canceled(ctx) {
@@ -328,7 +328,7 @@ impl<'a> WalkDirState<'a> {
                 }
                 let pop = dir_stack.last().unwrap().clone();
                 self.out_send(MetaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
-                if opts.recursive {
+                if options.recursive {
                     // Scan folder we found. Should be in correct sort order where we are.
                     let r = self.scan_dir(pop).await;
                     internal_log_if(ctx, r.as_ref().err(), &[]);

@@ -23,13 +23,13 @@ pub struct NumericFunc {
 }
 
 /// go_atoi - strconv.Atoi with Go's error text.
-pub fn go_atoi(s: &str) -> std::result::Result<i64, String> {
-    let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", go_quote(s));
-    let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+pub fn go_atoi(text: &str) -> std::result::Result<i64, String> {
+    let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", go_quote(text));
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(syntax());
     }
-    s.parse::<i64>().map_err(|_| format!("strconv.Atoi: parsing {}: value out of range", go_quote(s)))
+    text.parse::<i64>().map_err(|_| format!("strconv.Atoi: parsing {}: value out of range", go_quote(text)))
 }
 
 impl NumericFunc {

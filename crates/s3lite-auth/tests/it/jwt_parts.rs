@@ -182,8 +182,8 @@ fn init_registers_the_three_hmac_signers_once() {
         .map(|s| s.name.as_str())
         .collect();
     assert_eq!(names, ["HS256", "HS384", "HS512"]);
-    let buf = jwt::BASE64_BUF_POOL.get().unwrap().get_value();
-    assert_eq!(buf.len(), jwt::BASE64_BUFFER_SIZE);
+    let buffer = jwt::BASE64_BUF_POOL.get().unwrap().get_value();
+    assert_eq!(buffer.len(), jwt::BASE64_BUFFER_SIZE);
     assert_eq!(jwt::BASE64_BUFFER_SIZE, 65536);
 }
 

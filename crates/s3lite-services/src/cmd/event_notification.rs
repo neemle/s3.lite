@@ -47,17 +47,17 @@ impl EventNotifier {
     }
 
     // Loads notification policies for all buckets into EventNotifier.
-    pub fn set(&self, bucket: &str, meta: &BucketMetadata) {
+    pub fn set(&self, bucket: &str, metadata: &BucketMetadata) {
         let evnot = self;
-        let config = &meta.notification_config;
+        let config = &metadata.notification_config;
         let Some(config) = config else { return };
         let region = evnot.app.cfg.site.read().region();
         let mut config = (**config).clone();
         config.set_region(&region);
-        if let Err(err) = config.ensure_valid(&region, &evnot.target_list) {
+        if let Err(error) = config.ensure_valid(&region, &evnot.target_list) {
             // TODO(port): err.(*event.ErrARNNotFound) type assertion
-            if s3lite_errkit::find::<_, event::ErrARNNotFound>(&err).is_none() {
-                internal_log_if(&GLOBAL_CONTEXT, &err, &[]);
+            if s3lite_errkit::find::<_, event::ErrARNNotFound>(&error).is_none() {
+                internal_log_if(&GLOBAL_CONTEXT, &error, &[]);
             }
         }
         evnot.add_rules_map(bucket, config.to_rules_map());

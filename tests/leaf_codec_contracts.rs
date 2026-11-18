@@ -9,24 +9,24 @@ use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_kernel::domain::kernel::pathjoin::*;
 
-fn hex_of(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn from_hex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+fn from_hex(text: &str) -> Vec<u8> {
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
 }
 
 /// The loop of bitrotSelfTest: hash a growing message, feed every sum back in, return the final sum.
 fn self_test_sum(algo: BitrotAlgorithm) -> Vec<u8> {
     let mut hash = algo.new();
-    let mut msg: Vec<u8> = Vec::new();
+    let mut message: Vec<u8> = Vec::new();
     let mut sum: Vec<u8> = Vec::new();
     let mut i = 0;
     while i < hash.size() * hash.block_size() {
-        let _ = hash.write_from(&msg);
+        let _ = hash.write_from(&message);
         sum = hash.sum(&sum[..0]);
-        msg.extend_from_slice(&sum);
+        message.extend_from_slice(&sum);
         hash.reset();
         i += hash.size();
     }

@@ -52,12 +52,12 @@ impl View {
     }
 
     /// A key, prefix or marker as the response shows it (url-encoded on request).
-    pub(crate) fn enc(&self, s: &str) -> String {
-        s3_encode_name(s, &self.encoding)
+    pub(crate) fn enc(&self, text: &str) -> String {
+        s3_encode_name(text, &self.encoding)
     }
 
-    pub(crate) fn encoded(&self, s: &str) -> Option<String> {
-        non_empty(&self.enc(s))
+    pub(crate) fn encoded(&self, text: &str) -> Option<String> {
+        non_empty(&self.enc(text))
     }
 
     pub(crate) fn encoding_type(&self) -> Option<EncodingType> {
@@ -75,26 +75,26 @@ pub(crate) fn owner() -> Owner {
 }
 
 /// The ETags of encrypted objects are sealed in the metadata: the client sees the ETag of the data it sent.
-pub(crate) async fn reveal_etags(cx: &Cx, objects: &mut [ObjectInfo]) -> S3Result<()> {
-    decrypt_e_tags(&cx.ctx.to_token(), cx.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|e| cx.fail(&e))
+pub(crate) async fn reveal_etags(context: &Cx, objects: &mut [ObjectInfo]) -> S3Result<()> {
+    decrypt_e_tags(&context.ctx.to_token(), context.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|e| context.fail(&e))
 }
 
 /// The storage class of an object as the client sees it (the deployment default for objects that carry none).
-pub(crate) fn storage_class(cx: &Cx, o: &ObjectInfo) -> String {
+pub(crate) fn storage_class(context: &Cx, o: &ObjectInfo) -> String {
     if o.storage_class.is_empty() {
         return GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_string();
     }
-    filter_storage_class(&cx.state.life, &cx.ctx, &o.storage_class)
+    filter_storage_class(&context.state.life, &context.ctx, &o.storage_class)
 }
 
 /// One stored object as an entry of a (v1 or v2) listing.
-pub(crate) fn object_of(cx: &Cx, view: &View, o: &ObjectInfo, owner: Option<Owner>) -> Object {
+pub(crate) fn object_of(context: &Cx, view: &View, o: &ObjectInfo, owner: Option<Owner>) -> Object {
     Object {
         key: Some(view.enc(&o.name)),
         last_modified: Some(ts(&o.mod_time)),
         e_tag: etag(&o.e_tag),
         size: Some(o.size),
-        storage_class: Some(storage_class(cx, o).into()),
+        storage_class: Some(storage_class(context, o).into()),
         owner,
         ..Default::default()
     }

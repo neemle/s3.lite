@@ -26,76 +26,76 @@ fn exit_process(code: i32) {
 }
 
 // fmt.Fprint(Output, ...) / fmt.Fprintln(Output, ...) helpers
-pub(crate) fn fprint(s: &str) {
-    let _ = OUTPUT.lock().write_all(s.as_bytes());
+pub(crate) fn fprint(text: &str) {
+    let _ = OUTPUT.lock().write_all(text.as_bytes());
 }
 
-pub(crate) fn fprintln(s: &str) {
+pub(crate) fn fprintln(text: &str) {
     let mut o = OUTPUT.lock();
-    let _ = o.write_all(s.as_bytes());
+    let _ = o.write_all(text.as_bytes());
     let _ = o.write_all(b"\n");
 }
 
 // Logger interface describes the methods that need to be implemented to satisfy the interface requirements.
 pub trait Logger {
-    fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]);
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]);
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]);
+    fn json(&self, message: &str, args: &[&dyn std::fmt::Display]);
+    fn quiet(&self, message: &str, args: &[&dyn std::fmt::Display]);
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]);
 }
 
-pub fn console_log(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Display]) {
+pub fn console_log(console: &dyn Logger, message: &str, args: &[&dyn std::fmt::Display]) {
     if JSON_FLAG.load(Ordering::SeqCst) {
         // Strip escape control characters from json message
-        let msg = ANSI_RE.replace_all(msg, regex::NoExpand("")).to_string();
-        console.json(&msg, args);
+        let message = ANSI_RE.replace_all(message, regex::NoExpand("")).to_string();
+        console.json(&message, args);
     } else if QUIET_FLAG.load(Ordering::SeqCst) {
         let mut args: Vec<&dyn std::fmt::Display> = args.to_vec();
-        let mut msg: &str = msg;
-        let orig: &str = msg;
-        if !msg.is_empty() && args.is_empty() {
+        let mut message: &str = message;
+        let orig: &str = message;
+        if !message.is_empty() && args.is_empty() {
             args.push(&orig);
-            msg = "%s";
+            message = "%s";
         }
-        console.quiet(&(msg.to_string() + "\n"), &args);
+        console.quiet(&(message.to_string() + "\n"), &args);
     } else {
         let mut args: Vec<&dyn std::fmt::Display> = args.to_vec();
-        let mut msg: &str = msg;
-        let orig: &str = msg;
-        if !msg.is_empty() && args.is_empty() {
+        let mut message: &str = message;
+        let orig: &str = message;
+        if !message.is_empty() && args.is_empty() {
             args.push(&orig);
-            msg = "%s";
+            message = "%s";
         }
-        console.pretty(&(msg.to_string() + "\n"), &args);
+        console.pretty(&(message.to_string() + "\n"), &args);
     }
 }
 
 // Fatal prints only fatal error message with no stack trace
 // it will be called for input validation failures
-pub fn log_fatal(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
-    let msg: &str = msg.as_ref();
+pub fn log_fatal(error: impl AsLogErr, message: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
+    let message: &str = message.as_ref();
     let none;
-    let err = match err.as_log_err() {
+    let error = match error.as_log_err() {
         Some(e) => e,
         None => {
             none = anyhow::anyhow!("a fatal error");
             &none
         }
     };
-    fatal(err, msg, data);
+    fatal(error, message, data);
 }
 
-pub fn fatal(err: &Error, msg: &str, data: &[&dyn std::fmt::Display]) {
-    let msg: String = if msg == "" {
+pub fn fatal(err: &Error, message: &str, data: &[&dyn std::fmt::Display]) {
+    let message: String = if message == "" {
         if !data.is_empty() {
             fmt_sprint(data)
         } else {
             "a fatal error".to_string()
         }
     } else {
-        fmt_sprintf(msg, data)
+        fmt_sprintf(message, data)
     };
     let f = ERROR_FMT_FUNC.read().clone();
-    console_log(&FATAL_MESSAGE, &f(&msg, err, JSON_FLAG.load(Ordering::SeqCst)), &[]);
+    console_log(&FATAL_MESSAGE, &f(&message, err, JSON_FLAG.load(Ordering::SeqCst)), &[]);
 }
 
 pub(crate) static FATAL_MESSAGE: FatalMsg = FatalMsg;
@@ -123,19 +123,19 @@ impl Logger for FatalMsg {
         });
         let log_json = match log_json {
             Ok(j) => j,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         fprintln(&log_json);
         exit_process(1);
     }
 
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        self.pretty(msg, args);
+    fn quiet(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        self.pretty(message, args);
     }
 
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]) {
         // Build the passed error message
-        let err_msg = fmt_sprintf(msg, args);
+        let err_msg = fmt_sprintf(message, args);
 
         let mut tag_printed = false;
 
@@ -198,18 +198,18 @@ impl Logger for InfoMsg {
         });
         let log_json = match log_json {
             Ok(j) => j,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         fprintln(&log_json);
     }
 
     fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        if msg == "" {
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        if message == "" {
             fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            fprint(&fmt_sprintf(&("INFO: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("INFO: ".to_string() + message), args));
         }
     }
 }
@@ -239,46 +239,46 @@ impl Logger for ErrorMsg {
         });
         let log_json = match log_json {
             Ok(j) => j,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         fprintln(&log_json);
     }
 
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        self.pretty(msg, args);
+    fn quiet(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        self.pretty(message, args);
     }
 
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        if msg == "" {
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        if message == "" {
             fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            fprint(&fmt_sprintf(&("ERRO: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("ERRO: ".to_string() + message), args));
         }
     }
 }
 
 // Error :
-pub fn error(msg: &str, data: &[&dyn std::fmt::Display]) {
+pub fn error(message: &str, data: &[&dyn std::fmt::Display]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    console_log(&ERROR_MESSAGE, msg, data);
+    console_log(&ERROR_MESSAGE, message, data);
 }
 
 // Info :
-pub fn info(msg: &str, data: &[&dyn std::fmt::Display]) {
+pub fn info(message: &str, data: &[&dyn std::fmt::Display]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    console_log(&INFO, msg, data);
+    console_log(&INFO, message, data);
 }
 
 // Startup :
-pub fn startup(msg: &str, data: &[&dyn std::fmt::Display]) {
+pub fn startup(message: &str, data: &[&dyn std::fmt::Display]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    console_log(&STARTUP, msg, data);
+    console_log(&STARTUP, message, data);
 }
 
 pub(crate) struct StartupMsg;
@@ -301,18 +301,18 @@ impl Logger for StartupMsg {
         });
         let log_json = match log_json {
             Ok(j) => j,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         fprintln(&log_json);
     }
 
     fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        if msg == "" {
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        if message == "" {
             fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            fprint(&fmt_sprintf(msg, args));
+            fprint(&fmt_sprintf(message, args));
         }
     }
 }
@@ -342,28 +342,28 @@ impl Logger for WarningMsg {
         });
         let log_json = match log_json {
             Ok(j) => j,
-            Err(err) => panic!("{}", err),
+            Err(error) => panic!("{}", error),
         };
         fprintln(&log_json);
     }
 
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        self.pretty(msg, args);
+    fn quiet(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        self.pretty(message, args);
     }
 
-    fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
-        if msg == "" {
+    fn pretty(&self, message: &str, args: &[&dyn std::fmt::Display]) {
+        if message == "" {
             fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            fprint(&fmt_sprintf(&("WARN: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("WARN: ".to_string() + message), args));
         }
     }
 }
 
 // Warning :
-pub fn warning(msg: &str, data: &[&dyn std::fmt::Display]) {
+pub fn warning(message: &str, data: &[&dyn std::fmt::Display]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    console_log(&WARNING_MESSAGE, msg, data);
+    console_log(&WARNING_MESSAGE, message, data);
 }

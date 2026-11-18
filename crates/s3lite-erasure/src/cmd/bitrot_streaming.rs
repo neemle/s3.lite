@@ -19,8 +19,8 @@ impl ShardSink {
     async fn write(&mut self, p: &[u8]) -> Result<usize> {
         match self {
             ShardSink::Ring(w) => w.write_from(p).await,
-            ShardSink::Memory(buf) => {
-                buf.lock().unwrap().extend_from_slice(p);
+            ShardSink::Memory(buffer) => {
+                buffer.lock().unwrap().extend_from_slice(p);
                 Ok(p.len())
             }
         }
@@ -57,7 +57,7 @@ impl StreamingBitrotWriter {
         let _ = self.h.write_from(p); // Go ignores the returned error
         let hash_bytes = self.h.sum(&[]);
         let res = self.write_hashed(&hash_bytes, p).await;
-        res.inspect_err(|err| (self.close_with_err)(err))
+        res.inspect_err(|error| (self.close_with_err)(error))
     }
 
     // Checks that a block of `len` bytes may be written; a block shorter than the shard size is the last one.
@@ -87,7 +87,7 @@ impl StreamingBitrotWriter {
     pub async fn close(&mut self) -> Result<()> {
         // Close the underlying writer.
         // This will also flush the ring buffer if used.
-        let err = self.iow.close().await;
+        let error = self.iow.close().await;
 
         // Wait for all data to be written before returning else it causes race conditions.
         // Race condition is because of io.PipeWriter implementation. i.e consider the following
@@ -105,15 +105,15 @@ impl StreamingBitrotWriter {
         if let (Some(byte_buf), Some(pool)) = (self.byte_buf.take(), &self.pool) {
             pool.put(byte_buf);
         }
-        err
+        error
     }
 }
 
 // newStreamingBitrotWriterBuffer returns streaming bitrot writer implementation.
 // The output is appended to the supplied shared buffer.
-pub fn new_streaming_bitrot_writer_buffer(buf: Arc<std::sync::Mutex<Vec<u8>>>, algo: BitrotAlgorithm, shard_size: i64) -> ShardWriter {
+pub fn new_streaming_bitrot_writer_buffer(buffer: Arc<std::sync::Mutex<Vec<u8>>>, algo: BitrotAlgorithm, shard_size: i64) -> ShardWriter {
     ShardWriter::Streaming(StreamingBitrotWriter {
-        iow: ShardSink::Memory(buf),
+        iow: ShardSink::Memory(buffer),
         h: algo.new(),
         shard_size: shard_size,
         can_close: None,
@@ -148,8 +148,8 @@ pub(crate) fn new_streaming_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &Shar
     let ShardFileSpec { origvolume, volume, file_path, length, algo, shard_size } = *file;
     let h = algo.new();
     let ShardIo { drive_timeout, pool } = io;
-    let buf = pool.get_value();
-    let rb = ringbuffer::new_buffer(buf.clone() /* buf[:cap(buf)] */).set_blocking(true);
+    let buffer = pool.get_value();
+    let rb = ringbuffer::new_buffer(buffer.clone() /* buf[:cap(buf)] */).set_blocking(true);
 
     let rb_close = rb.clone();
     let can_close = TaskTracker::new();
@@ -160,7 +160,7 @@ pub(crate) fn new_streaming_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &Shar
         h: h,
         shard_size: shard_size,
         can_close: Some(can_close.clone()),
-        byte_buf: Some(buf),
+        byte_buf: Some(buffer),
         pool: Some(pool),
         finished: false,
     };
@@ -192,7 +192,7 @@ pub(crate) struct StreamingBitrotReader {
 }
 
 impl StreamingBitrotReader {
-    pub async fn read_at_offset(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
+    pub async fn read_at_offset(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize> {
         if offset % self.shard_size != 0 {
             // Offset should always be aligned to b.shardSize
             // Can never happen unless there are programmer bugs
@@ -217,20 +217,20 @@ impl StreamingBitrotReader {
         self.h.reset();
         let rc = self.rc.as_mut().unwrap();
         rc.read_exact(&mut self.hash_bytes).await?;
-        rc.read_exact(buf).await?;
-        let _ = self.h.write_from(buf); // Go ignores the returned error
+        rc.read_exact(buffer).await?;
+        let _ = self.h.write_from(buffer); // Go ignores the returned error
         if self.h.sum(&[]) != self.hash_bytes {
             return Err(StorageError::FileCorrupt.into());
         }
-        self.curr_offset += buf.len() as i64;
-        Ok(buf.len())
+        self.curr_offset += buffer.len() as i64;
+        Ok(buffer.len())
     }
 }
 
 #[async_trait::async_trait]
 impl ReadAt for StreamingBitrotReader {
-    async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
-        StreamingBitrotReader::read_at_offset(self, buf, offset).await
+    async fn read_at(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize> {
+        StreamingBitrotReader::read_at_offset(self, buffer, offset).await
     }
 
     // the stream is released by dropping it
@@ -273,13 +273,13 @@ pub(crate) fn new_streaming_bitrot_reader(disk: Arc<dyn StorageAPI>, data: Vec<u
 pub(crate) struct BitrotRingReader(pub Arc<ringbuffer::RingBuffer>);
 
 impl tokio::io::AsyncRead for BitrotRingReader {
-    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let rb = this.0.clone();
-        let dst = buf.initialize_unfilled();
-        let (n, err) = s3lite_rt::blocking(|| rb.read_into(dst));
+        let destination = buffer.initialize_unfilled();
+        let (n, err) = s3lite_rt::blocking(|| rb.read_into(destination));
         if n > 0 {
-            buf.advance(n);
+            buffer.advance(n);
             return std::task::Poll::Ready(Ok(()));
         }
         match err {

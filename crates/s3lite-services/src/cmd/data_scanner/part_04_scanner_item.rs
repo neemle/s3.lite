@@ -169,10 +169,10 @@ impl ScannerItem {
 
                 if HEAL_DELETE_DANGLING {
                     let done = svc.scanner.scanner_metrics.time(ScannerMetricCleanAbandoned);
-                    let err = obj_api.check_abandoned_parts(ctx, &i.bucket, &i.object_path(), admin_types::HealOpts { remove: HEAL_DELETE_DANGLING, ..Default::default() }).await;
+                    let error = obj_api.check_abandoned_parts(ctx, &i.bucket, &i.object_path(), admin_types::HealOpts { remove: HEAL_DELETE_DANGLING, ..Default::default() }).await;
                     done();
-                    if let Err(err) = err {
-                        healing_log_if(ctx, anyhow!("unable to check object {}/{} for abandoned data: {}", i.bucket, i.object_path(), err), &[&i.object_path()]);
+                    if let Err(error) = error {
+                        healing_log_if(ctx, anyhow!("unable to check object {}/{} for abandoned data: {}", i.bucket, i.object_path(), error), &[&i.object_path()]);
                     }
                 }
             }
@@ -186,8 +186,8 @@ impl ScannerItem {
 
         let vc = match svc.app.buckets.bucket_versioning_sys.get_value(&i.bucket).await {
             Ok(vc) => vc,
-            Err(err) => {
-                scanner_log_once_if(ctx, err, &i.bucket, &[]);
+            Err(error) => {
+                scanner_log_once_if(ctx, error, &i.bucket, &[]);
                 return;
             }
         };
@@ -200,8 +200,8 @@ impl ScannerItem {
             for oi in obj_infos.iter() {
                 let actual_sz = match oi.get_actual_size() {
                     Ok(v) => v,
-                    Err(err) => {
-                        scanner_log_if(ctx, err, &[]);
+                    Err(error) => {
+                        scanner_log_if(ctx, error, &[]);
                         continue;
                     }
                 };
@@ -224,9 +224,9 @@ impl ScannerItem {
         let evaluator = lifecycle::new_evaluator((**i.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(lr.clone())).with_replication_config(i.replication.config.clone());
         let events = match evaluator.evaluate(&obj_opts) {
             Ok(e) => e,
-            Err(err) => {
+            Err(error) => {
                 // This error indicates that the objOpts passed to Eval is invalid.
-                bug_log_if(ctx, err, &[&i.bucket]);
+                bug_log_if(ctx, error, &[&i.bucket]);
                 done(obj_infos.len() as i32); // end ILM check timer
                 return;
             }
@@ -237,8 +237,8 @@ impl ScannerItem {
         let mut noncurrent_events: Vec<lifecycle::Event> = Vec::new();
         let mut cumulative_size: i64 = 0;
         let mut remaining_versions = obj_infos.len() as i64;
-        'event_loop: for (idx, event) in events.iter().enumerate() {
-            let oi = obj_infos[idx].clone();
+        'event_loop: for (index, event) in events.iter().enumerate() {
+            let oi = obj_infos[index].clone();
             let actual_sz = oi.get_actual_size();
             if i.debug
                 && let Err(e) = &actual_sz {
@@ -264,7 +264,7 @@ impl ScannerItem {
                     // which can refuse the key or stop at its budget: account each
                     // at its size, with no other action. The alerts on many or
                     // large versions count those of a key that is not queued.
-                    for v in obj_infos[idx..].iter() {
+                    for v in obj_infos[index..].iter() {
                         let sz = v.get_actual_size().unwrap_or_default();
                         if let Some(fn_) = &fn_ {
                             fn_(v.clone(), sz, sz, size_s);
@@ -288,11 +288,11 @@ impl ScannerItem {
                     // noncurrent versions expiration
                     remaining_versions -= 1;
                     size = 0;
-                    let opts = &obj_opts[idx];
+                    let options = &obj_opts[index];
                     to_del.push(ObjectToDelete {
                         object_v: ObjectV {
-                            object_name: opts.name.clone(),
-                            version_id: opts.version_id.clone(),
+                            object_name: options.name.clone(),
+                            version_id: options.version_id.clone(),
                             ..Default::default()
                         },
                         ..Default::default()

@@ -6,8 +6,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test]
 async fn the_not_found_fallback_answers_like_net_http() {
-    let (_srv, addr) = serve(xhttp::not_found_fallback()).await;
-    let r = get(addr, "/anything").await;
+    let (_srv, address) = serve(xhttp::not_found_fallback()).await;
+    let r = get(address, "/anything").await;
     assert_eq!((r.status, r.text().as_str()), (404, "404 page not found\n"));
     assert_eq!(r.header("content-type"), Some("text/plain; charset=utf-8"));
     assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
@@ -15,15 +15,15 @@ async fn the_not_found_fallback_answers_like_net_http() {
 
 #[tokio::test]
 async fn a_server_without_a_fallback_refuses_to_serve() {
-    let srv = std::sync::Arc::new(xhttp::new_server(vec!["127.0.0.1:0".to_string()]));
-    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let server = std::sync::Arc::new(xhttp::new_server(vec!["127.0.0.1:0".to_string()]));
+    let run = server.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     assert_eq!(run().await.unwrap_err().to_string(), "http: nil Handler");
 }
 
 #[tokio::test]
 async fn an_expect_header_without_100_continue_is_refused_with_417() {
-    let (_srv, addr) = serve(app(|_req| async { reply(200, "served") })).await;
-    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (_srv, address) = serve(app(|_req| async { reply(200, "served") })).await;
+    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
     s.write_all(b"GET / HTTP/1.1\r\nHost: h\r\nExpect: something-else\r\nConnection: close\r\n\r\n").await.unwrap();
     let mut out = Vec::new();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut out)).await;
@@ -35,8 +35,8 @@ async fn an_expect_header_without_100_continue_is_refused_with_417() {
 #[tokio::test]
 async fn a_request_that_did_not_ask_for_its_body_is_answered_with_connection_close() {
     // "Expect: 100-continue" and nobody reads the body: no 100 Continue goes out, so the connection must not be reused
-    let (_srv, addr) = serve(app(|_req| async { reply(403, "denied") })).await;
-    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (_srv, address) = serve(app(|_req| async { reply(403, "denied") })).await;
+    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
     s.write_all(b"PUT /o HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 1000000\r\n\r\n").await.unwrap();
     let mut out = vec![0u8; 1024];
     let n = tokio::time::timeout(std::time::Duration::from_secs(5), s.read(&mut out)).await.unwrap().unwrap();
@@ -47,9 +47,9 @@ async fn a_request_that_did_not_ask_for_its_body_is_answered_with_connection_clo
 
 /// A route that switches protocols: answers 101 and writes a greeting on the raw connection.
 fn upgrade_app() -> axum::Router {
-    app(|req| async move {
-        let meta = req.extensions().get::<xhttp::ConnMeta>().cloned().unwrap();
-        let armed = meta.take_upgrade().unwrap();
+    app(|request| async move {
+        let metadata = request.extensions().get::<xhttp::ConnMeta>().cloned().unwrap();
+        let armed = metadata.take_upgrade().unwrap();
         tokio::spawn(async move {
             let mut up = armed.await.unwrap();
             let seen = String::from_utf8_lossy(&up.buffered).into_owned();
@@ -67,8 +67,8 @@ fn upgrade_app() -> axum::Router {
 
 #[tokio::test]
 async fn a_protocol_switch_hands_the_raw_connection_to_the_handler() {
-    let (_srv, addr) = serve(upgrade_app()).await;
-    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (_srv, address) = serve(upgrade_app()).await;
+    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
     s.write_all(b"GET /up HTTP/1.1\r\nHost: h\r\nConnection: upgrade\r\nUpgrade: test-proto\r\n\r\n").await.unwrap();
     let mut out = Vec::new();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut out)).await;

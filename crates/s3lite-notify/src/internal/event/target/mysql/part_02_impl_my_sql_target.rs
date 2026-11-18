@@ -32,16 +32,16 @@ impl MySQLTarget {
     // db.Ping()
     pub(super) fn db_ping(&self) -> Result<()> {
         let Some(pool) = self.db.lock().unwrap().clone() else { return Err(anyhow!("sql: database is closed")) };
-        let mut conn = pool.get_conn()?;
-        conn.as_mut().ping()?;
+        let mut connection = pool.get_conn()?;
+        connection.as_mut().ping()?;
         Ok(())
     }
 
     // db.Exec(query, params...)
-    pub(super) fn db_exec<P: Into<::mysql::params::Params>>(&self, query: &str, params: P) -> Result<()> {
+    pub(super) fn db_exec<P: Into<::mysql::params::Params>>(&self, query: &str, parameters: P) -> Result<()> {
         let Some(pool) = self.db.lock().unwrap().clone() else { return Err(anyhow!("sql: database is closed")) };
-        let mut conn = pool.get_conn()?;
-        conn.exec_drop(query, params)?;
+        let mut connection = pool.get_conn()?;
+        connection.exec_drop(query, parameters)?;
         Ok(())
     }
 
@@ -52,19 +52,19 @@ impl MySQLTarget {
     }
 
     pub fn check_active(&self) -> Result<bool> {
-        if let Err(err) = self.db_ping() {
-            if is_conn_err(&err) {
+        if let Err(error) = self.db_ping() {
+            if is_conn_err(&error) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
         Ok(true)
     }
 
     // Save - saves the events to the store which will be replayed when the SQL connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -110,11 +110,11 @@ impl MySQLTarget {
         self.check_active()?;
 
         if !self.first_ping.load(Ordering::SeqCst)
-            && let Err(err) = self.execute_stmts() {
-                if is_conn_err(&err) {
+            && let Err(error) = self.execute_stmts() {
+                if is_conn_err(&error) {
                     return Err(store::StoreError::NotConnected.into());
                 }
-                return Err(err);
+                return Err(error);
             }
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
@@ -129,11 +129,11 @@ impl MySQLTarget {
             }
         };
 
-        if let Err(err) = self.send(event_data) {
-            if is_conn_err(&err) {
+        if let Err(error) = self.send(event_data) {
+            if is_conn_err(&error) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
 
         // Delete the event from store.
@@ -205,9 +205,9 @@ impl MySQLTarget {
 
         // if args.MaxOpenConnections > 0 { target.db.SetMaxOpenConns(...) } -> applied via PoolConstraints above
 
-        if let Some(err) = self.ping_and_prepare() {
+        if let Some(error) = self.ping_and_prepare() {
             *self.db.lock().unwrap() = None; // target.db.Close()
-            return Err(err);
+            return Err(error);
         }
 
         let yes = self.check_active()?;
@@ -221,9 +221,9 @@ impl MySQLTarget {
     // sql.Open("mysql", args.DSN); failures are logged.
     fn open_pool(&self) -> Result<::mysql::Pool> {
         let args = &self.args;
-        let opts = mysql_parse_dsn(&args.dsn).inspect_err(|err| self.log_failure(err))?;
+        let options = mysql_parse_dsn(&args.dsn).inspect_err(|err| self.log_failure(err))?;
         let constraints = ::mysql::PoolConstraints::new(0, if args.max_open_connections > 0 { args.max_open_connections as usize } else { 100 }).unwrap();
-        ::mysql::Pool::new(::mysql::OptsBuilder::from_opts(opts).pool_opts(::mysql::PoolOpts::default().with_constraints(constraints)))
+        ::mysql::Pool::new(::mysql::OptsBuilder::from_opts(options).pool_opts(::mysql::PoolOpts::default().with_constraints(constraints)))
             .map_err(Error::from)
             .inspect_err(|err| self.log_failure(err))
     }
@@ -290,8 +290,8 @@ fn open_my_sql_queue_store(id: &str, args: &MySQLArgs) -> Result<Option<Arc<dyn 
     }
     let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-mysql-", id));
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-    if let Err(err) = qs.open() {
-        return Err(anyhow!("unable to initialize the queue store of MySQL `{id}`: {err}"));
+    if let Err(error) = qs.open() {
+        return Err(anyhow!("unable to initialize the queue store of MySQL `{id}`: {error}"));
     }
     Ok(Some(Arc::new(qs)))
 }
@@ -299,7 +299,7 @@ fn open_my_sql_queue_store(id: &str, args: &MySQLArgs) -> Result<Option<Arc<dyn 
 // mysql.Config{User, Passwd, Net: "tcp", Addr, DBName, AllowNativePasswords: true, CheckConnLiveness: true}.FormatDSN()
 #[cfg(feature = "mysql")]
 fn mysql_dsn_from_fields(args: &MySQLArgs) -> String {
-    let addr = args.host.string() + ":" + &args.port;
+    let address = args.host.string() + ":" + &args.port;
     let mut dsn = String::new();
     if args.user != "" || args.password != "" {
         dsn += &args.user;
@@ -309,7 +309,7 @@ fn mysql_dsn_from_fields(args: &MySQLArgs) -> String {
         }
         dsn += "@";
     }
-    dsn += &format!("tcp({addr})");
+    dsn += &format!("tcp({address})");
     dsn += "/";
     dsn += &args.database;
     dsn

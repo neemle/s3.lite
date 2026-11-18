@@ -19,93 +19,93 @@ pub struct KmsAPIHandlers {
 
 impl KmsAPIHandlers {
     /// The KMS of the server, or the reply that says there is none.
-    fn kms(&self, c: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
-        self.app.cfg.kms.read().clone().ok_or_else(|| c.fail(ERR_KMS_NOT_CONFIGURED))
+    fn kms(&self, call: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
+        self.app.cfg.kms.read().clone().ok_or_else(|| call.fail(ERR_KMS_NOT_CONFIGURED))
     }
 
     /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of
     /// the action on a key name need.
-    async fn caller(&self, c: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
-        let (cred, owner, s3_err) = validate_admin_signature_with(&c.auth_ctx(), &c.ctx, &c.head, "").await;
+    async fn caller(&self, call: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
+        let (cred, owner, s3_err) = validate_admin_signature_with(&call.auth_ctx(), &call.ctx, &call.head, "").await;
         if s3_err != ERR_NONE {
-            return Err(c.fail(s3_err));
+            return Err(call.fail(s3_err));
         }
         Ok((cred, owner))
     }
 
     // KMSStatusHandler - GET /api/v1/kms/status
-    pub(crate) async fn kms_status_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMS_STATUS_ACTION).await?;
-        let stat = self.kms(&c)?.status().await.map_err(|err| c.fail_text(ERR_INTERNAL_ERROR, &err.to_string()))?;
-        c.ok_json(&stat)
+    pub(crate) async fn kms_status_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMS_STATUS_ACTION).await?;
+        let stat = self.kms(&call)?.status().await.map_err(|error| call.fail_text(ERR_INTERNAL_ERROR, &error.to_string()))?;
+        call.ok_json(&stat)
     }
 
     // KMSMetricsHandler - GET /api/v1/kms/metrics
-    pub(crate) async fn kms_metrics_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMS_METRICS_ACTION).await?;
-        let metrics = self.kms(&c)?.metrics().await.map_err(|err| c.fail_err(&err))?;
-        c.ok_json(&metrics)
+    pub(crate) async fn kms_metrics_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMS_METRICS_ACTION).await?;
+        let metrics = self.kms(&call)?.metrics().await.map_err(|error| call.fail_err(&error))?;
+        call.ok_json(&metrics)
     }
 
     // KMSAPIsHandler - GET /api/v1/kms/apis
-    pub(crate) async fn kmsap_is_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMSAPI_ACTION).await?;
-        let apis = self.kms(&c)?.ap_is().await.map_err(|err| c.fail_err(&err))?;
-        c.ok_json(&apis)
+    pub(crate) async fn kmsap_is_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMSAPI_ACTION).await?;
+        let apis = self.kms(&call)?.ap_is().await.map_err(|error| call.fail_err(&error))?;
+        call.ok_json(&apis)
     }
 
     // KMSVersionHandler - GET /api/v1/kms/version
-    pub async fn kms_version_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMS_VERSION_ACTION).await?;
-        let version = self.kms(&c)?.version().await.map_err(|err| c.fail_err(&err))?;
-        c.ok_json(&VersionResponse { version: version })
+    pub async fn kms_version_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMS_VERSION_ACTION).await?;
+        let version = self.kms(&call)?.version().await.map_err(|error| call.fail_err(&error))?;
+        call.ok_json(&VersionResponse { version: version })
     }
 
     // KMSCreateKeyHandler - POST /api/v1/kms/keys/{key-id}
-    pub(crate) async fn kms_create_key_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMS_CREATE_KEY_ACTION).await?;
-        let gkms = self.kms(&c)?;
-        let key_id = c.form("key-id");
+    pub(crate) async fn kms_create_key_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMS_CREATE_KEY_ACTION).await?;
+        let gkms = self.kms(&call)?;
+        let key_id = call.form("key-id");
         // Ensure policy allows the user to create this key name
-        let (cred, owner) = self.caller(&c).await?;
-        if !self.check_kms_action_allowed(&c.head, (owner, &cred), policy::KMS_CREATE_KEY_ACTION, &key_id).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        let (credentials, owner) = self.caller(&call).await?;
+        if !self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_CREATE_KEY_ACTION, &key_id).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
-        gkms.create_key(&kms::CreateKeyRequest { name: key_id }).await.map_err(|err| c.fail_err(&err))?;
-        c.ok()
+        gkms.create_key(&kms::CreateKeyRequest { name: key_id }).await.map_err(|error| call.fail_err(&error))?;
+        call.ok()
     }
 
     // KMSListKeysHandler - GET /api/v1/kms/keys?pattern=<pattern>
-    pub(crate) async fn kms_list_keys_handler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn kms_list_keys_handler(&self, call: AdminCall) -> AdminResult {
         // This only checks if the action (kms:ListKeys) is allowed, it does not check each key name against the policy
         // resources. That is done below, once the KMS has listed the key names.
-        c.auth(policy::KMS_LIST_KEYS_ACTION).await?;
-        let gkms = self.kms(&c)?;
-        let (all_keys, _) = gkms.list_keys(&mut kms::ListRequest { prefix: c.form("pattern"), ..Default::default() }).await.map_err(|err| c.fail_err(&err))?;
-        let (cred, owner) = self.caller(&c).await?;
+        call.auth(policy::KMS_LIST_KEYS_ACTION).await?;
+        let gkms = self.kms(&call)?;
+        let (all_keys, _) = gkms.list_keys(&mut kms::ListRequest { prefix: call.form("pattern"), ..Default::default() }).await.map_err(|error| call.fail_err(&error))?;
+        let (credentials, owner) = self.caller(&call).await?;
         // For each key name, check whether the policy grants permission for the user to list it; keep the allowed keys.
         let mut allowed = Vec::with_capacity(all_keys.len());
         for key in all_keys {
-            if self.check_kms_action_allowed(&c.head, (owner, &cred), policy::KMS_LIST_KEYS_ACTION, &key.name).await {
+            if self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_LIST_KEYS_ACTION, &key.name).await {
                 allowed.push(key);
             }
         }
-        c.ok_json(&allowed)
+        call.ok_json(&allowed)
     }
 
     // KMSKeyStatusHandler - GET /api/v1/kms/keys/{key-id}/status
-    pub(crate) async fn kms_key_status_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::KMS_KEY_STATUS_ACTION).await?;
-        let gkms = self.kms(&c)?;
-        let key_id = Some(c.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.default_key.clone());
+    pub(crate) async fn kms_key_status_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::KMS_KEY_STATUS_ACTION).await?;
+        let gkms = self.kms(&call)?;
+        let key_id = Some(call.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.default_key.clone());
         // Ensure policy allows the user to get this key's status
-        let (cred, owner) = self.caller(&c).await?;
-        if !self.check_kms_action_allowed(&c.head, (owner, &cred), policy::KMS_KEY_STATUS_ACTION, &key_id).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        let (credentials, owner) = self.caller(&call).await?;
+        if !self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_KEY_STATUS_ACTION, &key_id).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         let mut response = admin_types::KMSKeyStatus { key_id: key_id.clone(), ..Default::default() };
         probe_kms_key(&gkms, &key_id, &mut response).await;
-        c.ok_json(&response)
+        call.ok_json(&response)
     }
 }
 
@@ -115,12 +115,12 @@ pub(crate) async fn probe_kms_key(gkms: &kms::KMS, key_id: &str, response: &mut 
     // 1. Generate a new key using the KMS.
     let key = match gkms.generate_key(&mut kms::GenerateKeyRequest { name: key_id.to_string(), associated_data: kms_context.clone() }).await {
         Ok(key) => key,
-        Err(err) => return response.encryption_err = err.to_string(),
+        Err(error) => return response.encryption_err = error.to_string(),
     };
     // 2. Verify that we can indeed decrypt the (encrypted) key
     let request = kms::DecryptRequest { name: key.key_id.clone(), ciphertext: key.ciphertext.clone(), associated_data: kms_context, ..Default::default() };
     match gkms.decrypt(&request).await {
-        Err(err) => response.decryption_err = err.to_string(),
+        Err(error) => response.decryption_err = error.to_string(),
         // 3. Compare generated key with decrypted key
         Ok(decrypted_key) if key.plaintext.ct_eq(&decrypted_key).unwrap_u8() != 1 => {
             response.decryption_err = "The generated and the decrypted data key do not match".to_string();

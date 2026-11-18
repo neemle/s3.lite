@@ -84,8 +84,8 @@ impl ErasureObjects {
             }
 
             // Pick one from the first valid metadata.
-            let fi = pick_valid_file_info(&GLOBAL_CONTEXT, &parts_metadata, mod_time, &etag, quorum)?;
-            Ok((fi, parts_metadata))
+            let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &parts_metadata, mod_time, &etag, quorum)?;
+            Ok((file_info, parts_metadata))
         }.await;
         match res {
             Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
@@ -169,7 +169,7 @@ impl ErasureObjects {
         let drive_path = disk.endpoint().path.clone();
         let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
         let xl = self.deps.xl.clone();
-        let cfg = self.deps.cfg;
+        let config = self.deps.cfg;
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
         for sha_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().multipart()])) {
@@ -180,17 +180,17 @@ impl ErasureObjects {
                 // Fallback for older uploads without time in the ID.
                 if timestamp_is_zero(&mod_time) {
                     let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                    let fi = match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), upload_id_path.clone()), version_id: String::new() }, ReadOptions::default()).await {
-                        Ok(fi) => fi,
+                    let file_info = match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), upload_id_path.clone()), version_id: String::new() }, ReadOptions::default()).await {
+                        Ok(file_info) => file_info,
                         Err(_err) => {
                             has_skipped_uploads = true;
                             continue;
                         }
                     };
-                    mod_time = fi.mod_time;
+                    mod_time = file_info.mod_time;
                     wait.await;
                 }
-                if time_since(&mod_time) < cfg.api_config.get_stale_uploads_expiry() {
+                if time_since(&mod_time) < config.api_config.get_stale_uploads_expiry() {
                     has_skipped_uploads = true;
                     continue;
                 }
@@ -242,7 +242,7 @@ impl ErasureObjects {
             let sys = self.sys().clone();
             let _ = w.run(move || -> Result<()> {
                 let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                if time_since(&vi.created) > cfg.api_config.get_stale_uploads_expiry() {
+                if time_since(&vi.created) > config.api_config.get_stale_uploads_expiry() {
                     let path_uuid = must_get_uuid();
                     let target_path = path_join(&[&drive_path, sys.trash(), &path_uuid]);
 

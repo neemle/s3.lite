@@ -17,12 +17,12 @@ fn valid_response() -> Vec<u8> {
     r.marshal_msg(Vec::new()).unwrap()
 }
 
-fn decode_options(b: &[u8]) -> Result<(), String> {
-    catch_panic(|| Opts::default().unmarshal_msg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
+fn decode_options(bytes: &[u8]) -> Result<(), String> {
+    catch_panic(|| Opts::default().unmarshal_msg(bytes).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
 }
 
-fn decode_response(b: &[u8]) -> Result<(), String> {
-    catch_panic(|| Resp::default().unmarshal_msg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
+fn decode_response(bytes: &[u8]) -> Result<(), String> {
+    catch_panic(|| Resp::default().unmarshal_msg(bytes).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
 }
 
 #[test]
@@ -47,8 +47,8 @@ fn every_truncation_of_a_response_message_is_an_error() {
 fn wrong_field_types_name_the_field() {
     // "id" holds an int, "m" holds a string, "c" holds a string where the nested map belongs.
     for (hex, field) in [("81a26964 01", "DiskID"), ("81a16d a161", "ScanMode"), ("81a163 a161", "Cache")] {
-        let err = decode_options(&unhex(&hex.replace(' ', ""))).expect_err(field);
-        assert!(err.contains(field), "{err} lacks {field}");
+        let error = decode_options(&unhex(&hex.replace(' ', ""))).expect_err(field);
+        assert!(error.contains(field), "{error} lacks {field}");
     }
 }
 
@@ -119,8 +119,8 @@ fn mutated_valid_messages_never_panic() {
 
 #[test]
 fn payload_decode_errors_are_wrapped_with_the_field() {
-    let err = decode_response(&unhex("81a175a161")).unwrap_err();
-    assert!(err.contains("Update"), "{err}");
-    let err = decode_response(&unhex("81a166a161")).unwrap_err();
-    assert!(err.contains("Final"), "{err}");
+    let error = decode_response(&unhex("81a175a161")).unwrap_err();
+    assert!(error.contains("Update"), "{error}");
+    let error = decode_response(&unhex("81a166a161")).unwrap_err();
+    assert!(error.contains("Final"), "{error}");
 }

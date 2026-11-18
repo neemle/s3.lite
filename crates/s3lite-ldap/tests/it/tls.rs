@@ -33,10 +33,10 @@ pub fn roots() -> rustls::RootCertStore {
 
 /// A rustls client configuration that trusts the test CA.
 pub fn client_config() -> Arc<rustls::ClientConfig> {
-    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots())
         .with_no_client_auth();
-    Arc::new(cfg)
+    Arc::new(config)
 }

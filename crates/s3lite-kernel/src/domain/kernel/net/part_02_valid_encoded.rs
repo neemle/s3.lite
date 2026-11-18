@@ -4,9 +4,9 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::fmt;
 
-pub(super) fn valid_encoded(s: &str) -> bool {
+pub(super) fn valid_encoded(text: &str) -> bool {
     // allowed chars in an already encoded path
-    for &b in s.as_bytes() {
+    for &b in text.as_bytes() {
         match b {
             b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@' => {}
             b'[' | b']' => {}
@@ -111,46 +111,46 @@ impl URL {
 
     /// goString - Go's url.URL.String().
     pub(super) fn go_string(&self) -> String {
-        let mut buf = String::new();
+        let mut buffer = String::new();
         if !self.scheme.is_empty() {
-            buf.push_str(&self.scheme);
-            buf.push(':');
+            buffer.push_str(&self.scheme);
+            buffer.push(':');
         }
         if !self.opaque.is_empty() {
-            buf.push_str(&self.opaque);
+            buffer.push_str(&self.opaque);
         } else {
-            self.push_hier_part(&mut buf);
+            self.push_hier_part(&mut buffer);
         }
         if self.force_query || !self.raw_query.is_empty() {
-            buf.push('?');
-            buf.push_str(&self.raw_query);
+            buffer.push('?');
+            buffer.push_str(&self.raw_query);
         }
         if !self.fragment.is_empty() {
-            buf.push('#');
-            buf.push_str(&self.escape_fragment());
+            buffer.push('#');
+            buffer.push_str(&self.escape_fragment());
         }
-        buf
+        buffer
     }
 
     /// pushHierPart - appends `[//authority]path` of a non-opaque URL.
-    fn push_hier_part(&self, buf: &mut String) {
-        self.push_authority(buf);
+    fn push_hier_part(&self, buffer: &mut String) {
+        self.push_authority(buffer);
         let path = self.escaped_path();
         if !path.is_empty() && !path.starts_with('/') && !self.host.is_empty() {
-            buf.push('/');
+            buffer.push('/');
         }
-        if buf.is_empty() {
+        if buffer.is_empty() {
             // RFC 3986 §4.2: a relative-path reference's first segment can't contain a colon.
             let seg = path.split('/').next().unwrap_or("");
             if seg.contains(':') {
-                buf.push_str("./");
+                buffer.push_str("./");
             }
         }
-        buf.push_str(&path);
+        buffer.push_str(&path);
     }
 
     /// pushAuthority - appends `//user@host` when the URL has an authority part.
-    fn push_authority(&self, buf: &mut String) {
+    fn push_authority(&self, buffer: &mut String) {
         if self.scheme.is_empty() && self.host.is_empty() && self.user.is_none() {
             return;
         }
@@ -159,14 +159,14 @@ impl URL {
             return;
         }
         if !self.host.is_empty() || !self.path.is_empty() || self.user.is_some() {
-            buf.push_str("//");
+            buffer.push_str("//");
         }
         if let Some(u) = &self.user {
-            buf.push_str(&u.string());
-            buf.push('@');
+            buffer.push_str(&u.string());
+            buffer.push('@');
         }
         if !self.host.is_empty() {
-            buf.push_str(&escape_host(&self.host));
+            buffer.push_str(&escape_host(&self.host));
         }
     }
 
@@ -241,8 +241,8 @@ impl serde::Serialize for URL {
 }
 
 impl<'de> serde::Deserialize<'de> for URL {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         if s.is_empty() {
             return Ok(URL::default());
         }
@@ -252,8 +252,8 @@ impl<'de> serde::Deserialize<'de> for URL {
 
 impl std::str::FromStr for URL {
     type Err = Error;
-    fn from_str(s: &str) -> Result<Self> {
-        parse_url(s)
+    fn from_str(text: &str) -> Result<Self> {
+        parse_url(text)
     }
 }
 
@@ -323,8 +323,8 @@ pub(super) fn parse_authority(authority: &str) -> Result<(Option<Userinfo>, Stri
     Ok((Some(Userinfo { username, password }), host))
 }
 
-pub(super) fn valid_userinfo(s: &str) -> bool {
-    s.bytes().all(|r| {
+pub(super) fn valid_userinfo(text: &str) -> bool {
+    text.bytes().all(|r| {
         r.is_ascii_alphanumeric()
             || matches!(
                 r,
@@ -376,6 +376,6 @@ pub(super) fn parse_host_part(host: &str) -> Result<String> {
     super::super::url::path_unescape(host)
 }
 
-pub(super) fn has_ctl_byte(s: &str) -> bool {
-    s.bytes().any(|b| b < b' ' || b == 0x7f)
+pub(super) fn has_ctl_byte(text: &str) -> bool {
+    text.bytes().any(|b| b < b' ' || b == 0x7f)
 }

@@ -41,13 +41,13 @@ fn wire_compression(c: Compression) -> WireCompression {
 /// server's claim, rskafka's default is 100 MiB).
 pub const MAX_RESPONSE_LEN: usize = 32 << 20;
 
-fn builder(cfg: &KafkaConfig) -> Result<ClientBuilder> {
-    let backoff = BackoffConfig { deadline: Some(cfg.deadline), ..Default::default() };
-    let mut b = ClientBuilder::new(cfg.brokers.clone()).backoff_config(backoff).max_message_size(MAX_RESPONSE_LEN);
-    if let Some(t) = &cfg.tls {
+fn builder(config: &KafkaConfig) -> Result<ClientBuilder> {
+    let backoff = BackoffConfig { deadline: Some(config.deadline), ..Default::default() };
+    let mut b = ClientBuilder::new(config.brokers.clone()).backoff_config(backoff).max_message_size(MAX_RESPONSE_LEN);
+    if let Some(t) = &config.tls {
         b = b.tls_config(tls::client_config(t)?);
     }
-    if let Some(s) = &cfg.sasl {
+    if let Some(s) = &config.sasl {
         b = b.sasl_config(wire_sasl(s));
     }
     Ok(b)

@@ -189,14 +189,14 @@ async fn load_accepts_a_tracker_without_an_id_and_rejects_another_drives() {
 
     stored.id = "some-other-drive".to_string();
     saved(&d, &stored);
-    let err = load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.err().unwrap();
-    assert_eq!(err.to_string(), "loadHealingTracker: drive id mismatch expected some-other-drive, got drive-1");
+    let error = load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.err().unwrap();
+    assert_eq!(error.to_string(), "loadHealingTracker: drive id mismatch expected some-other-drive, got drive-1");
 }
 
 #[tokio::test]
 async fn load_reports_a_missing_drive_a_missing_file_and_a_corrupt_file() {
-    let err = load_healing_tracker(&ctx(), None, &sys()).await.err().unwrap();
-    assert_eq!(err.to_string(), "loadHealingTracker: nil drive given");
+    let error = load_healing_tracker(&ctx(), None, &sys()).await.err().unwrap();
+    assert_eq!(error.to_string(), "loadHealingTracker: nil drive given");
 
     let d = drive();
     assert!(load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.err().unwrap().to_string().contains("file not found"));

@@ -68,13 +68,13 @@ pub fn init(app: App) {
     *app.life.current_release_time.write() = get_current_release_time().unwrap_or_default();
 }
 
-pub(crate) fn new_config_dir(dir: &str, dir_set: bool, get_default_dir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
-    let mut dir = dir.to_string();
-    if dir == "" {
-        dir = get_default_dir();
+pub(crate) fn new_config_dir(directory: &str, dir_set: bool, get_default_dir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
+    let mut directory = directory.to_string();
+    if directory == "" {
+        directory = get_default_dir();
     }
 
-    if dir == "" {
+    if directory == "" {
         if !dir_set {
             return Err(anyhow!("missing option must be provided"));
         }
@@ -82,9 +82,9 @@ pub(crate) fn new_config_dir(dir: &str, dir_set: bool, get_default_dir: impl Fn(
     }
 
     // Disallow relative paths, figure out absolute paths.
-    let dir_abs = std::path::absolute(&dir)?.to_string_lossy().to_string();
-    if let Err(err) = mkdir_all_ignore_perm(&dir_abs) {
-        return Err(anyhow!("unable to create the directory `{dir_abs}`: {err}"));
+    let dir_abs = std::path::absolute(&directory)?.to_string_lossy().to_string();
+    if let Err(error) = mkdir_all_ignore_perm(&dir_abs) {
+        return Err(anyhow!("unable to create the directory `{dir_abs}`: {error}"));
     }
 
     Ok(Arc::new(ConfigDir { path: dir_abs }))

@@ -122,8 +122,8 @@ pub(crate) static LEGACY_XML_NAME: &str = "SelectObjectContentRequest";
 
 impl S3Select {
     pub fn from_sub(&mut self, mut parsed_s3_select: SubS3Select) -> Result<()> {
-        if let Err(err) = parsed_s3_select.scan_range.ensure_valid() {
-            return Err(err_invalid_scan_range_parameter(Some(err)).into());
+        if let Err(error) = parsed_s3_select.scan_range.ensure_valid() {
+            return Err(err_invalid_scan_range_parameter(Some(error)).into());
         }
         parsed_s3_select.expression_type = parsed_s3_select.expression_type.to_lowercase();
         if parsed_s3_select.expression_type != "sql" {
@@ -216,10 +216,10 @@ impl S3Select {
 
         match new_progress_reader(Some(rc), self.input.compression_type) {
             Ok(pr) => self.progress_reader = Some(pr),
-            Err(err) => {
+            Err(error) => {
                 self.progress_reader = None;
                 let _ = shared.lock().close();
-                return Err(err);
+                return Err(error);
             }
         }
         Ok(())
@@ -235,9 +235,9 @@ impl S3Select {
 
         match csv::new_reader(self.progress_input(), &self.input.csv_args) {
             Ok(r) => self.record_reader = Some(PMutex::new(Box::new(r))),
-            Err(err) => {
+            Err(error) => {
                 self.record_reader = None;
-                return Err(self.close_after_csv_reader_error(err));
+                return Err(self.close_after_csv_reader_error(error));
             }
         }
         Ok(())
@@ -291,50 +291,50 @@ impl S3Select {
                 self.record_reader = Some(PMutex::new(r));
                 Ok(())
             }
-            Err(err) => {
+            Err(error) => {
                 self.record_reader = None;
-                Err(err)
+                Err(error)
             }
         }
     }
 
-    pub(crate) fn marshal(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
-        let start = buf.length();
-        let res = self.marshal_record(buf, record);
+    pub(crate) fn marshal(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        let start = buffer.length();
+        let res = self.marshal_record(buffer, record);
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
         if self.output.format.as_str() == CSV_FORMAT
-            && let Some(fixed) = rawbytes::restore(&buf.bytes()[start..], true) {
-                buf.truncate_to(start);
-                std::io::Write::write_all(buf, &fixed).ok();
+            && let Some(fixed) = rawbytes::restore(&buffer.bytes()[start..], true) {
+                buffer.truncate_to(start);
+                std::io::Write::write_all(buffer, &fixed).ok();
             }
         res
     }
 
-    fn marshal_record(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn marshal_record(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         match self.output.format.as_str() {
-            CSV_FORMAT => self.marshal_csv(buf, record),
-            JSON_FORMAT => self.marshal_json(buf, record),
+            CSV_FORMAT => self.marshal_csv(buffer, record),
+            JSON_FORMAT => self.marshal_json(buffer, record),
             _ => panic!("unknown output format '{}'", self.output.format),
         }
     }
 
-    fn marshal_csv(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn marshal_csv(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
         let mut bufio_writer = BUFIO_WRITER_POOL.get_value();
-        let res = self.write_csv_record(&mut bufio_writer, buf, record);
+        let res = self.write_csv_record(&mut bufio_writer, buffer, record);
         bufio_writer.reset();
         BUFIO_WRITER_POOL.put(bufio_writer);
         res
     }
 
-    fn write_csv_record(&self, bufio_writer: &mut BufioWriter, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn write_csv_record(&self, bufio_writer: &mut BufioWriter, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         bufio_writer.reset();
         record.write_csv(bufio_writer, self.csv_write_opts()?)?;
-        bufio_writer.flush_pending(buf)?;
-        if buf.bytes()[buf.length() - 1] == b'\n' {
-            buf.truncate_to(buf.length() - 1);
+        bufio_writer.flush_pending(buffer)?;
+        if buffer.bytes()[buffer.length() - 1] == b'\n' {
+            buffer.truncate_to(buffer.length() - 1);
         }
-        buf.write_string(&self.output.csv_args.record_delimiter);
+        buffer.write_string(&self.output.csv_args.record_delimiter);
 
         Ok(())
     }
@@ -350,13 +350,13 @@ impl S3Select {
         })
     }
 
-    fn marshal_json(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
-        record.write_json(buf)?;
+    fn marshal_json(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+        record.write_json(buffer)?;
         // Trim trailing newline from non-simd output
-        if buf.bytes()[buf.length() - 1] == b'\n' {
-            buf.truncate_to(buf.length() - 1);
+        if buffer.bytes()[buffer.length() - 1] == b'\n' {
+            buffer.truncate_to(buffer.length() - 1);
         }
-        buf.write_string(&self.output.json_args.record_delimiter);
+        buffer.write_string(&self.output.json_args.record_delimiter);
 
         Ok(())
     }

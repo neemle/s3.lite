@@ -12,8 +12,8 @@ use crate::prelude::*;
 // last reload time are `msg:"-"`). The Go methods take no lock themselves; the callers (Bytes, Reload) hold it.
 impl TierConfigMgr {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_map_header(o, 1);
         o = msgp::append_string(o, "Tiers");
         let tiers = self.tiers.read();
@@ -26,15 +26,15 @@ impl TierConfigMgr {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler. The map is replaced (Go: clear + fill).
-    pub fn unmarshal_msg<'a>(&self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Tiers" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["Tiers"])?;
+                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Tiers"])?;
                     let mut out: HashMap<String, crate::admin_types::TierConfig> = HashMap::new();
                     while m > 0 {
                         m -= 1;
@@ -44,12 +44,12 @@ impl TierConfigMgr {
                         out.insert(k, v);
                     }
                     *self.tiers.write() = out;
-                    bts = r;
+                    bytes = r;
                 }
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

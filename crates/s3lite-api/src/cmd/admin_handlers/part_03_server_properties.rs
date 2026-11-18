@@ -40,14 +40,14 @@ pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
         0 => admin_types::METRICS_ALL,
         t => admin_types::MetricType(t),
     };
-    let opts = CollectMetricsOpts { hosts: comma_set(&form("hosts")), disks: comma_set(&form("disks")), job_id: form("by-jobID"), dep_id: form("by-depID") };
+    let options = CollectMetricsOpts { hosts: comma_set(&form("hosts")), disks: comma_set(&form("disks")), job_id: form("by-jobID"), dep_id: form("by-depID") };
     MetricsParams {
         interval,
         n,
         types,
         by_disk: form("by-disk").eq_ignore_ascii_case("true"),
         by_host: form("by-host").eq_ignore_ascii_case("true"),
-        opts,
+        opts: options,
     }
 }
 
@@ -104,29 +104,29 @@ impl AdminAPIHandlers {
     // StorageInfoHandler - GET /api/v1/storage
     // ----------
     // Get server information
-    pub async fn storage_info_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::STORAGE_INFO_ADMIN_ACTION).await?;
-        let mut storage_info = object_api.storage_info(&c.ctx, true).await;
+    pub async fn storage_info_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::STORAGE_INFO_ADMIN_ACTION).await?;
+        let mut storage_info = object_api.storage_info(&call.ctx, true).await;
         // Collect any disk healing.
-        let (healing, _) = get_aggregated_background_heal_state(self.app, &c.ctx, None).await;
+        let (healing, _) = get_aggregated_background_heal_state(self.app, &call.ctx, None).await;
         let heal_disks: HashSet<String> = healing.heal_disks.iter().cloned().collect();
         // find all disks which belong to each respective endpoints
         for disk in storage_info.disks.iter_mut().filter(|disk| heal_disks.contains(&disk.endpoint)) {
             disk.healing = true;
         }
         // Reply with storage information (across nodes in a distributed setup) as json.
-        c.ok_json(&storage_info)
+        call.ok_json(&storage_info)
     }
 
     // MetricsHandler - GET /api/v1/metrics
     // ----------
     // Get realtime server metrics
-    pub(crate) async fn metrics_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::SERVER_INFO_ADMIN_ACTION).await?;
-        let p = parse_metrics_params(|key| c.form(key));
+    pub(crate) async fn metrics_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::SERVER_INFO_ADMIN_ACTION).await?;
+        let p = parse_metrics_params(|key| call.form(key));
         let mut ticker = tokio::time::interval(p.interval);
         ticker.tick().await; // Go's ticker first fires after one interval
-        let state = MetricsStream { app: self.app, ctx: c.ctx.clone(), left: p.n, p, ticker, first: true };
+        let state = MetricsStream { app: self.app, ctx: call.ctx.clone(), left: p.n, p, ticker, first: true };
         let stream = futures::stream::unfold(state, MetricsStream::next);
         let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
         super::super::rest_kit::set_header(&mut resp, "content-type", &MIME_JSON.to_string());
@@ -136,19 +136,19 @@ impl AdminAPIHandlers {
     // DataUsageInfoHandler - GET /api/v1/usage?capacity={true}
     // ----------
     // Get server/cluster data usage info
-    pub async fn data_usage_info_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::DATA_USAGE_INFO_ADMIN_ACTION).await?;
-        let mut data_usage_info = load_data_usage_from_backend(&c.ctx.to_token(), object_api.clone()).await.map_err(|err| c.fail_err(&err))?;
+    pub async fn data_usage_info_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::DATA_USAGE_INFO_ADMIN_ACTION).await?;
+        let mut data_usage_info = load_data_usage_from_backend(&call.ctx.to_token(), object_api.clone()).await.map_err(|error| call.fail_err(&error))?;
         // Get capacity info when asked.
-        if c.form("capacity") == "true" {
-            let sinfo = object_api.storage_info(&c.ctx, false).await;
+        if call.form("capacity") == "true" {
+            let sinfo = object_api.storage_info(&call.ctx, false).await;
             data_usage_info.total_capacity = get_total_usable_capacity(&sinfo.disks, &sinfo);
             data_usage_info.total_free_capacity = get_total_usable_capacity_free(&sinfo.disks, &sinfo);
             if data_usage_info.total_capacity > data_usage_info.total_free_capacity {
                 data_usage_info.total_used_capacity = data_usage_info.total_capacity - data_usage_info.total_free_capacity;
             }
         }
-        c.ok_json(&data_usage_info)
+        call.ok_json(&data_usage_info)
     }
 }
 
@@ -186,8 +186,8 @@ pub fn top_lock_entries(peer_locks: &[Option<PeerLocks>], stale: bool) -> admin_
         };
         for (k, v) in peer_lock.locks.iter() {
             for lock_req_info in v.iter() {
-                if let Some(val) = entry_map.get_mut(&to_entry(lock_req_info)) {
-                    val.server_list.push(peer_lock.addr.clone());
+                if let Some(value) = entry_map.get_mut(&to_entry(lock_req_info)) {
+                    value.server_list.push(peer_lock.addr.clone());
                 } else {
                     entry_map.insert(to_entry(lock_req_info), lri_to_lock_entry(lock_req_info, now, k, &peer_lock.addr));
                 }

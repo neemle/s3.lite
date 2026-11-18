@@ -46,22 +46,22 @@ impl IAMObjectStore {
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));
         }
-        let (data, meta) = match read_config_with_metadata(ctx, &iam_os.api(), obj_path, ObjectOptions::default()).await {
+        let (data, metadata) = match read_config_with_metadata(ctx, &iam_os.api(), obj_path, ObjectOptions::default()).await {
             Ok(v) => v,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
         let data = match decrypt_data_with(&iam_os.auth, ctx, &data, obj_path).await {
             Ok(d) => d,
-            Err(err) => return (Vec::new(), meta, Err(err)),
+            Err(err) => return (Vec::new(), metadata, Err(err)),
         };
         iam_os.index.observe(obj_path, &data);
-        (data, meta, Ok(()))
+        (data, metadata, Ok(()))
     }
 
     pub async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), obj_path: &str) -> Result<()> {
         let iam_os = self;
-        let (data, _, err) = iam_os.load_iam_config_bytes_with_metadata(ctx, obj_path).await;
-        err?;
+        let (data, _, error) = iam_os.load_iam_config_bytes_with_metadata(ctx, obj_path).await;
+        error?;
         unmarshal_iam_any(&data, item)
     }
 
@@ -72,7 +72,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
+    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
         let iam_os = self;
         loop {
             // retry:
@@ -104,7 +104,7 @@ impl IAMObjectStore {
                 p.update_date = obj_info.mod_time.clone();
             }
 
-            m.insert(policy.to_string(), p);
+            map.insert(policy.to_string(), p);
             return Ok(());
         }
     }
@@ -140,31 +140,31 @@ impl IAMObjectStore {
         (p, Ok(()))
     }
 
-    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let iam_os = self;
-        let (p, err) = iam_os.load_policy(ctx, policy).await;
-        err?;
-        m.insert(policy.to_string(), p);
+        let (p, error) = iam_os.load_policy(ctx, policy).await;
+        error?;
+        map.insert(policy.to_string(), p);
         Ok(())
     }
 
-    pub async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let iam_os = self;
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.err {
-                return Err(err);
+            if let Some(error) = item.err {
+                return Err(error);
             }
 
-            if let Some(err) = ctx.err() {
-                return Err(err.into());
+            if let Some(error) = ctx.err() {
+                return Err(error.into());
             }
             let policy_name = pathx::dir(&item.item);
-            if let Err(err) = iam_os.load_policy_doc(&ctx, &policy_name, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return Err(err);
+            if let Err(error) = iam_os.load_policy_doc(&ctx, &policy_name, map).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
+                    return Err(error);
                 }
         }
         ctx.err().map_or(Ok(()), |e| Err(e.into()))
@@ -259,15 +259,15 @@ impl IAMObjectStore {
         (user_identities, err.map_or(Ok(()), Err))
     }
 
-    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let iam_os = self;
-        let (u, err) = iam_os.load_user_identity(ctx, user, user_type).await;
-        err?;
-        m.insert(user.to_string(), u);
+        let (u, error) = iam_os.load_user_identity(ctx, user, user_type).await;
+        error?;
+        map.insert(user.to_string(), u);
         Ok(())
     }
 
-    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let iam_os = self;
         let ctx = with_iam_expiration_cleanup(ctx);
         let base_prefix: &str;
@@ -283,20 +283,20 @@ impl IAMObjectStore {
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), base_prefix);
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.err {
-                return Err(err);
+            if let Some(error) = item.err {
+                return Err(error);
             }
 
             let user_name = pathx::dir(&item.item);
-            if let Err(err) = iam_os.load_user(&ctx, &user_name, user_type, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
-                    return Err(err);
+            if let Err(error) = iam_os.load_user(&ctx, &user_name, user_type, map).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+                    return Err(error);
                 }
         }
         Ok(())
     }
 
-    pub async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let iam_os = self;
         let mut g = GroupInfo::default();
         if let Err(err) = iam_os.load_iam_config(ctx, &mut g, &get_group_info_path(group)).await {
@@ -308,24 +308,24 @@ impl IAMObjectStore {
         if g.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
-        m.insert(group.to_string(), g);
+        map.insert(group.to_string(), g);
         Ok(())
     }
 
-    pub async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let iam_os = self;
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), IAM_CONFIG_GROUPS_PREFIX);
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.err {
-                return Err(err);
+            if let Some(error) = item.err {
+                return Err(error);
             }
 
             let group = pathx::dir(&item.item);
-            if let Err(err) = iam_os.load_group(&ctx, &group, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
-                    return Err(err);
+            if let Err(error) = iam_os.load_group(&ctx, &group, map).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
+                    return Err(error);
                 }
         }
         Ok(())

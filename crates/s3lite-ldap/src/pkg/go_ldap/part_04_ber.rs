@@ -87,31 +87,31 @@ impl<'a> Elem<'a> {
 }
 
 /// decodeElem - decodes one element from the front of `buf`, returns it and the remaining bytes.
-pub(super) fn decode_elem(buf: &[u8]) -> Result<(Elem<'_>, &[u8])> {
-    if buf.len() < 2 {
+pub(super) fn decode_elem(buffer: &[u8]) -> Result<(Elem<'_>, &[u8])> {
+    if buffer.len() < 2 {
         return Err(anyhow!("ber: short buffer"));
     }
-    let tag = buf[0];
+    let tag = buffer[0];
     if tag & 0x1f == 0x1f {
         return Err(anyhow!("ber: multi-byte tags are not supported"));
     }
-    let (len, hdr) = if buf[1] & 0x80 == 0 {
-        (buf[1] as usize, 2usize)
+    let (len, hdr) = if buffer[1] & 0x80 == 0 {
+        (buffer[1] as usize, 2usize)
     } else {
-        let n = (buf[1] & 0x7f) as usize;
-        if n == 0 || n > 4 || buf.len() < 2 + n {
+        let n = (buffer[1] & 0x7f) as usize;
+        if n == 0 || n > 4 || buffer.len() < 2 + n {
             return Err(anyhow!("ber: unsupported length encoding"));
         }
         let mut l = 0usize;
-        for b in &buf[2..2 + n] {
+        for b in &buffer[2..2 + n] {
             l = (l << 8) | *b as usize;
         }
         (l, 2 + n)
     };
-    if buf.len() < hdr + len {
+    if buffer.len() < hdr + len {
         return Err(anyhow!("ber: truncated element"));
     }
-    Ok((Elem { tag, content: &buf[hdr..hdr + len] }, &buf[hdr + len..]))
+    Ok((Elem { tag, content: &buffer[hdr..hdr + len] }, &buffer[hdr + len..]))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -131,8 +131,8 @@ pub fn compile_filter(filter: &str) -> Result<Vec<u8>> {
     Ok(packet)
 }
 
-fn filter_err(msg: impl std::fmt::Display) -> anyhow::Error {
-    new_error(ERROR_FILTER_COMPILE, msg)
+fn filter_err(message: impl std::fmt::Display) -> anyhow::Error {
+    new_error(ERROR_FILTER_COMPILE, message)
 }
 
 const FILTER_AND: u8 = 0;
@@ -163,8 +163,8 @@ impl Pkt {
 }
 
 // DecodeRuneInString: (RuneError, 0) at the end of the string.
-fn decode_rune(s: &str, pos: usize) -> (char, usize) {
-    s.get(pos..)
+fn decode_rune(text: &str, pos: usize) -> (char, usize) {
+    text.get(pos..)
         .and_then(|r| r.chars().next())
         .map_or(('\u{fffd}', 0), |c| (c, c.len_utf8()))
 }
@@ -194,15 +194,15 @@ fn compile_filter_set(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<
 // compileFilter returns the encoded element and the position after it (`pos` never points past the end: every
 // caller advances by the width of a rune it has just read).
 fn compile_filter_expression(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
-    let (cur, width) = decode_rune(filter, pos);
-    match cur {
+    let (current, width) = decode_rune(filter, pos);
+    match current {
         '\u{fffd}' => Err(filter_err(format!("ldap: error reading rune at position {}", pos))),
         '(' => {
             let (packet, np) = compile_filter_expression(filter, pos + width)?;
             Ok((packet, close_paren(filter, np)?))
         }
         '&' | '|' => {
-            let mut packet = Pkt::ctx(if cur == '&' { FILTER_AND } else { FILTER_OR });
+            let mut packet = Pkt::ctx(if current == '&' { FILTER_AND } else { FILTER_OR });
             let np = compile_filter_set(filter, pos + width, &mut packet)?;
             Ok((packet.encode(), np))
         }
@@ -258,27 +258,27 @@ impl SimpleFilter {
     }
 
     // Consumes the next rune (or operator) at the front of `remaining`, returns the number of bytes consumed.
-    fn step(&mut self, remaining: &str, cur: char, width: usize) -> usize {
+    fn step(&mut self, remaining: &str, current: char, width: usize) -> usize {
         match self.state {
-            ReadState::Attr => self.step_attr(remaining, cur, width),
+            ReadState::Attr => self.step_attr(remaining, current, width),
             ReadState::ExtensibleMatchingRule if remaining.starts_with(":=") => {
                 self.state = ReadState::Condition;
                 2
             }
             ReadState::ExtensibleMatchingRule => {
-                self.extensible_matching_rule.push(cur);
+                self.extensible_matching_rule.push(current);
                 width
             }
             ReadState::Condition => {
-                self.condition.push(cur);
+                self.condition.push(current);
                 width
             }
         }
     }
 
-    fn step_attr(&mut self, remaining: &str, cur: char, width: usize) -> usize {
+    fn step_attr(&mut self, remaining: &str, current: char, width: usize) -> usize {
         let Some((op, tag, dn, next)) = ATTR_OPERATORS.iter().find(|o| remaining.starts_with(o.0)).copied() else {
-            self.attribute.push(cur);
+            self.attribute.push(current);
             return width;
         };
         self.packet = Some(Pkt::ctx(tag));
@@ -349,14 +349,14 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
     let mut pos = pos;
     let mut simple = SimpleFilter::new();
     while pos < len {
-        let (cur, width) = decode_rune(filter, pos);
-        if cur == ')' {
+        let (current, width) = decode_rune(filter, pos);
+        if current == ')' {
             break;
         }
-        if cur == '\u{fffd}' {
+        if current == '\u{fffd}' {
             return Err(filter_err(format!("ldap: error reading rune at position {}", pos)));
         }
-        pos += simple.step(&filter[pos..], cur, width);
+        pos += simple.step(&filter[pos..], current, width);
     }
     if pos == len {
         return Err(filter_err("ldap: unexpected end of filter"));
@@ -366,8 +366,8 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
 }
 
 // decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.
-fn decode_escaped_symbols(src: &str) -> Result<Vec<u8>> {
-    let b = src.as_bytes();
+fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
+    let b = source.as_bytes();
     let mut buffer: Vec<u8> = Vec::with_capacity(b.len());
     let mut i = 0usize;
     while i < b.len() {

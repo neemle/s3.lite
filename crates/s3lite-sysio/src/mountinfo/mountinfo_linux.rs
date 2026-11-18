@@ -25,12 +25,12 @@ pub fn is_likely_mount_point(path: &str) -> bool {
     }
 
     let trimmed = path.strip_suffix("/").unwrap_or(path);
-    let dir = match Path::new(trimmed).parent() {
+    let directory = match Path::new(trimmed).parent() {
         Some(p) if p.as_os_str().is_empty() => Path::new("."),
         Some(p) => p,
         None => Path::new(trimmed),
     };
-    let Ok(s2) = std::fs::symlink_metadata(dir) else {
+    let Ok(s2) = std::fs::symlink_metadata(directory) else {
         return false;
     };
 

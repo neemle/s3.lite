@@ -21,39 +21,39 @@ impl HTTPStats {
 
     // Converts http stats into struct to be sent back to the client.
     pub fn to_server_http_stats(&self, to_lower_keys: bool) -> ServerHTTPStats {
-        let st = self;
+        let state = self;
         let mut server_stats = ServerHTTPStats::default();
-        server_stats.s3_requests_incoming = st.s3_requests_incoming.swap(0, Ordering::SeqCst);
-        server_stats.s3_requests_in_queue = st.s3_requests_in_queue.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_auth = st.rejected_requests_auth.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_time = st.rejected_requests_time.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_header = st.rejected_requests_header.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_invalid = st.rejected_requests_invalid.load(Ordering::SeqCst);
+        server_stats.s3_requests_incoming = state.s3_requests_incoming.swap(0, Ordering::SeqCst);
+        server_stats.s3_requests_in_queue = state.s3_requests_in_queue.load(Ordering::SeqCst);
+        server_stats.total_s3_rejected_auth = state.rejected_requests_auth.load(Ordering::SeqCst);
+        server_stats.total_s3_rejected_time = state.rejected_requests_time.load(Ordering::SeqCst);
+        server_stats.total_s3_rejected_header = state.rejected_requests_header.load(Ordering::SeqCst);
+        server_stats.total_s3_rejected_invalid = state.rejected_requests_invalid.load(Ordering::SeqCst);
         server_stats.current_s3_requests = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.current_s3_requests.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.current_s3_requests.load(to_lower_keys)),
         };
         server_stats.total_s3_requests = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.total_s3_requests.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.total_s3_requests.load(to_lower_keys)),
         };
         server_stats.total_s3_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.total_s3_errors.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.total_s3_errors.load(to_lower_keys)),
         };
         server_stats.total_s34xx_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.total_s34xx_errors.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.total_s34xx_errors.load(to_lower_keys)),
         };
         server_stats.total_s35xx_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.total_s35xx_errors.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.total_s35xx_errors.load(to_lower_keys)),
         };
         server_stats.total_s3_canceled = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(st.total_s3_canceled.load(to_lower_keys)),
+            api_stats: api_stats_to_i64(state.total_s3_canceled.load(to_lower_keys)),
         };
         server_stats
     }
 
     // Update statistics from http request and response data
     pub fn update_stats(&self, api: &str, w: &xhttp::ResponseStats) {
-        let st = self;
-        st.total_s3_requests.inc(api);
+        let state = self;
+        state.total_s3_requests.inc(api);
 
         // Increment the prometheus http request response histogram with appropriate label
         HTTP_REQUESTS_DURATION.with_label_values(&[api]).observe(w.ttfb().as_secs_f64());
@@ -63,13 +63,13 @@ impl HTTPStats {
         if code == 0 {
         } else if code == 499 {
             // 499 is a good error, shall be counted as canceled.
-            st.total_s3_canceled.inc(api);
+            state.total_s3_canceled.inc(api);
         } else if code >= http_status(::http::StatusCode::BAD_REQUEST) {
-            st.total_s3_errors.inc(api);
+            state.total_s3_errors.inc(api);
             if code >= http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
-                st.total_s35xx_errors.inc(api);
+                state.total_s35xx_errors.inc(api);
             } else {
-                st.total_s34xx_errors.inc(api);
+                state.total_s34xx_errors.inc(api);
             }
         }
     }

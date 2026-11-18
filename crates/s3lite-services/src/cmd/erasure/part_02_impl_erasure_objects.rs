@@ -180,14 +180,14 @@ impl ErasureObjects {
         let mut permutes: Vec<usize> = (0..buckets.len()).collect();
         permutes.shuffle(&mut rand::rng());
         // Add new buckets first
-        for idx in &permutes {
-            let b = &buckets[*idx];
+        for index in &permutes {
+            let b = &buckets[*index];
             if old_cache.find(&b.name).is_none() {
                 let _ = bucket_ch_tx.send(b.clone()).await; // Go ignores the returned error
             }
         }
-        for idx in &permutes {
-            let b = &buckets[*idx];
+        for index in &permutes {
+            let b = &buckets[*index];
             if let Some(e) = old_cache.find(&b.name) {
                 cache.replace(&b.name, DATA_USAGE_ROOT, e.clone());
                 let _ = bucket_ch_tx.send(b.clone()).await; // Go ignores the returned error
@@ -310,16 +310,16 @@ impl ErasureObjects {
                     };
                     // Calc usage
                     let before = cache.info.last_update;
-                    let (new_cache, err) = match disk.ns_scanner(&ctx, cache.clone(), NSScannerOpts { updates: Some(updates_tx), scan_mode: heal_scan_mode, should_sleep: Box::new(|| false) }).await {
+                    let (new_cache, error) = match disk.ns_scanner(&ctx, cache.clone(), NSScannerOpts { updates: Some(updates_tx), scan_mode: heal_scan_mode, should_sleep: Box::new(|| false) }).await {
                         Ok(c) => (c, None),
                         Err(e) => (cache, Some(e)),
                     };
                     cache = new_cache;
-                    if let Some(err) = err {
+                    if let Some(error) = error {
                         if !cache.info.last_update.is_zero() && cache.info.last_update > before {
                             scanner_log_if(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cache_name).await.err().as_ref(), &[]);
                         } else {
-                            scanner_log_if(&ctx, Some(&err), &[]);
+                            scanner_log_if(&ctx, Some(&error), &[]);
                         }
                         // This ensures that we don't close
                         // bucketResults channel while the
@@ -367,29 +367,29 @@ impl ObjectIO for ErasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
-        ErasureObjects::get_object_n_info(self, bucket, object, rs.as_ref(), &h, opts).await
+    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
+        ErasureObjects::get_object_n_info(self, bucket, object, rs.as_ref(), &headers, options).await
     }
-    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        ErasureObjects::put_object(self, bucket, object, data, opts).await
+    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        ErasureObjects::put_object(self, bucket, object, data, options).await
     }
 }
 
 // cleanupDeletedOnDisk removes what the trash of one local drive holds, one entry at a time under the drive's deadline.
-async fn cleanup_deleted_on_disk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc<DynamicSleeper>, disk: Arc<dyn StorageAPI>, sys: SysDirs) {
+async fn cleanup_deleted_on_disk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc<DynamicSleeper>, disk: Arc<dyn StorageAPI>, sys_dirs: SysDirs) {
     let drive_path = disk.endpoint().path.clone();
     // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
     let mut ddirs: Vec<String> = Vec::new();
-    let _ = read_dir_fn(&*xl, &path_join(&[&drive_path, sys.trash()]), |ddir: String, _typ: FileMode| -> Result<()> {
+    let _ = read_dir_fn(&*xl, &path_join(&[&drive_path, sys_dirs.trash()]), |ddir: String, _typ: FileMode| -> Result<()> {
         ddirs.push(ddir);
         Ok(())
     });
     for ddir in ddirs {
         let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
-        let (ctx, drive_path, xl, sleeper, sys) = (ctx.clone(), drive_path.clone(), xl.clone(), sleeper.clone(), sys.clone());
+        let (ctx, drive_path, xl, sleeper, sys_dirs) = (ctx.clone(), drive_path.clone(), xl.clone(), sleeper.clone(), sys_dirs.clone());
         let _ = w.run(move || -> Result<()> {
             let wait = sleeper.timer(&ctx);
-            let _ = remove_directory_tree(&*xl, &path_join(&[&drive_path, sys.trash(), &ddir]));
+            let _ = remove_directory_tree(&*xl, &path_join(&[&drive_path, sys_dirs.trash(), &ddir]));
             s3lite_rt::block_on(wait);
             Ok(())
         }).await;

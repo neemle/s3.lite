@@ -36,14 +36,14 @@ fn fixture(name: &str) -> PathBuf {
 
 fn volume(name: &str) -> Vol {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let tmp = TempDir::new(&format!("iamvol-{}-{}", name, N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
-    untar(&gunzip(&read(&fixture(&format!("{name}.tgz")))), tmp.path());
-    let drives: Vec<PathBuf> = (1..=4).map(|i| tmp.path().join(format!("d{i}"))).collect();
+    let temporary = TempDir::new(&format!("iamvol-{}-{}", name, N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    untar(&gunzip(&read(&fixture(&format!("{name}.tgz")))), temporary.path());
+    let drives: Vec<PathBuf> = (1..=4).map(|i| temporary.path().join(format!("d{i}"))).collect();
     for d in &drives {
         assert!(d.join(".minio.sys").is_dir(), "{} missing", d.display());
     }
     let manifest: Value = serde_json::from_slice(&read(&fixture(&format!("{name}.manifest.json")))).unwrap();
-    Vol { _tmp: tmp, drives, manifest }
+    Vol { _tmp: temporary, drives, manifest }
 }
 
 /// Reads one erasure-coded config object (inline data) of `.minio.sys/<rel>` through xl.meta, bitrot and
@@ -62,20 +62,20 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         }
         let mut x = XlMetaV2::default();
         x.load(&read(&p)).ok()?;
-        let fi = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
-        let vid = if fi.version_id.is_empty() { "null".to_string() } else { fi.version_id.clone() };
+        let file_info = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
+        let vid = if file_info.version_id.is_empty() { "null".to_string() } else { file_info.version_id.clone() };
         let inline = x.data.find(&vid).map(<[u8]>::to_vec);
-        found.push((fi, inline));
+        found.push((file_info, inline));
     }
     if found.is_empty() {
         return None;
     }
-    let (fi, _) = found[0].clone();
-    if fi.size == 0 {
-        return Some((Vec::new(), fi.metadata));
+    let (file_info, _) = found[0].clone();
+    if file_info.size == 0 {
+        return Some((Vec::new(), file_info.metadata));
     }
-    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).ok()?;
-    shards.resize(fi.erasure.data_blocks + fi.erasure.parity_blocks, Vec::new());
+    let e = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).ok()?;
+    shards.resize(file_info.erasure.data_blocks + file_info.erasure.parity_blocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;
         if raw.len() < 32 {
@@ -87,9 +87,9 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         shards[f.erasure.index - 1] = raw[32..].to_vec();
     }
     e.decode_data_blocks(&mut shards).ok()?;
-    let mut out: Vec<u8> = shards[..fi.erasure.data_blocks].concat();
-    out.truncate(fi.size as usize);
-    Some((out, fi.metadata))
+    let mut out: Vec<u8> = shards[..file_info.erasure.data_blocks].concat();
+    out.truncate(file_info.size as usize);
+    Some((out, file_info.metadata))
 }
 
 fn must_read(v: &Vol, rel: &str) -> Vec<u8> {
@@ -378,23 +378,23 @@ fn bucket_metadata_bin_from_go() {
         if name == "vol_kms" {
             // remote targets are encrypted with the KMS: DARE payload + SSE-S3 style metadata JSON
             assert!(!bm.bucket_targets_config_meta_json.is_empty(), "BucketTargetsConfigMetaJSON present with KMS");
-            let meta: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.bucket_targets_config_meta_json).unwrap();
-            assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
+            let metadata: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.bucket_targets_config_meta_json).unwrap();
+            assert!(metadata.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
             // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
             let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
-            let st = own_state();
-            *st.cfg.kms.write() = Some(std::sync::Arc::from(k));
+            let state = own_state();
+            *state.cfg.kms.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let dec = rt.block_on(decrypt_bucket_metadata(&st.cfg, &bm.bucket_targets_config_json, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+            let dec = rt.block_on(decrypt_bucket_metadata(&state.cfg, &bm.bucket_targets_config_json, "data1", &metadata, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
-                .block_on(parse_bucket_target_config(&st.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
+                .block_on(parse_bucket_target_config(&state.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
                 .unwrap_or_else(|e| panic!("decrypt bucket targets: {e:#}"))
                 .expect("targets");
             assert_eq!(targets.targets.len(), 1);
             assert_eq!(targets.targets[0].target_bucket, "repl-dst");
             assert_eq!(targets.targets[0].credentials.access_key, "rootuser");
-            *st.cfg.kms.write() = None;
+            *state.cfg.kms.write() = None;
         } else {
             assert!(bm.bucket_targets_config_meta_json.is_empty());
             let t: Value = serde_json::from_slice(&bm.bucket_targets_config_json).expect("plain targets JSON");
@@ -458,14 +458,14 @@ fn lifecycle_from_go_evaluates_like_go() {
 fn tier_config_bin_from_go() {
     for name in VOLS {
         let v = volume(name);
-        let (mut data, meta) = read_obj_meta(&v.drives, "config/tier-config.bin").expect("tier-config.bin");
+        let (mut data, metadata) = read_obj_meta(&v.drives, "config/tier-config.bin").expect("tier-config.bin");
         if name == "vol_kms" {
             // with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object
             // metadata, DARE v2 payload (cmd/tier.go configReader)
-            assert!(meta.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", meta.keys().collect::<Vec<_>>());
+            assert!(metadata.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", metadata.keys().collect::<Vec<_>>());
             let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let key = rt.block_on(s3lite_api::internal::crypto::S3.unseal_object_key(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
+            let key = rt.block_on(s3lite_api::internal::crypto::S3.unseal_object_key(Some(&*k), &metadata, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
             let mut out = Vec::new();
             s3lite_sio::decrypt(&mut out, &mut std::io::Cursor::new(&data), s3lite_sio::Config { key: key.0.to_vec(), min_version: s3lite_sio::VERSION20, ..Default::default() }).expect("DARE decrypt");
             data = out;
@@ -594,10 +594,10 @@ fn legacy_layouts_written_by_old_releases() {
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());
-    let st = own_state();
-    *st.iam.active_cred.write() = s3lite_api::internal::auth::Credentials { access_key: "rootuser".into(), secret_key: "rootsecret123".into(), ..Default::default() };
+    let state = own_state();
+    *state.iam.active_cred.write() = s3lite_api::internal::auth::Credentials { access_key: "rootuser".into(), secret_key: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let plain = rt.block_on(decrypt_data_with(&AuthCtx::of(st), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
+    let plain = rt.block_on(decrypt_data_with(&AuthCtx::of(state), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
     unmarshal_iam_any(&plain, &mut u).unwrap();
     assert_eq!(u.credentials.access_key, "encuser");

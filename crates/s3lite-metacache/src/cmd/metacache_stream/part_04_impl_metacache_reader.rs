@@ -65,7 +65,7 @@ impl MetacacheReader {
         self.expect_more(false)?;
         let name = match self.mr.read_string() {
             Ok(name) => name,
-            Err(err) => return Err(self.set_err(err)),
+            Err(error) => return Err(self.set_err(error)),
         };
         self.skip_value()?;
         Ok(name)
@@ -121,11 +121,11 @@ pub(crate) type MetacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut MetacacheBl
 pub fn new_metacache_block_writer(r#in: Receiver<MetaCacheEntry>, next_block: MetacacheNextBlockFn) -> MetacacheBlockWriter {
     let stream_err: Arc<std::sync::Mutex<Option<Error>>> = Arc::new(std::sync::Mutex::new(None));
     let block_entries = r#in.max_capacity();
-    let buf = BytesBufferWriter::default();
+    let buffer = BytesBufferWriter::default();
     let pipeline = BlockPipeline {
         current: MetacacheBlock::default(),
-        block: new_metacache_writer(Box::new(buf.clone()), 1 << 20),
-        buf,
+        block: new_metacache_writer(Box::new(buffer.clone()), 1 << 20),
+        buf: buffer,
         stream_err: stream_err.clone(),
         next_block,
     };
@@ -187,8 +187,8 @@ impl BlockPipeline {
 
     // finishBlock (closure in Go) hands the current block to nextBlock and starts the next one.
     async fn finish_block(&mut self) {
-        if let Err(err) = self.block.close().await {
-            *self.stream_err.lock().unwrap() = Some(err);
+        if let Err(error) = self.block.close().await {
+            *self.stream_err.lock().unwrap() = Some(error);
             return;
         }
         self.current.data = self.buf.0.lock().unwrap().clone();
@@ -237,8 +237,8 @@ impl MetacacheBlock {
         let b = self;
         let v = match serde_json::to_string(b) {
             Ok(v) => v,
-            Err(err) => {
-                bug_log_if(&Ctx::background(), Some(&err.into()), &[]); // Unlikely
+            Err(error) => {
+                bug_log_if(&Ctx::background(), Some(&error.into()), &[]); // Unlikely
                 return None;
             }
         };

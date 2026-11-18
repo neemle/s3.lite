@@ -254,12 +254,12 @@ impl Rule {
 
     /// MetadataReplicate  returns true if object is not a replica or in the case of replicas,
     /// replica modification sync is enabled.
-    pub(crate) fn metadata_replicate(&self, obj: &ObjectOpts) -> bool {
+    pub(crate) fn metadata_replicate(&self, object: &ObjectOpts) -> bool {
         let r = self;
-        if !obj.replica {
+        if !object.replica {
             return true;
         }
-        obj.replica && r.source_selection_criteria.replica_modifications.status == ENABLED
+        object.replica && r.source_selection_criteria.replica_modifications.status == ENABLED
     }
 }
 

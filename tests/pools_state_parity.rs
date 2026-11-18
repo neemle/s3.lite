@@ -16,8 +16,8 @@ fn fx(name: &str) -> Vec<u8> {
     std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {}", p.display(), e))
 }
 
-fn value(b: &[u8]) -> rmpv::Value {
-    rmpv::decode::read_value(&mut std::io::Cursor::new(b)).expect("msgp value")
+fn value(bytes: &[u8]) -> rmpv::Value {
+    rmpv::decode::read_value(&mut std::io::Cursor::new(bytes)).expect("msgp value")
 }
 
 /// shape replaces every leaf by its msgp type and keeps map keys and nesting: two writers have the same layout when
@@ -82,8 +82,8 @@ fn rebalance_bin_of_a_killed_rebalance_is_read_and_rewritten_identically() {
         let (rm, body) = rebal(name);
         assert!(!rm.id.is_empty() && rm.percent_free_goal > 0.0, "{}", name);
         assert_eq!(rm.pool_stats.len(), 2, "{}", name);
-        let st = rm.pool_stats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 has stats", name));
-        assert!(st.participating && !st.buckets.is_empty(), "{}: pool 1 takes part, buckets left", name);
+        let state = rm.pool_stats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 has stats", name));
+        assert!(state.participating && !state.buckets.is_empty(), "{}: pool 1 takes part, buckets left", name);
         assert_eq!(rm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
     }
 }

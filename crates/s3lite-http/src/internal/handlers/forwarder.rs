@@ -40,7 +40,7 @@ pub fn new_forwarder(mut f: Forwarder) -> Forwarder {
 // httputil.BufferPool
 pub trait BufferPool: Send + Sync {
     fn get_value(&self) -> Vec<u8>;
-    fn put(&self, buf: Vec<u8>);
+    fn put(&self, buffer: Vec<u8>);
 }
 
 pub struct BufPool {
@@ -49,13 +49,13 @@ pub struct BufPool {
 }
 
 impl BufPool {
-    pub fn put(&self, buf: Vec<u8>) {
-        if buf.capacity() < self.sz || buf.capacity() > self.sz * 2 {
+    pub fn put(&self, buffer: Vec<u8>) {
+        if buffer.capacity() < self.sz || buffer.capacity() > self.sz * 2 {
             // Buffer too small or will likely leak memory after being expanded.
             // Drop it.
             return;
         }
-        self.pool.put(Some(Box::new(buf)));
+        self.pool.put(Some(Box::new(buffer)));
     }
 
     pub fn get_value(&self) -> Vec<u8> {
@@ -77,17 +77,17 @@ impl BufferPool for BufPool {
     fn get_value(&self) -> Vec<u8> {
         BufPool::get_value(self)
     }
-    fn put(&self, buf: Vec<u8>) {
-        BufPool::put(self, buf)
+    fn put(&self, buffer: Vec<u8>) {
+        BufPool::put(self, buffer)
     }
 }
 
-pub fn new_buf_pool(sz: usize) -> Arc<dyn BufferPool> {
+pub fn new_buf_pool(size: usize) -> Arc<dyn BufferPool> {
     Arc::new(BufPool {
-        sz: sz,
+        sz: size,
         pool: bpool::Pool { new: Some(Box::new(move || {
-            let buf = vec![0u8; sz];
-            Some(Box::new(buf))
+            let buffer = vec![0u8; size];
+            Some(Box::new(buffer))
         })), ..Default::default() },
     })
 }
@@ -227,11 +227,11 @@ fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String)) 
 }
 
 // setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
-fn set_if_empty(h: &mut http::HeaderMap, k: &'static str, v: &str) {
-    if h.get(k).is_none_or(|old| old.is_empty())
+fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, v: &str) {
+    if headers.get(key).is_none_or(|old| old.is_empty())
         && let Ok(v) = http::HeaderValue::from_str(v)
     {
-        h.insert(k, v);
+        headers.insert(key, v);
     }
 }
 
@@ -262,13 +262,13 @@ impl HeaderRewriter {
     }
 }
 
-fn forwarded_port_of(req: &SourceReq<'_>) -> String {
-    if let Some((_, port)) = net_split_host_port(&req_host(req))
+fn forwarded_port_of(request: &SourceReq<'_>) -> String {
+    if let Some((_, port)) = net_split_host_port(&req_host(request))
         && port != "" {
             return port;
         }
 
-    if has_tls(req) {
+    if has_tls(request) {
         return "443".to_string();
     }
 

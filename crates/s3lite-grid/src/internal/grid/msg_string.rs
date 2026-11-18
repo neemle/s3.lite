@@ -34,11 +34,11 @@ pub(crate) static _OP_INDEX: [u8; 18] = [0, 7, 22, 26, 30, 40, 55, 74, 93, 105, 
 impl Op {
     pub fn string(&self) -> String {
         let i = self.0;
-        let idx = (i as i64) - 1;
-        if i < 1 || idx as usize >= _OP_INDEX.len() - 1 {
+        let index = (i as i64) - 1;
+        if i < 1 || index as usize >= _OP_INDEX.len() - 1 {
             return format!("{}{}{}", "Op(", i as i64, ")");
         }
-        _OP_NAME[_OP_INDEX[idx as usize] as usize.._OP_INDEX[idx as usize + 1] as usize].to_string()
+        _OP_NAME[_OP_INDEX[index as usize] as usize.._OP_INDEX[index as usize + 1] as usize].to_string()
     }
 }
 

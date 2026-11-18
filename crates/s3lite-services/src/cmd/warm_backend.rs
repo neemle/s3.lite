@@ -10,15 +10,15 @@ pub use s3lite_ports::cmd::warm_backend::*;
 
 /// newWarmBackend instantiates the tier type specific WarmBackend, runs
 /// checkWarmBackend on it.
-pub async fn new_warm_backend(repl: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
+pub async fn new_warm_backend(replication: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
     let d: Result<Box<dyn WarmBackend>> = if tier.type_ == admin_types::S3 {
-        new_warm_backend_s3(repl, tier.s3.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+        new_warm_backend_s3(replication, tier.s3.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::AZURE {
         new_warm_backend_azure(tier.azure.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::GCS {
         new_warm_backend_gcs(tier.gcs.clone().unwrap(), &tier.name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::SRV {
-        new_warm_backend_srv(repl, tier.srv.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+        new_warm_backend_srv(replication, tier.srv.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else {
         return Err(anyhow::Error::new(ERR_TIER_TYPE_UNSUPPORTED.clone()));
     };

@@ -10,16 +10,16 @@ fn fresh() -> &'static AppState {
 
 #[test]
 fn sources_built_before_the_collectors_exist_answer_503_instead_of_panicking() {
-    let st = fresh();
+    let state = fresh();
     let sources = [
-        metrics_server_handler(&st.tele),
-        metrics_bucket_handler(&st.tele),
-        metrics_node_handler(&st.tele),
-        metrics_resource_handler(&st.tele),
+        metrics_server_handler(&state.tele),
+        metrics_bucket_handler(&state.tele),
+        metrics_node_handler(&state.tele),
+        metrics_resource_handler(&state.tele),
     ];
-    for src in sources.iter() {
-        let err = s3lite_rt::block_on(src.scrape()).expect_err("no collector yet");
-        assert_eq!(err.http_status_code, 503, "{}", src.func_name);
-        assert_eq!(err.code, "XMinioServerNotInitialized", "{}", src.func_name);
+    for source in sources.iter() {
+        let error = s3lite_rt::block_on(source.scrape()).expect_err("no collector yet");
+        assert_eq!(error.http_status_code, 503, "{}", source.func_name);
+        assert_eq!(error.code, "XMinioServerNotInitialized", "{}", source.func_name);
     }
 }

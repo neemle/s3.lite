@@ -15,7 +15,7 @@ fn t() -> Timestamp {
 fn sigv4_header_put_object() {
     let payload_hash = "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072";
     assert_eq!(s3lite_s3client::s3utils::sum_sha256_hex(b"Welcome to Amazon S3."), payload_hash);
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "PUT".into(),
         host: "examplebucket.s3.amazonaws.com".into(),
         path: "/test%24file.text".into(),
@@ -26,8 +26,8 @@ fn sigv4_header_put_object() {
             ("x-amz-content-sha256".into(), payload_hash.into()),
         ],
     };
-    sign_v4(&mut req, AK, SK, "", "us-east-1", payload_hash, t());
-    let auth = req.header("Authorization").unwrap();
+    sign_v4(&mut request, AK, SK, "", "us-east-1", payload_hash, t());
+    let auth = request.header("Authorization").unwrap();
     assert!(auth.contains("SignedHeaders=date;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class"), "{}", auth);
     assert!(auth.ends_with("Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"), "{}", auth);
     assert!(auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, "));
@@ -36,31 +36,31 @@ fn sigv4_header_put_object() {
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (GET Bucket Lifecycle)
 #[test]
 fn sigv4_header_get_lifecycle() {
-    let mut req = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/".into(), query: vec![("lifecycle".into(), String::new())], headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())] };
-    sign_v4(&mut req, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
-    assert!(req.header("Authorization").unwrap().ends_with("Signature=fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"));
+    let mut request = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/".into(), query: vec![("lifecycle".into(), String::new())], headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())] };
+    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    assert!(request.header("Authorization").unwrap().ends_with("Signature=fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"));
 }
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (GET Bucket, list objects)
 #[test]
 fn sigv4_header_list_objects() {
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "GET".into(),
         host: "examplebucket.s3.amazonaws.com".into(),
         path: "/".into(),
         query: vec![("max-keys".into(), "2".into()), ("prefix".into(), "J".into())],
         headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())],
     };
-    sign_v4(&mut req, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
-    assert!(req.header("Authorization").unwrap().ends_with("Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"));
+    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    assert!(request.header("Authorization").unwrap().ends_with("Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"));
 }
 
 #[test]
 fn sigv4_session_token_is_signed_and_anonymous_requests_stay_untouched() {
-    let mut req = SignRequest { method: "GET".into(), host: "h".into(), path: "/".into(), ..Default::default() };
-    sign_v4(&mut req, AK, SK, "TOKEN", "us-east-1", EMPTY_SHA256, t());
-    assert_eq!(req.header("x-amz-security-token"), Some("TOKEN"));
-    assert!(req.header("Authorization").unwrap().contains("x-amz-security-token"));
+    let mut request = SignRequest { method: "GET".into(), host: "h".into(), path: "/".into(), ..Default::default() };
+    sign_v4(&mut request, AK, SK, "TOKEN", "us-east-1", EMPTY_SHA256, t());
+    assert_eq!(request.header("x-amz-security-token"), Some("TOKEN"));
+    assert!(request.header("Authorization").unwrap().contains("x-amz-security-token"));
     let mut anon = SignRequest { method: "GET".into(), host: "h".into(), path: "/".into(), ..Default::default() };
     sign_v4(&mut anon, "", SK, "", "us-east-1", EMPTY_SHA256, t());
     sign_v4(&mut anon, AK, "", "", "us-east-1", EMPTY_SHA256, t());
@@ -73,8 +73,8 @@ fn sigv4_session_token_is_signed_and_anonymous_requests_stay_untouched() {
 
 #[test]
 fn presigned_v4_includes_session_token_and_signed_headers() {
-    let req = SignRequest { method: "PUT".into(), host: "h".into(), path: "/b/o".into(), query: vec![("x".into(), "1".into())], headers: vec![("x-amz-meta-a".into(), "b".into())] };
-    let q = pre_sign_v4(&req, &SignParams::new(AK, SK, "TOKEN", "eu-west-1"), 120, t());
+    let request = SignRequest { method: "PUT".into(), host: "h".into(), path: "/b/o".into(), query: vec![("x".into(), "1".into())], headers: vec![("x-amz-meta-a".into(), "b".into())] };
+    let q = pre_sign_v4(&request, &SignParams::new(AK, SK, "TOKEN", "eu-west-1"), 120, t());
     let get = |k: &str| q.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     assert_eq!(get("X-Amz-Algorithm"), Some("AWS4-HMAC-SHA256"));
     assert_eq!(get("X-Amz-Credential"), Some("AKIAIOSFODNN7EXAMPLE/20130524/eu-west-1/s3/aws4_request"));
@@ -90,21 +90,21 @@ fn presigned_v4_includes_session_token_and_signed_headers() {
 // it is pinned against the AWS documentation vector in `signer::sigv4_streaming_chunks`.
 #[test]
 fn streaming_seed_signature_binds_the_streaming_marker() {
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "PUT".into(),
         host: "s3.amazonaws.com".into(),
         path: "/examplebucket/chunkObject.txt".into(),
         query: vec![],
         headers: vec![("x-amz-storage-class".into(), "REDUCED_REDUNDANCY".into()), ("Content-Encoding".into(), "aws-chunked".into()), ("x-amz-decoded-content-length".into(), "66560".into()), ("Content-Length".into(), "66824".into())],
     };
-    let seed = streaming_sign_v4(&mut req, &SignParams::new(AK, SK, "", "us-east-1"), t());
+    let seed = streaming_sign_v4(&mut request, &SignParams::new(AK, SK, "", "us-east-1"), t());
     assert_eq!(seed.len(), 64);
-    assert!(req.header("Authorization").unwrap().ends_with(&format!("Signature={seed}")));
-    assert_eq!(req.header("x-amz-content-sha256"), Some("STREAMING-AWS4-HMAC-SHA256-PAYLOAD"));
-    let auth = req.header("Authorization").unwrap();
+    assert!(request.header("Authorization").unwrap().ends_with(&format!("Signature={seed}")));
+    assert_eq!(request.header("x-amz-content-sha256"), Some("STREAMING-AWS4-HMAC-SHA256-PAYLOAD"));
+    let auth = request.header("Authorization").unwrap();
     assert!(auth.contains("SignedHeaders=content-encoding;host;x-amz-content-sha256;x-amz-date;x-amz-decoded-content-length;x-amz-storage-class,"), "{}", auth);
     // signing is deterministic and depends on the secret
-    let mut again = req.clone();
+    let mut again = request.clone();
     again.del_header("Authorization");
     assert_eq!(streaming_sign_v4(&mut again, &SignParams::new(AK, SK, "", "us-east-1"), t()), seed);
     assert_ne!(streaming_sign_v4(&mut again, &SignParams::new(AK, "other", "", "us-east-1"), t()), seed);
@@ -124,28 +124,28 @@ fn v2_signature_matches_an_independent_computation() {
     use base64::Engine as _;
     use hmac::{Hmac, Mac};
     let date = "Fri, 24 May 2013 00:00:00 GMT";
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "PUT".into(),
         host: "johnsmith.s3.amazonaws.com".into(),
         path: "/photos/puppy.jpg".into(),
         query: vec![("versionId".into(), "3".into()), ("acl".into(), String::new()), ("ignored".into(), "x".into())],
         headers: vec![("Content-Type".into(), "image/jpeg".into()), ("Content-Md5".into(), "md5value".into()), ("X-Amz-Meta-B".into(), " two ".into()), ("x-amz-meta-a".into(), "one".into()), ("X-AMZ-META-A".into(), "again".into())],
     };
-    sign_v2(&mut req, "/johnsmith/photos/puppy.jpg", AK, SK, t());
-    assert_eq!(req.header("Date"), Some(date));
+    sign_v2(&mut request, "/johnsmith/photos/puppy.jpg", AK, SK, t());
+    assert_eq!(request.header("Date"), Some(date));
     let sts = format!("PUT\nmd5value\nimage/jpeg\n{date}\nx-amz-meta-a:one,again\nx-amz-meta-b:two\n/johnsmith/photos/puppy.jpg?acl&versionId=3");
     let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
-    let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
-    assert_eq!(req.header("Authorization").unwrap(), format!("AWS {AK}:{sig}"));
+    let signal = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+    assert_eq!(request.header("Authorization").unwrap(), format!("AWS {AK}:{signal}"));
     // with an x-amz-date header the date slot of the string to sign is empty
     let mut req2 = SignRequest { method: "GET".into(), host: "h".into(), path: "/b/o".into(), query: vec![], headers: vec![("X-Amz-Date".into(), date.into())] };
     sign_v2(&mut req2, "/b/o", AK, SK, t());
     let sts = format!("GET\n\n\n\nx-amz-date:{date}\n/b/o");
     let mut mac = <Hmac<sha1::Sha1> as hmac::KeyInit>::new_from_slice(SK.as_bytes()).unwrap();
     mac.update(sts.as_bytes());
-    let sig = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
-    assert_eq!(req2.header("Authorization").unwrap(), format!("AWS {AK}:{sig}"));
+    let signal = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+    assert_eq!(req2.header("Authorization").unwrap(), format!("AWS {AK}:{signal}"));
 }
 
 #[test]

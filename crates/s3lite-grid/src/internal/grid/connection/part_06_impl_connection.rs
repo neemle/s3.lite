@@ -11,25 +11,25 @@ impl Connection {
     pub(super) async fn write_stream_loop<W: tokio::io::AsyncWrite + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
-        conn: Arc<tokio::sync::Mutex<W>>,
+        connection: Arc<tokio::sync::Mutex<W>>,
         closer: ConnHandle,
     ) {
-        let mut st = WriteLoopState::new(self.conn_mu.lock().conn_ping_interval);
-        let mut rx = self.out_queue_rx.lock().await;
+        let mut state = WriteLoopState::new(self.conn_mu.lock().conn_ping_interval);
+        let mut receiver = self.out_queue_rx.lock().await;
         loop {
-            let to_send = match self.next_outgoing(&mut st, &mut rx, &ctx, &closer).await {
+            let to_send = match self.next_outgoing(&mut state, &mut receiver, &ctx, &closer).await {
                 Outgoing::Send(b) => b,
                 Outgoing::Skip => continue,
                 Outgoing::Stop => return,
             };
-            let Some(to_send) = self.defer_to_queue(&mut st, to_send).await else {
+            let Some(to_send) = self.defer_to_queue(&mut state, to_send).await else {
                 continue;
             };
-            self.record_outgoing(&st, &to_send);
+            self.record_outgoing(&state, &to_send);
             if !self.wait_connected(&ctx).await {
                 return;
             }
-            if !self.flush_outgoing(&ctx, &conn, &mut st, to_send).await {
+            if !self.flush_outgoing(&ctx, &connection, &mut state, to_send).await {
                 return;
             }
         }
@@ -203,8 +203,8 @@ impl WriteLoopState {
         let m = Message { op: OP_MERGED, seq: self.queue.len() as u32, ..Default::default() };
         self.merged = match m.marshal_msg(std::mem::take(&mut self.merged)) {
             Ok(v) => v,
-            Err(err) => {
-                grid_log_if(ctx, anyhow!("msg.MarshalMsg: {err}"));
+            Err(error) => {
+                grid_log_if(ctx, anyhow!("msg.MarshalMsg: {error}"));
                 return false;
             }
         };
@@ -222,16 +222,16 @@ impl Connection {
     // Waits for the next message to write, or for the ping ticker, the context or the connection closer.
     async fn next_outgoing(
         &self,
-        st: &mut WriteLoopState,
-        rx: &mut mpsc::Receiver<Vec<u8>>,
+        state: &mut WriteLoopState,
+        receiver: &mut mpsc::Receiver<Vec<u8>>,
         ctx: &Ctx,
         closer: &ConnHandle,
     ) -> Outgoing {
         tokio::select! {
             _ = ctx.cancelled() => Outgoing::Stop,
             _ = closer.close_ch.cancelled() => Outgoing::Stop,
-            _ = st.ping.tick() => self.on_ping_tick(ctx, st.ping_intv, &mut st.ping_frame),
-            v = rx.recv() => match v {
+            _ = state.ping.tick() => self.on_ping_tick(ctx, state.ping_intv, &mut state.ping_frame),
+            v = receiver.recv() => match v {
                 None => Outgoing::Stop,
                 Some(v) if v.is_empty() => Outgoing::Skip,
                 Some(v) => Outgoing::Send(v),
@@ -263,8 +263,8 @@ impl Connection {
     }
 
     // Holds a message back for merging while more are queued; hands it back when it has to be sent now.
-    async fn defer_to_queue(&self, st: &mut WriteLoopState, to_send: Vec<u8>) -> Option<Vec<u8>> {
-        if st.queue.len() >= MAX_MERGE_MESSAGES || st.queue_size + to_send.len() >= WRITE_BUFFER_SIZE - 1024 {
+    async fn defer_to_queue(&self, state: &mut WriteLoopState, to_send: Vec<u8>) -> Option<Vec<u8>> {
+        if state.queue.len() >= MAX_MERGE_MESSAGES || state.queue_size + to_send.len() >= WRITE_BUFFER_SIZE - 1024 {
             return Some(to_send);
         }
         if self.out_queue_len() == 0 {
@@ -274,8 +274,8 @@ impl Connection {
         if self.out_queue_len() == 0 {
             return Some(to_send);
         }
-        st.queue_size += to_send.len();
-        st.queue.push(to_send);
+        state.queue_size += to_send.len();
+        state.queue.push(to_send);
         None
     }
 
@@ -283,10 +283,10 @@ impl Connection {
         self.out_queue_tx.max_capacity() - self.out_queue_tx.capacity()
     }
 
-    fn record_outgoing(&self, st: &WriteLoopState, to_send: &[u8]) {
-        self.out_messages.fetch_add((st.queue.len() + 1) as i64, Ordering::SeqCst);
+    fn record_outgoing(&self, state: &WriteLoopState, to_send: &[u8]) {
+        self.out_messages.fetch_add((state.queue.len() + 1) as i64, Ordering::SeqCst);
         if let Some(f) = &self.outgoing_bytes {
-            f((to_send.len() + st.queue_size) as i64);
+            f((to_send.len() + state.queue_size) as i64);
         }
     }
 
@@ -320,46 +320,46 @@ impl Connection {
     async fn flush_outgoing<W: tokio::io::AsyncWrite + Unpin + Send>(
         &self,
         ctx: &Ctx,
-        conn: &Arc<tokio::sync::Mutex<W>>,
-        st: &mut WriteLoopState,
+        connection: &Arc<tokio::sync::Mutex<W>>,
+        state: &mut WriteLoopState,
         mut to_send: Vec<u8>,
     ) -> bool {
-        if st.queue.is_empty() {
+        if state.queue.is_empty() {
             // Send single message without merging.
-            if !self.write_ws_frame(ctx, &mut st.wsw, &mut st.buf, &mut to_send) {
+            if !self.write_ws_frame(ctx, &mut state.wsw, &mut state.buf, &mut to_send) {
                 return false;
             }
             put_byte_buffer(to_send);
-            return self.write_buffer(ctx, conn, &mut st.buf).await;
+            return self.write_buffer(ctx, connection, &mut state.buf).await;
         }
 
         // Merge entries and send
-        st.queue.push(to_send);
+        state.queue.push(to_send);
         if DEBUG_PRINT {
-            println!("Merging {} messages", st.queue.len());
+            println!("Merging {} messages", state.queue.len());
         }
-        if !st.merge_queued(ctx) {
+        if !state.merge_queued(ctx) {
             return false;
         }
         // Combine writes.
         // Consider avoiding buffer copy.
-        if !self.write_ws_frame(ctx, &mut st.wsw, &mut st.buf, &mut st.merged) {
+        if !self.write_ws_frame(ctx, &mut state.wsw, &mut state.buf, &mut state.merged) {
             return false;
         }
-        if st.merged.capacity() > WRITE_BUFFER_SIZE * 8 {
+        if state.merged.capacity() > WRITE_BUFFER_SIZE * 8 {
             // If we had to send an excessively large package, reset size.
-            st.merged = Vec::with_capacity(WRITE_BUFFER_SIZE);
+            state.merged = Vec::with_capacity(WRITE_BUFFER_SIZE);
         }
-        self.write_buffer(ctx, conn, &mut st.buf).await
+        self.write_buffer(ctx, connection, &mut state.buf).await
     }
 
     // Frames `payload` as a binary websocket message into `buf`; false (after logging) when that fails.
-    fn write_ws_frame(&self, ctx: &Ctx, wsw: &mut WsWriter, buf: &mut Vec<u8>, payload: &mut [u8]) -> bool {
-        let Err(err) = wsw.write_message(buf, self.side, ws::OP_BINARY, payload) else {
+    fn write_ws_frame(&self, ctx: &Ctx, wsw: &mut WsWriter, buffer: &mut Vec<u8>, payload: &mut [u8]) -> bool {
+        let Err(error) = wsw.write_message(buffer, self.side, ws::OP_BINARY, payload) else {
             return true;
         };
-        if !xnet::is_network_or_host_down(&err, true) {
-            grid_log_if(ctx, anyhow!("ws writeMessage: {err}"));
+        if !xnet::is_network_or_host_down(&error, true) {
+            grid_log_if(ctx, anyhow!("ws writeMessage: {error}"));
         }
         false
     }
@@ -396,8 +396,8 @@ fn marshal_ping_frame(ctx: &Ctx, ping_frame: &mut Message) -> Option<Vec<u8>> {
     pl.truncate(0);
     match (PingMsg { t: SystemTime::now() }).marshal_msg(pl) {
         Ok(pl) => ping_frame.payload = Some(pl),
-        Err(err) => {
-            grid_log_if(ctx, err);
+        Err(error) => {
+            grid_log_if(ctx, error);
             return None;
         }
     }
@@ -405,8 +405,8 @@ fn marshal_ping_frame(ctx: &Ctx, ping_frame: &mut Message) -> Option<Vec<u8>> {
     b.truncate(0);
     match ping_frame.marshal_msg(b) {
         Ok(b) => Some(b),
-        Err(err) => {
-            grid_log_if(ctx, err);
+        Err(error) => {
+            grid_log_if(ctx, error);
             None
         }
     }
@@ -423,7 +423,7 @@ fn invalid_handler_text(m: &Message, sub_id: &Option<SubHandlerID>) -> String {
 async fn answer_request(c: Arc<Connection>, ctx: Ctx, mut m: Message, handler: SingleHandlerFn) {
     let start = tokio::time::Instant::now();
     let payload = m.payload.take().unwrap_or_default();
-    let (b, err) = run_single_handler(&c, &ctx, handler, payload).await;
+    let (b, error) = run_single_handler(&c, &ctx, handler, payload).await;
 
     if c.deadline_exceeded(&m, start) {
         if DEBUG_REQS {
@@ -438,14 +438,14 @@ async fn answer_request(c: Arc<Connection>, ctx: Ctx, mut m: Message, handler: S
     if DEBUG_REQS {
         println!("{} {} RESPONDING", m.mux_id, c.string_reverse());
     }
-    grid_log_if(&ctx, c.queue_msg(single_response(&m, b, err), None).await);
+    grid_log_if(&ctx, c.queue_msg(single_response(&m, b, error), None).await);
 }
 
-fn single_response(req: &Message, payload: Option<Vec<u8>>, err: Option<RemoteErr>) -> Message {
-    let mut m = Message { mux_id: req.mux_id, seq: req.seq, op: OP_RESPONSE, flags: FLAG_EOF, ..Default::default() };
-    if let Some(err) = err {
+fn single_response(request: &Message, payload: Option<Vec<u8>>, error: Option<RemoteErr>) -> Message {
+    let mut m = Message { mux_id: request.mux_id, seq: request.seq, op: OP_RESPONSE, flags: FLAG_EOF, ..Default::default() };
+    if let Some(error) = error {
         m.flags |= FLAG_PAYLOAD_IS_ERR;
-        m.payload = Some(err.0.into_bytes());
+        m.payload = Some(error.0.into_bytes());
     } else {
         m.payload = payload;
         m.set_zero_payload_flag();

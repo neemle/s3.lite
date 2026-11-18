@@ -31,13 +31,13 @@ pub fn encode_name(name: &str) -> Vec<u8> {
 /// One SRV resource record whose owner is a pointer to the question name.
 pub fn srv_rr(prio: u16, weight: u16, port: u16, target: &str) -> Vec<u8> {
     let mut r = vec![0xc0, 0x0c, 0, 33, 0, 1, 0, 0, 0, 60];
-    let mut rd = Vec::new();
+    let mut reader = Vec::new();
     for v in [prio, weight, port] {
-        rd.extend_from_slice(&v.to_be_bytes());
+        reader.extend_from_slice(&v.to_be_bytes());
     }
-    rd.extend(encode_name(target));
-    r.extend_from_slice(&(rd.len() as u16).to_be_bytes());
-    r.extend_from_slice(&rd);
+    reader.extend(encode_name(target));
+    r.extend_from_slice(&(reader.len() as u16).to_be_bytes());
+    r.extend_from_slice(&reader);
     r
 }
 
@@ -63,16 +63,16 @@ pub fn answer(q: &[u8], records: &[Rec], rcode: u8) -> Vec<u8> {
 /// A UDP server: `f` maps a query to the datagram to send back (None: stay silent). Returns "127.0.0.1:port".
 pub fn udp_server(mut f: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static) -> String {
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let addr = sock.local_addr().unwrap().to_string();
+    let address = sock.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
-        let mut buf = [0u8; 512];
-        while let Ok((n, from)) = sock.recv_from(&mut buf) {
-            if let Some(r) = f(&buf[..n]) {
+        let mut buffer = [0u8; 512];
+        while let Ok((n, from)) = sock.recv_from(&mut buffer) {
+            if let Some(r) = f(&buffer[..n]) {
                 let _ = sock.send_to(&r, from);
             }
         }
     });
-    addr
+    address
 }
 
 /// A one-shot UDP stub answering every question with the given SRV records.
@@ -84,11 +84,11 @@ pub fn stub(records: Vec<Rec>, rcode: u8) -> String {
 pub fn logged_stub(records: Vec<Rec>, rcode: u8) -> (String, Arc<Mutex<Vec<String>>>) {
     let log = Arc::new(Mutex::new(Vec::new()));
     let l2 = log.clone();
-    let addr = udp_server(move |q| {
+    let address = udp_server(move |q| {
         l2.lock().unwrap().push(question_name(q));
         Some(answer(q, &records, rcode))
     });
-    (addr, log)
+    (address, log)
 }
 
 /// UDP answers with the TC bit set, the full answer is served over TCP on the same port.
@@ -101,11 +101,11 @@ pub fn truncating_stub(records: Vec<Rec>) -> String {
             Some((sock, tcp))
         })
         .expect("a port that is free for UDP and TCP");
-    let addr = sock.local_addr().unwrap();
+    let address = sock.local_addr().unwrap();
     std::thread::spawn(move || {
-        let mut buf = [0u8; 512];
-        while let Ok((n, from)) = sock.recv_from(&mut buf) {
-            let mut r = answer(&buf[..n], &[], 0);
+        let mut buffer = [0u8; 512];
+        while let Ok((n, from)) = sock.recv_from(&mut buffer) {
+            let mut r = answer(&buffer[..n], &[], 0);
             r[2] |= 0x02;
             let _ = sock.send_to(&r, from);
         }
@@ -121,12 +121,12 @@ pub fn truncating_stub(records: Vec<Rec>) -> String {
                 continue;
             }
             let a = answer(&q, &records, 0);
-            let mut msg = (a.len() as u16).to_be_bytes().to_vec();
-            msg.extend_from_slice(&a);
-            let _ = s.write_all(&msg);
+            let mut message = (a.len() as u16).to_be_bytes().to_vec();
+            message.extend_from_slice(&a);
+            let _ = s.write_all(&message);
         }
     });
-    addr.to_string()
+    address.to_string()
 }
 
 /// A free UDP port nobody listens on (datagrams to it are answered with ICMP port unreachable).

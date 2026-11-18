@@ -38,10 +38,10 @@ pub fn set_log_sink(f: fn(&str)) {
     let _ = SINK.set(f);
 }
 
-fn log(msg: &str) {
+fn log(message: &str) {
     match SINK.get() {
-        Some(f) => f(msg),
-        None => eprintln!("{msg}"),
+        Some(f) => f(message),
+        None => eprintln!("{message}"),
     }
 }
 

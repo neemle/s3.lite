@@ -86,7 +86,7 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         )
         .unwrap();
 
-    let err = c
+    let error = c
         .delete_bucket(
             &Ctx::background(),
             "photos",
@@ -99,9 +99,9 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         .unwrap_err();
 
     assert_eq!(
-        s3lite_errkit::find::<_, StorageError>(&err),
+        s3lite_errkit::find::<_, StorageError>(&error),
         Some(&StorageError::VolumeNotEmpty),
-        "{err:?}"
+        "{error:?}"
     );
     assert_eq!(log.lock().unwrap()[0].get_value(PEER_S3_BUCKET_FORCE_DELETE), "true");
     g.cleanup();
@@ -199,10 +199,10 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
         ""
     );
     assert_eq!(c.heal_bucket(&ctx, "b", Default::default()).await.unwrap().bucket, "");
-    let err = c.list_buckets(&ctx, BucketOptions::default()).await.unwrap_err();
+    let error = c.list_buckets(&ctx, BucketOptions::default()).await.unwrap_err();
     assert!(
-        s3lite_errkit::find::<_, StorageError>(&err).is_some() || !err.to_string().is_empty(),
-        "{err:?}"
+        s3lite_errkit::find::<_, StorageError>(&error).is_some() || !error.to_string().is_empty(),
+        "{error:?}"
     );
 }
 

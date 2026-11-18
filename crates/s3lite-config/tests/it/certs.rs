@@ -10,8 +10,8 @@ fn fixture(name: &str) -> String {
     format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name)
 }
 
-fn write(dir: &PathBuf, name: &str, data: &str) -> String {
-    let p = dir.join(name);
+fn write(directory: &PathBuf, name: &str, data: &str) -> String {
+    let p = directory.join(name);
     std::fs::write(&p, data).unwrap();
     p.to_string_lossy().to_string()
 }
@@ -79,9 +79,9 @@ fn encrypt_block(mode: &str, password: &[u8], iv: &[u8], plain: &[u8], pad: bool
                 if pad {
                     e.encrypt_padded_vec::<Pkcs7>(plain)
                 } else {
-                    let mut buf = plain.to_vec();
-                    let n = buf.len();
-                    e.encrypt_padded::<NoPadding>(&mut buf, n).unwrap().to_vec()
+                    let mut buffer = plain.to_vec();
+                    let n = buffer.len();
+                    e.encrypt_padded::<NoPadding>(&mut buffer, n).unwrap().to_vec()
                 }
             }};
         }
@@ -131,8 +131,8 @@ fn legacy_decryption_rejects_malformed_blocks() {
         (with_dek(&format!("AES-128-CBC,{}", hex::encode(&iv)), Vec::new()), "password incorrect"),
     ];
     for (block, want) in cases {
-        let err = cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string();
-        assert!(err.contains(want), "{want}: {err}");
+        let error = cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string();
+        assert!(error.contains(want), "{want}: {error}");
     }
     // plaintext ending in a pad byte of 0 or larger than the block is not valid PKCS#7
     for tail in [0u8, 200u8] {
@@ -150,10 +150,10 @@ fn legacy_decryption_rejects_malformed_blocks() {
 
 #[test]
 fn public_cert_chain_parses() {
-    let dir = scratch("certs_chain");
+    let directory = scratch("certs_chain");
     let one = cfg::parse_public_cert_file(&fixture("leaf.crt")).unwrap();
     assert_eq!(one.len(), 1);
-    let chain = write(&dir, "chain.pem", &format!("\n  {}\n{}\n\n", read("leaf.crt"), read("ca.crt")));
+    let chain = write(&directory, "chain.pem", &format!("\n  {}\n{}\n\n", read("leaf.crt"), read("ca.crt")));
     let two = cfg::parse_public_cert_file(&chain).unwrap();
     assert_eq!(two.len(), 2);
     assert_eq!(two[0], one[0]);
@@ -164,34 +164,34 @@ fn public_cert_chain_parses() {
 
 #[test]
 fn public_cert_chain_failures() {
-    let dir = scratch("certs_bad");
+    let directory = scratch("certs_bad");
     let _e = clean();
-    let missing = cfg::parse_public_cert_file(&dir.join("absent.pem").to_string_lossy()).unwrap_err();
+    let missing = cfg::parse_public_cert_file(&directory.join("absent.pem").to_string_lossy()).unwrap_err();
     assert!(missing.downcast_ref::<std::io::Error>().is_some());
-    let empty = write(&dir, "empty.pem", "   \n");
+    let empty = write(&directory, "empty.pem", "   \n");
     assert!(cfg::parse_public_cert_file(&empty).unwrap_err().to_string().contains("Empty public certificate file"));
-    let junk = write(&dir, "junk.pem", "this is not pem at all");
+    let junk = write(&directory, "junk.pem", "this is not pem at all");
     assert!(cfg::parse_public_cert_file(&junk).unwrap_err().to_string().contains("Could not read PEM block"));
-    let not_cert = write(&dir, "notcert.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
+    let not_cert = write(&directory, "notcert.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
     assert!(cfg::parse_public_cert_file(&not_cert).unwrap_err().to_string().contains("Failed to parse"));
-    let bad_b64 = write(&dir, "b64.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
+    let bad_b64 = write(&directory, "b64.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
     assert!(cfg::parse_public_cert_file(&bad_b64).is_err());
-    let invalid_utf8 = dir.join("bin.pem");
+    let invalid_utf8 = directory.join("bin.pem");
     std::fs::write(&invalid_utf8, [0xffu8, 0xfe, 0xfd]).unwrap();
     assert!(cfg::parse_public_cert_file(&invalid_utf8.to_string_lossy()).is_err());
 }
 
 #[test]
 fn pem_blocks_with_headers_and_a_dos_ending_are_read() {
-    let dir = scratch("certs_hdr");
+    let directory = scratch("certs_hdr");
     let cert = read("leaf.crt").replace("-----BEGIN CERTIFICATE-----\n", "-----BEGIN CERTIFICATE-----\nNote: header line\n");
-    let p = write(&dir, "hdr.pem", &cert);
+    let p = write(&directory, "hdr.pem", &cert);
     assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
     // an END marker without a newline after it (end of file, no trailing newline)
-    let p = write(&dir, "nonl.pem", read("leaf.crt").trim_end());
+    let p = write(&directory, "nonl.pem", read("leaf.crt").trim_end());
     assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
     // a missing END marker
-    let p = write(&dir, "noend.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n");
+    let p = write(&directory, "noend.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n");
     assert!(cfg::parse_public_cert_file(&p).is_err());
 }
 
@@ -205,55 +205,55 @@ fn key_pair_loads_a_plain_key() {
 
 #[test]
 fn key_pair_loads_a_legacy_encrypted_key_with_the_password_env() {
-    let dir = scratch("certs_enc");
-    let key = write(&dir, "enc.key", ENCRYPTED_KEY);
+    let directory = scratch("certs_enc");
+    let key = write(&directory, "enc.key", ENCRYPTED_KEY);
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
     let pair = cfg::load_x509_key_pair(&fixture("leaf.crt"), &key).unwrap();
     assert!(pair.private_key.is_some());
     drop(_e);
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "wrong")]);
-    let err = fails(&fixture("leaf.crt"), &key);
-    assert!(err.contains("Wrong") || err.contains("password"), "{err}");
+    let error = fails(&fixture("leaf.crt"), &key);
+    assert!(error.contains("Wrong") || error.contains("password"), "{error}");
     drop(_e);
     let _e = clean();
-    let err = fails(&fixture("leaf.crt"), &key);
-    assert!(err.to_lowercase().contains("password"), "{err}");
+    let error = fails(&fixture("leaf.crt"), &key);
+    assert!(error.to_lowercase().contains("password"), "{error}");
 }
 
 #[test]
 fn key_pair_failures() {
-    let dir = scratch("certs_pair");
+    let directory = scratch("certs_pair");
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "pw")]);
-    let absent = dir.join("absent").to_string_lossy().to_string();
-    let err = fails(&absent, &fixture("leaf.p8"));
-    assert!(err.contains("Unable to read the public key"), "{err}");
-    let err = fails(&fixture("leaf.crt"), &absent);
-    assert!(err.contains("Unable to read the private key"), "{err}");
-    let trailing = write(&dir, "trailing.key", &format!("{}extra data\n", read("leaf.p8")));
+    let absent = directory.join("absent").to_string_lossy().to_string();
+    let error = fails(&absent, &fixture("leaf.p8"));
+    assert!(error.contains("Unable to read the public key"), "{error}");
+    let error = fails(&fixture("leaf.crt"), &absent);
+    assert!(error.contains("Unable to read the private key"), "{error}");
+    let trailing = write(&directory, "trailing.key", &format!("{}extra data\n", read("leaf.p8")));
     assert!(fails(&fixture("leaf.crt"), &trailing).contains("additional data"));
-    let no_pem = write(&dir, "nopem.key", "not a key");
+    let no_pem = write(&directory, "nopem.key", "not a key");
     assert!(fails(&fixture("leaf.crt"), &no_pem).contains("not readable"));
     // a DEK-Info marker inside something pem cannot parse
-    let fake = write(&dir, "fake.key", "DEK-Info: x\n-----END RSA PRIVATE KEY-----\n");
+    let fake = write(&directory, "fake.key", "DEK-Info: x\n-----END RSA PRIVATE KEY-----\n");
     assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &fake).is_err());
-    let no_cert = write(&dir, "nocert.pem", "nothing here");
+    let no_cert = write(&directory, "nocert.pem", "nothing here");
     assert!(fails(&no_cert, &fixture("leaf.p8")).contains("certificate input"));
-    let bad_cert = write(&dir, "badcert.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
+    let bad_cert = write(&directory, "badcert.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
     assert!(cfg::load_x509_key_pair(&bad_cert, &fixture("leaf.p8")).is_err());
     // a certificate where the key should be: PEM present, no private key in it
-    let err = fails(&fixture("leaf.crt"), &fixture("ca.crt"));
-    assert!(err.contains("failed to find any PEM data in key input"), "{err}");
-    let bad_key = write(&dir, "badkey.key", "-----BEGIN PRIVATE KEY-----\n!!!!\n-----END PRIVATE KEY-----\n");
+    let error = fails(&fixture("leaf.crt"), &fixture("ca.crt"));
+    assert!(error.contains("failed to find any PEM data in key input"), "{error}");
+    let bad_key = write(&directory, "badkey.key", "-----BEGIN PRIVATE KEY-----\n!!!!\n-----END PRIVATE KEY-----\n");
     assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &bad_key).is_err());
 }
 
 #[test]
 fn legacy_encrypted_key_that_decrypts_to_nothing_valid() {
     // DEK-Info present and pem-parsable, but the cipher name is unknown
-    let dir = scratch("certs_unknown");
+    let directory = scratch("certs_unknown");
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
     let body = ENCRYPTED_KEY.replace("AES-128-CBC", "ROT13");
-    let key = write(&dir, "rot.key", &body);
+    let key = write(&directory, "rot.key", &body);
     assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &key).is_err());
 }
 
@@ -284,10 +284,10 @@ fn print_name_returns_the_attribute_values() {
     use x509_parser::prelude::*;
     let der = cfg::parse_public_cert_file(&fixture("leaf.crt")).unwrap().remove(0);
     let (_, cert) = parse_x509_certificate(&der).unwrap();
-    let mut buf = String::new();
-    let values = cfg::print_name(cert.subject(), &mut buf);
+    let mut buffer = String::new();
+    let values = cfg::print_name(cert.subject(), &mut buffer);
     assert!(!values.is_empty());
-    assert_eq!(buf, format!("{}\n", values.join(", ")));
+    assert_eq!(buffer, format!("{}\n", values.join(", ")));
     let mut none = String::new();
     let empty = cfg::print_name(&X509Name::new(vec![], &[]), &mut none);
     assert!(empty.is_empty() && none.is_empty());

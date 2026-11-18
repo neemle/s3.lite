@@ -38,14 +38,14 @@ impl SrState {
         let mut msgs: Vec<String> = Vec::new();
         for d in keys.iter() {
             let name = self.peers.get(d).map_or_default(|p| p.name.clone());
-            let err = &err_map[d];
-            match err {
+            let error = &err_map[d];
+            match error {
                 Ok(()) => {
                     msgs.push(format!("'{action_name}' on site {name} ({d}): succeeded"));
                     success += 1;
                 }
-                Err(err) => {
-                    msgs.push(format!("'{action_name}' on site {name} ({d}): failed({err})"));
+                Err(error) => {
+                    msgs.push(format!("'{action_name}' on site {name} ({d}): failed({error})"));
                 }
             }
         }
@@ -63,12 +63,12 @@ impl SrState {
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
-    pub(crate) async fn conc_do(&self, repl: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
+    pub(crate) async fn conc_do(&self, replication: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
         let mut dep_i_ds: Vec<String> = Vec::with_capacity(self.peers.len());
         for d in self.peers.keys() {
             dep_i_ds.push(d.clone());
         }
-        let self_id = repl.site_replication_sys.deployment_id();
+        let self_id = replication.site_replication_sys.deployment_id();
         let futs = dep_i_ds.iter().map(|dep_id| {
             let self_id = &self_id;
             let self_action_fn = &self_action_fn;
@@ -86,32 +86,32 @@ impl SrState {
         });
         let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
         let mut err_map: HashMap<String, Result<()>> = HashMap::with_capacity(self.peers.len());
-        for (i, err) in errs.into_iter().enumerate() {
+        for (i, error) in errs.into_iter().enumerate() {
             let dep_id = &dep_i_ds[i];
-            if let Err(e) = &err
+            if let Err(e) = &error
                 && s3_client::is_network_or_host_down(e, true) {
                     let ep = self.peers[dep_id].endpoint.clone();
                     if let Ok(ep_url) = url::Url::parse(&ep)
-                        && !repl.bucket_target_sys.is_offline(&ep_url) {
-                            repl.bucket_target_sys.mark_offline(&ep_url);
+                        && !replication.bucket_target_sys.is_offline(&ep_url) {
+                            replication.bucket_target_sys.mark_offline(&ep_url);
                         }
                 }
-            err_map.insert(dep_id.clone(), err);
+            err_map.insert(dep_id.clone(), error);
         }
         Err(self.new_conc_err(&err_map, action_name).into())
     }
 
-    pub(crate) fn annotate_err(&self, annotation: &str, err: Result<()>) -> Result<()> {
-        match err {
+    pub(crate) fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
+        match error {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}: {}: {}", self.name, annotation, err)),
+            Err(error) => Err(anyhow!("{}: {}: {}", self.name, annotation, error)),
         }
     }
 
-    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, err: Result<()>) -> Result<()> {
-        match err {
+    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
+        match error {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, err)),
+            Err(error) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, error)),
         }
     }
 }
@@ -122,17 +122,17 @@ impl SiteReplicationSys {
         self.state.read().name.clone()
     }
 
-    pub(crate) fn annotate_err(&self, annotation: &str, err: Result<()>) -> Result<()> {
-        match err {
+    pub(crate) fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
+        match error {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}: {}: {}", self.site_name(), annotation, err)),
+            Err(error) => Err(anyhow!("{}: {}: {}", self.site_name(), annotation, error)),
         }
     }
 
-    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, err: Result<()>) -> Result<()> {
-        match err {
+    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
+        match error {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, err)),
+            Err(error) => Err(anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, error)),
         }
     }
 

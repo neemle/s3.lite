@@ -17,7 +17,7 @@ impl Range {
         let Some(value) = header else { return Range { spec: None, failure: None } };
         match parse_spec(value) {
             Ok(spec) => Range { spec: Some(spec), failure: None },
-            Err(err) => Range { spec: None, failure: Some(failure_of(&err)) },
+            Err(error) => Range { spec: None, failure: Some(failure_of(&error)) },
         }
     }
 

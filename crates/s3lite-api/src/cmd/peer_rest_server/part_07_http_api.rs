@@ -25,8 +25,8 @@ type Handler = fn(Arc<PeerRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
 struct SyncBody(rest_kit::req::BodyReader);
 
 impl std::io::Read for SyncBody {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        s3lite_rt::block_on(self.0.read(buf))
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        s3lite_rt::block_on(self.0.read(buffer))
     }
 }
 
@@ -35,9 +35,9 @@ impl std::io::Read for SyncBody {
 struct SharedBuf(Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl std::io::Write for SharedBuf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -52,45 +52,45 @@ impl SharedBuf {
 }
 
 fn gob_bytes<T: serde::Serialize>(v: &T) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    gob::new_encoder(&mut buf).encode_value(v)?;
-    Ok(buf)
+    let mut buffer = Vec::new();
+    gob::new_encoder(&mut buffer).encode_value(v)?;
+    Ok(buffer)
 }
 
 impl PeerRESTServer {
     /// Authenticates the request: a valid token of the root credentials and a time within the skew.
-    fn valid(&self, r: &RestReq) -> std::result::Result<(), PeerErr> {
-        storage_request_validate(&self.app.iam, r.header("authorization"), r.header("x-minio-time"))?;
+    fn valid(&self, rest_request: &RestReq) -> std::result::Result<(), PeerErr> {
+        storage_request_validate(&self.app.iam, rest_request.header("authorization"), rest_request.header("x-minio-time"))?;
         Ok(())
     }
 
-    async fn health(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn health(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         Ok(empty_reply())
     }
 
-    async fn verify_binary(self: Arc<Self>, mut r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn verify_binary(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
             return Err(UpdateError::InplaceDisabled.into());
         }
-        if r.content_length() < 0 {
+        if rest_request.content_length() < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
-        let u = url::parse_text(&r.form(PEER_RESTURL))?;
-        let sha256_sum = hex::decode(r.form(PEER_REST_SHA256_SUM))?;
-        let release_info = r.form(PEER_REST_RELEASE_INFO);
+        let u = url::parse_text(&rest_request.form(PEER_RESTURL))?;
+        let sha256_sum = hex::decode(rest_request.form(PEER_REST_SHA256_SUM))?;
+        let release_info = rest_request.form(PEER_REST_RELEASE_INFO);
         let lr_time = release_info_to_release_time(&release_info)?;
         if lr_time.saturating_duration_since(*self.app.life.current_release_time.read()) <= Duration::ZERO {
             return Err(anyhow!("server is running the latest version: {}", VERSION).into());
         }
-        let zr = zstd::stream::read::Decoder::new(SyncBody(r.body_reader()))?;
+        let zr = zstd::stream::read::Decoder::new(SyncBody(rest_request.body_reader()))?;
         verify_binary(self.app, &u, (&sha256_sum, &release_info), get_srv_mode(&self.app.rt), zr).await?;
         Ok(empty_reply())
     }
 
-    async fn commit_binary(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn commit_binary(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
             return Err(UpdateError::InplaceDisabled.into());
         }
@@ -98,9 +98,9 @@ impl PeerRESTServer {
         Ok(empty_reply())
     }
 
-    async fn start_profiling(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
-        let profiler_names = r.form(PEER_REST_PROFILER);
+    async fn start_profiling(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
+        let profiler_names = rest_request.form(PEER_REST_PROFILER);
         let profiles: Vec<&str> = profiler_names.split(',').collect();
         let _guard = self.app.tele.profiler_mu.lock();
         let mut running = self.app.tele.profiler.lock();
@@ -116,107 +116,107 @@ impl PeerRESTServer {
         Ok(empty_reply())
     }
 
-    async fn download_profiling_data(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn download_profiling_data(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         Ok(gob_reply(&get_profile_data(&self.app.tele)?)?)
     }
 
-    async fn speed_test(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         if self.app.infra.object_layer().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let (u, uok) = self.app.iam.iam_sys.get_user(&r.ctx, &r.form(PEER_REST_ACCESS_KEY)).await;
+        let (u, uok) = self.app.iam.iam_sys.get_user(&rest_request.ctx, &rest_request.form(PEER_REST_ACCESS_KEY)).await;
         if !uok {
             return Err(AuthTokenError::Authentication.into());
         }
-        let opts = SpeedTestOpts {
-            object_size: r.form(PEER_REST_SIZE).parse::<isize>().unwrap_or((64 * units::MIB) as isize),
-            concurrency: r.form(PEER_REST_CONCURRENT).parse::<isize>().unwrap_or(32),
-            duration: s3lite_time::parse_signed_duration(&r.form(PEER_REST_DURATION)).map_or(Duration::from_secs(10), |d| d.to_std()),
-            storage_class: r.form(PEER_REST_STORAGE_CLASS),
-            bucket_name: r.form(PEER_REST_BUCKET),
-            enable_sha256: r.form(PEER_REST_ENABLE_SHA256) == "true",
-            enable_multipart: r.form(PEER_REST_ENABLE_MULTIPART) == "true",
+        let options = SpeedTestOpts {
+            object_size: rest_request.form(PEER_REST_SIZE).parse::<isize>().unwrap_or((64 * units::MIB) as isize),
+            concurrency: rest_request.form(PEER_REST_CONCURRENT).parse::<isize>().unwrap_or(32),
+            duration: s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)).map_or(Duration::from_secs(10), |d| d.to_std()),
+            storage_class: rest_request.form(PEER_REST_STORAGE_CLASS),
+            bucket_name: rest_request.form(PEER_REST_BUCKET),
+            enable_sha256: rest_request.form(PEER_REST_ENABLE_SHA256) == "true",
+            enable_multipart: rest_request.form(PEER_REST_ENABLE_MULTIPART) == "true",
             creds: u.credentials.clone(),
             ..Default::default()
         };
-        let (app, ctx) = (self.app, r.ctx.clone());
+        let (app, ctx) = (self.app, rest_request.ctx.clone());
         let work = async move {
-            let result = self_speed_test(app, &ctx, opts).await.unwrap_or_else(|e| SpeedTestResult { error: e.to_string(), ..Default::default() });
+            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|e| SpeedTestResult { error: e.to_string(), ..Default::default() });
             gob_bytes(&result)
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn drive_speed_test(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn drive_speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         if self.app.infra.object_layer().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let opts = admin_types::DriveSpeedTestOpts {
-            serial: r.form("serial") == "true",
-            block_size: r.form("blocksize").parse::<u64>().unwrap_or((4 * units::MIB) as u64),
-            file_size: r.form("filesize").parse::<u64>().unwrap_or((1 * units::GIB) as u64),
+        let options = admin_types::DriveSpeedTestOpts {
+            serial: rest_request.form("serial") == "true",
+            block_size: rest_request.form("blocksize").parse::<u64>().unwrap_or((4 * units::MIB) as u64),
+            file_size: rest_request.form("filesize").parse::<u64>().unwrap_or((1 * units::GIB) as u64),
             ..Default::default()
         };
-        let (app, ctx) = (self.app, r.ctx.clone());
-        let work = async move { gob_bytes(&drive_speed_test(app, &ctx, opts).await) };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        let (app, ctx) = (self.app, rest_request.ctx.clone());
+        let work = async move { gob_bytes(&drive_speed_test(app, &ctx, options).await) };
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn get_replication_mrf(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
-        let bucket_name = r.form(PEER_REST_BUCKET);
+    async fn get_replication_mrf(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
+        let bucket_name = rest_request.form(PEER_REST_BUCKET);
         let Some(pool) = self.app.repl.replication_pool.get_value().await else {
             return Err(PeerError::ServerNotInitialized.into());
         };
-        let mut mrf = pool.get_mrf(&r.ctx, &bucket_name).await?;
-        let (tx, rx) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
+        let mut mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
+        let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         // One encoder for the whole stream: it sends every type definition once.
         tokio::spawn(async move {
-            let (buf, ctx) = (SharedBuf::default(), Ctx::background());
-            let mut enc = gob::new_encoder(buf.clone());
+            let (buffer, ctx) = (SharedBuf::default(), Ctx::background());
+            let mut enc = gob::new_encoder(buffer.clone());
             while let Some(m) = mrf.recv().await {
                 if let Err(err) = enc.encode_value(&m) {
                     peers_log_if(&ctx, Some(&anyhow!("Encoding mrf failed: {}", err)), &[]);
                     return;
                 }
-                if tx.send(buf.take().into()).await.is_err() {
+                if sender.send(buffer.take().into()).await.is_err() {
                     return;
                 }
             }
         });
-        let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
+        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|b| (Ok::<_, std::io::Error>(b), receiver)) });
         Ok(Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream))))
     }
 
-    async fn dev_null(self: Arc<Self>, mut r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn dev_null(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         self.app.infra.net_perf_rx.open_connection();
         let _defer = scopeguard::guard((), |_| self.app.infra.net_perf_rx.disconnect());
         let connect_time = Timestamp::now();
-        let (mut sink, mut body) = (tokio::io::sink(), r.body_reader());
+        let (mut sink, mut body) = (tokio::io::sink(), rest_request.body_reader());
         loop {
-            let (n, err) = copy_n_end(&mut sink, &mut body, 128 * units::KIB as i64).await;
+            let (n, error) = copy_n_end(&mut sink, &mut body, 128 * units::KIB as i64).await;
             self.app.infra.net_perf_rx.rx.fetch_add(n as u64, Ordering::SeqCst);
-            let Some(err) = err else { continue };
+            let Some(error) = error else { continue };
             // A disconnection before globalNetPerfMinDuration (with a margin of error of 1 sec) means the network is not
             // stable: logging it helps in debugging network issues.
-            if !s3lite_errkit::is_stream_end(&err) && connect_time.elapsed() < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1)) {
-                peers_log_if(&r.ctx, Some(&err), &[]);
+            if !s3lite_errkit::is_stream_end(&error) && connect_time.elapsed() < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1)) {
+                peers_log_if(&rest_request.ctx, Some(&error), &[]);
             }
             return Ok(empty_reply());
         }
     }
 
-    async fn net_speed_test(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
-        let duration = match s3lite_time::parse_signed_duration(&r.form(PEER_REST_DURATION)) {
+    async fn net_speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
+        let duration = match s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)) {
             Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
             _ => Duration::from_secs(10),
         };
-        let result = netperf(self.app, &r.ctx, Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
+        let result = netperf(self.app, &rest_request.ctx, Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
         Ok(gob_reply(&result)?)
     }
 }

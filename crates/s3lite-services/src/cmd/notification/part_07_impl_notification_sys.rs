@@ -29,11 +29,11 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
+        for (index, error) in g.wait().await.iter().enumerate() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
                 &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
             let ctx = logger::set_req_info(ctx, req_info);
-            peers_log_once_if(&ctx, err.as_ref(), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
+            peers_log_once_if(&ctx, error.as_ref(), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
         }
         let mut reports = std::mem::take(&mut *reports.lock().unwrap());
         reports.push(Some(self.app.repl.bucket_monitor.get_report(&bandwidth::select_buckets(buckets.to_vec()))));
@@ -49,18 +49,18 @@ impl NotificationSys {
                 // report.BucketStats == nil
                 continue;
             }
-            for opts in report.bucket_stats.keys() {
-                let mut d = match consolidated_report.bucket_stats.get(opts) {
+            for options in report.bucket_stats.keys() {
+                let mut d = match consolidated_report.bucket_stats.get(options) {
                     Some(d) => d.clone(),
                     None => bandwidth::Details {
-                        limit_in_bytes_per_second: report.bucket_stats[opts].limit_in_bytes_per_second,
+                        limit_in_bytes_per_second: report.bucket_stats[options].limit_in_bytes_per_second,
                         ..Default::default()
                     },
                 };
-                if let Some(dt) = report.bucket_stats.get(opts) {
+                if let Some(dt) = report.bucket_stats.get(options) {
                     d.current_bandwidth_in_bytes_per_second += dt.current_bandwidth_in_bytes_per_second;
                 }
-                consolidated_report.bucket_stats.insert(opts.clone(), d);
+                consolidated_report.bucket_stats.insert(options.clone(), d);
             }
         }
         consolidated_report
@@ -71,14 +71,14 @@ impl NotificationSys {
         let (ch, ch_rx) = mpsc::channel::<MetricV2>(1);
         let mut peer_channels = peer_channels;
         let mut wg = tokio::task::JoinSet::new();
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
                 if sys.peer_clients[index].is_some() {
                     let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
                         &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
-                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(err), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
+                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(error), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
                 } else {
-                    peers_log_once_if(ctx, Some(err), "peer-offline", &[]);
+                    peers_log_once_if(ctx, Some(error), "peer-offline", &[]);
                 }
                 continue;
             }
@@ -168,7 +168,7 @@ impl NotificationSys {
             service_sig = ServiceFreeze;
         }
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -177,7 +177,7 @@ impl NotificationSys {
             ng.go(&GLOBAL_CONTEXT, move || {
                 let client = c.clone();
                 Box::pin(async move { client.signal_service(service_sig, "", false, None).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         let nerrs = ng.wait().await;
         if freeze {
@@ -319,7 +319,7 @@ impl NotificationSys {
     }
 
     // DriveSpeedTest - Drive performance information
-    pub async fn drive_speed_test(&self, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
+    pub async fn drive_speed_test(&self, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
         let sys = self;
         let (ch, ch_rx) = mpsc::channel::<admin_types::DriveSpeedTestResult>(1);
         let mut wg = tokio::task::JoinSet::new();
@@ -327,19 +327,19 @@ impl NotificationSys {
             let Some(client) = client else {
                 continue;
             };
-            let (client, ctx2, opts2, ch2) = (client.clone(), ctx.clone(), opts.clone(), ch.clone());
+            let (client, ctx2, opts2, ch2) = (client.clone(), ctx.clone(), options.clone(), ch.clone());
             wg.spawn(async move {
-                let (mut resp, err) = match client.drive_speed_test(&ctx2, opts2).await {
-                    Ok(resp) => (resp, None),
+                let (mut response, err) = match client.drive_speed_test(&ctx2, opts2).await {
+                    Ok(response) => (response, None),
                     Err(err) => (admin_types::DriveSpeedTestResult::default(), Some(err)),
                 };
                 if let Some(err) = &err {
-                    resp.error = err.to_string();
+                    response.error = err.to_string();
                 }
 
                 tokio::select! {
                     _ = ctx2.cancelled() => {}
-                    _ = ch2.send(resp) => {}
+                    _ = ch2.send(response) => {}
                 }
 
                 let req_info = { let r = logger::ReqInfo::default(); r.append_tags("remotePeer", &client.host.string()); r };
@@ -349,7 +349,7 @@ impl NotificationSys {
         }
 
         let app = self.app;
-        let (ctx2, opts2, ch2) = (ctx.clone(), opts, ch.clone());
+        let (ctx2, opts2, ch2) = (ctx.clone(), options, ch.clone());
         wg.spawn(async move {
             tokio::select! {
                 _ = ctx2.cancelled() => {}

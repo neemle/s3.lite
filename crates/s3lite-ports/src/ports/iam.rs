@@ -30,31 +30,31 @@ pub trait IAMStorageAPI: Send + Sync {
     // drop. The cache can be written to only through the write guard.
     fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>>;
     fn get_users_sys_type(&self) -> UsersSysType;
-    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()>;
     async fn load_policy_doc_with_retry(
         &self,
         ctx: &Ctx,
         policy: &str,
-        m: &mut HashMap<String, PolicyDoc>,
+        map: &mut HashMap<String, PolicyDoc>,
         retries: i64,
     ) -> Result<()>;
-    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
+    async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()>;
     async fn load_user(
         &self,
         ctx: &Ctx,
         user: &str,
         user_type: IAMUserType,
-        m: &mut HashMap<String, UserIdentity>,
+        map: &mut HashMap<String, UserIdentity>,
     ) -> Result<()>;
     async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String>;
     async fn load_users(
         &self,
         ctx: &Ctx,
         user_type: IAMUserType,
-        m: &mut HashMap<String, UserIdentity>,
+        map: &mut HashMap<String, UserIdentity>,
     ) -> Result<()>;
-    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()>;
     async fn load_mapped_policy(
         &self,
         ctx: &Ctx,

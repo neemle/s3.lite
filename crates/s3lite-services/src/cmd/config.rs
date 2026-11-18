@@ -26,19 +26,19 @@ pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: 
     let mut marker = String::new();
     loop {
         let res = obj_api.list_objects(ctx, ListObjectsArgs { bucket: obj_api.sys_dirs().meta(), prefix: SYS_CONFIG_HISTORY_PREFIX, marker: &marker, delimiter: "", max_keys: MAX_OBJECT_LIST as i32 }).await?;
-        for obj in res.objects.iter() {
+        for object in res.objects.iter() {
             let mut cfg_entry = admin_types::ConfigHistoryEntry {
-                restore_id: pathx::base(&obj.name).trim_end_matches(KV_PREFIX).to_string(),
-                create_time: obj.mod_time.clone(), // ModTime is createTime for config history entries.
+                restore_id: pathx::base(&object.name).trim_end_matches(KV_PREFIX).to_string(),
+                create_time: object.mod_time.clone(), // ModTime is createTime for config history entries.
                 ..Default::default()
             };
             if with_data {
-                let Ok(data) = read_config(ctx, &obj_api, &obj.name).await else {
+                let Ok(data) = read_config(ctx, &obj_api, &object.name).await else {
                     // ignore history file if not readable.
                     continue;
                 };
 
-                let Ok(data) = decrypt_data_with(auth, ctx, &data, &obj.name).await else {
+                let Ok(data) = decrypt_data_with(auth, ctx, &data, &object.name).await else {
                     // ignore history file that cannot be loaded.
                     continue;
                 };
@@ -112,20 +112,20 @@ pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn Ob
         let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
         data = match read_config(ctx, &obj_api, &config_file).await {
             Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
                     return Ok(srv_cfg);
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
         data = match decrypt_data_with(&auth, ctx, &data, &config_file).await {
             Ok(d) => d,
-            Err(err) => {
+            Err(error) => {
                 ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
-                return Err(err);
+                return Err(error);
             }
         };
     }
@@ -180,8 +180,8 @@ pub(crate) async fn init_config_with(app: &AppState, obj_api: Option<&dyn Object
         Ok(())
     }.await;
     // defer func() { if err != nil { bootstrapTraceMsg(app, ...) } }()
-    if let Err(err) = &res {
-        bootstrap_trace_msg(app, &format!("loading configuration failed: {err}"));
+    if let Err(error) = &res {
+        bootstrap_trace_msg(app, &format!("loading configuration failed: {error}"));
     }
     res
 }

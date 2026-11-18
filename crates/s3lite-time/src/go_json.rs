@@ -9,8 +9,8 @@ pub fn serialize<S: Serializer>(t: &Timestamp, s: S) -> Result<S::Ok, S::Error> 
     serde::Serialize::serialize(t, s)
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
-    <Timestamp as serde::Deserialize>::deserialize(d)
+pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
+    <Timestamp as serde::Deserialize>::deserialize(deserializer)
 }
 
 #[cfg(test)]

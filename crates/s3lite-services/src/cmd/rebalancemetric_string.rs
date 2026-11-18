@@ -15,12 +15,12 @@ pub(crate) const _REBALANCE_METRIC_INDEX: [u8; 6] = [0, 16, 31, 46, 67, 79];
 impl RebalanceMetric {
     pub fn string(&self) -> String {
         let i = self.0 as i64;
-        let idx = i as i64 - 0;
-        if i < 0 || idx >= (_REBALANCE_METRIC_INDEX.len() as i64) - 1 {
+        let index = i as i64 - 0;
+        if i < 0 || index >= (_REBALANCE_METRIC_INDEX.len() as i64) - 1 {
             return "rebalanceMetric(".to_string() + &i.to_string() + ")";
         }
-        let idx = idx as usize;
-        _REBALANCE_METRIC_NAME[_REBALANCE_METRIC_INDEX[idx] as usize.._REBALANCE_METRIC_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _REBALANCE_METRIC_NAME[_REBALANCE_METRIC_INDEX[index] as usize.._REBALANCE_METRIC_INDEX[index + 1] as usize].to_string()
     }
 }
 

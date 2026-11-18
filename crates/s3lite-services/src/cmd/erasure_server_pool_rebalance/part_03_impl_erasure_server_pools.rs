@@ -77,7 +77,7 @@ impl ErasureServerPools {
             // before retiring the source copy, or NoneAction.
             let filter_lifecycle = {
                 let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
-                Arc::new(move |bucket: String, object: String, fi: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
+                Arc::new(move |bucket: String, object: String, file_info: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
                     let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
                     async move {
                         let Some(lc) = lc.as_ref() else {
@@ -86,7 +86,7 @@ impl ErasureServerPools {
                         let mut history = history.lock().await;
                         history.load_tier(&ctx, &z, &bucket, &object).await;
                         let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.versioned(&object));
-                        let obj_info = fi.to_object_info(z.deps.cfg, &bucket, &object, versioned);
+                        let obj_info = file_info.to_object_info(z.deps.cfg, &bucket, &object, versioned);
 
                         let evt = eval_action_from_lifecycle(&ctx, lc.clone(), (*lr).clone(), rcfg.as_ref().as_ref(), obj_info.clone()).await;
                         if evt.action.delete_restored() {

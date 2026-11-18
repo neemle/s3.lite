@@ -66,16 +66,16 @@ fn a_panic_on_one_thread_does_not_disturb_another_connection() {
     });
     let joined = victim.join();
     assert!(joined.is_err(), "the panic surfaces as a join error");
-    let msg = joined.unwrap_err().downcast_ref::<&str>().map(std::string::ToString::to_string);
-    assert_eq!(msg.as_deref(), Some("control exploded"));
+    let message = joined.unwrap_err().downcast_ref::<&str>().map(std::string::ToString::to_string);
+    assert_eq!(message.as_deref(), Some("control exploded"));
     let mut c = dial(&srv);
     c.bind(SVC_DN, SVC_PW).expect("other connections are unaffected");
 }
 
 // A search answer with an entry, a reference and a done message that carries controls.
 fn valid_answer(id: i64) -> Vec<u8> {
-    let attrs = seq(&[seq(&[oct(0x04, b"cn"), tlv(0x31, &oct(0x04, b"Alice"))])]);
-    let entry = seq(&[int(0x02, id), tlv(0x64, &cat(&[oct(0x04, ALICE.as_bytes()), attrs]))]);
+    let attributes = seq(&[seq(&[oct(0x04, b"cn"), tlv(0x31, &oct(0x04, b"Alice"))])]);
+    let entry = seq(&[int(0x02, id), tlv(0x64, &cat(&[oct(0x04, ALICE.as_bytes()), attributes]))]);
     let reference = seq(&[int(0x02, id), tlv(0x73, &oct(0x04, b"ldap://elsewhere/"))]);
     let done = message(id, result_op(0x65, 0, "", ""), paging_control(b"next"));
     cat(&[entry, reference, done])
@@ -118,10 +118,10 @@ fn corrupted_answers_never_panic() {
 
 #[test]
 fn a_server_that_dies_mid_session_is_reported_not_hung() {
-    let dir = testdir::standard();
+    let directory = testdir::standard();
     let srv = Server::plain(move |r| match &r.op {
         Op::Search { .. } => panic!("the directory crashed"),
-        _ => dir.handle(r),
+        _ => directory.handle(r),
     });
     let mut c = Config {
         enabled: true,
@@ -162,8 +162,8 @@ fn seeds() -> Vec<String> {
     .collect()
 }
 
-fn prefixes(s: &str) -> Vec<String> {
-    s.char_indices().map(|(i, _)| s[..i].to_string()).chain(std::iter::once(s.to_string())).collect()
+fn prefixes(text: &str) -> Vec<String> {
+    text.char_indices().map(|(i, _)| text[..i].to_string()).chain(std::iter::once(text.to_string())).collect()
 }
 
 #[test]

@@ -85,17 +85,17 @@ fn close(call: &Call, head: Head, received: &Tally, sent: &Tally) {
 
 /// The headers every reply of the S3 surface carries: the request id, the host id of the node, the server name. (The
 /// security headers are set by the `SetResponseHeaderLayer`s of the stack.)
-fn identify(h: &mut HeaderMap, call: &Call) {
-    put(h, "x-amz-request-id", &call.id);
-    put(h, "server", SRV_STORE_NAME);
+fn identify(headers: &mut HeaderMap, call: &Call) {
+    put(headers, "x-amz-request-id", &call.id);
+    put(headers, "server", SRV_STORE_NAME);
     let host_id = call.state.rt.local_node_name_hex.read().clone();
     if !host_id.is_empty() {
-        put(h, "x-amz-id-2", &host_id);
+        put(headers, "x-amz-id-2", &host_id);
     }
 }
 
-fn put(h: &mut HeaderMap, name: &'static str, value: &str) {
+fn put(headers: &mut HeaderMap, name: &'static str, value: &str) {
     if let Ok(v) = HeaderValue::from_str(value) {
-        h.insert(HeaderName::from_static(name), v);
+        headers.insert(HeaderName::from_static(name), v);
     }
 }

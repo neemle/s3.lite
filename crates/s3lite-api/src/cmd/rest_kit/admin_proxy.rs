@@ -27,8 +27,8 @@ impl AdminCall {
     /// Sends the request to another node with the host name. The reply of that node when the proxying worked.
     pub(crate) async fn proxy_to_host(&self, host: &str) -> Option<Response> {
         let endpoints = self.app.rt.proxy_endpoints.read().clone();
-        for (node, ep) in endpoints.iter().enumerate() {
-            if ep.host == host && !ep.is_local && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
+        for (node, endpoint) in endpoints.iter().enumerate() {
+            if endpoint.host == host && !endpoint.is_local && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
                 return Some(reply);
             }
         }

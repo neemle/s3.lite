@@ -29,8 +29,8 @@ pub fn authenticate_node(access_key: &str, secret_key: &str) -> Result<String> {
 
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
 /// header is absent or empty.
-pub(crate) fn authorization_token(req: &ReqHead) -> Option<String> {
-    bearer_token(&xhttp::hdr::get(&req.headers, "Authorization"))
+pub(crate) fn authorization_token(request: &ReqHead) -> Option<String> {
+    bearer_token(&xhttp::hdr::get(&request.headers, "Authorization"))
 }
 
 /// The bearer token of an Authorization header value: the value without a leading "Bearer " (any case), `None` when
@@ -57,8 +57,8 @@ pub(crate) fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, wan
 // here and the parser rejects it (the answer is AuthTokenError::Authentication either way).
 async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Result<Vec<u8>> {
     let mut peek = xjwt::new_map_claims();
-    let mut buf = vec![0u8; xjwt::BASE64_BUFFER_SIZE];
-    xjwt::parse_unverified_map_claims(token.as_bytes(), &mut peek, &mut buf)?;
+    let mut buffer = vec![0u8; xjwt::BASE64_BUFFER_SIZE];
+    xjwt::parse_unverified_map_claims(token.as_bytes(), &mut peek, &mut buffer)?;
     let (mut access_key, ok) = peek.lookup("accessKey");
     if !ok {
         access_key = peek.lookup("sub").0;
@@ -86,8 +86,8 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
-pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, req: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
-    let Some(token) = authorization_token(req) else {
+pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+    let Some(token) = authorization_token(request) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
     let mut claims = xjwt::new_map_claims();
@@ -109,7 +109,7 @@ pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &
         }
         let ucred = u.credentials;
         // get embedded claims
-        let (eclaims, s3_err) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(req), &ucred);
+        let (eclaims, s3_err) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(request), &ucred);
         if s3_err != ERR_NONE {
             return Err(AuthTokenError::Authentication.into());
         }

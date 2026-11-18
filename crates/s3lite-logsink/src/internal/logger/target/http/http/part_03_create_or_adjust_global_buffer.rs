@@ -31,10 +31,10 @@ pub fn create_or_adjust_global_buffer(current_tgt: &Target, new_tgt: &Target) {
 
     if required_cap > current_cap {
         let replacement: LogChan = bounded(required_cap as usize);
-        let tx = replacement.0.clone();
+        let sender = replacement.0.clone();
         bufs.insert(name, replacement);
         if let Some(cb) = &current_buff {
-            move_queued(&cb.1, &tx);
+            move_queued(&cb.1, &sender);
         }
     }
 }

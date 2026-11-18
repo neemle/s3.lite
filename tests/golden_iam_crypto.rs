@@ -19,9 +19,9 @@ mod b64 {
     pub fn ser<S: serde::Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
     }
-    pub fn de<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+    pub fn de<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
         use serde::Deserialize;
-        let s = Option::<String>::deserialize(d)?.unwrap_or_default();
+        let s = Option::<String>::deserialize(deserializer)?.unwrap_or_default();
         base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom)
     }
 }
@@ -144,8 +144,8 @@ fn rt() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap()
 }
 
-fn kms_ctx(k: &str, v: &str) -> kms::Context {
-    kms::Context::from([(k.to_string(), v.to_string())])
+fn kms_ctx(key: &str, v: &str) -> kms::Context {
+    kms::Context::from([(key.to_string(), v.to_string())])
 }
 
 #[test]
@@ -185,14 +185,14 @@ fn admin_is_encrypted_matches_go() {
 fn config_decrypts_go_kms_ciphertexts() {
     let v = load();
     let k = kms::parse_secret_key(&v.kms_secret_key).expect("secret key");
-    let rt = rt();
+    let runtime = rt();
     let ctx_new = kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iam_obj_path));
     let ctx_old = kms_ctx(".minio.sys", &v.iam_obj_path);
-    let pt = rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc, &ctx_new)).expect("decrypt (current context)");
+    let pt = runtime.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc, &ctx_new)).expect("decrypt (current context)");
     assert_eq!(String::from_utf8(pt).unwrap(), v.plain);
     // Go falls back to the legacy associated data (object path without the bucket prefix)
-    assert!(rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_new)).is_err());
-    let pt = rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_old)).expect("decrypt (legacy context)");
+    assert!(runtime.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_new)).is_err());
+    let pt = runtime.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_old)).expect("decrypt (legacy context)");
     assert_eq!(String::from_utf8(pt).unwrap(), v.plain);
 }
 
@@ -200,21 +200,21 @@ fn config_decrypts_go_kms_ciphertexts() {
 fn builtin_kms_data_keys_match_go() {
     let v = load();
     let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
-    let rt = rt();
-    let pt = rt
+    let runtime = rt();
+    let pt = runtime
         .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .expect("go DEK");
     assert_eq!(pt, v.dek_plaintext);
     // wrong associated data must fail
-    assert!(rt
+    assert!(runtime
         .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/other"), ..Default::default() }))
         .is_err());
     // wrong key name
-    assert!(rt
+    assert!(runtime
         .block_on(k.decrypt(&kms::DecryptRequest { name: "other".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .is_err());
     // legacy JSON ciphertext (pre binary format)
-    let pt = rt
+    let pt = runtime
         .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_legacy_json.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .expect("legacy json DEK");
     assert_eq!(pt, v.dek_legacy_plain);
@@ -249,15 +249,15 @@ fn object_key_sealing_matches_go() {
 fn sse_s3_metadata_from_go_unseals() {
     let mut v = load();
     let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
-    let rt = rt();
+    let runtime = rt();
     // the Go fixture spells the keys with the upstream prefix; the crypto code works with the logical one
     s3lite_types::cmd::rekey_metadata(&mut v.s3_metadata, s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite);
-    let key = rt
+    let key = runtime
         .block_on(crypto::S3.unseal_object_key(Some(&*k), &v.s3_metadata, "bucket", "dir/object.bin"))
         .expect("unseal go SSE-S3 metadata");
     assert_eq!(key.0.to_vec(), v.s3_metadata_object_key);
-    assert!(rt.block_on(crypto::S3.unseal_object_key(Some(&*k), &v.s3_metadata, "bucket", "dir/other.bin")).is_err());
-    assert!(rt.block_on(crypto::S3.unseal_object_key(None, &v.s3_metadata, "bucket", "dir/object.bin")).is_err(), "no KMS configured");
+    assert!(runtime.block_on(crypto::S3.unseal_object_key(Some(&*k), &v.s3_metadata, "bucket", "dir/other.bin")).is_err());
+    assert!(runtime.block_on(crypto::S3.unseal_object_key(None, &v.s3_metadata, "bucket", "dir/object.bin")).is_err(), "no KMS configured");
 }
 
 /// Writes everything Rust produces so scripts/gen_go_iam.sh checkcrypto can verify the Go side
@@ -266,18 +266,18 @@ fn sse_s3_metadata_from_go_unseals() {
 fn write_rust_ciphertexts_for_go() {
     let v = load();
     let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
-    let rt = rt();
+    let runtime = rt();
     let mut out = RustOut::default();
-    out.config_enc = rt.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iam_obj_path)))).expect("config enc");
-    out.config_enc_legacy = rt.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iam_obj_path))).expect("config enc legacy");
-    let dek = rt
+    out.config_enc = runtime.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iam_obj_path)))).expect("config enc");
+    out.config_enc_legacy = runtime.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iam_obj_path))).expect("config enc legacy");
+    let dek = runtime
         .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/object") }))
         .expect("generate key");
     out.dek_plaintext = dek.plaintext.clone();
     out.dek_ciphertext = dek.ciphertext;
 
     // SSE-S3 metadata exactly as the PUT path builds it
-    let dek = rt
+    let dek = runtime
         .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/dir/object.bin") }))
         .expect("generate key 2");
     let obj_key = crypto::generate_key(&dek.plaintext, None);
@@ -293,9 +293,9 @@ fn write_rust_ciphertexts_for_go() {
     out.sealed_key = ok.seal(&v.ext_key, iv, &v.seal_domain, &v.seal_bucket, &v.seal_object).key.to_vec();
     out.sealed_e_tag = ok.seal_e_tag(&v.plain_e_tag);
 
-    let dir = std::env::var("GOLDEN_RUST_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".check/iam/rust_out"));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("rust_out.json"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
+    let directory = std::env::var("GOLDEN_RUST_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".check/iam/rust_out"));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("rust_out.json"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
 
 /// The built-in canned policies must be exactly Go's (pkg policy.DefaultPolicies): same names, same

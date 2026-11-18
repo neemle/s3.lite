@@ -104,8 +104,8 @@ pub fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
 
 // ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors. An error that is not an s3.lite
 // error response is returned as it is.
-pub fn error_resp_to_object_error(err: Error, params: &[&str]) -> Error {
-    resp_to_object_error(&err, params).unwrap_or(err)
+pub fn error_resp_to_object_error(err: Error, parameters: &[&str]) -> Error {
+    resp_to_object_error(&err, parameters).unwrap_or(err)
 }
 
 // The object layer error of a borrowed error: `err` itself when it is kept as it is, else the converted error.
@@ -126,13 +126,13 @@ impl std::ops::Deref for ObjectErrView<'_> {
 }
 
 // objectErrView is ErrorRespToObjectError for callers that only look at the result and keep their `err`.
-pub fn object_err_view<'a>(err: &'a Error, params: &[&str]) -> ObjectErrView<'a> {
-    resp_to_object_error(err, params).map_or(ObjectErrView::Kept(err), ObjectErrView::Converted)
+pub fn object_err_view<'a>(err: &'a Error, parameters: &[&str]) -> ObjectErrView<'a> {
+    resp_to_object_error(err, parameters).map_or(ObjectErrView::Kept(err), ObjectErrView::Converted)
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
-pub(crate) fn resp_to_object_error(err: &Error, params: &[&str]) -> Option<Error> {
-    let [bucket, object, version_id] = [0, 1, 2].map(|i| params.get(i).copied().unwrap_or(""));
+pub(crate) fn resp_to_object_error(err: &Error, parameters: &[&str]) -> Option<Error> {
+    let [bucket, object, version_id] = [0, 1, 2].map(|i| parameters.get(i).copied().unwrap_or(""));
     if xnet::is_network_or_host_down(err, false) {
         return Some(Error::new(BackendDown { err: err.to_string() }));
     }
@@ -197,8 +197,8 @@ fn not_found_resp_err(code: &str, bucket: &str, object: &str, version_id: &str) 
 // - beginning of a string
 // OR
 // - end of a string
-pub fn has_space_be(s: &str) -> bool {
-    s.trim() != s
+pub fn has_space_be(text: &str) -> bool {
+    text.trim() != text
 }
 
 
@@ -221,12 +221,12 @@ pub const HTTPS_SCHEME: &str = "https";
 
 
 // goUUIDParseErr - the text google/uuid's Parse gives for a string that failed to parse.
-pub fn go_uuid_parse_err(s: &str) -> String {
-    match s.len() {
+pub fn go_uuid_parse_err(text: &str) -> String {
+    match text.len() {
         36 | 38 | 32 => "invalid UUID format".to_string(),
-        45 => match s.get(..9) {
+        45 => match text.get(..9) {
             Some(p) if p.eq_ignore_ascii_case("urn:uuid:") => "invalid UUID format".to_string(),
-            p => format!("invalid urn prefix: {:?}", p.unwrap_or(s)),
+            p => format!("invalid urn prefix: {:?}", p.unwrap_or(text)),
         },
         n => format!("invalid UUID length: {n}"),
     }
@@ -234,13 +234,13 @@ pub fn go_uuid_parse_err(s: &str) -> String {
 
 // validateLengthAndChecksum returns if a content checksum is set: a Content-MD5 that decodes, or a checksum header that
 // parses (the body is checked against it by the one that reads it).
-pub fn validate_length_and_checksum(r: &ReqHead) -> bool {
-    let md_five = xhttp::hdr::get(&r.headers, xhttp::CONTENT_MD5);
+pub fn validate_length_and_checksum(request_head: &ReqHead) -> bool {
+    let md_five = xhttp::hdr::get(&request_head.headers, xhttp::CONTENT_MD5);
     if !md_five.is_empty() {
         use base64::Engine;
         return base64::engine::general_purpose::STANDARD.decode(&md_five).is_ok();
     }
-    matches!(hash::get_content_checksum(&r.headers), Ok(Some(cs)) if cs.type_.is_set())
+    matches!(hash::get_content_checksum(&request_head.headers), Ok(Some(cs)) if cs.type_.is_set())
 }
 
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/UploadingObjects.html

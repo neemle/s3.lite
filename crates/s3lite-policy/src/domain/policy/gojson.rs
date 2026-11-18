@@ -58,8 +58,8 @@ pub enum ScanErr {
 type SR<T> = Result<T, ScanErr>;
 
 /// rune_at - the rune at b[i..] and its width (U+FFFD and width 1 for an invalid UTF-8 byte), like utf8.DecodeRune.
-fn rune_at(b: &[u8], i: usize) -> (char, usize) {
-    let rest = &b[i.min(b.len())..];
+fn rune_at(bytes: &[u8], i: usize) -> (char, usize) {
+    let rest = &bytes[i.min(bytes.len())..];
     for n in 1..=4.min(rest.len()) {
         if let Some(c) = std::str::from_utf8(&rest[..n]).ok().and_then(|s| s.chars().next()) {
             return (c, n);
@@ -69,10 +69,10 @@ fn rune_at(b: &[u8], i: usize) -> (char, usize) {
 }
 
 /// quote_rune_single - strconv.QuoteRune of the rune at b[i..]; an invalid UTF-8 byte is shown as '\xHH'.
-fn quote_rune_single(b: &[u8], i: usize) -> String {
-    let (c, n) = rune_at(b, i);
-    if c == '\u{FFFD}' && n == 1 && b.get(i).is_some_and(|x| *x != 0xEF) {
-        return format!("'\\x{:x}'", b[i]);
+fn quote_rune_single(bytes: &[u8], i: usize) -> String {
+    let (c, n) = rune_at(bytes, i);
+    if c == '\u{FFFD}' && n == 1 && bytes.get(i).is_some_and(|x| *x != 0xEF) {
+        return format!("'\\x{:x}'", bytes[i]);
     }
     match c {
         '\'' => "'\\''".to_string(),
@@ -85,13 +85,13 @@ fn quote_rune_single(b: &[u8], i: usize) -> String {
 }
 
 /// bad_msg - the text of InvalidTextError{"character", rune at b[i..], where}: "invalid character 'x' where".
-fn bad_msg(b: &[u8], i: usize, where_: &str) -> String {
-    format!("invalid character {} {}", quote_rune_single(b, i), where_)
+fn bad_msg(bytes: &[u8], i: usize, where_: &str) -> String {
+    format!("invalid character {} {}", quote_rune_single(bytes, i), where_)
 }
 
 /// bad_at - the syntax error of bad_msg.
-fn bad_at(b: &[u8], i: usize, where_: &str) -> ScanErr {
-    ScanErr::Syntax(bad_msg(b, i, where_))
+fn bad_at(bytes: &[u8], i: usize, where_: &str) -> ScanErr {
+    ScanErr::Syntax(bad_msg(bytes, i, where_))
 }
 
 /// invalid_escape - InvalidTextError for an escape sequence (a surrogate pair when longer than 6 bytes).
@@ -109,8 +109,8 @@ fn invalid_escape(what: &[u8]) -> ScanErr {
 }
 
 /// has_escaped_utf16_prefix - reports whether b is possibly the truncated prefix of a ￿ escape sequence.
-fn has_escaped_utf16_prefix(b: &[u8]) -> bool {
-    b.iter().enumerate().all(|(i, c)| match i {
+fn has_escaped_utf16_prefix(bytes: &[u8]) -> bool {
+    bytes.iter().enumerate().all(|(i, c)| match i {
         0 => *c == b'\\',
         1 => *c == b'u',
         _ => c.is_ascii_hexdigit(),
@@ -244,8 +244,8 @@ impl<'a> Sc<'a> {
             return Err(invalid_escape(&self.b[bs..(bs + 2).min(self.b.len())]));
         }
         let r = self.unicode_escape(bs)?;
-        let mut buf = [0u8; 4];
-        out.extend_from_slice(r.encode_utf8(&mut buf).as_bytes());
+        let mut buffer = [0u8; 4];
+        out.extend_from_slice(r.encode_utf8(&mut buffer).as_bytes());
         Ok(())
     }
 
@@ -460,9 +460,9 @@ pub fn valid(data: &[u8]) -> bool {
 }
 
 /// go_string_from_bytes - a Go string conversion: every invalid UTF-8 byte becomes U+FFFD.
-pub fn go_string_from_bytes(b: &[u8]) -> String {
-    let mut out = String::with_capacity(b.len());
-    let mut rest = b;
+pub fn go_string_from_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    let mut rest = bytes;
     loop {
         match std::str::from_utf8(rest) {
             Ok(s) => {
@@ -491,10 +491,10 @@ fn is_print(c: char) -> bool {
 }
 
 /// go_quote - strconv.Quote.
-pub fn go_quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+pub fn go_quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in s.chars() {
+    for c in text.chars() {
         quote_rune(c, &mut out);
     }
     out.push('"');
@@ -524,9 +524,9 @@ fn quote_rune(c: char, out: &mut String) {
 }
 
 /// marshal_string - json.Marshal of a string (HTML escaping on, like the default encoder).
-pub fn marshal_string(s: &str, out: &mut String) {
+pub fn marshal_string(text: &str, out: &mut String) {
     out.push('"');
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
@@ -687,8 +687,8 @@ impl Dec {
 
     /// type_err - records an UnmarshalTypeError for the value at the current path.
     pub fn type_err(&mut self, value: &str, ty: &str) {
-        let (st, field) = if self.path.is_empty() { (String::new(), String::new()) } else { (self.root.to_string(), self.path.join(".")) };
-        self.fail(JsonErr::Type { value: value.to_string(), ty: ty.to_string(), st, field });
+        let (state, field) = if self.path.is_empty() { (String::new(), String::new()) } else { (self.root.to_string(), self.path.join(".")) };
+        self.fail(JsonErr::Type { value: value.to_string(), ty: ty.to_string(), st: state, field });
     }
 
     /// finish - the result of Unmarshal: the first recorded error, or the value.

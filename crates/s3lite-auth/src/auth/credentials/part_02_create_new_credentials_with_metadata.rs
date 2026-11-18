@@ -85,8 +85,8 @@ pub fn jwt_sign_with_access_key(
     let signing = format!("{}.{}", header, claims);
     let mut mac = Hmac::<sha2::Sha512>::new_from_slice(token_secret.as_bytes())?;
     mac.update(signing.as_bytes());
-    let sig = enc.encode(mac.finalize().into_bytes());
-    Ok(format!("{}.{}", signing, sig))
+    let signal = enc.encode(mac.finalize().into_bytes());
+    Ok(format!("{}.{}", signing, signal))
 }
 
 // sortedClaims - the claims with the keys of every object in sorted order (Go marshals maps that way, MapClaims included)

@@ -28,11 +28,11 @@ impl ErasureObjects {
     // checkPurgeAbsent schedules recovery explicitly, outside the read-only proof.
     pub(crate) async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
         let er = self;
-        let (all_absent, err) = er.confirm_version_absent(ctx, bucket, object, version_id).await;
+        let (all_absent, error) = er.confirm_version_absent(ctx, bucket, object, version_id).await;
         if !all_absent {
             er.add_partial(bucket, object, version_id);
         }
-        err.map_or(Ok(()), Err)
+        error.map_or(Ok(()), Err)
     }
 }
 

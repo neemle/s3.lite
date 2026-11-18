@@ -56,8 +56,8 @@ pub(crate) fn get_server_listen_addrs(app: App) -> Vec<String> {
         let haddrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
         match haddrs {
             Ok(haddrs) => {
-                for addr in haddrs.iter() {
-                    addrs.add_entry(&net_join_host_port(addr, &app.rt.srv_port.read()));
+                for address in haddrs.iter() {
+                    addrs.add_entry(&net_join_host_port(address, &app.rt.srv_port.read()));
                 }
             }
             Err(_) => {
@@ -110,8 +110,8 @@ impl IoWriteCloser for OsStderr {
 pub(crate) struct WriteCloserWriter(pub Arc<dyn IoWriteCloser>);
 
 impl std::io::Write for WriteCloserWriter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.write_from(buf)
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.0.write_from(buffer)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())

@@ -57,8 +57,8 @@ pub struct GuardedStorage {
 //
 // Only the slash collapses a component, so only the empty string and strings of slashes alias the volume root;
 // backslash, space and period are ordinary file name characters here.
-pub(crate) fn is_volume_root_alias(p: &str) -> bool {
-    p.bytes().all(|c| c == SLASH_SEPARATOR_CHAR as u8)
+pub(crate) fn is_volume_root_alias(path: &str) -> bool {
+    path.bytes().all(|c| c == SLASH_SEPARATOR_CHAR as u8)
 }
 
 // guardErasureParams rejects a FileInfo from which no meaningful expected shard
@@ -84,15 +84,15 @@ pub(crate) fn is_volume_root_alias(p: &str) -> bool {
 //
 // This is the boundary check; ShardFileSize's own zero-value guard stays as the
 // last line of defense against a panic.
-pub(crate) fn guard_erasure_params(fi: &FileInfo) -> Result<()> {
+pub(crate) fn guard_erasure_params(file_info: &FileInfo) -> Result<()> {
     // Negative sizes share their rule with the storage layer, which also has to
     // cope with metadata already on disk; keep the two from drifting apart by
     // asking the same predicate.
-    if fi.has_negative_part_size() {
+    if file_info.has_negative_part_size() {
         return Err(StorageError::FileCorrupt.into());
     }
-    let usable = fi.erasure.block_size > 0 && fi.erasure.data_blocks > 0;
-    for p in fi.parts.iter() {
+    let usable = file_info.erasure.block_size > 0 && file_info.erasure.data_blocks > 0;
+    for p in file_info.parts.iter() {
         if p.size > 0 && !usable {
             return Err(StorageError::FileCorrupt.into());
         }
@@ -135,12 +135,12 @@ pub(crate) fn guard_object_paths(paths: &[&str]) -> Result<()> {
 // DataDir is joined under the object directory, and may legitimately be empty
 // for inline and transitioned objects, so it gets guardPaths - never
 // guardObjectPaths.
-pub(crate) fn guard_versions(versions: &[FileInfoVersions], opts: &DeleteOptions) -> Result<()> {
-    guard_paths(&[opts.old_data_dir.as_str()])?;
+pub(crate) fn guard_versions(versions: &[FileInfoVersions], options: &DeleteOptions) -> Result<()> {
+    guard_paths(&[options.old_data_dir.as_str()])?;
     for v in versions.iter() {
         guard_paths(&[v.name.as_str()])?;
-        for fi in v.versions.iter() {
-            guard_paths(&[fi.data_dir.as_str()])?;
+        for file_info in v.versions.iter() {
+            guard_paths(&[file_info.data_dir.as_str()])?;
         }
     }
     Ok(())
@@ -151,13 +151,13 @@ pub(crate) fn guard_versions(versions: &[FileInfoVersions], opts: &DeleteOptions
 // ---------------------------------------------------------------------------
 
 impl GuardedStorage {
-    pub async fn delete_version(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, force_del_marker: bool, opts: DeleteOptions) -> Result<()> {
-        guard_paths(&[path.as_str(), fi.data_dir.as_str(), opts.old_data_dir.as_str()])?;
-        self.storage_api.delete_version(ctx, StoragePath::new(volume, path), fi.from_wire(), DeleteVersionOpts { force_del_marker, opts }).await
+    pub async fn delete_version(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo, force_del_marker: bool, options: DeleteOptions) -> Result<()> {
+        guard_paths(&[path.as_str(), file_info.data_dir.as_str(), options.old_data_dir.as_str()])?;
+        self.storage_api.delete_version(ctx, StoragePath::new(volume, path), file_info.from_wire(), DeleteVersionOpts { force_del_marker, opts: options }).await
     }
 
-    pub async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
-        if let Err(err) = guard_versions(&versions, &opts) {
+    pub async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+        if let Err(err) = guard_versions(&versions, &options) {
             // The whole batch is refused: validating every element before acting on
             // any of it is what stops a payload mixing a valid target with a
             // malicious one from performing a partial delete.
@@ -165,7 +165,7 @@ impl GuardedStorage {
             return (0..versions.len()).map(|_| Some(shared.error())).collect();
         }
         let versions = versions.into_iter().map(FileInfoVersions::from_wire).collect();
-        self.storage_api.delete_versions(ctx, volume, versions, opts).await
+        self.storage_api.delete_versions(ctx, volume, versions, options).await
     }
 
     pub async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
@@ -174,20 +174,20 @@ impl GuardedStorage {
         self.storage_api.delete_bulk(ctx, volume, paths).await
     }
 
-    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
-        guard_paths(&[path.as_str(), fi.data_dir.as_str()])?;
-        self.storage_api.write_metadata(ctx, origvolume, StoragePath::new(volume, path), fi.from_wire()).await
+    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, file_info: FileInfo) -> Result<()> {
+        guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
+        self.storage_api.write_metadata(ctx, origvolume, StoragePath::new(volume, path), file_info.from_wire()).await
     }
 
-    pub async fn update_metadata(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        guard_paths(&[path.as_str(), fi.data_dir.as_str()])?;
-        self.storage_api.update_metadata(ctx, StoragePath::new(volume, path), fi.from_wire(), opts).await
+    pub async fn update_metadata(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+        guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
+        self.storage_api.update_metadata(ctx, StoragePath::new(volume, path), file_info.from_wire(), options).await
     }
 
-    pub async fn read_version(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, version_id: String, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn read_version(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, version_id: String, options: ReadOptions) -> Result<FileInfo> {
         guard_paths(&[path.as_str()])?;
-        let fi = self.storage_api.read_version(ctx, VersionLoc { origvolume, path: StoragePath::new(volume, path), version_id }, opts).await?;
-        Ok(fi.for_wire(self.meta))
+        let file_info = self.storage_api.read_version(ctx, VersionLoc { origvolume, path: StoragePath::new(volume, path), version_id }, options).await?;
+        Ok(file_info.for_wire(self.meta))
     }
 
     pub async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
@@ -195,12 +195,12 @@ impl GuardedStorage {
         self.storage_api.read_xl(ctx, volume, path, read_data).await
     }
 
-    pub async fn rename_data(&self, ctx: &Ctx, src_volume: String, src_path: String, fi: FileInfo, dst_volume: String, dst_path: String, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn rename_data(&self, ctx: &Ctx, src_volume: String, src_path: String, file_info: FileInfo, dst_volume: String, dst_path: String, options: RenameOptions) -> Result<RenameDataResp> {
         guard_object_paths(&[src_path.as_str(), dst_path.as_str()])?;
         // DataDir is empty for inline and transitioned objects, so it must not be
         // held to the non-empty rule above.
-        guard_paths(&[fi.data_dir.as_str()])?;
-        self.storage_api.rename_data(ctx, RenameMove { src: StoragePath::new(src_volume, src_path), dst: StoragePath::new(dst_volume, dst_path) }, fi.from_wire(), opts).await
+        guard_paths(&[file_info.data_dir.as_str()])?;
+        self.storage_api.rename_data(ctx, RenameMove { src: StoragePath::new(src_volume, src_path), dst: StoragePath::new(dst_volume, dst_path) }, file_info.from_wire(), options).await
     }
 
     // ---------------------------------------------------------------------------
@@ -212,14 +212,14 @@ impl GuardedStorage {
         self.storage_api.list_dir(ctx, origvolume, StoragePath::new(volume, dir_path), count).await
     }
 
-    pub async fn read_file(&self, ctx: &Ctx, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn read_file(&self, ctx: &Ctx, volume: String, path: String, offset: i64, buffer: &mut [u8], verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         guard_paths(&[path.as_str()])?;
-        self.storage_api.read_file(ctx, StoragePath::new(volume, path), FileSlice { offset, buf }, verifier).await
+        self.storage_api.read_file(ctx, StoragePath::new(volume, path), FileSlice { offset, buf: buffer }, verifier).await
     }
 
-    pub async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+    pub async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
         guard_paths(&[path.as_str()])?;
-        self.storage_api.append_file(ctx, volume, path, buf).await
+        self.storage_api.append_file(ctx, volume, path, buffer).await
     }
 
     pub async fn create_file(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, size: i64, reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<()> {
@@ -237,27 +237,27 @@ impl GuardedStorage {
         self.storage_api.rename_file(ctx, RenameMove { src: StoragePath::new(src_volume, src_path), dst: StoragePath::new(dst_volume, dst_path) }).await
     }
 
-    pub async fn rename_part(&self, ctx: &Ctx, src_volume: String, src_path: String, dst_volume: String, dst_path: String, meta: Vec<u8>, skip_parent: String) -> Result<()> {
+    pub async fn rename_part(&self, ctx: &Ctx, src_volume: String, src_path: String, dst_volume: String, dst_path: String, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
         guard_object_paths(&[src_path.as_str(), dst_path.as_str()])?;
         guard_paths(&[skip_parent.as_str()])?;
-        self.storage_api.rename_part(ctx, RenameMove { src: StoragePath::new(src_volume, src_path), dst: StoragePath::new(dst_volume, dst_path) }, meta, skip_parent).await
+        self.storage_api.rename_part(ctx, RenameMove { src: StoragePath::new(src_volume, src_path), dst: StoragePath::new(dst_volume, dst_path) }, metadata, skip_parent).await
     }
 
-    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        guard_paths(&[path.as_str(), fi.data_dir.as_str()])?;
-        guard_erasure_params(&fi)?;
-        self.storage_api.check_parts(ctx, volume, path, fi.from_wire()).await
+    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
+        guard_erasure_params(&file_info)?;
+        self.storage_api.check_parts(ctx, volume, path, file_info.from_wire()).await
     }
 
-    pub async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        guard_paths(&[path.as_str(), opts.old_data_dir.as_str()])?;
-        self.storage_api.delete(ctx, volume, path, opts).await
+    pub async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        guard_paths(&[path.as_str(), options.old_data_dir.as_str()])?;
+        self.storage_api.delete(ctx, volume, path, options).await
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        guard_paths(&[path.as_str(), fi.data_dir.as_str()])?;
-        guard_erasure_params(&fi)?;
-        self.storage_api.verify_file(ctx, volume, path, fi.from_wire()).await
+    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
+        guard_erasure_params(&file_info)?;
+        self.storage_api.verify_file(ctx, volume, path, file_info.from_wire()).await
     }
 
     pub async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
@@ -280,9 +280,9 @@ impl GuardedStorage {
         self.storage_api.clean_abandoned_data(ctx, volume, path).await
     }
 
-    pub async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    pub async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
         guard_paths(&[path.as_str()])?;
-        self.storage_api.write_all(ctx, volume, path, b).await
+        self.storage_api.write_all(ctx, volume, path, bytes).await
     }
 
     pub async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
@@ -294,11 +294,11 @@ impl GuardedStorage {
     // Directory walks and scanning
     // ---------------------------------------------------------------------------
 
-    pub async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()> {
+    pub async fn walk_dir(&self, ctx: &Ctx, options: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()> {
         // FilterPrefix and ForwardTo are only string-compared against readDir
         // output, they never reach a path join.
-        guard_paths(&[opts.bucket.as_str(), opts.base_dir.as_str()])?;
-        self.storage_api.walk_dir(ctx, opts, wr).await
+        guard_paths(&[options.bucket.as_str(), options.base_dir.as_str()])?;
+        self.storage_api.walk_dir(ctx, options, wr).await
     }
 
     // NSScanner is the one StorageAPI method that reaches the filesystem without
@@ -315,10 +315,10 @@ impl GuardedStorage {
         scan_mode: admin_types::HealScanMode,
         should_sleep: Box<dyn Fn() -> bool + Send + Sync>,
     ) -> Result<DataUsageCache> {
-        if let Err(err) = guard_paths(&[cache.info.name.as_str()]) {
+        if let Err(error) = guard_paths(&[cache.info.name.as_str()]) {
             // The caller blocks until updates is closed; NSScanner owns closing it.
             drop(updates); // xioutil.SafeClose(updates)
-            return Err(err);
+            return Err(error);
         }
         self.storage_api.ns_scanner(ctx, cache, NSScannerOpts { updates, scan_mode, should_sleep }).await
     }

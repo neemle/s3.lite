@@ -70,29 +70,29 @@ fn resolve_access_key(claims: &mut MapClaims) -> Result<()> {
 
 /// truncated_token - copies the token into the pooled buffer (truncated to its size) and returns it.
 pub(super) fn truncated_token(token_str: &str, token_buf: &mut [u8]) -> Vec<u8> {
-    let src = token_str.as_bytes();
-    let n = std::cmp::min(src.len(), BASE64_BUFFER_SIZE);
-    token_buf[..n].copy_from_slice(&src[..n]);
+    let source = token_str.as_bytes();
+    let n = std::cmp::min(source.len(), BASE64_BUFFER_SIZE);
+    token_buf[..n].copy_from_slice(&source[..n]);
     token_buf[..n].to_vec()
 }
 
 /// hmac_matches - `sig` is the HMAC (hash `M`) of `signing_input` under `key`, compared in constant time.
-fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input: &[u8], sig: &[u8]) -> bool {
+fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input: &[u8], signal: &[u8]) -> bool {
     match <M as hmac::KeyInit>::new_from_slice(key) {
         Ok(mut mac) => {
             mac.update(signing_input);
-            mac.verify_slice(sig).is_ok()
+            mac.verify_slice(signal).is_ok()
         }
         Err(_) => false,
     }
 }
 
 /// verify_hmac - checks that `sig` is the HMAC of `signing_input` under `key`.
-pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input: &[u8], sig: &[u8]) -> Result<()> {
+pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input: &[u8], signal: &[u8]) -> Result<()> {
     let valid = match signer.hash {
-        CryptoHash::SHA256 => hmac_matches::<hmac::Hmac<sha2::Sha256>>(key, signing_input, sig),
-        CryptoHash::SHA384 => hmac_matches::<hmac::Hmac<sha2::Sha384>>(key, signing_input, sig),
-        CryptoHash::SHA512 => hmac_matches::<hmac::Hmac<sha2::Sha512>>(key, signing_input, sig),
+        CryptoHash::SHA256 => hmac_matches::<hmac::Hmac<sha2::Sha256>>(key, signing_input, signal),
+        CryptoHash::SHA384 => hmac_matches::<hmac::Hmac<sha2::Sha384>>(key, signing_input, signal),
+        CryptoHash::SHA512 => hmac_matches::<hmac::Hmac<sha2::Sha512>>(key, signing_input, signal),
     };
     if valid {
         Ok(())
@@ -127,14 +127,14 @@ pub(super) fn split_signature(token: &[u8]) -> Result<[&[u8]; 2]> {
 
 /// decode_unverified_parts - splits the token and decodes the header and the payload without verifying anything.
 /// Returns the header's "alg" value and the decoded payload.
-pub(super) fn decode_unverified_parts<'a>(token: &[u8], buf: &'a mut [u8]) -> Result<(Vec<u8>, &'a [u8])> {
+pub(super) fn decode_unverified_parts<'a>(token: &[u8], buffer: &'a mut [u8]) -> Result<(Vec<u8>, &'a [u8])> {
     let [header, payload, _] = split_token(token)?;
 
-    let n = base64_decode_bytes(header, buf).map_err(malformed_token)?;
-    let (header_dec, buf) = buf.split_at_mut(n);
+    let n = base64_decode_bytes(header, buffer).map_err(malformed_token)?;
+    let (header_dec, buffer) = buffer.split_at_mut(n);
     let (alg, _, _) = jsonparser::get_value(header_dec, "alg").map_err(malformed_token)?;
-    let n = base64_decode_bytes(payload, buf).map_err(malformed_token)?;
-    Ok((alg, &buf[..n]))
+    let n = base64_decode_bytes(payload, buffer).map_err(malformed_token)?;
+    Ok((alg, &buffer[..n]))
 }
 
 /// find_signer - the HMAC signing method registered under the algorithm name `alg`.
@@ -153,13 +153,13 @@ pub(super) fn find_signer(alg: &[u8]) -> Result<&'static SigningMethodHMAC> {
 }
 
 // base64DecodeBytes returns the bytes represented by the base64 string s.
-pub fn base64_decode_bytes(b: &[u8], buf: &mut [u8]) -> Result<usize> {
+pub fn base64_decode_bytes(bytes: &[u8], buffer: &mut [u8]) -> Result<usize> {
     // base64.RawURLEncoding.Decode(buf, b)
-    let dec = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(b)?;
-    if dec.len() > buf.len() {
-        bail!("illegal base64 data at input byte {}", buf.len());
+    let dec = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(bytes)?;
+    if dec.len() > buffer.len() {
+        bail!("illegal base64 data at input byte {}", buffer.len());
     }
-    buf[..dec.len()].copy_from_slice(&dec);
+    buffer[..dec.len()].copy_from_slice(&dec);
     Ok(dec.len())
 }
 
@@ -172,9 +172,9 @@ pub fn base64_decode_bytes(b: &[u8], buf: &mut [u8]) -> Result<usize> {
 pub fn parse_unverified_map_claims(
     token: &[u8],
     claims: &mut MapClaims,
-    buf: &mut [u8],
+    buffer: &mut [u8],
 ) -> Result<&'static SigningMethodHMAC> {
-    let (alg, payload) = decode_unverified_parts(token, buf)?;
+    let (alg, payload) = decode_unverified_parts(token, buffer)?;
     claims.map_claims = serde_json::from_slice::<jwtgo::MapClaims>(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }

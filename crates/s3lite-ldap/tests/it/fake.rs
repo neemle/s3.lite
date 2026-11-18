@@ -115,9 +115,9 @@ impl std::fmt::Display for Filter {
                 }
                 write!(f, "({}={})", a, s)
             }
-            Filter::Ext(rule, attr, v, dn) => {
+            Filter::Ext(rule, attribute, v, dn) => {
                 let rule = if rule.is_empty() { String::new() } else { format!(":{}", rule) };
-                write!(f, "({}{}{}:={})", attr, if *dn { ":dn" } else { "" }, rule, v)
+                write!(f, "({}{}{}:={})", attribute, if *dn { ":dn" } else { "" }, rule, v)
             }
         }
     }
@@ -196,24 +196,24 @@ pub fn message(id: i64, op: Vec<u8>, controls: Vec<u8>) -> Vec<u8> {
     seq(&[int(0x02, id), op, controls])
 }
 
-pub fn result_op(tag: u8, code: i64, matched: &str, msg: &str) -> Vec<u8> {
-    tlv(tag, &cat(&[int(0x0a, code), oct(0x04, matched.as_bytes()), oct(0x04, msg.as_bytes())]))
+pub fn result_op(tag: u8, code: i64, matched: &str, message: &str) -> Vec<u8> {
+    tlv(tag, &cat(&[int(0x0a, code), oct(0x04, matched.as_bytes()), oct(0x04, message.as_bytes())]))
 }
 
 pub fn result(id: i64, tag: u8, code: i64, msg: &str) -> Out {
     Out::Frame(message(id, result_op(tag, code, "", msg), vec![]))
 }
 
-pub fn bind_result(id: i64, code: i64, msg: &str) -> Out {
-    result(id, 0x61, code, msg)
+pub fn bind_result(id: i64, code: i64, message: &str) -> Out {
+    result(id, 0x61, code, message)
 }
 
-pub fn done(id: i64, code: i64, msg: &str) -> Out {
-    result(id, 0x65, code, msg)
+pub fn done(id: i64, code: i64, message: &str) -> Out {
+    result(id, 0x65, code, message)
 }
 
-pub fn entry(id: i64, dn: &str, attrs: &[(&str, Vec<&str>)]) -> Out {
-    let a: Vec<Vec<u8>> = attrs
+pub fn entry(id: i64, dn: &str, attributes: &[(&str, Vec<&str>)]) -> Out {
+    let a: Vec<Vec<u8>> = attributes
         .iter()
         .map(|(n, vs)| seq(&[oct(0x04, n.as_bytes()), tlv(0x31, &cat(&vs.iter().map(|v| oct(0x04, v.as_bytes())).collect::<Vec<_>>()))]))
         .collect();
@@ -221,8 +221,8 @@ pub fn entry(id: i64, dn: &str, attrs: &[(&str, Vec<&str>)]) -> Out {
 }
 
 pub fn paging_control(cookie: &[u8]) -> Vec<u8> {
-    let val = seq(&[int(0x02, 0), oct(0x04, cookie)]);
-    tlv(0xa0, &seq(&[oct(0x04, PAGING_OID.as_bytes()), oct(0x04, &val)]))
+    let value = seq(&[int(0x02, 0), oct(0x04, cookie)]);
+    tlv(0xa0, &seq(&[oct(0x04, PAGING_OID.as_bytes()), oct(0x04, &value)]))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -236,8 +236,8 @@ pub struct Entry {
 }
 
 impl Entry {
-    pub fn new(dn: &str, attrs: &[(&str, &[&str])]) -> Entry {
-        Entry { dn: dn.to_string(), attrs: attrs.iter().map(|(n, v)| (n.to_string(), v.iter().map(std::string::ToString::to_string).collect())).collect() }
+    pub fn new(dn: &str, attributes: &[(&str, &[&str])]) -> Entry {
+        Entry { dn: dn.to_string(), attrs: attributes.iter().map(|(n, v)| (n.to_string(), v.iter().map(std::string::ToString::to_string).collect())).collect() }
     }
     pub fn values(&self, name: &str) -> Vec<String> {
         self.attrs.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).flat_map(|(_, v)| v.clone()).collect()
@@ -312,7 +312,7 @@ impl Dir {
         }
     }
 
-    fn search(&self, r: &Req, base: &str, scope: i64, filter: &Filter, attrs: &[String]) -> Vec<Out> {
+    fn search(&self, r: &Req, base: &str, scope: i64, filter: &Filter, attributes: &[String]) -> Vec<Out> {
         if let Some(code) = self.search_errors.get(&(norm_dn(base), scope)) {
             return vec![done(r.id, *code, "search failed")];
         }
@@ -324,17 +324,17 @@ impl Dir {
             Some(c) => paged(&hits, &c.value),
             None => (hits.clone(), vec![]),
         };
-        let mut out: Vec<Out> = page.iter().map(|e| entry(r.id, &e.dn, &select(e, attrs))).collect();
+        let mut out: Vec<Out> = page.iter().map(|e| entry(r.id, &e.dn, &select(e, attributes))).collect();
         out.push(Out::Frame(message(r.id, result_op(0x65, 0, "", ""), ctl)));
         out
     }
 }
 
-fn select<'a>(e: &'a Entry, attrs: &[String]) -> Vec<(&'a str, Vec<&'a str>)> {
-    let want_all = attrs.is_empty() || attrs.iter().any(|a| a == "*");
+fn select<'a>(e: &'a Entry, attributes: &[String]) -> Vec<(&'a str, Vec<&'a str>)> {
+    let want_all = attributes.is_empty() || attributes.iter().any(|a| a == "*");
     e.attrs
         .iter()
-        .filter(|(n, _)| want_all || attrs.iter().any(|a| a.eq_ignore_ascii_case(n)))
+        .filter(|(n, _)| want_all || attributes.iter().any(|a| a.eq_ignore_ascii_case(n)))
         .map(|(n, v)| (n.as_str(), v.iter().map(std::string::String::as_str).collect()))
         .collect()
 }
@@ -368,26 +368,26 @@ enum Stream {
 }
 
 impl Stream {
-    fn tls(tcp: TcpStream, cfg: Arc<rustls::ServerConfig>) -> Stream {
-        let conn = rustls::ServerConnection::new(cfg).unwrap();
-        Stream::Tls(Box::new(rustls::StreamOwned::new(conn, tcp)))
+    fn tls(tcp: TcpStream, config: Arc<rustls::ServerConfig>) -> Stream {
+        let connection = rustls::ServerConnection::new(config).unwrap();
+        Stream::Tls(Box::new(rustls::StreamOwned::new(connection, tcp)))
     }
 }
 
 impl Read for Stream {
-    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Stream::Plain(s) => s.read(b),
-            Stream::Tls(s) => s.read(b),
+            Stream::Plain(s) => s.read(bytes),
+            Stream::Tls(s) => s.read(bytes),
         }
     }
 }
 
 impl Write for Stream {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         match self {
-            Stream::Plain(s) => s.write(b),
-            Stream::Tls(s) => s.write(b),
+            Stream::Plain(s) => s.write(bytes),
+            Stream::Tls(s) => s.write(bytes),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -410,36 +410,36 @@ impl Server {
     }
 
     /// A plain server in front of a directory (Bind / Search answered from `dir`).
-    pub fn dir(dir: Dir) -> Server {
-        Server::plain(move |r| dir.handle(r))
+    pub fn dir(directory: Dir) -> Server {
+        Server::plain(move |r| directory.handle(r))
     }
 
     /// A server that upgrades to TLS on the StartTLS request and then serves `dir`.
-    pub fn dir_starttls(dir: Dir) -> Server {
+    pub fn dir_starttls(directory: Dir) -> Server {
         Server::plain(move |r| match &r.op {
             Op::Extended { oid } if oid == START_TLS_OID => vec![result(r.id, 0x78, 0, ""), Out::StartTls],
-            _ => dir.handle(r),
+            _ => directory.handle(r),
         })
     }
 
     /// Like `dir`, but the listener is closed after `n` connections: later dials are refused.
-    pub fn dir_limited(dir: Dir, n: usize) -> Server {
-        Server::spawn(None, Box::new(move |r| dir.handle(r)), Some(n))
+    pub fn dir_limited(directory: Dir, n: usize) -> Server {
+        Server::spawn(None, Box::new(move |r| directory.handle(r)), Some(n))
     }
 
     /// An ldaps server that only speaks TLS 1.2.
-    pub fn dir_ldaps_tls12(dir: Dir) -> Server {
-        Server::spawn(Some(crate::tls::server_config_tls12()), Box::new(move |r| dir.handle(r)), None)
+    pub fn dir_ldaps_tls12(directory: Dir) -> Server {
+        Server::spawn(Some(crate::tls::server_config_tls12()), Box::new(move |r| directory.handle(r)), None)
     }
 
-    pub fn dir_ldaps(dir: Dir) -> Server {
-        Server::ldaps(move |r| dir.handle(r))
+    pub fn dir_ldaps(directory: Dir) -> Server {
+        Server::ldaps(move |r| directory.handle(r))
     }
 
     /// A directory server on a fixed port; None when the port cannot be bound (privileged or taken).
-    pub fn dir_on(port: u16, dir: Dir) -> Option<Server> {
+    pub fn dir_on(port: u16, directory: Dir) -> Option<Server> {
         let l = TcpListener::bind(("127.0.0.1", port)).ok()?;
-        Some(Server::spawn_on(l, None, Box::new(move |r| dir.handle(r)), None))
+        Some(Server::spawn_on(l, None, Box::new(move |r| directory.handle(r)), None))
     }
 
     fn spawn(tls: Option<Arc<rustls::ServerConfig>>, handler: Handler, limit: Option<usize>) -> Server {
@@ -453,14 +453,14 @@ impl Server {
         let handler = Arc::new(Mutex::new(handler));
         let (log2, conns2) = (log.clone(), connections.clone());
         std::thread::spawn(move || {
-            for conn in l.incoming().flatten() {
+            for connection in l.incoming().flatten() {
                 let n = {
                     let mut c = conns2.lock().unwrap();
                     *c += 1;
                     *c
                 };
-                let (h, lg, cfg) = (handler.clone(), log2.clone(), tls.clone());
-                std::thread::spawn(move || serve(conn, cfg, h, lg));
+                let (h, lg, config) = (handler.clone(), log2.clone(), tls.clone());
+                std::thread::spawn(move || serve(connection, config, h, lg));
                 if limit.is_some_and(|m| n >= m) {
                     break; // dropping the listener refuses every later dial
                 }
@@ -517,21 +517,21 @@ fn perform(stream: &mut Option<Stream>, o: Out) -> bool {
 
 fn serve(tcp: TcpStream, tls: Option<Arc<rustls::ServerConfig>>, handler: Arc<Mutex<Handler>>, log: Arc<Mutex<Vec<Req>>>) {
     let mut stream = Some(match tls {
-        Some(cfg) => Stream::tls(tcp, cfg),
+        Some(config) => Stream::tls(tcp, config),
         None => Stream::Plain(tcp),
     });
     loop {
         let Some(s) = stream.as_mut() else { return };
         let Ok(frame) = ber::read_frame(s) else { return };
-        let req = decode_req(&frame);
-        log.lock().unwrap().push(req.clone());
-        let outs = (handler.lock().unwrap())(&req);
+        let request = decode_req(&frame);
+        log.lock().unwrap().push(request.clone());
+        let outs = (handler.lock().unwrap())(&request);
         for o in outs {
             if !perform(&mut stream, o) {
                 return;
             }
         }
-        if matches!(req.op, Op::Unbind) {
+        if matches!(request.op, Op::Unbind) {
             return;
         }
     }

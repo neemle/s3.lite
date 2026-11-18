@@ -11,48 +11,48 @@ use super::*;
 // directory and a completed restore. Restore fields are written alike on
 // every drive: the request POST recorded, or for a direct caller the one
 // the authoritative generation auth holds.
-pub(crate) fn restore_published(base: &FileInfo, auth: &FileInfo, st: &RestoreStage, slot: usize) -> FileInfo {
-    let mut fi = base.clone();
-    fi.metadata = base.metadata.clone();
+pub(crate) fn restore_published(base: &FileInfo, auth: &FileInfo, state: &RestoreStage, slot: usize) -> FileInfo {
+    let mut file_info = base.clone();
+    file_info.metadata = base.metadata.clone();
     for k in RESTORE_FIELD_KEYS.iter() {
-        fi.metadata.remove(*k);
+        file_info.metadata.remove(*k);
     }
     // An earlier restore may have inlined the data, and expiring that copy
     // leaves the inline marker behind; this copy lives in its data directory.
-    fi.metadata.remove(RESTORE_INLINE_KEY);
-    fi.metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(st.expiry).string());
-    if st.request {
-        fi.metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), st.days.to_string());
-        fi.metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), st.date.clone());
+    file_info.metadata.remove(RESTORE_INLINE_KEY);
+    file_info.metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(state.expiry).string());
+    if state.request {
+        file_info.metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), state.days.to_string());
+        file_info.metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), state.date.clone());
     } else {
         for k in [xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE] {
             if let Some(v) = auth.metadata.get(k) {
-                fi.metadata.insert(k.to_string(), v.clone());
+                file_info.metadata.insert(k.to_string(), v.clone());
             }
         }
     }
-    fi.data_dir = st.data_dir.clone();
-    fi.data = Default::default();
-    fi.parts = base.parts.clone();
-    fi.erasure.index = (slot + 1) as _;
+    file_info.data_dir = state.data_dir.clone();
+    file_info.data = Default::default();
+    file_info.parts = base.parts.clone();
+    file_info.erasure.index = (slot + 1) as _;
     // The staged parts use the default streaming bitrot algorithm.
-    fi.erasure.checksums = Default::default();
-    fi
+    file_info.erasure.checksums = Default::default();
+    file_info
 }
 
 // restoreUnrestored is the entry a convergence writes on the drive in slot s:
 // the version as the commit read it, with no restore fields, so that its tier
 // copy serves reads again and a later POST can restore it.
 pub(crate) fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
-    let mut fi = base.clone();
-    fi.metadata = base.metadata.clone();
+    let mut file_info = base.clone();
+    file_info.metadata = base.metadata.clone();
     for k in RESTORE_FIELD_KEYS.iter() {
-        fi.metadata.remove(*k);
+        file_info.metadata.remove(*k);
     }
-    fi.metadata.remove(RESTORE_INLINE_KEY);
-    fi.data = Default::default();
-    fi.erasure.index = (slot + 1) as _;
-    fi
+    file_info.metadata.remove(RESTORE_INLINE_KEY);
+    file_info.data = Default::default();
+    file_info.erasure.index = (slot + 1) as _;
+    file_info
 }
 
 impl ErasureObjects {
@@ -67,25 +67,25 @@ impl ErasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub(crate) async fn commit_restore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &RestoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<RestorePublication>, Option<Error>) {
+    pub(crate) async fn commit_restore(&self, ctx: &Ctx, bucket: &str, object: &str, state: &RestoreStage, options: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<RestorePublication>, Option<Error>) {
         let er = self;
         if let Some(placed) = &placed
             && let Err(err) = placed(ctx.clone()).await {
                 return (None, Some(err));
             }
-        let r#gen = match er.read_restore_generation(ctx, bucket, object, &st.version_id).await {
-            Err(err) => return (None, Some(to_object_err(err, &[bucket, object, &st.version_id]))),
+        let r#gen = match er.read_restore_generation(ctx, bucket, object, &state.version_id).await {
+            Err(err) => return (None, Some(to_object_err(err, &[bucket, object, &state.version_id]))),
             Ok(g) => g,
         };
         if r#gen.fi.deleted {
             return (None, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
-        let a = opts.transition.attempt.clone();
+        let a = options.transition.attempt.clone();
         if let Some(a) = &a
             && !a.owns_generation(&r#gen, bucket, object) {
                 return (None, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)));
             }
-        if !restore_same_content(&st.fi, &r#gen.fi) {
+        if !restore_same_content(&state.fi, &r#gen.fi) {
             // Replaced, or its tier copy or layout changed since the download.
             return (None, Some(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into()));
         }
@@ -100,8 +100,8 @@ impl ErasureObjects {
         let mut pubn = RestorePublication {
             bucket: bucket.to_string(),
             object: object.to_string(),
-            version_id: st.version_id.clone(),
-            data_dir: st.data_dir.clone(),
+            version_id: state.version_id.clone(),
+            data_dir: state.data_dir.clone(),
             attempt: a.as_deref().cloned(),
             quorum: write_quorum,
             dist: dist.clone(),
@@ -112,9 +112,9 @@ impl ErasureObjects {
             conv_keys: HashSet::new(),
             ..Default::default()
         };
-        if st.version_id != NULL_VERSION_ID {
-            let id = match uuid::Uuid::parse_str(&st.version_id) {
-                Err(_) => return (None, Some(to_object_err(StorageError::FileVersionNotFound.into(), &[bucket, object, &st.version_id]))),
+        if state.version_id != NULL_VERSION_ID {
+            let id = match uuid::Uuid::parse_str(&state.version_id) {
+                Err(_) => return (None, Some(to_object_err(StorageError::FileVersionNotFound.into(), &[bucket, object, &state.version_id]))),
                 Ok(id) => *id.as_bytes(),
             };
             pubn.uv = id;
@@ -139,11 +139,11 @@ impl ErasureObjects {
             pubn.conv[s] = v;
             // The unrestored entry has no restore header: its flag never varies.
             pubn.conv_keys.insert(keys[0].clone());
-            if r#gen.disks[i].is_none() || !st.staged[s] {
+            if r#gen.disks[i].is_none() || !state.staged[s] {
                 continue;
             }
-            let fi = restore_published(&r#gen.drives[i], &r#gen.fi, st, s);
-            keys = match file_info_revisions(&fi) {
+            let file_info = restore_published(&r#gen.drives[i], &r#gen.fi, state, s);
+            keys = match file_info_revisions(&file_info) {
                 Err(err) => return (None, Some(to_object_err(err, &[bucket, object]))),
                 Ok(k) => k,
             };
@@ -151,7 +151,7 @@ impl ErasureObjects {
                 pubn.published.insert(key);
             }
             targets[s] = r#gen.disks[i].clone();
-            files[s] = fi;
+            files[s] = file_info;
         }
         if count_online_disks(&targets) < write_quorum {
             // Nothing is published.
@@ -171,20 +171,20 @@ impl ErasureObjects {
                 Some(d) => d.clone(),
             };
             let ctx = ctx.clone();
-            let tmp_id = st.tmp_id.clone();
+            let tmp_id = state.tmp_id.clone();
             let file = files[s].clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
             let sys = sys.clone();
             wg.push(async move {
-                let resp = disk.rename_data(&ctx, RenameMove { src: StoragePath::new(sys.tmp().to_string(), tmp_id), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
-                (s, resp)
+                let response = disk.rename_data(&ctx, RenameMove { src: StoragePath::new(sys.tmp().to_string(), tmp_id), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
+                (s, response)
             });
         }
-        for (s, resp) in futures::future::join_all(wg).await {
-            match resp {
-                Ok(resp) => {
-                    olds[s] = resp.old_data_dir;
+        for (s, response) in futures::future::join_all(wg).await {
+            match response {
+                Ok(response) => {
+                    olds[s] = response.old_data_dir;
                 }
                 Err(err) => {
                     errs[s] = Some(err);
@@ -213,11 +213,11 @@ impl ErasureObjects {
             old = olds[s].clone();
             cleanup[s] = targets[s].clone();
         }
-        if !old.is_empty() && old != st.data_dir {
+        if !old.is_empty() && old != state.data_dir {
             let _ = er.commit_rename_data_dir(bucket, object, &old, &cleanup, 1).await;
         }
         if count_errs(&errs, None) < n {
-            er.add_partial(bucket, object, &st.version_id);
+            er.add_partial(bucket, object, &state.version_id);
         }
         (None, None)
     }

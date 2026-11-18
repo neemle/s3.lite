@@ -23,27 +23,27 @@ impl SiteReplicationSys {
         if item.cors.is_some() {
             cors_config_data = match decode_cors_replication_payload(item.cors.as_deref()) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
-            if let Err(err) = validate_cors_replication_payload(cors_config_data.as_deref()) {
-                return Err(wrap_sr_err(err).into());
+            if let Err(error) = validate_cors_replication_payload(cors_config_data.as_deref()) {
+                return Err(wrap_sr_err(error).into());
             }
         }
         let (_lock_ctx, unlock) = match lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &object_api, &item.bucket).await {
             Ok(u) => u,
-            Err(err) => return Err(wrap_sr_err(err).into()),
+            Err(error) => return Err(wrap_sr_err(error).into()),
         };
         let mut unlock = Some(unlock);
         let res: Result<()> = async {
-            let (mut meta, read_err) = read_bucket_metadata(&GLOBAL_CONTEXT, &object_api, &item.bucket).await;
-            if let Some(err) = read_err {
-                return Err(wrap_sr_err(err).into());
+            let (mut metadata, read_err) = read_bucket_metadata(&GLOBAL_CONTEXT, &object_api, &item.bucket).await;
+            if let Some(error) = read_err {
+                return Err(wrap_sr_err(error).into());
             }
 
-            if meta.created > item.updated_at {
+            if metadata.created > item.updated_at {
                 if item.cors.is_some() {
                     repl_log_once_if(
-                        &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, meta.created),
+                        &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, metadata.created),
                         &format!("cors-event-before-bucket-creation-{}", item.bucket), &[],
                     );
                 }
@@ -68,15 +68,15 @@ impl SiteReplicationSys {
                 if let Some(payload) = payload {
                     let data = match base64::engine::general_purpose::STANDARD.decode(payload) {
                         Ok(d) => d,
-                        Err(err) => return Err(wrap_sr_err(err).into()),
+                        Err(error) => return Err(wrap_sr_err(error).into()),
                     };
                     updates.insert(file.to_string(), data);
                 }
             }
             if !updates.is_empty()
-                && let Err(err) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, &object_api, &mut meta).await {
-                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, "bulk", "indeterminate", item.updated_at, meta.created, &err.to_string());
-                    return Err(wrap_sr_err(err).into());
+                && let Err(error) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, &object_api, &mut metadata).await {
+                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, "bulk", "indeterminate", item.updated_at, metadata.created, &error.to_string());
+                    return Err(wrap_sr_err(error).into());
                 }
             let mut changed = false;
             for file in REPLICATED_BUCKET_CONFIGS.iter() {
@@ -84,23 +84,23 @@ impl SiteReplicationSys {
                     None => continue,
                     Some(d) => d.clone(),
                 };
-                if item.updated_at < meta.created {
-                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, file, "before-created", item.updated_at, meta.created, "bulk event");
+                if item.updated_at < metadata.created {
+                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, file, "before-created", item.updated_at, metadata.created, "bulk event");
                     continue;
                 }
-                let applied = match apply_bucket_config(&mut meta, file, data, item.updated_at) {
+                let applied = match apply_bucket_config(&mut metadata, file, data, item.updated_at) {
                     Ok(a) => a,
-                    Err(err) => return Err(wrap_sr_err(err).into()),
+                    Err(error) => return Err(wrap_sr_err(error).into()),
                 };
                 changed = changed || applied;
             }
 
             if item.cors.is_some() {
-                let local_state = new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at);
+                let local_state = new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at);
                 let incoming = new_cors_replication_state(cors_config_data.as_deref().unwrap_or(&[]), item.updated_at);
                 if compare_cors_replication_states(&local_state, &incoming) < 0 {
-                    meta.cors_config_xml = cors_config_data.clone().unwrap_or_default();
-                    meta.cors_config_updated_at = item.updated_at;
+                    metadata.cors_config_xml = cors_config_data.clone().unwrap_or_default();
+                    metadata.cors_config_updated_at = item.updated_at;
                     changed = true;
                 }
             }
@@ -108,7 +108,7 @@ impl SiteReplicationSys {
             if !changed {
                 return Ok(());
             }
-            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &object_api, &mut meta).await?;
+            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &object_api, &mut metadata).await?;
             if let Some(u) = unlock.take() {
                 u();
             }
@@ -128,11 +128,11 @@ impl SiteReplicationSys {
         if let Some(policy) = &policy {
             data = match canonical_bucket_policy(policy) {
                 Ok(d) => d.unwrap_or_default(),
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(err).into());
+        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -143,11 +143,11 @@ impl SiteReplicationSys {
         if let Some(tags) = &tags {
             data = match base64::engine::general_purpose::STANDARD.decode(tags) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(err).into());
+        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -181,11 +181,11 @@ impl SiteReplicationSys {
         if let Some(object_lock_data) = &object_lock_data {
             data = match base64::engine::general_purpose::STANDARD.decode(object_lock_data) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, OBJECT_LOCK_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(err).into());
+        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, OBJECT_LOCK_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -196,11 +196,11 @@ impl SiteReplicationSys {
         if let Some(sse_config) = &sse_config {
             data = match base64::engine::general_purpose::STANDARD.decode(sse_config) {
                 Ok(d) => d,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(err).into());
+        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(error).into());
         }
         Ok(())
     }
@@ -260,7 +260,7 @@ pub(crate) fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<O
     let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
         Ok(p) => p,
-        Err(err) => return Err(anyhow!("invalid CORS replication payload: {err}")),
+        Err(error) => return Err(anyhow!("invalid CORS replication payload: {error}")),
     };
     if payload.is_empty() || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {
         return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
@@ -273,8 +273,8 @@ pub fn validate_cors_replication_payload(payload: Option<&[u8]>) -> Result<()> {
     let Ok(config) = cors::parse_bucket_cors_config(payload) else {
         return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     };
-    if let Err(err) = config.ensure_valid() {
-        return Err(anyhow!("invalid CORS replication payload: {}: {}", RequestError::InvalidArgument, err));
+    if let Err(error) = config.ensure_valid() {
+        return Err(anyhow!("invalid CORS replication payload: {}: {}", RequestError::InvalidArgument, error));
     }
     Ok(())
 }
@@ -316,16 +316,16 @@ impl CorsReplicationState {
     }
 }
 
-pub fn new_bucket_cors_replication_event(bucket: &str, meta: &BucketMetadata) -> (admin_types::SRBucketMeta, bool) {
-    if time_is_zero(&meta.cors_config_updated_at) {
+pub fn new_bucket_cors_replication_event(bucket: &str, metadata: &BucketMetadata) -> (admin_types::SRBucketMeta, bool) {
+    if time_is_zero(&metadata.cors_config_updated_at) {
         return (admin_types::SRBucketMeta::default(), false);
     }
     (
         admin_types::SRBucketMeta {
             type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
             bucket: bucket.to_string(),
-            cors: new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at).encoded_payload(),
-            updated_at: meta.cors_config_updated_at,
+            cors: new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at).encoded_payload(),
+            updated_at: metadata.cors_config_updated_at,
             ..Default::default()
         },
         true,
@@ -341,10 +341,10 @@ pub async fn update_local_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dy
 /// CORS timestamp. A CORS event stamped before bucket creation is discarded as
 /// belonging to an older incarnation of the bucket, so a local write must never
 /// land at or below that floor.
-pub fn local_cors_updated_at(meta: &BucketMetadata, now: Timestamp) -> Timestamp {
+pub fn local_cors_updated_at(metadata: &BucketMetadata, now: Timestamp) -> Timestamp {
     let mut updated_at = now;
-    let mut floor = meta.created;
-    let current = meta.cors_config_updated_at;
+    let mut floor = metadata.created;
+    let current = metadata.cors_config_updated_at;
     if current > floor {
         floor = current;
     }

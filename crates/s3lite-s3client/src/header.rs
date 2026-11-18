@@ -62,8 +62,8 @@ impl Header {
 }
 
 impl From<HashMap<String, Vec<String>>> for Header {
-    fn from(m: HashMap<String, Vec<String>>) -> Self {
-        Header(m)
+    fn from(map: HashMap<String, Vec<String>>) -> Self {
+        Header(map)
     }
 }
 

@@ -186,20 +186,20 @@ async fn a_remote_error_text_is_returned_as_the_error_of_the_call() {
         )
         .unwrap();
 
-    let err = c.load_user_by_access_key(&gctx(), "ghost", false).await.unwrap_err();
+    let error = c.load_user_by_access_key(&gctx(), "ghost", false).await.unwrap_err();
 
-    assert_eq!(err.to_string(), "no such user");
+    assert_eq!(error.to_string(), "no such user");
     g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_peer_is_online_when_either_the_rest_client_or_the_grid_connection_is() {
     let (g, c) = pair().await;
-    let conn = (c.grid_conn)().expect("the pair has a connection");
+    let connection = (c.grid_conn)().expect("the pair has a connection");
     assert!(c.is_online(), "the grid link is up");
 
     g.managers[1].debug_msg(grid::DEBUG_SHUTDOWN, &[]);
-    eventually("the grid link to drop", 20, || conn.state() != grid::STATE_CONNECTED).await;
+    eventually("the grid link to drop", 20, || connection.state() != grid::STATE_CONNECTED).await;
 
     assert!(c.rest_client.is_online(), "nothing failed on the REST side");
     assert!(c.is_online(), "so the peer still counts as online (REST or grid)");

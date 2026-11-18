@@ -29,9 +29,9 @@ fn close_runs_cleanups_in_reverse_order_exactly_once() {
 #[test]
 fn get_object_reader_reads_through_to_the_inner_reader() {
     let mut r = reader_with(ObjectInfo::default(), Box::new(std::io::Cursor::new(b"hello".to_vec())));
-    let mut buf = [0u8; 8];
-    let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut r, &mut buf)).unwrap();
-    assert_eq!(&buf[..n], b"hello");
+    let mut buffer = [0u8; 8];
+    let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut r, &mut buffer)).unwrap();
+    assert_eq!(&buffer[..n], b"hello");
 }
 
 #[test]

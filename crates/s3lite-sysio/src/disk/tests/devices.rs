@@ -7,9 +7,9 @@ fn stats(entries: &[(&str, u32, u32)]) -> Vec<(String, u32, u32)> {
     entries.iter().map(|(n, a, b)| (n.to_string(), *a, *b)).collect()
 }
 
-fn queue(dir: &TempDir, dev: &str, nr: &str, rot: &str) {
-    dir.write(&format!("block/{dev}/queue/nr_requests"), nr);
-    dir.write(&format!("block/{dev}/queue/rotational"), rot);
+fn queue(directory: &TempDir, dev: &str, nr: &str, rot: &str) {
+    directory.write(&format!("block/{dev}/queue/nr_requests"), nr);
+    directory.write(&format!("block/{dev}/queue/rotational"), rot);
 }
 
 #[test]

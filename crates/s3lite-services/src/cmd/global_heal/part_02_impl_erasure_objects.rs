@@ -48,10 +48,10 @@ impl ErasureObjects {
         };
         let mut heal_in_pool: Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync> = {
             let er2 = er.clone();
-            Arc::new(move |ctx, bucket, object, version_id, opts| {
+            Arc::new(move |ctx, bucket, object, version_id, options| {
                 let er2 = er2.clone();
                 Box::pin(async move {
-                    let (res, err) = er2.heal_object(&ctx, &bucket, &object, &version_id, opts).await;
+                    let (res, err) = er2.heal_object(&ctx, &bucket, &object, &version_id, options).await;
                     err.map_or(Ok(res), Err)
                 })
             })
@@ -62,13 +62,13 @@ impl ErasureObjects {
                 // erasureServerPools is not Clone: keep the owning object layer handle and downcast per call.
                 let obj_api2 = obj_api.clone();
                 let er2 = er.clone();
-                heal_in_pool = Arc::new(move |ctx, bucket, object, version_id, opts| {
+                heal_in_pool = Arc::new(move |ctx, bucket, object, version_id, options| {
                     let obj_api2 = obj_api2.clone();
                     let er2 = er2.clone();
                     Box::pin(async move {
                         match obj_api2.as_any().downcast_ref::<ErasureServerPools>() {
                             // only the success result is used here (as in Go, where the result of a failed heal is ignored)
-                            Some(z) => match z.heal_object_in_pool(&ctx, &er2, &bucket, &object, &version_id, opts).await {
+                            Some(z) => match z.heal_object_in_pool(&ctx, &er2, &bucket, &object, &version_id, options).await {
                                 (_, Some(e)) => Err(e),
                                 (res, None) => Ok(res),
                             },
@@ -277,7 +277,7 @@ impl ErasureObjects {
                     let lr = lr.clone();
                     let rcfg = rcfg.clone();
                     let ctx = ctx.clone();
-                    Arc::new(move |bucket: String, object: String, fi: FileInfo| {
+                    Arc::new(move |bucket: String, object: String, file_info: FileInfo| {
                         let lc = lc.clone();
                         let vc = vc.clone();
                         let lr = lr.clone();
@@ -288,7 +288,7 @@ impl ErasureObjects {
                                 return false;
                             }
                             let versioned = vc.is_some() && vc.as_ref().unwrap().versioned(&object);
-                            let obj_info = fi.to_object_info(&app.cfg, &bucket, &object, versioned);
+                            let obj_info = file_info.to_object_info(&app.cfg, &bucket, &object, versioned);
 
                             let evt = eval_action_from_lifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), obj_info.clone()).await;
                             if evt.action.delete_restored() { // if restored copy has expired,delete it synchronously

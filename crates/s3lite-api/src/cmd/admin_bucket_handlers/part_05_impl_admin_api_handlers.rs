@@ -21,28 +21,28 @@ pub fn json_lines<T: serde::Serialize>(frame: Frame<T>) -> Option<Bytes> {
 impl AdminAPIHandlers {
     // ReplicationDiffHandler - POST /api/v1/buckets/{bucket}/replication/diff: the unreplicated versions of the bucket for a
     // remote target ARN, as JSON lines
-    pub(crate) async fn replication_diff_handler(&self, c: AdminCall) -> AdminResult {
-        let bucket = c.form("bucket");
-        let (object_api, _) = c.auth(policy::REPLICATION_DIFF).await?;
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        let opts = extract_replicate_diff_opts(&query_values(&c));
-        if !opts.arn.is_empty() && self.app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(&c.ctx, &bucket, &opts.arn).empty() {
-            return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid arn : '{}'", opts.arn)))));
+    pub(crate) async fn replication_diff_handler(&self, call: AdminCall) -> AdminResult {
+        let bucket = call.form("bucket");
+        let (object_api, _) = call.auth(policy::REPLICATION_DIFF).await?;
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        let options = extract_replicate_diff_opts(&query_values(&call));
+        if !options.arn.is_empty() && self.app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(&call.ctx, &bucket, &options.arn).empty() {
+            return Err(call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid arn : '{}'", options.arn)))));
         }
-        let diff_ch = get_replication_diff(self.app, &c.ctx, object_api, &bucket, opts).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
-        Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
+        let diff_ch = get_replication_diff(self.app, &call.ctx, object_api, &bucket, options).await.map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
+        Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             pump(&out, &ctx, diff_ch, STREAM_TICK, json_lines).await;
         }))
     }
 
     // ReplicationMRFHandler - GET /api/v1/buckets/{bucket}/replication/mrf: the entries of the MRF backlog of the bucket on
     // the node named by `node` (all nodes without it), as JSON lines
-    pub async fn replication_mrf_handler(&self, c: AdminCall) -> AdminResult {
-        let bucket = c.form("bucket");
-        let (object_api, _) = c.auth(policy::REPLICATION_DIFF).await?;
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        let mrf_ch = self.app.notify.notification_sys.get_replication_mrf(&c.ctx, &bucket, &c.form("node")).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
-        Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
+    pub async fn replication_mrf_handler(&self, call: AdminCall) -> AdminResult {
+        let bucket = call.form("bucket");
+        let (object_api, _) = call.auth(policy::REPLICATION_DIFF).await?;
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        let mrf_ch = self.app.notify.notification_sys.get_replication_mrf(&call.ctx, &bucket, &call.form("node")).await.map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
+        Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             pump(&out, &ctx, mrf_ch, STREAM_TICK, json_lines).await;
         }))
     }

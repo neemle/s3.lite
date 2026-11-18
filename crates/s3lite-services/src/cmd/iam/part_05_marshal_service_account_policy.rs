@@ -22,16 +22,16 @@ pub(crate) fn marshal_service_account_policy(sp: Option<&policy::Policy>) -> Res
     if p.is_blank() {
         return Ok(None);
     }
-    let buf = serde_json::to_vec(&p)?;
-    if buf.len() > MAX_SVC_SESSION_POLICY_SIZE {
+    let buffer = serde_json::to_vec(&p)?;
+    if buffer.len() > MAX_SVC_SESSION_POLICY_SIZE {
         return Err(IamError::SessionPolicyTooLarge.into());
     }
-    Ok(Some(buf))
+    Ok(Some(buffer))
 }
 
 impl IAMSys {
     // NewServiceAccount - create a new service account
-    pub async fn new_service_account(&self, ctx: &Ctx, parent_user: &str, groups: Vec<String>, opts: NewServiceAccountOpts) -> Result<(auth::Credentials, Timestamp)> {
+    pub async fn new_service_account(&self, ctx: &Ctx, parent_user: &str, groups: Vec<String>, options: NewServiceAccountOpts) -> Result<(auth::Credentials, Timestamp)> {
         use base64::Engine;
         if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -41,21 +41,21 @@ impl IAMSys {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !opts.access_key.is_empty() && opts.secret_key.is_empty() {
+        if !options.access_key.is_empty() && options.secret_key.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey));
         }
-        if !opts.secret_key.is_empty() && opts.access_key.is_empty() {
+        if !options.secret_key.is_empty() && options.access_key.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey));
         }
 
-        let policy_buf = marshal_service_account_policy(opts.session_policy.as_ref())?.unwrap_or_default();
+        let policy_buf = marshal_service_account_policy(options.session_policy.as_ref())?.unwrap_or_default();
 
         // found newly requested service account, to be same as
         // parentUser, reject such operations.
-        if parent_user == opts.access_key {
+        if parent_user == options.access_key {
             return Err(IamError::IAMActionNotAllowed.into());
         }
-        if SITE_REPLICATOR_SVC_ACC == opts.access_key && !opts.allow_site_replicator_account {
+        if SITE_REPLICATOR_SVC_ACC == options.access_key && !options.allow_site_replicator_account {
             return Err(IamError::IAMActionNotAllowed.into());
         }
         let mut m: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
@@ -64,17 +64,17 @@ impl IAMSys {
         if !policy_buf.is_empty() {
             m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policy_buf)));
             m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
-        } else if opts.preserve_empty_embedded_policy {
-            if let Some(session_policy) = &opts.session_policy {
+        } else if options.preserve_empty_embedded_policy {
+            if let Some(session_policy) = &options.session_policy {
                 let mut p = session_policy.clone();
                 if p.version.is_empty() {
                     p.version = policy::DEFAULT_VERSION.to_string();
                 }
-                let buf = serde_json::to_vec(&p)?;
-                m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&buf)));
+                let buffer = serde_json::to_vec(&p)?;
+                m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&buffer)));
                 m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
             } else {
-                match opts.claims.get(policy::SESSION_POLICY_NAME).and_then(|v| v.as_str()) {
+                match options.claims.get(policy::SESSION_POLICY_NAME).and_then(|v| v.as_str()) {
                     Some(raw) if !raw.is_empty() => {
                         m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(raw.to_string()));
                         m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
@@ -89,13 +89,13 @@ impl IAMSys {
         }
 
         // Add all the necessary claims for the service account.
-        for (k, v) in opts.claims.iter() {
+        for (k, v) in options.claims.iter() {
             // Older snapshots may carry this cache-only, decoded policy claim.
             if k.as_str() == SESSION_POLICY_NAME_EXTRACTED.as_str() {
                 continue;
             }
             // An explicit policy, including an empty one, owns this claim.
-            if k == policy::SESSION_POLICY_NAME && opts.session_policy.is_some() {
+            if k == policy::SESSION_POLICY_NAME && options.session_policy.is_some() {
                 continue;
             }
             if !m.contains_key(k) {
@@ -112,9 +112,9 @@ impl IAMSys {
 
         let access_key: String;
         let secret_key: String;
-        if !opts.access_key.is_empty() || !opts.secret_key.is_empty() {
-            access_key = opts.access_key.clone();
-            secret_key = opts.secret_key.clone();
+        if !options.access_key.is_empty() || !options.secret_key.is_empty() {
+            access_key = options.access_key.clone();
+            secret_key = options.secret_key.clone();
         } else {
             let (a, s) = auth::generate_credentials()?;
             access_key = a;
@@ -124,16 +124,16 @@ impl IAMSys {
         cred.parent_user = parent_user.to_string();
         cred.groups = groups;
         cred.status = auth::ACCOUNT_ON.to_string();
-        if opts.status.is_empty() || opts.status == auth::ACCOUNT_ON || opts.status == admin_types::ACCOUNT_ENABLED.to_string() {
-        } else if opts.status == auth::ACCOUNT_OFF || opts.status == admin_types::ACCOUNT_DISABLED.to_string() {
+        if options.status.is_empty() || options.status == auth::ACCOUNT_ON || options.status == admin_types::ACCOUNT_ENABLED.to_string() {
+        } else if options.status == auth::ACCOUNT_OFF || options.status == admin_types::ACCOUNT_DISABLED.to_string() {
             cred.status = auth::ACCOUNT_OFF.to_string();
         } else {
             return Err(RequestError::InvalidArgument.into());
         }
-        cred.name = opts.name.clone();
-        cred.description = opts.description.clone();
+        cred.name = options.name.clone();
+        cred.description = options.description.clone();
 
-        if let Some(expiration) = &opts.expiration {
+        if let Some(expiration) = &options.expiration {
             let expiration_in_utc = expiration.with_timezone(&Utc);
             validate_svc_expiration_in_utc(ctx, Timestamp(expiration_in_utc))?;
             cred.expiration = Timestamp(expiration_in_utc);
@@ -161,12 +161,12 @@ pub struct UpdateServiceAccountOpts {
 
 impl IAMSys {
     // UpdateServiceAccount - edit a service account
-    pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, opts: UpdateServiceAccountOpts) -> Result<Timestamp> {
+    pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, options: UpdateServiceAccountOpts) -> Result<Timestamp> {
         if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let updated_at = self.store().update_service_account(ctx, access_key, opts).await?;
+        let updated_at = self.store().update_service_account(ctx, access_key, options).await?;
 
         self.notify_for_service_account(ctx, access_key).await;
         Ok(updated_at)
@@ -232,11 +232,11 @@ impl IAMSys {
     pub(crate) async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         let (sa, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(v) => v,
-            Err(err) => {
-                if err.to_string() == IamError::NoSuchAccount.to_string() {
+            Err(error) => {
+                if error.to_string() == IamError::NoSuchAccount.to_string() {
                     return Err(IamError::NoSuchServiceAccount.into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         if !sa.credentials.is_service_account() {

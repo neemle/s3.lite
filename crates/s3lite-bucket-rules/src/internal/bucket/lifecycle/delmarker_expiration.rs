@@ -71,11 +71,11 @@ impl XmlMarshaler for DelMarkerExpiration {
 impl DelMarkerExpiration {
     /// NextDue returns upcoming DelMarkerExpiration date for obj if
     /// applicable, returns false otherwise.
-    pub(crate) fn next_due(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
-        if !obj.is_latest || !obj.delete_marker {
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
+        if !object.is_latest || !object.delete_marker {
             return (zero_time(), false);
         }
 
-        (expected_expiry_time(obj.mod_time, self.days), true)
+        (expected_expiry_time(object.mod_time, self.days), true)
     }
 }

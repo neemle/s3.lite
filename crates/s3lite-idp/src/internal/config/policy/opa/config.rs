@@ -51,18 +51,18 @@ impl Args {
     // Validate - validate opa configuration params.
     pub async fn ensure_valid(&self) -> Result<()> {
         let client = self.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
-        let mut req = client
+        let mut request = client
             .post(self.url.as_ref().ok_or_else(|| anyhow!("nil url"))?.string())
             .body(Vec::<u8>::new());
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
         if self.auth_token != "" {
-            req = req.header("Authorization", self.auth_token.clone());
+            request = request.header("Authorization", self.auth_token.clone());
         }
 
-        let resp = req.send().await?;
+        let response = request.send().await?;
         if let Some(f) = &self.close_resp_fn {
-            f(resp);
+            f(response);
         }
 
         Ok(())
@@ -148,21 +148,21 @@ impl Opa {
 
         let input_bytes = serde_json::to_vec(&body)?;
 
-        let mut req = self
+        let mut request = self
             .client
             .post(self.args.url.as_ref().unwrap().string())
             .body(input_bytes);
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
         if self.args.auth_token != "" {
-            req = req.header("Authorization", self.args.auth_token.clone());
+            request = request.header("Authorization", self.args.auth_token.clone());
         }
 
-        let resp = req.send().await?;
+        let response = request.send().await?;
         // TODO(port): defer o.args.CloseRespFn(resp.Body) -- body is consumed below.
 
         // Read the body to be saved later.
-        let opa_resp_bytes = resp.bytes().await?;
+        let opa_resp_bytes = response.bytes().await?;
         decode_decision(&opa_resp_bytes)
     }
 }

@@ -25,8 +25,8 @@ pub struct Encoder<W: std::io::Write> {
 }
 
 /// NewEncoder returns a new encoder that will transmit on the writer.
-pub fn new_encoder<W: std::io::Write>(w: W) -> Encoder<W> {
-    Encoder { w, go: GoEncoder::new() }
+pub fn new_encoder<W: std::io::Write>(writer: W) -> Encoder<W> {
+    Encoder { w: writer, go: GoEncoder::new() }
 }
 
 impl<W: std::io::Write> Encoder<W> {
@@ -54,8 +54,8 @@ pub struct Decoder<R: Read> {
 }
 
 /// NewDecoder returns a new decoder that reads from the reader.
-pub fn new_decoder<R: Read>(r: R) -> Decoder<R> {
-    Decoder { r, go: GoDecoder::new() }
+pub fn new_decoder<R: Read>(reader: R) -> Decoder<R> {
+    Decoder { r: reader, go: GoDecoder::new() }
 }
 
 /// The end of the input after `got` bytes of a frame header: a clean EOF between frames, else an unexpected one.
@@ -109,13 +109,13 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let mut buf: Vec<u8> = Vec::new();
+        let mut buffer: Vec<u8> = Vec::new();
         {
-            let mut e = new_encoder(&mut buf);
+            let mut e = new_encoder(&mut buffer);
             e.encode_value(&HashMap::from([("a".to_string(), vec![1u8, 2])])).unwrap();
             e.encode_value(&HashMap::from([("b".to_string(), vec![3u8])])).unwrap();
         }
-        let mut d = new_decoder(std::io::Cursor::new(buf));
+        let mut d = new_decoder(std::io::Cursor::new(buffer));
         let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();
         assert_eq!(m["a"], vec![1, 2]);
         let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();

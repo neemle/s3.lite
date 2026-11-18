@@ -10,9 +10,9 @@ use std::time::Duration;
 
 const GROUP_FILTER: &str = "(&(objectClass=groupOfNames)(member=%d))";
 
-fn lines(addr: &str) -> String {
+fn lines(address: &str) -> String {
     format!(
-        "identity_ldap server_addr={addr} server_insecure=on lookup_bind_dn=\"{SVC_DN}\" lookup_bind_password={SVC_PW} \
+        "identity_ldap server_addr={address} server_insecure=on lookup_bind_dn=\"{SVC_DN}\" lookup_bind_password={SVC_PW} \
          user_dn_search_base_dn=\"{PEOPLE}\" user_dn_search_filter=\"(uid=%s)\" user_dn_attributes=\"cn, mail\" \
          group_search_base_dn=\"{GROUPS}\" group_search_filter=\"{GROUP_FILTER}\""
     )
@@ -20,8 +20,8 @@ fn lines(addr: &str) -> String {
 
 fn lookup(srv: &Server) -> ldap::Config {
     let mut c = cfg(&[&lines(&srv.addr())]);
-    let (l, err) = ldap::lookup(&mut c, None);
-    assert!(err.is_none(), "{err:?}");
+    let (l, error) = ldap::lookup(&mut c, None);
+    assert!(error.is_none(), "{error:?}");
     l
 }
 
@@ -57,8 +57,8 @@ fn lookup_applies_the_environment_and_the_skip_verify_flag() {
         ("S3LITE_IDENTITY_LDAP_SERVER_ADDR", &srv.addr()),
     ]);
     let mut c = cfg(&[&lines("127.0.0.1:1")]);
-    let (l, err) = ldap::lookup(&mut c, None);
-    assert!(err.is_none(), "{err:?}");
+    let (l, error) = ldap::lookup(&mut c, None);
+    assert!(error.is_none(), "{error:?}");
     assert_eq!(l.ldap.server_addr, srv.addr(), "the environment wins over the stored address");
     assert!(l.ldap.tls.as_ref().unwrap().insecure_skip_verify);
     assert!(l.is_sts_trusted_proxy("10.1.2.3") && l.is_sts_trusted_proxy("192.168.1.5"));
@@ -70,8 +70,8 @@ fn lookup_reports_invalid_values_and_disables_the_configuration() {
     let _e = clean();
     // nothing configured: disabled, no error
     let mut c = cfg(&[]);
-    let (l, err) = ldap::lookup(&mut c, None);
-    assert!(err.is_none() && !l.enabled());
+    let (l, error) = ldap::lookup(&mut c, None);
+    assert!(error.is_none() && !l.enabled());
 
     let srv = Server::dir(testdir::standard());
     for (extra, want) in [
@@ -80,14 +80,14 @@ fn lookup_reports_invalid_values_and_disables_the_configuration() {
         ("sts_trusted_proxies=not-an-ip", "trusted proxy"),
     ] {
         let mut c = cfg(&[&format!("{} {extra}", lines(&srv.addr()))]);
-        let (_, err) = ldap::lookup(&mut c, None);
-        let msg = err.unwrap_or_else(|| panic!("{extra} must fail")).to_string();
-        assert!(msg.contains(want), "{extra}: {msg}");
+        let (_, error) = ldap::lookup(&mut c, None);
+        let message = error.unwrap_or_else(|| panic!("{extra} must fail")).to_string();
+        assert!(message.contains(want), "{extra}: {message}");
     }
     // a server without the search settings does not validate: the configuration ends up disabled
     let mut c = cfg(&[&format!("identity_ldap server_addr={} server_insecure=on", srv.addr())]);
-    let (l, err) = ldap::lookup(&mut c, None);
-    assert!(err.is_some());
+    let (l, error) = ldap::lookup(&mut c, None);
+    assert!(error.is_some());
     assert!(!l.enabled());
 }
 
@@ -97,12 +97,12 @@ fn removed_keys_are_dropped_silently_and_unknown_keys_fail() {
     let srv = Server::dir(testdir::standard());
     let mut c = cfg(&[&lines(&srv.addr())]);
     c.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("sts_expiry", "1h");
-    let (l, err) = ldap::lookup(&mut c, None);
-    assert!(err.is_none(), "{err:?}");
+    let (l, error) = ldap::lookup(&mut c, None);
+    assert!(error.is_none(), "{error:?}");
     assert!(l.enabled());
     c.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("bogus_key", "1");
-    let (_, err) = ldap::lookup(&mut c, None);
-    assert!(err.unwrap().to_string().contains("bogus_key"));
+    let (_, error) = ldap::lookup(&mut c, None);
+    assert!(error.unwrap().to_string().contains("bogus_key"));
 }
 
 #[test]

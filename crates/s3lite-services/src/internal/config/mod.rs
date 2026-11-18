@@ -15,5 +15,5 @@ pub use crypto::*;
 
 /// s3lite-config sits below the logger: hand it the "log once" sink (called once from `bootstrap::init_all`).
 pub fn install_hooks() {
-    storageclass::set_log_once_hook(|err, id| crate::internal::logger::log_once_if(&Ctx::background(), "config", err, id, &[]));
+    storageclass::set_log_once_hook(|error, id| crate::internal::logger::log_once_if(&Ctx::background(), "config", error, id, &[]));
 }

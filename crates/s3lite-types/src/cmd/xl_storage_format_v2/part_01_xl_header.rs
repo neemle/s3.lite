@@ -62,22 +62,22 @@ pub(super) fn uuid_string(b: [u8; 16]) -> String {
 // The internal keys the code looks up are spelled with the logical prefix. A version that went through `unmarshalV` has
 // them in that spelling; one decoded by the plain msgp codec still has what is stored, which may be the upstream
 // spelling, so the lookups try both.
-pub(crate) fn sys_get<'a>(m: &'a IndexMap<String, Vec<u8>>, k: &str) -> Option<&'a Vec<u8>> {
-    m.get(k).or_else(|| m.get(&*MetaPrefix::Upstream.to_stored(k)))
+pub(crate) fn sys_get<'a>(m: &'a IndexMap<String, Vec<u8>>, key: &str) -> Option<&'a Vec<u8>> {
+    m.get(key).or_else(|| m.get(&*MetaPrefix::Upstream.to_stored(key)))
 }
 
-pub(crate) fn sys_has(m: &IndexMap<String, Vec<u8>>, k: &str) -> bool {
-    sys_get(m, k).is_some()
+pub(crate) fn sys_has(m: &IndexMap<String, Vec<u8>>, key: &str) -> bool {
+    sys_get(m, key).is_some()
 }
 
-pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, k: &str) -> String {
-    sys_get(m, k).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
+pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, key: &str) -> String {
+    sys_get(m, key).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
 }
 
 // len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower),
 // for the prefix of either spelling (see `xl_storage_meta_prefix`)
-pub(super) fn has_reserved_prefix_longer_equal_fold(k: &str) -> bool {
-    has_internal_prefix_longer(k)
+pub(super) fn has_reserved_prefix_longer_equal_fold(key: &str) -> bool {
+    has_internal_prefix_longer(key)
 }
 
 // The []journal contains all the different versions of the object.
@@ -270,33 +270,33 @@ impl std::fmt::Display for XlFlags {
 
 /// checkXL2V1 will check if the metadata has correct header and is a known major version.
 /// The remaining payload and versions are returned.
-pub fn check_xl2_v1(buf: &[u8]) -> Result<(&[u8], u16, u16)> {
-    if buf.len() <= 8 {
+pub fn check_xl2_v1(buffer: &[u8]) -> Result<(&[u8], u16, u16)> {
+    if buffer.len() <= 8 {
         return Err(anyhow!("xlMeta: no data"));
     }
 
-    if buf[..4] != XL_HEADER[..] {
-        return Err(anyhow!("xlMeta: unknown XLv2 header, expected {:?}, got {:?}", &XL_HEADER[..4], &buf[..4]));
+    if buffer[..4] != XL_HEADER[..] {
+        return Err(anyhow!("xlMeta: unknown XLv2 header, expected {:?}, got {:?}", &XL_HEADER[..4], &buffer[..4]));
     }
 
     let (major, minor): (u16, u16);
-    if &buf[4..8] == b"1   " {
+    if &buffer[4..8] == b"1   " {
         // Set as 1,0.
         major = 1;
         minor = 0;
     } else {
-        major = u16::from_le_bytes([buf[4], buf[5]]);
-        minor = u16::from_le_bytes([buf[6], buf[7]]);
+        major = u16::from_le_bytes([buffer[4], buffer[5]]);
+        minor = u16::from_le_bytes([buffer[6], buffer[7]]);
     }
     if major > XL_VERSION_MAJOR {
         return Err(anyhow!("xlMeta: unknown major version {} found", major));
     }
 
-    Ok((&buf[8..], major, minor))
+    Ok((&buffer[8..], major, minor))
 }
 
-pub fn is_xl2_v1_format(buf: &[u8]) -> bool {
-    check_xl2_v1(buf).is_ok()
+pub fn is_xl2_v1_format(buffer: &[u8]) -> bool {
+    check_xl2_v1(buffer).is_ok()
 }
 
 //msgp:tuple xlMetaV2VersionHeader

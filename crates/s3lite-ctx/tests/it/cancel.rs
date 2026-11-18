@@ -107,9 +107,9 @@ fn cause_err_keeps_message_and_chain() {
     let ctx = Ctx::background();
     assert!(ctx.cause_err().is_none());
     ctx.cancel_with_cause(Some(anyhow::anyhow!("disk gone").context("heal stopped")));
-    let err = ctx.cause_err().expect("cause");
-    assert_eq!(err.to_string(), "heal stopped");
-    assert!(err.chain().any(|link| link.to_string() == "disk gone"));
+    let error = ctx.cause_err().expect("cause");
+    assert_eq!(error.to_string(), "heal stopped");
+    assert!(error.chain().any(|link| link.to_string() == "disk gone"));
 }
 
 #[test]

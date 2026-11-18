@@ -9,55 +9,55 @@ impl XlStorage {
 
     // WalkDir streams a sorted listing of a directory of this drive to `wr`. The walker (metacache entries, writer and
     // stream format) is the engine's, `XlStorageHost::walk_dir`.
-    pub async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
-        self.host.walk_dir(self, ctx, opts, wr).await
+    pub async fn walk_dir(&self, ctx: &Ctx, options: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
+        self.host.walk_dir(self, ctx, options, wr).await
     }
 
     // NSScanner runs the data scanner over this drive. The scan itself needs the lifecycle, replication, object-lock and
     // versioning services of the server, so it is the engine's hook (`XlStorageHost::ns_scanner`); the drive only keeps the
     // "scanning" count that `DiskInfo` reports.
-    pub async fn ns_scanner(self: &Arc<Self>, ctx: &Ctx, req: NsScanRequest) -> Result<DataUsageCache> {
+    pub async fn ns_scanner(self: &Arc<Self>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
         self.scanning.fetch_add(1, Ordering::SeqCst);
         let _scanning_guard = scopeguard::guard((), |_| {
             self.scanning.fetch_add(-1, Ordering::SeqCst);
         });
-        self.host.ns_scanner(self, ctx, req).await
+        self.host.ns_scanner(self, ctx, request).await
     }
 
     pub(crate) fn get_delete_attribute(&self) -> u64 {
         let s = self;
-        let attr = "user.total_deletes";
-        let Ok(Some(buf)) = xattr::get(&s.format_file, attr) else { return 0 };
-        u64::from_le_bytes(buf[..8].try_into().unwrap())
+        let attribute = "user.total_deletes";
+        let Ok(Some(buffer)) = xattr::get(&s.format_file, attribute) else { return 0 };
+        u64::from_le_bytes(buffer[..8].try_into().unwrap())
     }
 
     pub(crate) fn get_write_attribute(&self) -> u64 {
         let s = self;
-        let attr = "user.total_writes";
-        let Ok(Some(buf)) = xattr::get(&s.format_file, attr) else { return 0 };
+        let attribute = "user.total_writes";
+        let Ok(Some(buffer)) = xattr::get(&s.format_file, attribute) else { return 0 };
 
-        u64::from_le_bytes(buf[..8].try_into().unwrap())
+        u64::from_le_bytes(buffer[..8].try_into().unwrap())
     }
 
     pub fn set_delete_attribute(&self, delete_count: u64) -> Result<()> {
         let s = self;
-        let attr = "user.total_deletes";
+        let attribute = "user.total_deletes";
 
-        Ok(xattr::set(&s.format_file, attr, &delete_count.to_le_bytes())?)
+        Ok(xattr::set(&s.format_file, attribute, &delete_count.to_le_bytes())?)
     }
 
     pub(crate) fn set_write_attribute(&self, write_count: u64) -> Result<()> {
         let s = self;
-        let attr = "user.total_writes";
+        let attribute = "user.total_writes";
 
-        Ok(xattr::set(&s.format_file, attr, &write_count.to_le_bytes())?)
+        Ok(xattr::set(&s.format_file, attribute, &write_count.to_le_bytes())?)
     }
 
     // DiskInfo provides current information about disk space usage,
     // total free inodes and underlying filesystem.
     pub async fn disk_info(&self, _ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
         let s = self;
-        let (mut info, err) = match s.disk_info_cache.get_with_ctx() {
+        let (mut info, error) = match s.disk_info_cache.get_with_ctx() {
             Ok(i) => (i, None),
             Err(e) => (DiskInfo::default(), Some(e)),
         };
@@ -66,7 +66,7 @@ impl XlStorage {
         info.mount_path = s.drive_path.clone();
         info.endpoint = s.endpoint.string();
         info.scanning = s.scanning.load(Ordering::SeqCst) == 1;
-        match err {
+        match error {
             Some(e) => Err(e),
             None => Ok(info),
         }

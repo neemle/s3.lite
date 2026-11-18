@@ -164,62 +164,62 @@ impl ErasureSets {
     }
 
     // HealObject - heals inconsistent object on a hashedSet based on object name.
-    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let s = self;
-        let (res, err) = s.get_hashed_set(object).heal_object(ctx, bucket, object, version_id, opts).await;
-        err.map_or(Ok(res), Err)
+        let (res, error) = s.get_hashed_set(object).heal_object(ctx, bucket, object, version_id, options).await;
+        error.map_or(Ok(res), Err)
     }
 
     // PutObjectMetadata - replace or add metadata to an existing object/version
-    pub async fn put_object_metadata(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_metadata(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.get_hashed_set(object);
-        er.put_object_metadata(bucket, object, opts).await
+        er.put_object_metadata(bucket, object, options).await
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, _ctx: &Ctx, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+    pub async fn decom_tiered_object(&self, _ctx: &Ctx, bucket: &str, object: &str, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         let s = self;
         let er = s.get_hashed_set(object);
-        er.decom_tiered_object(bucket, object, fi, opts).await
+        er.decom_tiered_object(bucket, object, file_info, options).await
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn put_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.get_hashed_set(object);
-        er.put_object_tags(bucket, object, tags, opts).await
+        er.put_object_tags(bucket, object, tags, options).await
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.get_hashed_set(object);
-        er.delete_object_tags(bucket, object, opts).await
+        er.delete_object_tags(bucket, object, options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         let s = self;
         let er = s.get_hashed_set(object);
-        er.get_object_tags(bucket, object, opts).await
+        er.get_object_tags(bucket, object, options).await
     }
 
     // TransitionObject - transition object content to target tier.
-    pub async fn transition_object(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn transition_object(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         let s = self;
-        s.get_hashed_set(object).transition_object(bucket, object, opts).await
+        s.get_hashed_set(object).transition_object(bucket, object, options).await
     }
 
     // RestoreTransitionedObject - restore transitioned object content locally on this cluster.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         let s = self;
-        s.get_hashed_set(object).restore_transitioned_object(ctx, bucket, object, opts).await
+        s.get_hashed_set(object).restore_transitioned_object(ctx, bucket, object, options).await
     }
 
     // CheckAbandonedParts - check object for abandoned parts.
-    pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
+    pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
         let s = self;
-        s.get_hashed_set(object).check_abandoned_parts(ctx, bucket, object, &opts).await
+        s.get_hashed_set(object).check_abandoned_parts(ctx, bucket, object, &options).await
     }
 }

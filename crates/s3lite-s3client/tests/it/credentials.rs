@@ -112,8 +112,8 @@ fn provider_is_retrieved_again_only_after_expiry_and_errors_surface() {
     expired.store(1, Ordering::SeqCst);
     assert!(c.is_expired());
     assert_eq!(c.get_value().unwrap().access_key_id, "AK2");
-    let err = c.get_value().unwrap_err();
-    assert_eq!(err.to_string(), "retrieve failed on call 3");
+    let error = c.get_value().unwrap_err();
+    assert_eq!(error.to_string(), "retrieve failed on call 3");
 }
 
 #[test]
@@ -351,13 +351,13 @@ async fn iam_container_credentials_use_the_configured_uri_and_token() {
     assert_eq!(new(Box::new(p)).get_value().unwrap().access_key_id, "IAMAK");
     assert_eq!(fake.last().path, "/creds");
     // token from a file
-    let dir = std::env::temp_dir().join(format!("s3client-iam-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let tok = dir.join("token");
-    std::fs::write(&tok, "secret-token\n").unwrap();
-    let p = IAM::<()> { container: Container { credentials_full_uri: uri.clone(), authorization_token_file: tok.to_string_lossy().to_string(), ..Default::default() }, ..Default::default() };
+    let directory = std::env::temp_dir().join(format!("s3client-iam-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let token = directory.join("token");
+    std::fs::write(&token, "secret-token\n").unwrap();
+    let p = IAM::<()> { container: Container { credentials_full_uri: uri.clone(), authorization_token_file: token.to_string_lossy().to_string(), ..Default::default() }, ..Default::default() };
     assert_eq!(new(Box::new(p)).get_value().unwrap().access_key_id, "IAMAK");
-    let p = IAM::<()> { container: Container { credentials_full_uri: uri.clone(), authorization_token_file: dir.join("missing").to_string_lossy().to_string(), ..Default::default() }, ..Default::default() };
+    let p = IAM::<()> { container: Container { credentials_full_uri: uri.clone(), authorization_token_file: directory.join("missing").to_string_lossy().to_string(), ..Default::default() }, ..Default::default() };
     assert!(new(Box::new(p)).get_value().is_err());
     // wrong token: the endpoint refuses
     let p = IAM::<()> { container: Container { credentials_full_uri: uri.clone(), authorization_token: "wrong".into(), ..Default::default() }, ..Default::default() };
@@ -371,32 +371,32 @@ async fn iam_container_credentials_use_the_configured_uri_and_token() {
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::remove_var("AWS_CONTAINER_AUTHORIZATION_TOKEN") };
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", &tok) };
+    unsafe { std::env::set_var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", &token) };
     assert_eq!(new_iam("").get_value().unwrap().access_key_id, "IAMAK");
     // relative uri addresses the fixed link-local address: only the failure is observable
     clear_env();
     let p = IAM::<()> { container: Container { credentials_relative_uri: "/v2/credentials/x".into(), ..Default::default() }, ..Default::default() };
     let _ = new(Box::new(p)).get_value();
     clear_env();
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn iam_web_identity_file_errors_are_reported() {
     let _g = env_guard();
     clear_env();
-    let dir = std::env::temp_dir().join(format!("s3client-eks-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let missing = IAM::<()> { eks_identity: EKSIdentity { token_file: dir.join("nope").to_string_lossy().to_string(), role_arn: "arn:role".into(), role_session_name: "s".into() }, ..Default::default() };
+    let directory = std::env::temp_dir().join(format!("s3client-eks-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let missing = IAM::<()> { eks_identity: EKSIdentity { token_file: directory.join("nope").to_string_lossy().to_string(), role_arn: "arn:role".into(), role_session_name: "s".into() }, ..Default::default() };
     assert!(new(Box::new(missing)).get_value().is_err());
     // with a token file the request goes to the regional STS endpoint, which is not reachable from tests;
     // the three regional spellings only differ in the host name
-    let tok = dir.join("token");
-    std::fs::write(&tok, "web-token").unwrap();
+    let token = directory.join("token");
+    std::fs::write(&token, "web-token").unwrap();
     for region in ["cn-test-1", "xx-test-1", ""] {
         let p = IAM::<()> {
             region: region.into(),
-            eks_identity: EKSIdentity { token_file: tok.to_string_lossy().to_string(), role_arn: "arn:role".into(), role_session_name: String::new() },
+            eks_identity: EKSIdentity { token_file: token.to_string_lossy().to_string(), role_arn: "arn:role".into(), role_session_name: String::new() },
             ..Default::default()
         };
         assert!(new(Box::new(p)).get_value().is_err(), "region {region:?}");
@@ -404,12 +404,12 @@ async fn iam_web_identity_file_errors_are_reported() {
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("AWS_REGION", "invalid.test") };
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_WEB_IDENTITY_TOKEN_FILE", &tok) };
+    unsafe { std::env::set_var("AWS_WEB_IDENTITY_TOKEN_FILE", &token) };
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("AWS_ROLE_ARN", "arn:role") };
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("AWS_ROLE_SESSION_NAME", "s") };
     assert!(new_iam("").get_value().is_err());
     clear_env();
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }

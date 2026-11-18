@@ -65,11 +65,11 @@ pub fn audit_log_with(
 
     // Send audit logs only to http targets.
     for t in audit_tgts.iter() {
-        if let Err(err) = t.deliver_entry(ctx, &entry) {
+        if let Err(error) = t.deliver_entry(ctx, &entry) {
             log_once_if(
                 ctx,
                 "logging",
-                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", t.string(), err)),
+                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", t.string(), error)),
                 "send-audit-event-failure",
                 &[],
             );

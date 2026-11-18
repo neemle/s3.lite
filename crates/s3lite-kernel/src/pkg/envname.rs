@@ -116,15 +116,15 @@ pub(crate) fn legacy_warning_text(u: &LegacyUse) -> Option<String> {
     if u.used.is_empty() && u.shadowed.is_empty() {
         return None;
     }
-    let mut msg = String::from("Deprecated environment variable names are in use");
+    let mut message = String::from("Deprecated environment variable names are in use");
     if !u.used.is_empty() {
-        msg.push_str(&format!(": {} (rename to {})", u.used.join(", "), primary_list(&u.used)));
+        message.push_str(&format!(": {} (rename to {})", u.used.join(", "), primary_list(&u.used)));
     }
     if !u.shadowed.is_empty() {
-        msg.push_str(&format!("; ignored because the {PRIMARY_PREFIX} name is set too: {}", u.shadowed.join(", ")));
+        message.push_str(&format!("; ignored because the {PRIMARY_PREFIX} name is set too: {}", u.shadowed.join(", ")));
     }
-    msg.push_str(&format!(". The {PRIMARY_PREFIX} name wins when several spellings are set; the old names stay accepted as aliases."));
-    Some(msg)
+    message.push_str(&format!(". The {PRIMARY_PREFIX} name wins when several spellings are set; the old names stay accepted as aliases."));
+    Some(message)
 }
 
 /// The deprecation notice for the legacy variables in use (the startup logs it once), `None` when there is none.

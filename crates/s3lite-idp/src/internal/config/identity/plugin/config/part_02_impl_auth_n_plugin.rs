@@ -42,25 +42,25 @@ impl AuthNPlugin {
             u.query_pairs_mut().clear().extend_pairs(q.iter());
         }
 
-        let mut req = self.client.post(u.to_string()).timeout(Duration::from_secs(5));
+        let mut request = self.client.post(u.to_string()).timeout(Duration::from_secs(5));
 
         if self.args.auth_token != "" {
-            req = req.header("Authorization", self.args.auth_token.clone());
+            request = request.header("Authorization", self.args.auth_token.clone());
         }
 
-        let resp = self.send_timed(req).await?;
-        self.decode_response(resp).await
+        let response = self.send_timed(request).await?;
+        self.decode_response(response).await
     }
 
     // sendTimed - sends the request and records its round trip time in the service metrics.
-    async fn send_timed(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    async fn send_timed(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let req_start_time = Timestamp::now();
         let t0 = std::time::Instant::now();
-        let resp = match req.send().await {
+        let resp = match request.send().await {
             Ok(r) => r,
-            Err(err) => {
+            Err(error) => {
                 self.service_metrics.accum_request_rtt(req_start_time, 0.0, false);
-                return Err(err.into());
+                return Err(error.into());
             }
         };
         let req_dur_nanos = t0.elapsed().as_nanos() as i64;
@@ -109,25 +109,25 @@ impl AuthNPlugin {
         // ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
         let u = match url::Url::parse(&self.args.url.as_ref().unwrap().to_string()) {
             Ok(u) => u,
-            Err(err) => {
-                auth_n_log_if(ctx, err.into());
+            Err(error) => {
+                auth_n_log_if(ctx, error.into());
                 return false;
             }
         };
 
-        let mut req = self.client.head(u.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
+        let mut request = self.client.head(u.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
 
         if self.args.auth_token != "" {
-            req = req.header("Authorization", self.args.auth_token.clone());
+            request = request.header("Authorization", self.args.auth_token.clone());
         }
 
-        let resp = tokio::select! {
-            r = req.send() => r,
+        let response = tokio::select! {
+            r = request.send() => r,
             _ = ctx.cancelled() => return false,
         };
-        let Ok(resp) = resp else { return false };
+        let Ok(response) = response else { return false };
         if let Some(f) = &self.args.close_resp_fn {
-            f(resp);
+            f(response);
         }
         true
     }

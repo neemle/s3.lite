@@ -197,7 +197,7 @@ fn net_dev_line_add_and_json_names() {
 
 #[test]
 fn net_dev_line_from_procfs_device_status() {
-    let st = procfs::net::DeviceStatus {
+    let state = procfs::net::DeviceStatus {
         name: "eth9".into(),
         recv_bytes: 1,
         recv_packets: 2,
@@ -216,7 +216,7 @@ fn net_dev_line_from_procfs_device_status() {
         sent_carrier: 15,
         sent_compressed: 16,
     };
-    let l = NetDevLine::from(st);
+    let l = NetDevLine::from(state);
     assert_eq!((l.name.as_str(), l.rx_bytes, l.rx_packets, l.rx_errors, l.rx_dropped, l.rx_fifo, l.rx_frame, l.rx_compressed, l.rx_multicast), ("eth9", 1, 2, 3, 4, 5, 6, 7, 8));
     assert_eq!((l.tx_bytes, l.tx_packets, l.tx_errors, l.tx_dropped, l.tx_fifo, l.tx_collisions, l.tx_carrier, l.tx_compressed), (9, 10, 11, 12, 13, 14, 15, 16));
 }
@@ -238,8 +238,8 @@ fn dynamic_timeout_construction() {
     let d = new_dynamic_timeout(Duration::from_secs(5), Duration::from_secs(50));
     assert_eq!(d.minimum, Duration::from_secs(5).as_nanos() as i64);
     for (t, m) in [(0, 1), (1, 0)] {
-        let msg = s3lite_testkit::catch_panic(|| new_dynamic_timeout(Duration::from_secs(t), Duration::from_secs(m))).err().unwrap();
-        assert_eq!(msg, "newDynamicTimeout: negative or zero timeout");
+        let message = s3lite_testkit::catch_panic(|| new_dynamic_timeout(Duration::from_secs(t), Duration::from_secs(m))).err().unwrap();
+        assert_eq!(message, "newDynamicTimeout: negative or zero timeout");
     }
 }
 

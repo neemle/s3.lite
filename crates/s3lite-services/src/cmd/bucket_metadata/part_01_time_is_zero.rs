@@ -268,10 +268,10 @@ pub async fn read_bucket_metadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &
 
 // TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
 pub async fn load_bucket_metadata_parse(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    let (mut b, err) = read_bucket_metadata(ctx, object_api, bucket).await;
+    let (mut b, error) = read_bucket_metadata(ctx, object_api, bucket).await;
     b.name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
-    match err {
-        Some(err) if !s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(err),
+    match error {
+        Some(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),
         Some(_) => {}
         None => b.default_timestamps(),
     }
@@ -338,9 +338,9 @@ pub async fn load_bucket_metadata_parse(app: &AppState, ctx: &Ctx, object_api: &
 pub(crate) async fn load_bucket_metadata_parse_under_lock(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (ctx, unlock) = match lock_bucket_metadata_with_timeout(&app.buckets, ctx, object_api, bucket, &app.buckets.bucket_metadata_migration_timeout).await {
         Ok(v) => v,
-        Err(err) => {
+        Err(error) => {
             // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
-            return Err(anyhow!("{}: {}", BucketMetadataError::BucketMetadataMigrationLockUnavailable.to_string(), err));
+            return Err(anyhow!("{}: {}", BucketMetadataError::BucketMetadataMigrationLockUnavailable.to_string(), error));
         }
     };
     let _unlock = scopeguard::guard(unlock, |u| u());

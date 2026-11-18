@@ -143,9 +143,9 @@ pub fn mkdir_all(host: &dyn XlStorageHost, dir_path: &str, mode: FileMode, base_
 }
 
 // Rename captures time taken to call os.Rename
-pub fn rename(host: &dyn XlStorageHost, src: &str, dst: &str) -> Result<()> {
-    let _defer = scopeguard::guard(update_os_metrics(host, OS_METRIC_RENAME, &[src, dst]), |f| f(None));
-    rename_sys(src, dst)
+pub fn rename(host: &dyn XlStorageHost, source: &str, destination: &str) -> Result<()> {
+    let _defer = scopeguard::guard(update_os_metrics(host, OS_METRIC_RENAME, &[source, destination]), |f| f(None));
+    rename_sys(source, destination)
 }
 
 // OpenFile captures time taken to call os.OpenFile

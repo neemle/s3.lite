@@ -51,28 +51,28 @@ pub struct ListPathRawOptions {
 // Directories are always returned.
 // Cache will be bypassed.
 // Context cancellation will be respected but may take a while to effectuate.
-pub async fn list_path_raw(ctx: &Ctx, opts: ListPathRawOptions) -> Result<()> {
-    if opts.disks.is_empty() {
+pub async fn list_path_raw(ctx: &Ctx, options: ListPathRawOptions) -> Result<()> {
+    if options.disks.is_empty() {
         return Err(anyhow!("listPathRaw: 0 drives provided"));
     }
 
     // Cancel upstream if we finish before we expect.
     let ctx = ctx.child();
-    let r = list_path_raw_inner(&ctx, opts).await;
+    let r = list_path_raw_inner(&ctx, options).await;
     // defer cancel()
     ctx.cancel();
     r
 }
 
-pub(super) async fn list_path_raw_inner(ctx: &Ctx, opts: ListPathRawOptions) -> Result<()> {
-    let disks = opts.disks.clone();
+pub(super) async fn list_path_raw_inner(ctx: &Ctx, options: ListPathRawOptions) -> Result<()> {
+    let disks = options.disks.clone();
 
     // Keep track of fallback disks
-    let fds: FallbackDisks = Arc::new(std::sync::Mutex::new(opts.fallback_disks.clone()));
-    let readers = spawn_walkers(ctx, &opts, &disks, &fds);
+    let fds: FallbackDisks = Arc::new(std::sync::Mutex::new(options.fallback_disks.clone()));
+    let readers = spawn_walkers(ctx, &options, &disks, &fds);
     let top_entries = MetaCacheEntries(vec![MetaCacheEntry::default(); readers.len()]);
     let errs: Vec<Option<Error>> = (0..readers.len()).map(|_| None).collect();
-    let mut listing = RawListing { opts, disks, readers, top_entries, errs };
+    let mut listing = RawListing { opts: options, disks, readers, top_entries, errs };
     let ret = listing.run(ctx).await;
     // defer: for _, r := range readers { r.Close() }
     for r in listing.readers.iter_mut() {
@@ -111,7 +111,7 @@ fn fallback(fds: &FallbackDisks, err: &Option<Error>) -> Option<Arc<dyn StorageA
 }
 
 // spawnWalkers starts a walk of every disk and returns the readers of their listings.
-fn spawn_walkers(ctx: &Ctx, opts: &ListPathRawOptions, disks: &[Disk], fds: &FallbackDisks) -> Vec<MetacacheReader> {
+fn spawn_walkers(ctx: &Ctx, options: &ListPathRawOptions, disks: &[Disk], fds: &FallbackDisks) -> Vec<MetacacheReader> {
     let mut readers: Vec<MetacacheReader> = Vec::with_capacity(disks.len());
     for d in disks {
         // Dropping the reader closes the pipe, so blocked writes do not stay around.
@@ -121,13 +121,13 @@ fn spawn_walkers(ctx: &Ctx, opts: &ListPathRawOptions, disks: &[Disk], fds: &Fal
 
         // Send request to each disk.
         let wopts = WalkDirOptions {
-            limit: opts.per_disk_limit,
-            bucket: opts.bucket.clone(),
-            base_dir: opts.path.clone(),
-            recursive: opts.recursive,
-            report_not_found: opts.report_not_found,
-            filter_prefix: opts.filter_prefix.clone(),
-            forward_to: opts.forward_to.clone(),
+            limit: options.per_disk_limit,
+            bucket: options.bucket.clone(),
+            base_dir: options.path.clone(),
+            recursive: options.recursive,
+            report_not_found: options.report_not_found,
+            filter_prefix: options.filter_prefix.clone(),
+            forward_to: options.forward_to.clone(),
             ..Default::default()
         };
         tokio::spawn(walk_with_fallback(d.clone(), ctx.clone(), wopts, fds.clone(), w));

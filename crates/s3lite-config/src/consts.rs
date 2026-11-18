@@ -111,6 +111,6 @@ pub fn sanitize_value(v: &str) -> String {
 }
 
 // HasSpace - returns if given string has space.
-pub fn has_space(s: &str) -> bool {
-    s.chars().any(char::is_whitespace)
+pub fn has_space(text: &str) -> bool {
+    text.chars().any(char::is_whitespace)
 }

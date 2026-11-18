@@ -3,12 +3,12 @@ use crate::common::cv;
 use s3lite_policy::domain::policy::condition::*;
 use std::collections::HashMap;
 
-fn strs(vals: &[&str]) -> ValueSet {
-    new_value_set(vals.iter().map(|v| new_string_value(v)))
+fn strs(values: &[&str]) -> ValueSet {
+    new_value_set(values.iter().map(|v| new_string_value(v)))
 }
 
-fn owned(vals: &[&str]) -> Vec<String> {
-    vals.iter().map(std::string::ToString::to_string).collect()
+fn owned(values: &[&str]) -> Vec<String> {
+    values.iter().map(std::string::ToString::to_string).collect()
 }
 
 fn func(r: Result<Function, String>) -> Function {
@@ -137,9 +137,9 @@ fn string_value_validation_per_key() {
     let sse = new_key(S3_X_AMZ_SERVER_SIDE_ENCRYPTION, "");
     assert!(new_string_equals_func("", sse.clone(), &owned(&["AES256", "aws:kms"])).is_ok());
     assert!(rejected(new_string_equals_func("", sse, &owned(&["rot13"]))).contains("'s3:x-amz-server-side-encryption'"));
-    let dir = new_key(S3_X_AMZ_METADATA_DIRECTIVE, "");
-    assert!(new_string_equals_func("", dir.clone(), &owned(&["COPY", "REPLACE"])).is_ok());
-    assert!(rejected(new_string_equals_func("", dir, &owned(&["MOVE"]))).contains("'s3:x-amz-metadata-directive'"));
+    let directory = new_key(S3_X_AMZ_METADATA_DIRECTIVE, "");
+    assert!(new_string_equals_func("", directory.clone(), &owned(&["COPY", "REPLACE"])).is_ok());
+    assert!(rejected(new_string_equals_func("", directory, &owned(&["MOVE"]))).contains("'s3:x-amz-metadata-directive'"));
     let sha = new_key(S3_X_AMZ_CONTENT_SHA256, "");
     assert!(new_string_equals_func("", sha.clone(), &owned(&["UNSIGNED-PAYLOAD"])).is_ok());
     assert_eq!(
@@ -362,7 +362,7 @@ fn date_zones_and_fractions() {
 
 #[test]
 fn date_parse_errors_use_go_wording() {
-    let err = |v: &str| rejected(new_date_equals_func(now_key(), &strs(&[v]), ""));
+    let error = |v: &str| rejected(new_date_equals_func(now_key(), &strs(&[v]), ""));
     let prefix = |v: &str| format!("value {v} must be a time.Time string for DateEquals condition: parsing time ");
     for (input, needle) in [
         ("2020-13-01T00:00:00Z", "month out of range"),
@@ -389,12 +389,12 @@ fn date_parse_errors_use_go_wording() {
         ("2020-01-01T00:00:0Z", "as \"05\""),
         ("", "cannot parse \"\" as \"2006\""),
     ] {
-        let e = err(input);
+        let e = error(input);
         assert!(e.starts_with(&prefix(input)), "{input}: {e}");
         assert!(e.contains(needle), "{input}: {e} lacks {needle}");
     }
     // non ASCII bytes are shown as \x escapes in the quoted text
-    let e = err("2020-01-01T00:00:00\u{e9}");
+    let e = error("2020-01-01T00:00:00\u{e9}");
     assert!(e.contains("\\xc3\\xa9"), "{e}");
 }
 
@@ -494,18 +494,18 @@ fn functions_equality_ignores_order() {
 
 #[test]
 fn functions_json_decoding_errors() {
-    let err = |s: &str| serde_json::from_str::<Functions>(s).unwrap_err().to_string();
-    assert!(err("{}").contains("condition must not be empty"));
-    assert!(err("null").contains("condition must not be empty"));
-    assert!(err(r#"{"Nope":{"aws:username":["a"]}}"#).contains("invalid condition name 'Nope'"));
-    assert!(err(r#"{"StringEquals":{"bogus":["a"]}}"#).contains("invalid condition key 'bogus'"));
-    assert!(err(r#"{"StringEquals":{"aws:username":[1]}}"#).contains("value must be a string for StringEquals condition"));
-    assert!(err(r#"{"StringEquals":{"aws:username":[]}}"#).contains("invalid value"));
-    assert!(err("[]").contains("cannot unmarshal array into Go value of type map[string]map[string]condition.ValueSet"));
-    let e = err(r#"{"StringEquals":[]}"#);
+    let error = |s: &str| serde_json::from_str::<Functions>(s).unwrap_err().to_string();
+    assert!(error("{}").contains("condition must not be empty"));
+    assert!(error("null").contains("condition must not be empty"));
+    assert!(error(r#"{"Nope":{"aws:username":["a"]}}"#).contains("invalid condition name 'Nope'"));
+    assert!(error(r#"{"StringEquals":{"bogus":["a"]}}"#).contains("invalid condition key 'bogus'"));
+    assert!(error(r#"{"StringEquals":{"aws:username":[1]}}"#).contains("value must be a string for StringEquals condition"));
+    assert!(error(r#"{"StringEquals":{"aws:username":[]}}"#).contains("invalid value"));
+    assert!(error("[]").contains("cannot unmarshal array into Go value of type map[string]map[string]condition.ValueSet"));
+    let e = error(r#"{"StringEquals":[]}"#);
     assert!(e.contains("cannot unmarshal array into") && e.contains("of type map[string]condition.ValueSet"), "{e}");
-    assert!(err(r#"{"StringEquals":{"aws:username":{"a":1}}}"#).contains("cannot unmarshal object into Go value of type []condition.Value"));
-    assert!(err("{").contains("EOF") || err("{").contains("unexpected end"));
+    assert!(error(r#"{"StringEquals":{"aws:username":{"a":1}}}"#).contains("cannot unmarshal object into Go value of type []condition.Value"));
+    assert!(error("{").contains("EOF") || error("{").contains("unexpected end"));
     // a null inner map is an empty set of keys: no function results
     let f: Functions = serde_json::from_str(r#"{"StringEquals":null,"Bool":{"aws:SecureTransport":[true]}}"#).unwrap();
     assert_eq!(f.len(), 1);

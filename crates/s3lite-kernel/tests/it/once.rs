@@ -15,7 +15,7 @@ fn counted(calls: &Arc<AtomicUsize>, result: Option<&'static str>) -> DoFn {
     Box::new(move || {
         calls.fetch_add(1, Ordering::SeqCst);
         match result {
-            Some(msg) => Err(anyhow!(msg)),
+            Some(message) => Err(anyhow!(message)),
             None => Ok(()),
         }
     })
@@ -29,7 +29,7 @@ fn counted_ctx(calls: &Arc<AtomicUsize>, result: Option<&'static str>, expect_ca
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             calls.fetch_add(1, Ordering::SeqCst);
             match result {
-                Some(msg) => Err(anyhow!(msg)),
+                Some(message) => Err(anyhow!(message)),
                 None => Ok(()),
             }
         })
@@ -135,7 +135,7 @@ async fn singleton_can_be_set_to_none() {
 fn singleton_second_set_panics() {
     let s = new_singleton::<String>();
     s.set(Some(Arc::new("one".to_string())));
-    let msg = s3lite_testkit::catch_panic(|| s.set(Some(Arc::new("two".to_string())))).unwrap_err();
-    assert_eq!(msg, "close of closed channel");
+    let message = s3lite_testkit::catch_panic(|| s.set(Some(Arc::new("two".to_string())))).unwrap_err();
+    assert_eq!(message, "close of closed channel");
     assert!(s.is_set());
 }

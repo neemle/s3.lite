@@ -15,14 +15,14 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 /// The answer for a bucket that is not there comes before anything else.
-async fn exists<T>(api: &str, req: &S3Request<T>, bucket: &str) -> S3Result<Cx> {
-    let cx = Cx::of(api, req, bucket, "")?;
-    cx.objects.get_bucket_info(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    Ok(cx)
+async fn exists<T>(api: &str, request: &S3Request<T>, bucket: &str) -> S3Result<Cx> {
+    let context = Cx::of(api, request, bucket, "")?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    Ok(context)
 }
 
-pub(crate) async fn get_bucket_acl(req: S3Request<GetBucketAclInput>) -> S3Result<S3Response<GetBucketAclOutput>> {
-    exists("GetBucketACL", &req, &req.input.bucket).await?;
+pub(crate) async fn get_bucket_acl(request: S3Request<GetBucketAclInput>) -> S3Result<S3Response<GetBucketAclOutput>> {
+    exists("GetBucketACL", &request, &request.input.bucket).await?;
     let (grants, who) = owner_grants();
     Ok(S3Response::new(GetBucketAclOutput { grants: Some(grants), owner: Some(who) }))
 }
@@ -41,36 +41,36 @@ pub(crate) fn owner_grants() -> (Vec<Grant>, Owner) {
     (vec![full], who)
 }
 
-pub(crate) async fn put_bucket_acl(req: S3Request<PutBucketAclInput>) -> S3Result<S3Response<PutBucketAclOutput>> {
-    let cx = exists("PutBucketACL", &req, &req.input.bucket).await?;
-    let canned = req.input.acl.as_ref().map(|a| a.as_str());
-    accept_acl(&cx, canned, req.input.access_control_policy.as_ref())?;
+pub(crate) async fn put_bucket_acl(request: S3Request<PutBucketAclInput>) -> S3Result<S3Response<PutBucketAclOutput>> {
+    let context = exists("PutBucketACL", &request, &request.input.bucket).await?;
+    let canned = request.input.acl.as_ref().map(|a| a.as_str());
+    accept_acl(&context, canned, request.input.access_control_policy.as_ref())?;
     Ok(S3Response::new(PutBucketAclOutput::default()))
 }
 
 /// Only the private ACL can be set: a canned `private`, or a document whose first grant is the full control.
-pub(crate) fn accept_acl(cx: &Cx, canned: Option<&str>, document: Option<&AccessControlPolicy>) -> S3Result<()> {
+pub(crate) fn accept_acl(context: &Cx, canned: Option<&str>, document: Option<&AccessControlPolicy>) -> S3Result<()> {
     match (canned, document) {
         (Some("private"), _) => Ok(()),
-        (Some(_), _) => Err(cx.deny(ERR_NOT_IMPLEMENTED)),
-        (None, Some(document)) => full_control(cx, document),
+        (Some(_), _) => Err(context.deny(ERR_NOT_IMPLEMENTED)),
+        (None, Some(document)) => full_control(context, document),
         (None, None) => Err(from_code(ERR_MALFORMED_XML)),
     }
 }
 
-fn full_control(cx: &Cx, document: &AccessControlPolicy) -> S3Result<()> {
+fn full_control(context: &Cx, document: &AccessControlPolicy) -> S3Result<()> {
     let first = document.grants.as_ref().and_then(|g| g.first());
     match first.and_then(|g| g.permission.as_ref()) {
         Some(p) if p.as_str() == Permission::FULL_CONTROL => Ok(()),
-        _ => Err(cx.deny(ERR_NOT_IMPLEMENTED)),
+        _ => Err(context.deny(ERR_NOT_IMPLEMENTED)),
     }
 }
 
 pub(crate) async fn get_bucket_website(
-    req: S3Request<GetBucketWebsiteInput>,
+    request: S3Request<GetBucketWebsiteInput>,
 ) -> S3Result<S3Response<GetBucketWebsiteOutput>> {
-    let cx = exists("GetBucketWebsite", &req, &req.input.bucket).await?;
-    Err(cx.deny(ERR_NO_SUCH_WEBSITE_CONFIGURATION))
+    let context = exists("GetBucketWebsite", &request, &request.input.bucket).await?;
+    Err(context.deny(ERR_NO_SUCH_WEBSITE_CONFIGURATION))
 }
 
 pub(crate) async fn delete_bucket_website(
@@ -80,20 +80,20 @@ pub(crate) async fn delete_bucket_website(
 }
 
 pub(crate) async fn get_bucket_accelerate_configuration(
-    req: S3Request<GetBucketAccelerateConfigurationInput>,
+    request: S3Request<GetBucketAccelerateConfigurationInput>,
 ) -> S3Result<S3Response<GetBucketAccelerateConfigurationOutput>> {
-    exists("GetBucketAccelerate", &req, &req.input.bucket).await?;
+    exists("GetBucketAccelerate", &request, &request.input.bucket).await?;
     Ok(S3Response::new(GetBucketAccelerateConfigurationOutput::default()))
 }
 
 pub(crate) async fn get_bucket_request_payment(
-    req: S3Request<GetBucketRequestPaymentInput>,
+    request: S3Request<GetBucketRequestPaymentInput>,
 ) -> S3Result<S3Response<GetBucketRequestPaymentOutput>> {
-    exists("GetBucketRequestPayment", &req, &req.input.bucket).await?;
+    exists("GetBucketRequestPayment", &request, &request.input.bucket).await?;
     Ok(S3Response::new(GetBucketRequestPaymentOutput { payer: Some(Payer::from(Payer::BUCKET_OWNER.to_string())) }))
 }
 
-pub(crate) async fn get_bucket_logging(req: S3Request<GetBucketLoggingInput>) -> S3Result<S3Response<GetBucketLoggingOutput>> {
-    exists("GetBucketLogging", &req, &req.input.bucket).await?;
+pub(crate) async fn get_bucket_logging(request: S3Request<GetBucketLoggingInput>) -> S3Result<S3Response<GetBucketLoggingOutput>> {
+    exists("GetBucketLogging", &request, &request.input.bucket).await?;
     Ok(S3Response::new(GetBucketLoggingOutput::default()))
 }

@@ -143,8 +143,8 @@ impl IamMappingLoader for IAMStoreSys {
     fn get_users_sys_type(&self) -> UsersSysType {
         self.iam_storage_api.get_users_sys_type()
     }
-    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        self.iam_storage_api.load_group(ctx, group, m).await
+    async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
+        self.iam_storage_api.load_group(ctx, group, map).await
     }
     async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
         self.iam_storage_api.load_mapped_policy(ctx, MappedPolicyKey { name, user_type, is_group }, m).await
@@ -279,13 +279,13 @@ impl IAMStoreSys {
     pub(crate) async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
         let mut cache = self.lock().await;
 
-        let err = self.load_group(ctx, group, &mut cache.iam_groups_map).await;
-        let is_no_such_group = match &err {
+        let error = self.load_group(ctx, group, &mut cache.iam_groups_map).await;
+        let is_no_such_group = match &error {
             Err(e) => s3lite_errkit::has(e, &IamError::NoSuchGroup),
             Ok(_) => false,
         };
-        if err.is_err() && !is_no_such_group {
-            return err;
+        if error.is_err() && !is_no_such_group {
+            return error;
         }
 
         if is_no_such_group {

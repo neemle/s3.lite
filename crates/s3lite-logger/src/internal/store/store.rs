@@ -29,7 +29,7 @@ pub trait Store<I>: Send + Sync {
     fn get_value(&self, key: &Key) -> Result<I>;
     fn get_multiple(&self, key: &Key) -> Result<Vec<I>>;
     fn get_raw(&self, key: &Key) -> Result<Vec<u8>>;
-    fn put_raw(&self, b: Vec<u8>) -> Result<Key>;
+    fn put_raw(&self, bytes: Vec<u8>) -> Result<Key>;
     fn length(&self) -> i32;
     fn list_all(&self) -> Vec<Key>;
     fn delete_key(&self, key: &Key) -> Result<()>;
@@ -64,9 +64,9 @@ impl Key {
     }
 }
 
-pub fn get_item_count(k: &str) -> (i32, Option<Error>) {
+pub fn get_item_count(key: &str) -> (i32, Option<Error>) {
     let count = 1;
-    let v: Vec<&str> = k.split(':').collect();
+    let v: Vec<&str> = key.split(':').collect();
     if v.len() == 2 {
         return match v[0].parse::<i32>() {
             Ok(n) => (n, None),
@@ -88,9 +88,9 @@ pub fn parse_key(k: &str) -> Key {
         let p = format!("{}:", key.item_count);
         key.name = key.name.strip_prefix(p.as_str()).unwrap_or(&key.name).to_string();
     }
-    let vals: Vec<&str> = key.name.split('.').collect();
-    if vals.len() == 2 {
-        key.extension = format!(".{}", vals[1]);
+    let values: Vec<&str> = key.name.split('.').collect();
+    if values.len() == 2 {
+        key.extension = format!(".{}", values[1]);
         key.name = key.name.strip_suffix(key.extension.as_str()).unwrap_or(&key.name).to_string();
     }
     key
@@ -103,7 +103,7 @@ pub fn replay_items<I: Send + Sync + 'static>(
     _log: Logger,
     _id: String,
 ) -> mpsc::Receiver<Key> {
-    let (key_ch, rx) = mpsc::channel::<Key>(1);
+    let (key_ch, receiver) = mpsc::channel::<Key>(1);
 
     tokio::spawn(async move {
         // defer xioutil.SafeClose(keyCh): keyCh sender dropped on return
@@ -131,21 +131,21 @@ pub fn replay_items<I: Send + Sync + 'static>(
         }
     });
 
-    rx
+    receiver
 }
 
 // sendKey - send := func(key Key) bool of sendItems: replays one key until it succeeds; false when done.
 async fn send_key(target: &Arc<dyn Target>, key: Key, done_ch: &CancellationToken, logger: &Logger, retry_ticker: &mut tokio::time::Interval) -> bool {
     loop {
-        let err = target.send_from_store(key.clone());
-        let err = match err {
+        let error = target.send_from_store(key.clone());
+        let error = match error {
             Ok(()) => break,
             Err(e) => e,
         };
 
         logger(
             &Ctx::background(),
-            Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.name(), err)),
+            Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.name(), error)),
             &target.name(),
             &[],
         );

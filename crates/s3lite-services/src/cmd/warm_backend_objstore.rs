@@ -44,9 +44,9 @@ pub(crate) fn tier_client_options() -> object_store::ClientOptions {
 }
 
 async fn read_chunk(r: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
-    let mut buf = Vec::with_capacity(n.min(CHUNK));
-    r.take(n as u64).read_to_end(&mut buf).await?;
-    Ok(buf)
+    let mut buffer = Vec::with_capacity(n.min(CHUNK));
+    r.take(n as u64).read_to_end(&mut buffer).await?;
+    Ok(buffer)
 }
 
 impl CloudTier {
@@ -79,15 +79,15 @@ impl CloudTier {
         object: &str,
         r: Box<dyn AsyncRead + Unpin + Send>,
         length: i64,
-        meta: HashMap<String, String>,
+        metadata: HashMap<String, String>,
     ) -> Result<String> {
         let path = self.path(object);
-        let attributes = self.attributes(meta);
+        let attributes = self.attributes(metadata);
         let mut r = r.take(length.max(0) as u64);
         let first = read_chunk(&mut r, CHUNK).await?;
         let res = if first.len() < CHUNK {
-            let opts = PutOptions { attributes, ..Default::default() };
-            self.store.put_opts(&path, PutPayload::from(first), opts).await
+            let options = PutOptions { attributes, ..Default::default() };
+            self.store.put_opts(&path, PutPayload::from(first), options).await
         } else {
             self.put_multipart(&path, attributes, first, &mut r).await
         };
@@ -102,8 +102,8 @@ impl CloudTier {
         first: Vec<u8>,
         r: &mut (dyn AsyncRead + Unpin + Send),
     ) -> object_store::Result<object_store::PutResult> {
-        let opts = PutMultipartOptions { attributes, ..Default::default() };
-        let upload = self.store.put_multipart_opts(path, opts).await?;
+        let options = PutMultipartOptions { attributes, ..Default::default() };
+        let upload = self.store.put_multipart_opts(path, options).await?;
         let mut w = object_store::WriteMultipart::new_with_chunk_size(upload, CHUNK);
         let mut chunk = first;
         while !chunk.is_empty() {
@@ -128,8 +128,8 @@ impl CloudTier {
             (s, _) if s > 0 => Some(GetRange::Offset(s as u64)),
             _ => None,
         };
-        let opts = GetOptions { range, ..Default::default() };
-        let res = self.store.get_opts(&self.path(object), opts).await.map_err(|e| self.to_object_error(e, object))?;
+        let options = GetOptions { range, ..Default::default() };
+        let res = self.store.get_opts(&self.path(object), options).await.map_err(|e| self.to_object_error(e, object))?;
         let stream = res.into_stream().map_err(std::io::Error::from);
         Ok(Box::new(tokio_util::io::StreamReader::new(stream)))
     }

@@ -6,10 +6,10 @@ use std::borrow::Cow;
 use crate::admin_types;
 use super::*;
 
-pub(crate) fn get_local_storage_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
@@ -197,17 +197,17 @@ pub(crate) fn get_cluster_erasure_set_healing_drives_md() -> MetricDescription {
 
 
 
-pub(crate) fn get_cluster_health_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
         let obj_layer = app.infra.object_layer().unwrap();
 
-        let opts = HealthOptions::default();
-        let result = obj_layer.health(&ctx, opts).await;
+        let options = HealthOptions::default();
+        let result = obj_layer.health(&ctx, options).await;
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(2 + 4 * result.es_health.len());
 
@@ -277,10 +277,10 @@ pub(crate) fn get_cluster_health_metrics(app: &'static AppState, opts: MetricsGr
     Arc::new(mg)
 }
 
-pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
 

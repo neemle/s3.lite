@@ -45,7 +45,7 @@ impl Target {
         let queue_length = {
             let g = self.log_ch.read();
             match &*g {
-                Some((_, rx)) => rx.len(),
+                Some((_, receiver)) => receiver.len(),
                 None => 0,
             }
         };
@@ -79,8 +79,8 @@ impl Target {
     pub async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         let queue_dir = Path::new(&self.kconfig.queue_dir).join(self.name()).to_string_lossy().to_string();
         let queue_store = Arc::new(store::new_queue_store::<Value>(&queue_dir, self.kconfig.queue_size as u64, KAFKA_LOGGER_EXTENSION));
-        if let Err(err) = queue_store.open() {
-            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), err));
+        if let Err(error) = queue_store.open() {
+            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), error));
         }
         // ctx, cancel := context.WithCancel(ctx)
         let ctx = ctx.child_token();
@@ -106,7 +106,7 @@ impl Target {
     pub fn start_kafka_logger(self: &Arc<Self>) {
         let (log_ch, _tracked) = {
             let g = self.log_ch.read();
-            let log_ch: Option<Receiver<Value>> = g.as_ref().map(|(_, rx)| rx.clone());
+            let log_ch: Option<Receiver<Value>> = g.as_ref().map(|(_, receiver)| receiver.clone());
             // We are not allowed to track when logCh is nil
             let tracked = log_ch.is_some().then(|| self.tracker.token());
             (log_ch, tracked)
@@ -124,10 +124,10 @@ impl Target {
 
     pub fn log_entry(&self, entry: Value) {
         self.total_messages.fetch_add(1, Ordering::SeqCst);
-        if let Err(err) = self.send(entry) {
+        if let Err(error) = self.send(entry) {
             self.failed_messages.fetch_add(1, Ordering::SeqCst);
             if let Some(f) = &self.kconfig.log_once {
-                f(CancellationToken::new(), &err, &self.kconfig.topic);
+                f(CancellationToken::new(), &error, &self.kconfig.topic);
             }
         }
     }
@@ -144,24 +144,24 @@ impl Target {
     // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
     fn producer_config(&self) -> s3lite_kafka::KafkaConfig {
         let k = &self.kconfig;
-        let mut cfg = s3lite_kafka::KafkaConfig::new(k.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
+        let mut config = s3lite_kafka::KafkaConfig::new(k.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
         if k.sasl.enable {
-            cfg.sasl = Some(s3lite_kafka::SaslConfig {
+            config.sasl = Some(s3lite_kafka::SaslConfig {
                 mechanism: sasl_mechanism(&k.sasl.mechanism),
                 username: k.sasl.user.clone(),
                 password: k.sasl.password.clone(),
             });
         }
         if k.tls.enable {
-            cfg.tls = Some(s3lite_kafka::TlsSettings {
+            config.tls = Some(s3lite_kafka::TlsSettings {
                 skip_verify: k.tls.skip_verify,
                 root_cas_pem: None,
                 client_cert_file: k.tls.client_tls_cert.clone(),
                 client_key_file: k.tls.client_tls_key.clone(),
             });
         }
-        cfg.deadline = Duration::from_secs(10);
-        cfg
+        config.deadline = Duration::from_secs(10);
+        config
     }
 
     pub fn init(&self) -> Result<()> {
@@ -180,15 +180,15 @@ impl Target {
 
     // Send log message 'e' to kafka target.
     pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
-        if let Some(st) = self.store.read().clone() {
+        if let Some(state) = self.store.read().clone() {
             // save the entry to the queue store which will be replayed to the target.
-            st.put(entry)?;
+            state.put(entry)?;
             return Ok(());
         }
         let g = self.log_ch.read();
-        let Some((tx, _)) = &*g else { return Ok(()) };
+        let Some((sender, _)) = &*g else { return Ok(()) };
 
-        match tx.try_send(entry) {
+        match sender.try_send(entry) {
             Ok(()) => {}
             Err(_) => {
                 if ctx.is_cancelled() {
@@ -208,23 +208,23 @@ impl Target {
 
     // SendFromStore - reads the log from store and sends it to kafka.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        let st = self.store.read().clone().unwrap();
-        let audit_entry = match st.get_value(&key) {
+        let state = self.store.read().clone().unwrap();
+        let audit_entry = match state.get_value(&key) {
             Ok(e) => e,
-            Err(err) => {
-                if is_not_exist(&err) {
+            Err(error) => {
+                if is_not_exist(&error) {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         self.total_messages.fetch_add(1, Ordering::SeqCst);
-        if let Err(err) = self.send(audit_entry) {
+        if let Err(error) = self.send(audit_entry) {
             self.failed_messages.fetch_add(1, Ordering::SeqCst);
-            return Err(err);
+            return Err(error);
         }
         // Delete the event from store.
-        st.delete_key(&key)
+        state.delete_key(&key)
     }
 
     // Cancel - cancels the target

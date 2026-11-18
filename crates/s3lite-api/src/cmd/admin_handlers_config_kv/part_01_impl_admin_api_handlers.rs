@@ -7,38 +7,38 @@ use crate::internal::config;
 use crate::pkg::policy;
 
 /// The body of a config call (kv text, at most `maxEConfigJSONSize` bytes).
-pub async fn config_body(c: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
-    if c.r.content_length() > MAX_E_CONFIG_JSON_SIZE as i64 || c.r.content_length() == -1 {
-        return Err(c.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
+pub async fn config_body(call: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
+    if call.r.content_length() > MAX_E_CONFIG_JSON_SIZE as i64 || call.r.content_length() == -1 {
+        return Err(call.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
     }
-    c.body(MAX_E_CONFIG_JSON_SIZE).await
+    call.body(MAX_E_CONFIG_JSON_SIZE).await
 }
 
 /// 200 with the answer of a config change: whether the server has to restart for it to take effect.
-fn restart_reply(c: &AdminCall, restart: bool) -> AdminResult {
-    c.ok_json(&serde_json::json!({ "restart": restart }))
+fn restart_reply(call: &AdminCall, restart: bool) -> AdminResult {
+    call.ok_json(&serde_json::json!({ "restart": restart }))
 }
 
 impl AdminAPIHandlers {
     // DelConfigKVHandler - DELETE /api/v1/config/kv
-    pub(crate) async fn del_config_kv_handler(&self, mut c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let kv_bytes = config_body(&mut c).await?;
+    pub(crate) async fn del_config_kv_handler(&self, mut call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv_bytes = config_body(&mut call).await?;
         let (sub_sys, _, _, sub_sys_err) = config::get_sub_sys(&String::from_utf8_lossy(&kv_bytes));
-        if let Some(err) = sub_sys_err {
-            return Err(c.fail_err(&err));
+        if let Some(error) = sub_sys_err {
+            return Err(call.fail_err(&error));
         }
-        let mut cfg = read_server_config_with(self.app, &c.ctx, &*object_api, &[]).await.map_err(|err| c.fail_err(&err))?;
-        cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|err| c.fail_err(&err))?;
-        validate_config(self.app, &c.ctx, &cfg, &sub_sys).await.map_err(|err| c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string()))?;
-        save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await.map_err(|err| c.fail_err(&err))?;
+        let mut cfg = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
+        cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
+        validate_config(self.app, &call.ctx, &cfg, &sub_sys).await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
+        save_server_config_with(&self.app.cfg, &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
         // freshly retrieve the config so that default values are loaded for reset config
-        let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|err| c.fail_err(&err))?;
+        let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|error| call.fail_err(&error))?;
         let dynamic = config::SUB_SYSTEMS_DYNAMIC.includes(&sub_sys);
         if dynamic {
-            apply_dynamic(self.app, &c.ctx, &*object_api, &cfg, &sub_sys).await.map_err(|err| c.fail_err(&err))?;
+            apply_dynamic(self.app, &call.ctx, &*object_api, &cfg, &sub_sys).await.map_err(|error| call.fail_err(&error))?;
         }
-        restart_reply(&c, !dynamic)
+        restart_reply(&call, !dynamic)
     }
 }
 
@@ -83,18 +83,18 @@ pub(crate) struct SetConfigResult {
 
 impl AdminAPIHandlers {
     // SetConfigKVHandler - PUT /api/v1/config/kv
-    pub(crate) async fn set_config_kv_handler(&self, mut c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let kv_bytes = config_body(&mut c).await?;
-        let result = match set_config_kv(self.app, &c.ctx, &*object_api, &kv_bytes).await {
+    pub(crate) async fn set_config_kv_handler(&self, mut call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv_bytes = config_body(&mut call).await?;
+        let result = match set_config_kv(self.app, &call.ctx, &*object_api, &kv_bytes).await {
             Ok(result) => result,
-            Err(err) if s3lite_errkit::find::<_, BadConfigErr>(&err).is_some() => return Err(c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string())),
-            Err(err) => return Err(c.fail_err(&err)),
+            Err(error) if s3lite_errkit::find::<_, BadConfigErr>(&error).is_some() => return Err(call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string())),
+            Err(error) => return Err(call.fail_err(&error)),
         };
         if result.dynamic {
-            apply_dynamic(self.app, &c.ctx, &*object_api, &result.cfg, &result.sub_sys).await.map_err(|err| c.fail_err(&err))?;
+            apply_dynamic(self.app, &call.ctx, &*object_api, &result.cfg, &result.sub_sys).await.map_err(|error| call.fail_err(&error))?;
         }
-        restart_reply(&c, !result.dynamic)
+        restart_reply(&call, !result.dynamic)
     }
 }
 

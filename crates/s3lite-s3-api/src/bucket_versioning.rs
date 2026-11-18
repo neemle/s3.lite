@@ -17,12 +17,12 @@ use s3s::dto::{
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 
 pub(crate) async fn get_bucket_versioning(
-    req: S3Request<GetBucketVersioningInput>,
+    request: S3Request<GetBucketVersioningInput>,
 ) -> S3Result<S3Response<GetBucketVersioningOutput>> {
-    let bucket = &req.input.bucket;
-    let cx = Cx::of("GetBucketVersioning", &req, bucket, "")?;
-    cx.objects.get_bucket_info(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    let config = cx.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|e| cx.fail(&e))?;
+    let bucket = &request.input.bucket;
+    let context = Cx::of("GetBucketVersioning", &request, bucket, "")?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    let config = context.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|e| context.fail(&e))?;
     let status = non_empty(&config.status).map(BucketVersioningStatus::from);
     let mut response = S3Response::new(GetBucketVersioningOutput { status, ..Default::default() });
     if config.prefixes_excluded() {
@@ -33,19 +33,19 @@ pub(crate) async fn get_bucket_versioning(
             excluded_prefixes: excluded_prefixes_dto(&config.excluded_prefixes),
             ..Default::default()
         };
-        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|e| cx.fail(&e))?));
+        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|e| context.fail(&e))?));
     }
     Ok(response)
 }
 
 pub(crate) async fn put_bucket_versioning(
-    req: S3Request<PutBucketVersioningInput>,
+    request: S3Request<PutBucketVersioningInput>,
 ) -> S3Result<S3Response<PutBucketVersioningOutput>> {
-    let bucket = &req.input.bucket;
-    let cx = Cx::of("PutBucketVersioning", &req, bucket, "")?;
-    let wanted = parse(&req.input.versioning_configuration)?;
-    guard(&cx, bucket, &wanted).await?;
-    store(&cx, bucket, &wanted).await?;
+    let bucket = &request.input.bucket;
+    let context = Cx::of("PutBucketVersioning", &request, bucket, "")?;
+    let wanted = parse(&request.input.versioning_configuration)?;
+    guard(&context, bucket, &wanted).await?;
+    store(&context, bucket, &wanted).await?;
     Ok(S3Response::new(PutBucketVersioningOutput::default()))
 }
 
@@ -94,15 +94,15 @@ fn invalid_state(description: &str) -> S3Error {
 
 /// Versioning cannot be suspended while site replication, an object lock configuration or a replication configuration
 /// of the bucket depend on it.
-async fn guard(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
-    if cx.state.repl.site_replication_sys.is_enabled() && !wanted.enabled() {
+async fn guard(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
+    if context.state.repl.site_replication_sys.is_enabled() && !wanted.enabled() {
         return Err(invalid_state("Cluster replication is enabled on this site, versioning cannot be suspended on bucket."));
     }
-    let lock = cx.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
+    let lock = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
     if lock.lock_enabled && wanted.suspended() {
         return Err(invalid_state("An Object Lock configuration is present on this bucket, versioning cannot be suspended."));
     }
-    let replicated = matches!(get_replication_config(&cx.state.buckets, &cx.ctx, bucket).await, Ok(Some(_)));
+    let replicated = matches!(get_replication_config(&context.state.buckets, &context.ctx, bucket).await, Ok(Some(_)));
     if replicated && wanted.suspended() {
         return Err(invalid_state("A replication configuration is present on this bucket, bucket wide versioning cannot be suspended."));
     }
@@ -110,20 +110,20 @@ async fn guard(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
 }
 
 /// The new state goes into the bucket metadata and (as base64 XML) to the other sites.
-async fn store(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
-    let updated = save_in_bucket_metadata(cx, bucket, wanted).await?;
-    let meta = site_replication_meta(bucket, &updated);
-    repl_log_if(&cx.ctx, cx.state.repl.site_replication_sys.bucket_meta_hook(meta).await, &[]);
+async fn store(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
+    let updated = save_in_bucket_metadata(context, bucket, wanted).await?;
+    let metadata = site_replication_meta(bucket, &updated);
+    repl_log_if(&context.ctx, context.state.repl.site_replication_sys.bucket_meta_hook(metadata).await, &[]);
     Ok(())
 }
 
 /// Writes the configuration into the metadata of the bucket and returns the parsed result.
-async fn save_in_bucket_metadata(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
-    let data = s3lite_xmlio::marshal(wanted).map_err(|e| cx.fail(&e))?;
-    let buckets = &cx.state.buckets.bucket_metadata_sys;
-    let (updated, failure) = buckets.update_and_parse_metadata(&cx.ctx, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, None).await;
+async fn save_in_bucket_metadata(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
+    let data = s3lite_xmlio::marshal(wanted).map_err(|e| context.fail(&e))?;
+    let buckets = &context.state.buckets.bucket_metadata_sys;
+    let (updated, failure) = buckets.update_and_parse_metadata(&context.ctx, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, None).await;
     match failure {
-        Some(failure) => Err(cx.fail(&failure)),
+        Some(failure) => Err(context.fail(&failure)),
         None => Ok(updated),
     }
 }

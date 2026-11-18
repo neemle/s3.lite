@@ -20,8 +20,8 @@ fn a_target_that_panics_in_a_sync_send_panics_the_caller_after_the_other_targets
     let (l, good, bad) = two_targets();
     bad.panic_on_save.store(true, Ordering::SeqCst);
     let r = s3lite_testkit::catch_panic(|| l.deliver_entry(ev("b", "k"), new_target_id_set(&[tid("good", "fake"), tid("bad", "fake")]), true));
-    let msg = r.expect_err("the panic of a send thread reaches the caller of Send");
-    assert!(msg.contains("exploded") || msg.contains("panicked"), "{msg}");
+    let message = r.expect_err("the panic of a send thread reaches the caller of Send");
+    assert!(message.contains("exploded") || message.contains("panicked"), "{message}");
     assert_eq!(good.saved_keys(), ["k"], "the healthy target was served: the scope joins every send thread first");
 }
 

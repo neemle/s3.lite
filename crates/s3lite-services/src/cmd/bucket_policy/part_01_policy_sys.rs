@@ -43,10 +43,10 @@ impl PolicySys {
             Ok(p) => {
                 p.is_allowed(&args)
             }
-            Err(err) => {
+            Err(error) => {
                 // Log unhandled errors.
-                if s3lite_errkit::find::<_, BucketPolicyNotFound>(&err).is_none() {
-                    internal_log_if(&GLOBAL_CONTEXT, err, &[logger::WARNING_KIND]);
+                if s3lite_errkit::find::<_, BucketPolicyNotFound>(&error).is_none() {
+                    internal_log_if(&GLOBAL_CONTEXT, error, &[logger::WARNING_KIND]);
                 }
 
                 // As policy is not available for given bucket name, returns IsOwner i.e.
@@ -58,8 +58,8 @@ impl PolicySys {
 }
 
 // NewPolicySys - creates new policy system.
-pub fn new_policy_sys_over(meta: BucketMetaSlot) -> PolicySys {
-    PolicySys { meta }
+pub fn new_policy_sys_over(metadata: BucketMetaSlot) -> PolicySys {
+    PolicySys { meta: metadata }
 }
 
 pub fn get_sts_condition_values(form: &url::Values, _lc: &str, _cred: &auth::Credentials) -> HashMap<String, Vec<String>> {

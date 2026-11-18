@@ -26,9 +26,9 @@ use s3lite_api::internal::logger;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Go: fmt.Sprintf("%<N>s", s) -- right-justify s in a field of the width encoded in formatStr.
-fn sprintf_s(format_str: &str, s: &str) -> String {
+fn sprintf_s(format_str: &str, text: &str) -> String {
     let width: usize = format_str.trim_start_matches('%').trim_end_matches('s').parse().unwrap_or(0);
-    format!("{s:>width$}")
+    format!("{text:>width$}")
 }
 
 // Go: net.SplitHostPort
@@ -67,9 +67,9 @@ pub(crate) fn print_startup_message(app: App, api_endpoints: Vec<String>, err: O
     logger::startup(&color::bold(SRV_BANNER_NAME), &[]);
     if let Some(err) = &err
         && let Some(sys) = app.tele.console_sys.read().clone() {
-            let msg = format!("Server startup failed with '{err}', some features may be missing");
+            let message = format!("Server startup failed with '{err}', some features may be missing");
             // TODO(port): Send is async in Rust; fire and forget
-            tokio::spawn(async move { let _ = sys.deliver_entry(&GLOBAL_CONTEXT, &msg).await; });
+            tokio::spawn(async move { let _ = sys.deliver_entry(&GLOBAL_CONTEXT, &message).await; });
         }
 
     let mut builder: Vec<u8> = Vec::new();
@@ -136,7 +136,7 @@ pub(crate) fn strip_standard_ports(api_endpoints: Vec<String>, host: &str) -> Ve
 // Prints common server startup message. Prints credential and region.
 pub(crate) fn print_server_common_msg(app: App, api_endpoints: Vec<String>) {
     // Get saved credentials.
-    let cred = app.iam.active_cred.read().clone();
+    let credentials = app.iam.active_cred.read().clone();
 
     // Get saved region.
     let region = app.cfg.site.read().region();
@@ -145,8 +145,8 @@ pub(crate) fn print_server_common_msg(app: App, api_endpoints: Vec<String>) {
     // Colorize the message and print.
     logger::startup(&(color::blue("API: ") + &color::bold(&format!("{api_endpoint_str} "))), &[]);
     if color::is_terminal() && (!app.rt.server_ctxt.read().anonymous && !app.rt.server_ctxt.read().json && app.cfg.api_config.permit_root_access()) {
-        logger::startup(&(color::blue("   RootUser: ") + &color::bold(&format!("{} ", cred.access_key))), &[]);
-        logger::startup(&(color::blue("   RootPass: ") + &color::bold(&format!("{} \n", cred.secret_key))), &[]);
+        logger::startup(&(color::blue("   RootUser: ") + &color::bold(&format!("{} ", credentials.access_key))), &[]);
+        logger::startup(&(color::blue("   RootPass: ") + &color::bold(&format!("{} \n", credentials.secret_key))), &[]);
         if region != "" {
             logger::startup(&(color::blue("   Region: ") + &color::bold(&sprintf_s(&get_format_str(region.len(), 2), &region))), &[]);
         }

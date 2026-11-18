@@ -24,12 +24,12 @@ const ERR_DESCRIPTOR: &str = "lz4: invalid or unsupported frame descriptor";
 const ERR_CONTENT_SIZE: &str = "lz4: content size mismatch";
 
 // the errors the select classifier lists (select.go) carry the sentinel identity, the rest are plain
-fn listed(s: String) -> CompErr {
-    CompErr::Listed(s)
+fn listed(text: String) -> CompErr {
+    CompErr::Listed(text)
 }
 
-fn plain(s: String) -> CompErr {
-    CompErr::Other(s)
+fn plain(text: String) -> CompErr {
+    CompErr::Other(text)
 }
 
 // Go's io.ErrUnexpectedEOF for an end of input where more is needed
@@ -60,8 +60,8 @@ fn round(v: u32, w: u32) -> u32 {
     v.wrapping_add(w.wrapping_mul(P2)).rotate_left(13).wrapping_mul(P1)
 }
 
-fn word(b: &[u8]) -> u32 {
-    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+fn word(bytes: &[u8]) -> u32 {
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
 impl Xxh32 {
@@ -97,9 +97,9 @@ impl Xxh32 {
         self.used = input.len();
     }
 
-    fn block(&mut self, b: &[u8]) {
+    fn block(&mut self, bytes: &[u8]) {
         for i in 0..4 {
-            self.v[i] = round(self.v[i], word(&b[i * 4..]));
+            self.v[i] = round(self.v[i], word(&bytes[i * 4..]));
         }
     }
 
@@ -141,48 +141,48 @@ fn avalanche(mut h: u32) -> u32 {
 }
 
 /// xxh32.ChecksumZero
-pub(crate) fn checksum_zero(b: &[u8]) -> u32 {
+pub(crate) fn checksum_zero(bytes: &[u8]) -> u32 {
     let mut x = Xxh32::new();
-    x.write(b);
+    x.write(bytes);
     x.sum32()
 }
 
 // lz4block.decodeBlock: Err(()) for every kind of damage (hasError)
-fn decode_block(src: &[u8], dst: &mut [u8], dict: &[u8]) -> Result<usize, ()> {
-    if src.is_empty() {
+fn decode_block(source: &[u8], destination: &mut [u8], dict: &[u8]) -> Result<usize, ()> {
+    if source.is_empty() {
         return Err(());
     }
     let (mut si, mut di) = (0usize, 0usize);
-    while si < src.len() {
-        let token = src[si] as usize;
+    while si < source.len() {
+        let token = source[si] as usize;
         si += 1;
-        let lit = read_len(src, &mut si, token >> 4)?;
-        if si + lit > src.len() || di + lit > dst.len() {
+        let lit = read_len(source, &mut si, token >> 4)?;
+        if si + lit > source.len() || di + lit > destination.len() {
             return Err(());
         }
-        dst[di..di + lit].copy_from_slice(&src[si..si + lit]);
+        destination[di..di + lit].copy_from_slice(&source[si..si + lit]);
         (si, di) = (si + lit, di + lit);
-        if si == src.len() && token & 0xF == 0 {
+        if si == source.len() && token & 0xF == 0 {
             break;
         }
-        let offset = src
+        let offset = source
             .get(si..si + 2)
             .map(|o| u16::from_le_bytes([o[0], o[1]]) as usize)
             .filter(|&o| o != 0)
             .ok_or(())?;
         si += 2;
-        let mlen = read_len(src, &mut si, token & 0xF)? + 4;
-        di = copy_match(dst, dict, di, offset, mlen)?;
+        let mlen = read_len(source, &mut si, token & 0xF)? + 4;
+        di = copy_match(destination, dict, di, offset, mlen)?;
     }
     Ok(di)
 }
 
 // a length with the 0xF continuation bytes
-fn read_len(src: &[u8], si: &mut usize, base: usize) -> Result<usize, ()> {
+fn read_len(source: &[u8], si: &mut usize, base: usize) -> Result<usize, ()> {
     let mut l = base;
     if base == 0xF {
         loop {
-            let x = *src.get(*si).ok_or(())? as usize;
+            let x = *source.get(*si).ok_or(())? as usize;
             *si += 1;
             l += x;
             if x != 0xFF {
@@ -194,14 +194,14 @@ fn read_len(src: &[u8], si: &mut usize, base: usize) -> Result<usize, ()> {
 }
 
 // the match copy, with the first part possibly in the dictionary
-fn copy_match(dst: &mut [u8], dict: &[u8], mut di: usize, offset: usize, mut mlen: usize) -> Result<usize, ()> {
-    if di + mlen > dst.len() {
+fn copy_match(destination: &mut [u8], dict: &[u8], mut di: usize, offset: usize, mut mlen: usize) -> Result<usize, ()> {
+    if di + mlen > destination.len() {
         return Err(());
     }
     if di < offset {
         let from = (dict.len() + di).checked_sub(offset).ok_or(())?;
         let n = mlen.min(dict.len() - from);
-        dst[di..di + n].copy_from_slice(&dict[from..from + n]);
+        destination[di..di + n].copy_from_slice(&dict[from..from + n]);
         di += n;
         mlen -= n;
         if mlen == 0 {
@@ -212,7 +212,7 @@ fn copy_match(dst: &mut [u8], dict: &[u8], mut di: usize, offset: usize, mut mle
         }
     }
     for _ in 0..mlen {
-        dst[di] = dst[di - offset];
+        destination[di] = destination[di - offset];
         di += 1;
     }
     Ok(di)
@@ -309,7 +309,7 @@ pub struct Lz4Reader<R: Read> {
 }
 
 impl<R: Read> Lz4Reader<R> {
-    pub fn new(src: R) -> Lz4Reader<R> {
+    pub fn new(source: R) -> Lz4Reader<R> {
         let frame = Frame {
             magic: 0,
             flags: 0,
@@ -318,7 +318,7 @@ impl<R: Read> Lz4Reader<R> {
             size: 0,
         };
         Lz4Reader {
-            src,
+            src: source,
             st: St::New,
             sticky: None,
             frame,
@@ -335,10 +335,10 @@ impl<R: Read> Lz4Reader<R> {
 
     // io.ReadFull on the source
     fn read_full(&mut self, n: usize) -> Result<Vec<u8>, CompErr> {
-        let mut buf = vec![0u8; n];
+        let mut buffer = vec![0u8; n];
         let mut got = 0;
         while got < n {
-            match self.src.read(&mut buf[got..]) {
+            match self.src.read(&mut buffer[got..]) {
                 Ok(0) => return Err(if got == 0 { CompErr::Eof } else { CompErr::UnexpectedEof }),
                 Ok(k) => got += k,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
@@ -349,7 +349,7 @@ impl<R: Read> Lz4Reader<R> {
                 }
             }
         }
-        Ok(buf)
+        Ok(buffer)
     }
 
     fn read_u32(&mut self) -> Result<u32, CompErr> {
@@ -392,18 +392,18 @@ impl<R: Read> Lz4Reader<R> {
             self.frame.flags = 0;
             return Ok(());
         }
-        let mut buf = self.read_full(3)?;
-        let flags = u16::from_le_bytes([buf[0], buf[1]]);
+        let mut buffer = self.read_full(3)?;
+        let flags = u16::from_le_bytes([buffer[0], buffer[1]]);
         self.frame.flags = flags;
         let extra = if self.frame.has_size() { 8 } else { 0 } + if flags & 1 != 0 { 4 } else { 0 };
         if extra > 0 {
-            buf.extend(self.read_full(extra)?);
+            buffer.extend(self.read_full(extra)?);
         }
         if self.frame.has_size() {
-            self.frame.content_size = u64::from_le_bytes(buf[2..10].try_into().expect("8 bytes"));
+            self.frame.content_size = u64::from_le_bytes(buffer[2..10].try_into().expect("8 bytes"));
         }
-        let stored = buf[buf.len() - 1];
-        let body = &buf[..buf.len() - 1];
+        let stored = buffer[buffer.len() - 1];
+        let body = &buffer[..buffer.len() - 1];
         let c = (checksum_zero(body) >> 8) as u8;
         if stored != c {
             return Err(listed(format!(
@@ -490,17 +490,17 @@ impl<R: Read> Lz4Reader<R> {
     }
 
     // FrameDataBlock.Uncompress into dst (whose length is the block size); the number of bytes
-    fn uncompress(&mut self, dst: &mut [u8]) -> Result<usize, CompErr> {
+    fn uncompress(&mut self, destination: &mut [u8]) -> Result<usize, CompErr> {
         let n = if self.comp_size >> 31 & 1 != 0 {
-            if self.comp.len() > dst.len() {
+            if self.comp.len() > destination.len() {
                 return Err(listed(ERR_INVALID_SOURCE.to_string()));
             }
-            dst[..self.comp.len()].copy_from_slice(&self.comp);
+            destination[..self.comp.len()].copy_from_slice(&self.comp);
             self.comp.len()
         } else if self.comp.is_empty() {
             0
         } else {
-            decode_block(&self.comp, dst, &self.dict).map_err(|_| listed(ERR_INVALID_SOURCE.to_string()))?
+            decode_block(&self.comp, destination, &self.dict).map_err(|_| listed(ERR_INVALID_SOURCE.to_string()))?
         };
         if self.frame.block_checksum() {
             let c = checksum_zero(&self.comp);
@@ -512,18 +512,18 @@ impl<R: Read> Lz4Reader<R> {
             }
         }
         if self.frame.content_checksum() {
-            self.frame.checksum.write(&dst[..n]);
+            self.frame.checksum.write(&destination[..n]);
         }
         self.frame.size += n as u64;
         Ok(n)
     }
 
     // Reader.read: the next block, into `buf` when it has room for a whole block, else into `data` (then 0 is returned)
-    fn read_block(&mut self, buf: &mut [u8]) -> Result<usize, Blk> {
+    fn read_block(&mut self, buffer: &mut [u8]) -> Result<usize, Blk> {
         self.read_comp()?;
         let cap = self.frame.block_size();
-        let (n, direct) = if buf.len() >= cap {
-            (self.uncompress(&mut buf[..cap])?, true)
+        let (n, direct) = if buffer.len() >= cap {
+            (self.uncompress(&mut buffer[..cap])?, true)
         } else {
             let mut out = std::mem::take(&mut self.data);
             out.clear();
@@ -533,7 +533,7 @@ impl<R: Read> Lz4Reader<R> {
             self.data = out;
             (n, false)
         };
-        let decoded: &[u8] = if direct { &buf[..n] } else { &self.data };
+        let decoded: &[u8] = if direct { &buffer[..n] } else { &self.data };
         if !self.frame.independent() {
             Lz4Reader::<R>::keep_dict(&mut self.dict, decoded);
         }
@@ -545,12 +545,12 @@ impl<R: Read> Lz4Reader<R> {
         Ok(0)
     }
 
-    fn keep_dict(dict: &mut Vec<u8>, dst: &[u8]) {
-        if dict.len() + dst.len() > 128 * 1024 {
-            let preserve = (64 * 1024usize).saturating_sub(dst.len());
+    fn keep_dict(dict: &mut Vec<u8>, destination: &[u8]) {
+        if dict.len() + destination.len() > 128 * 1024 {
+            let preserve = (64 * 1024usize).saturating_sub(destination.len());
             dict.drain(..dict.len() - preserve);
         }
-        dict.extend_from_slice(dst);
+        dict.extend_from_slice(destination);
     }
 
     // Frame.CloseR
@@ -621,9 +621,9 @@ impl<R: Read> Lz4Reader<R> {
     }
 
     // one pass of Read's loop: data into buf[n..]; Err when the stream ends or breaks
-    fn fill_once(&mut self, buf: &mut [u8], n: usize) -> Result<usize, CompErr> {
+    fn fill_once(&mut self, buffer: &mut [u8], n: usize) -> Result<usize, CompErr> {
         loop {
-            match self.read_block(&mut buf[n..]) {
+            match self.read_block(&mut buffer[n..]) {
                 Ok(k) => return Ok(k),
                 Err(Blk::EndOfStream) => self.next_frame()?,
                 Err(Blk::Err(CompErr::Eof)) => {
@@ -642,9 +642,9 @@ impl<R: Read> Lz4Reader<R> {
     }
 
     // the part of the current block that is left, as far as `dst` takes it
-    fn take_buffered(&mut self, dst: &mut [u8]) -> usize {
-        let bn = dst.len().min(self.data.len() - self.idx);
-        dst[..bn].copy_from_slice(&self.data[self.idx..self.idx + bn]);
+    fn take_buffered(&mut self, destination: &mut [u8]) -> usize {
+        let bn = destination.len().min(self.data.len() - self.idx);
+        destination[..bn].copy_from_slice(&self.data[self.idx..self.idx + bn]);
         self.idx = if self.idx + bn == self.data.len() {
             0
         } else {
@@ -654,7 +654,7 @@ impl<R: Read> Lz4Reader<R> {
     }
 
     // Reader.Read: (bytes, error); the buffer is filled across blocks
-    fn read_go(&mut self, buf: &mut [u8]) -> (usize, Option<CompErr>) {
+    fn read_go(&mut self, buffer: &mut [u8]) -> (usize, Option<CompErr>) {
         if self.st == St::Error {
             return (0, self.sticky.clone());
         }
@@ -663,16 +663,16 @@ impl<R: Read> Lz4Reader<R> {
                 return (0, Some(e));
             }
         let mut n = 0;
-        while n < buf.len() {
+        while n < buffer.len() {
             let mut bn = 0;
             if self.idx == 0 {
-                match self.fill_once(buf, n) {
+                match self.fill_once(buffer, n) {
                     Ok(k) => bn = k,
                     Err(e) => return (n, Some(e)),
                 }
             }
             if bn == 0 {
-                bn = self.take_buffered(&mut buf[n..]);
+                bn = self.take_buffered(&mut buffer[n..]);
             }
             n += bn;
         }

@@ -22,8 +22,8 @@ impl<T: Read + Closer + Send> ReadCloser for T {}
 pub(crate) struct SharedReadCloser(pub Arc<PMutex<Box<dyn ReadCloser>>>);
 
 impl Read for SharedReadCloser {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.lock().read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.lock().read(buffer)
     }
 }
 

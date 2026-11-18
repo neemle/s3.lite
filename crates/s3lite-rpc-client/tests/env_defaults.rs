@@ -42,11 +42,11 @@ fn the_default_host_is_a_node_that_has_not_started() {
 async fn clients_without_a_transport_fail_with_errors_not_panics() {
     let host: Arc<dyn RpcClientHost> = Arc::new(DefaultRpcClientHost);
     let peer = new_peer_rest_client(&s3lite_kernel::domain::kernel::net::must_parse_host("127.0.0.1:9"), "", host.clone());
-    let err = peer.commit_binary(&gctx()).await.unwrap_err();
-    assert!(err.to_string().contains("internode transport is not initialized"), "{err}");
+    let error = peer.commit_binary(&gctx()).await.unwrap_err();
+    assert!(error.to_string().contains("internode transport is not initialized"), "{error}");
 
-    let ep = s3lite_types::cmd::new_endpoint("http://127.0.0.1:9/disk").unwrap();
-    let lock = newlock_rest_client(ep, host.as_ref());
+    let endpoint = s3lite_types::cmd::new_endpoint("http://127.0.0.1:9/disk").unwrap();
+    let lock = newlock_rest_client(endpoint, host.as_ref());
     assert!(!lock.is_online(), "no lock grid: offline");
     assert_eq!(lock.string(), "", "and no remote to name");
 }

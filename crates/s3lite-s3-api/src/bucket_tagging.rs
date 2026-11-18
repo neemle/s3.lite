@@ -17,19 +17,19 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_bucket_tagging(
-    req: S3Request<PutBucketTaggingInput>,
+    request: S3Request<PutBucketTaggingInput>,
 ) -> S3Result<S3Response<PutBucketTaggingOutput>> {
-    let bucket = &req.input.bucket;
-    let cx = Cx::of("PutBucketTagging", &req, bucket, "")?;
+    let bucket = &request.input.bucket;
+    let context = Cx::of("PutBucketTagging", &request, bucket, "")?;
     // The bucket must exist before the caller learns whether it may tag it (the answer of the old handler).
-    cx.objects.get_bucket_info(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    cx.require(policy::PUT_BUCKET_TAGGING_ACTION).await?;
-    let tags = stored(&req.input.tagging)?;
-    let data = s3lite_xmlio::marshal(&tags).map_err(|e| cx.fail(&e))?;
-    let updated = cx.state.buckets.bucket_metadata_sys.update(&cx.ctx, bucket, BUCKET_TAGGING_CONFIG, data.clone()).await;
-    let updated_at = updated.map_err(|e| cx.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.require(policy::PUT_BUCKET_TAGGING_ACTION).await?;
+    let tags = stored(&request.input.tagging)?;
+    let data = s3lite_xmlio::marshal(&tags).map_err(|e| context.fail(&e))?;
+    let updated = context.state.buckets.bucket_metadata_sys.update(&context.ctx, bucket, BUCKET_TAGGING_CONFIG, data.clone()).await;
+    let updated_at = updated.map_err(|e| context.fail(&e))?;
     let config = base64::engine::general_purpose::STANDARD.encode(&data);
-    replicate(&cx, bucket, Some(config), updated_at).await;
+    replicate(&context, bucket, Some(config), updated_at).await;
     Ok(S3Response::new(PutBucketTaggingOutput::default()))
 }
 
@@ -45,23 +45,23 @@ fn stored(dto: &Tagging) -> S3Result<Tags> {
     Ok(tags)
 }
 
-async fn replicate(cx: &Cx, bucket: &str, tags: Option<String>, updated_at: Timestamp) {
-    let meta = SRBucketMeta {
+async fn replicate(context: &Cx, bucket: &str, tags: Option<String>, updated_at: Timestamp) {
+    let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_TAGS.to_string(),
         bucket: bucket.to_string(),
         tags: tags,
         updated_at: updated_at,
         ..Default::default()
     };
-    repl_log_if(&cx.ctx, cx.state.repl.site_replication_sys.bucket_meta_hook(meta).await, &[]);
+    repl_log_if(&context.ctx, context.state.repl.site_replication_sys.bucket_meta_hook(metadata).await, &[]);
 }
 
 pub(crate) async fn get_bucket_tagging(
-    req: S3Request<GetBucketTaggingInput>,
+    request: S3Request<GetBucketTaggingInput>,
 ) -> S3Result<S3Response<GetBucketTaggingOutput>> {
-    let cx = Cx::of("GetBucketTagging", &req, &req.input.bucket, "")?;
-    let found = cx.state.buckets.bucket_metadata_sys.get_tagging_config(&req.input.bucket).await;
-    let (config, _) = found.map_err(|e| cx.fail(&e))?;
+    let context = Cx::of("GetBucketTagging", &request, &request.input.bucket, "")?;
+    let found = context.state.buckets.bucket_metadata_sys.get_tagging_config(&request.input.bucket).await;
+    let (config, _) = found.map_err(|e| context.fail(&e))?;
     let tag_set = config
         .tag_set
         .tags
@@ -72,12 +72,12 @@ pub(crate) async fn get_bucket_tagging(
 }
 
 pub(crate) async fn delete_bucket_tagging(
-    req: S3Request<DeleteBucketTaggingInput>,
+    request: S3Request<DeleteBucketTaggingInput>,
 ) -> S3Result<S3Response<DeleteBucketTaggingOutput>> {
-    let bucket = &req.input.bucket;
-    let cx = Cx::of("DeleteBucketTagging", &req, bucket, "")?;
-    let deleted = cx.state.buckets.bucket_metadata_sys.delete(&cx.ctx, bucket, BUCKET_TAGGING_CONFIG).await;
-    let updated_at = deleted.map_err(|e| cx.fail(&e))?;
-    replicate(&cx, bucket, None, updated_at).await;
+    let bucket = &request.input.bucket;
+    let context = Cx::of("DeleteBucketTagging", &request, bucket, "")?;
+    let deleted = context.state.buckets.bucket_metadata_sys.delete(&context.ctx, bucket, BUCKET_TAGGING_CONFIG).await;
+    let updated_at = deleted.map_err(|e| context.fail(&e))?;
+    replicate(&context, bucket, None, updated_at).await;
     Ok(S3Response::new(DeleteBucketTaggingOutput::default()))
 }

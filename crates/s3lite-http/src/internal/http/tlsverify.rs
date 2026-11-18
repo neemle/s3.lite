@@ -164,24 +164,24 @@ pub fn go_err_type(e: &anyhow::Error) -> String {
     if e.downcast_ref::<CertificateVerificationError>().is_some() {
         return "*tls.CertificateVerificationError".to_string();
     }
-    let msg = e.to_string();
-    if msg.starts_with("handshake error: ") {
+    let message = e.to_string();
+    if message.starts_with("handshake error: ") {
         return "*ws.ConnectionRejectedError".to_string();
     }
-    if msg.starts_with("unexpected HTTP response status") {
+    if message.starts_with("unexpected HTTP response status") {
         return "ws.StatusError".to_string();
     }
-    if msg.starts_with("dial tcp ") {
+    if message.starts_with("dial tcp ") {
         return "*net.OpError".to_string();
     }
-    if msg.starts_with("tls: first record") {
+    if message.starts_with("tls: first record") {
         return "tls.RecordHeaderError".to_string();
     }
     std::any::type_name::<anyhow::Error>().to_string()
 }
 
 // goDialError - net.OpError text of a failed dial ("dial tcp host:port: connect: connection refused").
-pub fn go_dial_error(addr: &str, e: anyhow::Error) -> anyhow::Error {
+pub fn go_dial_error(address: &str, e: anyhow::Error) -> anyhow::Error {
     let kind = match e.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(k) => k,
         None => return e,
@@ -191,7 +191,7 @@ pub fn go_dial_error(addr: &str, e: anyhow::Error) -> anyhow::Error {
         std::io::ErrorKind::TimedOut => "i/o timeout",
         _ => return e,
     };
-    anyhow::Error::new(std::io::Error::new(kind, format!("dial tcp {}: {}", addr, why)))
+    anyhow::Error::new(std::io::Error::new(kind, format!("dial tcp {}: {}", address, why)))
 }
 
 // goTlsConnectError - the error of a failed client handshake, as Go's crypto/tls words it.
@@ -227,21 +227,21 @@ pub struct RewindConn {
 }
 
 impl AsyncRead for RewindConn {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         if self.pos < self.pre.len() {
-            let n = std::cmp::min(buf.remaining(), self.pre.len() - self.pos);
+            let n = std::cmp::min(buffer.remaining(), self.pre.len() - self.pos);
             let from = self.pos;
-            buf.put_slice(&self.pre[from..from + n]);
+            buffer.put_slice(&self.pre[from..from + n]);
             self.pos += n;
             return Poll::Ready(Ok(()));
         }
-        Pin::new(&mut self.inner).poll_read(cx, buf)
+        Pin::new(&mut self.inner).poll_read(cx, buffer)
     }
 }
 
 impl AsyncWrite for RewindConn {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, buf)
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buffer)
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.inner).poll_flush(cx)
@@ -253,14 +253,14 @@ impl AsyncWrite for RewindConn {
 
 // acceptTls - reads the ClientHello of a TLS connection. Like net/http, a plain HTTP request on a TLS port is answered
 // with `400 Client sent an HTTP request to an HTTPS server.` before the connection is closed.
-pub async fn accept_tls(mut conn: Conn) -> Result<tokio_rustls::StartHandshake<RewindConn>> {
+pub async fn accept_tls(mut connection: Conn) -> Result<tokio_rustls::StartHandshake<RewindConn>> {
     let mut hdr = [0u8; 5];
-    conn.read_exact(&mut hdr).await?;
+    connection.read_exact(&mut hdr).await?;
     if tls_record_header_looks_like_http(&hdr) {
-        let _ = conn.write_all(b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n").await;
-        let _ = conn.shutdown().await;
+        let _ = connection.write_all(b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n").await;
+        let _ = connection.shutdown().await;
         bail!("tls: first record does not look like a TLS handshake");
     }
-    let io = RewindConn { pre: hdr.to_vec(), pos: 0, inner: conn };
+    let io = RewindConn { pre: hdr.to_vec(), pos: 0, inner: connection };
     Ok(tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), io).await?)
 }

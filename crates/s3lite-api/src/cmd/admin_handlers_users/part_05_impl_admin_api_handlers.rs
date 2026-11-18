@@ -10,25 +10,25 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 
 impl AdminAPIHandlers {
     // InfoServiceAccount - GET /api/v1/service-accounts/{accessKey}
-    pub(crate) async fn info_service_account(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let access_key = c.var("accessKey");
+    pub(crate) async fn info_service_account(&self, call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
+        let access_key = call.var("accessKey");
         if access_key.is_empty() {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
-        let (svc_account, session_policy) = c.or_fail(self.app.iam.iam_sys.get_service_account(&c.ctx, &access_key).await)?;
-        let mut args = c.args(&cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
-        args.deny_only = parent_or_self(&cred) == svc_account.parent_user;
-        if !is_allowed_service_account_action(&self.app.iam, &cred, args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        let (svc_account, session_policy) = call.or_fail(self.app.iam.iam_sys.get_service_account(&call.ctx, &access_key).await)?;
+        let mut args = call.args(&credentials, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        args.deny_only = parent_or_self(&credentials) == svc_account.parent_user;
+        if !is_allowed_service_account_action(&self.app.iam, &credentials, args).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         // if session policy is nil or empty, then it is implied policy
         let implied_policy = session_policy.as_ref().is_none_or(|sp| sp.version.is_empty() && sp.statements.is_empty());
         let svc_account_policy = match session_policy {
             Some(sp) if !implied_policy => sp,
-            _ => self.attached_policy(&c, &svc_account).await?,
+            _ => self.attached_policy(&call, &svc_account).await?,
         };
-        let policy_json = c.or_fail(json_marshal_indent(&svc_account_policy, "", " "))?;
+        let policy_json = call.or_fail(json_marshal_indent(&svc_account_policy, "", " "))?;
         let info_resp = admin_types::InfoServiceAccountResp {
             parent_user: svc_account.parent_user.clone(),
             name: svc_account.name.clone(),
@@ -39,75 +39,75 @@ impl AdminAPIHandlers {
             expiration: Some(svc_account.expiration).filter(|exp| !timestamp_is_zero(exp) && *exp != *TIME_SENTINEL),
             ..Default::default()
         };
-        c.ok_json(&info_resp)
+        call.ok_json(&info_resp)
     }
 
     /// The policies attached to the parent user of the account and its groups, combined.
-    async fn attached_policy(&self, c: &AdminCall, svc_account: &auth::Credentials) -> Failable<policy::Policy> {
+    async fn attached_policy(&self, call: &AdminCall, svc_account: &auth::Credentials) -> Failable<policy::Policy> {
         let iam = &self.app.iam.iam_sys;
-        let policies_names = c.or_fail(iam.policy_db_get(&svc_account.parent_user, &svc_account.groups).await)?;
-        c.or_fail(iam.get_combined_policy(&policies_names).await)
+        let policies_names = call.or_fail(iam.policy_db_get(&svc_account.parent_user, &svc_account.groups).await)?;
+        call.or_fail(iam.get_combined_policy(&policies_names).await)
     }
 
     // ListServiceAccounts - GET /api/v1/service-accounts
-    pub async fn list_service_accounts(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let self_user = parent_or_self(&cred).to_string();
-        let user = c.form("user");
-        let self_only = user.is_empty() || user == cred.access_key || user == self_user;
-        let mut args = c.args(&cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+    pub async fn list_service_accounts(&self, call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
+        let self_user = parent_or_self(&credentials).to_string();
+        let user = call.form("user");
+        let self_only = user.is_empty() || user == credentials.access_key || user == self_user;
+        let mut args = call.args(&credentials, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
         args.deny_only = self_only;
-        if !is_allowed_service_account_action(&self.app.iam, &cred, args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+        if !is_allowed_service_account_action(&self.app.iam, &credentials, args).await {
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         let target_account = if self_only { self_user } else { user };
-        let service_accounts = c.or_fail(self.app.iam.iam_sys.list_service_accounts(&c.ctx, &target_account).await)?;
+        let service_accounts = call.or_fail(self.app.iam.iam_sys.list_service_accounts(&call.ctx, &target_account).await)?;
         let accounts = service_accounts.iter().map(service_account_info).collect();
-        c.ok_json(&admin_types::ListServiceAccountsResp { accounts: accounts, ..Default::default() })
+        call.ok_json(&admin_types::ListServiceAccountsResp { accounts: accounts, ..Default::default() })
     }
 
     // DeleteServiceAccount - DELETE /api/v1/service-accounts/{accessKey}
-    pub async fn delete_service_account(&self, c: AdminCall) -> AdminResult {
+    pub async fn delete_service_account(&self, call: AdminCall) -> AdminResult {
         if !self.app.iam.iam_sys.initialized() {
-            return Err(c.fail(ERR_SERVER_NOT_INITIALIZED));
+            return Err(call.fail(ERR_SERVER_NOT_INITIALIZED));
         }
-        let (cred, owner) = c.signed().await?;
-        let service_account = c.var("accessKey");
+        let (cred, owner) = call.signed().await?;
+        let service_account = call.var("accessKey");
         if service_account.is_empty() {
-            return Err(c.fail(ERR_ADMIN_INVALID_ARGUMENT));
+            return Err(call.fail(ERR_ADMIN_INVALID_ARGUMENT));
         }
         if service_account == SITE_REPLICATOR_SVC_ACC && self.app.repl.site_replication_sys.is_enabled() {
-            return Err(c.fail(ERR_INVALID_ARGUMENT));
+            return Err(call.fail(ERR_INVALID_ARGUMENT));
         }
         // Deletion needs the stored identity, not a valid token or session policy. Keep disabled, expired and damaged service
         // accounts removable, and retain their parent for authorization and the site replication hook below.
         let (stored, found) = self.app.iam.iam_sys.store().get_user(&service_account);
         if !found || !stored.credentials.is_service_account() {
-            return Err(c.fail(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND));
+            return Err(call.fail(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND));
         }
         let svc_account = stored.credentials;
-        self.authorize_delete(&c, (&cred, owner), &svc_account).await?;
-        c.or_fail(self.app.iam.iam_sys.delete_service_account(&c.ctx, &service_account, true).await)?;
+        self.authorize_delete(&call, (&cred, owner), &svc_account).await?;
+        call.or_fail(self.app.iam.iam_sys.delete_service_account(&call.ctx, &service_account, true).await)?;
         // Call site replication hook - non-root user accounts are replicated.
         if !svc_account.parent_user.is_empty() && svc_account.parent_user != self.app.iam.active_cred.read().access_key {
-            c.iam_hook(deleted_service_account_item(&service_account)).await;
+            call.iam_hook(deleted_service_account_item(&service_account)).await;
         }
-        c.ok()
+        call.ok()
     }
 
     /// The caller may remove the account of their own, or when the action is allowed; the existence of another user's account
     /// stays hidden from the caller who may not remove it.
-    async fn authorize_delete(&self, c: &AdminCall, caller: (&auth::Credentials, bool), svc_account: &auth::Credentials) -> Failable<()> {
+    async fn authorize_delete(&self, call: &AdminCall, caller: (&auth::Credentials, bool), svc_account: &auth::Credentials) -> Failable<()> {
         let (cred, owner) = caller;
         let is_self = parent_or_self(cred) == svc_account.parent_user;
-        let mut args = c.args(cred, owner, policy::REMOVE_SERVICE_ACCOUNT_ADMIN_ACTION);
+        let mut args = call.args(cred, owner, policy::REMOVE_SERVICE_ACCOUNT_ADMIN_ACTION);
         args.deny_only = is_self;
         if !is_allowed_service_account_action(&self.app.iam, cred, args).await {
-            return Err(c.fail(if is_self { ERR_ACCESS_DENIED } else { ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND }));
+            return Err(call.fail(if is_self { ERR_ACCESS_DENIED } else { ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND }));
         }
         let root_account = svc_account.parent_user == self.app.iam.active_cred.read().access_key && !can_manage_root_credentials(&self.app.iam, cred);
         if self.app.iam.authz_plugin().is_none() && root_account {
-            return Err(c.fail(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND));
+            return Err(call.fail(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND));
         }
         Ok(())
     }

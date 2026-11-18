@@ -14,28 +14,28 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_bucket_encryption(
-    req: S3Request<PutBucketEncryptionInput>,
+    request: S3Request<PutBucketEncryptionInput>,
 ) -> S3Result<S3Response<PutBucketEncryptionOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("PutBucketEncryption", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let config = parsed(&req.input.server_side_encryption_configuration)?;
-    check_kms(&cx, &config).await?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("PutBucketEncryption", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let config = parsed(&request.input.server_side_encryption_configuration)?;
+    check_kms(&context, &config).await?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
-        .update(&cx.ctx, &bucket, BUCKET_SSE_CONFIG, data.clone())
+        .update(&context.ctx, &bucket, BUCKET_SSE_CONFIG, data.clone())
         .await
-        .map_err(|e| cx.fail(&e))?;
+        .map_err(|e| context.fail(&e))?;
     // The XML travels base64 encoded so the site replication payload has no encoding trouble.
-    let meta = SRBucketMeta {
+    let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_SSE_CONFIG.to_string(),
         bucket: bucket,
         sse_config: Some(b64(&data)),
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&cx, meta).await;
+    site_hook(&context, metadata).await;
     Ok(S3Response::new(PutBucketEncryptionOutput::default()))
 }
 
@@ -73,19 +73,19 @@ async fn check_kms(cx: &Cx, config: &BucketSSEConfig) -> S3Result<()> {
 }
 
 pub(crate) async fn get_bucket_encryption(
-    req: S3Request<GetBucketEncryptionInput>,
+    request: S3Request<GetBucketEncryptionInput>,
 ) -> S3Result<S3Response<GetBucketEncryptionOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("GetBucketEncryption", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let (config, _) = cx
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("GetBucketEncryption", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let (config, _) = context
         .state
         .buckets
         .bucket_metadata_sys
         .get_sse_config(&bucket)
         .await
-        .map_err(|e| cx.fail(&e))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
+        .map_err(|e| context.fail(&e))?;
+    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| context.fail(&e))?;
     let dto: ServerSideEncryptionConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetBucketEncryptionOutput {
         server_side_encryption_configuration: Some(dto),
@@ -93,23 +93,23 @@ pub(crate) async fn get_bucket_encryption(
 }
 
 pub(crate) async fn delete_bucket_encryption(
-    req: S3Request<DeleteBucketEncryptionInput>,
+    request: S3Request<DeleteBucketEncryptionInput>,
 ) -> S3Result<S3Response<DeleteBucketEncryptionOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("DeleteBucketEncryption", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("DeleteBucketEncryption", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
-        .delete(&cx.ctx, &bucket, BUCKET_SSE_CONFIG)
+        .delete(&context.ctx, &bucket, BUCKET_SSE_CONFIG)
         .await
-        .map_err(|e| cx.fail(&e))?;
-    let meta = SRBucketMeta {
+        .map_err(|e| context.fail(&e))?;
+    let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_SSE_CONFIG.to_string(),
         bucket: bucket,
         sse_config: None,
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&cx, meta).await;
+    site_hook(&context, metadata).await;
     Ok(S3Response::new(DeleteBucketEncryptionOutput::default()))
 }

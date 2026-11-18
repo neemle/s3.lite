@@ -18,12 +18,12 @@ fn resident_set_bytes() -> u64 {
 // getLocalServerProperty - returns admin_types.ServerProperties for only the
 // local endpoints from given list of endpoints
 pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
-    let mut addr = app.rt.local_node_name.read().clone();
+    let mut address = app.rt.local_node_name.read().clone();
     if let Some(host) = host {
-        addr = host.to_string();
+        address = host.to_string();
     }
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        addr = app.rt.local_node_name.read().clone();
+        address = app.rt.local_node_name.read().clone();
     }
     let mut pool_numbers: HashSet<i64> = HashSet::new();
     let mut network: HashMap<String, String> = HashMap::new();
@@ -34,7 +34,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
             }
             let mut node_name = endpoint.host.clone();
             if node_name.is_empty() {
-                node_name = addr.clone();
+                node_name = address.clone();
             }
             if endpoint.is_local {
                 // Only proceed for local endpoints
@@ -47,10 +47,10 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
                     Ok(()) => {
                         network.insert(node_name.clone(), admin_types::ITEM_ONLINE.to_string());
                     }
-                    Err(err) => {
-                        if xnet::is_network_or_host_down(&err, false) {
+                    Err(error) => {
+                        if xnet::is_network_or_host_down(&error, false) {
                             network.insert(node_name.clone(), admin_types::ITEM_OFFLINE.to_string());
-                        } else if xnet::is_network_or_host_down(&err, true) {
+                        } else if xnet::is_network_or_host_down(&error, true) {
                             network.insert(node_name.clone(), "connection attempt timedout".to_string());
                         }
                     }
@@ -64,7 +64,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
 
     let mut props = admin_types::ServerProperties {
-        endpoint: addr.clone(),
+        endpoint: address.clone(),
         uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
         version: VERSION.to_string(),
         commit_id: COMMIT_ID.to_string(),

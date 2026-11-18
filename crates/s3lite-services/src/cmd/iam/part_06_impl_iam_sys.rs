@@ -19,8 +19,8 @@ impl IAMSys {
         }
         let (mut tmp_acc, embedded_policy) = match self.get_temp_account(ctx, access_key).await {
             Ok(v) => v,
-            Err(err) => {
-                let mut r = Err(err);
+            Err(error) => {
+                let mut r = Err(error);
                 if let Err(e) = &r
                     && e.to_string() == IamError::NoSuchTempAccount.to_string() {
                         let _ = self.store().load_user_by_access_key(ctx, access_key).await; // Go ignores the returned error
@@ -39,11 +39,11 @@ impl IAMSys {
         use base64::Engine;
         let (tmp_acc, claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(v) => v,
-            Err(err) => {
-                if err.to_string() == IamError::NoSuchAccount.to_string() {
+            Err(error) => {
+                if error.to_string() == IamError::NoSuchAccount.to_string() {
                     return Err(IamError::NoSuchTempAccount.into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         if !tmp_acc.credentials.is_temp() {
@@ -152,8 +152,8 @@ impl IAMSys {
             let open_id_cfg = self.open_id_config.read().duplicate();
             let u = match open_id_cfg.lookup_user(&role_arn, &pu_info.sub_claim_value).await {
                 Ok(u) => u,
-                Err(err) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                Err(error) => {
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     continue;
                 }
             };
@@ -188,9 +188,9 @@ impl IAMSys {
 
         let expired_users = match self.ldap_config.read().get_non_eligible_user_dist_names(&all_dist_names) {
             Ok(v) => v,
-            Err(err) => {
+            Err(error) => {
                 // Log and return on error - perhaps it'll work the next time.
-                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 return;
             }
         };
@@ -270,9 +270,9 @@ impl IAMSys {
         // 2. Query LDAP server for groups of the LDAP users collected.
         let updated_groups = match self.ldap_config.read().lookup_group_memberships(&parent_user_actual_dn_list, &actual_dn_to_ldap_username_map) {
             Ok(g) => g,
-            Err(err) => {
+            Err(error) => {
                 // Log and return on error - perhaps it'll work the next time.
-                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 return;
             }
         };
@@ -298,9 +298,9 @@ impl IAMSys {
                 // Only the groups change, on the credential as it is stored now:
                 // cred is a snapshot from before the lookup, and a rotation, an
                 // edit or a deletion since then must stand.
-                if let Err(err) = self.store().refresh_user_groups(ctx, cred.clone(), curr_groups.clone()).await {
+                if let Err(error) = self.store().refresh_user_groups(ctx, cred.clone(), curr_groups.clone()).await {
                     // Log and continue error - perhaps it'll work the next time.
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 }
             }
         }

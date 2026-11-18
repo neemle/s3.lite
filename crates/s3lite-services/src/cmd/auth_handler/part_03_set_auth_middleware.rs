@@ -18,15 +18,15 @@ pub struct PutCaller<'a> {
 }
 
 
-pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, r: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
+pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
     let PutCaller { bucket_name, object_name, request_tags, cred, owner } = who;
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
     if action == policy::PUT_OBJECT_RETENTION_ACTION &&
-        xhttp::hdr::get(&r.headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() &&
-        xhttp::hdr::get(&r.headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() &&
-        xhttp::hdr::get(&r.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty() {
+        xhttp::hdr::get(&request_head.headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() &&
+        xhttp::hdr::get(&request_head.headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() &&
+        xhttp::hdr::get(&request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty() {
         return ERR_NONE;
     }
 
@@ -36,7 +36,7 @@ pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, r: &ReqHead, 
             groups: cred.groups.clone(),
             action: action,
             bucket_name: bucket_name.to_string(),
-            condition_values: get_condition_values_with_tags(auth.iam, r, "", &auth::anonymous_credentials(), TagCtx { existing: "", request: request_tags }),
+            condition_values: get_condition_values_with_tags(auth.iam, request_head, "", &auth::anonymous_credentials(), TagCtx { existing: "", request: request_tags }),
             is_owner: false,
             object_name: object_name.to_string(),
             ..Default::default()
@@ -51,7 +51,7 @@ pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, r: &ReqHead, 
         groups: cred.groups.clone(),
         action: action,
         bucket_name: bucket_name.to_string(),
-        condition_values: get_condition_values_with_tags(auth.iam, r, "", cred, TagCtx { existing: "", request: request_tags }),
+        condition_values: get_condition_values_with_tags(auth.iam, request_head, "", cred, TagCtx { existing: "", request: request_tags }),
         object_name: object_name.to_string(),
         is_owner: owner,
         claims: cred.claims.clone(),

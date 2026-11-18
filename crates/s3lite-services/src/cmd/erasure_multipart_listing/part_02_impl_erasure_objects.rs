@@ -21,9 +21,9 @@ impl ErasureObjects {
             && !bucket.is_empty()
             && let Some(source) = source
         {
-            let fi = source.read_version(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), version_id: "".to_string() }, ReadOptions::default()).await;
-            if let Ok(fi) = fi {
-                let (stored_bucket, _, valid) = self.multipart_identity(&fi, sha_dir);
+            let file_info = source.read_version(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), version_id: "".to_string() }, ReadOptions::default()).await;
+            if let Ok(file_info) = file_info {
+                let (stored_bucket, _, valid) = self.multipart_identity(&file_info, sha_dir);
                 if valid && stored_bucket != bucket {
                     return Ok((MultipartInfo::default(), false, false));
                 }
@@ -55,14 +55,14 @@ impl ErasureObjects {
                     }
                     return Err(err);
                 }
-                let fi = &metadata[i];
-                let (stored_bucket, stored_object, valid) = self.multipart_identity(fi, sha_dir);
-                let is_legacy = multipart_legacy_identity(fi);
+                let file_info = &metadata[i];
+                let (stored_bucket, stored_object, valid) = self.multipart_identity(file_info, sha_dir);
+                let is_legacy = multipart_legacy_identity(file_info);
                 if !is_legacy && (!valid || !native_id) {
                     return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
                 }
                 if is_legacy {
-                    let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, fi.mod_time.clone());
+                    let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, file_info.mod_time.clone());
                     if !legacy || info.initiated < oldest.initiated {
                         oldest = info;
                     }
@@ -78,12 +78,12 @@ impl ErasureObjects {
         if let Some(err) = reduce_read_quorum_errs(&s.ctx, &mut errs, &OBJECT_OP_IGNORED_ERRS, read_quorum) {
             return Err(err);
         }
-        let fi = pick_valid_file_info(&s.ctx, &metadata, mod_time, &etag, read_quorum)?;
+        let file_info = pick_valid_file_info(&s.ctx, &metadata, mod_time, &etag, read_quorum)?;
         // The generic metadata quorum does not compare these identity fields.
         // Contradictory readable copies cannot certify a historical upload: picking
         // a copy with missing fields must not silently hide a new-format record.
-        let legacy = multipart_legacy_identity(&fi);
-        let (stored_bucket, stored_object, valid) = self.multipart_identity(&fi, sha_dir);
+        let legacy = multipart_legacy_identity(&file_info);
+        let (stored_bucket, stored_object, valid) = self.multipart_identity(&file_info, sha_dir);
         for (i, other) in metadata.iter().enumerate() {
             if errs[i].is_some() || !other.is_valid() {
                 continue;
@@ -93,7 +93,7 @@ impl ErasureObjects {
                 return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, candidate));
             }
         }
-        let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, fi.mod_time.clone());
+        let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, file_info.mod_time.clone());
         if legacy {
             return Ok((info, false, true));
         }

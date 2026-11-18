@@ -22,16 +22,16 @@ impl Type for Ssekms {
 
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-KMS header.
-    fn is_requested(&self, h: &http::HeaderMap) -> bool {
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID) {
+    fn is_requested(&self, headers: &http::HeaderMap) -> bool {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID) {
             return true;
         }
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT) {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT) {
             return true;
         }
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION) {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION) {
             // Return only true if the SSE header is specified and does not contain the SSE-S3 value
-            return header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION).to_uppercase() != xhttp::AMZ_ENCRYPTION_AES;
+            return header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION).to_uppercase() != xhttp::AMZ_ENCRYPTION_AES;
         }
         false
     }
@@ -47,11 +47,11 @@ impl Type for Ssekms {
 }
 
 // parseContextHeader parses the base64-encoded JSON KMS context header, if present.
-fn parse_context_header(h: &http::HeaderMap) -> Result<Option<kms::Context>> {
-    if !h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT) {
+fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context>> {
+    if !headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT) {
         return Ok(None);
     }
-    let context: Vec<&str> = h.get_all(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT).iter().filter_map(|v| v.to_str().ok()).collect();
+    let context: Vec<&str> = headers.get_all(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT).iter().filter_map(|v| v.to_str().ok()).collect();
     let invalid_context = || kms::Error {
         code: 400,
         api_code: "InvalidArgument",
@@ -90,7 +90,7 @@ fn parse_context_metadata(metadata: &HashMap<String, String>) -> Result<Option<k
     };
     match serde_json::from_slice::<Option<kms::Context>>(&b) {
         Ok(c) => Ok(c),
-        Err(err) => Err(errorf_w(format!("The internal sealed KMS context is invalid {}", err), err.into()).into()),
+        Err(error) => Err(errorf_w(format!("The internal sealed KMS context is invalid {}", error), error.into()).into()),
     }
 }
 

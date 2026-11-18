@@ -231,7 +231,7 @@ fn map_read_error(e: std::io::Error) -> std::io::Error {
 
 impl ReaderState {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let (n, is_eof, err) = classify_read(self.src.read(p), p.len());
+        let (n, is_eof, error) = classify_read(self.src.read(p), p.len());
         self.bytes_read += n as i64;
         if let Some(h) = self.sha256.as_mut() {
             h.update(&p[..n]);
@@ -245,7 +245,7 @@ impl ReaderState {
         if is_eof {
             self.verify_at_eof()?;
         }
-        if let Some(e) = err {
+        if let Some(e) = error {
             return Err(map_read_error(e));
         }
         Ok(n)
@@ -383,13 +383,13 @@ impl std::io::Read for ArcReaderIo {
 }
 
 impl tokio::io::AsyncRead for ArcReaderIo {
-    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        let n = match this.0.read_shared(buf.initialize_unfilled()) {
+        let n = match this.0.read_shared(buffer.initialize_unfilled()) {
             Ok(n) => n,
             Err(e) => return std::task::Poll::Ready(Err(e)),
         };
-        buf.advance(n);
+        buffer.advance(n);
         std::task::Poll::Ready(Ok(()))
     }
 }

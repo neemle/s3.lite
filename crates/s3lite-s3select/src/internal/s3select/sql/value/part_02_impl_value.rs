@@ -127,16 +127,16 @@ impl Value {
         self.value = ValueData::Float64(f);
     }
 
-    pub(crate) fn set_string(&mut self, s: String) {
-        self.value = ValueData::String(s);
+    pub(crate) fn set_string(&mut self, text: String) {
+        self.value = ValueData::String(text);
     }
 
     pub(crate) fn set_bool(&mut self, b: bool) {
         self.value = ValueData::Bool(b);
     }
 
-    pub(crate) fn set_timestamp(&mut self, t: Time) {
-        self.value = ValueData::Time(t);
+    pub(crate) fn set_timestamp(&mut self, timestamp: Time) {
+        self.value = ValueData::Time(timestamp);
     }
 
     // String - fmt.Sprintf("%#v", v.value)

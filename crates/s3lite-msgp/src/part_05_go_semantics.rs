@@ -19,18 +19,18 @@ pub fn time_is_go_zero(t: &Timestamp) -> bool {
 
 /// AppendGoTime is AppendTime for a Go `time.Time` field. `Time::default()` is Go's zero time, so the
 /// encoding (12 byte ext, sec = -62135596800) is what Go writes for `time.Time{}`.
-pub fn append_go_time(b: Vec<u8>, t: Timestamp) -> Vec<u8> {
-    append_time(b, t)
+pub fn append_go_time(bytes: Vec<u8>, t: Timestamp) -> Vec<u8> {
+    append_time(bytes, t)
 }
 
 /// ReadGoTimeBytes is ReadTimeBytes for a Go `time.Time` field (kept for the generated code).
-pub fn read_go_time_bytes(b: &[u8]) -> Result<(Timestamp, &[u8])> {
-    read_time_bytes(b)
+pub fn read_go_time_bytes(bytes: &[u8]) -> Result<(Timestamp, &[u8])> {
+    read_time_bytes(bytes)
 }
 
 /// IsNil reports whether the next object in b is a msgpack nil.
-pub fn is_nil(b: &[u8]) -> bool {
-    !b.is_empty() && b[0] == 0xc0
+pub fn is_nil(bytes: &[u8]) -> bool {
+    !bytes.is_empty() && bytes[0] == 0xc0
 }
 
 /// GoByteEscape marks an escaped byte in a Rust String that carries Go string bytes. Go strings hold any
@@ -41,12 +41,12 @@ pub fn is_nil(b: &[u8]) -> bool {
 /// is exact for every byte sequence.
 pub(crate) const GO_BYTE_ESCAPE: char = '\u{FDD0}';
 
-fn go_push_escaped(out: &mut String, s: &str) {
-    if !s.contains(GO_BYTE_ESCAPE) {
-        out.push_str(s);
+fn go_push_escaped(out: &mut String, text: &str) {
+    if !text.contains(GO_BYTE_ESCAPE) {
+        out.push_str(text);
         return;
     }
-    for c in s.chars() {
+    for c in text.chars() {
         out.push(c);
         if c == GO_BYTE_ESCAPE {
             out.push(c);
@@ -89,36 +89,36 @@ pub fn go_string_from_bytes(v: &[u8]) -> String {
 
 /// GoStringToBytes returns the bytes a Go string holds for a Rust String made by GoStringFromBytes
 /// (the identity for every string that has no GoByteEscape).
-pub fn go_string_to_bytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
-    if !s.contains(GO_BYTE_ESCAPE) {
-        return std::borrow::Cow::Borrowed(s.as_bytes());
+pub fn go_string_to_bytes(text: &str) -> std::borrow::Cow<'_, [u8]> {
+    if !text.contains(GO_BYTE_ESCAPE) {
+        return std::borrow::Cow::Borrowed(text.as_bytes());
     }
-    let mut out: Vec<u8> = Vec::with_capacity(s.len());
-    let mut it = s.chars().peekable();
-    let mut buf = [0u8; 4];
+    let mut out: Vec<u8> = Vec::with_capacity(text.len());
+    let mut it = text.chars().peekable();
+    let mut buffer = [0u8; 4];
     while let Some(c) = it.next() {
         if c != GO_BYTE_ESCAPE {
-            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
             continue;
         }
         match it.peek().copied() {
             Some(n) if n == GO_BYTE_ESCAPE => {
                 it.next();
-                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+                out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
             }
             Some(n) if (0xF780..=0xF7FF).contains(&(n as u32)) => {
                 it.next();
                 out.push((n as u32 - 0xF700) as u8);
             }
-            _ => out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+            _ => out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes()),
         }
     }
     std::borrow::Cow::Owned(out)
 }
 
 /// ReadStringBytesRaw reads a 'str' object without a UTF-8 check (Go strings are arbitrary bytes).
-pub fn read_string_bytes_raw(b: &[u8]) -> Result<(Vec<u8>, &[u8])> {
-    let (v, rest) = read_string_zc(b)?;
+pub fn read_string_bytes_raw(bytes: &[u8]) -> Result<(Vec<u8>, &[u8])> {
+    let (v, rest) = read_string_zc(bytes)?;
     Ok((v.to_vec(), rest))
 }
 

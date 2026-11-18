@@ -33,12 +33,12 @@ pub(crate) fn json_to_value(result: &Any) -> Result<Box<Value>> {
         let bs = kvs.marshal_json()?;
         return Ok(from_bytes(bs));
     } else if let Some(rval) = a.downcast_ref::<Vec<Any>>() {
-        let mut dst: Vec<Value> = vec![Value::default(); rval.len()];
+        let mut destination: Vec<Value> = vec![Value::default(); rval.len()];
         for i in 0..rval.len() {
             let v = json_to_value(&rval[i])?;
-            dst[i] = *v;
+            destination[i] = *v;
         }
-        return Ok(from_array(dst));
+        return Ok(from_array(destination));
     } else if let Some(o) = a.downcast_ref::<simdjson::Object>() {
         let elems = o.parse_text(None)?;
         let bs = elems.marshal_json()?;

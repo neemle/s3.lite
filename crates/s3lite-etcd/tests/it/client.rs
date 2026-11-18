@@ -167,6 +167,6 @@ async fn dropping_a_lock_revokes_its_lease() {
 #[tokio::test]
 async fn an_unreachable_endpoint_is_an_error_not_a_hang() {
     // like clientv3.New with a DialTimeout: no member answers, so there is no client
-    let err = EtcdClient::connect(&cfg_for(&dead_endpoint()), "").await.err().expect("no member answers");
-    assert!(!err.to_string().is_empty());
+    let error = EtcdClient::connect(&cfg_for(&dead_endpoint()), "").await.err().expect("no member answers");
+    assert!(!error.to_string().is_empty());
 }

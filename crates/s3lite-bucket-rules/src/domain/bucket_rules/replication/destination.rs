@@ -107,12 +107,12 @@ impl Serialize for Destination {
         use serde::ser::SerializeStruct;
         let d = self;
         let n = if d.storage_class != "" { 2 } else { 1 };
-        let mut st = ser.serialize_struct("Destination", n)?;
-        st.serialize_field("Bucket", &d.string())?;
+        let mut state = ser.serialize_struct("Destination", n)?;
+        state.serialize_field("Bucket", &d.string())?;
         if d.storage_class != "" {
-            st.serialize_field("StorageClass", &d.storage_class)?;
+            state.serialize_field("StorageClass", &d.storage_class)?;
         }
-        st.end()
+        state.end()
     }
 }
 
@@ -124,16 +124,16 @@ impl<'de> Deserialize<'de> for Destination {
 }
 
 /// parseDestination - parses string to Destination.
-pub(crate) fn parse_destination(s: &str) -> Result<Destination> {
-    if !s.starts_with(DESTINATION_ARN_PREFIX) && !s.starts_with(DESTINATION_ARN_SRV_PREFIX) {
-        return Err(errorf(format!("invalid destination '{}'", s)));
+pub(crate) fn parse_destination(text: &str) -> Result<Destination> {
+    if !text.starts_with(DESTINATION_ARN_PREFIX) && !text.starts_with(DESTINATION_ARN_SRV_PREFIX) {
+        return Err(errorf(format!("invalid destination '{}'", text)));
     }
 
-    let bucket_name = s.strip_prefix(DESTINATION_ARN_PREFIX).unwrap_or(s);
+    let bucket_name = text.strip_prefix(DESTINATION_ARN_PREFIX).unwrap_or(text);
 
     Ok(Destination {
         bucket: bucket_name.to_string(),
-        arn: s.to_string(),
+        arn: text.to_string(),
         ..Default::default()
     })
 }

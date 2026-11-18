@@ -270,9 +270,9 @@ mod tests {
             .lock()
             .unwrap()
             .insert("appkey".into(), ("".into(), "alice-secret".into()));
-        let err = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
-        assert!(err.contains("not a service account of the root user"), "{err}");
-        assert!(!err.contains("appsecret"));
+        let error = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
+        assert!(error.contains("not a service account of the root user"), "{error}");
+        assert!(!error.contains("appsecret"));
         assert_eq!(
             f.keys.lock().unwrap()["appkey"],
             ("".to_string(), "alice-secret".to_string())
@@ -286,8 +286,8 @@ mod tests {
             lock_fails: true,
             ..Default::default()
         };
-        let err = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
-        assert!(err.contains("cluster lock") && err.contains("quorum lost"), "{err}");
+        let error = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
+        assert!(error.contains("cluster lock") && error.contains("quorum lost"), "{error}");
         assert!(f.buckets.lock().unwrap().is_empty());
         assert_eq!(*f.calls.lock().unwrap(), vec!["lock"]);
     }
@@ -298,8 +298,8 @@ mod tests {
             make_fails: true,
             ..Default::default()
         };
-        let err = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
-        assert!(err.contains("\"photos\"") && err.contains("disk offline"), "{err}");
+        let error = run(apply(&spec(), "root", &f)).unwrap_err().to_string();
+        assert!(error.contains("\"photos\"") && error.contains("disk offline"), "{error}");
         assert_eq!(*f.calls.lock().unwrap(), vec!["lock", "unlock"]);
     }
 

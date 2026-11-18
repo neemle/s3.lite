@@ -108,24 +108,24 @@ impl RedisPool {
         }
         loop {
             let cand = self.idle.lock().unwrap().pop();
-            let Some((mut conn, last_used)) = cand else { return (self.dial)() };
+            let Some((mut connection, last_used)) = cand else { return (self.dial)() };
             if self.idle_timeout > Duration::ZERO && last_used + self.idle_timeout < SystemTime::now() {
                 continue; // stale, dropped (closed)
             }
-            if (self.test_on_borrow)(&mut conn, last_used).is_ok() {
-                return Ok(conn);
+            if (self.test_on_borrow)(&mut connection, last_used).is_ok() {
+                return Ok(connection);
             }
         }
     }
 
     // Put - returns a healthy connection to the pool (redigo conn.Close() on a pooled connection).
-    pub fn put(&self, conn: RedisConn) {
+    pub fn put(&self, connection: RedisConn) {
         if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         let mut idle = self.idle.lock().unwrap();
         if (idle.len() as i32) < self.max_idle {
-            idle.push((conn, SystemTime::now()));
+            idle.push((connection, SystemTime::now()));
         }
     }
 
@@ -219,18 +219,18 @@ impl RedisTarget {
     }
 
     pub fn check_active(&self) -> Result<bool> {
-        let mut conn = self.pool.as_ref().unwrap().get_value()?;
+        let mut connection = self.pool.as_ref().unwrap().get_value()?;
         // defer conn.Close() -> Drop
 
-        not_connected_if_refused(ping_redis(&mut conn))?;
-        self.pool.as_ref().unwrap().put(conn);
+        not_connected_if_refused(ping_redis(&mut connection))?;
+        self.pool.as_ref().unwrap().put(connection);
         Ok(true)
     }
 
     // Save - saves the events to the store if questore is configured, which will be replayed when the redis connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -240,33 +240,33 @@ impl RedisTarget {
 
     // send - sends an event to the redis.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let mut conn = self.pool.as_ref().unwrap().get_value()?;
+        let mut connection = self.pool.as_ref().unwrap().get_value()?;
 
         if self.args.format == event::NAMESPACE_FORMAT {
-            self.send_namespace(&mut conn, &event_data)?;
+            self.send_namespace(&mut connection, &event_data)?;
         }
 
         if self.args.format == event::ACCESS_FORMAT {
             let data = serde_json::to_vec(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }])?;
-            ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut conn)?;
+            ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut connection)?;
         }
 
-        self.pool.as_ref().unwrap().put(conn);
+        self.pool.as_ref().unwrap().put(connection);
         Ok(())
     }
 
     // The namespace format: a hash of the objects, the removal of an object deletes its field.
-    fn send_namespace(&self, conn: &mut RedisConn, event_data: &event::Event) -> Result<()> {
+    fn send_namespace(&self, connection: &mut RedisConn, event_data: &event::Event) -> Result<()> {
         let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
         let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
 
         if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-            ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(conn)?;
+            ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(connection)?;
             return Ok(());
         }
         let data = serde_json::to_vec(&RedisRecords { records: vec![event_data.clone()] })?;
 
-        ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(conn)?;
+        ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(connection)?;
         Ok(())
     }
 
@@ -274,12 +274,12 @@ impl RedisTarget {
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
-        let mut conn = self.pool.as_ref().unwrap().get_value()?;
+        let mut connection = self.pool.as_ref().unwrap().get_value()?;
 
-        not_connected_if_refused(ping_redis(&mut conn))?;
+        not_connected_if_refused(ping_redis(&mut connection))?;
 
         if !self.first_ping.load(std::sync::atomic::Ordering::SeqCst) {
-            not_connected_if_refused(self.args.validate_format(&mut conn))?;
+            not_connected_if_refused(self.args.validate_format(&mut connection))?;
             self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
         }
 
@@ -312,18 +312,18 @@ impl RedisTarget {
     }
 
     pub fn init_redis(&self) -> Result<()> {
-        let mut conn = self.pool.as_ref().unwrap().get_value()?;
+        let mut connection = self.pool.as_ref().unwrap().get_value()?;
 
-        if let Err(ping_err) = ping_redis(&mut conn) {
+        if let Err(ping_err) = ping_redis(&mut connection) {
             if !crate::pkg::net::is_conn_refused_err(&ping_err) && !crate::pkg::net::is_conn_reset_err(&ping_err) {
                 (self.logger_once)(&Ctx::background(), Some(&ping_err), &self.id().string(), &[]);
             }
             return Err(ping_err);
         }
 
-        if let Err(err) = self.args.validate_format(&mut conn) {
-            (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
-            return Err(err);
+        if let Err(error) = self.args.validate_format(&mut connection) {
+            (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+            return Err(error);
         }
 
         self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -380,8 +380,8 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
     }
     let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-redis-", id));
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-    if let Err(err) = qs.open() {
-        return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {err}"));
+    if let Err(error) = qs.open() {
+        return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {error}"));
     }
     Ok(Some(Arc::new(qs)))
 }
@@ -391,18 +391,18 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
 fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
     // TODO(port): redis.Dial("tcp", addr)
     let client = ::redis::Client::open(format!("redis://{}", args.addr.string()))?;
-    let mut conn = client.get_connection()?;
+    let mut connection = client.get_connection()?;
 
-    redis_auth(args, &mut conn)?;
+    redis_auth(args, &mut connection)?;
 
     // Must be done after AUTH
-    ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut conn)?;
+    ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut connection)?;
 
-    Ok(conn)
+    Ok(connection)
 }
 
 #[cfg(feature = "redis")]
-fn redis_auth(args: &RedisArgs, conn: &mut RedisConn) -> Result<()> {
+fn redis_auth(args: &RedisArgs, connection: &mut RedisConn) -> Result<()> {
     if args.password.is_empty() {
         return Ok(());
     }
@@ -410,13 +410,13 @@ fn redis_auth(args: &RedisArgs, conn: &mut RedisConn) -> Result<()> {
     if !args.user.is_empty() {
         auth.arg(&args.user);
     }
-    auth.arg(&args.password).query::<()>(conn)?;
+    auth.arg(&args.password).query::<()>(connection)?;
     Ok(())
 }
 
 #[cfg(feature = "redis")]
-fn ping_redis(conn: &mut RedisConn) -> Result<()> {
-    ::redis::cmd("PING").query::<()>(conn)?;
+fn ping_redis(connection: &mut RedisConn) -> Result<()> {
+    ::redis::cmd("PING").query::<()>(connection)?;
     Ok(())
 }
 

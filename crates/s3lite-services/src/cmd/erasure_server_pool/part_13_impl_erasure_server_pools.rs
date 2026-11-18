@@ -9,7 +9,7 @@ use super::*;
 
 impl ErasureServerPools {
     // List a prefix or a single object versions and heal
-    pub async fn heal_objects(&self, ctx: &Ctx, bucket: &str, prefix: &str, opts: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
+    pub async fn heal_objects(&self, ctx: &Ctx, bucket: &str, prefix: &str, options: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
         let ctx = ctx.child(); // context.WithCancel(ctx)
         let cancel = ctx.clone();
         // defer cancel() -- see the end of the function
@@ -17,12 +17,12 @@ impl ErasureServerPools {
         let heal_entry: HealEntryFn = {
             let z = self.arc();
             let ctx = ctx.clone();
-            let opts = opts.clone();
+            let options = options.clone();
             let heal_object_fn = heal_object_fn.clone();
             Arc::new(move |bucket: String, mut entry: MetaCacheEntry, scan_mode: admin_types::HealScanMode| {
                 let z = z.clone();
                 let ctx = ctx.clone();
-                let opts = opts.clone();
+                let options = options.clone();
                 let heal_object_fn = heal_object_fn.clone();
                 Box::pin(async move {
                     if entry.is_dir() {
@@ -48,8 +48,8 @@ impl ErasureServerPools {
                     let Ok(fivs) = entry.all_file_info_versions(&bucket) else {
                         return heal_object_fn(bucket.clone(), entry.name.clone(), String::new(), scan_mode).await;
                     };
-                    if opts.remove && !opts.dry_run
-                        && let Err(err) = z.check_abandoned_parts(&ctx, &bucket, &entry.name, opts.clone()).await {
+                    if options.remove && !options.dry_run
+                        && let Err(err) = z.check_abandoned_parts(&ctx, &bucket, &entry.name, options.clone()).await {
                             healing_log_if(&ctx, Some(&anyhow!("unable to check object {}/{} for abandoned data: {}", bucket, entry.name, err)), &[]);
                         }
                     for version in fivs.versions.iter() {
@@ -66,28 +66,28 @@ impl ErasureServerPools {
         };
 
         let mut pool_errs: Vec<Vec<Option<Error>>> = (0..self.server_pools.len()).map(|_| Vec::new()).collect();
-        for (idx, erasure_set) in self.server_pools.iter().enumerate() {
-            if let Some(pool) = opts.pool
-                && pool != idx as i64 {
+        for (index, erasure_set) in self.server_pools.iter().enumerate() {
+            if let Some(pool) = options.pool
+                && pool != index as i64 {
                     continue;
                 }
-            if self.is_suspended(idx) {
+            if self.is_suspended(index) {
                 continue;
             }
             let mut errs: Vec<Option<Error>> = (0..erasure_set.sets.len()).map(|_| None).collect();
             // wk := workers.New(3); wk.Take(); go func() {...}; wk.Wait()
             // -- expressed as a bounded concurrent stream of at most 3 sets
             let mut futs = Vec::new();
-            for (idx, set) in erasure_set.sets.iter().enumerate() {
-                if let Some(s) = opts.set
-                    && s != idx as i64 {
+            for (index, set) in erasure_set.sets.iter().enumerate() {
+                if let Some(s) = options.set
+                    && s != index as i64 {
                         continue;
                     }
                 let heal_entry = heal_entry.clone();
                 let ctx = &ctx;
-                let opts = &opts;
+                let options = &options;
                 futs.push(async move {
-                    (idx, set.list_and_heal(ctx, bucket, prefix, opts.recursive, opts.scan_mode, heal_entry).await)
+                    (index, set.list_and_heal(ctx, bucket, prefix, options.recursive, options.scan_mode, heal_entry).await)
                 });
             }
             use futures::StreamExt;
@@ -95,7 +95,7 @@ impl ErasureServerPools {
             for (i, r) in rs {
                 errs[i] = r.err();
             }
-            pool_errs[idx] = errs;
+            pool_errs[index] = errs;
         }
         cancel.cancel();
         for errs in pool_errs {
@@ -109,27 +109,27 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let object = encode_dir_object(object);
 
         let mut errs: Vec<Option<Error>> = (0..self.server_pools.len()).map(|_| None).collect();
         let mut results: Vec<admin_types::HealResultItem> = vec![admin_types::HealResultItem::default(); self.server_pools.len()];
         let mut futs = Vec::new();
-        for (idx, pool) in self.server_pools.iter().enumerate() {
-            if self.is_suspended(idx) {
+        for (index, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(index) {
                 continue;
             }
             let object = &object;
-            let opts = opts.clone();
+            let options = options.clone();
             futs.push(async move {
-                let (mut result, err) = self.heal_object_in_pool(ctx, &pool.get_hashed_set(object), bucket, object, version_id, opts).await;
+                let (mut result, err) = self.heal_object_in_pool(ctx, &pool.get_hashed_set(object), bucket, object, version_id, options).await;
                 result.object = decode_dir_object(&result.object);
-                (idx, result, err)
+                (index, result, err)
             });
         }
-        for (idx, result, err) in join_all(futs).await {
-            errs[idx] = err;
-            results[idx] = result;
+        for (index, result, err) in join_all(futs).await {
+            errs[index] = err;
+            results[index] = result;
         }
 
         reduce_heal_object_results(bucket, &object, version_id, results, errs)

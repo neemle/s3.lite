@@ -13,10 +13,10 @@ impl RoundTripper for reqwest::Client {
         if let Some(mut body) = req.body {
             b = b.body(read_all(&mut body)?);
         }
-        let resp = b.send().await?;
-        let status = resp.status();
-        let header = resp.headers().clone();
-        let data = resp.bytes().await?;
+        let response = b.send().await?;
+        let status = response.status();
+        let header = response.headers().clone();
+        let data = response.bytes().await?;
         Ok(HttpResponse {
             status: status.to_string(),
             status_code: status.as_u16(),
@@ -28,7 +28,7 @@ impl RoundTripper for reqwest::Client {
 
 // readAll drains a request body into memory (reqwest needs the whole body to retry/redirect).
 fn read_all(body: &mut dyn std::io::Read) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    body.read_to_end(&mut buf)?;
-    Ok(buf)
+    let mut buffer = Vec::new();
+    body.read_to_end(&mut buffer)?;
+    Ok(buffer)
 }

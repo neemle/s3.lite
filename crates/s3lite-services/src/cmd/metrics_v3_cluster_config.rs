@@ -19,7 +19,7 @@ pub(crate) static CONFIG_STANDARD_PARITY_MD: LazyLock<MetricDescriptor> = LazyLo
 /// loadClusterConfigMetrics - `MetricsLoaderFn` for cluster config
 /// such as standard and RRS parity.
 pub(crate) fn load_cluster_config_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    if let Ok(cluster_drive_metrics) = c.cluster_drive_metrics.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) {
+    if let Ok(cluster_drive_metrics) = c.cluster_drive_metrics.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) {
         m.set(CONFIG_STANDARD_PARITY, cluster_drive_metrics.storage_info.backend.standard_sc_parity as f64, &[]);
         m.set(CONFIG_RRS_PARITY, cluster_drive_metrics.storage_info.backend.rrsc_parity as f64, &[]);
     }

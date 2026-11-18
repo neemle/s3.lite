@@ -11,8 +11,8 @@ use crate::sio;
 use crate::domain::kernel::net;
 
 // HasPrefix - Prefix matcher, a case sensitive match.
-pub fn has_prefix(s: &str, prefix: &str) -> bool {
-    s.starts_with(prefix)
+pub fn has_prefix(text: &str, prefix: &str) -> bool {
+    text.starts_with(prefix)
 }
 
 // Validates if two strings are equal.
@@ -21,7 +21,7 @@ pub(crate) fn is_string_equal(s1: &str, s2: &str) -> bool {
 }
 
 // Ignores all reserved bucket names or invalid bucket names.
-pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys: &SysDirs) -> bool {
+pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys_dirs: &SysDirs) -> bool {
     if bucket_entry.is_empty() {
         return true;
     }
@@ -34,12 +34,12 @@ pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys: &Sys
     } else if bucketname::validate(bucket_entry).is_err() {
         return true;
     }
-    is_sys_meta_bucket(sys, bucket_entry) || is_sys_reserved_bucket(bucket_entry)
+    is_sys_meta_bucket(sys_dirs, bucket_entry) || is_sys_reserved_bucket(bucket_entry)
 }
 
 // Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).
-pub fn is_sys_meta_bucket(sys: &SysDirs, bucket_name: &str) -> bool {
-    bucket_name == sys.meta()
+pub fn is_sys_meta_bucket(sys_dirs: &SysDirs, bucket_name: &str) -> bool {
+    bucket_name == sys_dirs.meta()
 }
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
@@ -61,10 +61,10 @@ pub fn get_hosts_slice(records: &[dns::SrvRecord]) -> Vec<String> {
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
 // Eliminate non-compressible objects by extensions/content-types.
-pub fn is_compressible(cfg: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
+pub fn is_compressible(config: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
     let compress = {
-        let _g = cfg.compress_config_mu.lock();
-        cfg.compress_config.read().clone()
+        let _g = config.compress_config_mu.lock();
+        config.compress_config.read().clone()
     };
 
     !exclude_for_compression(header, object, &compress)

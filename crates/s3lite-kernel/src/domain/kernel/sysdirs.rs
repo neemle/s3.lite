@@ -133,20 +133,20 @@ const KNOWN_NAMES: [&str; 2] = [DEFAULT_SYS_DIR, LEGACY_SYS_DIR];
 /// A drive that holds the `format.json` of a volume under another known system directory name than `sys` and none
 /// under `sys` itself: the volume was created with a different `S3LITE_SYS_DIR` and must not be formatted anew.
 /// Returns that other name. The check only reads (it never creates, moves or deletes anything).
-pub fn foreign_format(drive_root: &std::path::Path, sys: &SysDirs) -> Option<&'static str> {
+pub fn foreign_format(drive_root: &std::path::Path, sys_dirs: &SysDirs) -> Option<&'static str> {
     let has = |name: &str| drive_root.join(name).join("format.json").is_file();
-    if has(sys.meta()) {
+    if has(sys_dirs.meta()) {
         return None;
     }
-    KNOWN_NAMES.iter().copied().find(|n| *n != sys.meta() && has(n))
+    KNOWN_NAMES.iter().copied().find(|n| *n != sys_dirs.meta() && has(n))
 }
 
 /// The refusal text for [`foreign_format`]: what was found, what the server is set to, and what to do.
-pub fn foreign_format_message(drive_root: &std::path::Path, found: &str, sys: &SysDirs) -> String {
+pub fn foreign_format_message(drive_root: &std::path::Path, found: &str, sys_dirs: &SysDirs) -> String {
     format!(
         "drive {} holds a volume formatted under {found:?}, but this server uses the system directory {:?};          set {ENV_SYS_DIR}={found} to open that volume (all nodes of a cluster need the same value);          nothing was changed on the drive",
         drive_root.display(),
-        sys.meta()
+        sys_dirs.meta()
     )
 }
 
@@ -187,21 +187,21 @@ mod tests {
 
     #[test]
     fn foreign_volume_is_detected_and_never_touched() {
-        let dir = std::env::temp_dir().join(format!("sysdirs-foreign-{}", std::process::id()));
-        let legacy = dir.join(LEGACY_SYS_DIR);
+        let directory = std::env::temp_dir().join(format!("sysdirs-foreign-{}", std::process::id()));
+        let legacy = directory.join(LEGACY_SYS_DIR);
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join("format.json"), b"{}").unwrap();
         let std = SysDirs::standard();
-        assert_eq!(foreign_format(&dir, &std), Some(LEGACY_SYS_DIR));
-        assert!(foreign_format_message(&dir, LEGACY_SYS_DIR, &std).contains("S3LITE_SYS_DIR=.minio.sys"));
-        assert_eq!(foreign_format(&dir, &SysDirs::new(LEGACY_SYS_DIR).unwrap()), None);
+        assert_eq!(foreign_format(&directory, &std), Some(LEGACY_SYS_DIR));
+        assert!(foreign_format_message(&directory, LEGACY_SYS_DIR, &std).contains("S3LITE_SYS_DIR=.minio.sys"));
+        assert_eq!(foreign_format(&directory, &SysDirs::new(LEGACY_SYS_DIR).unwrap()), None);
         // Once the configured directory has its own format file the other volume is not reported.
-        let own = dir.join(DEFAULT_SYS_DIR);
+        let own = directory.join(DEFAULT_SYS_DIR);
         std::fs::create_dir_all(&own).unwrap();
         std::fs::write(own.join("format.json"), b"{}").unwrap();
-        assert_eq!(foreign_format(&dir, &std), None);
+        assert_eq!(foreign_format(&directory, &std), None);
         assert!(legacy.join("format.json").is_file(), "the foreign volume is untouched");
-        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

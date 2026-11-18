@@ -25,18 +25,18 @@ pub enum Perm {
 pub trait SiteBackend: Send + Sync + 'static {
     /// The secret key of the account `access_key` when it exists and may use `perm`; None otherwise.
     async fn secret_of(&self, access_key: &str, perm: Perm) -> Option<String>;
-    async fn info(&self, req: Empty) -> Result<InfoReply, Status>;
-    async fn join(&self, req: JoinRequest) -> Result<(), Status>;
-    async fn edit_peer(&self, req: PeerInfo) -> Result<(), Status>;
-    async fn remove_peer(&self, req: RemoveRequest) -> Result<(), Status>;
-    async fn edit_state(&self, req: StateRequest) -> Result<(), Status>;
-    async fn meta_info(&self, req: MetaInfoRequest) -> Result<Document, Status>;
+    async fn info(&self, request: Empty) -> Result<InfoReply, Status>;
+    async fn join(&self, request: JoinRequest) -> Result<(), Status>;
+    async fn edit_peer(&self, request: PeerInfo) -> Result<(), Status>;
+    async fn remove_peer(&self, request: RemoveRequest) -> Result<(), Status>;
+    async fn edit_state(&self, request: StateRequest) -> Result<(), Status>;
+    async fn meta_info(&self, request: MetaInfoRequest) -> Result<Document, Status>;
     async fn replicate_iam_item(&self, doc: Document) -> Result<(), Status>;
-    async fn iam_revisions(&self, req: IamRevisionsRequest) -> Result<IamRevisionsReply, Status>;
-    async fn bucket_op(&self, req: BucketOpRequest) -> Result<(), Status>;
+    async fn iam_revisions(&self, request: IamRevisionsRequest) -> Result<IamRevisionsReply, Status>;
+    async fn bucket_op(&self, request: BucketOpRequest) -> Result<(), Status>;
     async fn replicate_bucket_meta(&self, doc: Document) -> Result<(), Status>;
-    async fn idp_settings(&self, req: Empty) -> Result<Document, Status>;
-    async fn net_perf(&self, req: NetPerfRequest) -> Result<NetPerfReply, Status>;
+    async fn idp_settings(&self, request: Empty) -> Result<Document, Status>;
+    async fn net_perf(&self, request: NetPerfRequest) -> Result<NetPerfReply, Status>;
     /// Counts and discards the chunks until the caller ends the stream.
     async fn dev_null(&self, body: tonic::Streaming<Chunk>) -> Result<(), Status>;
 }

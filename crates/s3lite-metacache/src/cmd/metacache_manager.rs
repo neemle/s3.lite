@@ -115,8 +115,8 @@ impl MetacacheManager {
     // updateCacheEntry will update non-transient state.
     pub async fn update_cache_entry(self: &Arc<Self>, update: Metacache) -> Result<Metacache> {
         let g = self.mu.read().await;
-        if let Some(meta) = g.trash.get(&update.id) {
-            return Ok(meta.clone());
+        if let Some(metadata) = g.trash.get(&update.id) {
+            return Ok(metadata.clone());
         }
 
         let b = g.buckets.get(&update.bucket).cloned();

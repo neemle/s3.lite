@@ -7,8 +7,8 @@ use golden_common::{read, testdata};
 use s3lite_metacache::cmd::*;
 use s3lite_s2 as s2;
 
-fn read_all(b: Vec<u8>) -> Vec<(String, Vec<u8>)> {
-    let mut r = new_metacache_reader(Box::new(std::io::Cursor::new(b)));
+fn read_all(bytes: Vec<u8>) -> Vec<(String, Vec<u8>)> {
+    let mut r = new_metacache_reader(Box::new(std::io::Cursor::new(bytes)));
     let mut out = Vec::new();
     loop {
         match r.next() {

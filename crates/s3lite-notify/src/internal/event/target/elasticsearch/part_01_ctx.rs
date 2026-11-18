@@ -192,8 +192,8 @@ impl ElasticsearchTarget {
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the elasticsearch connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -203,8 +203,8 @@ impl ElasticsearchTarget {
         self.check_and_init_client(ctx)?;
 
         let r = self.send(event_data);
-        if let Err(err) = &r
-            && xnet::is_network_or_host_down(err, false) {
+        if let Err(error) = &r
+            && xnet::is_network_or_host_down(error, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
         r
@@ -246,11 +246,11 @@ impl ElasticsearchTarget {
             Err(e_err) => return Err(e_err),
         };
 
-        if let Err(err) = self.send(event_data) {
-            if xnet::is_network_or_host_down(&err, false) {
+        if let Err(error) = self.send(event_data) {
+            if xnet::is_network_or_host_down(&error, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
 
         // Delete the event from store.
@@ -308,11 +308,11 @@ impl ElasticsearchTarget {
     pub fn init_elasticsearch(&self) -> Result<()> {
         let ctx = Duration::from_secs(5);
 
-        if let Err(err) = self.check_and_init_client(ctx) {
-            if !s3lite_errkit::has(&err, &store::StoreError::NotConnected) {
-                (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(&err), &self.id().string(), &[]);
+        if let Err(error) = self.check_and_init_client(ctx) {
+            if !s3lite_errkit::has(&error, &store::StoreError::NotConnected) {
+                (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(&error), &self.id().string(), &[]);
             }
-            return Err(err);
+            return Err(error);
         }
 
         Ok(())
@@ -326,8 +326,8 @@ pub fn new_elasticsearch_target(id: &str, args: ElasticsearchArgs, logger_once: 
     if args.queue_dir != "" {
         let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-elasticsearch-", id));
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-        if let Err(err) = qs.open() {
-            return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{id}`: {err}"));
+        if let Err(error) = qs.open() {
+            return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{id}`: {error}"));
         }
         queue_store = Some(Arc::new(qs));
     }

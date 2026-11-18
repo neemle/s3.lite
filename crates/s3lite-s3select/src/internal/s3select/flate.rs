@@ -60,10 +60,10 @@ pub(crate) fn read_byte(r: &mut Br) -> Result<u8, FErr> {
 }
 
 /// io.ReadFull: (bytes read, error); io.EOF for nothing read, io.ErrUnexpectedEOF for a short read.
-pub(crate) fn read_full(r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
+pub(crate) fn read_full(r: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
     let mut n = 0;
-    while n < buf.len() {
-        match r.read(&mut buf[n..]) {
+    while n < buffer.len() {
+        match r.read(&mut buffer[n..]) {
             Ok(0) => return (n, Some(if n == 0 { FErr::Eof } else { FErr::UnexpectedEof })),
             Ok(k) => n += k,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
@@ -293,27 +293,27 @@ impl Dict {
 
     // tryWriteCopy: the short, contiguous case
     fn try_write_copy(&mut self, dist: usize, length: usize) -> usize {
-        let (dst, end) = (self.wr_pos, self.wr_pos + length);
-        if dst < dist || end > self.hist.len() {
+        let (destination, end) = (self.wr_pos, self.wr_pos + length);
+        if destination < dist || end > self.hist.len() {
             return 0;
         }
-        for i in dst..end {
+        for i in destination..end {
             self.hist[i] = self.hist[i - dist];
         }
         self.wr_pos = end;
-        end - dst
+        end - destination
     }
 
     // writeCopy: wraps around the window; may copy less than asked when the buffer end is reached
     fn write_copy(&mut self, dist: usize, length: usize) -> usize {
         let (base, size) = (self.wr_pos, self.hist.len());
         let end = (base + length).min(size);
-        let mut src = if base >= dist { base - dist } else { base + size - dist };
-        for dst in base..end {
-            self.hist[dst] = self.hist[src];
-            src += 1;
-            if src == size {
-                src = 0;
+        let mut source = if base >= dist { base - dist } else { base + size - dist };
+        for destination in base..end {
+            self.hist[destination] = self.hist[source];
+            source += 1;
+            if source == size {
+                source = 0;
             }
         }
         self.wr_pos = end;
@@ -408,19 +408,19 @@ impl Inflate {
     }
 
     /// io.ReadFull(decompressor, buf)
-    pub(crate) fn read_full(&mut self, r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
-        let (mut n, mut err) = (0, None);
-        while n < buf.len() && err.is_none() {
-            let (k, e) = self.read(r, &mut buf[n..]);
+    pub(crate) fn read_full(&mut self, r: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
+        let (mut n, mut error) = (0, None);
+        while n < buffer.len() && error.is_none() {
+            let (k, e) = self.read(r, &mut buffer[n..]);
             n += k;
-            err = e;
+            error = e;
         }
-        if n >= buf.len() {
-            err = None;
-        } else if n > 0 && err == Some(FErr::Eof) {
-            err = Some(FErr::UnexpectedEof);
+        if n >= buffer.len() {
+            error = None;
+        } else if n > 0 && error == Some(FErr::Eof) {
+            error = Some(FErr::UnexpectedEof);
         }
-        (n, err)
+        (n, error)
     }
 
     /// Resetter.Reset: a new member; the Huffman tables (and with them the quirk of the empty distance tree) are kept.
@@ -545,7 +545,7 @@ impl Inflate {
                 i += 1;
                 continue;
             }
-            let (rep, nb, val) = match x {
+            let (rep, nb, value) = match x {
                 16 if i == 0 => return Err(FErr::Corrupt(self.roffset)),
                 16 => (3, 2, self.bits[i - 1]),
                 17 => (3, 3, 0),
@@ -556,7 +556,7 @@ impl Inflate {
             if i + rep > n {
                 return Err(FErr::Corrupt(self.roffset));
             }
-            self.bits[i..i + rep].iter_mut().for_each(|b| *b = val);
+            self.bits[i..i + rep].iter_mut().for_each(|b| *b = value);
             i += rep;
         }
         Ok(())
@@ -599,18 +599,18 @@ impl Inflate {
         self.nb -= left;
         self.b >>= left;
         let off_bytes = (self.nb >> 3) as usize;
-        let mut buf = self.b.to_le_bytes();
+        let mut buffer = self.b.to_le_bytes();
         self.roffset += off_bytes as i64;
         self.nb = 0;
         self.b = 0;
-        let (nr, err) = read_full(r, &mut buf[off_bytes..4]);
+        let (nr, error) = read_full(r, &mut buffer[off_bytes..4]);
         self.roffset += nr as i64;
-        if let Some(e) = err {
+        if let Some(e) = error {
             self.err = Some(no_eof(e));
             return;
         }
-        let n = u16::from_le_bytes([buf[0], buf[1]]);
-        let nn = u16::from_le_bytes([buf[2], buf[3]]);
+        let n = u16::from_le_bytes([buffer[0], buffer[1]]);
+        let nn = u16::from_le_bytes([buffer[2], buffer[3]]);
         if nn != !n {
             self.err = Some(FErr::Corrupt(self.roffset));
             return;
@@ -629,11 +629,11 @@ impl Inflate {
     fn copy_data(&mut self, r: &mut Br) {
         let end = self.dict.hist.len().min(self.dict.wr_pos + self.copy_len);
         let start = self.dict.wr_pos;
-        let (cnt, err) = read_full(r, &mut self.dict.hist[start..end]);
-        self.roffset += cnt as i64;
-        self.copy_len -= cnt;
-        self.dict.wr_pos += cnt;
-        if let Some(e) = err {
+        let (count, error) = read_full(r, &mut self.dict.hist[start..end]);
+        self.roffset += count as i64;
+        self.copy_len -= count;
+        self.dict.wr_pos += count;
+        if let Some(e) = error {
             self.err = Some(no_eof(e));
             return;
         }
@@ -710,11 +710,11 @@ impl Inflate {
 
     // copyHistory: Ok(true) when the copy is done, false when the window is full (the step is resumed with the copy)
     fn copy_history(&mut self) -> bool {
-        let mut cnt = self.dict.try_write_copy(self.copy_dist, self.copy_len);
-        if cnt == 0 {
-            cnt = self.dict.write_copy(self.copy_dist, self.copy_len);
+        let mut count = self.dict.try_write_copy(self.copy_dist, self.copy_len);
+        if count == 0 {
+            count = self.dict.write_copy(self.copy_dist, self.copy_len);
         }
-        self.copy_len -= cnt;
+        self.copy_len -= count;
         if self.dict.avail_write() == 0 || self.copy_len > 0 {
             let v = self.dict.read_flush();
             self.set_to_read(v);

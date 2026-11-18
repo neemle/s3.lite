@@ -33,8 +33,8 @@ pub fn new_seeded(seed: u64) -> Reader {
 }
 
 impl Read for Reader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut chunks = buf.chunks_exact_mut(8);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let mut chunks = buffer.chunks_exact_mut(8);
         for c in &mut chunks {
             c.copy_from_slice(&self.next().to_le_bytes());
         }
@@ -44,7 +44,7 @@ impl Read for Reader {
             let n = rem.len();
             rem.copy_from_slice(&b[..n]);
         }
-        Ok(buf.len())
+        Ok(buffer.len())
     }
 }
 
@@ -52,12 +52,12 @@ impl tokio::io::AsyncRead for Reader {
     fn poll_read(
         mut self: std::pin::Pin<&mut Self>,
         _cx: &mut std::task::Context<'_>,
-        buf: &mut tokio::io::ReadBuf<'_>,
+        buffer: &mut tokio::io::ReadBuf<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
-        let n = buf.remaining();
-        let mut tmp = vec![0u8; n];
-        let _ = Read::read(&mut *self, &mut tmp);
-        buf.put_slice(&tmp);
+        let n = buffer.remaining();
+        let mut temporary = vec![0u8; n];
+        let _ = Read::read(&mut *self, &mut temporary);
+        buffer.put_slice(&temporary);
         std::task::Poll::Ready(Ok(()))
     }
 }

@@ -11,12 +11,12 @@ const _OS_METRIC_INDEX: [u8; 20] = [0, 9, 17, 22, 28, 37, 46, 57, 68, 72, 88, 93
 impl OsMetric {
     pub fn string(&self) -> String {
         let i = *self;
-        let idx = i.0 as i64 - 0;
-        if idx < 0 || idx as usize >= _OS_METRIC_INDEX.len() - 1 {
+        let index = i.0 as i64 - 0;
+        if index < 0 || index as usize >= _OS_METRIC_INDEX.len() - 1 {
             return "osMetric(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        let idx = idx as usize;
-        _OS_METRIC_NAME[_OS_METRIC_INDEX[idx] as usize.._OS_METRIC_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _OS_METRIC_NAME[_OS_METRIC_INDEX[index] as usize.._OS_METRIC_INDEX[index + 1] as usize].to_string()
     }
 }
 

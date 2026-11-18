@@ -186,7 +186,7 @@ fn base64_decoding_reports_the_go_error_offset() {
 fn bucket_name_rules() {
     assert!(check_valid_bucket_name("my-bucket.1").is_ok());
     assert!(check_valid_bucket_name("abc").is_ok());
-    for (name, msg) in [
+    for (name, message) in [
         ("", "Bucket name cannot be empty"),
         ("   ", "Bucket name cannot be empty"),
         ("a/b", "Bucket name cannot contain path separators"),
@@ -201,7 +201,7 @@ fn bucket_name_rules() {
         ("-abc", "Bucket name contains invalid characters"),
         ("abc$", "Bucket name contains invalid characters"),
     ] {
-        assert_eq!(check_valid_bucket_name(name).unwrap_err(), msg, "{name:?}");
+        assert_eq!(check_valid_bucket_name(name).unwrap_err(), message, "{name:?}");
     }
     assert_eq!(check_valid_bucket_name(&"a".repeat(64)).unwrap_err(), "Bucket name cannot be longer than 63 characters");
     assert!(check_valid_bucket_name(&"a".repeat(63)).is_ok());

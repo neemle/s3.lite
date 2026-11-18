@@ -22,11 +22,11 @@ fn fail_on_key_access_error(err: &anyhow::Error) -> Result<()> {
 impl Conn for KmsConn {
     async fn version(&self) -> Result<String> {
         let c = self;
-        let (resp, err) = c.client.version(&kmsgo::VersionRequest::default()).await;
-        if resp.len() == 0 && err.is_some() {
-            return Err(err.unwrap());
+        let (response, error) = c.client.version(&kmsgo::VersionRequest::default()).await;
+        if response.len() == 0 && error.is_some() {
+            return Err(error.unwrap());
         }
-        Ok(resp[0].version.clone())
+        Ok(response[0].version.clone())
     }
 
     async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
@@ -36,67 +36,67 @@ impl Conn for KmsConn {
     async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let c = self;
         let mut stat: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(c.endpoints.len());
-        let (resp, err) = c.client.version(&kmsgo::VersionRequest::default()).await;
+        let (response, error) = c.client.version(&kmsgo::VersionRequest::default()).await;
 
-        for r in resp.iter() {
+        for r in response.iter() {
             stat.insert(r.host.clone(), admin_types::ITEM_ONLINE);
         }
-        for e in kmsgo::unwrap_host_errors(err.as_ref()) {
+        for e in kmsgo::unwrap_host_errors(error.as_ref()) {
             stat.insert(e.host, admin_types::ITEM_OFFLINE);
         }
         Ok(stat)
     }
 
-    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let c = self;
-        let resp = match c
+        let response = match c
             .client
             .list_keys(&kmsgo::ListRequest {
                 enclave: c.enclave.clone(),
-                prefix: req.prefix.clone(),
-                continue_at: req.continue_at.clone(),
-                limit: req.limit,
+                prefix: request.prefix.clone(),
+                continue_at: request.continue_at.clone(),
+                limit: request.limit,
             })
             .await
         {
             Ok(r) => r,
-            Err(err) => return Err(err_listing_keys_failed(err).into()),
+            Err(error) => return Err(err_listing_keys_failed(error).into()),
         };
 
-        let mut key_infos: Vec<admin_types::KMSKeyInfo> = (0..resp.items.len()).map(|_| Default::default()).collect();
-        for (i, v) in resp.items.iter().enumerate() {
+        let mut key_infos: Vec<admin_types::KMSKeyInfo> = (0..response.items.len()).map(|_| Default::default()).collect();
+        for (i, v) in response.items.iter().enumerate() {
             key_infos[i].name = v.name.clone();
             key_infos[i].created_at = v.created_at;
             key_infos[i].created_by = v.created_by.string();
         }
-        Ok((key_infos, resp.continue_at))
+        Ok((key_infos, response.continue_at))
     }
 
-    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
         let c = self;
-        if let Err(err) = c
+        if let Err(error) = c
             .client
-            .create_key(&c.enclave, &kmsgo::CreateKeyRequest { name: req.name.clone() })
+            .create_key(&c.enclave, &kmsgo::CreateKeyRequest { name: request.name.clone() })
             .await
         {
-            if s3lite_errkit::has(&err, &kmsgo::ERR_KEY_EXISTS) {
+            if s3lite_errkit::has(&error, &kmsgo::ERR_KEY_EXISTS) {
                 return Err(ERR_KEY_EXISTS.into());
             }
-            if s3lite_errkit::has(&err, &kmsgo::ERR_PERMISSION) {
+            if s3lite_errkit::has(&error, &kmsgo::ERR_PERMISSION) {
                 return Err(ERR_PERMISSION.into());
             }
-            return Err(err_key_creation_failed(err).into());
+            return Err(err_key_creation_failed(error).into());
         }
         Ok(())
     }
 
-    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         let c = self;
-        let aad = req.associated_data.marshal_text()?;
+        let aad = request.associated_data.marshal_text()?;
 
-        let name = if req.name == "" { c.default_key.clone() } else { req.name.clone() };
+        let name = if request.name == "" { c.default_key.clone() } else { request.name.clone() };
 
-        let resp = match c
+        let response = match c
             .client
             .generate_key(
                 &c.enclave,
@@ -109,31 +109,31 @@ impl Conn for KmsConn {
             .await
         {
             Ok(r) => r,
-            Err(err) => {
-                fail_on_key_access_error(&err)?;
-                return Err(err_key_generation_failed(err).into());
+            Err(error) => {
+                fail_on_key_access_error(&error)?;
+                return Err(err_key_generation_failed(error).into());
             }
         };
 
         Ok(DEK {
             key_id: name,
-            version: resp[0].version as i64,
-            plaintext: resp[0].plaintext.clone(),
-            ciphertext: resp[0].ciphertext.clone(),
+            version: response[0].version as i64,
+            plaintext: response[0].plaintext.clone(),
+            ciphertext: response[0].ciphertext.clone(),
         })
     }
 
-    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
         let c = self;
-        let aad = req.associated_data.marshal_text()?;
+        let aad = request.associated_data.marshal_text()?;
 
-        let (ciphertext, _) = parse_ciphertext(&req.ciphertext);
-        let resp = match c
+        let (ciphertext, _) = parse_ciphertext(&request.ciphertext);
+        let response = match c
             .client
             .decrypt(
                 &c.enclave,
                 &kmsgo::DecryptRequest {
-                    name: req.name.clone(),
+                    name: request.name.clone(),
                     ciphertext: ciphertext,
                     associated_data: aad,
                 },
@@ -141,12 +141,12 @@ impl Conn for KmsConn {
             .await
         {
             Ok(r) => r,
-            Err(err) => {
-                fail_on_key_access_error(&err)?;
-                return Err(err_decryption_failed(err).into());
+            Err(error) => {
+                fail_on_key_access_error(&error)?;
+                return Err(err_decryption_failed(error).into());
             }
         };
-        Ok(resp[0].plaintext.clone())
+        Ok(response[0].plaintext.clone())
     }
 
     // MAC generates the checksum of the given req.Message using the key

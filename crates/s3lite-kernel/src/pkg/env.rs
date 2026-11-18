@@ -54,8 +54,8 @@ pub fn get_value(key: &str, default_value: &str) -> String {
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
-fn go_trim_space(s: &str) -> &str {
-    s.trim_matches(|c: char| matches!(c, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (c as u32 > 0xff && c.is_whitespace()))
+fn go_trim_space(text: &str) -> &str {
+    text.trim_matches(|c: char| matches!(c, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (c as u32 > 0xff && c.is_whitespace()))
 }
 
 /// GetInt returns an integer if found in the environment
@@ -131,9 +131,9 @@ fn fetch_http_constituent_parts(u: &url::Url) -> (String, String, String) {
     (username, password, env_url)
 }
 
-fn b64url(b: &[u8]) -> String {
+fn b64url(bytes: &[u8]) -> String {
     use base64::Engine;
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
 // HS512 compact JWT with the same header and claims as jwx (alg, kid, typ + iss, sub, exp).
@@ -159,8 +159,8 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
         }
     }
     let client = b.build().expect("an HTTP client with the bundled TLS backend");
-    let resp = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
-    Ok(String::from_utf8_lossy(&resp.bytes().await?).into_owned())
+    let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
+    Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
 }
 
 // joinLookup turns a panic of the lookup thread into an error.
@@ -213,17 +213,17 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
     if v.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || v.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
         return match get_env_value_from_http(go_trim_space(&v), &key) {
-            Err(err) => match std::env::var_os(format!("_{}", key)) {
+            Err(error) => match std::env::var_os(format!("_{}", key)) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
-                None => Err(err),
+                None => Err(error),
             },
-            Ok((val, user, pwd)) => {
+            Ok((value, user, pwd)) => {
                 // Set the ENV value to _env value, this value is a fallback in-case of
                 // server restarts when webhook server is down.
                 // FIXME: Audit that the environment access only happens in single-threaded code.
-                unsafe { std::env::set_var(format!("_{}", key), &val) };
-                Ok((val, user, pwd))
+                unsafe { std::env::set_var(format!("_{}", key), &value) };
+                Ok((value, user, pwd))
             }
         };
     }
@@ -231,12 +231,12 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
 }
 
 // strconv.Atoi (base 10, int64): optional sign, digits only, "invalid syntax" / "value out of range" errors.
-fn go_atoi(s: &str) -> Result<i64> {
-    let fail = |why: &str| anyhow!("strconv.Atoi: parsing {:?}: {}", s, why);
-    let (neg, digits) = match s.as_bytes().first() {
-        Some(b'+') => (false, &s[1..]),
-        Some(b'-') => (true, &s[1..]),
-        _ => (false, s),
+fn go_atoi(text: &str) -> Result<i64> {
+    let fail = |why: &str| anyhow!("strconv.Atoi: parsing {:?}: {}", text, why);
+    let (neg, digits) = match text.as_bytes().first() {
+        Some(b'+') => (false, &text[1..]),
+        Some(b'-') => (true, &text[1..]),
+        _ => (false, text),
     };
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(fail("invalid syntax"));

@@ -8,13 +8,13 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 
-pub async fn authorize_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> APIErrorCode {
-    authorize_request_with_existing_tags_with(auth, ctx, r, action, "").await
+pub async fn authorize_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> APIErrorCode {
+    authorize_request_with_existing_tags_with(auth, ctx, request_head, action, "").await
 }
 
 // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
 // on the bucket of a request made for one of its objects.
-pub async fn authorize_bucket_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> APIErrorCode {
+pub async fn authorize_bucket_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> APIErrorCode {
     let req_info = logger::get_req_info(ctx);
     if req_info.is_none() {
         return ERR_ACCESS_DENIED;
@@ -23,7 +23,7 @@ pub async fn authorize_bucket_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     let object_name = req_info.object_name.get();
     req_info.set_object_name(String::new());
     scopeguard::defer! { req_info.set_object_name(object_name); }
-    authorize_request_with(auth, ctx, r, action).await
+    authorize_request_with(auth, ctx, request_head, action).await
 }
 
 
@@ -54,12 +54,12 @@ pub(crate) fn action_uses_object_version(action: policy::Action) -> bool {
     )
 }
 
-pub async fn authorize_request_with_existing_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, existing_tags: &str) -> APIErrorCode {
-    authorize_request_with_tags_with(auth, ctx, r, action, TagCtx { existing: existing_tags, request: None }).await
+pub async fn authorize_request_with_existing_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, existing_tags: &str) -> APIErrorCode {
+    authorize_request_with_tags_with(auth, ctx, request_head, action, TagCtx { existing: existing_tags, request: None }).await
 }
 
-pub async fn authorize_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
-    authorize_head_with_tags(auth, ctx, r, action, tags).await
+pub async fn authorize_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    authorize_head_with_tags(auth, ctx, request_head, action, tags).await
 }
 
 // authorizeHeadWith: authorizeRequestWith for a request given as plain data.
@@ -172,8 +172,8 @@ pub(crate) async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head
 // contract for trusted replication: DeleteObject and ReplicateDelete must be
 // allowed, while an explicit DeleteObjectVersion deny still blocks a named
 // version. Ordinary S3 requests never use this compatibility path.
-pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> APIErrorCode {
-    let s3_err = authorize_request_with(auth, ctx, r, policy::DELETE_OBJECT_ACTION).await;
+pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead) -> APIErrorCode {
+    let s3_err = authorize_request_with(auth, ctx, request_head, policy::DELETE_OBJECT_ACTION).await;
     if s3_err != ERR_NONE {
         return s3_err;
     }
@@ -185,18 +185,18 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, r:
     if req_info.version_id.get() == "" {
         return ERR_NONE;
     }
-    let cred = req_info.cred.get();
-    let mut values = get_condition_values_with_tags(auth.iam, r, "", &cred, TagCtx::default());
+    let credentials = req_info.cred.get();
+    let mut values = get_condition_values_with_tags(auth.iam, request_head, "", &credentials, TagCtx::default());
     values.insert("versionid".to_string(), vec![req_info.version_id.get()]);
     if !auth.iam.iam_sys.is_allowed(policy::Args {
-        account_name: cred.access_key.clone(),
-        groups: cred.groups.clone(),
+        account_name: credentials.access_key.clone(),
+        groups: credentials.groups.clone(),
         action: policy::DELETE_OBJECT_VERSION_ACTION,
         bucket_name: req_info.bucket_name.get(),
         condition_values: values,
         object_name: req_info.object_name.get(),
         is_owner: req_info.owner.get(),
-        claims: cred.claims.clone(),
+        claims: credentials.claims.clone(),
         deny_only: true,
         ..Default::default()
     }).await {

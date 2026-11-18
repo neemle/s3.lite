@@ -93,8 +93,8 @@ impl Entry {
         Some(vars)
     }
 
-    fn matches_head(&self, req: &RouteReq, query: &[(String, String)]) -> Option<HashMap<String, String>> {
-        (self.methods.contains(req.method) && self.matchers.iter().all(|m| m(req))).then(|| self.match_queries(query)).flatten()
+    fn matches_head(&self, request: &RouteReq, query: &[(String, String)]) -> Option<HashMap<String, String>> {
+        (self.methods.contains(request.method) && self.matchers.iter().all(|m| m(request))).then(|| self.match_queries(query)).flatten()
     }
 }
 
@@ -121,8 +121,8 @@ impl RouteTable {
     }
 
     /// Traces (and counts) the calls of the handlers.
-    pub fn traced(&mut self, cfg: TraceCfg) {
-        self.trace = Some(cfg);
+    pub fn traced(&mut self, config: TraceCfg) {
+        self.trace = Some(config);
     }
 
     /// What the table claims, for a surface that shares its path space with another (the routes have literal paths).
@@ -181,9 +181,9 @@ pub struct Claim {
 }
 
 impl Claim {
-    pub fn matches(&self, req: &RouteReq) -> bool {
-        let query = decoded_query(req.uri);
-        self.entries.iter().any(|e| e.path == req.uri.path() && e.matches_head(req, &query).is_some())
+    pub fn matches(&self, request: &RouteReq) -> bool {
+        let query = decoded_query(request.uri);
+        self.entries.iter().any(|e| e.path == request.uri.path() && e.matches_head(request, &query).is_some())
     }
 }
 
@@ -216,18 +216,18 @@ async fn dispatch_missing(req: Request) -> Response {
     missing_reply(false, &req)
 }
 
-async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: Request) -> Response {
+async fn dispatch(State(group): State<Arc<Group>>, parameters: RawPathParams, req: Request) -> Response {
     let query = decoded_query(req.uri());
     let head = RouteReq { method: req.method(), uri: req.uri(), headers: req.headers() };
     let mut method_mismatch = false;
     for e in &group.entries {
         method_mismatch |= !e.methods.contains(req.method());
         let Some(mut vars) = e.matches_head(&head, &query) else { continue };
-        vars.extend(params.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        vars.extend(parameters.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         if let Some(native) = &e.native {
             let run = |req: Request| native(RestReq::new(req), vars);
             return match group.trace {
-                Some(cfg) => traced(cfg, req, run).await,
+                Some(config) => traced(config, req, run).await,
                 None => run(req).await,
             };
         }
@@ -242,6 +242,6 @@ fn missing_reply(method_mismatch: bool, req: &Request) -> Response {
     } else {
         ("NotFound", "The requested API does not exist.", 404)
     };
-    let err = APIError { code: code.to_string(), description: description.to_string(), http_status_code: status, ..Default::default() };
-    super::json_error(&s3lite_ctx::Ctx::background(), err, req.uri().path())
+    let error = APIError { code: code.to_string(), description: description.to_string(), http_status_code: status, ..Default::default() };
+    super::json_error(&s3lite_ctx::Ctx::background(), error, req.uri().path())
 }

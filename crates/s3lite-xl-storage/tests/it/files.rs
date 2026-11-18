@@ -44,13 +44,13 @@ async fn write_all_and_read_all_round_trip_through_the_filesystem() {
 async fn reading_a_missing_file_or_volume_reports_the_typed_error() {
     let d = drive_with_volume("rmiss").await;
     let api = d.api();
-    let err = api.read_all(&ctx(), "bucket-a".into(), "nope".into()).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNotFound), "{err:#}");
-    let err = api
+    let error = api.read_all(&ctx(), "bucket-a".into(), "nope".into()).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
+    let error = api
         .read_all(&ctx(), "no-such-volume".into(), "nope".into())
         .await
         .unwrap_err();
-    assert!(is_storage_err(&err, &SE::VolumeNotFound), "{err:#}");
+    assert!(is_storage_err(&error, &SE::VolumeNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -72,11 +72,11 @@ async fn create_file_writes_the_declared_bytes_and_never_overwrites() {
     let api = d.api();
     let data = vec![7u8; 100_000];
     let mut rd = &data[..];
-    let src = FileSource {
+    let source = FileSource {
         size: data.len() as i64,
         reader: &mut rd,
     };
-    api.create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), src)
+    api.create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), source)
         .await
         .unwrap();
     assert_eq!(std::fs::read(d.path("bucket-a/o/part.1")).unwrap(), data);
@@ -102,13 +102,13 @@ async fn create_file_with_short_input_fails() {
     let d = drive_with_volume("short").await;
     let data = vec![1u8; 10];
     let mut rd = &data[..];
-    let src = FileSource {
+    let source = FileSource {
         size: 1000,
         reader: &mut rd,
     };
     let r = d
         .api()
-        .create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), src)
+        .create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), source)
         .await;
     assert!(r.is_err(), "10 bytes cannot satisfy a declared size of 1000");
 }
@@ -122,24 +122,24 @@ async fn read_file_and_read_file_stream_honour_offsets() {
         .await
         .unwrap();
 
-    let mut buf = vec![0u8; 300];
+    let mut buffer = vec![0u8; 300];
     let slice = FileSlice {
         offset: 1000,
-        buf: &mut buf,
+        buf: &mut buffer,
     };
     let n = api
         .read_file(&ctx(), StoragePath::new("bucket-a", "f"), slice, None)
         .await
         .unwrap();
     assert_eq!(n, 300);
-    assert_eq!(buf, data[1000..1300]);
+    assert_eq!(buffer, data[1000..1300]);
 
-    let mut st = api
+    let mut state = api
         .read_file_stream(&ctx(), StoragePath::new("bucket-a", "f"), 4000, 500)
         .await
         .unwrap();
     let mut got = Vec::new();
-    st.read_to_end(&mut got).await.unwrap();
+    state.read_to_end(&mut got).await.unwrap();
     assert_eq!(got, data[4000..4500]);
 }
 
@@ -204,11 +204,11 @@ async fn delete_removes_a_file_and_recursive_delete_a_tree() {
         !d.path("bucket-a/t").exists(),
         "the tree is gone (moved to trash or purged)"
     );
-    let err = api
+    let error = api
         .read_all(&ctx(), "bucket-a".into(), "t/b/c".into())
         .await
         .unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNotFound), "{err:#}");
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -218,23 +218,23 @@ async fn stat_info_file_reports_size_and_name() {
     api.write_all(&ctx(), "bucket-a".into(), "s/file".into(), vec![0u8; 321])
         .await
         .unwrap();
-    let st = api
+    let state = api
         .stat_info_file(&ctx(), "bucket-a".into(), "s/file".into(), false)
         .await
         .unwrap();
-    assert_eq!(st.len(), 1);
-    assert_eq!(st[0].size, 321);
-    assert!(st[0].name.ends_with("file"), "{}", st[0].name);
+    assert_eq!(state.len(), 1);
+    assert_eq!(state[0].size, 321);
+    assert!(state[0].name.ends_with("file"), "{}", state[0].name);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn paths_with_overlong_segments_are_refused() {
     let d = drive_with_volume("longname").await;
     let long = "x".repeat(300);
-    let err = d
+    let error = d
         .api()
         .write_all(&ctx(), "bucket-a".into(), long, b"1".to_vec())
         .await
         .unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNameTooLong), "{err:#}");
+    assert!(is_storage_err(&error, &SE::FileNameTooLong), "{error:#}");
 }

@@ -136,13 +136,13 @@ fn api_rejects_invalid_values() {
         (&[("bogus", "x")], "invalid keys (bogus)"),
     ];
     for (pairs, want) in cases {
-        let err = api_with(pairs).unwrap_err().to_string();
-        assert!(err.contains(want), "{pairs:?}: {err}");
+        let error = api_with(pairs).unwrap_err().to_string();
+        assert!(error.contains(want), "{pairs:?}: {error}");
     }
     drop(_e);
     let _e = env_with(&[("S3LITE_API_OBJECT_MAX_VERSIONS", "0")]);
-    let err = api::lookup_config(&api::DEFAULT_KVS).unwrap_err().to_string();
-    assert!(err.contains("invalid object max versions value: 0"), "{err}");
+    let error = api::lookup_config(&api::DEFAULT_KVS).unwrap_err().to_string();
+    assert!(error.contains("invalid object max versions value: 0"), "{error}");
     drop(_e);
     let _e = env_with(&[("S3LITE_API_OBJECT_MAX_VERSIONS", "lots")]);
     assert!(api::lookup_config(&api::DEFAULT_KVS).is_err());
@@ -214,8 +214,8 @@ fn batch_rejects_negative_and_bad_waits() {
         ("nope", "1s", "invalid keys"),
     ];
     for (k, v, want) in cases {
-        let err = batch_with(&[(k, v)]).unwrap_err().to_string();
-        assert!(err.contains(want), "{k}={v}: {err}");
+        let error = batch_with(&[(k, v)]).unwrap_err().to_string();
+        assert!(error.contains(want), "{k}={v}: {error}");
     }
 }
 

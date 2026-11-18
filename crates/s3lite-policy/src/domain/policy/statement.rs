@@ -304,13 +304,13 @@ impl Statement {
     }
 
     /// Equals checks if two statements are equal
-    pub fn equals(&self, st: &Statement) -> bool {
-        self.effect == st.effect
-            && self.actions.equals(&st.actions)
-            && self.not_actions.equals(&st.not_actions)
-            && self.resources.equals(&st.resources)
-            && self.not_resources.equals(&st.not_resources)
-            && self.conditions.equals(&st.conditions)
+    pub fn equals(&self, state: &Statement) -> bool {
+        self.effect == state.effect
+            && self.actions.equals(&state.actions)
+            && self.not_actions.equals(&state.not_actions)
+            && self.resources.equals(&state.resources)
+            && self.not_resources.equals(&state.not_resources)
+            && self.conditions.equals(&state.conditions)
     }
 
     /// Clone clones Statement structure

@@ -11,16 +11,16 @@ pub use s3lite_types::reloc::ilm::{RestoreRequestType, SELECT_RESTORE_REQUEST, E
 
 // enqueueTransitionImmediate enqueues obj for transition if eligible.
 // This is to be called after a successful upload of an object (version).
-pub async fn enqueue_transition_immediate(app: &AppState, obj: ObjectInfo, src: LcEventSrc) {
-    if let Ok(lc) = app.ilm.lifecycle_sys.get_value(&obj.bucket).await {
-        let event = lc.evaluate(&obj.to_lifecycle_opts());
+pub async fn enqueue_transition_immediate(app: &AppState, object: ObjectInfo, source: LcEventSrc) {
+    if let Ok(lc) = app.ilm.lifecycle_sys.get_value(&object.bucket).await {
+        let event = lc.evaluate(&object.to_lifecycle_opts());
         match event.action {
             lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
-                if obj.delete_marker || obj.is_dir {
+                if object.delete_marker || object.is_dir {
                     // nothing to transition
                     return;
                 }
-                app.ilm.transition_state.read().as_ref().unwrap().queue_transition_task(obj, event, src);
+                app.ilm.transition_state.read().as_ref().unwrap().queue_transition_task(object, event, source);
             }
             _ => {}
         }
@@ -35,14 +35,14 @@ pub async fn enqueue_transition_immediate(app: &AppState, obj: ObjectInfo, src: 
 pub(crate) async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: LcAuditEvent) -> Result<()> {
     let lc_event = lae.event.clone();
     let trace_fn = app.ilm.lifecycle_sys.trace(oi.clone());
-    let mut opts = ObjectOptions {
+    let mut options = ObjectOptions {
         versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&oi.bucket, &oi.name).await,
         version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&oi.bucket, &oi.name).await,
         expiration: ExpirationOptions { expire: true, ..Default::default() },
         ..Default::default()
     };
     if lc_event.action.delete_versioned() {
-        opts.version_id = oi.version_id.clone();
+        options.version_id = oi.version_id.clone();
     }
     let tags = lae.tags();
     if lc_event.action.delete_restored() {
@@ -56,12 +56,12 @@ pub(crate) async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx
         // marker that hides it, a suspended one strips the null version.
         // An empty version ID is the null version, as callers that read
         // it without the versioning of the bucket leave it.
-        opts.version_id = oi.version_id.clone();
-        if opts.version_id.is_empty() {
-            opts.version_id = NULL_VERSION_ID.to_string();
+        options.version_id = oi.version_id.clone();
+        if options.version_id.is_empty() {
+            options.version_id = NULL_VERSION_ID.to_string();
         }
-        opts.transition.expire_restored = true;
-        let res = ObjectLayer::delete_object(&object_api, ctx, &oi.bucket, &oi.name, opts.clone()).await;
+        options.transition.expire_restored = true;
+        let res = ObjectLayer::delete_object(&object_api, ctx, &oi.bucket, &oi.name, options.clone()).await;
         if res.is_ok() {
             // TODO consider including expiry of restored object to events we
             // notify.
@@ -71,20 +71,20 @@ pub(crate) async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx
     }
 
     // The targets must see the expiry delete (marker or noncurrent purge) like any other delete.
-    with_ilm_expiry_replication(app, ctx, &mut opts, &oi.bucket, &oi.name);
+    with_ilm_expiry_replication(app, ctx, &mut options, &oi.bucket, &oi.name);
 
     // Recheck the lifecycle decision and create the hot-tier tombstone before
     // touching the remote tier. If the lifecycle configuration changed after
     // the scanner queued this task, DeleteObject rejects the stale action while
     // the remote object is still protected.
-    let keep_remote = opts.version_id.is_empty() &&
-        (opts.versioned || (opts.version_suspended && !oi.version_id.is_empty() && oi.version_id != NULL_VERSION_ID));
+    let keep_remote = options.version_id.is_empty() &&
+        (options.versioned || (options.version_suspended && !oi.version_id.is_empty() && oi.version_id != NULL_VERSION_ID));
 
     // Delete the hot-tier namespace first. For a transitioned version this
     // leaves a durable free-version record until the remote delete succeeds;
     // that record is the retry point if the process stops between the two
     // operations.
-    let dobj = ObjectLayer::delete_object(&object_api, ctx, &oi.bucket, &oi.name, opts.clone()).await?;
+    let dobj = ObjectLayer::delete_object(&object_api, ctx, &oi.bucket, &oi.name, options.clone()).await?;
     schedule_ilm_expiry_replication(app, ctx, object_api.clone(), oi, &dobj);
 
     if !keep_remote {
@@ -113,7 +113,7 @@ pub(crate) async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx
 
     // Name what the delete did: a marker it created, or the version it
     // removed.
-    let event_name = ilm_expiry_event_name(&opts.version_id, &dobj);
+    let event_name = ilm_expiry_event_name(&options.version_id, &dobj);
     let mut obj_info = ObjectInfo {
         name: oi.name.clone(),
         version_id: dobj.version_id.clone(),
@@ -121,7 +121,7 @@ pub(crate) async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx
         ..Default::default()
     };
     if obj_info.version_id.is_empty() {
-        obj_info.version_id = opts.version_id.clone();
+        obj_info.version_id = options.version_id.clone();
     }
     // Notify object deleted event.
     send_event_to(app, EventArgs {
@@ -141,8 +141,8 @@ pub(crate) fn gen_transition_obj_name(deployment_id: &str, bucket: &str) -> Resu
     let u = uuid::Uuid::new_v4();
     let us = u.to_string();
     let hash = xxh3_64(path_join(&[deployment_id, bucket]).as_bytes());
-    let obj = format!("{}/{}/{}/{}", format!("{:x}", hash), &us[0..2], &us[2..4], us);
-    Ok(obj)
+    let object = format!("{}/{}/{}/{}", format!("{:x}", hash), &us[0..2], &us[2..4], us);
+    Ok(object)
 }
 
 // transition object to target specified by the transition ARN. When an object is transitioned to another
@@ -151,7 +151,7 @@ pub(crate) fn gen_transition_obj_name(deployment_id: &str, bucket: &str) -> Resu
 // to the transition tier without decrypting or re-encrypting.
 pub(crate) async fn transition_object(app: &AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: LcAuditEvent) -> Result<()> {
     let time_ilm = app.scanner.scanner_metrics.time_ilm(lae.event.action);
-    let opts = ObjectOptions {
+    let options = ObjectOptions {
         transition: TransitionOptions {
             status: lifecycle::TRANSITION_PENDING.to_string(),
             tier: lae.event.storage_class.clone(),
@@ -165,12 +165,12 @@ pub(crate) async fn transition_object(app: &AppState, ctx: &Ctx, object_api: Arc
         m_time: oi.mod_time,
         ..Default::default()
     };
-    let err = object_api.transition_object(ctx, &oi.bucket, &oi.name, opts).await;
+    let error = object_api.transition_object(ctx, &oi.bucket, &oi.name, options).await;
     // defer func() { if err != nil { return }; timeILM(1) }()
-    if err.is_ok() {
+    if error.is_ok() {
         time_ilm(1);
     }
-    err
+    error
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -226,15 +226,15 @@ pub(crate) fn audit_tier_actions(tiers: &'static TiersState, ctx: &Ctx, tier: &s
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
-pub async fn get_transitioned_object_reader(cfg: &'static ConfigState, tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn get_transitioned_object_reader(config: &'static ConfigState, tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, oi: &ObjectInfo, options: ObjectOptions) -> Result<GetObjectReader> {
     let tgt_client = match tiers.tier_config_mgr.get_driver(ctx, &oi.transitioned_object.tier).await {
         Ok(c) => c,
-        Err(err) => return Err(anyhow!("transition storage class not configured: {err}")),
+        Err(error) => return Err(anyhow!("transition storage class not configured: {error}")),
     };
 
-    let (mut fn_, off, length) = match new_get_object_reader(cfg, rs.cloned(), oi.clone(), &opts, h).await {
+    let (mut fn_, off, length) = match new_get_object_reader(config, rs.cloned(), oi.clone(), &options, headers).await {
         Ok(v) => v,
-        Err(err) => return Err(error_resp_to_object_error(err, &[bucket, object])),
+        Err(error) => return Err(error_resp_to_object_error(error, &[bucket, object])),
     };
     let mut gopts = WarmBackendGetOpts::default();
 
@@ -250,5 +250,5 @@ pub async fn get_transitioned_object_reader(cfg: &'static ConfigState, tiers: &'
     let closer: Box<dyn FnOnce() + Send> = Box::new(move || {
         time_tier_action(None);
     });
-    return fn_(Box::new(reader), h, vec![closer]).await;
+    return fn_(Box::new(reader), headers, vec![closer]).await;
 }

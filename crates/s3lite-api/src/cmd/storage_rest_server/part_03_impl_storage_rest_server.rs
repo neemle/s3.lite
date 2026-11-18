@@ -15,11 +15,11 @@ impl StorageRESTServer {
         let volume = p.volume.clone();
         let file_path = p.file_path.clone();
 
-        let resp = match self.get_storage().unwrap().check_parts(&ctx, volume, file_path, p.fi.clone()).await {
+        let response = match self.get_storage().unwrap().check_parts(&ctx, volume, file_path, p.fi.clone()).await {
             Err(err) => return grid::new_remote_err(Some(&err)),
             Ok(r) => r,
         };
-        let _ = out.send(resp).await;
+        let _ = out.send(response).await;
         grid::new_remote_err(None)
     }
 
@@ -44,19 +44,19 @@ impl StorageRESTServer {
         let file_path = p.file_path.clone();
 
         match self.get_storage().unwrap().read_all(&Ctx::default(), volume, file_path).await {
-            Ok(buf) => (Some(Box::new(grid::new_bytes_with(buf))), grid::new_remote_err(None)),
+            Ok(buffer) => (Some(Box::new(grid::new_bytes_with(buffer))), grid::new_remote_err(None)),
             Err(err) => (Some(Box::new(grid::new_bytes_with(Vec::new()))), grid::new_remote_err(Some(&err))),
         }
     }
 
     // ReadXLHandlerWS - read xl.meta for an object at path.
-    pub(crate) async fn read_xl_handler_ws(&self, params: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
-        if !self.check_id(&params.get_value(STORAGE_REST_DISK_ID)) {
+    pub(crate) async fn read_xl_handler_ws(&self, parameters: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
+        if !self.check_id(&parameters.get_value(STORAGE_REST_DISK_ID)) {
             return (None, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
 
-        let volume = params.get_value(STORAGE_REST_VOLUME);
-        let file_path = params.get_value(STORAGE_REST_FILE_PATH);
+        let volume = parameters.get_value(STORAGE_REST_VOLUME);
+        let file_path = parameters.get_value(STORAGE_REST_FILE_PATH);
         match self.get_storage().unwrap().read_xl(&Ctx::default(), volume, file_path, false).await {
             Err(err) => (None, grid::new_remote_err(Some(&err))),
             Ok(rf) => (Some(Box::new(rf)), None),
@@ -64,14 +64,14 @@ impl StorageRESTServer {
     }
 
     // ListDirHandler - list a directory.
-    pub(crate) async fn list_dir_handler(&self, ctx: Ctx, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
-        if !self.check_id(&params.get_value(STORAGE_REST_DISK_ID)) {
+    pub(crate) async fn list_dir_handler(&self, ctx: Ctx, parameters: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
+        if !self.check_id(&parameters.get_value(STORAGE_REST_DISK_ID)) {
             return grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
-        let volume = params.get_value(STORAGE_REST_VOLUME);
-        let dir_path = params.get_value(STORAGE_REST_DIR_PATH);
-        let origvolume = params.get_value(STORAGE_REST_ORIG_VOLUME);
-        let count: isize = match params.get_value(STORAGE_REST_COUNT).parse::<isize>() {
+        let volume = parameters.get_value(STORAGE_REST_VOLUME);
+        let dir_path = parameters.get_value(STORAGE_REST_DIR_PATH);
+        let origvolume = parameters.get_value(STORAGE_REST_ORIG_VOLUME);
+        let count: isize = match parameters.get_value(STORAGE_REST_COUNT).parse::<isize>() {
             Err(err) => return grid::new_remote_err(Some(&anyhow::Error::from(err))),
             Ok(n) => n,
         };
@@ -105,13 +105,13 @@ impl StorageRESTServer {
             return (None, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
 
-        let resp = self
+        let response = self
             .get_storage()
             .unwrap()
             .rename_data(&Ctx::default(), p.src_volume.clone(), p.src_path.clone(), p.fi.clone(), p.dst_volume.clone(), p.dst_path.clone(), p.opts.clone())
             .await;
-        match resp {
-            Ok(resp) => (Some(Box::new(resp)), grid::new_remote_err(None)),
+        match response {
+            Ok(response) => (Some(Box::new(response)), grid::new_remote_err(None)),
             Err(err) => (Some(Box::new(RenameDataResp::default())), grid::new_remote_err(Some(&err))),
         }
     }

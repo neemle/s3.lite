@@ -57,8 +57,8 @@ impl Rules {
 
     // Add - adds pattern and target ID.
     pub fn add_entry(&mut self, pattern: &str, target_id: TargetID) {
-        let cur = self.0.get(pattern).cloned().unwrap_or_default();
-        self.0.insert(pattern.to_string(), new_target_id_set(&[target_id]).union(&cur));
+        let current = self.0.get(pattern).cloned().unwrap_or_default();
+        self.0.insert(pattern.to_string(), new_target_id_set(&[target_id]).union(&current));
     }
 
     // MatchSimple - returns true one of the matching object name in rules.
@@ -100,8 +100,8 @@ impl Rules {
         let mut nrules = self.duplicate();
 
         for (pattern, target_id_set) in rules2.0.iter() {
-            let cur = nrules.0.get(pattern).cloned().unwrap_or_default();
-            nrules.0.insert(pattern.clone(), cur.union(target_id_set));
+            let current = nrules.0.get(pattern).cloned().unwrap_or_default();
+            nrules.0.insert(pattern.clone(), current.union(target_id_set));
         }
 
         nrules

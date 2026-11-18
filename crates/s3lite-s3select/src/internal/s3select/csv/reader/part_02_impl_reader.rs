@@ -18,7 +18,7 @@ pub(crate) type NewCsvReader = Arc<dyn Fn(Box<dyn Read + Send>) -> csv::Reader +
 impl Reader {
     /// Read - reads single record.
     /// Once Read is called the previous record should no longer be referenced.
-    pub fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let r = self;
         r.advance_to_unread_record()?;
         let csv_record = std::mem::take(&mut r.current[r.records_read]);
@@ -37,7 +37,7 @@ impl Reader {
                 column_names.iter().enumerate().map(|(i, name)| (name.clone(), i as i64)).collect();
             r.name_index_map = Some(Arc::new(name_index_map));
         }
-        let mut dst_rec = reuse_record(dst);
+        let mut dst_rec = reuse_record(destination);
         dst_rec.column_names = r.column_names.clone().unwrap();
         dst_rec.csv_record = csv_record;
         dst_rec.name_index_map = r.name_index_map.clone().unwrap();
@@ -87,8 +87,8 @@ impl Reader {
     /// nextSplit will attempt to skip a number of bytes and
     /// return the buffer until the next newline occurs.
     /// The last block will be sent along with an io.EOF.
-    pub(crate) fn next_split(&self, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
-        next_split(&self.buf, skip, dst)
+    pub(crate) fn next_split(&self, skip: usize, destination: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+        next_split(&self.buf, skip, destination)
     }
 
     /// startReaders will read the header if needed and spin up a parser
@@ -240,9 +240,9 @@ impl BlockParser {
                     continue;
                 }
             };
-            let (all, err) = self.parse_block(input);
-            if let Some(err) = err {
-                *in_.err.lock() = Some(err);
+            let (all, error) = self.parse_block(input);
+            if let Some(error) = error {
+                *in_.err.lock() = Some(error);
             }
             // We don't need the input any more.
             *in_.input.lock() = None;
@@ -262,29 +262,29 @@ impl BlockParser {
 
     // decodes all records of one block
     fn parse_block(&self, input: Vec<u8>) -> (Vec<Vec<String>>, Option<Error>) {
-        let mut dst = self.csv_dst_pool.get_value();
-        if dst.len() < 1000 {
-            dst = Vec::with_capacity(1000);
+        let mut destination = self.csv_dst_pool.get_value();
+        if destination.len() < 1000 {
+            destination = Vec::with_capacity(1000);
         }
 
         // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
         // buffer is moved into the csv reader and not returned to bufferPool.
         let mut cr = (self.new_reader)(Box::new(std::io::Cursor::new(input)));
-        let mut all: Vec<Vec<String>> = Vec::with_capacity(dst.capacity());
-        let err = read_all_records(&mut cr, &mut dst, &mut all).err();
+        let mut all: Vec<Vec<String>> = Vec::with_capacity(destination.capacity());
+        let err = read_all_records(&mut cr, &mut destination, &mut all).err();
         (all, err)
     }
 }
 
 // Read all records until EOF or another error; rows of `dst` are recycled for the result.
-fn read_all_records(cr: &mut csv::Reader, dst: &mut [Vec<String>], all: &mut Vec<Vec<String>>) -> Result<()> {
+fn read_all_records(cr: &mut csv::Reader, destination: &mut [Vec<String>], all: &mut Vec<Vec<String>>) -> Result<()> {
     loop {
         let record = match cr.read_into() {
             Ok(record) => record,
             Err(err) if is_eof(&err) => return Ok(()),
             Err(err) => return Err(Error::new(err_csv_parsing_error(err))),
         };
-        let mut rec_dst: Vec<String> = dst.get_mut(all.len()).map(std::mem::take).unwrap_or_default();
+        let mut rec_dst: Vec<String> = destination.get_mut(all.len()).map(std::mem::take).unwrap_or_default();
         if rec_dst.capacity() < record.len() {
             rec_dst = vec![String::new(); record.len()];
         }
@@ -295,39 +295,39 @@ fn read_all_records(cr: &mut csv::Reader, dst: &mut [Vec<String>], all: &mut Vec
 }
 
 /// nextSplit (free function form of Reader.nextSplit so that the splitter thread can call it).
-pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
-    let mut dst = dst;
-    let mut buf = rbuf.lock();
-    if dst.capacity() < skip {
-        dst = Vec::with_capacity(skip + 1024);
+pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+    let mut destination = destination;
+    let mut buffer = rbuf.lock();
+    if destination.capacity() < skip {
+        destination = Vec::with_capacity(skip + 1024);
     }
-    dst.resize(skip, 0);
+    destination.resize(skip, 0);
     if skip > 0
-        && let Some(err) = read_skipped(&mut buf, &mut dst)
+        && let Some(err) = read_skipped(&mut buffer, &mut destination)
     {
-        return (dst, Some(err));
+        return (destination, Some(err));
     }
 
     // Track how much of the last logical record is already present in the
     // prefetched block so we enforce the 1 MiB record-size limit rather than a
     // smaller implicit block-size limit.
-    let mut tail_len = dst.len();
-    if let Some(i) = dst.iter().rposition(|&b| b == b'\n') {
-        tail_len = dst.len() - i - 1;
+    let mut tail_len = destination.len();
+    if let Some(i) = destination.iter().rposition(|&b| b == b'\n') {
+        tail_len = destination.len() - i - 1;
     }
-    let tail_start = dst.len() - tail_len;
+    let tail_start = destination.len() - tail_len;
     if tail_len > MAX_CHARS_PER_RECORD {
-        return record_too_long(dst, tail_start);
+        return record_too_long(destination, tail_start);
     }
-    read_until_newline(&mut buf, dst, tail_len)
+    read_until_newline(&mut buffer, destination, tail_len)
 }
 
 // fills `dst` (already sized to the number of bytes to skip) from the input; an EOF after some
 // but not all bytes is reported as io.EOF.
-fn read_skipped(buf: &mut BufioReader, dst: &mut Vec<u8>) -> Option<Error> {
+fn read_skipped(buffer: &mut BufioReader, destination: &mut Vec<u8>) -> Option<Error> {
     // io.ReadFull(r.buf, dst)
-    let (n, err) = crate::internal::ioutil::io_read_full(buf, &mut dst[..]);
-    dst.truncate(n);
+    let (n, err) = crate::internal::ioutil::io_read_full(buffer, &mut destination[..]);
+    destination.truncate(n);
     let err = err?;
     // If an EOF happens after reading some but not all the bytes,
     // ReadFull returns ErrUnexpectedEOF; io.EOF and io.ErrUnexpectedEOF are both
@@ -339,27 +339,27 @@ fn read_skipped(buf: &mut BufioReader, dst: &mut Vec<u8>) -> Option<Error> {
 }
 
 // the last record exceeds the S3 Select record-size limit: drop its partial bytes
-fn record_too_long(mut dst: Vec<u8>, tail_start: usize) -> (Vec<u8>, Option<Error>) {
-    dst.truncate(tail_start);
-    (dst, Some(Error::new(err_over_max_record_size(err_line_too_long()))))
+fn record_too_long(mut destination: Vec<u8>, tail_start: usize) -> (Vec<u8>, Option<Error>) {
+    destination.truncate(tail_start);
+    (destination, Some(Error::new(err_over_max_record_size(err_line_too_long()))))
 }
 
 // Read until the next line while keeping the last record within the S3
 // Select 1 MiB record-size limit.
-fn read_until_newline(buf: &mut BufioReader, mut dst: Vec<u8>, mut tail_len: usize) -> (Vec<u8>, Option<Error>) {
-    let tail_start = dst.len() - tail_len;
+fn read_until_newline(buffer: &mut BufioReader, mut destination: Vec<u8>, mut tail_len: usize) -> (Vec<u8>, Option<Error>) {
+    let tail_start = destination.len() - tail_len;
     loop {
-        let (in_, err) = buf.read_slice(b'\n');
+        let (in_, err) = buffer.read_slice(b'\n');
         // the delimiter itself does not count when the line is complete
         let line_len = if err.is_none() { in_.len() - 1 } else { in_.len() };
         if tail_len + line_len > MAX_CHARS_PER_RECORD {
-            return record_too_long(dst, tail_start);
+            return record_too_long(destination, tail_start);
         }
-        dst.extend_from_slice(&in_);
+        destination.extend_from_slice(&in_);
         match err {
-            None => return (dst, None),
+            None => return (destination, None),
             Some(BufioErr::ErrBufferFull) => tail_len += in_.len(),
-            Some(BufioErr::Other(err)) => return (dst, Some(err)),
+            Some(BufioErr::Other(err)) => return (destination, Some(err)),
         }
     }
 }

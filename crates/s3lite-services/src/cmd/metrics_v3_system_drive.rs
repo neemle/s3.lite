@@ -198,7 +198,7 @@ impl MetricValues {
 
 /// loadDriveMetrics - `MetricsLoaderFn` for node drive metrics.
 pub(crate) fn load_drive_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(drive_metrics) = c.drive_metrics.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) else {
+    let Ok(drive_metrics) = c.drive_metrics.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 

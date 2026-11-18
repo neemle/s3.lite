@@ -39,8 +39,8 @@ use std::sync::{Arc, Mutex};
 /// Below this size an object is stored as it is, whatever the compression settings say.
 pub(crate) const MIN_COMPRESSIBLE_SIZE: i64 = 4096;
 
-pub(crate) async fn put_object(req: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
-    put_object_as(req, Origin::PUT).await
+pub(crate) async fn put_object(request: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
+    put_object_as(request, Origin::PUT).await
 }
 
 /// The API a write answers as: the name the request log and the audit record carry, and the event it announces.
@@ -56,9 +56,9 @@ impl Origin {
     pub(crate) const POST: Origin = Origin { api: "PostPolicyBucket", event: event::OBJECT_CREATED_POST };
 }
 
-pub(crate) async fn put_object_as(mut req: S3Request<PutObjectInput>, origin: Origin) -> S3Result<S3Response<PutObjectOutput>> {
-    let mut job = Job::prepare(&req, origin).await?;
-    let body = body_reader(req.input.body.take(), req.trailing_headers.clone(), job.trailers.clone());
+pub(crate) async fn put_object_as(mut request: S3Request<PutObjectInput>, origin: Origin) -> S3Result<S3Response<PutObjectOutput>> {
+    let mut job = Job::prepare(&request, origin).await?;
+    let body = body_reader(request.input.body.take(), request.trailing_headers.clone(), job.trailers.clone());
     let mut pipe = job.pipeline(body)?;
     let verdict = job.preconditions();
     let info = object_info_fn(&job.w);
@@ -66,8 +66,8 @@ pub(crate) async fn put_object_as(mut req: S3Request<PutObjectInput>, origin: Or
     job.replication_state().await;
     let key = put_enc::encrypt(&job.w, &mut pipe, &mut job.metadata, &mut job.opts).await?;
     let sweeper = job.sweeper(&info).await;
-    let oi = job.store(pipe, &verdict).await?;
-    job.finish(oi, key, sweeper).await
+    let object_info = job.store(pipe, &verdict).await?;
+    job.finish(object_info, key, sweeper).await
 }
 
 /// The streams of the stored object: what the object layer reads, and what it reports back to the client.
@@ -91,14 +91,14 @@ struct Job {
 }
 
 impl Job {
-    async fn prepare(req: &S3Request<PutObjectInput>, origin: Origin) -> S3Result<Job> {
-        let (bucket, key) = (&req.input.bucket, &req.input.key);
-        let mut w = Write::open(origin.api, req, bucket, key)?;
-        if req.input.write_offset_bytes.is_some() {
+    async fn prepare(request: &S3Request<PutObjectInput>, origin: Origin) -> S3Result<Job> {
+        let (bucket, key) = (&request.input.bucket, &request.input.key);
+        let mut w = Write::open(origin.api, request, bucket, key)?;
+        if request.input.write_offset_bytes.is_some() {
             return Err(from_code(ERR_NOT_IMPLEMENTED)); // append writes are an S3 Express feature
         }
         let md5 = precheck(&w.head)?;
-        let size = checked_size(req.input.content_length)?;
+        let size = checked_size(request.input.content_length)?;
         let mut metadata = metadata_of(&mut w)?;
         w.allowed(policy::PUT_OBJECT_ACTION, metadata.get(xhttp::AMZ_OBJECT_TAGGING).map(String::as_str)).await?;
         w.admit(size).await?;
@@ -108,8 +108,8 @@ impl Job {
             w.apply_default_encryption().await;
         }
         let trailers = trailer_slot();
-        let opts = put_opts(&w, &mut metadata).await?;
-        Ok(Job { origin, w, metadata, opts, raw_ssec, size, md5, trailers })
+        let options = put_opts(&w, &mut metadata).await?;
+        Ok(Job { origin, w, metadata, opts: options, raw_ssec, size, md5, trailers })
     }
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
@@ -193,9 +193,9 @@ impl Job {
         let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         { let h = &mut sink.headers; hash::transfer_checksum_header(h, &self.w.head.headers, Some(&trailer)); }
         self.after_write(&oi, sweeper);
-        let mut resp = S3Response::new(PutObjectOutput { e_tag: etag(&shown.e_tag), ..Default::default() });
-        sink.apply(&mut resp);
-        Ok(resp)
+        let mut response = S3Response::new(PutObjectOutput { e_tag: etag(&shown.e_tag), ..Default::default() });
+        sink.apply(&mut response);
+        Ok(response)
     }
 
     /// Replica statistics and the tiering follow-ups: transition the new version when eligible, drop the replaced copy.
@@ -234,31 +234,31 @@ pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
 }
 
 /// The user metadata and system headers to store; the object tagging header must hold valid tags.
-pub(crate) fn metadata_of(w: &mut Write) -> S3Result<HashMap<String, String>> {
-    let metadata = extract_metadata_from_req(&w.cx.ctx, &mut w.head).map_err(|e| w.fail(&e))?;
+pub(crate) fn metadata_of(writer: &mut Write) -> S3Result<HashMap<String, String>> {
+    let metadata = extract_metadata_from_req(&writer.cx.ctx, &mut writer.head).map_err(|e| writer.fail(&e))?;
     let tagging = metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
     if !tagging.is_empty() {
-        tags::parse_object_tags(&tagging).map_err(|e| w.fail(&e))?;
+        tags::parse_object_tags(&tagging).map_err(|e| writer.fail(&e))?;
     }
     Ok(metadata)
 }
 
-async fn put_opts(w: &Write, metadata: &mut HashMap<String, String>) -> S3Result<ObjectOptions> {
-    let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    let opts = put_opts_from_req(&w.state.buckets, &w.cx.ctx, &w.head, target, Some(metadata.clone())).await.map_err(|e| w.fail(&e))?;
-    if opts.replication_request && !opts.replication_source_tagging_timestamp.is_zero() {
+async fn put_opts(writer: &Write, metadata: &mut HashMap<String, String>) -> S3Result<ObjectOptions> {
+    let target = ObjRef { bucket: &writer.bucket, object: &writer.key };
+    let options = put_opts_from_req(&writer.state.buckets, &writer.cx.ctx, &writer.head, target, Some(metadata.clone())).await.map_err(|e| writer.fail(&e))?;
+    if options.replication_request && !options.replication_source_tagging_timestamp.is_zero() {
         let key = format!("{}{}", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, s3lite_types::reloc::replication::TAGGING_TIMESTAMP);
-        metadata.insert(key, opts.replication_source_tagging_timestamp.to_rfc3339_nano());
+        metadata.insert(key, options.replication_source_tagging_timestamp.to_rfc3339_nano());
     }
-    Ok(opts)
+    Ok(options)
 }
 
 /// The object layer's `GetObjectInfo` as the callback the lock and sweep helpers take.
-pub(crate) fn object_info_fn(w: &Write) -> GetObjectInfoFn {
-    let objects = w.cx.objects.clone();
-    Arc::new(move |ctx, bucket, object, opts| {
+pub(crate) fn object_info_fn(writer: &Write) -> GetObjectInfoFn {
+    let objects = writer.cx.objects.clone();
+    Arc::new(move |ctx, bucket, object, options| {
         let objects = objects.clone();
-        Box::pin(async move { objects.get_object_info(&ctx, &bucket, &object, opts).await })
+        Box::pin(async move { objects.get_object_info(&ctx, &bucket, &object, options).await })
     })
 }
 
@@ -285,19 +285,19 @@ impl Compression {
 }
 
 /// Compresses the body; the client's bytes (size, MD5, checksum) are verified before the compressor sees them.
-fn compress(w: &Write, input: Input, metadata: &mut HashMap<String, String>, trailers: &Trailers) -> S3Result<(Input, Compression)> {
+fn compress(writer: &Write, input: Input, metadata: &mut HashMap<String, String>, trailers: &Trailers) -> S3Result<(Input, Compression)> {
     let prefix = s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
-    let actual = hash::new_reader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
-    actual.add_checksum(&w.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
-    Ok(compressed(w, Arc::new(actual), input.size))
+    let actual = hash::new_reader(&writer.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| writer.fail(&e))?;
+    actual.add_checksum(&writer.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
+    Ok(compressed(writer, Arc::new(actual), input.size))
 }
 
 /// The compressor over the verified plaintext reader; what it hands on is of unknown size.
-pub(crate) fn compressed(w: &Write, actual: Arc<hash::Reader>, size: i64) -> (Input, Compression) {
+pub(crate) fn compressed(writer: &Write, actual: Arc<hash::Reader>, size: i64) -> (Input, Compression) {
     let checksum = actual.checksum();
-    let wants_encryption = crypto::requested(&w.head.headers);
+    let wants_encryption = crypto::requested(&writer.head.headers);
     let (s2c, cb) = new_s2_compress_reader(Box::new(hash::ArcReaderIo(actual.clone())), size, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(crate::chain::CloserRead(s2c.clone())), actual).boxed();
@@ -315,27 +315,27 @@ pub(crate) struct HashMode {
 }
 
 /// The hash reader of the stored stream (a UUID stands for the MD5 where the content hash is not an ETag).
-pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode, trailers: &Trailers) -> S3Result<Arc<hash::Reader>> {
+pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Trailers) -> S3Result<Arc<hash::Reader>> {
     let opts = hash::Options {
         size: input.size,
         md5_hex: input.md5,
         sha256_hex: input.sha256,
         actual_size: input.actual,
-        force_md5: force_md5(w.state, &w.head.headers, mode.kms),
+        force_md5: force_md5(writer.state, &writer.head.headers, mode.kms),
         ..Default::default()
     };
-    let reader = hash::new_reader_with_opts(&w.cx.ctx, input.reader, opts).map_err(|e| w.fail(&e))?;
+    let reader = hash::new_reader_with_opts(&writer.cx.ctx, input.reader, opts).map_err(|e| writer.fail(&e))?;
     if input.size >= 0 || mode.ignore_checksum_value {
-        reader.add_checksum(&w.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
+        reader.add_checksum(&writer.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     }
     Ok(Arc::new(reader))
 }
 
 /// A random UUID replaces the MD5 ETag for SSE-KMS and SSE-C requests (and outside strict S3 compatibility) unless the
 /// client asked for MD5 verification.
-fn force_md5(state: &AppState, h: &HeaderMap, kms: bool) -> Vec<u8> {
-    let random = kms || crypto::SSEC.is_requested(h) || !state.rt.server_ctxt.read().strict_s3_compat;
-    if !etagpkg::content_md5_requested(h) && random { must_get_uuid_bytes() } else { Vec::new() }
+fn force_md5(state: &AppState, headers: &HeaderMap, kms: bool) -> Vec<u8> {
+    let random = kms || crypto::SSEC.is_requested(headers) || !state.rt.server_ctxt.read().strict_s3_compat;
+    if !etagpkg::content_md5_requested(headers) && random { must_get_uuid_bytes() } else { Vec::new() }
 }
 
 /// The SHA-256 of the empty body, which broken clients declare for a body they send.
@@ -375,8 +375,8 @@ pub(crate) fn body_reader(body: Option<StreamingBlob>, trailing: Option<Trailing
 
 fn copy_trailers(trailing: Option<&TrailingHeaders>, slot: &Trailers) {
     let Some(headers) = trailing.and_then(|t| t.take()) else { return };
-    let mut dst = slot.lock().unwrap();
+    let mut destination = slot.lock().unwrap();
     for (k, v) in headers.iter() {
-        dst.append(k.clone(), v.clone());
+        destination.append(k.clone(), v.clone());
     }
 }

@@ -139,36 +139,36 @@ fn parse_captures(p: LayoutParts, caps: &regex::Captures<'_>) -> Result<ParsedTi
     Ok(t)
 }
 
-fn time_from_parsed(t: &ParsedTime, s: &str) -> Result<Time> {
+fn time_from_parsed(t: &ParsedTime, text: &str) -> Result<Time> {
     let tz = chrono::FixedOffset::east_opt(t.offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
     let nd = chrono::NaiveDate::from_ymd_opt(t.year, t.month, t.day)
-        .ok_or_else(|| anyhow!("parsing time \"{s}\": day out of range"))?;
+        .ok_or_else(|| anyhow!("parsing time \"{text}\": day out of range"))?;
     let nt = chrono::NaiveTime::from_hms_nano_opt(t.hour, t.min, t.sec, t.nsec)
-        .ok_or_else(|| anyhow!("parsing time \"{s}\": hour out of range"))?;
+        .ok_or_else(|| anyhow!("parsing time \"{text}\": hour out of range"))?;
     match tz.from_local_datetime(&nd.and_time(nt)).single() {
         Some(t) => Ok(t),
-        None => Err(anyhow!("parsing time \"{s}\": invalid")),
+        None => Err(anyhow!("parsing time \"{text}\": invalid")),
     }
 }
 
 // goTimeParse - minimal emulation of Go's time.Parse(layout, s) for the layouts above.
-fn go_time_parse(layout: &str, s: &str) -> Result<Time> {
+fn go_time_parse(layout: &str, text: &str) -> Result<Time> {
     // TODO(port): hand-rolled emulation of time.Parse for the six layouts in tformats.
     let parts = layout_parts_of(layout);
     let re = regex::Regex::new(&layout_pattern(parts)).unwrap();
-    let Some(caps) = re.captures(s) else {
-        return Err(match crate::vendor::time::parse_text(layout, s) {
+    let Some(caps) = re.captures(text) else {
+        return Err(match crate::vendor::time::parse_text(layout, text) {
             Err(e) => e,
-            Ok(_) => anyhow!("parsing time \"{s}\" as \"{layout}\": cannot parse"),
+            Ok(_) => anyhow!("parsing time \"{text}\" as \"{layout}\": cannot parse"),
         })
     };
-    time_from_parsed(&parse_captures(parts, &caps)?, s)
+    time_from_parsed(&parse_captures(parts, &caps)?, text)
 }
 
 // goTimeFormat - minimal emulation of Go's t.Format(layout) for the layouts above.
-fn go_time_format(t: &Time, layout: &str) -> String {
-    let zone = |t: &Time| -> String {
-        let off = t.offset().local_minus_utc();
+fn go_time_format(timestamp: &Time, layout: &str) -> String {
+    let zone = |timestamp: &Time| -> String {
+        let off = timestamp.offset().local_minus_utc();
         if off == 0 {
             "Z".to_string()
         } else {
@@ -178,24 +178,24 @@ fn go_time_format(t: &Time, layout: &str) -> String {
         }
     };
     match layout {
-        LAYOUT_YEAR => format!("{:04}T", t.year()),
-        LAYOUT_MONTH => format!("{:04}-{:02}T", t.year(), t.month()),
-        LAYOUT_DAY => format!("{:04}-{:02}-{:02}T", t.year(), t.month(), t.day()),
-        LAYOUT_MINUTE => format!("{:04}-{:02}-{:02}T{:02}:{:02}{}", t.year(), t.month(), t.day(), t.hour(), t.minute(), zone(t)),
-        LAYOUT_SECOND => format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}", t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second(), zone(t)),
+        LAYOUT_YEAR => format!("{:04}T", timestamp.year()),
+        LAYOUT_MONTH => format!("{:04}-{:02}T", timestamp.year(), timestamp.month()),
+        LAYOUT_DAY => format!("{:04}-{:02}-{:02}T", timestamp.year(), timestamp.month(), timestamp.day()),
+        LAYOUT_MINUTE => format!("{:04}-{:02}-{:02}T{:02}:{:02}{}", timestamp.year(), timestamp.month(), timestamp.day(), timestamp.hour(), timestamp.minute(), zone(timestamp)),
+        LAYOUT_SECOND => format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}", timestamp.year(), timestamp.month(), timestamp.day(), timestamp.hour(), timestamp.minute(), timestamp.second(), zone(timestamp)),
         _ => {
-            let frac = format!("{:09}", t.nanosecond() % 1_000_000_000);
+            let frac = format!("{:09}", timestamp.nanosecond() % 1_000_000_000);
             let frac = frac.trim_end_matches('0');
             let frac = if frac.is_empty() { String::new() } else { format!(".{frac}") };
-            format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}{}", t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second(), frac, zone(t))
+            format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}{}", timestamp.year(), timestamp.month(), timestamp.day(), timestamp.hour(), timestamp.minute(), timestamp.second(), frac, zone(timestamp))
         }
     }
 }
 
-pub(crate) fn parse_sql_timestamp(s: &str) -> Result<Time> {
+pub(crate) fn parse_sql_timestamp(text: &str) -> Result<Time> {
     let mut last: Option<Error> = None;
     for f in TFORMATS.iter() {
-        match go_time_parse(f, s) {
+        match go_time_parse(f, text) {
             Ok(t) => return Ok(t),
             Err(e) => last = Some(e),
         }
@@ -205,27 +205,27 @@ pub(crate) fn parse_sql_timestamp(s: &str) -> Result<Time> {
 
 // FormatSQLTimestamp - returns the a string representation of the
 // timestamp as used in S3 Select
-pub(crate) fn format_sql_timestamp(t: Time) -> String {
-    let zone_offset = t.offset().local_minus_utc();
+pub(crate) fn format_sql_timestamp(timestamp: Time) -> String {
+    let zone_offset = timestamp.offset().local_minus_utc();
     let has_zone = zone_offset != 0;
-    let has_frac_second = t.nanosecond() != 0;
-    let has_second = t.second() != 0;
-    let has_time = t.hour() != 0 || t.minute() != 0;
-    let has_day = t.day() != 1;
-    let has_month = t.month() != 1;
+    let has_frac_second = timestamp.nanosecond() != 0;
+    let has_second = timestamp.second() != 0;
+    let has_time = timestamp.hour() != 0 || timestamp.minute() != 0;
+    let has_day = timestamp.day() != 1;
+    let has_month = timestamp.month() != 1;
 
     if has_frac_second {
-        go_time_format(&t, LAYOUT_NANOSECOND)
+        go_time_format(&timestamp, LAYOUT_NANOSECOND)
     } else if has_second {
-        go_time_format(&t, LAYOUT_SECOND)
+        go_time_format(&timestamp, LAYOUT_SECOND)
     } else if has_time || has_zone {
-        go_time_format(&t, LAYOUT_MINUTE)
+        go_time_format(&timestamp, LAYOUT_MINUTE)
     } else if has_day {
-        go_time_format(&t, LAYOUT_DAY)
+        go_time_format(&timestamp, LAYOUT_DAY)
     } else if has_month {
-        go_time_format(&t, LAYOUT_MONTH)
+        go_time_format(&timestamp, LAYOUT_MONTH)
     } else {
-        go_time_format(&t, LAYOUT_YEAR)
+        go_time_format(&timestamp, LAYOUT_YEAR)
     }
 }
 
@@ -238,20 +238,20 @@ pub(crate) const TIME_PART_SECOND: &str = "SECOND";
 pub(crate) const TIME_PART_TIMEZONE_HOUR: &str = "TIMEZONE_HOUR";
 pub(crate) const TIME_PART_TIMEZONE_MINUTE: &str = "TIMEZONE_MINUTE";
 
-pub fn extract(what: &str, t: Time) -> Result<Box<Value>> {
+pub fn extract(what: &str, timestamp: Time) -> Result<Box<Value>> {
     match what {
-        TIME_PART_YEAR => Ok(from_int(t.year() as i64)),
-        TIME_PART_MONTH => Ok(from_int(t.month() as i64)),
-        TIME_PART_DAY => Ok(from_int(t.day() as i64)),
-        TIME_PART_HOUR => Ok(from_int(t.hour() as i64)),
-        TIME_PART_MINUTE => Ok(from_int(t.minute() as i64)),
-        TIME_PART_SECOND => Ok(from_int(t.second() as i64)),
+        TIME_PART_YEAR => Ok(from_int(timestamp.year() as i64)),
+        TIME_PART_MONTH => Ok(from_int(timestamp.month() as i64)),
+        TIME_PART_DAY => Ok(from_int(timestamp.day() as i64)),
+        TIME_PART_HOUR => Ok(from_int(timestamp.hour() as i64)),
+        TIME_PART_MINUTE => Ok(from_int(timestamp.minute() as i64)),
+        TIME_PART_SECOND => Ok(from_int(timestamp.second() as i64)),
         TIME_PART_TIMEZONE_HOUR => {
-            let zone_offset = t.offset().local_minus_utc();
+            let zone_offset = timestamp.offset().local_minus_utc();
             Ok(from_int((zone_offset / 3600) as i64))
         }
         TIME_PART_TIMEZONE_MINUTE => {
-            let zone_offset = t.offset().local_minus_utc();
+            let zone_offset = timestamp.offset().local_minus_utc();
             Ok(from_int(((zone_offset % 3600) / 60) as i64))
         }
         _ => {
@@ -262,28 +262,28 @@ pub fn extract(what: &str, t: Time) -> Result<Box<Value>> {
 }
 
 // goAddDate - Go's t.AddDate(years, months, days) (normalizing overflow like Go).
-fn go_add_date(t: Time, years: i32, months: i32, days: i32) -> Time {
-    let total = (t.year() + years) as i64 * 12 + (t.month0() as i64) + months as i64;
+fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Time {
+    let total = (timestamp.year() + years) as i64 * 12 + (timestamp.month0() as i64) + months as i64;
     let y = total.div_euclid(12) as i32;
     let m = total.rem_euclid(12) as u32;
     let first = chrono::NaiveDate::from_ymd_opt(y, m + 1, 1).unwrap();
-    let date = first + chrono::Duration::days(t.day() as i64 - 1 + days as i64);
-    let naive = date.and_time(t.time());
-    t.timezone().from_local_datetime(&naive).single().unwrap()
+    let date = first + chrono::Duration::days(timestamp.day() as i64 - 1 + days as i64);
+    let naive = date.and_time(timestamp.time());
+    timestamp.timezone().from_local_datetime(&naive).single().unwrap()
 }
 
-pub(crate) fn date_add(time_part: &str, qty: f64, t: Time) -> Result<Box<Value>> {
+pub(crate) fn date_add(time_part: &str, qty: f64, timestamp: Time) -> Result<Box<Value>> {
     let duration: chrono::Duration;
     match time_part {
-        TIME_PART_YEAR => return Ok(from_timestamp(go_add_date(t, qty as i32, 0, 0))),
-        TIME_PART_MONTH => return Ok(from_timestamp(go_add_date(t, 0, qty as i32, 0))),
-        TIME_PART_DAY => return Ok(from_timestamp(go_add_date(t, 0, 0, qty as i32))),
+        TIME_PART_YEAR => return Ok(from_timestamp(go_add_date(timestamp, qty as i32, 0, 0))),
+        TIME_PART_MONTH => return Ok(from_timestamp(go_add_date(timestamp, 0, qty as i32, 0))),
+        TIME_PART_DAY => return Ok(from_timestamp(go_add_date(timestamp, 0, 0, qty as i32))),
         TIME_PART_HOUR => duration = chrono::Duration::hours(qty as i64),
         TIME_PART_MINUTE => duration = chrono::Duration::minutes(qty as i64),
         TIME_PART_SECOND => duration = chrono::Duration::seconds(qty as i64),
         _ => return Err(err_not_implemented()),
     }
-    Ok(from_timestamp(t + duration))
+    Ok(from_timestamp(timestamp + duration))
 }
 
 // dateDiff computes the difference between two times in terms of the
@@ -318,6 +318,6 @@ fn whole_years_between(ts1: Time, ts2: Time) -> i64 {
     dy - 1
 }
 
-fn months_since_epoch_year0(t: Time) -> i64 {
-    12 * t.year() as i64 + t.month() as i64
+fn months_since_epoch_year0(timestamp: Time) -> i64 {
+    12 * timestamp.year() as i64 + timestamp.month() as i64
 }

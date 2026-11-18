@@ -45,9 +45,9 @@ pub fn merge(lists: Vec<Vec<MetricFamily>>) -> Vec<MetricFamily> {
 
 /// Encodes families in the Prometheus text format 0.0.4.
 pub fn encode_text(mfs: &[MetricFamily]) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    TextEncoder::new().encode(mfs, &mut buf)?;
-    Ok(buf)
+    let mut buffer = Vec::new();
+    TextEncoder::new().encode(mfs, &mut buffer)?;
+    Ok(buffer)
 }
 
 #[cfg(test)]

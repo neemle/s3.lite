@@ -18,8 +18,8 @@ pub(crate) fn shift_right(input: &mut [u8]) {
     }
 }
 
-fn le32(b: &[u8]) -> u32 {
-    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+fn le32(bytes: &[u8]) -> u32 {
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
 pub struct Tables {
@@ -80,12 +80,12 @@ pub fn tables() -> &'static Tables {
 
 // the 4 bytes after the first word; the end of the input is padded with zeros
 fn next_word(input: &[u8], pos: usize) -> u32 {
-    let mut tmp = [0u8; 4];
+    let mut temporary = [0u8; 4];
     match input.len() - pos {
         0 | 1 => {}
-        n => tmp[..n.min(4)].copy_from_slice(&input[pos..pos + n.min(4)]),
+        n => temporary[..n.min(4)].copy_from_slice(&input[pos..pos + n.min(4)]),
     }
-    le32(&tmp)
+    le32(&temporary)
 }
 
 /// Scan: (byte offset, bit offset) of the first occurrence of the block magic, (-1, -1) if there is none.
@@ -114,19 +114,19 @@ pub fn scan(input: &[u8]) -> (i64, i64) {
 }
 
 /// FindTrailingMagicAndCRC: (crc, length, offset in bits); length -1 when there is no trailer.
-pub(crate) fn find_trailing_magic_and_crc(buf: &[u8], trailer: &[u8]) -> (Vec<u8>, i64, i64) {
-    let l = buf.len();
+pub(crate) fn find_trailing_magic_and_crc(buffer: &[u8], trailer: &[u8]) -> (Vec<u8>, i64, i64) {
+    let l = buffer.len();
     if l < 10 {
         return (Vec::new(), -1, -1);
     }
-    let aligned = &buf[l - 10..];
+    let aligned = &buffer[l - 10..];
     if aligned.starts_with(trailer) {
         return (aligned[6..10].to_vec(), 10, 0);
     }
     if l < 11 {
         return (Vec::new(), -1, -1);
     }
-    let mut unaligned = buf[l - 11..].to_vec();
+    let mut unaligned = buffer[l - 11..].to_vec();
     for p in 0..7 {
         shift_right(&mut unaligned);
         if unaligned[1..].starts_with(trailer) {

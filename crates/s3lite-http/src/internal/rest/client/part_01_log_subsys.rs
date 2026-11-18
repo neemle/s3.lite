@@ -38,8 +38,8 @@ pub const CLOSED: i32 = 2;
 pub struct NopCloser<R>(pub R);
 
 impl<R: Read> Read for NopCloser<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 
@@ -108,7 +108,7 @@ pub struct HttpResponse {
 /// http.RoundTripper
 #[async_trait::async_trait]
 pub trait RoundTripper: Send + Sync {
-    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse>;
+    async fn round_trip(&self, request: HttpRequest) -> Result<HttpResponse>;
 }
 
 /// http.Client
@@ -117,8 +117,8 @@ pub(crate) struct HttpClient {
 }
 
 impl HttpClient {
-    pub async fn execute(&self, req: HttpRequest) -> Result<HttpResponse> {
-        self.transport.round_trip(req).await
+    pub async fn execute(&self, request: HttpRequest) -> Result<HttpResponse> {
+        self.transport.round_trip(request).await
     }
 }
 
@@ -220,9 +220,9 @@ impl std::error::Error for RestError {}
 
 /// Given a string of the form "host", "host:port", or "[ipv6::address]:port",
 /// return true if the string includes a port.
-pub fn has_port(s: &str) -> bool {
-    let a: i64 = s.rfind(':').map(|v| v as i64).unwrap_or(-1);
-    let b: i64 = s.rfind(']').map(|v| v as i64).unwrap_or(-1);
+pub fn has_port(text: &str) -> bool {
+    let a: i64 = text.rfind(':').map(|v| v as i64).unwrap_or(-1);
+    let b: i64 = text.rfind(']').map(|v| v as i64).unwrap_or(-1);
     a > b
 }
 
@@ -236,8 +236,8 @@ pub fn remove_empty_port(host: &str) -> String {
 }
 
 /// path.Join(a, b) - joins and Cleans.
-pub(super) fn path_join(elem: &[&str]) -> String {
-    let joined: Vec<&str> = elem.iter().copied().filter(|e| !e.is_empty()).collect();
+pub(super) fn path_join(element: &[&str]) -> String {
+    let joined: Vec<&str> = element.iter().copied().filter(|e| !e.is_empty()).collect();
     if joined.is_empty() {
         return String::new();
     }
@@ -308,7 +308,7 @@ impl Client {
             Some(p) => format!("{}:{}", h, p),
             None => h.to_string(),
         }).unwrap_or_default();
-        let mut req = HttpRequest {
+        let mut request = HttpRequest {
             method: method.to_string(),
             url: u,
             proto: "HTTP/1.1".to_string(),
@@ -326,32 +326,32 @@ impl Client {
         let has_body = body.is_some();
         match body {
             None => {}
-            Some(RequestBody::Buffer(buf)) => {
-                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(buf.clone()))));
-                req.content_length = buf.len() as i64;
-                req.get_body = Some(Arc::new(move || {
-                    let r = std::io::Cursor::new(buf.clone());
+            Some(RequestBody::Buffer(buffer)) => {
+                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(buffer.clone()))));
+                request.content_length = buffer.len() as i64;
+                request.get_body = Some(Arc::new(move || {
+                    let r = std::io::Cursor::new(buffer.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::BytesReader(snapshot)) => {
-                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                req.content_length = snapshot.len() as i64;
-                req.get_body = Some(Arc::new(move || {
+                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
+                request.content_length = snapshot.len() as i64;
+                request.get_body = Some(Arc::new(move || {
                     let r = std::io::Cursor::new(snapshot.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::StringsReader(snapshot)) => {
-                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                req.content_length = snapshot.len() as i64;
-                req.get_body = Some(Arc::new(move || {
+                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
+                request.content_length = snapshot.len() as i64;
+                request.get_body = Some(Arc::new(move || {
                     let r = std::io::Cursor::new(snapshot.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::Reader(rc)) => {
-                req.body = Some(rc);
+                request.body = Some(rc);
                 // This is where we'd set it to -1 (at least
                 // if body != NoBody) to mean unknown, but
                 // that broke people during the Go 1.8 testing
@@ -368,19 +368,19 @@ impl Client {
             // so we use a well-known ReadCloser variable instead
             // and have the http package also treat that sentinel
             // variable to mean explicitly zero.
-            if req.get_body.is_some() && req.content_length == 0 {
-                req.body = Some(Box::new(NoBody));
-                req.get_body = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
+            if request.get_body.is_some() && request.content_length == 0 {
+                request.body = Some(Box::new(NoBody));
+                request.get_body = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
             }
         }
 
         if let Some(auth) = &self.auth {
-            req.header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
+            request.header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
         }
-        req.header.insert("X-Minio-Time", unix_nano(SystemTime::now()).to_string().parse()?);
+        request.header.insert("X-Minio-Time", unix_nano(SystemTime::now()).to_string().parse()?);
 
         // TODO(port): ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt) -> req.Header.Set(xhttp.AmzRequestID, tc.AmzReqID)
 
-        Ok(req)
+        Ok(request)
     }
 }

@@ -23,48 +23,48 @@ pub struct ReadAhead {
 impl ReadAhead {
     /// Reads `src` on a spawned task (needs a tokio runtime) in blocks of `size` bytes, with `buffers` blocks in flight
     /// (at least 2: one being filled, the others queued).
-    pub fn spawn_async<R: AsyncRead + Send + Unpin + 'static>(src: R, buffers: usize, size: usize) -> ReadAhead {
-        let (tx, rx) = mpsc::channel(queue_len(buffers));
-        let task = tokio::spawn(pump_async(src, tx, size));
-        ReadAhead { rx, cur: Vec::new(), pos: 0, done: false, abort: Some(task.abort_handle()) }
+    pub fn spawn_async<R: AsyncRead + Send + Unpin + 'static>(source: R, buffers: usize, size: usize) -> ReadAhead {
+        let (sender, receiver) = mpsc::channel(queue_len(buffers));
+        let task = tokio::spawn(pump_async(source, sender, size));
+        ReadAhead { rx: receiver, cur: Vec::new(), pos: 0, done: false, abort: Some(task.abort_handle()) }
     }
 
     /// Reads the blocking `src` on a dedicated thread, otherwise like `spawn_async`.
-    pub fn spawn_blocking<R: io::Read + Send + 'static>(src: R, buffers: usize, size: usize) -> ReadAhead {
-        let (tx, rx) = mpsc::channel(queue_len(buffers));
-        std::thread::spawn(move || pump_blocking(src, tx, size));
-        ReadAhead { rx, cur: Vec::new(), pos: 0, done: false, abort: None }
+    pub fn spawn_blocking<R: io::Read + Send + 'static>(source: R, buffers: usize, size: usize) -> ReadAhead {
+        let (sender, receiver) = mpsc::channel(queue_len(buffers));
+        std::thread::spawn(move || pump_blocking(source, sender, size));
+        ReadAhead { rx: receiver, cur: Vec::new(), pos: 0, done: false, abort: None }
     }
 }
 
-async fn pump_async<R: AsyncRead + Unpin>(mut src: R, tx: mpsc::Sender<Block>, size: usize) {
+async fn pump_async<R: AsyncRead + Unpin>(mut source: R, sender: mpsc::Sender<Block>, size: usize) {
     loop {
         let mut block = vec![0u8; size.max(1)];
-        let (n, status) = fill_async(&mut src, &mut block).await;
+        let (n, status) = fill_async(&mut source, &mut block).await;
         block.truncate(n);
-        if n > 0 && tx.send(Ok(block)).await.is_err() {
+        if n > 0 && sender.send(Ok(block)).await.is_err() {
             return;
         }
         match status {
             Status::Full => {}
             Status::End => return,
-            Status::Failed(e) => return drop(tx.send(Err(e)).await),
+            Status::Failed(e) => return drop(sender.send(Err(e)).await),
         }
     }
 }
 
-fn pump_blocking<R: io::Read>(mut src: R, tx: mpsc::Sender<Block>, size: usize) {
+fn pump_blocking<R: io::Read>(mut source: R, sender: mpsc::Sender<Block>, size: usize) {
     loop {
         let mut block = vec![0u8; size.max(1)];
-        let (n, status) = fill_blocking(&mut src, &mut block);
+        let (n, status) = fill_blocking(&mut source, &mut block);
         block.truncate(n);
-        if n > 0 && tx.blocking_send(Ok(block)).is_err() {
+        if n > 0 && sender.blocking_send(Ok(block)).is_err() {
             return;
         }
         match status {
             Status::Full => {}
             Status::End => return,
-            Status::Failed(e) => return drop(tx.blocking_send(Err(e))),
+            Status::Failed(e) => return drop(sender.blocking_send(Err(e))),
         }
     }
 }
@@ -89,10 +89,10 @@ enum Status {
 }
 
 /// Fills `buf` from `src`: the byte count and how the fill ended.
-async fn fill_async<R: AsyncRead + Unpin>(src: &mut R, buf: &mut [u8]) -> (usize, Status) {
+async fn fill_async<R: AsyncRead + Unpin>(source: &mut R, buffer: &mut [u8]) -> (usize, Status) {
     let mut n = 0;
-    while n < buf.len() {
-        match src.read(&mut buf[n..]).await {
+    while n < buffer.len() {
+        match source.read(&mut buffer[n..]).await {
             Ok(0) => return (n, Status::End),
             Ok(k) => n += k,
             Err(e) => return (n, Status::Failed(e)),
@@ -101,10 +101,10 @@ async fn fill_async<R: AsyncRead + Unpin>(src: &mut R, buf: &mut [u8]) -> (usize
     (n, Status::Full)
 }
 
-fn fill_blocking<R: io::Read>(src: &mut R, buf: &mut [u8]) -> (usize, Status) {
+fn fill_blocking<R: io::Read>(source: &mut R, buffer: &mut [u8]) -> (usize, Status) {
     let mut n = 0;
-    while n < buf.len() {
-        match src.read(&mut buf[n..]) {
+    while n < buffer.len() {
+        match source.read(&mut buffer[n..]) {
             Ok(0) => return (n, Status::End),
             Ok(k) => n += k,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -115,12 +115,12 @@ fn fill_blocking<R: io::Read>(src: &mut R, buf: &mut [u8]) -> (usize, Status) {
 }
 
 impl AsyncRead for ReadAhead {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        while buf.remaining() > 0 {
+        while buffer.remaining() > 0 {
             if this.pos < this.cur.len() {
-                let n = buf.remaining().min(this.cur.len() - this.pos);
-                buf.put_slice(&this.cur[this.pos..this.pos + n]);
+                let n = buffer.remaining().min(this.cur.len() - this.pos);
+                buffer.put_slice(&this.cur[this.pos..this.pos + n]);
                 this.pos += n;
                 return Poll::Ready(Ok(()));
             }
@@ -154,32 +154,32 @@ mod tests {
 
     #[tokio::test]
     async fn async_source_is_read_in_full() {
-        let src = data(10_000);
-        let mut ra = ReadAhead::spawn_async(io::Cursor::new(src.clone()), 2, 1024);
+        let source = data(10_000);
+        let mut ra = ReadAhead::spawn_async(io::Cursor::new(source.clone()), 2, 1024);
         let mut out = Vec::new();
         ra.read_to_end(&mut out).await.unwrap();
-        assert_eq!(out, src);
+        assert_eq!(out, source);
     }
 
     #[tokio::test]
     async fn blocking_source_is_read_in_full() {
-        let src = data(5 * 1024 + 3);
-        let mut ra = ReadAhead::spawn_blocking(io::Cursor::new(src.clone()), 3, 1024);
+        let source = data(5 * 1024 + 3);
+        let mut ra = ReadAhead::spawn_blocking(io::Cursor::new(source.clone()), 3, 1024);
         let mut out = Vec::new();
         ra.read_to_end(&mut out).await.unwrap();
-        assert_eq!(out, src);
+        assert_eq!(out, source);
     }
 
     struct Failing(usize);
 
     impl io::Read for Failing {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
             if self.0 == 0 {
                 return Err(io::Error::other("boom"));
             }
             self.0 -= 1;
-            buf.fill(1);
-            Ok(buf.len())
+            buffer.fill(1);
+            Ok(buffer.len())
         }
     }
 
@@ -187,8 +187,8 @@ mod tests {
     async fn a_source_error_follows_the_data_before_it() {
         let mut ra = ReadAhead::spawn_blocking(Failing(2), 2, 16);
         let mut out = Vec::new();
-        let err = ra.read_to_end(&mut out).await.unwrap_err();
-        assert_eq!(err.to_string(), "boom");
+        let error = ra.read_to_end(&mut out).await.unwrap_err();
+        assert_eq!(error.to_string(), "boom");
         assert_eq!(out.len(), 32);
     }
 

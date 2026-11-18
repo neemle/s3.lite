@@ -119,12 +119,12 @@ pub(crate) async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) 
 
     let format = match load_format_erasure(&disk, false, &host.sys_dirs()).await {
         Ok(f) => f,
-        Err(err) => {
+        Err(error) => {
             let _ = disk.close(); // Go ignores the returned error
             // make sure to '%w' to wrap the error: anyhow context keeps `err` in the chain so that
             // errors::Is(err, StorageError::UnformattedDisk) (heal trigger in connectDisks) still matches.
-            let msg = format!("Drive: {} returned {}", disk.string(), err);
-            return Err(err.context(msg));
+            let message = format!("Drive: {} returned {}", disk.string(), error);
+            return Err(error.context(message));
         }
     };
 
@@ -229,12 +229,12 @@ impl ErasureSets {
             handles.push(tokio::spawn(async move {
                 let (disk, format) = match connect_endpoint(endpoint.clone(), s.deps.engine.as_ref()).await {
                     Ok(v) => v,
-                    Err(err) => {
-                        if endpoint.is_local && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
+                    Err(error) => {
+                        if endpoint.is_local && (s3lite_errkit::has(&error, &StorageError::UnformattedDisk) || error.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
                             s.deps.heal.background_heal_state.push_heal_local_disks(&[endpoint.clone()]);
-                        } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot)
+                        } else if !s3lite_errkit::has(&error, &StorageError::DriveIsRoot)
                             && log {
-                                print_endpoint_error(s.deps.rt, &endpoint, &err, true);
+                                print_endpoint_error(s.deps.rt, &endpoint, &error, true);
                             }
                         return;
                     }
@@ -249,8 +249,8 @@ impl ErasureSets {
                 let _mu = s.erasure_disks_mu.write();
                 let (set_index, disk_index) = match find_disk_index(&s.format, &format) {
                     Ok(v) => (v.0 as usize, v.1 as usize),
-                    Err(err) => {
-                        print_endpoint_error(s.deps.rt, &endpoint, &err, false);
+                    Err(error) => {
+                        print_endpoint_error(s.deps.rt, &endpoint, &error, false);
                         let _ = disk.close(); // Go ignores the returned error
                         return;
                     }
@@ -259,9 +259,9 @@ impl ErasureSets {
                 let mut erasure_disks = s.erasure_disks.write();
                 if let Some(current_disk) = erasure_disks[set_index][disk_index].clone() {
                     if current_disk.endpoint() != disk.endpoint() { // !reflect.DeepEqual
-                        let err = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
+                        let error = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
                             current_disk.endpoint(), disk.endpoint());
-                        print_endpoint_error(s.deps.rt, &endpoint, &err, false);
+                        print_endpoint_error(s.deps.rt, &endpoint, &error, false);
                         let _ = disk.close(); // Go ignores the returned error
                         return;
                     }

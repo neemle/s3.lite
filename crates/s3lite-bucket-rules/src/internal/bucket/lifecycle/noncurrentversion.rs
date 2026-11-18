@@ -51,7 +51,7 @@ struct NoncurrentExpiration {
 impl XmlUnmarshaler for NoncurrentVersionExpiration {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
     fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
-        let mut val = NoncurrentExpiration {
+        let mut value = NoncurrentExpiration {
             xml_name: start_element.name.clone(),
             noncurrent_days: ExpirationDays::default(),
             newer_noncurrent_versions: 0,
@@ -59,19 +59,19 @@ impl XmlUnmarshaler for NoncurrentVersionExpiration {
         };
         while let Some(se) = d.next_start()? {
             match se.name.local.as_str() {
-                "NoncurrentDays" => d.decode_element(&mut val.noncurrent_days, &se)?,
-                "NewerNoncurrentVersions" => d.decode_element(&mut val.newer_noncurrent_versions, &se)?,
-                "MaxNoncurrentVersions" => d.decode_element(&mut val.max_noncurrent_versions, &se)?,
+                "NoncurrentDays" => d.decode_element(&mut value.noncurrent_days, &se)?,
+                "NewerNoncurrentVersions" => d.decode_element(&mut value.newer_noncurrent_versions, &se)?,
+                "MaxNoncurrentVersions" => d.decode_element(&mut value.max_noncurrent_versions, &se)?,
                 _ => d.skip()?,
             }
         }
-        if val.max_noncurrent_versions > 0 {
-            val.newer_noncurrent_versions = val.max_noncurrent_versions;
+        if value.max_noncurrent_versions > 0 {
+            value.newer_noncurrent_versions = value.max_noncurrent_versions;
         }
         *self = NoncurrentVersionExpiration {
-            xml_name: val.xml_name,
-            noncurrent_days: val.noncurrent_days,
-            newer_noncurrent_versions: val.newer_noncurrent_versions,
+            xml_name: value.xml_name,
+            noncurrent_days: value.noncurrent_days,
+            newer_noncurrent_versions: value.newer_noncurrent_versions,
             set: true,
         };
         Ok(())
@@ -94,11 +94,11 @@ impl NoncurrentVersionExpiration {
         if !self.set {
             return Ok(());
         }
-        let val = self.noncurrent_days.0;
-        if val == 0 && self.newer_noncurrent_versions == 0 {
+        let value = self.noncurrent_days.0;
+        if value == 0 && self.newer_noncurrent_versions == 0 {
             // both fields can't be zero
             return Err(err_xml_not_well_formed());
-        } else if val < 0 || self.newer_noncurrent_versions < 0 {
+        } else if value < 0 || self.newer_noncurrent_versions < 0 {
             // negative values are not supported
             return Err(err_xml_not_well_formed());
         }
@@ -135,15 +135,15 @@ impl XmlUnmarshaler for NoncurrentVersionTransition {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
     fn unmarshal_xml(&mut self, d: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
-        let mut val = NoncurrentVersionTransition::default();
+        let mut value = NoncurrentVersionTransition::default();
         while let Some(se) = d.next_start()? {
             match se.name.local.as_str() {
-                "NoncurrentDays" => d.decode_element(&mut val.noncurrent_days, &se)?,
-                "StorageClass" => d.decode_element(&mut val.storage_class, &se)?,
+                "NoncurrentDays" => d.decode_element(&mut value.noncurrent_days, &se)?,
+                "StorageClass" => d.decode_element(&mut value.storage_class, &se)?,
                 _ => d.skip()?,
             }
         }
-        *self = val;
+        *self = value;
         self.set = true;
         Ok(())
     }
@@ -169,14 +169,14 @@ impl NoncurrentVersionTransition {
 
     /// NextDue returns upcoming NoncurrentVersionTransition date for obj if
     /// applicable, returns false otherwise.
-    pub(crate) fn next_due(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
-        if obj.is_latest || self.storage_class == "" {
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
+        if object.is_latest || self.storage_class == "" {
             return (zero_time(), false);
         }
         // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since it became noncurrent.
         if self.noncurrent_days.0 == 0 {
-            return (obj.successor_mod_time, true);
+            return (object.successor_mod_time, true);
         }
-        (expected_expiry_time(obj.successor_mod_time, self.noncurrent_days.0), true)
+        (expected_expiry_time(object.successor_mod_time, self.noncurrent_days.0), true)
     }
 }

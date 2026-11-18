@@ -89,10 +89,10 @@ impl SharedLock {
 }
 
 pub(crate) fn new_shared_lock(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String, timeout: Arc<DynamicTimeout>) -> Arc<SharedLock> {
-    let (tx, rx) = mpsc::channel::<LockContext>(1);
+    let (sender, receiver) = mpsc::channel::<LockContext>(1);
     let l = Arc::new(SharedLock {
-        lock_context: tx,
-        lock_context_rx: Arc::new(tokio::sync::Mutex::new(rx)),
+        lock_context: sender,
+        lock_context_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         timeout,
     });
     {

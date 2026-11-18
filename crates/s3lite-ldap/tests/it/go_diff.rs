@@ -5,8 +5,8 @@
 use s3lite_ldap::pkg::{go_ldap as goldap, ldap};
 use serde_json::Value;
 
-fn fixture(s: &str) -> Value {
-    serde_json::from_str(s).unwrap()
+fn fixture(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
 }
 
 fn report(what: &str, bad: Vec<String>) {
@@ -24,7 +24,7 @@ fn ldap_dn_and_filter_match_go() {
         let parse = match goldap::parse_dn(s) {
             Err(e) => serde_json::json!(["err", e.to_string()]),
             Ok(d) => {
-                let rdns: Vec<Value> = d.rd_ns.iter().map(|rd| serde_json::json!([rd.attributes.iter().map(|a| vec![a.type_.clone(), a.value.clone()]).collect::<Vec<_>>()])).collect();
+                let rdns: Vec<Value> = d.rd_ns.iter().map(|reader| serde_json::json!([reader.attributes.iter().map(|a| vec![a.type_.clone(), a.value.clone()]).collect::<Vec<_>>()])).collect();
                 serde_json::json!(["ok", d.string(), rdns])
             }
         };

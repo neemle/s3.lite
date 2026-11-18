@@ -18,14 +18,14 @@ impl IAMSys {
     pub async fn normalize_ldap_access_keypairs(&self, _ctx: &Ctx, access_key_map: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
         let mut skipped_access_keys: Vec<String> = Vec::new();
         let ldap_cfg = self.ldap_config.read();
-        let mut conn = match ldap_cfg.ldap.open_connection() {
+        let mut connection = match ldap_cfg.ldap.open_connection() {
             Ok(c) => c,
             Err(err) => return (skipped_access_keys, Some(err)),
         };
         let _conn = scopeguard::guard((), |_| {}); // defer conn.Close() (closed on drop)
 
         // Bind to the lookup user account
-        if let Err(err) = ldap_cfg.ldap.lookup_bind(&mut conn) {
+        if let Err(err) = ldap_cfg.ldap.lookup_bind(&mut connection) {
             return (skipped_access_keys, Some(err));
         }
 
@@ -44,7 +44,7 @@ impl IAMSys {
 
             // For the parent value, we require that the parent exists in the LDAP
             // server and is under a configured base DN.
-            let (validated_parent, is_under_base_dn) = match ldap_cfg.get_validated_user_dn(&mut conn, &parent) {
+            let (validated_parent, is_under_base_dn) = match ldap_cfg.get_validated_user_dn(&mut connection, &parent) {
                 Ok(v) => v,
                 Err(err) => {
                     collected_errors.push(anyhow!("could not validate parent exists in LDAP directory: {err}"));
@@ -67,7 +67,7 @@ impl IAMSys {
             for group in groups.iter() {
                 // For a group, we store the normalized DN even if it not under a
                 // configured base DN.
-                let (validated_group, _) = match ldap_cfg.get_validated_group_dn(Some(&mut conn), group) {
+                let (validated_group, _) = match ldap_cfg.get_validated_group_dn(Some(&mut connection), group) {
                     Ok(v) => v,
                     Err(err) => {
                         collected_errors.push(anyhow!("could not validate group exists in LDAP directory: {err}"));
@@ -136,19 +136,19 @@ impl IAMSys {
         let mut skipped: Vec<String> = Vec::new();
         {
             let ldap_cfg = self.ldap_config.read();
-            let mut conn = ldap_cfg.ldap.open_connection()?;
+            let mut connection = ldap_cfg.ldap.open_connection()?;
             // defer conn.Close() (closed on drop)
 
             // Bind to the lookup user account
-            ldap_cfg.ldap.lookup_bind(&mut conn)?;
+            ldap_cfg.ldap.lookup_bind(&mut connection)?;
 
             // We map keys that correspond to LDAP DNs and validate that they exist in
             // the LDAP server.
-            let dn_validator = |conn: &mut ldap::Conn, k: &str| -> Result<(Option<ldap::DNSearchResult>, bool)> {
+            let dn_validator = |connection: &mut ldap::Conn, k: &str| -> Result<(Option<ldap::DNSearchResult>, bool)> {
                 if is_group {
-                    ldap_cfg.get_validated_group_dn(Some(conn), k)
+                    ldap_cfg.get_validated_group_dn(Some(connection), k)
                 } else {
-                    ldap_cfg.get_validated_user_dn(conn, k)
+                    ldap_cfg.get_validated_user_dn(connection, k)
                 }
             };
 
@@ -157,7 +157,7 @@ impl IAMSys {
                     // not a valid DN, ignore.
                     continue;
                 }
-                let (validated_dn, under_base_dn) = match dn_validator(&mut conn, k) {
+                let (validated_dn, under_base_dn) = match dn_validator(&mut connection, k) {
                     Ok(v) => v,
                     Err(err) => {
                         collected_errors.push(anyhow!("could not validate `{k}` exists in LDAP directory: {err}"));
@@ -335,13 +335,13 @@ impl IAMSys {
 
         let res = self.store().remove_users_from_group(ctx, group, members).await;
         let updated_at = res.as_ref().map_or_else(|_| zero_time(), std::clone::Clone::clone);
-        let err = res.map(|_| ());
-        if let Err(e) = &err
+        let error = res.map(|_| ());
+        if let Err(e) = &error
             && s3lite_errkit::find::<_, IamCommittedCleanupError>(&e).is_none() {
-                return (updated_at, err);
+                return (updated_at, error);
             }
         self.notify_for_group(ctx, group).await;
-        (updated_at, err)
+        (updated_at, error)
     }
 
     // SetGroupStatus - enable/disabled a group

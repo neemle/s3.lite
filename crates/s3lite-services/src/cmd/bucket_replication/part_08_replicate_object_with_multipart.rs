@@ -11,16 +11,16 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub(crate) async fn replicate_object_with_multipart(cfg: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), obj_info: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), obj_info: &ObjectInfo, mut options: s3c::PutObjectOptions) -> Result<()> {
     let mut uploaded_parts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
-    opts.internal.source_m_time = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
+    options.internal.source_m_time = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
     let mut upload_id = String::new();
     let mut attempts = 1;
     let mut err: Option<Error> = None;
     while attempts <= 3 {
         let nctx = ctx.with_timeout(Duration::from_secs(60));
-        let res = c.new_multipart_upload(&nctx, bucket, object, opts.clone()).await;
+        let res = c.new_multipart_upload(&nctx, bucket, object, options.clone()).await;
         nctx.cancel();
         match res {
             Ok(id) => {
@@ -58,13 +58,13 @@ pub(crate) async fn replicate_object_with_multipart(cfg: &'static ConfigState, c
             let mut c_header = s3c::Header::default();
             c_header.add_entry(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "true");
             if !is_ssec {
-                let (cs, _) = get_crc_meta(cfg, obj_info, part_info.number as i32, None).await;
+                let (cs, _) = get_crc_meta(config, obj_info, part_info.number as i32, None).await;
                 for (k, v) in cs.iter() {
                     c_header.add_entry(k, v);
                 }
             }
             let popts = s3c::PutObjectPartOptions {
-                sse: opts.server_side_encryption.clone(),
+                sse: options.server_side_encryption.clone(),
                 custom_header: c_header,
                 ..Default::default()
             };
@@ -101,7 +101,7 @@ pub(crate) async fn replicate_object_with_multipart(cfg: &'static ConfigState, c
         let cctx = ctx.with_timeout(Duration::from_secs(10 * 60));
 
         if !obj_info.checksum.is_empty() {
-            let (cs, _) = get_crc_meta(cfg, obj_info, 0, None).await;
+            let (cs, _) = get_crc_meta(config, obj_info, 0, None).await;
             for (k, v) in cs.iter() {
                 user_meta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
             }
@@ -142,17 +142,17 @@ pub(crate) async fn replicate_object_with_multipart(cfg: &'static ConfigState, c
 /// filterReplicationStatusMetadata filters replication status metadata for COPY
 pub fn filter_replication_status_metadata(metadata: &HashMap<String, String>) -> std::borrow::Cow<'_, HashMap<String, String>> {
     // Copy on write
-    let mut dst: std::borrow::Cow<'_, HashMap<String, String>> = std::borrow::Cow::Borrowed(metadata);
+    let mut destination: std::borrow::Cow<'_, HashMap<String, String>> = std::borrow::Cow::Borrowed(metadata);
     let mut del_key = |key: &str| {
         if !metadata.contains_key(key) {
             return;
         }
-        dst.to_mut().remove(key);
+        destination.to_mut().remove(key);
     };
 
     del_key(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
     drop(del_key);
-    dst
+    destination
 }
 
 /// DeletedObjectReplicationInfo has info on deleted object
@@ -195,19 +195,19 @@ pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &C
         version_suspended: buckets.bucket_versioning_sys.suspended(&dobj.bucket).await,
         ..Default::default()
     }).await;
-    let (oi, err) = match res {
-        Ok(oi) => (oi, None),
+    let (object_info, error) = match res {
+        Ok(object_info) => (object_info, None),
         Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
     };
-    if serr_is(is_err_object_not_found, &err) || serr_is(is_err_version_not_found, &err) {
+    if serr_is(is_err_object_not_found, &error) || serr_is(is_err_version_not_found, &error) {
         return CREATION_STALE;
-    } else if err.is_some() && !serr_is(is_err_method_not_allowed, &err) {
+    } else if error.is_some() && !serr_is(is_err_method_not_allowed, &error) {
         return CREATION_UNVERIFIED;
     }
-    if !oi.delete_marker || oi.version_id != dobj.deleted_object.delete_marker_version_id {
+    if !object_info.delete_marker || object_info.version_id != dobj.deleted_object.delete_marker_version_id {
         return CREATION_STALE;
     }
-    if !oi.version_purge_status.empty() || !oi.version_purge_status_internal.is_empty() {
+    if !object_info.version_purge_status.empty() || !object_info.version_purge_status_internal.is_empty() {
         return CREATION_STALE;
     }
     CREATION_CURRENT
@@ -259,8 +259,8 @@ pub(crate) const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
 
 
 /// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
-pub fn current_replication_stats(repl: &ReplState) -> Arc<ReplicationStats> {
-    repl.replication_stats.load_full().expect("replication stats not initialised")
+pub fn current_replication_stats(replication: &ReplState) -> Arc<ReplicationStats> {
+    replication.replication_stats.load_full().expect("replication stats not initialised")
 }
 
 /// ReplicationPool describes replication pool
@@ -373,13 +373,13 @@ impl PartReader {
 }
 
 impl std::io::Read for PartReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.remaining <= 0 || buf.is_empty() {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.remaining <= 0 || buffer.is_empty() {
             return Ok(0);
         }
-        let max = std::cmp::min(buf.len() as i64, self.remaining) as usize;
+        let max = std::cmp::min(buffer.len() as i64, self.remaining) as usize;
         let r: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.r };
-        let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(r, &mut buf[..max]))?;
+        let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(r, &mut buffer[..max]))?;
         self.remaining -= n as i64;
         Ok(n)
     }
@@ -402,8 +402,8 @@ impl GrAsyncRead {
 }
 
 impl tokio::io::AsyncRead for GrAsyncRead {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         // SAFETY: the caller keeps `gr` alive until the monitored reader is done (see above).
-        std::pin::Pin::new(unsafe { &mut *self.gr }).poll_read(cx, buf)
+        std::pin::Pin::new(unsafe { &mut *self.gr }).poll_read(cx, buffer)
     }
 }

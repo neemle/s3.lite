@@ -20,23 +20,23 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         }
         let mut x = XlMetaV2::default();
         x.load(&read(&p)).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
-        let fi = x.to_file_info(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
-        per_drive.push((d.clone(), fi));
+        let file_info = x.to_file_info(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
+        per_drive.push((d.clone(), file_info));
     }
     assert!(!per_drive.is_empty(), "no xl.meta found for {volume}/{name}");
-    let fi = per_drive[0].1.clone();
-    let (k, m) = (fi.erasure.data_blocks, fi.erasure.parity_blocks);
-    let e = new_erasure(&Ctx::background(), k, m, fi.erasure.block_size).unwrap();
+    let file_info = per_drive[0].1.clone();
+    let (k, m) = (file_info.erasure.data_blocks, file_info.erasure.parity_blocks);
+    let e = new_erasure(&Ctx::background(), k, m, file_info.erasure.block_size).unwrap();
     let shard_size = e.shard_size() as usize;
     let mut out = Vec::new();
-    for part in fi.parts.iter() {
+    for part in file_info.parts.iter() {
         // gather the verified shard stream of this part per shard index
         let mut shards: Vec<Option<Vec<u8>>> = vec![None; k + m];
-        for (dir, dfi) in per_drive.iter() {
-            if dfi.data_dir != fi.data_dir {
+        for (directory, dfi) in per_drive.iter() {
+            if dfi.data_dir != file_info.data_dir {
                 continue;
             }
-            let f = dir.join(&fi.data_dir).join(format!("part.{}", part.number));
+            let f = directory.join(&file_info.data_dir).join(format!("part.{}", part.number));
             let Ok(raw) = std::fs::read(&f) else { continue };
             let mut data = Vec::new();
             let mut off = 0;
@@ -87,5 +87,5 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         }
         let _ = part_size;
     }
-    Ok((fi, out))
+    Ok((file_info, out))
 }

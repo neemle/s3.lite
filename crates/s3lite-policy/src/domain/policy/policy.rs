@@ -277,9 +277,9 @@ impl Policy {
     /// dropDuplicateStatements removes duplicate statements (the first of equal statements is kept).
     pub fn remove_duplicate_statements(&mut self) {
         let mut kept: Vec<Statement> = Vec::with_capacity(self.statements.len());
-        for st in self.statements.drain(..) {
-            if !kept.iter().any(|k| k.equals(&st)) {
-                kept.push(st);
+        for state in self.statements.drain(..) {
+            if !kept.iter().any(|k| k.equals(&state)) {
+                kept.push(state);
             }
         }
         self.statements = kept;
@@ -339,9 +339,9 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
         if merged.version == "" {
             merged.version = p.version.clone();
         }
-        for st in p.statements.iter() {
-            if !kept.iter().any(|k| k.equals(st)) {
-                kept.push(st.clone());
+        for state in p.statements.iter() {
+            if !kept.iter().any(|k| k.equals(state)) {
+                kept.push(state.clone());
             }
         }
     }
@@ -351,16 +351,16 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
 
 /// readAll - reads the whole reader.
 pub(super) fn read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    reader.read_to_end(&mut buf).map_err(|e| perr!("{}", e))?;
-    Ok(buf)
+    let mut buffer = Vec::new();
+    reader.read_to_end(&mut buffer).map_err(|e| perr!("{}", e))?;
+    Ok(buffer)
 }
 
 /// ParseConfig - parses data in given reader to Policy.
 pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
-    let buf = read_all(reader)?;
-    let (node, _) = decode_first(&buf).map_err(|e| perr!("{}", e))?;
-    let policy = policy_from_node(&node, &buf).map_err(|e| perr!("{}", e))?;
+    let buffer = read_all(reader)?;
+    let (node, _) = decode_first(&buffer).map_err(|e| perr!("{}", e))?;
+    let policy = policy_from_node(&node, &buffer).map_err(|e| perr!("{}", e))?;
     policy.ensure_valid()?;
     Ok(policy)
 }
@@ -369,8 +369,8 @@ pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
 /// policies - it rejects constructs that Validate allows for backward compatibility, as well as non-object JSON
 /// values, trailing tokens, and unknown fields that Policy.UnmarshalJSON would otherwise ignore.
 pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
-    let buf = read_all(reader)?;
-    let (node, data) = object_document(&buf, "policy")?;
+    let buffer = read_all(reader)?;
+    let (node, data) = object_document(&buffer, "policy")?;
     let mut dec = Dec::new("subPolicy", true);
     let policy = decode_policy(&mut dec, &node, data);
     let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;
@@ -381,8 +381,8 @@ pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
 
 /// object_document - the node of a strict policy document: `buf` (surrounding space trimmed) has to be exactly one
 /// JSON object; `what` names the document in the error.
-pub(super) fn object_document<'a>(buf: &'a [u8], what: &str) -> Result<(Node, &'a [u8])> {
-    let data = trim_space(buf);
+pub(super) fn object_document<'a>(buffer: &'a [u8], what: &str) -> Result<(Node, &'a [u8])> {
+    let data = trim_space(buffer);
     match unmarshal_node(data) {
         Ok(node) if data.first() == Some(&b'{') => Ok((node, data)),
         _ => Err(perr!("{} document must be a JSON object", what)),
@@ -390,11 +390,11 @@ pub(super) fn object_document<'a>(buf: &'a [u8], what: &str) -> Result<(Node, &'
 }
 
 /// trim_space - bytes.TrimSpace for ASCII spaces (the JSON whitespace set plus the other ASCII spaces).
-pub(super) fn trim_space(b: &[u8]) -> &[u8] {
+pub(super) fn trim_space(bytes: &[u8]) -> &[u8] {
     let is_space = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c);
-    let start = b.iter().position(|c| !is_space(c)).unwrap_or(b.len());
-    let end = b.iter().rposition(|c| !is_space(c)).map_or(start, |i| i + 1);
-    &b[start..end]
+    let start = bytes.iter().position(|c| !is_space(c)).unwrap_or(bytes.len());
+    let end = bytes.iter().rposition(|c| !is_space(c)).map_or(start, |i| i + 1);
+    &bytes[start..end]
 }
 
 /// DefaultPolicy - canned default policy.

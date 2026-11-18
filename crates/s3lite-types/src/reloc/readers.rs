@@ -189,7 +189,7 @@ pub fn seal_e_tag_fn(key: crypto::ObjectKey) -> SealMD5CurrFn {
 
 // GetObjectReader reads through to the reader it wraps.
 impl AsyncRead for GetObjectReader {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.reader).poll_read(cx, buf)
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.reader).poll_read(cx, buffer)
     }
 }

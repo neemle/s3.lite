@@ -107,8 +107,8 @@ fn decrypt_returns_unencrypted_etags_unchanged() {
 #[test]
 fn decrypt_rejects_garbage_of_encrypted_size() {
     let key = [3u8; 32];
-    let err = etag::decrypt(&key, ETag(vec![0u8; 48])).expect_err("not a DARE stream");
-    assert!(!err.to_string().is_empty());
+    let error = etag::decrypt(&key, ETag(vec![0u8; 48])).expect_err("not a DARE stream");
+    assert!(!error.to_string().is_empty());
 }
 
 fn dare_header(cipher: u8, payload: usize) -> Vec<u8> {
@@ -127,10 +127,10 @@ fn seal(key: &[u8], cipher: u8, plain: &[u8]) -> Vec<u8> {
     let dek = mac.finalize().into_bytes();
     let header = dare_header(cipher, plain.len());
     let nonce = Array::try_from(&header[4..16]).unwrap();
-    let msg = Payload { msg: plain, aad: &header[0..4] };
+    let message = Payload { msg: plain, aad: &header[0..4] };
     let sealed = match cipher {
-        0 => aes_gcm::Aes256Gcm::new_from_slice(&dek).unwrap().encrypt(&nonce, msg).unwrap(),
-        _ => chacha20poly1305::ChaCha20Poly1305::new_from_slice(&dek).unwrap().encrypt(&nonce, msg).unwrap(),
+        0 => aes_gcm::Aes256Gcm::new_from_slice(&dek).unwrap().encrypt(&nonce, message).unwrap(),
+        _ => chacha20poly1305::ChaCha20Poly1305::new_from_slice(&dek).unwrap().encrypt(&nonce, message).unwrap(),
     };
     [header, sealed].concat()
 }
@@ -165,7 +165,7 @@ fn decrypt_reports_structural_errors_of_the_package() {
         ([dare_header(0, 1), vec![0u8; 17]].concat(), "not authentic"),
     ];
     for (raw, want) in cases {
-        let err = etag::decrypt(&key, ETag(raw)).expect_err(want);
-        assert!(err.to_string().contains(want), "{err} should mention {want}");
+        let error = etag::decrypt(&key, ETag(raw)).expect_err(want);
+        assert!(error.to_string().contains(want), "{error} should mention {want}");
     }
 }

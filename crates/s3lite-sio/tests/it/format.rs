@@ -94,8 +94,8 @@ fn encryption_uses_the_first_configured_cipher_and_decryption_accepts_the_list()
     let ct = seal(c, b"abc");
     assert_eq!(ct[1], CHACHA20_POLY1305);
     let only_aes = Config { key: key(), cipher_suites: vec![AES_GCM], ..Default::default() };
-    let err = decrypt_buffer(Vec::new(), &ct, only_aes).unwrap_err();
-    assert_eq!(root(&err), ERR_UNSUPPORTED_CIPHER);
+    let error = decrypt_buffer(Vec::new(), &ct, only_aes).unwrap_err();
+    assert_eq!(root(&error), ERR_UNSUPPORTED_CIPHER);
 }
 
 fn bad_configs() -> Vec<(Config, SioError)> {
@@ -156,11 +156,11 @@ fn error_messages_are_the_sio_go_messages() {
         (ERR_PLAINTEXT_TOO_LARGE, "sio: plaintext is too large"),
         (ERR_CIPHERTEXT_TOO_LARGE, "sio: ciphertext is too large"),
     ];
-    for (e, msg) in all {
-        assert_eq!(e.to_string(), msg);
-        assert_eq!(format!("{e:?}"), format!("SioError({msg:?})"));
+    for (e, message) in all {
+        assert_eq!(e.to_string(), message);
+        assert_eq!(format!("{e:?}"), format!("SioError({message:?})"));
         let boxed: Box<dyn std::error::Error> = Box::new(e);
-        assert_eq!(boxed.to_string(), msg);
+        assert_eq!(boxed.to_string(), message);
     }
 }
 
@@ -172,8 +172,8 @@ fn encrypted_size_computes_the_exact_ciphertext_length() {
     assert_eq!(encrypted_size(65536).unwrap(), PKG as u64);
     assert_eq!(encrypted_size(65537).unwrap(), PKG as u64 + 33);
     assert!(encrypted_size(1 << 48).is_ok());
-    let err = encrypted_size((1 << 48) + 1).unwrap_err();
-    assert_eq!(root(&err), ERR_PLAINTEXT_TOO_LARGE);
+    let error = encrypted_size((1 << 48) + 1).unwrap_err();
+    assert_eq!(root(&error), ERR_PLAINTEXT_TOO_LARGE);
 }
 
 #[test]

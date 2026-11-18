@@ -18,12 +18,12 @@ use s3s::xml::{Deserialize, Deserializer, Serialize, Serializer};
 use s3s::{S3Error, S3Result};
 
 /// The bucket must exist: the first step after the authorization of every config operation.
-pub(crate) async fn require_bucket(cx: &Cx, bucket: &str) -> S3Result<()> {
-    cx.objects
-        .get_bucket_info(&cx.ctx, bucket, BucketOptions::default())
+pub(crate) async fn require_bucket(context: &Cx, bucket: &str) -> S3Result<()> {
+    context.objects
+        .get_bucket_info(&context.ctx, bucket, BucketOptions::default())
         .await
         .map(drop)
-        .map_err(|e| cx.fail(&e))
+        .map_err(|e| context.fail(&e))
 }
 
 /// An API error of the table with a code and a description of its own (the code travels as a string to the client).
@@ -102,10 +102,10 @@ pub(crate) fn b64(data: &[u8]) -> String {
 }
 
 /// The site replication hook of a changed bucket configuration; a failure is logged, the request still succeeds.
-pub(crate) async fn site_hook(cx: &Cx, meta: SRBucketMeta) {
+pub(crate) async fn site_hook(context: &Cx, metadata: SRBucketMeta) {
     repl_log_if(
-        &cx.ctx,
-        cx.state.repl.site_replication_sys.bucket_meta_hook(meta).await,
+        &context.ctx,
+        context.state.repl.site_replication_sys.bucket_meta_hook(metadata).await,
         &[],
     );
 }

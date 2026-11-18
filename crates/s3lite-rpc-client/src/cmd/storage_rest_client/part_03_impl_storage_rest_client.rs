@@ -10,7 +10,7 @@ use super::*;
 impl StorageRESTClient {
 
     // WriteAll - write all data to a file.
-    pub async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    pub async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -22,7 +22,7 @@ impl StorageRESTClient {
                     disk_id: self.disk_id.read().clone(),
                     volume: volume,
                     file_path: path,
-                    buf: b,
+                    buf: bytes,
                 },
             )
             .await
@@ -31,54 +31,54 @@ impl StorageRESTClient {
     }
 
     // CheckParts - stat all file parts.
-    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
-        let resp: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
-        let params = CheckPartsHandlerParams { disk_id: self.disk_id.read().clone(), volume: volume, file_path: path, fi: fi };
-        let mut st = match STORAGE_CHECK_PARTS_RPC.call(ctx, Some(&*self.grid_conn), params).await {
-            Err(err) => return Err(to_storage_err(err)),
-            Ok(st) => st,
+        let response: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
+        let parameters = CheckPartsHandlerParams { disk_id: self.disk_id.read().clone(), volume: volume, file_path: path, fi: file_info };
+        let mut state = match STORAGE_CHECK_PARTS_RPC.call(ctx, Some(&*self.grid_conn), parameters).await {
+            Err(error) => return Err(to_storage_err(error)),
+            Ok(state) => state,
         };
-        let resp2 = resp.clone();
-        let r = st
+        let resp2 = response.clone();
+        let r = state
             .results(move |r: CheckPartsResp| -> Result<()> {
                 *resp2.lock() = Some(Box::new(r));
                 Ok(())
             })
             .await;
         match r {
-            Err(err) => Err(to_storage_err(err)),
-            Ok(()) => Ok(resp.lock().take().unwrap_or_default()),
+            Err(error) => Err(to_storage_err(error)),
+            Ok(()) => Ok(response.lock().take().unwrap_or_default()),
         }
     }
 
     // RenameData - rename source path to destination path atomically, metadata and data file.
-    pub async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, file_info: FileInfo, options: RenameOptions) -> Result<RenameDataResp> {
         let ctx: Ctx = ctx.clone();
-        let has_data = fi.data.is_some();
-        let params = RenameDataHandlerParams {
+        let has_data = file_info.data.is_some();
+        let parameters = RenameDataHandlerParams {
             disk_id: self.disk_id.read().clone(),
             src_volume: mv.src.volume,
             src_path: mv.src.path,
             dst_path: mv.dst.path,
             dst_volume: mv.dst.volume,
-            fi: fi,
-            opts: opts,
+            fi: file_info,
+            opts: options,
         };
-        let resp = if !has_data {
-            STORAGE_RENAME_DATA_RPC.call(ctx, Some(&*self.grid_conn), params).await
+        let response = if !has_data {
+            STORAGE_RENAME_DATA_RPC.call(ctx, Some(&*self.grid_conn), parameters).await
         } else {
             STORAGE_RENAME_DATA_INLINE_RPC
-                .call(ctx, Some(&*self.grid_conn), RenameDataInlineHandlerParams { rename_data_handler_params: params })
+                .call(ctx, Some(&*self.grid_conn), RenameDataInlineHandlerParams { rename_data_handler_params: parameters })
                 .await
         };
-        let resp = match resp {
-            Err(err) => return Err(to_storage_err(err)),
+        let response = match response {
+            Err(error) => return Err(to_storage_err(error)),
             Ok(r) => r,
         };
 
-        let res = resp.clone();
-        STORAGE_RENAME_DATA_RPC.put_response(resp); // defer
+        let res = response.clone();
+        STORAGE_RENAME_DATA_RPC.put_response(response); // defer
         Ok(res)
     }
 }
@@ -91,19 +91,19 @@ pub(crate) type MsgpReader = std::io::Cursor<Vec<u8>>;
 /// MsgpType is implemented by the types that have a Go msgp codec (the inherent MarshalMsg/UnmarshalMsg of the
 /// *_gen.rs files) so that the REST call sites can encode and decode them generically.
 pub trait MsgpType: Default {
-    fn msgp_marshal(&self, b: Vec<u8>) -> Result<Vec<u8>>;
-    fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
+    fn msgp_marshal(&self, bytes: Vec<u8>) -> Result<Vec<u8>>;
+    fn msgp_unmarshal<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>;
 }
 
 macro_rules! msgp_type {
     ($($t:ty),* $(,)?) => {
         $(
             impl MsgpType for $t {
-                fn msgp_marshal(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-                    self.marshal_msg(b)
+                fn msgp_marshal(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+                    self.marshal_msg(bytes)
                 }
-                fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-                    self.unmarshal_msg(b)
+                fn msgp_unmarshal<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+                    self.unmarshal_msg(bytes)
                 }
             }
         )*
@@ -143,9 +143,9 @@ pub fn msgp_decode_bytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
 // Return with readMsgpReaderPoolPut when done.
 pub(crate) async fn msgp_new_reader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
     // TODO(port): streaming decode; whole stream is buffered here.
-    let mut buf = Vec::new();
-    r.read_to_end(&mut buf).await?;
-    Ok(std::io::Cursor::new(buf))
+    let mut buffer = Vec::new();
+    r.read_to_end(&mut buffer).await?;
+    Ok(std::io::Cursor::new(buffer))
 }
 
 // readMsgpReaderPoolPut can be used to reuse a *msgp.Reader.

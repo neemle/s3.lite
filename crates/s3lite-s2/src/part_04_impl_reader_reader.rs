@@ -51,13 +51,13 @@ impl Reader {
 }
 
 impl AsyncRead for Reader {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        while buf.remaining() > 0 {
+        while buffer.remaining() > 0 {
             this.skip_decoded();
             if this.out_pos < this.out.len() {
-                let n = std::cmp::min(buf.remaining(), this.out.len() - this.out_pos);
-                buf.put_slice(&this.out[this.out_pos..this.out_pos + n]);
+                let n = std::cmp::min(buffer.remaining(), this.out.len() - this.out_pos);
+                buffer.put_slice(&this.out[this.out_pos..this.out_pos + n]);
                 this.out_pos += n;
                 return Poll::Ready(Ok(()));
             }
@@ -80,13 +80,13 @@ pub struct ReaderSync<R: std::io::Read> {
 }
 
 // NewReaderSync returns a std::io::Read that decompresses from r, using the framing format.
-pub fn new_reader_sync<R: std::io::Read>(r: R) -> ReaderSync<R> {
-    new_reader_sync_opts(r, Vec::new())
+pub fn new_reader_sync<R: std::io::Read>(reader: R) -> ReaderSync<R> {
+    new_reader_sync_opts(reader, Vec::new())
 }
 
 // NewReaderSyncOpts is NewReaderSync with reader options.
-pub fn new_reader_sync_opts<R: std::io::Read>(r: R, opts: Vec<ReaderOption>) -> ReaderSync<R> {
-    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), out_pos: 0, skip: 0, eof: false }
+pub fn new_reader_sync_opts<R: std::io::Read>(reader: R, options: Vec<ReaderOption>) -> ReaderSync<R> {
+    ReaderSync { r: reader, dec: Decoder::new(&options), out: Vec::new(), out_pos: 0, skip: 0, eof: false }
 }
 
 impl<R: std::io::Read> ReaderSync<R> {
@@ -111,10 +111,10 @@ impl<R: std::io::Read> ReaderSync<R> {
     // reader asked for, like Reader.readFull); the end of the input is noted
     fn fill_next(&mut self) -> std::io::Result<()> {
         let want = self.dec.need();
-        let mut buf = vec![0u8; want];
+        let mut buffer = vec![0u8; want];
         let mut got = 0;
         while got < want {
-            match self.r.read(&mut buf[got..]) {
+            match self.r.read(&mut buffer[got..]) {
                 Ok(0) => {
                     self.eof = true;
                     break;
@@ -124,7 +124,7 @@ impl<R: std::io::Read> ReaderSync<R> {
                 Err(e) => return Err(e),
             }
         }
-        self.dec.push(&buf[..got]);
+        self.dec.push(&buffer[..got]);
         Ok(())
     }
 }

@@ -33,9 +33,9 @@ pub struct Bzip2Reader {
 }
 
 impl Bzip2Reader {
-    pub fn new(src: Box<dyn Read + Send>) -> Bzip2Reader {
+    pub fn new(source: Box<dyn Read + Send>) -> Bzip2Reader {
         Bzip2Reader {
-            sc: Scanner::new(src),
+            sc: Scanner::new(source),
             queue: VecDeque::new(),
             scan_done: false,
             stream_crc: 0,
@@ -94,9 +94,9 @@ impl Bzip2Reader {
             return Ok(None);
         };
         let mut d = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
-        if let Some(err) = d.err.clone() {
+        if let Some(error) = d.err.clone() {
             if !self.try_merge(&mut min) {
-                return Err(CompErr::Other(err));
+                return Err(CompErr::Other(error));
             }
             d = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
         }

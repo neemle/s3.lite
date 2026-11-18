@@ -230,9 +230,9 @@ impl PeerRESTServer {
     }
 
     // ServerInfoHandler - returns Server Info
-    pub async fn server_info_handler(&self, params: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
+    pub async fn server_info_handler(&self, parameters: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
         let host = self.app.rt.local_node_name.read().clone();
-        let metrics = match crate::domain::kernel::parse::parse_bool(&params.get_value(PEER_REST_METRICS)) {
+        let metrics = match crate::domain::kernel::parse::parse_bool(&parameters.get_value(PEER_REST_METRICS)) {
             Ok(v) => v,
             Err(err) => {
                 return (ADMIN_TYPES_SERVER_PROPERTIES.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));

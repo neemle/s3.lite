@@ -40,19 +40,19 @@ impl ConnStream {
 }
 
 impl Read for ConnStream {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            ConnStream::Plain(s) => s.read(buf),
-            ConnStream::Tls(s) => s.read(buf),
+            ConnStream::Plain(s) => s.read(buffer),
+            ConnStream::Tls(s) => s.read(buffer),
         }
     }
 }
 
 impl Write for ConnStream {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         match self {
-            ConnStream::Plain(s) => s.write(buf),
-            ConnStream::Tls(s) => s.write(buf),
+            ConnStream::Plain(s) => s.write(buffer),
+            ConnStream::Tls(s) => s.write(buffer),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -84,12 +84,12 @@ impl ServerCertVerifier for NoVerify {
 
 fn insecure_tls_config() -> Result<Arc<rustls::ClientConfig>> {
     let p = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let cfg = rustls::ClientConfig::builder_with_provider(p.clone())
+    let config = rustls::ClientConfig::builder_with_provider(p.clone())
         .with_safe_default_protocol_versions()?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(NoVerify(p.signature_verification_algorithms)))
         .with_no_client_auth();
-    Ok(Arc::new(cfg))
+    Ok(Arc::new(config))
 }
 
 fn default_tls_config() -> Result<Arc<rustls::ClientConfig>> {
@@ -99,18 +99,18 @@ fn default_tls_config() -> Result<Arc<rustls::ClientConfig>> {
     for c in rustls_native_certs::load_native_certs().certs {
         let _ = roots.add(c);
     }
-    let cfg = rustls::ClientConfig::builder_with_provider(p)
+    let config = rustls::ClientConfig::builder_with_provider(p)
         .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    Ok(Arc::new(cfg))
+    Ok(Arc::new(config))
 }
 
 // splitURL - "scheme://host[:port]" -> (scheme, host, port).  IPv6 hosts are written "[::1]".
-fn split_url(addr: &str) -> Result<(String, String, u16)> {
-    let (scheme, rest) = match addr.split_once("://") {
+fn split_url(address: &str) -> Result<(String, String, u16)> {
+    let (scheme, rest) = match address.split_once("://") {
         Some((s, r)) => (s.to_ascii_lowercase(), r),
-        None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: missing scheme", addr))),
+        None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: missing scheme", address))),
     };
     let rest = rest.trim_end_matches('/');
     let def_port = match scheme.as_str() {
@@ -123,19 +123,19 @@ fn split_url(addr: &str) -> Result<(String, String, u16)> {
         // [v6]:port
         match r.split_once(']') {
             Some((h, p)) => (h.to_string(), p.strip_prefix(':').and_then(|p| p.parse::<u16>().ok())),
-            None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}", addr))),
+            None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}", address))),
         }
     } else {
         match rest.rsplit_once(':') {
             Some((h, p)) => match p.parse::<u16>() {
                 Ok(p) => (h.to_string(), Some(p)),
-                Err(_) => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid port in URL {:?}", addr))),
+                Err(_) => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid port in URL {:?}", address))),
             },
             None => (rest.to_string(), None),
         }
     };
     if host.is_empty() {
-        return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: empty host", addr)));
+        return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: empty host", address)));
     }
     Ok((scheme, host, port.unwrap_or(def_port)))
 }
@@ -170,10 +170,10 @@ fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
     }
 }
 
-fn tls_wrap(tcp: TcpStream, host: &str, cfg: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
+fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     let name = ServerName::try_from(host.to_string()).map_err(|e| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, e)))?;
-    let conn = rustls::ClientConnection::new(cfg, name)?;
-    let mut s = rustls::StreamOwned::new(conn, tcp);
+    let connection = rustls::ClientConnection::new(config, name)?;
+    let mut s = rustls::StreamOwned::new(connection, tcp);
     // complete the handshake eagerly so certificate errors surface from Dial / StartTLS
     while s.conn.is_handshaking() {
         s.conn.complete_io(&mut s.sock).map_err(|e| new_error(ERROR_NETWORK, format!("ldap: TLS handshake failed: {}", e)))?;
@@ -181,12 +181,12 @@ fn tls_wrap(tcp: TcpStream, host: &str, cfg: Arc<rustls::ClientConfig>) -> Resul
     Ok(ConnStream::Tls(Box::new(s)))
 }
 
-fn dial_opts(addr: &str, opts: &[DialOpt]) -> Result<Conn> {
-    let (scheme, host, port) = split_url(addr)?;
+fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
+    let (scheme, host, port) = split_url(address)?;
     let mut timeout: Option<Duration> = None;
     let mut insecure = false;
     let mut tls_cfg: Option<Arc<rustls::ClientConfig>> = None;
-    for o in opts {
+    for o in options {
         match o {
             DialOpt::TLSConfig(c) => tls_cfg = Some(c.clone()),
             DialOpt::InsecureSkipVerify(b) => insecure = *b,
@@ -195,7 +195,7 @@ fn dial_opts(addr: &str, opts: &[DialOpt]) -> Result<Conn> {
     }
     let tcp = tcp_connect(&host, port, timeout)?;
     let (stream, is_tls) = if scheme == "ldaps" {
-        let cfg = if insecure {
+        let config = if insecure {
             insecure_tls_config()?
         } else {
             match tls_cfg {
@@ -203,7 +203,7 @@ fn dial_opts(addr: &str, opts: &[DialOpt]) -> Result<Conn> {
                 None => default_tls_config()?,
             }
         };
-        (tls_wrap(tcp, &host, cfg)?, true)
+        (tls_wrap(tcp, &host, config)?, true)
     } else {
         (ConnStream::Plain(tcp), false)
     };
@@ -211,31 +211,31 @@ fn dial_opts(addr: &str, opts: &[DialOpt]) -> Result<Conn> {
 }
 
 /// DialURL connects to the given ldap URL ("ldap://host:389", "ldaps://host:636").
-pub fn dial_url(addr: &str, opts: Vec<DialOpt>) -> Result<Conn> {
-    dial_opts(addr, &opts)
+pub fn dial_url(address: &str, options: Vec<DialOpt>) -> Result<Conn> {
+    dial_opts(address, &options)
 }
 
 /// Dial connects to the given address on the given network (plain TCP).
-pub fn dial(network: &str, addr: &str) -> Result<Conn> {
+pub fn dial(network: &str, address: &str) -> Result<Conn> {
     if !network.starts_with("tcp") {
         return Err(new_error(ERROR_NETWORK, format!("ldap: unsupported network {:?}", network)));
     }
-    let (host, port) = match addr.rsplit_once(':') {
+    let (host, port) = match address.rsplit_once(':') {
         Some((h, p)) => (h.trim_matches(|c| c == '[' || c == ']').to_string(), p.parse::<u16>().map_err(|e| new_error(ERROR_NETWORK, e))?),
-        None => (addr.to_string(), 389),
+        None => (address.to_string(), 389),
     };
     let tcp = tcp_connect(&host, port, None)?;
     Ok(Conn { stream: Some(ConnStream::Plain(tcp)), msg_id: 0, host, insecure_skip_verify: false, is_tls: false, timeout: Duration::ZERO })
 }
 
 /// DialTLS connects to the given address using TLS.
-pub fn dial_tls(network: &str, addr: &str, config: Arc<rustls::ClientConfig>) -> Result<Conn> {
+pub fn dial_tls(network: &str, address: &str, config: Arc<rustls::ClientConfig>) -> Result<Conn> {
     if !network.starts_with("tcp") {
         return Err(new_error(ERROR_NETWORK, format!("ldap: unsupported network {:?}", network)));
     }
-    let (host, port) = match addr.rsplit_once(':') {
+    let (host, port) = match address.rsplit_once(':') {
         Some((h, p)) => (h.trim_matches(|c| c == '[' || c == ']').to_string(), p.parse::<u16>().map_err(|e| new_error(ERROR_NETWORK, e))?),
-        None => (addr.to_string(), 636),
+        None => (address.to_string(), 636),
     };
     let tcp = tcp_connect(&host, port, None)?;
     let stream = tls_wrap(tcp, &host, config)?;
@@ -290,12 +290,12 @@ fn encode_controls(controls: &[(String, bool, Option<Vec<u8>>)]) -> Vec<u8> {
         return Vec::new();
     }
     let mut parts = Vec::new();
-    for (oid, crit, val) in controls {
+    for (oid, crit, value) in controls {
         let mut c = vec![enc_octets(TAG_OCTET_STRING, oid.as_bytes())];
         if *crit {
             c.push(enc_bool(true));
         }
-        if let Some(v) = val {
+        if let Some(v) = value {
             c.push(enc_octets(TAG_OCTET_STRING, v));
         }
         parts.push(tlv(TAG_SEQUENCE, &concat(&c)));
@@ -323,15 +323,15 @@ fn decode_control(ctl: &Elem<'_>) -> Result<Option<ResponseControl>> {
         return Ok(None);
     };
     let mut crit = false;
-    let mut val = Vec::new();
+    let mut value = Vec::new();
     for x in rest {
         match x.tag {
             TAG_BOOLEAN => crit = x.content.first().map(|b| *b != 0).unwrap_or(false),
-            TAG_OCTET_STRING => val = x.content.to_vec(),
+            TAG_OCTET_STRING => value = x.content.to_vec(),
             _ => {}
         }
     }
-    Ok(Some((oid.string(), crit, val)))
+    Ok(Some((oid.string(), crit, value)))
 }
 
 // decodeControls - the controls of an LDAPMessage (the [0] element).
@@ -344,8 +344,8 @@ fn decode_controls(c: &Elem<'_>) -> Result<Vec<ResponseControl>> {
 }
 
 // requestControls - the controls the client can send: those of the request (ControlString only), then `extra`.
-fn request_controls(req: &SearchRequest, extra: &[RequestControl]) -> Vec<RequestControl> {
-    let mut controls: Vec<RequestControl> = req
+fn request_controls(request: &SearchRequest, extra: &[RequestControl]) -> Vec<RequestControl> {
+    let mut controls: Vec<RequestControl> = request
         .controls
         .iter()
         .filter_map(|c| c.as_control_string())
@@ -361,11 +361,11 @@ fn request_controls(req: &SearchRequest, extra: &[RequestControl]) -> Vec<Reques
 // finishSearch - the SearchResultDone message: response controls and referrals go to the result, then the code is checked.
 fn finish_search(result: &mut SearchResult, m: Message) -> Result<Vec<ResponseControl>> {
     let res = LDAPResult::parse(&Elem { tag: m.op_tag, content: &m.op_content })?;
-    for (oid, crit, val) in &m.controls {
+    for (oid, crit, value) in &m.controls {
         result.controls.push(Box::new(ControlString {
             control_type: oid.clone(),
             criticality: *crit,
-            control_value: String::from_utf8_lossy(val).into_owned(),
+            control_value: String::from_utf8_lossy(value).into_owned(),
         }));
     }
     if res.code == LDAP_RESULT_REFERRAL {
@@ -395,8 +395,8 @@ fn absorb_search_message(result: &mut SearchResult, m: Message) -> Result<Option
 // pagingCookie - the cookie of the paged results control among the response controls, if the server sent one.
 fn paging_cookie(ctls: &[ResponseControl]) -> Result<Option<Vec<u8>>> {
     let mut next = None;
-    for (_, _, val) in ctls.iter().filter(|c| c.0 == CONTROL_TYPE_PAGING) {
-        let (seq, _) = decode_elem(val)?;
+    for (_, _, value) in ctls.iter().filter(|c| c.0 == CONTROL_TYPE_PAGING) {
+        let (seq, _) = decode_elem(value)?;
         let k = seq.children()?;
         if k.len() >= 2 {
             next = Some(k[1].content.to_vec());
@@ -424,10 +424,10 @@ impl Conn {
     }
 
     fn send(&mut self, id: i32, op: Vec<u8>, controls: &[(String, bool, Option<Vec<u8>>)]) -> Result<()> {
-        let msg = tlv(TAG_SEQUENCE, &concat(&[enc_int(TAG_INTEGER, id as i64), op, encode_controls(controls)]));
+        let message = tlv(TAG_SEQUENCE, &concat(&[enc_int(TAG_INTEGER, id as i64), op, encode_controls(controls)]));
         self.apply_timeout();
         let s = self.stream()?;
-        let r = s.write_all(&msg).and_then(|_| s.flush());
+        let r = s.write_all(&message).and_then(|_| s.flush());
         r.map_err(|e| new_error(ERROR_NETWORK, format!("ldap: could not send message: {}", e)))
     }
 
@@ -558,18 +558,18 @@ impl Conn {
         self.bind_simple(username, "")
     }
 
-    fn encode_search(req: &SearchRequest) -> Result<Vec<u8>> {
-        let attrs: Vec<Vec<u8>> = req.attributes.iter().map(|a| enc_octets(TAG_OCTET_STRING, a.as_bytes())).collect();
+    fn encode_search(request: &SearchRequest) -> Result<Vec<u8>> {
+        let attrs: Vec<Vec<u8>> = request.attributes.iter().map(|a| enc_octets(TAG_OCTET_STRING, a.as_bytes())).collect();
         Ok(tlv(
             APPLICATION_SEARCH_REQUEST,
             &concat(&[
-                enc_octets(TAG_OCTET_STRING, req.base_dn.as_bytes()),
-                enc_int(TAG_ENUMERATED, req.scope as i64),
-                enc_int(TAG_ENUMERATED, req.deref_aliases as i64),
-                enc_int(TAG_INTEGER, req.size_limit as i64),
-                enc_int(TAG_INTEGER, req.time_limit as i64),
-                enc_bool(req.types_only),
-                compile_filter(&req.filter)?,
+                enc_octets(TAG_OCTET_STRING, request.base_dn.as_bytes()),
+                enc_int(TAG_ENUMERATED, request.scope as i64),
+                enc_int(TAG_ENUMERATED, request.deref_aliases as i64),
+                enc_int(TAG_INTEGER, request.size_limit as i64),
+                enc_int(TAG_INTEGER, request.time_limit as i64),
+                enc_bool(request.types_only),
+                compile_filter(&request.filter)?,
                 tlv(TAG_SEQUENCE, &concat(&attrs)),
             ]),
         ))
@@ -597,9 +597,9 @@ impl Conn {
     }
 
     // search - one search round trip; returns the accumulated result and the response controls.
-    fn search(&mut self, req: &SearchRequest, extra: &[RequestControl]) -> Result<(SearchResult, Vec<ResponseControl>)> {
-        let controls = request_controls(req, extra);
-        let op = Self::encode_search(req)?;
+    fn search(&mut self, request: &SearchRequest, extra: &[RequestControl]) -> Result<(SearchResult, Vec<ResponseControl>)> {
+        let controls = request_controls(request, extra);
+        let op = Self::encode_search(request)?;
         let id = self.next_id();
         self.send(id, op, &controls)?;
         let mut result = SearchResult::default();

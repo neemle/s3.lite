@@ -33,12 +33,12 @@ impl Read for RespBodyMonitor {
 
 impl IoCloser for RespBodyMonitor {
     fn close(&mut self) -> Result<()> {
-        let err = self.read_closer.close();
-        match &err {
+        let error = self.read_closer.close();
+        match &error {
             Ok(_) => self.error_status(None),
             Err(e) => self.error_status(Some(e)),
         }
-        err
+        error
     }
 }
 
@@ -69,8 +69,8 @@ impl IoCloser for BufBody {
 }
 
 // dumpHeaders - header lines sorted by key like Header.Write, with canonical MIME keys.
-fn dump_headers(out: &mut Vec<u8>, h: &http::HeaderMap) {
-    let mut lines: Vec<(String, String)> = h
+fn dump_headers(out: &mut Vec<u8>, headers: &http::HeaderMap) {
+    let mut lines: Vec<(String, String)> = headers
         .iter()
         .map(|(k, v)| {
             // e.g. x-amz-date -> X-Amz-Date
@@ -97,40 +97,40 @@ fn dump_headers(out: &mut Vec<u8>, h: &http::HeaderMap) {
 
 /// httputil.DumpRequestOut - the request as it goes on the wire (HTTP/1.1 request line, Host, headers, body).
 /// The body is read through `GetBody` so the request itself stays usable; without `GetBody` it is not dumped.
-pub(super) fn dump_request_out(req: &HttpRequest, body: bool) -> Result<Vec<u8>> {
+pub(super) fn dump_request_out(request: &HttpRequest, body: bool) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    let mut target = req.url.path().to_string();
+    let mut target = request.url.path().to_string();
     if target.is_empty() {
         target = "/".to_string();
     }
-    if let Some(q) = req.url.query() {
+    if let Some(q) = request.url.query() {
         target.push('?');
         target.push_str(q);
     }
-    let method = if req.method.is_empty() { "GET" } else { req.method.as_str() };
+    let method = if request.method.is_empty() { "GET" } else { request.method.as_str() };
     out.extend_from_slice(format!("{} {} HTTP/1.1\r\n", method, target).as_bytes());
-    let host = if !req.host.is_empty() {
-        req.host.clone()
+    let host = if !request.host.is_empty() {
+        request.host.clone()
     } else {
-        req.url
+        request.url
             .host_str()
-            .map(|h| match req.url.port() {
+            .map(|h| match request.url.port() {
                 Some(p) => format!("{}:{}", h, p),
                 None => h.to_string(),
             })
             .unwrap_or_default()
     };
     out.extend_from_slice(format!("Host: {}\r\n", host).as_bytes());
-    if !req.header.contains_key("user-agent") {
+    if !request.header.contains_key("user-agent") {
         out.extend_from_slice(b"User-Agent: Go-http-client/1.1\r\n");
     }
-    if req.content_length > 0 && !req.header.contains_key("content-length") {
-        out.extend_from_slice(format!("Content-Length: {}\r\n", req.content_length).as_bytes());
+    if request.content_length > 0 && !request.header.contains_key("content-length") {
+        out.extend_from_slice(format!("Content-Length: {}\r\n", request.content_length).as_bytes());
     }
-    dump_headers(&mut out, &req.header);
+    dump_headers(&mut out, &request.header);
     out.extend_from_slice(b"\r\n");
     if body
-        && let Some(gb) = &req.get_body {
+        && let Some(gb) = &request.get_body {
             let mut r = gb()?;
             let mut b = Vec::new();
             r.read_to_end(&mut b)?;
@@ -142,22 +142,22 @@ pub(super) fn dump_request_out(req: &HttpRequest, body: bool) -> Result<Vec<u8>>
 
 /// httputil.DumpResponse - status line, headers and (optionally) the body.  A dumped body is buffered and put back
 /// into `resp.Body`, so the caller can still read it.
-pub(super) fn dump_response(resp: &mut HttpResponse, body: bool) -> Result<Vec<u8>> {
+pub(super) fn dump_response(response: &mut HttpResponse, body: bool) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    let status = if resp.status.is_empty() {
-        format!("{} {}", resp.status_code, http::StatusCode::from_u16(resp.status_code).ok().and_then(|s| s.canonical_reason()).unwrap_or(""))
+    let status = if response.status.is_empty() {
+        format!("{} {}", response.status_code, http::StatusCode::from_u16(response.status_code).ok().and_then(|s| s.canonical_reason()).unwrap_or(""))
     } else {
-        resp.status.clone()
+        response.status.clone()
     };
     out.extend_from_slice(format!("HTTP/1.1 {}\r\n", status.trim_end()).as_bytes());
-    dump_headers(&mut out, &resp.header);
+    dump_headers(&mut out, &response.header);
     out.extend_from_slice(b"\r\n");
     if body {
         let mut b = Vec::new();
-        let rerr = resp.body.read_to_end(&mut b);
-        let _ = resp.body.close();
+        let rerr = response.body.read_to_end(&mut b);
+        let _ = response.body.close();
         out.extend_from_slice(&b);
-        resp.body = Box::new(BufBody(std::io::Cursor::new(b)));
+        response.body = Box::new(BufBody(std::io::Cursor::new(b)));
         rerr?;
     }
     Ok(out)
@@ -172,7 +172,7 @@ mod dump_tests {
         let mut h = http::HeaderMap::new();
         h.insert("x-amz-date", "20240101T000000Z".parse().unwrap());
         h.insert("authorization", "**REDACTED**".parse().unwrap());
-        let req = HttpRequest {
+        let request = HttpRequest {
             method: "PUT".to_string(),
             url: url::Url::parse("http://node1:9000/bucket/obj?x=1").unwrap(),
             proto: "HTTP/1.1".to_string(),
@@ -187,26 +187,26 @@ mod dump_tests {
             deadline: None,
             trace: None,
         };
-        let d = String::from_utf8(dump_request_out(&req, true).unwrap()).unwrap();
+        let d = String::from_utf8(dump_request_out(&request, true).unwrap()).unwrap();
         assert_eq!(
             d,
             "PUT /bucket/obj?x=1 HTTP/1.1\r\nHost: node1:9000\r\nUser-Agent: Go-http-client/1.1\r\nContent-Length: 7\r\nAuthorization: **REDACTED**\r\nX-Amz-Date: 20240101T000000Z\r\n\r\npayload"
         );
-        assert!(!String::from_utf8(dump_request_out(&req, false).unwrap()).unwrap().ends_with("payload"));
+        assert!(!String::from_utf8(dump_request_out(&request, false).unwrap()).unwrap().ends_with("payload"));
 
-        let mut resp = HttpResponse { status: "403 Forbidden".to_string(), status_code: 403, header: http::HeaderMap::new(), body: Box::new(BufBody(std::io::Cursor::new(b"denied".to_vec()))) };
-        let d = String::from_utf8(dump_response(&mut resp, true).unwrap()).unwrap();
+        let mut response = HttpResponse { status: "403 Forbidden".to_string(), status_code: 403, header: http::HeaderMap::new(), body: Box::new(BufBody(std::io::Cursor::new(b"denied".to_vec()))) };
+        let d = String::from_utf8(dump_response(&mut response, true).unwrap()).unwrap();
         assert_eq!(d, "HTTP/1.1 403 Forbidden\r\n\r\ndenied");
         // the body is still readable after the dump
         let mut again = String::new();
-        resp.body.read_to_string(&mut again).unwrap();
+        response.body.read_to_string(&mut again).unwrap();
         assert_eq!(again, "denied");
     }
 }
 
 impl Client {
     /// dumpHTTP - dump HTTP request and response.
-    pub fn dump_http(&self, req: &mut HttpRequest, resp: &mut HttpResponse) {
+    pub fn dump_http(&self, request: &mut HttpRequest, response: &mut HttpResponse) {
         let trace_output = match &self.trace_output {
             Some(t) => t,
             None => return,
@@ -218,13 +218,13 @@ impl Client {
         }
 
         // Filter out Signature field from Authorization header.
-        let orig_auth = req.header.get("Authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let orig_auth = request.header.get("Authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         if orig_auth != "" {
-            req.header.insert("Authorization", "**REDACTED**".parse().unwrap());
+            request.header.insert("Authorization", "**REDACTED**".parse().unwrap());
         }
 
         // Only display request header.
-        let req_trace = match dump_request_out(req, false) {
+        let req_trace = match dump_request_out(request, false) {
             Ok(v) => v,
             Err(_) => return,
         };
@@ -238,13 +238,13 @@ impl Client {
         let resp_trace: Vec<u8>;
 
         // For errors we make sure to dump response body as well.
-        if resp.status_code != STATUS_OK && resp.status_code != STATUS_PARTIAL_CONTENT && resp.status_code != STATUS_NO_CONTENT {
-            resp_trace = match dump_response(resp, true) {
+        if response.status_code != STATUS_OK && response.status_code != STATUS_PARTIAL_CONTENT && response.status_code != STATUS_NO_CONTENT {
+            resp_trace = match dump_response(response, true) {
                 Ok(v) => v,
                 Err(_) => return,
             };
         } else {
-            resp_trace = match dump_response(resp, false) {
+            resp_trace = match dump_response(response, false) {
                 Ok(v) => v,
                 Err(_) => return,
             };
@@ -271,12 +271,12 @@ impl Client {
     /// CallWithHTTPMethod - make a REST call with context, using a custom HTTP method.
     pub async fn call_with_http_method(self: &Arc<Self>, ctx: &CancellationToken, http_method: &str, rpc_method: &str, values: &HashMap<String, Vec<String>>, body: Option<RequestBody>, length: i64) -> Result<Box<dyn IoReadCloser + Send>> {
         let c = self;
-        let st = c.connected.load(Ordering::SeqCst);
-        if st == CLOSED {
+        let state = c.connected.load(Ordering::SeqCst);
+        if state == CLOSED {
             // client closed, this is usually a manual process
             // so return a local error as client is closed
             return Err(NetworkError { err: anyhow!(ERR_CLIENT_CLOSED) }.into());
-        } else if st == OFFLINE {
+        } else if state == OFFLINE {
             // client offline, return last error captured.
             return Err(NetworkError { err: c.last_error() }.into());
         }
@@ -290,23 +290,23 @@ impl Client {
         let q = url_values_encode(values);
         u.set_query(if q.is_empty() { None } else { Some(&q) });
 
-        let mut req = match c.new_request(ctx, http_method, u, body) {
+        let mut request = match c.new_request(ctx, http_method, u, body) {
             Ok(r) => r,
             Err(err) => return Err(NetworkError { err: err }.into()),
         };
         if length > 0 {
-            req.content_length = length;
+            request.content_length = length;
         }
 
         // TODO(port): _, expectTimeouts := ctx.Deadline() - CancellationToken has no deadline
-        let expect_timeouts = req.deadline.is_some();
+        let expect_timeouts = request.deadline.is_some();
 
-        let (req, update) = setup_req_stats_update(req);
+        let (request, update) = setup_req_stats_update(request);
         let _update_guard = scopeguard_defer(update);
 
         let host = c.url.host_str().unwrap_or("").to_string();
-        let resp = c.http_client.execute(req).await;
-        let mut resp = match resp {
+        let response = c.http_client.execute(request).await;
+        let mut response = match response {
             Ok(r) => r,
             Err(err) => {
                 if xnet::is_network_or_host_down(&err, expect_timeouts) {
@@ -323,12 +323,12 @@ impl Client {
 
         // If trace is enabled, dump http request and response,
         // except when the traceErrorsOnly enabled and the response's status code is ok
-        if c.trace_output.is_some() && resp.status_code != STATUS_OK {
+        if c.trace_output.is_some() && response.status_code != STATUS_OK {
             // TODO(port): req was moved into Do(); dumpHTTP needs the sent request back
             // c.dumpHTTP(&mut req, &mut resp);
         }
 
-        if resp.status_code != STATUS_OK {
+        if response.status_code != STATUS_OK {
             // If server returns 412 pre-condition failed, it would
             // mean that authentication succeeded, but another
             // side-channel check has failed, we shall take
@@ -338,17 +338,17 @@ impl Client {
             // with the caller to take the client offline purpose
             // fully it should make sure to respond with '412'
             // instead, see cmd/storage-rest-server.go for ideas.
-            if c.health_check_fn.is_some() && resp.status_code == STATUS_PRECONDITION_FAILED {
+            if c.health_check_fn.is_some() && response.status_code == STATUS_PRECONDITION_FAILED {
                 let err = anyhow!("Marking {} offline temporarily; caused by PreconditionFailed with drive ID mismatch", host);
                 rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &err, &host);
                 c.mark_offline(&err);
             }
             // Limit the ReadAll(), just in case, because of a bug, the server responds with large data.
             let mut b: Vec<u8> = Vec::new();
-            let rerr = (&mut resp.body).take(c.max_err_response_size as u64).read_to_end(&mut b);
-            let status = resp.status.clone();
+            let rerr = (&mut response.body).take(c.max_err_response_size as u64).read_to_end(&mut b);
+            let status = response.status.clone();
             // defer xhttp.DrainBody(resp.Body)
-            xhttp::drain_body(Some(resp.body));
+            xhttp::drain_body(Some(response.body));
             if let Err(err) = rerr {
                 let err: Error = err.into();
                 if xnet::is_network_or_host_down(&err, expect_timeouts) {
@@ -367,13 +367,13 @@ impl Client {
             return Err(anyhow!(status));
         }
         if !c.no_metrics {
-            resp.body = Box::new(RespBodyMonitor {
-                read_closer: resp.body,
+            response.body = Box::new(RespBodyMonitor {
+                read_closer: response.body,
                 expect_timeouts,
                 error_status_once: std::sync::Once::new(),
             });
         }
-        Ok(resp.body)
+        Ok(response.body)
     }
 
     /// Call - make a REST call with context.

@@ -62,9 +62,9 @@ impl sql::Record for Record {
     }
 
     /// Clone the record.
-    fn duplicate(&self, dst: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
+    fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let r = self;
-        let mut other = reuse_record(dst);
+        let mut other = reuse_record(destination);
         if !other.column_names.is_empty() {
             Arc::make_mut(&mut other.column_names).truncate(0);
         }
@@ -77,13 +77,13 @@ impl sql::Record for Record {
     }
 
     /// WriteCSV - encodes to CSV data.
-    fn write_csv(&self, writer: &mut dyn Write, opts: sql::WriteCSVOpts) -> Result<()> {
+    fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
         let r = self;
         let mut w = csv::new_writer(writer);
-        w.comma = opts.field_delimiter;
-        w.always_quote = opts.always_quote;
-        w.quote = opts.quote;
-        w.quote_escape = opts.quote_escape;
+        w.comma = options.field_delimiter;
+        w.always_quote = options.always_quote;
+        w.quote = options.quote;
+        w.quote_escape = options.quote_escape;
         w.write_from(&r.csv_record)?;
         w.flush_pending();
         w.error()
@@ -139,22 +139,22 @@ impl Record {
         let Some(after) = name.strip_prefix("_") else {
             return Err(anyhow!("column {name} not found"));
         };
-        let Ok(idx) = after.parse::<isize>() else {
+        let Ok(index) = after.parse::<isize>() else {
             return Err(anyhow!("column {name} not found"));
         };
         // The position count starts at 1.
-        let idx = idx - 1;
-        if idx < 0 {
+        let index = index - 1;
+        if index < 0 {
             // If field index > number of columns, return null
             return Ok(Some(sql::from_null()));
         }
-        Ok(Some(self.field_at(idx as i64)))
+        Ok(Some(self.field_at(index as i64)))
     }
 }
 
 /// reuseRecord - the record handed back by the caller when it is a csv Record, a new one otherwise.
-pub(crate) fn reuse_record(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
-    dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
+pub(crate) fn reuse_record(destination: Option<Box<dyn sql::Record>>) -> Box<Record> {
+    destination.and_then(|destination| destination.into_any().downcast::<Record>().ok()).unwrap_or_default()
 }
 
 /// NewRecord - creates new CSV record.

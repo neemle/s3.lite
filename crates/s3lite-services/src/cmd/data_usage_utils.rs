@@ -56,22 +56,22 @@ impl DataUsageInfoTiers for DataUsageInfo {
         // e.g minio_cluster_ilm_transitioned_bytes{tier="S3TIER-1"}=136314880
         //     minio_cluster_ilm_transitioned_objects{tier="S3TIER-1"}=1
         //     minio_cluster_ilm_transitioned_versions{tier="S3TIER-1"}=3
-        for (tier, st) in self.tier_stats.as_ref().unwrap().tiers.iter() {
+        for (tier, state) in self.tier_stats.as_ref().unwrap().tiers.iter() {
             metrics.push(MetricV2 {
                 description: get_cluster_transitioned_bytes_md(),
-                value: st.total_size as f64,
+                value: state.total_size as f64,
                 variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
             metrics.push(MetricV2 {
                 description: get_cluster_transitioned_objects_md(),
-                value: st.num_objects as f64,
+                value: state.num_objects as f64,
                 variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
             metrics.push(MetricV2 {
                 description: get_cluster_transitioned_versions_md(),
-                value: st.num_versions as f64,
+                value: state.num_versions as f64,
                 variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });

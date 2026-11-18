@@ -108,8 +108,8 @@ fn closing_the_writer_stops_the_rotation_and_rejects_new_writes() -> Result<()> 
 fn creating_a_writer_in_an_unusable_directory_fails() {
     let d = Dir::new();
     std::fs::write(&d.0, b"i am a file").unwrap();
-    let err = logger::new_dir(d.options(10, false)).err().unwrap();
-    assert!(err.to_string().contains("could not be created"), "{err}");
+    let error = logger::new_dir(d.options(10, false)).err().unwrap();
+    assert!(error.to_string().contains("could not be created"), "{error}");
     std::fs::remove_file(&d.0).unwrap();
 }
 

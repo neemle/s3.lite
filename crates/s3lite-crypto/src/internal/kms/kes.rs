@@ -35,11 +35,11 @@ pub(crate) struct KesConn {
 async fn single_endpoint_status(client: &kes::Client) -> Result<HashMap<String, admin_types::ItemState>> {
     let state = match client.status().await {
         Ok(_) => admin_types::ITEM_ONLINE,
-        Err(err) => {
-            if error_matches(&err, &"context canceled") || error_matches(&err, &"context deadline exceeded") {
-                return Err(err);
+        Err(error) => {
+            if error_matches(&error, &"context canceled") || error_matches(&error, &"context deadline exceeded") {
+                return Err(error);
             }
-            if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
+            if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) {
                 return Err(ERR_PERMISSION.into());
             }
             admin_types::ITEM_OFFLINE
@@ -126,9 +126,9 @@ impl Conn for KesConn {
         Ok(multi_endpoint_status(&c.client).await)
     }
 
-    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let c = self;
-        let (names, continue_at) = c.client.list_keys(&req.prefix, req.limit).await?;
+        let (names, continue_at) = c.client.list_keys(&request.prefix, request.limit).await?;
         let mut key_infos: Vec<admin_types::KMSKeyInfo> = (0..names.len()).map(|_| Default::default()).collect();
         for i in 0..names.len() {
             key_infos[i].name = names[i].clone();
@@ -141,16 +141,16 @@ impl Conn for KesConn {
     //
     // If the a key with the same keyID already exists then
     // CreateKey returns kes.ErrKeyExists.
-    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
         let c = self;
-        if let Err(err) = c.client.create_key(&req.name).await {
-            if s3lite_errkit::has(&err, &kes::ERR_KEY_EXISTS) {
+        if let Err(error) = c.client.create_key(&request.name).await {
+            if s3lite_errkit::has(&error, &kes::ERR_KEY_EXISTS) {
                 return Err(ERR_KEY_EXISTS.into());
             }
-            if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
+            if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) {
                 return Err(ERR_PERMISSION.into());
             }
-            return Err(err_key_creation_failed(err).into());
+            return Err(err_key_creation_failed(error).into());
         }
         Ok(())
     }
@@ -163,25 +163,25 @@ impl Conn for KesConn {
     // The context is associated and tied to the generated DEK.
     // The same context must be provided when the generated
     // key should be decrypted.
-    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         let c = self;
-        let aad = req.associated_data.marshal_text()?;
+        let aad = request.associated_data.marshal_text()?;
 
-        let mut name = req.name.clone();
+        let mut name = request.name.clone();
         if name == "" {
             name = c.default_key_id.clone();
         }
 
         let dek = match c.client.generate_key(&name, &aad).await {
             Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(ERR_KEY_NOT_FOUND.into());
                 }
-                if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
+                if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) {
                     return Err(ERR_PERMISSION.into());
                 }
-                return Err(err_key_generation_failed(err).into());
+                return Err(err_key_generation_failed(error).into());
             }
         };
         Ok(DEK {
@@ -195,24 +195,24 @@ impl Conn for KesConn {
     // DecryptKey decrypts the ciphertext with the key at the KES
     // server referenced by the key ID. The context must match the
     // context value used to generate the ciphertext.
-    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
         let c = self;
-        let aad = req.associated_data.marshal_text()?;
+        let aad = request.associated_data.marshal_text()?;
 
-        let plaintext = match c.client.decrypt(&req.name, &req.ciphertext, &aad).await {
+        let plaintext = match c.client.decrypt(&request.name, &request.ciphertext, &aad).await {
             Ok(p) => p,
-            Err(err) => {
+            Err(error) => {
                 // TODO(port): if ctx.Err() != nil { return nil, ctx.Err() } (context dropped)
-                if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
+                if s3lite_errkit::has(&error, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(ERR_KEY_NOT_FOUND.into());
                 }
-                if s3lite_errkit::has(&err, &kes::ERR_DECRYPT) {
+                if s3lite_errkit::has(&error, &kes::ERR_DECRYPT) {
                     return Err(ERR_DECRYPT.into());
                 }
-                if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
+                if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) {
                     return Err(ERR_PERMISSION.into());
                 }
-                return Err(err_decryption_failed(err).into());
+                return Err(err_decryption_failed(error).into());
             }
         };
         Ok(plaintext)
@@ -220,9 +220,9 @@ impl Conn for KesConn {
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    async fn mac(&self, req: &MACRequest) -> Result<Vec<u8>> {
+    async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
         let c = self;
-        let mac = match c.client.hmac(&req.name, &req.message).await {
+        let mac = match c.client.hmac(&request.name, &request.message).await {
             Ok(m) => m,
             Err(err) => {
                 if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {

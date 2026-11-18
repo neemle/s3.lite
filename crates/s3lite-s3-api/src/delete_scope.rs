@@ -47,41 +47,41 @@ impl Guard {
 }
 
 impl Scope {
-    pub(crate) fn new(cx: &Cx, bucket: &str, key: &str) -> Scope {
-        Scope { state: cx.state, ctx: cx.ctx.clone(), head: (*cx.head).clone(), bucket: bucket.to_string(), key: key.to_string() }
+    pub(crate) fn new(context: &Cx, bucket: &str, key: &str) -> Scope {
+        Scope { state: context.state, ctx: context.ctx.clone(), head: (*context.head).clone(), bucket: bucket.to_string(), key: key.to_string() }
     }
 
     /// The replication decision of the delete and the transition state of the stored version for the sweeper.
-    pub(crate) fn metadata_fn(&self, opts: &ObjectOptions, replica: bool, sweeper: Sweeper) -> EvalMetadataFn {
-        let (scope, opts) = (self.clone(), opts.clone());
+    pub(crate) fn metadata_fn(&self, options: &ObjectOptions, replica: bool, sweeper: Sweeper) -> EvalMetadataFn {
+        let (scope, options) = (self.clone(), options.clone());
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
-            let (scope, opts, sweeper) = (scope.clone(), opts.clone(), sweeper.clone());
-            Box::pin(async move { scope.evaluate(&opts, replica, &sweeper, (oi, gerr)).await })
+            let (scope, options, sweeper) = (scope.clone(), options.clone(), sweeper.clone());
+            Box::pin(async move { scope.evaluate(&options, replica, &sweeper, (oi, gerr)).await })
         })
     }
 
-    async fn evaluate(&self, opts: &ObjectOptions, replica: bool, sweeper: &Sweeper, stored: Read) -> Evaluated {
-        let (oi, gerr) = stored;
+    async fn evaluate(&self, options: &ObjectOptions, replica: bool, sweeper: &Sweeper, stored: Read) -> Evaluated {
+        let (object_info, gerr) = stored;
         if replica {
-            return (oi, ReplicateDecision::default(), None); // no need to check replication on the receiver
+            return (object_info, ReplicateDecision::default(), None); // no need to check replication on the receiver
         }
-        let dsc = self.decide(opts, &oi, gerr.as_ref()).await;
+        let dsc = self.decide(options, &object_info, gerr.as_ref()).await;
         if gerr.is_none() {
             // Mutations of objects on versioning suspended buckets affect their null version.
-            sweeper.lock().unwrap_or_else(PoisonError::into_inner).set_transition_state(oi.transitioned_object.clone());
+            sweeper.lock().unwrap_or_else(PoisonError::into_inner).set_transition_state(object_info.transitioned_object.clone());
         }
-        (oi, dsc, None)
+        (object_info, dsc, None)
     }
 
-    pub(crate) async fn decide(&self, opts: &ObjectOptions, oi: &ObjectInfo, gerr: Option<&anyhow::Error>) -> ReplicateDecision {
-        let dobj = target(&self.key, &opts.version_id);
-        self.decide_for(&dobj, opts, (oi, gerr)).await
+    pub(crate) async fn decide(&self, options: &ObjectOptions, oi: &ObjectInfo, gerr: Option<&anyhow::Error>) -> ReplicateDecision {
+        let dobj = target(&self.key, &options.version_id);
+        self.decide_for(&dobj, options, (oi, gerr)).await
     }
 
     /// The replication decision for the delete of `dobj`, given what the object layer read of the stored version.
-    pub(crate) async fn decide_for(&self, dobj: &ObjectToDelete, opts: &ObjectOptions, stored: (&ObjectInfo, Option<&anyhow::Error>)) -> ReplicateDecision {
+    pub(crate) async fn decide_for(&self, dobj: &ObjectToDelete, options: &ObjectOptions, stored: (&ObjectInfo, Option<&anyhow::Error>)) -> ReplicateDecision {
         let (oi, gerr) = stored;
-        check_replicate_delete(self.state, &self.ctx, &self.bucket, dobj, oi, opts, gerr).await
+        check_replicate_delete(self.state, &self.ctx, &self.bucket, dobj, oi, options, gerr).await
     }
 
     /// DeleteObjects: the retention check of one object, refused as it is (a missing object is no exception here).
@@ -98,39 +98,39 @@ impl Scope {
 
     /// DeleteObjects: the transition state of the stored version for the sweeper of the entry and, with replication rules,
     /// the decision made under the lock for the object (with the replication fields it carries).
-    pub(crate) fn batch_metadata_fn(&self, object: &ObjectToDelete, opts: &ObjectOptions, slot: (bool, Sweepers, usize)) -> EvalMetadataFn {
-        let (scope, object, opts) = (self.clone(), object.clone(), opts.clone());
+    pub(crate) fn batch_metadata_fn(&self, object: &ObjectToDelete, options: &ObjectOptions, slot: (bool, Sweepers, usize)) -> EvalMetadataFn {
+        let (scope, object, options) = (self.clone(), object.clone(), options.clone());
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
-            let (scope, object, opts, slot) = (scope.clone(), object.clone(), opts.clone(), slot.clone());
-            Box::pin(async move { scope.evaluate_entry(&object, &opts, slot, (oi, gerr)).await })
+            let (scope, object, options, slot) = (scope.clone(), object.clone(), options.clone(), slot.clone());
+            Box::pin(async move { scope.evaluate_entry(&object, &options, slot, (oi, gerr)).await })
         })
     }
 
-    async fn evaluate_entry(&self, object: &ObjectToDelete, opts: &ObjectOptions, slot: (bool, Sweepers, usize), stored: Read) -> Evaluated {
-        let (oi, gerr) = stored;
+    async fn evaluate_entry(&self, object: &ObjectToDelete, options: &ObjectOptions, slot: (bool, Sweepers, usize), stored: Read) -> Evaluated {
+        let (object_info, gerr) = stored;
         let (replicate, sweepers, index) = slot;
         if gerr.is_none() {
             let mut all = sweepers.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(sweeper) = all[index].as_mut() {
-                sweeper.set_transition_state(oi.transitioned_object.clone());
+                sweeper.set_transition_state(object_info.transitioned_object.clone());
             }
         }
         if !replicate {
-            return (oi, ReplicateDecision::default(), None);
+            return (object_info, ReplicateDecision::default(), None);
         }
-        let dsc = self.decide_for(object, opts, (&oi, gerr.as_ref())).await;
-        (oi, dsc, None)
+        let dsc = self.decide_for(object, options, (&object_info, gerr.as_ref())).await;
+        (object_info, dsc, None)
     }
 
     /// Arms the retention check of the delete. An unaddressed delete of a locked bucket that does not version must not
     /// replace a locked version (`RefuseLockedOverwrite`).
-    pub(crate) fn guard_retention(&self, opts: &mut ObjectOptions, version: &str, locked: bool) {
-        let unaddressed = version.is_empty() && !opts.versioned && !opts.delete_marker && locked;
+    pub(crate) fn guard_retention(&self, options: &mut ObjectOptions, version: &str, locked: bool) {
+        let unaddressed = version.is_empty() && !options.versioned && !options.delete_marker && locked;
         if unaddressed {
-            opts.refuse_locked_overwrite = true;
+            options.refuse_locked_overwrite = true;
         }
-        let guard = Guard { version: version.to_string(), unaddressed, versioned: opts.versioned, marker: opts.delete_marker };
-        opts.set_eval_retention_bypass_fn(self.retention_fn(guard));
+        let guard = Guard { version: version.to_string(), unaddressed, versioned: options.versioned, marker: options.delete_marker };
+        options.set_eval_retention_bypass_fn(self.retention_fn(guard));
     }
 
     fn retention_fn(&self, guard: Guard) -> EvalRetentionBypassFn {

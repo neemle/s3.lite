@@ -39,11 +39,11 @@ pub trait Record: std::any::Any + Send {
     // Set a value.
     // Can return a different record type.
     fn set(self: Box<Self>, name: &str, value: Box<Value>) -> Result<Box<dyn Record>>;
-    fn write_csv(&self, writer: &mut dyn std::io::Write, opts: WriteCSVOpts) -> Result<()>;
+    fn write_csv(&self, writer: &mut dyn std::io::Write, options: WriteCSVOpts) -> Result<()>;
     fn write_json(&self, writer: &mut dyn std::io::Write) -> Result<()>;
 
     // Clone the record and if possible use the destination provided.
-    fn duplicate(&self, dst: Option<Box<dyn Record>>) -> Box<dyn Record>;
+    fn duplicate(&self, destination: Option<Box<dyn Record>>) -> Box<dyn Record>;
     fn reset(&mut self);
 
     // Returns underlying representation
@@ -84,7 +84,7 @@ fn any_payload<T: std::any::Any + Send + Sync>(v: T) -> Any {
 fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
     let arr = iter.array(None)?;
     let mut iter = arr.iter();
-    let mut dst: Vec<Any> = Vec::new();
+    let mut destination: Vec<Any> = Vec::new();
     let mut next = simdjson::Iter::default();
     loop {
         let typ = iter.advance_iter(&mut next)?;
@@ -92,9 +92,9 @@ fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
             break;
         }
         let v = iter_to_value(next.clone())?;
-        dst.push(v);
+        destination.push(v);
     }
-    Ok(any_payload(dst))
+    Ok(any_payload(destination))
 }
 
 // anyScalarToJSON converts the scalar payloads of AnyToJSON; None when `a` is not a scalar.

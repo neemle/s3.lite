@@ -67,9 +67,9 @@ async fn a_panicking_reader_stays_inside_the_calling_task() {
     let c = client(&s3.fake);
     let c2 = c.clone();
     let join = tokio::spawn(async move { c2.put_object(&(), "bucket", "o", boxed(Bomb), 10, PutObjectOptions::default()).await });
-    let err = join.await.unwrap_err();
-    assert!(err.is_panic());
-    assert_eq!(panic_message(err.into_panic().as_ref()), "reader exploded");
+    let error = join.await.unwrap_err();
+    assert!(error.is_panic());
+    assert_eq!(panic_message(error.into_panic().as_ref()), "reader exploded");
     // the client is shared state: it keeps working after the panic
     c.put_object(&(), "bucket", "ok", rd(b"fine".to_vec()), 4, PutObjectOptions::default()).await.unwrap();
     assert_eq!(s3.get("bucket/ok").unwrap(), b"fine");

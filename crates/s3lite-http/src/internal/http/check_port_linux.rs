@@ -9,13 +9,13 @@ use std::net::ToSocketAddrs;
 // CheckPortAvailability - check if given host and port is already in use.
 // Note: The check method tries to listen on given port and closes it.
 // It is possible to have a disconnected client in this tiny window of time.
-pub fn check_port_availability(host: &str, port: &str, opts: TCPOptions) -> Result<()> {
+pub fn check_port_availability(host: &str, port: &str, options: TCPOptions) -> Result<()> {
     // lc := &net.ListenConfig{ Control: func(network, address string, c syscall.RawConn) error {...} }
     let lc_control = |_network: &str, _address: &str, fd: RawConn| -> Result<()> {
-        if opts.interface != "" {
+        if options.interface != "" {
             // When interface is specified look for specifically port availability on
             // the specified interface if any.
-            let _ = syscall_setsockopt_string(fd as i32, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.interface);
+            let _ = syscall_setsockopt_string(fd as i32, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &options.interface);
         }
         Ok(())
     };

@@ -7,8 +7,8 @@ use crate::internal::amztime;
 use super::*;
 
 impl<'de> Deserialize<'de> for RetentionDate {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         let mut r = RetentionDate::default();
         r.unmarshal_xml(&s).map_err(serde::de::Error::custom)?;
         Ok(r)
@@ -44,9 +44,9 @@ pub(crate) const MAX_OBJECT_RETENTION_SIZE: u64 = 1 << 12;
 /// ParseObjectRetention constructs ObjectRetention struct from xml input
 /// Go returns (&ret, err) even on error; here the Err side carries only the error.
 pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRetention> {
-    let mut buf = String::new();
-    reader.take(MAX_OBJECT_RETENTION_SIZE).read_to_string(&mut buf)?;
-    let ret: ObjectRetention = quick_xml::de::from_str(&buf)?;
+    let mut buffer = String::new();
+    reader.take(MAX_OBJECT_RETENTION_SIZE).read_to_string(&mut buffer)?;
+    let ret: ObjectRetention = quick_xml::de::from_str(&buffer)?;
     if !ret.mode.0.is_empty() && !ret.mode.valid() {
         return Err(err_of(&ObjectLockError::UnknownWORMModeDirective));
     }
@@ -61,8 +61,8 @@ pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRe
 
     let t = match utc_now_ntp() {
         Ok(t) => t,
-        Err(err) => {
-            lock_log_if(err);
+        Err(error) => {
+            lock_log_if(error);
             return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
@@ -75,40 +75,40 @@ pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRe
 }
 
 /// IsObjectLockRetentionRequested returns true if object lock retention headers are set.
-pub fn is_object_lock_retention_requested(h: &http::HeaderMap) -> bool {
-    if h.contains_key(AMZ_OBJECT_LOCK_MODE) {
+pub fn is_object_lock_retention_requested(headers: &http::HeaderMap) -> bool {
+    if headers.contains_key(AMZ_OBJECT_LOCK_MODE) {
         return true;
     }
-    if h.contains_key(AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE) {
+    if headers.contains_key(AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE) {
         return true;
     }
     false
 }
 
 /// IsObjectLockLegalHoldRequested returns true if object lock legal hold header is set.
-pub fn is_object_lock_legal_hold_requested(h: &http::HeaderMap) -> bool {
-    h.contains_key(AMZ_OBJECT_LOCK_LEGAL_HOLD)
+pub fn is_object_lock_legal_hold_requested(headers: &http::HeaderMap) -> bool {
+    headers.contains_key(AMZ_OBJECT_LOCK_LEGAL_HOLD)
 }
 
-pub(super) fn hget(h: &http::HeaderMap, k: &str) -> String {
-    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+pub(super) fn hget(headers: &http::HeaderMap, key: &str) -> String {
+    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 /// IsObjectLockGovernanceBypassSet returns true if object lock governance bypass header is set.
-pub fn is_object_lock_governance_bypass_set(h: &http::HeaderMap) -> bool {
-    hget(h, AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE).eq_ignore_ascii_case("true")
+pub fn is_object_lock_governance_bypass_set(headers: &http::HeaderMap) -> bool {
+    hget(headers, AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE).eq_ignore_ascii_case("true")
 }
 
 /// IsObjectLockRequested returns true if legal hold or object lock retention headers are requested.
-pub fn is_object_lock_requested(h: &http::HeaderMap) -> bool {
-    is_object_lock_legal_hold_requested(h) || is_object_lock_retention_requested(h)
+pub fn is_object_lock_requested(headers: &http::HeaderMap) -> bool {
+    is_object_lock_legal_hold_requested(headers) || is_object_lock_retention_requested(headers)
 }
 
 /// ParseObjectLockRetentionHeaders parses http headers to extract retention mode and retention date
 /// Go returns (rmode, r, err); Rust returns Result<(rmode, r)>.
-pub fn parse_object_lock_retention_headers(h: &http::HeaderMap, allow_past_retain_date: bool) -> Result<(RetMode, RetentionDate)> {
-    let ret_mode = hget(h, AMZ_OBJECT_LOCK_MODE);
-    let date_str = hget(h, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past_retain_date: bool) -> Result<(RetMode, RetentionDate)> {
+    let ret_mode = hget(headers, AMZ_OBJECT_LOCK_MODE);
+    let date_str = hget(headers, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
     if ret_mode.len() == 0 || date_str.len() == 0 {
         return Err(err_of(&ObjectLockError::ObjectLockInvalidHeaders));
     }
@@ -126,8 +126,8 @@ pub fn parse_object_lock_retention_headers(h: &http::HeaderMap, allow_past_retai
     };
     let t = match utc_now_ntp() {
         Ok(t) => t,
-        Err(err) => {
-            lock_log_if(err);
+        Err(error) => {
+            lock_log_if(error);
             return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
@@ -139,14 +139,14 @@ pub fn parse_object_lock_retention_headers(h: &http::HeaderMap, allow_past_retai
     Ok((rmode, RetentionDate { time: Some(ret_date) }))
 }
 
-pub(crate) fn lookup_meta_fold(meta: &HashMap<String, String>, key: &str) -> (String, bool) {
-    if let Some(v) = meta.get(&key.to_lowercase()) {
+pub(crate) fn lookup_meta_fold(metadata: &HashMap<String, String>, key: &str) -> (String, bool) {
+    if let Some(v) = metadata.get(&key.to_lowercase()) {
         return (v.clone(), true);
     }
-    if let Some(v) = meta.get(key) {
+    if let Some(v) = metadata.get(key) {
         return (v.clone(), true);
     }
-    for (k, v) in meta.iter() {
+    for (k, v) in metadata.iter() {
         if k.eq_ignore_ascii_case(key) {
             return (v.clone(), true);
         }
@@ -155,18 +155,18 @@ pub(crate) fn lookup_meta_fold(meta: &HashMap<String, String>, key: &str) -> (St
 }
 
 /// GetObjectRetentionMeta constructs ObjectRetention from metadata
-pub fn get_object_retention_meta(meta: &HashMap<String, String>) -> ObjectRetention {
+pub fn get_object_retention_meta(metadata: &HashMap<String, String>) -> ObjectRetention {
     
     let mut retain_till = RetentionDate::default();
 
-    let (mode_str, ok) = lookup_meta_fold(meta, AMZ_OBJECT_LOCK_MODE);
+    let (mode_str, ok) = lookup_meta_fold(metadata, AMZ_OBJECT_LOCK_MODE);
     let mode: RetMode = if ok {
         parse_ret_mode(&mode_str)
     } else {
         return ObjectRetention::default();
     };
 
-    let (till_str, ok) = lookup_meta_fold(meta, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+    let (till_str, ok) = lookup_meta_fold(metadata, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
     if ok
         && let Ok(t) = amztime::iso8601_parse(&till_str) {
             retain_till = RetentionDate { time: Some(Timestamp(t.with_timezone(&Utc))) };
@@ -175,8 +175,8 @@ pub fn get_object_retention_meta(meta: &HashMap<String, String>) -> ObjectRetent
 }
 
 /// GetObjectLegalHoldMeta constructs ObjectLegalHold from metadata
-pub fn get_object_legal_hold_meta(meta: &HashMap<String, String>) -> ObjectLegalHold {
-    let (hold_str, ok) = lookup_meta_fold(meta, AMZ_OBJECT_LOCK_LEGAL_HOLD);
+pub fn get_object_legal_hold_meta(metadata: &HashMap<String, String>) -> ObjectLegalHold {
+    let (hold_str, ok) = lookup_meta_fold(metadata, AMZ_OBJECT_LOCK_LEGAL_HOLD);
     if ok {
         return ObjectLegalHold { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), status: parse_legal_hold_status(&hold_str) };
     }
@@ -184,9 +184,9 @@ pub fn get_object_legal_hold_meta(meta: &HashMap<String, String>) -> ObjectLegal
 }
 
 /// ParseObjectLockLegalHoldHeaders parses request headers to construct ObjectLegalHold
-pub fn parse_object_lock_legal_hold_headers(h: &http::HeaderMap) -> Result<ObjectLegalHold> {
+pub fn parse_object_lock_legal_hold_headers(headers: &http::HeaderMap) -> Result<ObjectLegalHold> {
     let mut lhold = ObjectLegalHold::default();
-    if let Some(hold_status) = h.get(AMZ_OBJECT_LOCK_LEGAL_HOLD) {
+    if let Some(hold_status) = headers.get(AMZ_OBJECT_LOCK_LEGAL_HOLD) {
         let lh = parse_legal_hold_status(hold_status.to_str().unwrap_or(""));
         if !lh.valid() {
             return Err(err_of(&ObjectLockError::UnknownWORMModeDirective));
@@ -256,8 +256,8 @@ impl ObjectLegalHold {
         if name != "Status" {
             return Err(anyhow!("expected element type <Status> but have <{}>", name));
         }
-        let st = reader.read_text(se.name())?;
-        self.status = LegalHoldStatus(st.to_string());
+        let state = reader.read_text(se.name())?;
+        self.status = LegalHoldStatus(state.to_string());
         Ok(())
     }
 
@@ -269,11 +269,11 @@ impl ObjectLegalHold {
 
 /// ParseObjectLegalHold decodes the XML into ObjectLegalHold
 pub fn parse_object_legal_hold(reader: &mut dyn std::io::Read) -> Result<ObjectLegalHold> {
-    let mut buf = String::new();
-    reader.take(MAX_OBJECT_LOCK_CONFIG_SIZE).read_to_string(&mut buf)?;
+    let mut buffer = String::new();
+    reader.take(MAX_OBJECT_LOCK_CONFIG_SIZE).read_to_string(&mut buffer)?;
 
     let mut hold = ObjectLegalHold::default();
-    hold.unmarshal_xml(&buf)?;
+    hold.unmarshal_xml(&buffer)?;
 
     if !hold.status.valid() {
         return Err(err_of(&ObjectLockError::MalformedXML));
@@ -284,25 +284,25 @@ pub fn parse_object_legal_hold(reader: &mut dyn std::io::Read) -> Result<ObjectL
 /// FilterObjectLockMetadata filters object lock metadata if s3:GetObjectRetention permission is denied or if isCopy flag set.
 pub fn filter_object_lock_metadata(metadata: &HashMap<String, String>, filter_retention: bool, filter_legal_hold: bool) -> HashMap<String, String> {
     // Copy on write
-    let mut dst = metadata.clone();
-    let del_key = |dst: &mut HashMap<String, String>, key: &str| {
+    let mut destination = metadata.clone();
+    let del_key = |destination: &mut HashMap<String, String>, key: &str| {
         for k in metadata.keys() {
             if !k.eq_ignore_ascii_case(key) {
                 continue;
             }
-            dst.remove(k);
+            destination.remove(k);
         }
     };
     let legal_hold = get_object_legal_hold_meta(metadata);
     if !legal_hold.status.valid() || filter_legal_hold {
-        del_key(&mut dst, AMZ_OBJECT_LOCK_LEGAL_HOLD);
+        del_key(&mut destination, AMZ_OBJECT_LOCK_LEGAL_HOLD);
     }
 
     let ret = get_object_retention_meta(metadata);
     if !ret.mode.valid() || filter_retention {
-        del_key(&mut dst, AMZ_OBJECT_LOCK_MODE);
-        del_key(&mut dst, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
-        return dst;
+        del_key(&mut destination, AMZ_OBJECT_LOCK_MODE);
+        del_key(&mut destination, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+        return destination;
     }
-    dst
+    destination
 }

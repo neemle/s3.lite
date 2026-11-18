@@ -46,11 +46,11 @@ fn transport_and_caller_values() {
 
 #[test]
 fn principal_of_a_service_account_is_its_parent() {
-    let mut cred = user("svckey");
-    cred.parent_user = "parent".to_string();
-    cred.claims.insert("sa-policy".to_string(), serde_json::json!("inherited"));
-    cred.claims.insert("sub".to_string(), serde_json::json!("subject"));
-    let v = values(&head("GET", "/", &[], false), &cred);
+    let mut credentials = user("svckey");
+    credentials.parent_user = "parent".to_string();
+    credentials.claims.insert("sa-policy".to_string(), serde_json::json!("inherited"));
+    credentials.claims.insert("sub".to_string(), serde_json::json!("subject"));
+    let v = values(&head("GET", "/", &[], false), &credentials);
     assert_eq!((one(&v, "username"), one(&v, "userid"), one(&v, "principaltype")), (Some("parent"), Some("parent"), Some("AssumedRole")));
     assert_eq!(one(&v, "sub"), Some("subject"));
 }
@@ -122,11 +122,11 @@ fn tags_and_object_lock_values() {
 
 #[test]
 fn groups_come_from_the_claim_else_from_the_credentials() {
-    let mut cred = user("a");
-    cred.groups = vec!["g1".to_string()];
-    assert_eq!(values(&head("GET", "/", &[], false), &cred)["groups"], ["g1"]);
-    cred.claims.insert("groups".to_string(), serde_json::json!(["c1", "c2"]));
-    assert_eq!(values(&head("GET", "/", &[], false), &cred)["groups"], ["c1", "c2"]);
+    let mut credentials = user("a");
+    credentials.groups = vec!["g1".to_string()];
+    assert_eq!(values(&head("GET", "/", &[], false), &credentials)["groups"], ["g1"]);
+    credentials.claims.insert("groups".to_string(), serde_json::json!(["c1", "c2"]));
+    assert_eq!(values(&head("GET", "/", &[], false), &credentials)["groups"], ["c1", "c2"]);
 }
 
 #[test]

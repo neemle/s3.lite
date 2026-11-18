@@ -116,14 +116,14 @@ impl XElem {
 /// (CORSConfiguration, CORSRule, AllowedOrigin); the bound keeps a hostile body from exhausting the stack.
 pub(super) const MAX_XML_DEPTH: usize = 16;
 
-pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: String, buf: &mut Vec<u8>, depth: usize) -> Result<XElem> {
+pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: String, buffer: &mut Vec<u8>, depth: usize) -> Result<XElem> {
     if depth > MAX_XML_DEPTH {
         return Err(anyhow!("XML syntax error: elements nested deeper than {} levels", MAX_XML_DEPTH));
     }
     let mut el = XElem::leaf(name);
     loop {
-        buf.clear();
-        match reader.read_event_into(buf)? {
+        buffer.clear();
+        match reader.read_event_into(buffer)? {
             Event::Start(e) => {
                 let n = e.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
@@ -184,8 +184,8 @@ pub(super) fn to_rule_xml(e: &XElem) -> RuleXML {
 /// ParseBucketCorsConfig parses a CORS configuration from the given reader.
 pub fn parse_bucket_cors_config<R: Read>(r: R) -> Result<Config> {
     let mut decoder = Reader::from_reader(BufReader::new(r));
-    let mut buf = Vec::new();
-    let parsed = read_config_xml(&mut decoder, &mut buf)?;
+    let mut buffer = Vec::new();
+    let parsed = read_config_xml(&mut decoder, &mut buffer)?;
     check_config_xml(&parsed)?;
 
     let mut c = Config {
@@ -196,15 +196,15 @@ pub fn parse_bucket_cors_config<R: Read>(r: R) -> Result<Config> {
         c.cors_rules.push(parse_cors_rule_xml(rule_xml)?);
     }
 
-    expect_document_end(&mut decoder, &mut buf)?;
+    expect_document_end(&mut decoder, &mut buffer)?;
     Ok(c)
 }
 
 /// read_config_xml - decoder.Decode(&parsed): skips to the first start element and decodes it.
-fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u8>) -> Result<ConfigXML> {
+fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buffer: &mut Vec<u8>) -> Result<ConfigXML> {
     loop {
-        buf.clear();
-        match decoder.read_event_into(buf)? {
+        buffer.clear();
+        match decoder.read_event_into(buffer)? {
             Event::Start(e) => {
                 let n = e.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
@@ -274,10 +274,10 @@ fn check_config_xml(parsed: &ConfigXML) -> Result<()> {
 
 /// expect_document_end - Decode consumes one document element. Only XML whitespace, comments, and
 /// processing instructions are permitted after it.
-fn expect_document_end<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u8>) -> Result<()> {
+fn expect_document_end<R: std::io::BufRead>(decoder: &mut Reader<R>, buffer: &mut Vec<u8>) -> Result<()> {
     loop {
-        buf.clear();
-        match decoder.read_event_into(buf)? {
+        buffer.clear();
+        match decoder.read_event_into(buffer)? {
             Event::Eof => return Ok(()),
             Event::Text(t) => {
                 // xml.CharData

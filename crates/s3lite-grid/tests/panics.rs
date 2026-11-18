@@ -59,9 +59,9 @@ async fn a_single_handler_panic_reaches_the_caller_with_its_message() {
         (&b"formatted"[..], "handleMessages: panic recovered: boom: formatted 7"),
         (&b"other"[..], "handleMessages: panic recovered: non-string panic payload"),
     ] {
-        let err = conn.request(Ctx::background(), HANDLER_TEST, req).await.unwrap_err();
-        assert_eq!(err.to_string(), want);
-        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "the panic travels as a RemoteErr: {err:?}");
+        let error = conn.request(Ctx::background(), HANDLER_TEST, req).await.unwrap_err();
+        assert_eq!(error.to_string(), want);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&error).is_some(), "the panic travels as a RemoteErr: {error:?}");
         // the same connection answers the next call
         assert_eq!(conn.request(Ctx::background(), HANDLER_TEST, b"fine").await.unwrap(), b"fine");
     }
@@ -102,12 +102,12 @@ async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
 async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
                 panic!("boom: stream message");
             }
-            let _ = resp.send(payload).await;
+            let _ = response.send(payload).await;
             None
         })
     });
@@ -120,8 +120,8 @@ async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
 
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"panic").await.unwrap();
     let mut res = stream.responses.recv().await.unwrap();
-    let err = res.err.take().expect("the stream ends with the panic as its error");
-    assert_eq!(err.to_string(), "handler panic: boom: stream message");
+    let error = res.err.take().expect("the stream ends with the panic as its error");
+    assert_eq!(error.to_string(), "handler panic: boom: stream message");
 
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"alive").await.unwrap();
     assert_eq!(stream.responses.recv().await.unwrap().msg.unwrap(), b"alive");
@@ -158,7 +158,7 @@ async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
     let mut managers = vec![];
     let mut servers = vec![];
     for (i, l) in listeners.into_iter().enumerate() {
-        let mut opts = ManagerOptions {
+        let mut options = ManagerOptions {
             dialer: Some(connect_ws(Some(dialer.dial_context()), Arc::new(dummy_new_token), None)),
             local: hosts[i].clone(),
             hosts: hosts.clone(),
@@ -168,8 +168,8 @@ async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
             route_path: ROUTE_PATH.to_string(),
             ..Default::default()
         };
-        tweak(i, &mut opts);
-        let m = new_manager(Ctx::background(), opts).unwrap();
+        tweak(i, &mut options);
+        let m = new_manager(Ctx::background(), options).unwrap();
         let r = MuxRouter::new();
         r.handle(ROUTE_PATH, m.handler(Arc::new(dummy_request_validate)));
         servers.push(start_http_server(l, &r));
@@ -234,12 +234,12 @@ async fn a_panicking_token_validator_is_answered_not_fatal_and_the_next_connect_
     let tripped = Arc::new(AtomicUsize::new(0));
     let p = pair(|_, o| {
         let (armed, tripped) = (armed.clone(), tripped.clone());
-        o.auth_token = Some(Arc::new(move |tok: &str| {
+        o.auth_token = Some(Arc::new(move |token: &str| {
             if armed.swap(false, Ordering::SeqCst) {
                 tripped.fetch_add(1, Ordering::SeqCst);
                 panic!("boom: token validator");
             }
-            dummy_token_validate(tok)
+            dummy_token_validate(token)
         }));
     })
     .await;

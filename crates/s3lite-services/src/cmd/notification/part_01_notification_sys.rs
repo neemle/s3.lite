@@ -92,7 +92,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn go<F>(&self, ctx: &Ctx, f: F, index: usize, addr: xnet::Host)
+    pub async fn go<F>(&self, ctx: &Ctx, f: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
@@ -109,14 +109,14 @@ impl NotificationGroup {
             // defer g.workers.Give()
 
             errs.lock()[index] = NotificationPeerErr {
-                host: addr.clone(),
+                host: address.clone(),
                 err: None,
             };
 
             let mut retry_count = g_retry_count;
             for i in 0..g_retry_count {
                 errs.lock()[index].err = None;
-                if let Err(err) = f().await {
+                if let Err(error) = f().await {
                     if context_canceled(&ctx) {
                         // context already canceled no retries.
                         retry_count = 0;
@@ -124,11 +124,11 @@ impl NotificationGroup {
 
                     // Last iteration log the error.
                     if i == retry_count - 1 {
-                        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &addr.string()); r };
+                        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &address.string()); r };
                         let ctx = logger::set_req_info(&ctx, req_info);
-                        peers_log_once_if(&ctx, Some(&err), &addr.string(), &[]);
+                        peers_log_once_if(&ctx, Some(&error), &address.string(), &[]);
                     }
-                    errs.lock()[index].err = Some(err);
+                    errs.lock()[index].err = Some(error);
 
                     // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
                     if i < retry_count - 1 {

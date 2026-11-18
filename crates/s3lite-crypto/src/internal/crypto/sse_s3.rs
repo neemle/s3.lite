@@ -21,10 +21,10 @@ impl Type for Sses3 {
         "SSE-S3".to_string()
     }
 
-    fn is_requested(&self, h: &http::HeaderMap) -> bool {
-        let ok = h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION);
+    fn is_requested(&self, headers: &http::HeaderMap) -> bool {
+        let ok = headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION);
         // Return only true if the SSE header is specified and does not contain the SSE-KMS value
-        ok && !header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION).eq_ignore_ascii_case(xhttp::AMZ_ENCRYPTION_KMS)
+        ok && !header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION).eq_ignore_ascii_case(xhttp::AMZ_ENCRYPTION_KMS)
     }
 
     // IsEncrypted returns true if the object metadata indicates
@@ -40,8 +40,8 @@ impl Type for Sses3 {
 impl Sses3 {
     // ParseHTTP parses the SSE-S3 related HTTP headers and checks
     // whether they contain valid values.
-    pub fn parse_http(&self, h: &http::HeaderMap) -> Result<()> {
-        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION) != xhttp::AMZ_ENCRYPTION_AES {
+    pub fn parse_http(&self, headers: &http::HeaderMap) -> Result<()> {
+        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION) != xhttp::AMZ_ENCRYPTION_AES {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }
         Ok(())

@@ -9,8 +9,8 @@ mod dur_ns {
     pub fn serialize<S: serde::Serializer>(v: &StdDuration, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_i64(v.as_nanos() as i64)
     }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<StdDuration, D::Error> {
-        let n = i64::deserialize(d)?;
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<StdDuration, D::Error> {
+        let n = i64::deserialize(deserializer)?;
         Ok(StdDuration::from_nanos(n.max(0) as u64))
     }
 }
@@ -103,8 +103,8 @@ impl Serialize for TimeDurations {
     }
 }
 impl<'de> Deserialize<'de> for TimeDurations {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let v: Option<Vec<i64>> = Option::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let v: Option<Vec<i64>> = Option::deserialize(deserializer)?;
         Ok(TimeDurations(v.unwrap_or_default().into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect()))
     }
 }
@@ -161,10 +161,10 @@ fn standard_deviation(d: &[StdDuration], avg: StdDuration) -> StdDuration {
 // extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
 fn extremes_average(d: &[StdDuration]) -> (StdDuration, StdDuration) {
     let n = d.len();
-    let cnt = (n / 20).max(1);
-    let long_sum: StdDuration = d[n - cnt..].iter().sum();
-    let short_sum: StdDuration = d[..cnt].iter().sum();
-    (long_sum / (cnt as u32), short_sum / (cnt as u32))
+    let count = (n / 20).max(1);
+    let long_sum: StdDuration = d[n - count..].iter().sum();
+    let short_sum: StdDuration = d[..count].iter().sum();
+    (long_sum / (count as u32), short_sum / (count as u32))
 }
 
 // ---------------------------------------------------------------------------
@@ -209,8 +209,8 @@ fn nil_when_empty<S: serde::Serializer>(v: &[SpeedTestStatServer], s: S) -> std:
     s.collect_seq(v)
 }
 
-fn empty_when_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<SpeedTestStatServer>, D::Error> {
-    Ok(Option::<Vec<SpeedTestStatServer>>::deserialize(d)?.unwrap_or_default())
+fn empty_when_nil<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<SpeedTestStatServer>, D::Error> {
+    Ok(Option::<Vec<SpeedTestStatServer>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 /// SpeedTestResult - result of an object speedtest.

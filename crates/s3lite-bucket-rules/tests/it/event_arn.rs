@@ -31,8 +31,8 @@ fn malformed_arns_are_refused() {
         "arn:minio:sqs",
     ];
     for s in bad {
-        let err = parse_arn(s).expect_err(s);
-        assert!(is_event_error(&err) && err.to_string().contains(s), "{s}: {err}");
+        let error = parse_arn(s).expect_err(s);
+        assert!(is_event_error(&error) && error.to_string().contains(s), "{s}: {error}");
     }
 }
 

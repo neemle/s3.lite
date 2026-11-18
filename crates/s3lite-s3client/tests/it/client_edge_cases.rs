@@ -60,9 +60,9 @@ async fn list_pages_without_continuation_data_stop_the_listing() {
     assert_eq!(v1.count(), 1);
 }
 
-async fn collect(mut rx: mpsc::Receiver<s3lite_s3client::ObjectInfo>) -> Vec<s3lite_s3client::ObjectInfo> {
+async fn collect(mut receiver: mpsc::Receiver<s3lite_s3client::ObjectInfo>) -> Vec<s3lite_s3client::ObjectInfo> {
     let mut out = Vec::new();
-    while let Some(o) = rx.recv().await {
+    while let Some(o) = receiver.recv().await {
         out.push(o);
     }
     out
@@ -80,12 +80,12 @@ async fn owners_are_parsed_from_listings() {
 async fn remove_objects_stops_when_the_error_receiver_is_dropped() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
-    let (tx, rx) = mpsc::channel(8);
+    let (sender, receiver) = mpsc::channel(8);
     for i in 0..4 {
-        tx.send(s3lite_s3client::ObjectInfo { key: format!("fail-{i}"), ..Default::default() }).await.unwrap();
+        sender.send(s3lite_s3client::ObjectInfo { key: format!("fail-{i}"), ..Default::default() }).await.unwrap();
     }
-    drop(tx);
-    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    drop(sender);
+    let mut errs = c.remove_objects(&(), "bucket", receiver, RemoveObjectsOptions::default());
     assert!(errs.recv().await.is_some());
     drop(errs);
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -97,8 +97,8 @@ async fn multipart_parts_carry_the_server_side_encryption_headers() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let data = vec![3u8; 11 * 1024 * 1024];
-    let opts = PutObjectOptions { part_size: 5 * 1024 * 1024, server_side_encryption: Some(s3lite_s3client::encrypt::new_sse()), ..Default::default() };
-    c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, opts).await.unwrap();
+    let options = PutObjectOptions { part_size: 5 * 1024 * 1024, server_side_encryption: Some(s3lite_s3client::encrypt::new_sse()), ..Default::default() };
+    c.put_object(&(), "bucket", "big", rd(data.clone()), data.len() as i64, options).await.unwrap();
     let part = s3.fake.requests().into_iter().find(|r| r.q("partNumber") == Some("2")).unwrap();
     assert_eq!(part.header("x-amz-server-side-encryption"), Some("AES256"));
 }
@@ -181,9 +181,9 @@ async fn object_handle_without_a_client_is_an_empty_object() {
     let mut o = Object::default();
     let info = o.fetch_stat().await.unwrap();
     assert_eq!(info.size, 0);
-    let mut buf = [0u8; 4];
-    assert_eq!(Object::read_into(&mut o, &mut buf).await.unwrap(), 0);
-    assert!(o.read_at_offset(&mut buf, 0).await.is_err());
+    let mut buffer = [0u8; 4];
+    assert_eq!(Object::read_into(&mut o, &mut buffer).await.unwrap(), 0);
+    assert!(o.read_at_offset(&mut buffer, 0).await.is_err());
     assert_eq!(o.seek(0, 0).await.unwrap(), 0);
     assert!(o.seek(1, 0).await.is_err());
     o.close().unwrap();
@@ -197,8 +197,8 @@ async fn reading_at_the_end_of_a_seekable_object_returns_eof_without_a_request()
     let mut obj = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     assert_eq!(obj.seek(-0, 2).await.unwrap(), 5);
     let before = s3.fake.count();
-    let mut buf = [0u8; 4];
-    assert_eq!(Object::read_into(&mut obj, &mut buf).await.unwrap(), 0);
+    let mut buffer = [0u8; 4];
+    assert_eq!(Object::read_into(&mut obj, &mut buffer).await.unwrap(), 0);
     assert_eq!(s3.fake.count(), before);
     // an empty buffer is satisfied immediately
     assert_eq!(tokio::io::AsyncReadExt::read(&mut obj, &mut []).await.unwrap(), 0);
@@ -209,36 +209,36 @@ async fn object_handles_implement_the_shared_reader_traits() {
     let s3 = MemS3::start().await;
     s3.put("bucket/o", b"abcdefghij");
     let c = client(&s3.fake);
-    let mut obj = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
-    let mut buf = [0u8; 4];
-    assert_eq!(obj.read(&mut buf).await.unwrap(), 4);
-    assert_eq!(&buf, b"abcd");
+    let mut object = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    let mut buffer = [0u8; 4];
+    assert_eq!(object.read(&mut buffer).await.unwrap(), 4);
+    assert_eq!(&buffer, b"abcd");
     // the sync view shares the cursor with its clones
-    let n = ReadCloser::read_into(&obj, &mut buf).unwrap();
-    assert_eq!(&buf[..n], b"efgh");
-    ReadCloser::close(&obj).unwrap();
-    assert!(ReadCloser::close(&obj).is_err(), "closing twice is an error");
+    let n = ReadCloser::read_into(&object, &mut buffer).unwrap();
+    assert_eq!(&buffer[..n], b"efgh");
+    ReadCloser::close(&object).unwrap();
+    assert!(ReadCloser::close(&object).is_err(), "closing twice is an error");
 }
 
 #[tokio::test]
 async fn server_errors_and_truncated_bodies_surface_through_positional_and_sequential_reads() {
     let truncated = constant(Resp { truncate: true, ..Resp::ok().header("Content-Length", "103").body(b"abc") }).await;
     let c = client(&truncated);
-    let obj = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
-    let mut buf = [0u8; 16];
-    assert!(obj.read_at_offset(&mut buf, 0).await.is_err(), "the body ends before the announced length");
+    let object = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    let mut buffer = [0u8; 16];
+    assert!(object.read_at_offset(&mut buffer, 0).await.is_err(), "the body ends before the announced length");
     let mut seq = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     let mut all = Vec::new();
     assert!(seq.read_to_end(&mut all).await.is_err());
     assert_eq!(all, b"abc", "the bytes before the failure were delivered");
     // ReadAt: errors other than InvalidRange are returned
     let denied = constant(Resp::error(403, "AccessDenied", "no")).await;
-    let obj = client(&denied).get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
-    assert!(obj.read_at_offset(&mut buf, 0).await.is_err());
+    let object = client(&denied).get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    assert!(object.read_at_offset(&mut buffer, 0).await.is_err());
     // a success status without a body status (204) is not an object
     let no_content = constant(Resp::new(204)).await;
-    let mut obj = client(&no_content).get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
-    let e = obj.read(&mut buf).await.unwrap_err();
+    let mut object = client(&no_content).get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    let e = object.read(&mut buffer).await.unwrap_err();
     assert!(e.to_string().contains("204"), "{}", e);
 }
 
@@ -270,6 +270,6 @@ async fn a_response_backed_object_that_failed_mid_body_reads_as_ended_afterwards
     assert!(obj.read_to_end(&mut all).await.is_err());
     assert_eq!(all, b"abc");
     // there is no client to refetch with: the handle reports the end of the stream
-    let mut buf = [0u8; 4];
-    assert_eq!(Object::read_into(&mut obj, &mut buf).await.unwrap(), 0);
+    let mut buffer = [0u8; 4];
+    assert_eq!(Object::read_into(&mut obj, &mut buffer).await.unwrap(), 0);
 }

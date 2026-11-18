@@ -10,8 +10,8 @@ pub struct BucketSSEConfigSys {
 }
 
 // NewBucketSSEConfigSys - Creates the bucket encryption configuration system over the bucket metadata system.
-pub fn new_bucket_sse_config_sys(meta: BucketMetaSlot) -> Box<BucketSSEConfigSys> {
-    Box::new(BucketSSEConfigSys { meta })
+pub fn new_bucket_sse_config_sys(metadata: BucketMetaSlot) -> Box<BucketSSEConfigSys> {
+    Box::new(BucketSSEConfigSys { meta: metadata })
 }
 
 impl BucketSSEConfigSys {

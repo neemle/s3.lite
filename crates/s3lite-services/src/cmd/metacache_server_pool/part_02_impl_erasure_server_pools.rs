@@ -54,12 +54,12 @@ impl ErasureServerPools {
             }
             let r = set.read_listing_file_info(bucket, object).await;
             match r {
-                Ok((fi, absent)) => {
-                    let result = ReadResult { fi, absent };
+                Ok((file_info, absent)) => {
+                    let result = ReadResult { fi: file_info, absent };
                     reads.insert(key, result.clone());
                     Ok(result)
                 }
-                Err(err) => Err(err),
+                Err(error) => Err(error),
             }
         }
 
@@ -94,8 +94,8 @@ impl ErasureServerPools {
                     }
                     // Match latest GET: newest ModTime, then lowest pool index.
                     if current.is_none() || result.fi.mod_time.is_after(current.as_ref().unwrap().mod_time) {
-                        let fi = result.fi;
-                        current = Some(fi);
+                        let file_info = result.fi;
+                        current = Some(file_info);
                     }
                 }
                 lkctx.context().err().map_or(Ok(()), |e| Err(e.into()))
@@ -108,9 +108,9 @@ impl ErasureServerPools {
         // All FileInfo values above are owned decoded results. Encoding and merge
         // allocation happen after RUnlock, as do all stream sends and cache RPCs.
         // encode (closure in Go)
-        let encode = |fi: FileInfo| -> Result<Option<MetaCacheEntry>> {
+        let encode = |file_info: FileInfo| -> Result<Option<MetaCacheEntry>> {
             let mut xl = XlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
-            if xl.add_version(fi).is_err() {
+            if xl.add_version(file_info).is_err() {
                 return Err(listing_read_quorum_error(bucket, &object));
             }
             let mut entry = MetaCacheEntry { name: name.clone(), reusable: true, ..Default::default() };
@@ -135,9 +135,9 @@ impl ErasureServerPools {
         let mut versions: Vec<Vec<XlMetaV2ShallowVersion>> = Vec::with_capacity(group.len());
         for entry in group.iter_mut() {
             if let Some(ls) = entry.listing_set.as_ref().and_then(listing_set_of) {
-                let fi = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
+                let file_info = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
                 let mut xl = XlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
-                if xl.add_version(fi).is_err() {
+                if xl.add_version(file_info).is_err() {
                     return Err(listing_read_quorum_error(bucket, &object));
                 }
                 versions.push(xl.versions.clone());
@@ -273,9 +273,9 @@ fn trigger_block_on<F: std::future::Future>(f: F) -> F::Output {
 
 // triggerExpiryAndRepl applies lifecycle and replication actions on the listing
 // It returns true if the listing is non-versioned and the given object is expired.
-pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, o: &ListPathOptions, obj: &mut MetaCacheEntry) -> bool {
+pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, o: &ListPathOptions, object: &mut MetaCacheEntry) -> bool {
     let mut skip = false;
-    let versioned = o.versioning.as_ref().is_some_and(|v| v.versioned(&obj.name));
+    let versioned = o.versioning.as_ref().is_some_and(|v| v.versioned(&object.name));
 
     // skip latest object from listing only for regular
     // listObjects calls, versioned based listing cannot
@@ -283,19 +283,19 @@ pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, o: &ListPathOp
     // in such a manner, so look for skipping an object only
     // for regular ListObjects() call only.
     if !o.versioned && !o.v1 {
-        let Ok(fi) = obj.file_info(&o.bucket) else { return skip };
-        let obj_info = fi.to_object_info(&app.cfg, &o.bucket, &obj.name, versioned);
+        let Ok(fi) = object.file_info(&o.bucket) else { return skip };
+        let obj_info = fi.to_object_info(&app.cfg, &o.bucket, &object.name, versioned);
         if let Some(lc) = &o.lifecycle {
             let act = trigger_block_on(eval_action_from_lifecycle(ctx, (**lc).clone(), o.retention.clone(), o.replication.config.as_ref(), obj_info)).action;
             skip = act.delete() && !act.delete_restored();
         }
     }
 
-    let Ok(fiv) = obj.file_info_versions(&o.bucket) else { return skip };
+    let Ok(fiv) = object.file_info_versions(&o.bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in fiv.versions.iter() {
-        let obj_info = version.to_object_info(&app.cfg, &o.bucket, &obj.name, versioned);
+        let obj_info = version.to_object_info(&app.cfg, &o.bucket, &object.name, versioned);
 
         if let Some(lc) = &o.lifecycle {
             let evt = trigger_block_on(eval_action_from_lifecycle(ctx, (**lc).clone(), o.retention.clone(), o.replication.config.as_ref(), obj_info.clone()));

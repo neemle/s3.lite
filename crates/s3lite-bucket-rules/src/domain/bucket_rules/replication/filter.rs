@@ -97,16 +97,16 @@ impl Serialize for Filter {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let f = self;
-        let mut st = ser.serialize_struct("Filter", 1)?;
+        let mut state = ser.serialize_struct("Filter", 1)?;
         if !f.and.is_empty() {
-            st.serialize_field("And", &f.and)?;
+            state.serialize_field("And", &f.and)?;
         } else if !f.tag.is_blank() {
-            st.serialize_field("Tag", &f.tag)?;
+            state.serialize_field("Tag", &f.tag)?;
         } else {
             // Always print Prefix field when both And & Tag are empty
-            st.serialize_field("Prefix", &f.prefix)?;
+            state.serialize_field("Prefix", &f.prefix)?;
         }
-        st.end()
+        state.end()
     }
 }
 

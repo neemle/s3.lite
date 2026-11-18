@@ -46,15 +46,15 @@ fn sha1_id(url: &str) -> String {
 #[tokio::test]
 async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
     let _e = clean();
-    let srv = HttpServer::start(|_, _| Resp::empty(200));
-    let url = format!("{}/auth", srv.base());
+    let server = HttpServer::start(|_, _| Resp::empty(200));
+    let url = format!("{}/auth", server.base());
     let (closed, hook) = counter();
     let kv = authn_kv(&url, "role_policy=readwrite auth_token=tok");
     let (args, r) = authn::lookup_config(&kv, Some(client()), Some(hook), "us-east-1").await;
     r.unwrap();
     assert_eq!(args.role_policy, "readwrite");
     assert_eq!(args.role_arn, arn::new_iam_role_arn(&format!("idmp-{}", sha1_id(&url)), "us-east-1").unwrap());
-    let probe = &srv.requests()[0];
+    let probe = &server.requests()[0];
     assert_eq!((probe.method.as_str(), probe.path()), ("POST", "/auth"));
     assert_eq!(probe.header("authorization"), Some("tok"));
     assert_eq!(probe.header("content-type"), Some("application/json"));
@@ -69,8 +69,8 @@ async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
 #[tokio::test]
 async fn authn_lookup_rejects_bad_settings() {
     let _e = clean();
-    let srv = HttpServer::start(|_, _| Resp::empty(200));
-    let url = srv.base();
+    let server = HttpServer::start(|_, _| Resp::empty(200));
+    let url = server.base();
     let (_, r) = authn::lookup_config(&authn_kv(&url, ""), Some(client()), None, "").await;
     assert_eq!(r.unwrap_err().to_string(), "A role policy must be specified for Identity Management Plugin");
     let (_, r) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=bad!id"), Some(client()), None, "").await;
@@ -95,8 +95,8 @@ async fn authn_lookup_rejects_bad_settings() {
 
 #[tokio::test]
 async fn authn_lookup_reads_the_environment_first() {
-    let srv = HttpServer::start(|_, _| Resp::empty(200));
-    let url = format!("{}/env", srv.base());
+    let server = HttpServer::start(|_, _| Resp::empty(200));
+    let url = format!("{}/env", server.base());
     let _e = env_with(&[("S3LITE_IDENTITY_PLUGIN_URL", &url), ("S3LITE_IDENTITY_PLUGIN_ROLE_POLICY", "envpol"), ("S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN", "envtok")]);
     let kv = authn_kv("http://127.0.0.1:1/stored", "role_policy=stored");
     let (args, r) = authn::lookup_config(&kv, Some(client()), None, "").await;
@@ -113,15 +113,15 @@ struct Authn {
 }
 
 async fn authn_plugin(handler: impl Fn(&crate::http::Req) -> Resp + Send + Sync + 'static, token: &str) -> Authn {
-    let srv = HttpServer::start(move |_, r| handler(r));
-    let url = format!("{}/authn?keep=1", srv.base());
+    let server = HttpServer::start(move |_, r| handler(r));
+    let url = format!("{}/authn?keep=1", server.base());
     let kv = authn_kv(&url, &format!("role_policy=rw auth_token={token}"));
     let (args, r) = authn::lookup_config(&kv, Some(client()), None, "us-east-1").await;
     r.unwrap();
     let arn = args.role_arn.clone();
     let stop = CancellationToken::new();
     let plugin = authn::new(stop.clone(), args).expect("configured");
-    Authn { srv, plugin, arn, stop }
+    Authn { srv: server, plugin, arn, stop }
 }
 
 #[tokio::test]
@@ -247,7 +247,7 @@ fn pol_args() -> policy::Args {
 #[tokio::test]
 async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     let _e = clean();
-    let srv = HttpServer::start(|_, r| match r.path() {
+    let server = HttpServer::start(|_, r| match r.path() {
         "/bool" => Resp::json(200, &json!({"result": true})),
         "/nested" => Resp::json(200, &json!({"result": {"allow": false}})),
         "/null" => Resp::json(200, &json!({"result": null})),
@@ -257,7 +257,7 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
         _ => Resp::empty(200),
     });
     let decide = |path: &str| {
-        let url = format!("{}{path}", srv.base());
+        let url = format!("{}{path}", server.base());
         async move {
             let s = cfg(&[&format!("policy_plugin url={url} auth_token=tok")]);
             let args = authz::lookup_config(&s, None).await.unwrap();
@@ -273,9 +273,9 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     assert!(decide("/big").await.unwrap_err().to_string().contains("too large"));
 
     // the request: JSON body {"input": args} with the bearer-less token header
-    let req = srv.requests_to("/bool").into_iter().find(|r| !r.body.is_empty()).expect("decision request");
-    assert_eq!(req.header("authorization"), Some("tok"));
-    let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+    let request = server.requests_to("/bool").into_iter().find(|r| !r.body.is_empty()).expect("decision request");
+    assert_eq!(request.header("authorization"), Some("tok"));
+    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body["input"]["account"], json!("alice"));
     assert_eq!(body["input"]["bucket"], json!("photos"));
     assert_eq!(body["input"]["owner"], json!(false));
@@ -284,22 +284,22 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
 #[tokio::test]
 async fn authz_lookup_needs_no_http_settings_and_honours_enable_http2() {
     let _e = clean();
-    let srv = HttpServer::start(|_, _| Resp::empty(200));
+    let server = HttpServer::start(|_, _| Resp::empty(200));
     // without a URL nothing is configured
     let args = authz::lookup_config(&cfg(&[]), None).await.unwrap();
     assert!(args.url.is_none() && authz::new(args).is_none());
-    let s = cfg(&[&format!("policy_plugin url={} enable_http2=on", srv.base())]);
+    let s = cfg(&[&format!("policy_plugin url={} enable_http2=on", server.base())]);
     let args = authz::lookup_config(&s, None).await.unwrap();
     assert!(args.transport.is_some());
-    assert_eq!(srv.requests().len(), 1, "validated once");
-    let s = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", srv.base())]);
+    assert_eq!(server.requests().len(), 1, "validated once");
+    let s = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", server.base())]);
     assert!(authz::lookup_config(&s, None).await.is_err());
-    assert!(authz::enabled(cfg(&[&format!("policy_plugin url={}", srv.base())]).kv(config::POLICY_PLUGIN_SUB_SYS, "_")));
+    assert!(authz::enabled(cfg(&[&format!("policy_plugin url={}", server.base())]).kv(config::POLICY_PLUGIN_SUB_SYS, "_")));
 }
 
 #[tokio::test]
 async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
-    let srv = HttpServer::start(|_, r| match r.path() {
+    let server = HttpServer::start(|_, r| match r.path() {
         "/allow" => Resp::json(200, &json!({"result": true})),
         "/authz" => Resp::json(200, &json!({"result": {"allow": true}})),
         "/deny" => Resp::json(200, &json!({"result": false})),
@@ -309,7 +309,7 @@ async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
     let _e = clean();
     let (closed, hook) = counter();
     let go = |path: &str, extra: &str| {
-        let kv = cfg(&[&format!("policy_opa url={}{path} {extra}", srv.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+        let kv = cfg(&[&format!("policy_opa url={}{path} {extra}", server.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
         async move {
             let args = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
             opa::new(args).unwrap()
@@ -319,9 +319,9 @@ async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
     assert!(go("/authz", "").await.is_allowed(pol_args()).await.unwrap());
     assert!(!go("/deny", "").await.is_allowed(pol_args()).await.unwrap());
     assert!(go("/junk", "").await.is_allowed(pol_args()).await.is_err());
-    let req = srv.requests_to("/allow").pop().unwrap();
-    assert_eq!(req.header("authorization"), Some("t1"));
-    let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+    let request = server.requests_to("/allow").pop().unwrap();
+    assert_eq!(request.header("authorization"), Some("t1"));
+    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body["input"]["account"], json!("alice"));
     let _ = (closed, hook);
     // nothing configured: no connector
@@ -331,15 +331,15 @@ async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
 
 #[tokio::test]
 async fn opa_environment_variables_win_and_the_legacy_ones_win_over_those() {
-    let srv = HttpServer::start(|_, _| Resp::empty(200));
-    let cur = format!("{}/current", srv.base());
-    let old = format!("{}/legacy", srv.base());
-    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
+    let server = HttpServer::start(|_, _| Resp::empty(200));
+    let current = format!("{}/current", server.base());
+    let old = format!("{}/legacy", server.base());
+    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &current), ("S3LITE_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
     let kv = cfg(&["policy_opa url=http://127.0.0.1:1/stored"]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
     let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
-    assert_eq!((a.url.as_ref().unwrap().string(), a.auth_token.as_str()), (cur.clone(), "cur-tok"));
+    assert_eq!((a.url.as_ref().unwrap().string(), a.auth_token.as_str()), (current.clone(), "cur-tok"));
     drop(_e);
-    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_IAM_OPA_URL", &old), ("S3LITE_IAM_OPA_AUTHTOKEN", "old-tok")]);
+    let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &current), ("S3LITE_IAM_OPA_URL", &old), ("S3LITE_IAM_OPA_AUTHTOKEN", "old-tok")]);
     let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
     assert_eq!((a.url.unwrap().string(), a.auth_token.as_str()), (old, "old-tok"));
 }

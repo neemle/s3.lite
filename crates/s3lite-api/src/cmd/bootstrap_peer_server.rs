@@ -86,18 +86,18 @@ impl ServerSystemConfig {
                 extra.push(k.clone());
             }
         }
-        let mut msg = String::from("Expected environment names and values across all servers to be same: ");
+        let mut message = String::from("Expected environment names and values across all servers to be same: ");
         if missing.len() > 0 {
-            msg += &format!("Missing environment values: {}. ", fmt_slice(&missing));
+            message += &format!("Missing environment values: {}. ", fmt_slice(&missing));
         }
         if mismatching.len() > 0 {
-            msg += &format!("Mismatching environment values: {}. ", fmt_slice(&mismatching));
+            message += &format!("Mismatching environment values: {}. ", fmt_slice(&mismatching));
         }
         if extra.len() > 0 {
-            msg += &format!("Extra environment values: {}. ", fmt_slice(&extra));
+            message += &format!("Extra environment values: {}. ", fmt_slice(&extra));
         }
 
-        Err(anyhow!("{}", msg.trim()))
+        Err(anyhow!("{}", message.trim()))
     }
 }
 
@@ -131,19 +131,19 @@ pub static SKIP_ENVS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 /// indistinguishable from an upstream node and any difference between two s3.lite nodes is reported as a mismatch of
 /// the variable: `S3LITE_SYS_DIR` (the system directory is the volume name of every inter-node storage call) and
 /// `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal metadata keys on disk and in storage calls).
-fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys: &SysDirs, meta: MetaPrefix) {
-    if sys.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
-        env_values.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::hash_string(sys.meta()));
+fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix) {
+    if sys_dirs.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
+        env_values.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::hash_string(sys_dirs.meta()));
     }
-    if !meta.is_upstream() {
+    if !metadata.is_upstream() {
         let name = s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX;
-        env_values.insert(name.to_string(), logger::hash_string(meta.lower()));
+        env_values.insert(name.to_string(), logger::hash_string(metadata.lower()));
     }
 }
 
 // The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
 // compares by that name whichever spelling an operator used on a node.
-pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys: &SysDirs, meta: MetaPrefix) -> ServerSystemConfig {
+pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs, metadata: MetaPrefix) -> ServerSystemConfig {
     let envs = env::list_all(envname::PRIMARY_PREFIX);
     let mut env_values: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for env_k in envs.iter() {
@@ -156,11 +156,11 @@ pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys: &SysDirs, met
         }
         env_values.insert(envname::wire_name(env_k), logger::hash_string(&env::get_value(env_k, "")));
     }
-    add_deployment_settings(&mut env_values, sys, meta);
+    add_deployment_settings(&mut env_values, sys_dirs, metadata);
     let mut scfg = ServerSystemConfig { n_endpoints: endpoints.n_endpoints() as i64, srv_env: env_values, checksum: BINARY_CHECKSUM.clone(), ..Default::default() };
     let mut cmd_lines: Vec<String> = Vec::new();
-    for ep in endpoints.iter() {
-        cmd_lines.push(ep.cmd_line.clone());
+    for endpoint in endpoints.iter() {
+        cmd_lines.push(endpoint.cmd_line.clone());
     }
     scfg.cmd_lines = cmd_lines;
     scfg
@@ -181,10 +181,10 @@ pub(crate) static SERVER_VERIFY_HANDLER: LazyLock<grid::SingleHandler<grid::MSS,
 });
 
 // registerBootstrapRESTHandlers - register bootstrap rest router.
-pub(crate) fn register_bootstrap_rest_handlers(rt: &'static RuntimeState, gm: &grid::Manager) {
-    let server = Arc::new(BootstrapRESTServer { rt });
+pub(crate) fn register_bootstrap_rest_handlers(runtime: &'static RuntimeState, gm: &grid::Manager) {
+    let server = Arc::new(BootstrapRESTServer { rt: runtime });
     logger::fatal_if(
-        SERVER_VERIFY_HANDLER.register_handler(gm, Arc::new(move |params: &mut grid::MSS| server.verify_handler(params)), &[]),
+        SERVER_VERIFY_HANDLER.register_handler(gm, Arc::new(move |parameters: &mut grid::MSS| server.verify_handler(parameters)), &[]),
         "unable to register handler", &[],
     );
 }

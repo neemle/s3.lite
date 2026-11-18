@@ -44,18 +44,18 @@ const HEADER_PREFIXES: [&str; 4] = ["x-amz-meta-", "x-minio-meta-", "x-amz-serve
 /// The legacy fan-out form (several objects from one upload) is dropped.
 const FANOUT_FIELD: &str = "x-minio-fanout-list";
 
-pub(crate) async fn post_object(mut req: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {
-    let fields = form_fields(&req);
+pub(crate) async fn post_object(mut request: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {
+    let fields = form_fields(&request);
     if fields.contains_key(FANOUT_FIELD) {
         return Err(from_code(ERR_NOT_IMPLEMENTED));
     }
-    form_headers(&mut req.headers, &fields)?;
-    sign_in(&mut req).await?;
+    form_headers(&mut request.headers, &fields)?;
+    sign_in(&mut request).await?;
     // the Location header is for the replies that are not a redirect
-    let location = req.input.success_action_redirect.is_none().then(|| location_of(&req));
-    let put = req.map_input(put_input);
-    let resp = put_object_as(put, Origin::POST).await?;
-    Ok(reply(resp, location))
+    let location = request.input.success_action_redirect.is_none().then(|| location_of(&request));
+    let put = request.map_input(put_input);
+    let response = put_object_as(put, Origin::POST).await?;
+    Ok(reply(response, location))
 }
 
 /// The write sees the form as headers: the input keeps what the write takes from the typed input (the file, its length
@@ -71,9 +71,9 @@ fn put_input(i: PostObjectInput) -> PutObjectInput {
 }
 
 /// The typed fields of the form with the captured text fields over them.
-fn form_fields(req: &S3Request<PostObjectInput>) -> BTreeMap<String, String> {
-    let mut fields = typed_fields(&req.input);
-    if let Some(captured) = req.extensions.get::<FormFields>() {
+fn form_fields(request: &S3Request<PostObjectInput>) -> BTreeMap<String, String> {
+    let mut fields = typed_fields(&request.input);
+    if let Some(captured) = request.extensions.get::<FormFields>() {
         fields.extend(captured.0.iter().map(|(k, v)| (k.clone(), v.clone())));
     }
     fields
@@ -140,44 +140,44 @@ fn malformed() -> S3Error {
 }
 
 /// Resolves the signed caller (the session token of the form is a header of the request by now) for the write.
-async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
-    let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
-    let head = head_of(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
-    let state = req.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
-    if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
+async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
+    let id = request.extensions.get::<RequestId>().map(|r| r.0.clone());
+    let head = head_of(&request.method, &request.uri, &request.headers, &conn_of(&request.extensions));
+    let state = request.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+    if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }
-    let ctx = new_ctx(state, Origin::POST.api, (&req.input.bucket, &req.input.key), &head, id);
-    let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
+    let ctx = new_ctx(state, Origin::POST.api, (&request.input.bucket, &request.input.key), &head, id);
+    let access_key = request.credentials.as_ref().map(|c| c.access_key.clone());
     let prepared = Prepared { ctx, head: Arc::new(head), state };
-    if let Some(call) = req.extensions.get::<SharedCall>() {
-        call.identify(&prepared, Origin::POST.api, &req.input.bucket);
+    if let Some(call) = request.extensions.get::<SharedCall>() {
+        call.identify(&prepared, Origin::POST.api, &request.input.bucket);
     }
     let caller = identify(state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
-    req.extensions.insert(caller);
-    req.extensions.insert(prepared);
+    request.extensions.insert(caller);
+    request.extensions.insert(prepared);
     Ok(())
 }
 
 /// The URL of the new object for the Location header.
-fn location_of(req: &S3Request<PostObjectInput>) -> String {
-    let Some(prepared) = req.extensions.get::<Prepared>() else { return String::new() };
-    let key = trim_leading_slash(&req.input.key);
+fn location_of(request: &S3Request<PostObjectInput>) -> String {
+    let Some(prepared) = request.extensions.get::<Prepared>() else { return String::new() };
+    let key = trim_leading_slash(&request.input.key);
     let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
-    get_object_location(&prepared.head, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
+    get_object_location(&prepared.head, secure, &state.rt.domain_names.read(), &request.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries
 /// the quoted ETag like the old handler's did.
-fn reply(resp: S3Response<PutObjectOutput>, location: Option<String>) -> S3Response<PostObjectOutput> {
-    let mut resp = resp.map_output(|out| PostObjectOutput {
+fn reply(response: S3Response<PutObjectOutput>, location: Option<String>) -> S3Response<PostObjectOutput> {
+    let mut response = response.map_output(|out| PostObjectOutput {
         e_tag: out.e_tag.map(|e| ETag::Strong(format!("\"{}\"", e.value()))),
         ..Default::default()
     });
     if let Some(location) = location.filter(|l| !l.is_empty())
         && let Ok(value) = HeaderValue::from_str(&location)
     {
-        resp.headers.insert(http::header::LOCATION, value);
+        response.headers.insert(http::header::LOCATION, value);
     }
-    resp
+    response
 }

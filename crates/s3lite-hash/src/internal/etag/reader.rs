@@ -20,7 +20,7 @@ pub trait Tagger {
 // hash.Hash (the subset used here)
 pub trait Hash: Send {
     fn write_from(&mut self, p: &[u8]) -> usize;
-    fn sum(&self, b: Vec<u8>) -> Vec<u8>;
+    fn sum(&self, bytes: Vec<u8>) -> Vec<u8>;
     fn reset(&mut self);
     fn size(&self) -> usize;
     fn block_size(&self) -> usize;
@@ -32,10 +32,10 @@ impl Hash for md5::Md5 {
         self.update(p);
         p.len()
     }
-    fn sum(&self, b: Vec<u8>) -> Vec<u8> {
-        let mut b = b;
-        b.extend_from_slice(&self.clone().finalize());
-        b
+    fn sum(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut bytes = bytes;
+        bytes.extend_from_slice(&self.clone().finalize());
+        bytes
     }
     fn reset(&mut self) {
         Digest::reset(self);
@@ -63,8 +63,8 @@ impl Tagger for WrapReader {
 }
 
 impl AsyncRead for WrapReader {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().reader).poll_read(cx, buf)
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().reader).poll_read(cx, buffer)
     }
 }
 
@@ -150,14 +150,14 @@ pub fn new_reader(_ctx: CancellationToken, r: IoReader, etag: ETag, force_md5: &
 // Read reads up to len(p) bytes from the underlying
 // io.Reader as specified by the io.Reader interface.
 impl AsyncRead for Reader {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let r = self.get_mut();
-        let before = buf.filled().len();
-        let rem = buf.remaining();
-        std::task::ready!(Pin::new(&mut r.src).poll_read(cx, buf))?;
-        let n = buf.filled().len() - before;
+        let before = buffer.filled().len();
+        let rem = buffer.remaining();
+        std::task::ready!(Pin::new(&mut r.src).poll_read(cx, buffer))?;
+        let n = buffer.filled().len() - before;
         r.read_n += n as i64;
-        r.md5.write_from(&buf.filled()[before..]);
+        r.md5.write_from(&buffer.filled()[before..]);
 
         // io.EOF: zero bytes read into a non-empty buffer
         if n == 0 && rem > 0 && r.checksum.len() != 0 {

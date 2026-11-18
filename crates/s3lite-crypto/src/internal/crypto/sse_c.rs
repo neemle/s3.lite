@@ -22,14 +22,14 @@ impl Type for Ssec {
 
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-C header. SSE-C copy headers are ignored.
-    fn is_requested(&self, h: &http::HeaderMap) -> bool {
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) {
+    fn is_requested(&self, headers: &http::HeaderMap) -> bool {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) {
             return true;
         }
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) {
             return true;
         }
-        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5) {
+        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5) {
             return true;
         }
         false
@@ -49,24 +49,24 @@ impl Type for Ssec {
 impl Ssec {
     // ParseHTTP parses the SSE-C headers and returns the SSE-C client key
     // on success. SSE-C copy headers are ignored.
-    pub fn parse_http(&self, h: &http::HeaderMap) -> Result<[u8; 32]> {
+    pub fn parse_http(&self, headers: &http::HeaderMap) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
-        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) != xhttp::AMZ_ENCRYPTION_AES {
+        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) != xhttp::AMZ_ENCRYPTION_AES {
             return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
         }
-        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) == "" {
+        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) == "" {
             return Err(anyhow::Error::new(SseError::MissingCustomerKey).into());
         }
-        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5) == "" {
+        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5) == "" {
             return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5).into());
         }
 
-        let client_key = base64::engine::general_purpose::STANDARD.decode(header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY));
+        let client_key = base64::engine::general_purpose::STANDARD.decode(header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY));
         let client_key = match client_key {
             Ok(k) if k.len() == 32 => k, // The client key must be 256 bits long
             _ => return Err(anyhow::Error::new(SseError::InvalidCustomerKey).into()),
         };
-        let key_md5 = base64::engine::general_purpose::STANDARD.decode(header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
+        let key_md5 = base64::engine::general_purpose::STANDARD.decode(header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
         let md5_sum = Md5::digest(&client_key);
         match key_md5 {
             Ok(key_md5) if md5_sum.as_slice() == key_md5.as_slice() => {}
@@ -79,8 +79,8 @@ impl Ssec {
     // UnsealObjectKey extracts and decrypts the sealed object key
     // from the metadata using the SSE-C client key of the HTTP headers
     // and returns the decrypted object key.
-    pub fn unseal_object_key(&self, h: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
-        let client_key = self.parse_http(h)?;
+    pub fn unseal_object_key(&self, headers: &http::HeaderMap, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+        let client_key = self.parse_http(headers)?;
         unseal_stored_object_key(&client_key[..], metadata, bucket, object)
     }
 

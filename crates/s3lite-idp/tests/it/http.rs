@@ -91,18 +91,18 @@ impl Drop for HttpServer {
 }
 
 fn accept_loop(l: TcpListener, port: u16, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
-    for conn in l.incoming() {
+    for connection in l.incoming() {
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(conn) = conn else { continue };
+        let Ok(connection) = connection else { continue };
         let (h, log) = (h.clone(), log.clone());
-        std::thread::spawn(move || serve(conn, port, &*h, &log));
+        std::thread::spawn(move || serve(connection, port, &*h, &log));
     }
 }
 
-fn read_request(conn: &TcpStream) -> Option<Req> {
-    let mut r = BufReader::new(conn.try_clone().ok()?);
+fn read_request(connection: &TcpStream) -> Option<Req> {
+    let mut r = BufReader::new(connection.try_clone().ok()?);
     let mut line = String::new();
     r.read_line(&mut line).ok()?;
     let mut parts = line.split_whitespace();
@@ -124,18 +124,18 @@ fn read_request(conn: &TcpStream) -> Option<Req> {
     Some(Req { method, target, headers, body })
 }
 
-fn serve(mut conn: TcpStream, port: u16, h: &Handler, log: &Mutex<Vec<Req>>) {
-    let Some(req) = read_request(&conn) else { return };
-    log.lock().unwrap().push(req.clone());
-    let resp = h(&format!("http://127.0.0.1:{}", port), &req);
-    let mut out = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n", resp.status, resp.body.len());
-    for (k, v) in &resp.headers {
+fn serve(mut connection: TcpStream, port: u16, h: &Handler, log: &Mutex<Vec<Req>>) {
+    let Some(request) = read_request(&connection) else { return };
+    log.lock().unwrap().push(request.clone());
+    let response = h(&format!("http://127.0.0.1:{}", port), &request);
+    let mut out = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n", response.status, response.body.len());
+    for (k, v) in &response.headers {
         out.push_str(&format!("{}: {}\r\n", k, v));
     }
     out.push_str("\r\n");
-    let _ = conn.write_all(out.as_bytes());
-    if req.method != "HEAD" {
-        let _ = conn.write_all(&resp.body);
+    let _ = connection.write_all(out.as_bytes());
+    if request.method != "HEAD" {
+        let _ = connection.write_all(&response.body);
     }
-    let _ = conn.flush();
+    let _ = connection.flush();
 }

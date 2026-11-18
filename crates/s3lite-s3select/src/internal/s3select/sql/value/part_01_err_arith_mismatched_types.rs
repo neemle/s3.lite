@@ -201,8 +201,8 @@ pub(crate) fn from_bool(b: bool) -> Box<Value> {
 }
 
 // FromTimestamp creates a Value from a timestamp
-pub(crate) fn from_timestamp(t: Time) -> Box<Value> {
-    Box::new(Value { value: ValueData::Time(t) })
+pub(crate) fn from_timestamp(timestamp: Time) -> Box<Value> {
+    Box::new(Value { value: ValueData::Time(timestamp) })
 }
 
 // FromNull creates a Value with Null value

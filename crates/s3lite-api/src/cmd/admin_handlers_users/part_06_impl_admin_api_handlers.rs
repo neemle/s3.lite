@@ -28,42 +28,42 @@ pub fn access_key_info(cred: &auth::Credentials) -> admin_types::ServiceAccountI
 
 impl AdminAPIHandlers {
     // ListAccessKeysBulk - GET /api/v1/access-keys
-    pub(crate) async fn list_access_keys_bulk(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let (is_all, users) = self.bulk_requested_users(&c, &cred, owner).await?;
-        let kinds = access_key_list_kinds(&c.form("listType")).ok_or_else(|| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
-        let checked_user_list = self.checked_users(&c, is_all, users).await?;
+    pub(crate) async fn list_access_keys_bulk(&self, call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
+        let (is_all, users) = self.bulk_requested_users(&call, &credentials, owner).await?;
+        let kinds = access_key_list_kinds(&call.form("listType")).ok_or_else(|| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
+        let checked_user_list = self.checked_users(&call, is_all, users).await?;
         let mut access_key_map: HashMap<String, admin_types::ListAccessKeysResp> = HashMap::new();
         for user in checked_user_list {
-            if let Some(access_keys) = self.user_access_keys(&c, &user, kinds).await? {
+            if let Some(access_keys) = self.user_access_keys(&call, &user, kinds).await? {
                 access_key_map.insert(user, access_keys);
             }
         }
-        c.ok_json(&access_key_map)
+        call.ok_json(&access_key_map)
     }
 
     /// Whether the request asks for all users, and the users it names (the caller alone without any), after the checks of what
     /// the caller may list.
-    async fn bulk_requested_users(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
-        let mut users = c.r.form_values("users");
-        let is_all = c.form("all") == "true";
+    async fn bulk_requested_users(&self, call: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
+        let mut users = call.r.form_values("users");
+        let is_all = call.form("all") == "true";
         // This should be checked on client side, so return generic error
         if is_all && !users.is_empty() {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
         let mut self_only = !is_all && users.is_empty();
         if is_all {
             // Empty user list and not self, list access keys for all users
-            if !c.is_allowed(c.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
-                return Err(c.fail(ERR_ACCESS_DENIED));
+            if !call.is_allowed(call.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
+                return Err(call.fail(ERR_ACCESS_DENIED));
             }
         } else if users.len() == 1 && (users[0] == cred.access_key || users[0] == cred.parent_user) {
             self_only = true;
         }
-        let mut args = c.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        let mut args = call.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
         args.deny_only = self_only;
         if !is_allowed_service_account_action(&self.app.iam, cred, args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         if self_only {
             users = vec![parent_or_self(cred).to_string()];
@@ -72,16 +72,16 @@ impl AdminAPIHandlers {
     }
 
     /// The users to list: all users and the root user, or those of the request that exist.
-    async fn checked_users(&self, c: &AdminCall, is_all: bool, users: Vec<String>) -> Failable<Vec<String>> {
+    async fn checked_users(&self, call: &AdminCall, is_all: bool, users: Vec<String>) -> Failable<Vec<String>> {
         let iam = &self.app.iam.iam_sys;
         if is_all {
-            let mut all: Vec<String> = c.or_fail(iam.list_users(&c.ctx).await)?.into_keys().collect();
+            let mut all: Vec<String> = call.or_fail(iam.list_users(&call.ctx).await)?.into_keys().collect();
             all.push(self.app.iam.active_cred.read().access_key.clone());
             return Ok(all);
         }
         let mut checked = Vec::new();
         for user in users {
-            if iam.get_user(&c.ctx, &user).await.1 {
+            if iam.get_user(&call.ctx, &user).await.1 {
                 checked.push(user);
             }
         }
@@ -89,19 +89,19 @@ impl AdminAPIHandlers {
     }
 
     /// The access keys of the kinds of one user; none when the list is for one kind only and the user has no key of it.
-    async fn user_access_keys(&self, c: &AdminCall, user: &str, kinds: (bool, bool)) -> Failable<Option<admin_types::ListAccessKeysResp>> {
+    async fn user_access_keys(&self, call: &AdminCall, user: &str, kinds: (bool, bool)) -> Failable<Option<admin_types::ListAccessKeysResp>> {
         let (list_sts_keys, list_service_accounts) = kinds;
         let iam = &self.app.iam.iam_sys;
         let mut access_keys = admin_types::ListAccessKeysResp::default();
         if list_sts_keys {
-            let sts_keys = c.or_fail(iam.list_sts_accounts(&c.ctx, user).await)?;
+            let sts_keys = call.or_fail(iam.list_sts_accounts(&call.ctx, user).await)?;
             access_keys.sts_keys.extend(sts_keys.iter().map(access_key_info));
             if !list_service_accounts && sts_keys.is_empty() {
                 return Ok(None);
             }
         }
         if list_service_accounts {
-            let service_accounts = c.or_fail(iam.list_service_accounts(&c.ctx, user).await)?;
+            let service_accounts = call.or_fail(iam.list_service_accounts(&call.ctx, user).await)?;
             access_keys.service_accounts.extend(service_accounts.iter().map(access_key_info));
             if !list_sts_keys && service_accounts.is_empty() {
                 return Ok(None);

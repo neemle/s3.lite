@@ -38,19 +38,19 @@ async fn a_single_address_listener_reports_that_address() {
 async fn accepted_connections_carry_both_ends_and_move_data() {
     let (l, _) = listen(&["127.0.0.1:0"]).await;
     let l = l.unwrap();
-    let addr = l.addr();
-    let mut client = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let address = l.addr();
+    let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     let accepted = l.accept_conn().await.unwrap();
     assert_eq!(accepted.remote, Some(client.local_addr().unwrap()));
-    assert_eq!(accepted.local, Some(addr));
-    let mut conn = accepted.conn;
+    assert_eq!(accepted.local, Some(address));
+    let mut connection = accepted.conn;
     client.write_all(b"ping").await.unwrap();
-    let mut buf = [0u8; 4];
-    conn.read_exact(&mut buf).await.unwrap();
-    assert_eq!(&buf, b"ping");
-    conn.write_all(b"pong").await.unwrap();
-    client.read_exact(&mut buf).await.unwrap();
-    assert_eq!(&buf, b"pong");
+    let mut buffer = [0u8; 4];
+    connection.read_exact(&mut buffer).await.unwrap();
+    assert_eq!(&buffer, b"ping");
+    connection.write_all(b"pong").await.unwrap();
+    client.read_exact(&mut buffer).await.unwrap();
+    assert_eq!(&buffer, b"pong");
 }
 
 #[tokio::test]
@@ -86,8 +86,8 @@ async fn without_a_usable_address_there_is_no_listener() {
 async fn the_trace_callback_sees_every_listener_that_was_added() {
     let lines = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = lines.clone();
-    let opts = x::TCPOptions { trace: Some(Arc::new(move |m: &str| sink.lock().push(m.to_string()))), ..Default::default() };
-    let (l, _) = x::new_http_listener(CancellationToken::new(), &["127.0.0.1:0".to_string()], opts).await;
+    let options = x::TCPOptions { trace: Some(Arc::new(move |m: &str| sink.lock().push(m.to_string()))), ..Default::default() };
+    let (l, _) = x::new_http_listener(CancellationToken::new(), &["127.0.0.1:0".to_string()], options).await;
     let l = l.unwrap();
     let got = lines.lock().clone();
     assert_eq!(got.len(), 2, "{got:?}");
@@ -99,15 +99,15 @@ async fn the_trace_callback_sees_every_listener_that_was_added() {
 async fn closing_the_listener_stops_accept_and_refuses_new_connections() {
     let (l, _) = listen(&["127.0.0.1:0"]).await;
     let l = l.unwrap();
-    let addr = l.addr();
+    let address = l.addr();
     l.close().unwrap();
     assert_eq!(l.accept_conn().await.err().unwrap().to_string(), "invalid argument");
     let until = Instant::now() + Duration::from_secs(5);
-    while tokio::net::TcpStream::connect(addr).await.is_ok() {
+    while tokio::net::TcpStream::connect(address).await.is_ok() {
         assert!(Instant::now() < until, "the port still accepts connections after Close");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(l.addr(), addr, "the address stays readable after Close");
+    assert_eq!(l.addr(), address, "the address stays readable after Close");
 }
 
 #[tokio::test]
@@ -222,15 +222,15 @@ fn lookup(ips: &'static [&'static str]) -> x::LookupHost {
 }
 
 fn base_dialer(log: Arc<parking_lot::Mutex<Vec<String>>>, ok_for: &'static str) -> x::DialContext {
-    Arc::new(move |_ctx, _net, addr: String| {
+    Arc::new(move |_ctx, _net, address: String| {
         let log = log.clone();
         async move {
-            log.lock().push(addr.clone());
-            if addr.starts_with(ok_for) {
+            log.lock().push(address.clone());
+            if address.starts_with(ok_for) {
                 let (a, _b) = tokio::io::duplex(64);
                 Ok(Box::new(a) as x::Conn)
             } else {
-                Err(anyhow!("dial {addr}: refused"))
+                Err(anyhow!("dial {address}: refused"))
             }
         }
         .boxed()
@@ -309,10 +309,10 @@ async fn dialing_a_closed_port_fails_and_a_cancelled_context_aborts() {
 #[tokio::test]
 async fn the_internode_dialer_connects_and_applies_the_drive_timeout_to_reads() {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap().to_string();
-    let opts = x::TCPOptions { drive_op_timeout: Some(Arc::new(|| Duration::from_millis(150))), no_delay: true, ..Default::default() };
-    let dial = x::new_internode_dial_context(Duration::from_secs(5), opts);
-    let mut c = dial(CancellationToken::new(), "tcp".into(), addr).await.unwrap();
+    let address = l.local_addr().unwrap().to_string();
+    let options = x::TCPOptions { drive_op_timeout: Some(Arc::new(|| Duration::from_millis(150))), no_delay: true, ..Default::default() };
+    let dial = x::new_internode_dial_context(Duration::from_secs(5), options);
+    let mut c = dial(CancellationToken::new(), "tcp".into(), address).await.unwrap();
     let (_peer, _) = l.accept().await.unwrap();
     let e = c.read(&mut [0u8; 1]).await.unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "a silent drive peer must not block a read forever");

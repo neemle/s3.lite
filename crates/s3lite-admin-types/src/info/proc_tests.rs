@@ -96,8 +96,8 @@ fn memory_maps_percent_and_status_files() {
     assert_eq!(mem_total(), 1024 * 1024);
     let pct = memory_percent(PID).unwrap();
     assert!((pct as f64 - 100.0 * (100 * ps) as f64 / (1024.0 * 1024.0)).abs() < 0.01);
-    let st = status_map(PID).unwrap();
-    assert_eq!((st["Name"].as_str(), st["Threads"].as_str()), ("fixture", "9"));
+    let state = status_map(PID).unwrap();
+    assert_eq!((state["Name"].as_str(), state["Threads"].as_str()), ("fixture", "9"));
     assert!(status_map(1).is_err());
 }
 

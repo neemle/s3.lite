@@ -87,7 +87,7 @@ impl HealthcheckResult {
 // serialized via url.URL so IPv6 zone identifiers survive as %25-escapes.
 pub(crate) fn healthcheck_target(raw_url: &str, address: &str, certs_dir_arg: &str) -> Result<String> {
     if raw_url != "" {
-        let u = url::Url::parse(raw_url).map_err(|err| anyhow!("invalid --url {raw_url:?}: {err}"))?;
+        let u = url::Url::parse(raw_url).map_err(|error| anyhow!("invalid --url {raw_url:?}: {error}"))?;
         let host = match u.host_str() {
             Some(h) => match u.port() {
                 Some(p) => format!("{h}:{p}"),
@@ -101,7 +101,7 @@ pub(crate) fn healthcheck_target(raw_url: &str, address: &str, certs_dir_arg: &s
         return Ok(format!("{}://{}", u.scheme(), host));
     }
 
-    let (host, port) = net_split_host_port(address).map_err(|err| anyhow!("invalid --address {address:?}: {err}"))?;
+    let (host, port) = net_split_host_port(address).map_err(|error| anyhow!("invalid --address {address:?}: {error}"))?;
     let mut host = host;
     if host == "" {
         host = "127.0.0.1".to_string();
@@ -160,8 +160,8 @@ pub fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Dur
         .timeout(timeout)
         .build() {
         Ok(c) => c,
-        Err(err) => {
-            res.err = err.to_string();
+        Err(error) => {
+            res.err = error.to_string();
             return res;
         }
     };
@@ -175,45 +175,45 @@ pub fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Dur
 // fetchProbe sends the probe request and records the answer of the server in res.
 async fn fetch_probe(client: &reqwest::Client, probe_url: &str, res: &mut HealthcheckResult) {
     let started = std::time::Instant::now();
-    let resp = client.get(probe_url)
+    let response = client.get(probe_url)
         .header("User-Agent", format!("s3lite-healthcheck/{RELEASE_TAG}"))
         .send().await;
     res.duration_ms = started.elapsed().as_millis() as i64;
-    let resp = match resp {
+    let response = match response {
         Ok(r) => r,
-        Err(err) => {
-            res.err = err.to_string();
+        Err(error) => {
+            res.err = error.to_string();
             return;
         }
     };
     // io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-    let status = resp.status().as_u16() as i64;
-    let hdr = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let status = response.status().as_u16() as i64;
+    let hdr = |k: &str| response.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     res.status_code = status;
     res.healthy = status == ::http::StatusCode::OK.as_u16() as i64;
     res.server_status = hdr(xhttp::SRV_SERVER_STATUS);
     res.write_quorum = hdr(xhttp::SRV_WRITE_QUORUM);
     res.read_quorum = hdr(xhttp::SRV_READ_QUORUM);
     res.healing_drives = hdr(xhttp::SRV_HEALING_DRIVES);
-    let _ = resp.bytes().await;
+    let _ = response.bytes().await;
 }
 
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
 // side effects: an explicit --certs-dir wins, an explicit --config-dir
 // implies <config-dir>/certs, and the shared default applies otherwise.
 pub(crate) fn healthcheck_certs_dir(app: App, global: &GlobalArgs) -> String {
-    if let Some(dir) = &global.certs_dir {
-        return dir.clone();
+    if let Some(directory) = &global.certs_dir {
+        return directory.clone();
     }
-    if let Some(dir) = &global.config_dir {
-        return s3lite_api::domain::kernel::pathx::join(&[dir.as_str(), CERTS_DIR]);
+    if let Some(directory) = &global.config_dir {
+        return s3lite_api::domain::kernel::pathx::join(&[directory.as_str(), CERTS_DIR]);
     }
     app.rt.default_certs_dir.get_value()
 }
 
 // healthcheckFail reports a failure of the command line and exits.
-fn healthcheck_fail(msg: &str) -> ! {
-    eprint!("healthcheck: {msg}\n");
+fn healthcheck_fail(message: &str) -> ! {
+    eprint!("healthcheck: {message}\n");
     std::process::exit(1);
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &Healthcheck
 
     let base_url = match healthcheck_target(&args.url, &args.address, &healthcheck_certs_dir(app, global)) {
         Ok(b) => b,
-        Err(err) => healthcheck_fail(&format!("{err}")),
+        Err(error) => healthcheck_fail(&format!("{error}")),
     };
 
     let res = probe_health(&base_url, &check, args.maintenance, timeout);
@@ -254,11 +254,11 @@ pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &Healthcheck
 // printHealthcheckResult writes the outcome of the probe: the JSON document, or the one line (an unhealthy one to stderr).
 fn print_healthcheck_result(res: &HealthcheckResult, global: &GlobalArgs) {
     if global.json {
-        let buf = match serde_json::to_vec(res) {
+        let buffer = match serde_json::to_vec(res) {
             Ok(b) => b,
             Err(jerr) => healthcheck_fail(&format!("{jerr}")),
         };
-        println!("{}", String::from_utf8_lossy(&buf));
+        println!("{}", String::from_utf8_lossy(&buffer));
     } else if !res.healthy {
         eprintln!("{}", res.line());
     } else if !global.quiet {

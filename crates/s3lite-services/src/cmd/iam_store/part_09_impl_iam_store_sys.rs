@@ -77,8 +77,8 @@ impl IAMStoreSys {
         }
         if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMEtcdStore>() {
             let m = MappedPolicyMap::new();
-            let err = iam_os.load_mapped_policies(&Ctx::background(), STS_USER, false, &m).await;
-            if err.is_ok() {
+            let error = iam_os.load_mapped_policies(&Ctx::background(), STS_USER, false, &m).await;
+            if error.is_ok() {
                 for (user, mapped_policy) in snapshot(&m) {
                     if let Some(p) = user_predicate
                         && !p(&user) {
@@ -257,19 +257,19 @@ impl IAMStoreSys {
         self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &get_user_identity_path(&u.credentials.access_key, SVC_USER), opts: vec![] }, &mut create).await?;
         u = create.user_identity.clone();
 
-        if let Err(err) = cache.update_user_with_claims(&u.credentials.access_key, u.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
+        if let Err(error) = cache.update_user_with_claims(&u.credentials.access_key, u.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
             // Persistence already replaced the credential. A failed refresh must
             // not leave its superseded secret usable through this node's cache.
             cache.iam_users_map.remove(&access_key);
             cache.updated_at = utc_now();
-            return Err(err);
+            return Err(error);
         }
 
         Ok(u.updated_at.clone())
     }
 
     // UpdateServiceAccount - updates a service account on storage.
-    pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, opts: UpdateServiceAccountOpts) -> Result<Timestamp> {
+    pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, options: UpdateServiceAccountOpts) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         let ctx2 = ctx.clone();
@@ -279,12 +279,12 @@ impl IAMStoreSys {
             if !stored.credentials.is_service_account() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            if !opts.parent_user.is_empty() && stored.credentials.parent_user != opts.parent_user {
+            if !options.parent_user.is_empty() && stored.credentials.parent_user != options.parent_user {
                 // Not the account the caller was authorized for: it was
                 // deleted and created again for another parent meanwhile.
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            let cr = updated_service_account_credentials(&auth, &ctx2, &access_key2, stored.credentials.clone(), &opts)?;
+            let cr = updated_service_account_credentials(&auth, &ctx2, &access_key2, stored.credentials.clone(), &options)?;
             stored.credentials = cr;
             Ok(())
         })).await;

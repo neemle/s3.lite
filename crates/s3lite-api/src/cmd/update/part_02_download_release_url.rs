@@ -12,8 +12,8 @@ use super::*;
 
 pub(crate) async fn download_release_url(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
     let client = get_update_transport(app, timeout);
-    let req = match client.get(u.string()).header("User-Agent", get_user_agent(mode)).build() {
-        Ok(req) => req,
+    let request = match client.get(u.string()).header("User-Agent", get_user_agent(mode)).build() {
+        Ok(request) => request,
         Err(err) => {
             return Err(Error::new(AdminError {
                 code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
@@ -23,8 +23,8 @@ pub(crate) async fn download_release_url(app: &'static AppState, u: &url::URL, t
         }
     };
 
-    let resp = match client.execute(req).await {
-        Ok(resp) => resp,
+    let response = match client.execute(request).await {
+        Ok(response) => response,
         Err(err) => {
             let err: Error = err.into();
             if xnet::is_network_or_host_down(&err, false) {
@@ -44,15 +44,15 @@ pub(crate) async fn download_release_url(app: &'static AppState, u: &url::URL, t
     // if resp == nil { ... } -- unrepresentable in Rust
     // defer xhttp.DrainBody(resp.Body)
 
-    if resp.status().as_u16() != 200 {
+    if response.status().as_u16() != 200 {
         return Err(Error::new(AdminError {
             code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
-            message: format!("Error downloading URL {}. Response: {}", u.string(), resp.status()),
-            status_code: resp.status().as_u16() as i32,
+            message: format!("Error downloading URL {}. Response: {}", u.string(), response.status()),
+            status_code: response.status().as_u16() as i32,
         }));
     }
 
-    let content_bytes = match resp.bytes().await {
+    let content_bytes = match response.bytes().await {
         Ok(b) => b,
         Err(err) => {
             return Err(Error::new(AdminError {
@@ -78,7 +78,7 @@ pub(crate) fn release_info_to_release_time(release_info: &str) -> Result<Timesta
 
     match release_tag_to_release_time(nfields[1]) {
         Ok(t) => Ok(t),
-        Err(err) => Err(anyhow!("Unknown release tag format. {}", err)),
+        Err(error) => Err(anyhow!("Unknown release tag format. {}", error)),
     }
 }
 
@@ -136,8 +136,8 @@ pub(crate) fn get_update_transport(app: &'static AppState, timeout: Duration) ->
 // returns the response; its body is the Go io.ReadCloser
 pub(crate) async fn get_update_reader_from_url(u: &url::URL, transport: reqwest::Client, mode: &str) -> Result<reqwest::Response> {
     let clnt = transport;
-    let req = match clnt.get(u.string()).build() {
-        Ok(req) => req,
+    let request = match clnt.get(u.string()).build() {
+        Ok(request) => request,
         Err(err) => {
             return Err(Error::new(AdminError {
                 code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
@@ -147,10 +147,10 @@ pub(crate) async fn get_update_reader_from_url(u: &url::URL, transport: reqwest:
         }
     };
 
-    let mut req = req;
-    req.headers_mut().insert("User-Agent", get_user_agent(mode).parse().unwrap());
+    let mut request = request;
+    request.headers_mut().insert("User-Agent", get_user_agent(mode).parse().unwrap());
 
-    let resp = match clnt.execute(req).await {
+    let resp = match clnt.execute(request).await {
         Ok(resp) => resp,
         Err(err) => {
             let err: Error = err.into();
@@ -220,7 +220,7 @@ pub(crate) async fn verify_binary(app: &'static AppState, u: &url::URL, expected
     if minisign_pubkey != "" {
         u.path = pathx::dir(&u.path) + SLASH_PATH_SEPARATOR + release_info + ".minisig";
         match download_signature(&transport, &u.string()).await {
-            Ok(sig) => signature = Some(sig),
+            Ok(signal) => signature = Some(signal),
             Err(err) => {
                 return Err(Error::new(AdminError {
                     code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
@@ -231,7 +231,7 @@ pub(crate) async fn verify_binary(app: &'static AppState, u: &url::URL, expected
         }
     }
 
-    let verify = signature.as_deref().map(|sig| (minisign_pubkey.as_str(), sig));
+    let verify = signature.as_deref().map(|signal| (minisign_pubkey.as_str(), signal));
     if let Err(err) = stage_binary(reader, sha256_sum, verify) {
         if let Some(denied) = binary_io_error(&err) {
             return Err(denied);
@@ -250,10 +250,10 @@ pub(crate) async fn verify_binary(app: &'static AppState, u: &url::URL, expected
 // carry the bare io error, so the directory is the one of the running binary).
 fn binary_io_error(err: &Error) -> Option<Error> {
     let io_err = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
-    let dir = std::env::current_exe().map(|p| pathx::dir(&p.to_string_lossy())).unwrap_or_default();
+    let directory = std::env::current_exe().map(|p| pathx::dir(&p.to_string_lossy())).unwrap_or_default();
     Some(Error::new(AdminError {
         code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
-        message: format!("Unable to update the binary at {}: {}", dir, io_err),
+        message: format!("Unable to update the binary at {}: {}", directory, io_err),
         status_code: 403, // http.StatusForbidden
     }))
 }

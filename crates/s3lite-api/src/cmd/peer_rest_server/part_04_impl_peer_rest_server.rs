@@ -46,13 +46,13 @@ impl PeerRESTServer {
 
             let waiting_disks = waiting_drives_node(&self.app.infra).await;
             if waiting_disks.len() > 0 {
-                let buf = match gojson::to_vec(&waiting_disks).map_err(anyhow::Error::from) {
+                let buffer = match gojson::to_vec(&waiting_disks).map_err(anyhow::Error::from) {
                     Ok(v) => v,
                     Err(err) => {
                         return (np, grid::new_remote_err(Some(&err)));
                     }
                 };
-                return (np, grid::new_remote_err_string(&String::from_utf8_lossy(&buf)));
+                return (np, grid::new_remote_err_string(&String::from_utf8_lossy(&buffer)));
             }
             if !dry_run {
                 let sig = if signal == ServiceRestart as i64 { ServiceRestart } else { ServiceStop };

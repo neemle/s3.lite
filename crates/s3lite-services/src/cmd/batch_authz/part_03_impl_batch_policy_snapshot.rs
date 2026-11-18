@@ -108,15 +108,15 @@ impl IAMSys {
                     Some(doc) => doc.clone(),
                     None => {
                         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
-                        let err = snap.load_policy_doc(name, &mut loaded).await;
-                        if let Err(err) = err {
-                            if err.chain().any(|e| e.to_string() == IamError::NoSuchPolicy.to_string()) {
+                        let error = snap.load_policy_doc(name, &mut loaded).await;
+                        if let Err(error) = error {
+                            if error.chain().any(|e| e.to_string() == IamError::NoSuchPolicy.to_string()) {
                                 // Confirmed absent, as when a mapping still names a
                                 // deleted policy: it takes no part in the decision, as
                                 // in MergePolicies. Any other failure could hide a Deny.
                                 continue;
                             }
-                            return Err(err);
+                            return Err(error);
                         }
                         match loaded.get(name) {
                             Some(doc) => doc.clone(),
@@ -156,28 +156,28 @@ impl IAMSys {
 // to apply whenever it might. A statement whose resources rule args out
 // does not apply, whatever its conditions need. One whose resources hold a
 // variable the job does not supply might match, so it may apply.
-pub(crate) fn batch_statement_needs_request(st: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
-    if (!st.actions.match_(args.action) && !st.actions.is_blank()) || st.not_actions.match_(args.action) {
+pub(crate) fn batch_statement_needs_request(state: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
+    if (!state.actions.match_(args.action) && !state.actions.is_blank()) || state.not_actions.match_(args.action) {
         return false;
     }
-    for resources in [&st.resources, &st.not_resources] {
+    for resources in [&state.resources, &state.not_resources] {
         for r in resources.iter() {
             if batch_unsupplied_variable(&r.pattern, supplied) {
                 return true;
             }
         }
     }
-    if !batch_statement_may_apply(st, args) {
+    if !batch_statement_may_apply(state, args) {
         return false;
     }
-    for key in st.conditions.key_list().iter() {
+    for key in state.conditions.key_list().iter() {
         if !batch_key_supplied(supplied, &key.string()) {
             return true;
         }
     }
     // Policy variables in condition values.
-    if !st.conditions.is_empty() {
-        match serde_json::to_vec(&st.conditions) {
+    if !state.conditions.is_empty() {
+        match serde_json::to_vec(&state.conditions) {
             Err(_err) => return true,
             Ok(data) => {
                 if batch_conditions_need_variables(&data, supplied) {
@@ -191,16 +191,16 @@ pub(crate) fn batch_statement_needs_request(st: &policy::Statement, args: &polic
 
 // batchUnsuppliedVariable follows Resource.Match: only CommonKeys are expanded,
 // and an unsupported ${...} sequence (including its nested text) stays literal.
-pub(crate) fn batch_unsupplied_variable(s: &str, supplied: &HashMap<String, bool>) -> bool {
-    let mut s = s;
+pub(crate) fn batch_unsupplied_variable(text: &str, supplied: &HashMap<String, bool>) -> bool {
+    let mut text = text;
     loop {
-        let Some(i) = s.find("${") else { return false };
-        s = &s[i + 2..];
-        let Some(j) = s.find('}') else { return false };
-        if condition::COMMON_KEYS_MAP.get(&condition::KeyName::from(&s[..j])).copied().unwrap_or(false) && !batch_key_supplied(supplied, &s[..j]) {
+        let Some(i) = text.find("${") else { return false };
+        text = &text[i + 2..];
+        let Some(j) = text.find('}') else { return false };
+        if condition::COMMON_KEYS_MAP.get(&condition::KeyName::from(&text[..j])).copied().unwrap_or(false) && !batch_key_supplied(supplied, &text[..j]) {
             return true;
         }
-        s = &s[j + 1..];
+        text = &text[j + 1..];
     }
 }
 
@@ -248,15 +248,15 @@ pub(crate) fn batch_conditions_need_variables(data: &[u8], supplied: &HashMap<St
 // a bucket request can take. A statement whose resources the evaluator
 // translates (S3 Tables and vectors actions cover S3 data actions) is taken
 // to apply.
-pub(crate) fn batch_statement_may_apply(st: &policy::Statement, args: &policy::Args) -> bool {
-    for actions in [&st.actions, &st.not_actions] {
+pub(crate) fn batch_statement_may_apply(state: &policy::Statement, args: &policy::Args) -> bool {
+    for actions in [&state.actions, &state.not_actions] {
         for action in actions.iter() {
             if policy::TableAction(action.clone()).is_valid() || policy::VectorsAction(action.clone()).is_valid() {
                 return true;
             }
         }
     }
-    for resources in [&st.resources, &st.not_resources] {
+    for resources in [&state.resources, &state.not_resources] {
         for r in resources.iter() {
             if r.type_ != policy::RESOURCE_ARNS3 && r.type_ != policy::RESOURCE_ARN_ALL {
                 return true;
@@ -268,10 +268,10 @@ pub(crate) fn batch_statement_may_apply(st: &policy::Statement, args: &policy::A
         resources = vec![args.bucket_name.clone(), args.bucket_name.clone() + "/"];
     }
     for resource in resources.iter() {
-        if !st.resources.is_empty() && !st.resources.match_(resource, &args.condition_values) {
+        if !state.resources.is_empty() && !state.resources.match_(resource, &args.condition_values) {
             continue;
         }
-        if !st.not_resources.is_empty() && st.not_resources.match_(resource, &args.condition_values) {
+        if !state.not_resources.is_empty() && state.not_resources.match_(resource, &args.condition_values) {
             continue;
         }
         return true;

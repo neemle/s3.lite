@@ -35,11 +35,11 @@ impl StorageRESTServer {
 }
 
 // Go strconv.ParseBool
-pub(crate) fn strconv_parse_bool(s: &str) -> Result<bool> {
-    match s {
+pub(crate) fn strconv_parse_bool(text: &str) -> Result<bool> {
+    match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
-        _ => Err(anyhow::anyhow!("strconv.ParseBool: parsing {:?}: invalid syntax", s)),
+        _ => Err(anyhow::anyhow!("strconv.ParseBool: parsing {:?}: invalid syntax", text)),
     }
 }
 
@@ -52,13 +52,13 @@ pub(crate) struct CloseNotifier {
 
 impl AsyncRead for CloseNotifier {
     // func (c *closeNotifier) Read(p []byte) (n int, err error)
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let before = buf.filled().len();
-        let r = Pin::new(&mut self.rc).poll_read(cx, buf);
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        let before = buffer.filled().len();
+        let r = Pin::new(&mut self.rc).poll_read(cx, buffer);
         match &r {
             Poll::Ready(Ok(())) => {
                 // io.EOF is also an error in Go terms
-                if buf.filled().len() == before && buf.remaining() > 0
+                if buffer.filled().len() == before && buffer.remaining() > 0
                     && let Some(d) = self.done.take() {
                         d.cancel(); // xioutil.SafeClose(c.done)
                     }

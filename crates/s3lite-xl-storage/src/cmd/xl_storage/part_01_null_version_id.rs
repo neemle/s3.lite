@@ -142,17 +142,17 @@ pub(crate) fn get_valid_path(host: &dyn XlStorageHost, path: &str) -> Result<Str
     // Disallow relative paths, figure out absolute paths.
     let path = pathx::abs(path)?;
 
-    let fi = lstat(host, &path);
-    if fi.as_ref().is_err_and(|err| !os_is_not_exist(err)) {
-        return fi.map(|_| path);
+    let file_info = lstat(host, &path);
+    if file_info.as_ref().is_err_and(|error| !os_is_not_exist(error)) {
+        return file_info.map(|_| path);
     }
-    if let Err(err) = &fi
-        && os_is_not_exist(err) {
+    if let Err(error) = &file_info
+        && os_is_not_exist(error) {
             // Disk not found create it.
             make_all_directories(host, &path, FileMode(0o777), "")?;
         }
-    if let Ok(fi) = &fi
-        && !fi.is_dir() {
+    if let Ok(file_info) = &file_info
+        && !file_info.is_dir() {
             return Err(StorageError::DiskNotDir.into());
         }
 
@@ -175,7 +175,7 @@ pub(crate) async fn make_format_erasure_meta_volumes(disk: Option<&XlStorage>) -
 }
 
 // The xlStorage of a drive that is not set up yet (not opened, no format loaded).
-fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDirs, cancel: Ctx) -> XlStorage {
+fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys_dirs: SysDirs, cancel: Ctx) -> XlStorage {
     let immediate_purge_queue: usize = if host.is_testing() || host.is_cicd() { 1 } else { 100000 };
     let (purge_tx, purge_rx) = mpsc::channel::<String>(immediate_purge_queue);
     XlStorage {
@@ -184,7 +184,7 @@ fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDir
         endpoint: ep.clone(),
         global_sync: host.fs_osync(),
         host,
-        sys,
+        sys: sys_dirs,
         o_direct: false,
         format_file: String::new(),
         disk_info_cache: cachevalue::new::<DiskInfo>(),
@@ -203,10 +203,10 @@ fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDir
 }
 
 // Initialize a new storage disk.
-pub fn new_xl_storage(ep: Endpoint, clean_up: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<XlStorage>> {
+pub fn new_xl_storage(ep: Endpoint, clean_up: bool, host: Arc<dyn XlStorageHost>, sys_dirs: SysDirs) -> Result<Arc<XlStorage>> {
     let ctx = GLOBAL_CONTEXT.child(); let cancel = ctx.clone();
 
-    let mut s = new_xl_storage_unset(&ep, host, sys, cancel);
+    let mut s = new_xl_storage_unset(&ep, host, sys_dirs, cancel);
 
     // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
     // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.

@@ -97,15 +97,15 @@ impl fmt::Display for Name {
 }
 
 /// parseName - parses "[qualifier:]name".
-pub fn parse_name(s: &str) -> std::result::Result<Name, String> {
-    let tokens: Vec<&str> = s.split(':').collect();
+pub fn parse_name(text: &str) -> std::result::Result<Name, String> {
+    let tokens: Vec<&str> = text.split(':').collect();
     let n = match tokens.len() {
-        1 => Name { qualifier: String::new(), name: s.to_string() },
+        1 => Name { qualifier: String::new(), name: text.to_string() },
         2 => Name { qualifier: tokens[0].to_string(), name: tokens[1].to_string() },
-        _ => return Err(format!("invalid condition name '{}'", s)),
+        _ => return Err(format!("invalid condition name '{}'", text)),
     };
     if n.is_valid() {
         return Ok(n);
     }
-    Err(format!("invalid condition name '{}'", s))
+    Err(format!("invalid condition name '{}'", text))
 }

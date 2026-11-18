@@ -76,26 +76,26 @@ mod src {
 
 #[test]
 fn an_empty_policy_value_trusts_every_peer() {
-    let (p, trust, err) = h::lookup_source_ip_trust("");
+    let (p, trust, error) = h::lookup_source_ip_trust("");
     assert_eq!(p, h::SourceIPTrust::TrustAnyPeer);
-    assert!(err.is_none());
+    assert!(error.is_none());
     assert!(!trust.includes("1.2.3.4"));
 }
 
 #[test]
 fn none_and_off_trust_no_peer_in_any_case_and_spacing() {
     for v in ["none", " NONE ", "off", "Off"] {
-        let (p, _, err) = h::lookup_source_ip_trust(v);
+        let (p, _, error) = h::lookup_source_ip_trust(v);
         assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
-        assert!(err.is_none(), "{v:?}");
+        assert!(error.is_none(), "{v:?}");
     }
 }
 
 #[test]
 fn a_list_of_addresses_and_blocks_trusts_listed_peers_only() {
-    let (p, trust, err) = h::lookup_source_ip_trust("10.0.0.0/8, 192.168.1.7");
+    let (p, trust, error) = h::lookup_source_ip_trust("10.0.0.0/8, 192.168.1.7");
     assert_eq!(p, h::SourceIPTrust::TrustListedPeers);
-    assert!(err.is_none());
+    assert!(error.is_none());
     assert!(trust.includes("10.2.3.4") && trust.includes("192.168.1.7"));
     assert!(!trust.includes("192.168.1.8") && !trust.includes("11.0.0.1"));
 }
@@ -103,9 +103,9 @@ fn a_list_of_addresses_and_blocks_trusts_listed_peers_only() {
 #[test]
 fn a_malformed_list_fails_closed_with_an_error() {
     for v in ["not-an-address", "10.0.0.0/8, nonsense", ",,", " ; "] {
-        let (p, trust, err) = h::lookup_source_ip_trust(v);
+        let (p, trust, error) = h::lookup_source_ip_trust(v);
         assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
-        assert!(err.is_some(), "{v:?} must report an error");
+        assert!(error.is_some(), "{v:?} must report an error");
         assert!(!trust.includes("10.1.1.1"));
     }
 }
@@ -250,17 +250,17 @@ fn the_scheme_comes_from_the_forwarding_headers_in_order() {
 // ---------------------------------------------------------------------------------------------------------------
 
 fn upstream() -> axum::Router {
-    app(|req| async move {
+    app(|request| async move {
         let seen: Vec<String> = ["Host", "X-Real-IP", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Host", "X-Custom"]
             .iter()
-            .map(|k| format!("{k}={}", header_of(&req, k)))
+            .map(|k| format!("{k}={}", header_of(&request, k)))
             .collect();
-        reply(200, &format!("{} {}?{}\n{}", req.method(), req.uri().path(), req.uri().query().unwrap_or(""), seen.join("\n")))
+        reply(200, &format!("{} {}?{}\n{}", request.method(), request.uri().path(), request.uri().query().unwrap_or(""), seen.join("\n")))
     })
 }
 
-fn proxied(addr: std::net::SocketAddr, peer: &str, headers: &[(&str, &str)]) -> http::Request<Bytes> {
-    let mut b = http::Request::builder().method("POST").uri(format!("http://{addr}/obj/a?x=1"));
+fn proxied(address: std::net::SocketAddr, peer: &str, headers: &[(&str, &str)]) -> http::Request<Bytes> {
+    let mut b = http::Request::builder().method("POST").uri(format!("http://{address}/obj/a?x=1"));
     for (k, v) in headers {
         b = b.header(*k, *v);
     }
@@ -277,17 +277,17 @@ fn lines(resp: &http::Response<Bytes>) -> Vec<String> {
 async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
     let (_p, v) = Policy::set("");
     v.unwrap();
-    let (_srv, addr) = serve(upstream()).await;
+    let (_srv, address) = serve(upstream()).await;
     let f = h::new_forwarder(h::Forwarder::default());
-    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
-    assert_eq!(resp.status(), 200);
-    let got = lines(&resp);
+    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
+    assert_eq!(response.status(), 200);
+    let got = lines(&response);
     assert_eq!(got[0], "POST /obj/a?x=1");
-    assert_eq!(got[1], format!("Host={addr}"), "the upstream authority replaces the Host header");
+    assert_eq!(got[1], format!("Host={address}"), "the upstream authority replaces the Host header");
     assert_eq!(got[2], "X-Real-IP=203.0.113.5");
     assert_eq!(got[3], "X-Forwarded-Proto=http");
-    assert_eq!(got[4], format!("X-Forwarded-Port={}", addr.port()));
-    assert_eq!(got[5], format!("X-Forwarded-Host={addr}"));
+    assert_eq!(got[4], format!("X-Forwarded-Port={}", address.port()));
+    assert_eq!(got[5], format!("X-Forwarded-Host={address}"));
     assert_eq!(got[6], "X-Custom=keep");
 }
 
@@ -295,30 +295,30 @@ async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
 async fn an_existing_real_ip_is_kept_when_forwarded_headers_are_trusted() {
     let (_p, v) = Policy::set("");
     v.unwrap();
-    let (_srv, addr) = serve(upstream()).await;
+    let (_srv, address) = serve(upstream()).await;
     let f = h::new_forwarder(h::Forwarder::default());
-    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
-    assert_eq!(lines(&resp)[2], "X-Real-IP=198.51.100.2");
+    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
+    assert_eq!(lines(&response)[2], "X-Real-IP=198.51.100.2");
 }
 
 #[tokio::test]
 async fn an_untrusted_client_cannot_inject_a_real_ip() {
     let (_p, v) = Policy::set("none");
     v.unwrap();
-    let (_srv, addr) = serve(upstream()).await;
+    let (_srv, address) = serve(upstream()).await;
     let f = h::new_forwarder(h::Forwarder::default());
-    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
-    assert_eq!(lines(&resp)[2], "X-Real-IP=203.0.113.5", "the claim is replaced by the TCP peer");
+    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
+    assert_eq!(lines(&response)[2], "X-Real-IP=203.0.113.5", "the claim is replaced by the TCP peer");
 }
 
 #[tokio::test]
 async fn pass_host_keeps_the_original_host_header() {
     let (_p, v) = Policy::set("");
     v.unwrap();
-    let (_srv, addr) = serve(upstream()).await;
+    let (_srv, address) = serve(upstream()).await;
     let f = h::new_forwarder(h::Forwarder { pass_host: true, ..Default::default() });
-    let resp = f.serve_http(proxied(addr, "203.0.113.5:1", &[("Host", "public.example:8443")])).await;
-    assert_eq!(lines(&resp)[1], "Host=public.example:8443");
+    let response = f.serve_http(proxied(address, "203.0.113.5:1", &[("Host", "public.example:8443")])).await;
+    assert_eq!(lines(&response)[1], "Host=public.example:8443");
 }
 
 #[tokio::test]
@@ -330,8 +330,8 @@ async fn a_dead_upstream_is_a_502_reported_to_the_logger() {
     let logged = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = logged.clone();
     let f = h::new_forwarder(h::Forwarder { logger: Some(Arc::new(move |e| sink.lock().push(e.to_string()))), ..Default::default() });
-    let resp = f.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;
-    assert_eq!(resp.status(), 502);
+    let response = f.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;
+    assert_eq!(response.status(), 502);
     assert_eq!(logged.lock().len(), 1);
 }
 

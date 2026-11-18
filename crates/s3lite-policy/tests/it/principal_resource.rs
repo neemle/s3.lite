@@ -156,7 +156,7 @@ fn resource_set_constructors_and_operations() {
 fn resource_set_strict_validation_rejects_bare_arns() {
     assert!(new_resource_strings(&["b/*"]).validate_strict().is_ok());
     let bare = new_resource_set(parse_resource("arn:aws:s3:::").unwrap());
-    let msg = bare.validate_strict().unwrap_err().to_string();
-    assert!(msg.starts_with("invalid resource 'arn:aws:s3:::' - an ARN prefix with no resource after it"), "{msg}");
-    assert!(msg.ends_with("or use 'arn:aws:s3:::*' to mean every resource under that prefix"), "{msg}");
+    let message = bare.validate_strict().unwrap_err().to_string();
+    assert!(message.starts_with("invalid resource 'arn:aws:s3:::' - an ARN prefix with no resource after it"), "{message}");
+    assert!(message.ends_with("or use 'arn:aws:s3:::*' to mean every resource under that prefix"), "{message}");
 }

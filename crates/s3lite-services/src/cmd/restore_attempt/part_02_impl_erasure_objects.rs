@@ -14,12 +14,12 @@ impl ErasureObjects {
         let er = self;
         let mut version_id = version_id.to_string();
         if version_id.is_empty() {
-            let (fi, _, _) = er.get_object_file_info(bucket, object, &ObjectOptions {
+            let (file_info, _, _) = er.get_object_file_info(bucket, object, &ObjectOptions {
                 no_lock: true,
                 transition: TransitionOptions { restore_request: Some(Arc::new(RestoreObjectRequest::default())), ..Default::default() },
                 ..Default::default()
             }, false).await?;
-            version_id = restore_version_id(&fi.version_id);
+            version_id = restore_version_id(&file_info.version_id);
         }
         let mut uv: [u8; 16] = [0u8; 16];
         if version_id != NULL_VERSION_ID {
@@ -113,19 +113,19 @@ impl ErasureObjects {
             if keys[i].is_none() || *keys[i].as_ref().unwrap() != best_key {
                 continue;
             }
-            let opts = FileInfoOpts { data: true, ..Default::default() };
-            let Ok(fi) = get_file_info(raws[i].buf.as_deref().unwrap_or(&[]), bucket, object, &version_id, opts) else {
+            let options = FileInfoOpts { data: true, ..Default::default() };
+            let Ok(file_info) = get_file_info(raws[i].buf.as_deref().unwrap_or(&[]), bucket, object, &version_id, options) else {
                 continue;
             };
-            r#gen.drives[i] = fi.clone();
+            r#gen.drives[i] = file_info.clone();
             r#gen.disks[i] = disks[i].clone();
             if r#gen.split
-                && let Ok(st) = parse_restore_obj_status(&fi.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default())
-                    && st.ongoing() {
-                        r#gen.ongoing.insert(fi.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
+                && let Ok(state) = parse_restore_obj_status(&file_info.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default())
+                    && state.ongoing() {
+                        r#gen.ongoing.insert(file_info.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
                     }
             if !r#gen.fi.is_valid() {
-                r#gen.fi = fi;
+                r#gen.fi = file_info;
             }
         }
         if !r#gen.fi.is_valid() && !r#gen.fi.deleted {
@@ -154,30 +154,30 @@ impl ErasureObjects {
             Err(err) => return (ObjectInfo::default(), Some(to_object_err(err, &[bucket, object, version_id]))),
             Ok(g) => g,
         };
-        let mut fi = r#gen.fi.clone();
-        let oi = fi.to_object_info(self.deps.cfg, bucket, object, false);
-        if fi.deleted {
+        let mut file_info = r#gen.fi.clone();
+        let oi = file_info.to_object_info(self.deps.cfg, bucket, object, false);
+        if file_info.deleted {
             return (oi, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
         let mut ongoing = r#gen.ongoing.clone();
         if !r#gen.split && oi.restore_ongoing {
             ongoing = HashMap::from([(oi.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true)]);
         }
-        let mut meta = fi.metadata.clone();
+        let mut meta = file_info.metadata.clone();
         if let Err(err) = update(&oi, &mut meta, &ongoing) {
             return (oi, Some(err));
         }
-        if let Some(err) = restore_write_generation(ctx, er, &r#gen, &fi, bucket, object, &|_: &FileInfo| meta.clone()).await {
+        if let Some(err) = restore_write_generation(ctx, er, &r#gen, &file_info, bucket, object, &|_: &FileInfo| meta.clone()).await {
             // Without the read generation back, its drives could hold two
             // revisions and no quorum for either. A split that stays differs
             // only in restore fields, which the next write or reset resolves.
-            if let Some(rerr) = restore_write_generation(ctx, er, &r#gen, &fi, bucket, object, &|d: &FileInfo| d.metadata.clone()).await {
+            if let Some(rerr) = restore_write_generation(ctx, er, &r#gen, &file_info, bucket, object, &|d: &FileInfo| d.metadata.clone()).await {
                 storage_log_if(ctx, Some(&anyhow!("Unable to put back the restore status of {bucket}/{object}({version_id}): {rerr}")), &[]);
             }
             return (oi, Some(to_object_err(err, &[bucket, object])));
         }
-        fi.metadata = meta;
-        (fi.to_object_info(self.deps.cfg, bucket, object, false), None)
+        file_info.metadata = meta;
+        (file_info.to_object_info(self.deps.cfg, bucket, object, false), None)
     }
 
     // clearRestoreStatus makes a version retryable again while attempt a still
@@ -185,7 +185,7 @@ impl ErasureObjects {
     // POST only starts a restore when that restored copy is gone.
     pub(crate) async fn clear_restore_status(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, a: Option<&RestoreAttempt>) -> Result<()> {
         let er = self;
-        let (_, err) = er.update_restore_status(ctx, bucket, object, version_id, &mut |oi: &ObjectInfo, meta: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
+        let (_, err) = er.update_restore_status(ctx, bucket, object, version_id, &mut |oi: &ObjectInfo, metadata: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
             let mut id = String::new();
             if let Some(a) = a {
                 id = a.id.clone();
@@ -199,10 +199,10 @@ impl ErasureObjects {
             if !ongoing.get(&id).copied().unwrap_or(false) || ongoing.len() != 1 {
                 return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
             }
-            meta.remove(xhttp::AMZ_RESTORE);
-            meta.remove(xhttp::AMZ_RESTORE_EXPIRY_DAYS);
-            meta.remove(xhttp::AMZ_RESTORE_REQUEST_DATE);
-            meta.remove(RESTORE_ATTEMPT_KEY);
+            metadata.remove(xhttp::AMZ_RESTORE);
+            metadata.remove(xhttp::AMZ_RESTORE_EXPIRY_DAYS);
+            metadata.remove(xhttp::AMZ_RESTORE_REQUEST_DATE);
+            metadata.remove(RESTORE_ATTEMPT_KEY);
             Ok(())
         }).await;
         match err {
@@ -218,7 +218,7 @@ impl ErasureObjects {
 }
 
 // write := func(meta func(FileInfo) map[string]string) error { ... } of updateRestoreStatus
-pub(super) async fn restore_write_generation(ctx: &Ctx, er: &ErasureObjects, r#gen: &RestoreGeneration, fi: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
+pub(super) async fn restore_write_generation(ctx: &Ctx, erasure_objects: &ErasureObjects, r#gen: &RestoreGeneration, file_info: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
     let mut meta_arr: Vec<FileInfo> = vec![FileInfo::default(); r#gen.drives.len()];
     for (i, d) in r#gen.drives.iter().enumerate() {
         if r#gen.disks[i].is_none() {
@@ -233,8 +233,8 @@ pub(super) async fn restore_write_generation(ctx: &Ctx, er: &ErasureObjects, r#g
     }
     // The write assigns each drive its slot as erasure index: order the
     // drives by the version's distribution first.
-    let (disks, meta_arr) = shuffle_disks_and_parts_metadata(&r#gen.disks, &meta_arr, fi);
-    let (_, err) = write_unique_file_info(ctx, &disks, "", bucket, object, &meta_arr, fi.write_quorum(er.default_w_quorum() as isize) as i64).await;
+    let (disks, meta_arr) = shuffle_disks_and_parts_metadata(&r#gen.disks, &meta_arr, file_info);
+    let (_, err) = write_unique_file_info(ctx, &disks, "", bucket, object, &meta_arr, file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as i64).await;
     err
 }
 

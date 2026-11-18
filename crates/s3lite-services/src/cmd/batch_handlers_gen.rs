@@ -5,8 +5,8 @@ use super::*;
 use crate::prelude::*;
 
 impl BatchJobPrefix {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_array_header(o, self.0.len() as u32);
         for zv1 in self.0.iter() {
             o = msgp::append_string(o, zv1);
@@ -14,31 +14,31 @@ impl BatchJobPrefix {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let mut bytes = bytes;
         {
-            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["BatchJobPrefix"])?;
-            bts = r;
+            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["BatchJobPrefix"])?;
+            bytes = r;
             let mut zv3 = std::mem::take(&mut self.0);
             zv3.clear();
             for zv4 in 0..n {
                 let mut zv2 = msgp::vec_default(&zv3);
-                let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["BatchJobPrefix", &zv4.to_string()])?;
+                let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["BatchJobPrefix", &zv4.to_string()])?;
                 zv2 = v.into();
-                bts = r;
+                bytes = r;
                 zv3.push(zv2);
             }
             self.0 = zv3;
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl BatchJobRequest {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 7);
         o = msgp::append_string(o, "ID");
         o = msgp::append_string(o, &z.id);
@@ -78,83 +78,83 @@ impl BatchJobRequest {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "ID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ID"])?;
                     z.id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "User" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["User"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["User"])?;
                     z.user = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Started" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Started"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Started"])?;
                     z.started = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "Replicate" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.replicate = None;
                     } else {
                         let mut zv5 = msgp::opt_default(&z.replicate);
-                        bts = msgp::wrap(zv5.unmarshal_msg(bts), &["Replicate"])?;
+                        bytes = msgp::wrap(zv5.unmarshal_msg(bytes), &["Replicate"])?;
                         z.replicate = Some(zv5);
                     }
                 }
                 "KeyRotate" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.key_rotate = None;
                     } else {
                         let mut zv6 = msgp::opt_default(&z.key_rotate);
-                        bts = msgp::wrap(zv6.unmarshal_msg(bts), &["KeyRotate"])?;
+                        bytes = msgp::wrap(zv6.unmarshal_msg(bytes), &["KeyRotate"])?;
                         z.key_rotate = Some(zv6);
                     }
                 }
                 "Expire" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.expire = None;
                     } else {
                         let mut zv7 = msgp::opt_default(&z.expire);
-                        bts = msgp::wrap(zv7.unmarshal_msg(bts), &["Expire"])?;
+                        bytes = msgp::wrap(zv7.unmarshal_msg(bytes), &["Expire"])?;
                         z.expire = Some(zv7);
                     }
                 }
                 "Submitter" => {
-                    if msgp::is_nil(bts) {
-                        bts = msgp::read_nil_bytes(bts)?;
+                    if msgp::is_nil(bytes) {
+                        bytes = msgp::read_nil_bytes(bytes)?;
                         z.submitter = None;
                     } else {
                         let mut zv8 = msgp::opt_arc_default(&z.submitter);
-                        bts = msgp::wrap(zv8.unmarshal_msg(bts), &["Submitter"])?;
+                        bytes = msgp::wrap(zv8.unmarshal_msg(bytes), &["Submitter"])?;
                         z.submitter = Some(Arc::new(zv8));
                     }
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl BatchJobInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 21);
         o = msgp::append_string(o, "v");
         o = msgp::append_int(o, (*(&z.version)) as i64);
@@ -202,125 +202,125 @@ impl BatchJobInfo {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Version"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
                     z.version = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "jid" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["JobID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["JobID"])?;
                     z.job_id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "jt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["JobType"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["JobType"])?;
                     z.job_type = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "st" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StartTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
                     z.start_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "lu" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LastUpdate"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
                     z.last_update = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ra" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["RetryAttempts"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["RetryAttempts"])?;
                     z.retry_attempts = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "at" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Attempts"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Attempts"])?;
                     z.attempts = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "cmp" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Complete"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Complete"])?;
                     z.complete = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "fld" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Failed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Failed"])?;
                     z.failed = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "lbkt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "lobj" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "ob" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Objects"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Objects"])?;
                     z.objects = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "dm" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["DeleteMarkers"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["DeleteMarkers"])?;
                     z.delete_markers = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "obf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["ObjectsFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ObjectsFailed"])?;
                     z.objects_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "dmf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["DeleteMarkersFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["DeleteMarkersFailed"])?;
                     z.delete_markers_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "bt" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["BytesTransferred"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesTransferred"])?;
                     z.bytes_transferred = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "bf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["BytesFailed"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesFailed"])?;
                     z.bytes_failed = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "vsl" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["VersionsSkippedLocked"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["VersionsSkippedLocked"])?;
                     z.versions_skipped_locked = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "kr" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["KeysRefused"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["KeysRefused"])?;
                     z.keys_refused = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "fr" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FailureReason"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["FailureReason"])?;
                     z.failure_reason = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "pr" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["PausedReason"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["PausedReason"])?;
                     z.paused_reason = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

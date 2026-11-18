@@ -20,17 +20,17 @@ impl Default for Event {
 
 impl Lifecycle {
     /// Eval returns the lifecycle event applicable now.
-    pub fn evaluate(&self, obj: &ObjectOpts) -> Event {
-        self.eval(obj, Timestamp::now(), 0)
+    pub fn evaluate(&self, object: &ObjectOpts) -> Event {
+        self.eval(object, Timestamp::now(), 0)
     }
 
     /// eval returns the lifecycle event applicable at the given now. If now is the
     /// zero value of time.Time, it returns the upcoming lifecycle event.
-    pub fn eval(&self, obj: &ObjectOpts, now: Timestamp, remaining_versions: isize) -> Event {
-        if is_zero_time(&obj.mod_time) {
+    pub fn eval(&self, object: &ObjectOpts, now: Timestamp, remaining_versions: isize) -> Event {
+        if is_zero_time(&object.mod_time) {
             return Event::default();
         }
-        let ctx = EvalCtx { obj, now, remaining_versions };
+        let ctx = EvalCtx { obj: object, now, remaining_versions };
         let mut events: Vec<Event> = Vec::new();
 
         // Handle expiry of restored object; NB Restored Objects have expiry set on
@@ -38,7 +38,7 @@ impl Lifecycle {
         // rules.
         events.extend(restored_expiry_event(&ctx));
 
-        for rule in self.filter_rules(obj) {
+        for rule in self.filter_rules(object) {
             if let RuleFlow::Stop = collect_rule_events(&rule, &ctx, &mut events) {
                 break;
             }
@@ -76,16 +76,16 @@ fn is_expiry_action(action: Action) -> bool {
 }
 
 fn restored_expiry_event(ctx: &EvalCtx) -> Option<Event> {
-    let obj = ctx.obj;
-    let expired = !is_zero_time(&obj.restore_expires) && ctx.now > obj.restore_expires;
-    let action = if obj.is_latest { DELETE_RESTORED_ACTION } else { DELETE_RESTORED_VERSION_ACTION };
+    let object = ctx.obj;
+    let expired = !is_zero_time(&object.restore_expires) && ctx.now > object.restore_expires;
+    let action = if object.is_latest { DELETE_RESTORED_ACTION } else { DELETE_RESTORED_VERSION_ACTION };
     expired.then(|| Event { action: action, due: ctx.now, ..Default::default() })
 }
 
 /// Collects the events `rule` triggers for the object into `events`.
 fn collect_rule_events(rule: &Rule, ctx: &EvalCtx, events: &mut Vec<Event>) -> RuleFlow {
-    let obj = ctx.obj;
-    if obj.expired_object_delete_marker()
+    let object = ctx.obj;
+    if object.expired_object_delete_marker()
         && let Some(event) = expired_delete_marker_event(rule, ctx)
     {
         events.push(event);
@@ -93,7 +93,7 @@ fn collect_rule_events(rule: &Rule, ctx: &EvalCtx, events: &mut Vec<Event>) -> R
         return RuleFlow::Stop;
     }
 
-    if obj.is_latest && obj.delete_marker && !rule.del_marker_expiration.empty() {
+    if object.is_latest && object.delete_marker && !rule.del_marker_expiration.empty() {
         events.extend(del_marker_expiration_event(rule, ctx));
         // No other conflicting actions in this rule can apply to an object with current version as DEL marker
         // Note: There could be other rules with earlier expiration which need to be considered.
@@ -105,7 +105,7 @@ fn collect_rule_events(rule: &Rule, ctx: &EvalCtx, events: &mut Vec<Event>) -> R
     events.extend(noncurrent_transition_event(rule, ctx));
 
     // Remove the object or simply add a delete marker (once) in a versioned bucket
-    if obj.is_latest && !obj.delete_marker {
+    if object.is_latest && !object.delete_marker {
         events.extend(current_expiration_event(rule, ctx));
         events.extend(current_transition_event(rule, ctx));
     }
@@ -150,17 +150,17 @@ fn noncurrent_expiration_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
 }
 
 fn noncurrent_transition_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
-    let obj = ctx.obj;
-    if obj.is_latest
+    let object = ctx.obj;
+    if object.is_latest
         || rule.noncurrent_version_transition.is_null()
-        || obj.delete_marker
-        || obj.transition_status == TRANSITION_COMPLETE
+        || object.delete_marker
+        || object.transition_status == TRANSITION_COMPLETE
     {
         return None;
     }
     // Non current versions should be transitioned if their age exceeds non current days configuration
     // https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
-    let (due, ok) = rule.noncurrent_version_transition.next_due(obj);
+    let (due, ok) = rule.noncurrent_version_transition.next_due(object);
     (ok && is_due(ctx.now, due)).then(|| Event {
         storage_class: rule.noncurrent_version_transition.storage_class.clone(),
         ..rule_event(TRANSITION_VERSION_ACTION, rule, due)
@@ -250,17 +250,17 @@ pub fn expected_expiry_time(mod_time: Timestamp, days: isize) -> Timestamp {
 }
 
 // w.Set(k, v) on the response header map; a value `http` rejects is not set.
-fn set_header(w: &mut http::HeaderMap, k: &str, v: &str) {
-    if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.as_bytes()), http::HeaderValue::from_str(v)) {
-        w.insert(k, v);
+fn set_header(w: &mut http::HeaderMap, key: &str, v: &str) {
+    if let (Ok(key), Ok(v)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(v)) {
+        w.insert(key, v);
     }
 }
 
 impl Lifecycle {
     /// SetPredictionHeaders sets time to expiry and transition headers on w for a
     /// given obj.
-    pub fn set_prediction_headers(&self, w: &mut http::HeaderMap, obj: &ObjectOpts) {
-        let event = self.eval(obj, zero_time(), 0);
+    pub fn set_prediction_headers(&self, w: &mut http::HeaderMap, object: &ObjectOpts) {
+        let event = self.eval(object, zero_time(), 0);
         let time_format = "%a, %d %b %Y %H:%M:%S GMT"; // http.TimeFormat
         match event.action {
             DELETE_ACTION | DELETE_VERSION_ACTION | DELETE_ALL_VERSIONS_ACTION | DEL_MARKER_DELETE_ALL_VERSIONS_ACTION => {

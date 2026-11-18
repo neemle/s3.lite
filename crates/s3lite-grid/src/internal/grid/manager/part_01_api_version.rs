@@ -72,9 +72,9 @@ pub type AuthReqFn = Arc<dyn Fn(&HttpRequest) -> Result<()> + Send + Sync>;
 
 // ws.UpgradeHTTP(req, w): validates the opening handshake like gobwas does, answers 101 and returns the connection.
 // On a rejected handshake the error is a wsHandshakeError carrying the status (and headers) gobwas replies with.
-pub(crate) async fn upgrade_http(req: &HttpRequest) -> Result<NetConn> {
-    let accept = ws_server_handshake(&req.method, req.proto_major, req.proto_minor, &req.host, &req.header).map_err(Error::new)?;
-    let up = req.upgrade.lock().take();
+pub(crate) async fn upgrade_http(request: &HttpRequest) -> Result<NetConn> {
+    let accept = ws_server_handshake(&request.method, request.proto_major, request.proto_minor, &request.host, &request.header).map_err(Error::new)?;
+    let up = request.upgrade.lock().take();
     match up {
         Some(f) => f(ws_server_response_headers(&accept)).await,
         None => Err(anyhow!("grid: the server cannot upgrade this connection")),
@@ -172,8 +172,8 @@ impl Manager {
                 // No connection to local.
                 continue;
             }
-            let params = self.peer_params(ctx, o, setup, host);
-            self.targets.insert(host.clone(), new_connection(params));
+            let parameters = self.peer_params(ctx, o, setup, host);
+            self.targets.insert(host.clone(), new_connection(parameters));
         }
         if !found {
             return Err(anyhow!("grid: local host ({}) not found in cluster setup", o.local));
@@ -205,72 +205,72 @@ impl Manager {
     // This should be connected on RoutePath to the main server.
     pub fn handler(self: &Arc<Self>, auth_req: AuthReqFn) -> HttpHandlerFunc {
         let m = self.clone();
-        Arc::new(move |req: HttpRequest| {
-            Box::pin(m.clone().handle_http_recovering(req, auth_req.clone())) as BoxFuture<'static, HttpResponse>
+        Arc::new(move |request: HttpRequest| {
+            Box::pin(m.clone().handle_http_recovering(request, auth_req.clone())) as BoxFuture<'static, HttpResponse>
         })
     }
 
     // handleHTTP, answering a panic with a 500.
-    async fn handle_http_recovering(self: Arc<Self>, req: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
+    async fn handle_http_recovering(self: Arc<Self>, request: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
         use futures::FutureExt;
-        let method = req.method.clone();
-        let url = req.url.clone();
+        let method = request.method.clone();
+        let url = request.url.clone();
         // defer func() { ... recover() ... }()
-        let r = std::panic::AssertUnwindSafe(self.handle_http(req, auth_req)).catch_unwind().await;
+        let r = std::panic::AssertUnwindSafe(self.handle_http(request, auth_req)).catch_unwind().await;
         if DEBUG_PRINT {
             println!("grid: Handler returning from: {method} {url}");
         }
         match r {
-            Ok(resp) => resp,
+            Ok(response) => response,
             Err(rec) => {
                 // debug.PrintStack()
-                let err = anyhow!("grid: panic: {}\n", panic_text(rec.as_ref()));
-                grid_log_if(&Ctx::background(), err);
+                let error = anyhow!("grid: panic: {}\n", panic_text(rec.as_ref()));
+                grid_log_if(&Ctx::background(), error);
                 HttpResponse::status(500)
             }
         }
     }
 
     // body of the http.HandlerFunc returned by Handler
-    pub(super) async fn handle_http(self: &Arc<Self>, req: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
+    pub(super) async fn handle_http(self: &Arc<Self>, request: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
         if DEBUG_PRINT {
-            println!("grid: Got a {} request for: {}", req.method, req.url);
+            println!("grid: Got a {} request for: {}", request.method, request.url);
         }
-        let ctx = req.ctx.clone();
-        if let Err(err) = auth_req(&req) {
-            grid_log_once_if(&ctx, anyhow!("auth {}: {}", req.remote_addr, err), &req.remote_addr);
+        let ctx = request.ctx.clone();
+        if let Err(error) = auth_req(&request) {
+            grid_log_once_if(&ctx, anyhow!("auth {}: {}", request.remote_addr, error), &request.remote_addr);
             return HttpResponse::status(403);
         }
-        let conn = match upgrade_http(&req).await {
+        let connection = match upgrade_http(&request).await {
             Ok(c) => c,
-            Err(err) => {
+            Err(error) => {
                 if DEBUG_PRINT {
-                    println!("grid: Unable to upgrade: {}. http.ResponseWriter is type {}", err, "ResponseWriter");
+                    println!("grid: Unable to upgrade: {}. http.ResponseWriter is type {}", error, "ResponseWriter");
                 }
                 // gobwas answers a rejected handshake itself (405, 400 or 426 with Sec-WebSocket-Version); anything
                 // else (the connection could not be taken over) is the handler's http.StatusUpgradeRequired.
-                return match s3lite_errkit::find::<_, WsHandshakeError>(&err) {
+                return match s3lite_errkit::find::<_, WsHandshakeError>(&error) {
                     Some(e) => HttpResponse { status: e.status, header: e.header.clone() },
                     None => HttpResponse::status(426), // http.StatusUpgradeRequired
                 };
             }
         };
-        self.incoming_conn(ctx, conn, req.remote_addr.clone()).await;
+        self.incoming_conn(ctx, connection, request.remote_addr.clone()).await;
         HttpResponse::status(101)
     }
 
     // will write an OpConnectResponse message to the remote and log it once locally.
-    pub(super) async fn write_err(&self, ctx: &Ctx, remote_addr: &str, conn: &mut NetConn, err: Option<Error>) {
+    pub(super) async fn write_err(&self, ctx: &Ctx, remote_addr: &str, connection: &mut NetConn, err: Option<Error>) {
         let Some(err) = err else { return };
         if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)) {
             return;
         }
         grid_log_once_if(ctx, &err, remote_addr);
-        let resp = ConnectResp { id: *self.id.as_bytes(), accepted: false, rejected_reason: err.to_string() };
-        if let Ok(b) = resp.marshal_msg(Vec::new()) {
+        let response = ConnectResp { id: *self.id.as_bytes(), accepted: false, rejected_reason: err.to_string() };
+        if let Ok(b) = response.marshal_msg(Vec::new()) {
             let msg = Message { op: OP_CONNECT_RESPONSE, payload: Some(b), ..Default::default() };
             if let Ok(b) = msg.marshal_msg(Vec::new()) {
-                let _ = wsutil::write_message(conn, ws::STATE_SERVER_SIDE, ws::OP_BINARY, b).await;
+                let _ = wsutil::write_message(connection, ws::STATE_SERVER_SIDE, ws::OP_BINARY, b).await;
             }
         }
     }
@@ -279,44 +279,44 @@ impl Manager {
     // This should be called with the incoming connection after accept.
     // Auth is handled internally, as well as disconnecting any connections from the same host.
     // (remoteAddr is conn.RemoteAddr().String() in Go.)
-    pub(crate) async fn incoming_conn(self: &Arc<Self>, ctx: Ctx, conn: NetConn, remote_addr: String) {
+    pub(crate) async fn incoming_conn(self: &Arc<Self>, ctx: Ctx, connection: NetConn, remote_addr: String) {
         // We manage our own deadlines.
         // TODO(port): deadlineconn::Unwrap -- grid::NetConn is an async stream that is never a (sync) DeadlineConn wrapper.
-        let mut conn = conn;
+        let mut connection = connection;
         // defer conn.Close() => dropped on return
         if DEBUG_PRINT {
             println!("grid: Upgraded request: {remote_addr}");
         }
 
-        let (remote, c_req) = match self.read_connect(&mut conn).await {
+        let (remote, c_req) = match self.read_connect(&mut connection).await {
             Ok(v) => v,
-            Err(err) => {
-                self.write_err(&ctx, &remote_addr, &mut conn, Some(err)).await;
+            Err(error) => {
+                self.write_err(&ctx, &remote_addr, &mut connection, Some(error)).await;
                 return;
             }
         };
         if DEBUG_PRINT {
             println!("handler: Got Connect Req {c_req:?}");
         }
-        let r = remote.handle_incoming(ctx.clone(), &mut conn, c_req).await;
-        self.write_err(&ctx, &remote_addr, &mut conn, r.err()).await;
+        let r = remote.handle_incoming(ctx.clone(), &mut connection, c_req).await;
+        self.write_err(&ctx, &remote_addr, &mut connection, r.err()).await;
     }
 
     // Reads the connect request of an incoming connection and checks who sends it.
     async fn read_connect(&self, conn: &mut NetConn) -> Result<(Arc<Connection>, ConnectReq)> {
-        let (msg, _) = wsutil::read_client_data(conn).await.map_err(|err| anyhow!("reading connect: {err}"))?;
+        let (msg, _) = wsutil::read_client_data(conn).await.map_err(|error| anyhow!("reading connect: {error}"))?;
         if DEBUG_PRINT {
             println!("{} handler: Got message, length {}", self.local, msg.len());
         }
 
         let mut message_ = Message::default();
-        message_.parse(&msg).map_err(|err| anyhow!("error parsing grid connect: {err}"))?;
+        message_.parse(&msg).map_err(|error| anyhow!("error parsing grid connect: {error}"))?;
         if message_.op != OP_CONNECT {
             return Err(anyhow!("unexpected connect op: {}", message_.op));
         }
         let mut c_req = ConnectReq::default();
         let payload = message_.payload.as_deref().unwrap_or(&[]);
-        c_req.unmarshal_msg(payload).map_err(|err| anyhow!("error parsing connectReq: {err}"))?;
+        c_req.unmarshal_msg(payload).map_err(|error| anyhow!("error parsing connectReq: {error}"))?;
         let Some(remote) = self.targets.get(&c_req.host).cloned() else {
             return Err(anyhow!("unknown incoming host: {}", c_req.host));
         };
@@ -327,7 +327,7 @@ impl Manager {
         if diff > Duration::from_mins(5) {
             return Err(anyhow!("time difference too large between servers: {diff:?}"));
         }
-        (self.auth_token)(&c_req.token).map_err(|err| anyhow!("auth token: {err}"))?;
+        (self.auth_token)(&c_req.token).map_err(|error| anyhow!("auth token: {error}"))?;
         Ok((remote, c_req))
     }
 }

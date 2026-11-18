@@ -105,16 +105,16 @@ impl EngineHost for RootEngineHost {
         self.app.rt.sys_dirs()
     }
 
-    fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
-        rename_all(&*self.xl, src, dst, base_dir)
+    fn rename_all(&self, source: &str, destination: &str, base_dir: &str) -> Result<()> {
+        rename_all(&*self.xl, source, destination, base_dir)
     }
 
     async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut HealingTracker) -> Result<()> {
         tracker.save(self.app, ctx).await
     }
 
-    fn new_storage_api(&self, endpoint: Endpoint, opts: StorageOpts) -> Result<Arc<dyn StorageAPI>> {
-        new_storage_api_impl(endpoint, opts, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
+    fn new_storage_api(&self, endpoint: Endpoint, options: StorageOpts) -> Result<Arc<dyn StorageAPI>> {
+        new_storage_api_impl(endpoint, options, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
     }
 }
 
@@ -160,10 +160,10 @@ pub(crate) fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
 }
 
 /// The shard buffer pool sized for the node described by `rt` (distributed mode, CI flag, available memory).
-fn shard_buffer_pool_for(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
+fn shard_buffer_pool_for(runtime: &RuntimeState) -> Arc<bpool::BytePoolCap> {
     let n = shard_buffer_count(
-        rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
-        rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
+        runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
+        runtime.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
         available_memory(),
     );
     new_shard_buffer_pool(n)
@@ -204,11 +204,11 @@ impl ObjectLayerDeps {
     }
 
     /// [`ObjectLayerDeps::standalone`] over the given system directory name.
-    pub fn standalone_with(sys: SysDirs) -> Arc<Self> {
+    pub fn standalone_with(sys_dirs: SysDirs) -> Arc<Self> {
         // A state of its own (leaked: a test layer lives as long as the process); the hosts, timeouts and pool are the
         // library defaults instead of the ones of a running node.
         let a: &'static AppState = Box::leak(Box::new(AppState::new()));
-        let _ = a.rt.set_sys_dirs(sys.clone());
+        let _ = a.rt.set_sys_dirs(sys_dirs.clone());
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: new_operation_timeout(),
@@ -226,7 +226,7 @@ impl ObjectLayerDeps {
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
             rt: &a.rt, cfg: &a.cfg, tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
-            sys,
+            sys: sys_dirs,
             app: a,
         })
     }

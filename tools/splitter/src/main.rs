@@ -17,14 +17,14 @@ struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    fn new(src: &'a str) -> Self {
+    fn new(source: &'a str) -> Self {
         let mut starts = vec![0];
-        for (i, b) in src.bytes().enumerate() {
+        for (i, b) in source.bytes().enumerate() {
             if b == b'\n' {
                 starts.push(i + 1);
             }
         }
-        Ctx { src, starts }
+        Ctx { src: source, starts }
     }
     fn off(&self, lc: LineColumn) -> usize {
         let ls = self.starts[lc.line - 1];
@@ -45,17 +45,17 @@ impl<'a> Ctx<'a> {
         };
         (s, e)
     }
-    fn pos_after_attrs(&self, ts: TokenStream, attrs: &[Attribute]) -> usize {
-        let n = attrs.iter().filter(|a| matches!(a.style, AttrStyle::Outer)).count() * 2;
+    fn pos_after_attrs(&self, ts: TokenStream, attributes: &[Attribute]) -> usize {
+        let n = attributes.iter().filter(|a| matches!(a.style, AttrStyle::Outer)).count() * 2;
         let t = ts.into_iter().nth(n).expect("no token after attrs");
         self.off(t.span().start())
     }
 
     // ------------------------------------------------------------ edits
-    fn vis_edit(&self, vis: &Visibility, ts: TokenStream, attrs: &[Attribute], ed: &mut Vec<Edit>) {
+    fn vis_edit(&self, vis: &Visibility, ts: TokenStream, attributes: &[Attribute], ed: &mut Vec<Edit>) {
         match vis {
             Visibility::Inherited => {
-                let p = self.pos_after_attrs(ts, attrs);
+                let p = self.pos_after_attrs(ts, attributes);
                 ed.push((p, p, "pub(super) ".into()));
             }
             Visibility::Restricted(r) => {
@@ -147,7 +147,7 @@ impl<'a> Ctx<'a> {
 }
 
 /// text of src[range] with (sorted) edits applied
-fn apply(src: &str, range: (usize, usize), edits: &[Edit]) -> String {
+fn apply(source: &str, range: (usize, usize), edits: &[Edit]) -> String {
     let (a, b) = range;
     let lo = edits.partition_point(|e| e.0 < a);
     let mut out = String::new();
@@ -156,21 +156,21 @@ fn apply(src: &str, range: (usize, usize), edits: &[Edit]) -> String {
         if e.0 >= b {
             break;
         }
-        out.push_str(&src[p..e.0]);
+        out.push_str(&source[p..e.0]);
         out.push_str(&e.2);
         p = e.1;
     }
-    out.push_str(&src[p..b]);
+    out.push_str(&source[p..b]);
     out
 }
 
-fn cut_after(src: &str, e: usize) -> usize {
-    let rest = &src[e..];
+fn cut_after(source: &str, e: usize) -> usize {
+    let rest = &source[e..];
     let nl = rest.find('\n');
     let line = nl.map_or(rest, |i| &rest[..i]);
     let t = line.trim();
     if t.is_empty() || t.starts_with("//") {
-        nl.map_or(src.len(), |i| e + i + 1)
+        nl.map_or(source.len(), |i| e + i + 1)
     } else {
         e
     }
@@ -183,21 +183,21 @@ struct Info {
     cut: usize,
 }
 
-fn mk_infos(src: &str, ranges: &[(usize, usize)], region_start: usize, region_end: usize) -> Vec<Info> {
+fn mk_infos(source: &str, ranges: &[(usize, usize)], region_start: usize, region_end: usize) -> Vec<Info> {
     let mut v = Vec::new();
-    let mut prev = region_start;
+    let mut previous = region_start;
     for (i, &(s, e)) in ranges.iter().enumerate() {
-        let cut = if i + 1 == ranges.len() { region_end } else { cut_after(src, e) };
-        v.push(Info { chunk_start: prev, start: s, end: e, cut });
-        prev = cut;
+        let cut = if i + 1 == ranges.len() { region_end } else { cut_after(source, e) };
+        v.push(Info { chunk_start: previous, start: s, end: e, cut });
+        previous = cut;
     }
     v
 }
 
 // ---------------------------------------------------------------- naming
 
-fn snake(s: &str) -> String {
-    let cs: Vec<char> = s.trim_start_matches("r#").chars().collect();
+fn snake(text: &str) -> String {
+    let cs: Vec<char> = text.trim_start_matches("r#").chars().collect();
     let mut o = String::new();
     for (i, &c) in cs.iter().enumerate() {
         if c.is_ascii_uppercase() {
@@ -277,14 +277,14 @@ fn member_name(m: &ImplItem) -> String {
     }
 }
 
-fn lines(s: &str) -> usize {
-    s.matches('\n').count() + if s.ends_with('\n') || s.is_empty() { 0 } else { 1 }
+fn lines(text: &str) -> usize {
+    text.matches('\n').count() + if text.ends_with('\n') || text.is_empty() { 0 } else { 1 }
 }
-fn nl(mut s: String) -> String {
-    if !s.ends_with('\n') {
-        s.push('\n');
+fn nl(mut text: String) -> String {
+    if !text.ends_with('\n') {
+        text.push('\n');
     }
-    s
+    text
 }
 
 // ---------------------------------------------------------------- plan
@@ -329,16 +329,16 @@ fn scan_super(ts: TokenStream, out: &mut Vec<usize>) {
     }
 }
 
-fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
-    let file = syn::parse_file(src).map_err(|e| format!("parse error: {e}"))?;
-    let ctx = Ctx::new(src);
+fn build(source: &str, orig: &str, max_lines: usize) -> R<Plan> {
+    let file = syn::parse_file(source).map_err(|e| format!("parse error: {e}"))?;
+    let ctx = Ctx::new(source);
     let top_end = match file.attrs.last() {
-        Some(a) => cut_after(src, ctx.range(a.to_token_stream()).1),
+        Some(a) => cut_after(source, ctx.range(a.to_token_stream()).1),
         None => 0,
     };
-    let top = src[..top_end].to_string();
+    let top = source[..top_end].to_string();
     let ranges: Vec<_> = file.items.iter().map(|i| ctx.range(i.to_token_stream())).collect();
-    let infos = mk_infos(src, &ranges, top_end, src.len());
+    let infos = mk_infos(source, &ranges, top_end, source.len());
 
     let mut edits: Vec<Edit> = Vec::new();
     for it in &file.items {
@@ -355,7 +355,7 @@ fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
                 let mut ed = Vec::new();
                 ctx.use_edits(&u.tree, &mut ed);
                 ed.sort_by_key(|e| e.0);
-                let t = nl(apply(src, (inf.start, inf.end), &ed));
+                let t = nl(apply(source, (inf.start, inf.end), &ed));
                 if !uses.contains(&t) {
                     uses.push(t);
                 }
@@ -378,19 +378,19 @@ fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
         if let Item::Use(_) = it {
             let is_hdr = use_ranges.contains(&(inf.start, inf.end));
             if is_hdr {
-                pending.push_str(&src[inf.chunk_start..inf.start]);
-                pending.push_str(&src[inf.end..inf.cut]);
+                pending.push_str(&source[inf.chunk_start..inf.start]);
+                pending.push_str(&source[inf.end..inf.cut]);
                 if pending.trim().is_empty() {
                     pending.clear();
                 }
             } else {
-                extras.push_str(&nl(format!("{}{}", std::mem::take(&mut pending), &src[inf.chunk_start..inf.cut])));
+                extras.push_str(&nl(format!("{}{}", std::mem::take(&mut pending), &source[inf.chunk_start..inf.cut])));
             }
             continue;
         }
         if let Item::Mod(m) = it {
             if m.content.is_none() {
-                extras.push_str(&nl(format!("{}{}", std::mem::take(&mut pending), &src[inf.chunk_start..inf.cut])));
+                extras.push_str(&nl(format!("{}{}", std::mem::take(&mut pending), &source[inf.chunk_start..inf.cut])));
                 continue;
             }
         }
@@ -402,34 +402,34 @@ fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
         }
         let label = format!("{kind} {ident}");
         let pend = std::mem::take(&mut pending);
-        let text = nl(format!("{}{}", pend, apply(src, (inf.chunk_start, inf.cut), &edits)));
+        let text = nl(format!("{}{}", pend, apply(source, (inf.chunk_start, inf.cut), &edits)));
 
         let mut split_done = false;
         if let Item::Impl(im) = it {
             if im.trait_.is_none() && !im.items.is_empty() && lines(&text) > budget {
                 let open = ctx.off(im.brace_token.span.open().end());
                 let close = ctx.off(im.brace_token.span.close().start());
-                let rs = cut_after(src, open);
-                let ls = src[..close].rfind('\n').map_or(0, |i| i + 1);
-                let re = if src[ls..close].trim().is_empty() { ls } else { close };
+                let rs = cut_after(source, open);
+                let ls = source[..close].rfind('\n').map_or(0, |i| i + 1);
+                let re = if source[ls..close].trim().is_empty() { ls } else { close };
                 if rs <= re {
                     let mr: Vec<_> = im.items.iter().map(|m| ctx.range(m.to_token_stream())).collect();
-                    let mi = mk_infos(src, &mr, rs, re);
-                    let first_hdr = nl(format!("{}{}", pend, &src[inf.chunk_start..rs]));
-                    let rest_hdr = nl(src[inf.start..rs].to_string());
+                    let mi = mk_infos(source, &mr, rs, re);
+                    let first_hdr = nl(format!("{}{}", pend, &source[inf.chunk_start..rs]));
+                    let rest_hdr = nl(source[inf.start..rs].to_string());
                     let mut groups: Vec<(Vec<String>, String)> = Vec::new(); // (member names, text)
                     let hb = std::cmp::max(budget.saturating_sub(lines(&rest_hdr) + 1), 10);
-                    let mut cur = (Vec::new(), String::new());
+                    let mut current = (Vec::new(), String::new());
                     for (m, x) in im.items.iter().zip(&mi) {
-                        let t = nl(apply(src, (x.chunk_start, x.cut), &edits));
-                        if !cur.1.is_empty() && lines(&cur.1) + lines(&t) > hb {
-                            groups.push(std::mem::take(&mut cur));
+                        let t = nl(apply(source, (x.chunk_start, x.cut), &edits));
+                        if !current.1.is_empty() && lines(&current.1) + lines(&t) > hb {
+                            groups.push(std::mem::take(&mut current));
                         }
-                        cur.0.push(member_name(m));
-                        cur.1.push_str(&t);
+                        current.0.push(member_name(m));
+                        current.1.push_str(&t);
                     }
-                    if !cur.1.is_empty() {
-                        groups.push(cur);
+                    if !current.1.is_empty() {
+                        groups.push(current);
                     }
                     let n = groups.len();
                     for (k, (names, body)) in groups.into_iter().enumerate() {
@@ -473,18 +473,18 @@ fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
 
     // pack
     let mut parts: Vec<PartOut> = Vec::new();
-    let mut cur: Option<PartOut> = None;
+    let mut current: Option<PartOut> = None;
     let mut cur_lines = 0;
     for u in units {
         let l = lines(&u.text);
-        if cur.is_some() && cur_lines + l > budget {
-            parts.push(cur.take().unwrap());
+        if current.is_some() && cur_lines + l > budget {
+            parts.push(current.take().unwrap());
         }
-        if cur.is_none() {
-            cur = Some(PartOut { fname: u.fname.clone(), body: String::new(), labels: vec![], is_macro: false });
+        if current.is_none() {
+            current = Some(PartOut { fname: u.fname.clone(), body: String::new(), labels: vec![], is_macro: false });
             cur_lines = 0;
         }
-        let c = cur.as_mut().unwrap();
+        let c = current.as_mut().unwrap();
         let mut t = u.text.as_str();
         if c.body.is_empty() {
             while let Some(i) = t.find('\n') {
@@ -496,7 +496,7 @@ fn build(src: &str, orig: &str, max_lines: usize) -> R<Plan> {
         c.is_macro |= u.is_macro;
         cur_lines += l;
     }
-    if let Some(c) = cur {
+    if let Some(c) = current {
         parts.push(c);
     }
     Ok(Plan { orig: orig.into(), top, header, extras, parts, use_ranges, warns })
@@ -530,8 +530,8 @@ fn part_mod(i: usize, x: &PartOut) -> String {
 
 // ---------------------------------------------------------------- self-check
 
-fn norm(s: &str) -> String {
-    s.trim()
+fn norm(text: &str) -> String {
+    text.trim()
         .replace("pub(in super::super)", "pub(super)")
         .replace("pub(in super::super::", "pub(in super::")
         .replace("pub(self) ", "")
@@ -546,9 +546,9 @@ struct Fp {
     leaves: BTreeMap<String, usize>,
 }
 
-fn fingerprint(src: &str, fp: &mut Fp) -> R<()> {
-    let file = syn::parse_file(src).map_err(|e| format!("re-parse failed: {e}"))?;
-    let ctx = Ctx::new(src);
+fn fingerprint(source: &str, fp: &mut Fp) -> R<()> {
+    let file = syn::parse_file(source).map_err(|e| format!("re-parse failed: {e}"))?;
+    let ctx = Ctx::new(source);
     for it in &file.items {
         if let Item::Use(_) = it {
             continue;
@@ -564,11 +564,11 @@ fn fingerprint(src: &str, fp: &mut Fp) -> R<()> {
             Item::Impl(im) => {
                 fp.impls.insert(format!("{k}:{id}"));
                 let ob = ctx.off(im.brace_token.span.open().end());
-                fp.hdrs.insert(norm(&src[s..ob]));
+                fp.hdrs.insert(norm(&source[s..ob]));
                 for m in &im.items {
                     *fp.names.entry(format!("impl:{id}::{}", member_name(m))).or_default() += 1;
                     let (ms, me) = ctx.range(m.to_token_stream());
-                    *fp.leaves.entry(norm(&src[ms..me])).or_default() += 1;
+                    *fp.leaves.entry(norm(&source[ms..me])).or_default() += 1;
                 }
                 if im.trait_.is_some() {
                     // trait impls are never split: also count whole-item multiplicity
@@ -577,18 +577,18 @@ fn fingerprint(src: &str, fp: &mut Fp) -> R<()> {
             }
             _ => {
                 *fp.names.entry(format!("{k}:{id}")).or_default() += 1;
-                *fp.leaves.entry(norm(&src[s..e])).or_default() += 1;
+                *fp.leaves.entry(norm(&source[s..e])).or_default() += 1;
             }
         }
     }
     Ok(())
 }
 
-fn comment_lines(s: &str, m: &mut BTreeMap<String, usize>) {
-    for l in s.lines() {
+fn comment_lines(text: &str, map: &mut BTreeMap<String, usize>) {
+    for l in text.lines() {
         let t = l.trim();
         if t.starts_with("//") && !t.starts_with("///") && !t.starts_with("//!") && !t.contains("@generated by tools/splitter") {
-            *m.entry(t.to_string()).or_default() += 1;
+            *map.entry(t.to_string()).or_default() += 1;
         }
     }
 }
@@ -608,9 +608,9 @@ fn part_text(p: &Plan, i: usize) -> String {
     format!("{}{}", p.header, p.parts[i].body)
 }
 
-fn check(src: &str, p: &Plan) -> R<()> {
+fn check(source: &str, p: &Plan) -> R<()> {
     let mut a = Fp::default();
-    fingerprint(src, &mut a)?;
+    fingerprint(source, &mut a)?;
     let mut b = Fp::default();
     fingerprint(&mod_rs(p), &mut b)?;
     for i in 0..p.parts.len() {
@@ -626,14 +626,14 @@ fn check(src: &str, p: &Plan) -> R<()> {
     }
     // comment lines
     let mut sa = String::new();
-    let mut prev = 0;
+    let mut previous = 0;
     let mut rs = p.use_ranges.clone();
     rs.sort();
     for (s, e) in rs {
-        sa.push_str(&src[prev..s]);
-        prev = e;
+        sa.push_str(&source[previous..s]);
+        previous = e;
     }
-    sa.push_str(&src[prev..]);
+    sa.push_str(&source[previous..]);
     let (mut ca, mut cb) = (BTreeMap::new(), BTreeMap::new());
     comment_lines(&sa, &mut ca);
     comment_lines(&mod_rs(p), &mut cb);
@@ -668,14 +668,14 @@ fn run() -> R<()> {
     if ["mod", "lib", "main"].contains(&stem.as_str()) {
         return Err("refusing to split mod.rs/lib.rs/main.rs".into());
     }
-    let dir = file.with_extension("");
-    if dir.exists() {
-        return Err(format!("{} already exists", dir.display()));
+    let directory = file.with_extension("");
+    if directory.exists() {
+        return Err(format!("{} already exists", directory.display()));
     }
-    let src = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    let plan = build(&src, &stem, max)?;
+    let source = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let plan = build(&source, &stem, max)?;
 
-    println!("{} ({} lines) -> {}/ : {} parts (+mod.rs), header {} lines", file.display(), lines(&src), dir.display(), plan.parts.len(), lines(&plan.header));
+    println!("{} ({} lines) -> {}/ : {} parts (+mod.rs), header {} lines", file.display(), lines(&source), directory.display(), plan.parts.len(), lines(&plan.header));
     for (i, x) in plan.parts.iter().enumerate() {
         println!("  {}.rs  body {} lines, total {}", part_mod(i, x), lines(&x.body), lines(&part_text(&plan, i)));
         for l in &x.labels {
@@ -685,15 +685,15 @@ fn run() -> R<()> {
     for w in &plan.warns {
         println!("  WARN: {w}");
     }
-    check(&src, &plan)?;
+    check(&source, &plan)?;
     println!("  self-check: OK");
     if dry {
         return Ok(());
     }
-    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("mod.rs"), mod_rs(&plan)).map_err(|e| e.to_string())?;
+    std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
+    std::fs::write(directory.join("mod.rs"), mod_rs(&plan)).map_err(|e| e.to_string())?;
     for (i, x) in plan.parts.iter().enumerate() {
-        std::fs::write(dir.join(format!("{}.rs", part_mod(i, x))), part_text(&plan, i)).map_err(|e| e.to_string())?;
+        std::fs::write(directory.join(format!("{}.rs", part_mod(i, x))), part_text(&plan, i)).map_err(|e| e.to_string())?;
     }
     std::fs::remove_file(&file).map_err(|e| e.to_string())?;
     println!("  written; removed {}", file.display());

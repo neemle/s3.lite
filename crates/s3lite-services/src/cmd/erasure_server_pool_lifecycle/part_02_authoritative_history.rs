@@ -128,11 +128,11 @@ impl ErasureObjects {
         if v.unmarshal_v(meta_v, &ver.meta).is_err() {
             return meta_arr.len() + 1;
         }
-        let Ok(fi) = v.to_file_info(bucket, object, false) else {
+        let Ok(file_info) = v.to_file_info(bucket, object, false) else {
             return meta_arr.len() + 1;
         };
         for i in 0..meta_arr.len() {
-            meta_arr[i] = fi.clone();
+            meta_arr[i] = file_info.clone();
         }
         let mut errs: Vec<Option<Error>> = (0..meta_arr.len()).map(|_| None).collect();
         match object_quorum_from_meta(ctx, meta_arr, &mut errs, self.default_parity_count as i64) {
@@ -190,8 +190,8 @@ impl ErasureServerPools {
         let versioned = vc.as_ref().is_some_and(|vc| vc.versioned(&decode_dir_object(object)));
         let mut all: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in pool_versions.iter().enumerate() {
-            for fi in versions {
-                all.push(PoolObjInfo { index: pool, obj_info: fi.to_object_info(self.deps.cfg, bucket, object, versioned), ..Default::default() });
+            for file_info in versions {
+                all.push(PoolObjInfo { index: pool, obj_info: file_info.to_object_info(self.deps.cfg, bucket, object, versioned), ..Default::default() });
             }
         }
         // Each pool lists its versions newest first. On equal times the lower
@@ -231,8 +231,8 @@ impl ErasureServerPools {
                 newest += 1;
             }
             for older in &copies[newest..] {
-                let opts = older.obj_info.to_lifecycle_opts();
-                if e.is_object_locked(&opts) || e.is_pending_replication(&opts) {
+                let options = older.obj_info.to_lifecycle_opts();
+                if e.is_object_locked(&options) || e.is_pending_replication(&options) {
                     return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
                 }
             }
@@ -340,18 +340,18 @@ pub(crate) fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
 // protection the set reads stands, also when it is newer than the approval.
 pub fn checked_expiry_refused(lc: &lifecycle::Lifecycle, lr: &objectlock::Retention, rcfg: &Option<replication::Config>, goi: &ObjectInfo, approved: &ObjectLockState) -> bool {
     let e = lifecycle::new_evaluator(lc.clone()).with_lock_retention(Some(lr.clone())).with_replication_config(rcfg.clone());
-    let mut obj = goi.to_lifecycle_opts();
-    if e.is_pending_replication(&obj) {
+    let mut object = goi.to_lifecycle_opts();
+    if e.is_pending_replication(&object) {
         return true;
     }
     let local = lifecycle_lock_state(&goi.user_defined);
-    obj.user_defined = goi.user_defined.clone();
+    object.user_defined = goi.user_defined.clone();
     if lock_revision_newer(&approved.legal_hold_timestamp, &local.legal_hold_timestamp) {
-        obj.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), approved.legal_hold.clone());
+        object.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), approved.legal_hold.clone());
     }
     if lock_revision_newer(&approved.retention_timestamp, &local.retention_timestamp) && !local.compliance_would_weaken(approved) {
-        obj.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), approved.mode.clone());
-        obj.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), approved.retain_until.clone());
+        object.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), approved.mode.clone());
+        object.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), approved.retain_until.clone());
     }
-    e.is_object_locked(&obj)
+    e.is_object_locked(&object)
 }

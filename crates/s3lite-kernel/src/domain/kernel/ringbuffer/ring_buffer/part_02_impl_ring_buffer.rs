@@ -29,38 +29,38 @@ impl RingBuffer {
     }
 
     /// `locked` is Some(inner) when the caller already holds r.mu.
-    pub(super) fn set_err(&self, locked: Option<&mut RbInner>, err: Option<RbErr>) -> Option<RbErr> {
+    pub(super) fn set_err(&self, locked: Option<&mut RbInner>, error: Option<RbErr>) -> Option<RbErr> {
         match locked {
-            Some(inner) => self.set_err_locked(inner, err),
+            Some(inner) => self.set_err_locked(inner, error),
             None => {
                 let mut g = self.mu.lock();
-                self.set_err_locked(&mut g, err)
+                self.set_err_locked(&mut g, error)
             }
         }
     }
 
-    pub(super) fn set_err_locked(&self, inner: &mut RbInner, err: Option<RbErr>) -> Option<RbErr> {
+    pub(super) fn set_err_locked(&self, inner: &mut RbInner, error: Option<RbErr>) -> Option<RbErr> {
         if inner.err.is_some() && inner.err != Some(RbErr::EOF) {
             return inner.err.clone();
         }
 
-        match &err {
+        match &error {
             // Internal errors are transient
             None
             | Some(
                 RbErr::IsEmpty | RbErr::IsFull | RbErr::AcquireLock | RbErr::TooMuchDataToWrite | RbErr::IsNotEmpty,
             ) => {
-                return err;
+                return error;
             }
             _ => {
-                inner.err = err.clone();
+                inner.err = error.clone();
                 if inner.block {
                     self.read_cond.notify_all();
                     self.write_cond.notify_all();
                 }
             }
         }
-        err
+        error
     }
 
     /// `locked` is Some(inner) when the caller already holds r.mu.
@@ -85,21 +85,21 @@ impl RingBuffer {
         }
 
         let mut g = self.mu.lock();
-        if let Some(err) = self.read_err(Some(&g)) {
-            return (0, Some(err));
+        if let Some(error) = self.read_err(Some(&g)) {
+            return (0, Some(error));
         }
 
         g.wg += 1;
-        let (mut n, mut err) = g.read(p);
-        while err == Some(ERR_IS_EMPTY) && g.block {
+        let (mut n, mut error) = g.read(p);
+        while error == Some(ERR_IS_EMPTY) && g.block {
             self.write_cond.wait(&mut g);
-            err = self.read_err(Some(&g));
-            if err.is_some() {
+            error = self.read_err(Some(&g));
+            if error.is_some() {
                 break;
             }
             let (n2, err2) = g.read(p);
             n = n2;
-            err = err2;
+            error = err2;
         }
         if g.block && n > 0 {
             self.read_cond.notify_all();
@@ -109,23 +109,23 @@ impl RingBuffer {
         if g.wg == 0 {
             self.wg_cond.notify_all();
         }
-        (n, err)
+        (n, error)
     }
 
     /// ReadByte reads and returns the next byte from the input or ErrIsEmpty.
     pub fn read_byte(&self) -> (u8, Option<RbErr>) {
         let mut g = self.mu.lock();
-        if let Some(err) = self.read_err(Some(&g)) {
-            return (0, Some(err));
+        if let Some(error) = self.read_err(Some(&g)) {
+            return (0, Some(error));
         }
         while g.w == g.r && !g.is_full {
             if !g.block {
                 return (0, Some(ERR_IS_EMPTY));
             }
             self.write_cond.wait(&mut g);
-            let err = self.read_err(Some(&g));
-            if err.is_some() {
-                return (0, err);
+            let error = self.read_err(Some(&g));
+            if error.is_some() {
+                return (0, error);
             }
         }
         let b = g.buf[g.r];
@@ -153,15 +153,15 @@ impl RingBuffer {
             return (0, self.set_err(None, None));
         }
         let mut g = self.mu.lock();
-        if let Some(err) = g.write_closed_err() {
-            return (0, Some(err));
+        if let Some(error) = g.write_closed_err() {
+            return (0, Some(error));
         }
-        let (wrote, err) = self.write_blocking(&mut g, p);
+        let (wrote, error) = self.write_blocking(&mut g, p);
         if g.block && wrote > 0 {
             self.write_cond.notify_all();
         }
 
-        let ret = self.set_err(Some(&mut *g), err);
+        let ret = self.set_err(Some(&mut *g), error);
         (wrote, ret)
     }
 
@@ -169,42 +169,42 @@ impl RingBuffer {
     fn write_blocking(&self, g: &mut MutexGuard<'_, RbInner>, p: &[u8]) -> (usize, Option<RbErr>) {
         let mut p = p;
         let mut wrote = 0;
-        let mut err: Option<RbErr> = None;
+        let mut error: Option<RbErr> = None;
         while p.len() > 0 {
             let (n, e) = g.write(p);
-            err = e;
+            error = e;
             wrote += n;
-            if !g.block || err.is_none() {
+            if !g.block || error.is_none() {
                 break;
             }
-            err = self.set_err(Some(&mut **g), err);
-            if !(g.block && (err == Some(ERR_IS_FULL) || err == Some(ERR_TOO_MUCH_DATA_TO_WRITE))) {
+            error = self.set_err(Some(&mut **g), error);
+            if !(g.block && (error == Some(ERR_IS_FULL) || error == Some(ERR_TOO_MUCH_DATA_TO_WRITE))) {
                 break;
             }
             self.write_cond.notify_all();
             self.read_cond.wait(g);
             p = &p[n..];
-            err = None;
+            error = None;
         }
-        (wrote, err)
+        (wrote, error)
     }
 
     /// WriteByte writes one byte into buffer, and returns ErrIsFull if buffer is full.
     pub fn write_byte(&self, c: u8) -> Option<RbErr> {
         let mut g = self.mu.lock();
-        if let Some(err) = g.write_closed_err() {
-            return Some(err);
+        if let Some(error) = g.write_closed_err() {
+            return Some(error);
         }
-        let mut err = g.write_byte(c);
-        while err == Some(ERR_IS_FULL) && g.block {
+        let mut error = g.write_byte(c);
+        while error == Some(ERR_IS_FULL) && g.block {
             self.read_cond.wait(&mut g);
             let e = g.write_byte(c);
-            err = self.set_err(Some(&mut *g), e);
+            error = self.set_err(Some(&mut *g), e);
         }
-        if g.block && err.is_none() {
+        if g.block && error.is_none() {
             self.write_cond.notify_all();
         }
-        err
+        error
     }
 
     /// Length return the length of available read bytes.
@@ -249,30 +249,30 @@ impl RingBuffer {
     }
 
     /// WriteString writes the contents of the string s to buffer, which accepts a slice of bytes.
-    pub fn write_string(&self, s: &str) -> (usize, Option<RbErr>) {
+    pub fn write_string(&self, text: &str) -> (usize, Option<RbErr>) {
         // (Go reinterprets the string header as a slice header via unsafe.)
-        self.write_from(s.as_bytes())
+        self.write_from(text.as_bytes())
     }
 
     /// Bytes returns all available read bytes.
     /// It does not move the read pointer and only copy the available data.
     /// If the dst is big enough it will be used as destination,
     /// otherwise a new buffer will be allocated.
-    pub fn bytes(&self, dst: Vec<u8>) -> Vec<u8> {
+    pub fn bytes(&self, destination: Vec<u8>) -> Vec<u8> {
         let g = self.mu.lock();
         let n = g.readable_len();
         if n == 0 {
             return Vec::new();
         }
-        let mut buf = if dst.capacity() < n {
+        let mut buffer = if destination.capacity() < n {
             vec![0u8; n]
         } else {
-            let mut d = dst;
+            let mut d = destination;
             d.resize(n, 0);
             d
         };
-        g.copy_readable(&mut buf);
-        buf
+        g.copy_readable(&mut buffer);
+        buffer
     }
 
     /// IsFull returns this ringbuffer is full.
@@ -294,8 +294,8 @@ impl RingBuffer {
     ///
     /// CloseWithError never overwrites the previous error if it exists
     /// and always returns nil.
-    pub fn close_with_error(&self, err: Option<RbErr>) {
-        let err = err.unwrap_or(RbErr::EOF);
-        self.set_err(None, Some(err));
+    pub fn close_with_error(&self, error: Option<RbErr>) {
+        let error = error.unwrap_or(RbErr::EOF);
+        self.set_err(None, Some(error));
     }
 }

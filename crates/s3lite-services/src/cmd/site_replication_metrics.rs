@@ -74,7 +74,7 @@ pub struct SRStatus {
 }
 
 impl SRStats {
-    pub(crate) fn update(&self, st: &ReplStat, d_id: &str) {
+    pub(crate) fn update(&self, state: &ReplStat, d_id: &str) {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
         let mut m = sr.m.write();
@@ -86,24 +86,24 @@ impl SRStats {
             });
         }
         let srs = m.get_mut(d_id).unwrap();
-        srs.endpoint = st.endpoint.clone();
-        srs.secure = st.secure;
-        if st.completed {
-            srs.replicated_size += st.transfer_size;
+        srs.endpoint = state.endpoint.clone();
+        srs.secure = state.secure;
+        if state.completed {
+            srs.replicated_size += state.transfer_size;
             srs.replicated_count += 1;
-            if st.transfer_duration > Duration::ZERO {
-                srs.latency.update(st.transfer_size, st.transfer_duration);
-                srs.update_xfer_rate(st.transfer_size, st.transfer_duration);
+            if state.transfer_duration > Duration::ZERO {
+                srs.latency.update(state.transfer_size, state.transfer_duration);
+                srs.update_xfer_rate(state.transfer_size, state.transfer_duration);
             }
-        } else if st.failed {
-            srs.failed.addsize(st.transfer_size, st.err.as_ref());
-        } else if st.pending {
+        } else if state.failed {
+            srs.failed.addsize(state.transfer_size, state.err.as_ref());
+        } else if state.pending {
         }
     }
 
-    pub fn get(&self, repl: &ReplState) -> HashMap<String, SRMetric> {
+    pub fn get(&self, replication: &ReplState) -> HashMap<String, SRMetric> {
         let sr = self;
-        let ep_map = repl.bucket_target_sys.read().clone().unwrap().health_stats();
+        let ep_map = replication.bucket_target_sys.read().clone().unwrap().health_stats();
 
         let _l = sr.lock.read(); // defer sr.lock.RUnlock()
         let sr_m = sr.m.read();
@@ -150,12 +150,12 @@ impl SRStats {
 }
 
 impl SRStatus {
-    pub fn update_xfer_rate(&mut self, sz: i64, duration: Duration) {
+    pub fn update_xfer_rate(&mut self, size: i64, duration: Duration) {
         let srs = self;
-        if sz > MIN_LARGE_OBJ_SIZE {
-            srs.xfer_rate_lrg.as_mut().unwrap().add_size(sz, duration);
+        if size > MIN_LARGE_OBJ_SIZE {
+            srs.xfer_rate_lrg.as_mut().unwrap().add_size(size, duration);
         } else {
-            srs.xfer_rate_sml.as_mut().unwrap().add_size(sz, duration);
+            srs.xfer_rate_sml.as_mut().unwrap().add_size(size, duration);
         }
     }
 }

@@ -13,12 +13,12 @@ pub fn main() {
     // The one process state: built here, leaked for the life of the process and handed down (there is no accessor).
     let app: &'static s3lite_api::cmd::AppState = Box::leak(Box::new(s3lite_api::cmd::AppState::new()));
     bootstrap::init_all(app);
-    let rt = build_runtime();
+    let runtime = build_runtime();
     let args: Vec<String> = std::env::args().collect();
     // cmd::Main (flags -> server context -> serverMain) is a sync fn that may block_on internally; run it on a blocking
     // thread of the runtime so that Handle::current() is available to it.
-    let _guard = rt.enter();
-    rt.block_on(async move {
+    let _guard = runtime.enter();
+    runtime.block_on(async move {
         tokio::task::spawn_blocking(move || cmd::main(app, args)).await.expect("s3lite::cmd::Main panicked");
     });
 }

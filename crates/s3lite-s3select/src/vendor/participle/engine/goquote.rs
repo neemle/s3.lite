@@ -34,9 +34,9 @@ fn escape(c: char, quote: char, out: &mut String) {
 }
 
 /// quote - strconv.Quote
-pub fn quote(s: &str) -> String {
+pub fn quote(text: &str) -> String {
     let mut out = String::from("\"");
-    for c in s.chars() {
+    for c in text.chars() {
         escape(c, '"', &mut out);
     }
     out.push('"');
@@ -51,31 +51,31 @@ pub fn quote_rune(c: char) -> String {
     out
 }
 
-fn num_error(func: &str, s: &str, why: &str) -> String {
-    format!("strconv.{}: parsing {}: {}", func, quote(s), why)
+fn num_error(func: &str, text: &str, why: &str) -> String {
+    format!("strconv.{}: parsing {}: {}", func, quote(text), why)
 }
 
 /// parse_int_base0 - strconv.ParseInt(s, 0, 64) for a string of decimal digits: a leading 0 selects octal.
-pub fn parse_int_base0(s: &str) -> Result<i64, String> {
-    let (digits, radix) = if s.len() > 1 && s.starts_with('0') { (&s[1..], 8u32) } else { (s, 10u32) };
+pub fn parse_int_base0(text: &str) -> Result<i64, String> {
+    let (digits, radix) = if text.len() > 1 && text.starts_with('0') { (&text[1..], 8u32) } else { (text, 10u32) };
     if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-        return Err(num_error("ParseInt", s, "invalid syntax"));
+        return Err(num_error("ParseInt", text, "invalid syntax"));
     }
     let mut n: u128 = 0;
     for c in digits.chars() {
         n = n * radix as u128 + c.to_digit(radix).unwrap_or(0) as u128;
         if n > i64::MAX as u128 {
-            return Err(num_error("ParseInt", s, "value out of range"));
+            return Err(num_error("ParseInt", text, "value out of range"));
         }
     }
     Ok(n as i64)
 }
 
 /// check_float - strconv.ParseFloat(s, 64) on a Float / Int token: only an overflow is an error.
-pub(crate) fn check_float(s: &str) -> Result<(), String> {
-    match s.parse::<f64>() {
-        Ok(v) if v.is_infinite() => Err(num_error("ParseFloat", s, "value out of range")),
+pub(crate) fn check_float(text: &str) -> Result<(), String> {
+    match text.parse::<f64>() {
+        Ok(v) if v.is_infinite() => Err(num_error("ParseFloat", text, "value out of range")),
         Ok(_) => Ok(()),
-        Err(_) => Err(num_error("ParseFloat", s, "invalid syntax")),
+        Err(_) => Err(num_error("ParseFloat", text, "invalid syntax")),
     }
 }

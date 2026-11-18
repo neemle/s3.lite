@@ -30,22 +30,22 @@ pub fn get_profile_data(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
         return Err(anyhow!("profiler not enabled"));
     }
 
-    let mut dst: HashMap<String, Vec<u8>> = HashMap::with_capacity(gp.len());
+    let mut destination: HashMap<String, Vec<u8>> = HashMap::with_capacity(gp.len());
     let keys: Vec<String> = gp.keys().cloned().collect();
     for typ in keys {
         let prof = gp.remove(&typ).unwrap();
         // Stop the profiler
         let res = prof.stop();
-        if let Ok(buf) = res {
-            dst.insert(typ.clone() + "." + &prof.extension(), buf);
+        if let Ok(buffer) = res {
+            destination.insert(typ.clone() + "." + &prof.extension(), buffer);
         }
-        for (name, buf) in prof.records() {
-            if !buf.is_empty() {
-                dst.insert(typ.clone() + "-" + &name + "." + &prof.extension(), buf);
+        for (name, buffer) in prof.records() {
+            if !buffer.is_empty() {
+                destination.insert(typ.clone() + "-" + &name + "." + &prof.extension(), buffer);
             }
         }
     }
-    Ok(dst)
+    Ok(destination)
 }
 
 // Starts a profiler. The Go runtime profilers (runtime/pprof, fgprof, runtime/trace) have no Rust counterpart, so
@@ -72,8 +72,8 @@ pub fn start_profiler(profiler_type: &str) -> Result<Box<dyn SrvProfiler>> {
 
 // isFile - returns whether given path is a file or not.
 pub fn is_file(path: &str) -> bool {
-    if let Ok(fi) = std::fs::metadata(path) {
-        return fi.file_type().is_file();
+    if let Ok(file_info) = std::fs::metadata(path) {
+        return file_info.file_type().is_file();
     }
 
     false
@@ -92,11 +92,11 @@ pub(super) fn global_dns_cache_lookup_host() -> Option<xhttp::LookupHost> {
 
 // connSettingsOf returns the connection settings every transport of the node starts from: the DNS cache, the
 // trusted roots and the TCP options of the runtime state.
-pub(crate) fn conn_settings_of(rt: &RuntimeState) -> xhttp::ConnSettings {
+pub(crate) fn conn_settings_of(runtime: &RuntimeState) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
         lookup_host: global_dns_cache_lookup_host(),
-        root_c_as: global_root_cert_store(rt).map(|a| (*a).clone()),
-        tcp_options: rt.tcp_options.read().clone(),
+        root_c_as: global_root_cert_store(runtime).map(|a| (*a).clone()),
+        tcp_options: runtime.tcp_options.read().clone(),
         ..Default::default()
     }
 }
@@ -104,24 +104,24 @@ pub(crate) fn conn_settings_of(rt: &RuntimeState) -> xhttp::ConnSettings {
 
 // NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.
-pub fn new_internode_http_transport(rt: &RuntimeState, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
+pub fn new_internode_http_transport(runtime: &RuntimeState, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
     xhttp::ConnSettings {
         dial_timeout: rest::DEFAULT_TIMEOUT,
         cipher_suites: crypto::tls_ciphers(),
         enable_http2: false,
-        ..conn_settings_of(rt)
+        ..conn_settings_of(runtime)
     }
     .new_internode_http_transport(max_idle_conns_per_host)
 }
 
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn new_http_transport_with_client_certs(rt: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
     let s = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
         enable_http2: false,
-        ..conn_settings_of(rt)
+        ..conn_settings_of(runtime)
     };
 
     if !client_cert.is_empty() && !client_key.is_empty() {
@@ -131,12 +131,12 @@ pub async fn new_http_transport_with_client_certs(rt: &RuntimeState, client_cert
         let _cancel = token.clone().drop_guard();
         let transport = match tokio::time::timeout(Duration::from_secs(1), s.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await {
             Ok(Ok(t)) => Some(t),
-            Ok(Err(err)) => {
-                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
+            Ok(Err(error)) => {
+                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {error}")), &[]);
                 None
             }
-            Err(err) => {
-                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
+            Err(error) => {
+                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {error}")), &[]);
                 None
             }
         };

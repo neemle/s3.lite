@@ -76,9 +76,9 @@ pub async fn merge_entry_channels_with_resolver<'r>(
 
 impl<'a, 'r> Merger<'a, 'r> {
     // terminalFor returns the terminal error of input idx, if the caller supplied a way to get it.
-    fn terminal_for(&self, idx: usize) -> Result<()> {
+    fn terminal_for(&self, index: usize) -> Result<()> {
         match self.terminal_err {
-            Some(terminal_err) => terminal_err(idx),
+            Some(terminal_err) => terminal_err(index),
             None => Ok(()),
         }
     }
@@ -92,11 +92,11 @@ impl<'a, 'r> Merger<'a, 'r> {
     }
 
     // recvFrom receives the next entry of input idx; None when the input is closed.
-    async fn recv_from(&mut self, idx: usize) -> Result<Option<MetaCacheEntry>> {
+    async fn recv_from(&mut self, index: usize) -> Result<Option<MetaCacheEntry>> {
         let ctx = self.ctx;
         tokio::select! {
             _ = ctx.cancelled() => merge_cancelled(ctx),
-            entry = self.in_[idx].recv() => Ok(entry),
+            entry = self.in_[index].recv() => Ok(entry),
         }
     }
 
@@ -109,12 +109,12 @@ impl<'a, 'r> Merger<'a, 'r> {
     }
 
     // selectFrom (closure in Go) reads the next entry from in[idx] into top[idx].
-    async fn select_from(&mut self, idx: usize) -> Result<()> {
-        match self.recv_from(idx).await? {
-            Some(entry) => self.top[idx] = Some(entry),
+    async fn select_from(&mut self, index: usize) -> Result<()> {
+        match self.recv_from(index).await? {
+            Some(entry) => self.top[index] = Some(entry),
             None => {
-                self.terminal_for(idx)?;
-                self.top[idx] = None;
+                self.terminal_for(index)?;
+                self.top[index] = None;
                 self.n_done += 1;
             }
         }
@@ -123,8 +123,8 @@ impl<'a, 'r> Merger<'a, 'r> {
 
     // advance reads the next entry of every listed input.
     async fn advance(&mut self, idxs: &[usize]) -> Result<()> {
-        for &idx in idxs {
-            self.select_from(idx).await?;
+        for &index in idxs {
+            self.select_from(index).await?;
         }
         Ok(())
     }
@@ -271,8 +271,8 @@ impl<'a, 'r> Merger<'a, 'r> {
 
     // hasPending reports whether the best entry or one of the entries merged into it is an unresolved listing entry.
     fn has_pending(&self, plan: &MergePlan) -> bool {
-        let is_pending = |idx: usize| self.top[idx].as_ref().unwrap().listing_set.is_some();
-        is_pending(plan.best_idx) || plan.to_merge.iter().any(|&idx| is_pending(idx))
+        let is_pending = |index: usize| self.top[index].as_ref().unwrap().listing_set.is_some();
+        is_pending(plan.best_idx) || plan.to_merge.iter().any(|&index| is_pending(index))
     }
 
     // resolvePending resolves a group with a pending entry and sends the result.
@@ -281,9 +281,9 @@ impl<'a, 'r> Merger<'a, 'r> {
         self.require_resolver()?;
         let mut group: Vec<MetaCacheEntry> = Vec::with_capacity(plan.to_merge.len() + 1);
         group.push(self.top[plan.best_idx].as_ref().unwrap().clone());
-        for &idx in plan.to_merge.iter() {
-            group.push(self.top[idx].as_ref().unwrap().clone());
-            self.select_from(idx).await?;
+        for &index in plan.to_merge.iter() {
+            group.push(self.top[index].as_ref().unwrap().clone());
+            self.select_from(index).await?;
         }
         self.select_from(plan.best_idx).await?;
         let Some(resolved) = self.resolve_group(group).await? else { return Ok(true) };
@@ -319,8 +319,8 @@ impl<'a, 'r> Merger<'a, 'r> {
     }
 
     // decodedCopy returns a copy of the decoded metadata of the entry at idx.
-    fn decoded_copy(&mut self, idx: usize) -> Option<XlMetaV2> {
-        self.top[idx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone())
+    fn decoded_copy(&mut self, index: usize) -> Option<XlMetaV2> {
+        self.top[index].as_mut().unwrap().xlmeta().ok().map(|x| x.clone())
     }
 
     // mergeDuplicates merges the versions of the entries in plan.toMerge into the best entry.
@@ -332,8 +332,8 @@ impl<'a, 'r> Merger<'a, 'r> {
             acc.versions.push(xl.versions.clone());
         }
         for i in 0..plan.to_merge.len() {
-            let idx = plan.to_merge[i];
-            self.merge_candidate(plan, idx, &mut acc).await?;
+            let index = plan.to_merge[i];
+            self.merge_candidate(plan, index, &mut acc).await?;
         }
 
         if let Some(xl) = acc.xl
@@ -347,19 +347,19 @@ impl<'a, 'r> Merger<'a, 'r> {
 
     // mergeCandidate adds the versions of the entry at idx to acc, and advances its input unless the entry became
     // the best.
-    async fn merge_candidate(&mut self, plan: &mut MergePlan, idx: usize, acc: &mut DuplicateVersions) -> Result<()> {
-        if self.top[idx].is_none() {
+    async fn merge_candidate(&mut self, plan: &mut MergePlan, index: usize, acc: &mut DuplicateVersions) -> Result<()> {
+        if self.top[index].is_none() {
             return Ok(());
         }
-        let Some(xl2) = self.decoded_copy(idx) else { return self.select_from(idx).await };
+        let Some(xl2) = self.decoded_copy(index) else { return self.select_from(index).await };
         acc.versions.push(xl2.versions.clone());
         if acc.xl.is_some() {
             // Mark read, unless we added it as new "best".
-            return self.select_from(idx).await;
+            return self.select_from(index).await;
         }
         // Discard current "best"
         self.select_from(plan.best_idx).await?;
-        plan.best_idx = idx;
+        plan.best_idx = index;
         acc.xl = Some(xl2);
         Ok(())
     }

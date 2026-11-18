@@ -192,12 +192,12 @@ pub enum PoolOpError {
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn get_token_signing_key(auth: &AuthCtx) -> Result<String> {
-    let repl = auth.repl;
+    let replication = auth.repl;
     let secret = auth.iam.active_cred.read().secret_key.clone();
-    if repl.site_replication_sys.is_enabled() {
+    if replication.site_replication_sys.is_enabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secret_key = s3lite_rt::block_on(repl.site_replicator_cred.get_value(auth.iam))?;
+        let secret_key = s3lite_rt::block_on(replication.site_replicator_cred.get_value(auth.iam))?;
         return Ok(secret_key);
     }
     Ok(secret)
@@ -612,13 +612,13 @@ impl ZipOut {
 
     /// add writes one entry (a name that ends in a slash is a directory).
     pub fn add(&mut self, name: &str, mode: u32, mtime: Timestamp, r: &mut dyn std::io::Read) -> Result<()> {
-        let opts = zip_entry_options(mode, mtime);
+        let options = zip_entry_options(mode, mtime);
         let zw = self.zw.as_mut().ok_or_else(|| anyhow!("zip: writer closed"))?;
         if name.ends_with('/') {
-            zw.add_directory(name, opts)?;
+            zw.add_directory(name, options)?;
             return Ok(());
         }
-        zw.start_file(name, opts)?;
+        zw.start_file(name, options)?;
         std::io::copy(r, zw)?;
         Ok(())
     }
@@ -660,7 +660,7 @@ impl ZipIn {
 
 
 
-pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
+pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, options: BucketOptions, sys_dirs: &SysDirs) -> Result<Vec<BucketInfo>> {
     let local_drives = drives.snapshot();
 
     let quorum = local_drives.len() / 2;
@@ -669,14 +669,14 @@ pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, opts: BucketOpt
     let heal_buckets = dashmap::DashMap::<String, VolInfo>::new();
 
     // lists all unique buckets across drives.
-    list_all_buckets(ctx, &local_drives, &heal_buckets, quorum as i64, sys).await?;
+    list_all_buckets(ctx, &local_drives, &heal_buckets, quorum as i64, sys_dirs).await?;
 
     // include deleted buckets in listBuckets output
     let deleted_buckets = dashmap::DashMap::<String, VolInfo>::new();
 
-    if opts.deleted {
+    if options.deleted {
         // lists all deleted buckets across drives.
-        list_deleted_buckets(ctx, &local_drives, &deleted_buckets, quorum, sys).await?;
+        list_deleted_buckets(ctx, &local_drives, &deleted_buckets, quorum, sys_dirs).await?;
     }
 
     for entry in heal_buckets.iter() {
@@ -698,7 +698,7 @@ pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, opts: BucketOpt
     Ok(buckets)
 }
 
-pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts, sys: &SysDirs) -> Result<admin_types::HealResultItem> {
+pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts, sys_dirs: &SysDirs) -> Result<admin_types::HealResultItem> {
     let local_drives = drives.snapshot();
 
     // Initialize sync waitgroup.
@@ -763,7 +763,7 @@ pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     };
 
     // mutate only if not a dry-run
-    if opts.dry_run {
+    if options.dry_run {
         return Ok(res);
     }
 
@@ -777,7 +777,7 @@ pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     }
 
     // check dangling and delete bucket only if its not a meta bucket
-    if !sys.is_meta_bucket(bucket) && !is_all_buckets_not_found(&errs) && opts.remove {
+    if !sys_dirs.is_meta_bucket(bucket) && !is_all_buckets_not_found(&errs) && options.remove {
         let g = errgroup::with_n_errs(local_drives.len());
         for index in 0..local_drives.len() {
             let local_drive = local_drives[index].clone();
@@ -794,7 +794,7 @@ pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     }
 
     // Create the lost volume only if its not marked for delete
-    if !opts.remove {
+    if !options.remove {
         // Initialize sync waitgroup.
         let g = errgroup::with_n_errs(local_drives.len());
 
@@ -832,7 +832,7 @@ pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     Ok(res)
 }
 
-pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions, sys: &SysDirs) -> Result<BucketInfo> {
+pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: BucketOptions, sys_dirs: &SysDirs) -> Result<BucketInfo> {
     let local_drives = drives.snapshot();
 
     let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
@@ -843,24 +843,24 @@ pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str
         let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
-        let opts = opts.clone();
-        let sys = sys.clone();
+        let options = options.clone();
+        let sys_dirs = sys_dirs.clone();
         let buckets_info = buckets_info.clone();
         g.go(async move {
             let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
             let vol_info = match local_drive.stat_vol(&ctx, bucket.clone()).await {
-                Err(err) => {
-                    if opts.deleted {
-                        let dvi = local_drive.stat_vol(&ctx, (path_join(&[sys.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, &bucket])).clone()).await;
+                Err(error) => {
+                    if options.deleted {
+                        let dvi = local_drive.stat_vol(&ctx, (path_join(&[sys_dirs.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, &bucket])).clone()).await;
                         match dvi {
-                            Err(_derr) => return Err(err),
+                            Err(_derr) => return Err(error),
                             Ok(dvi) => {
                                 buckets_info.lock()[index] = BucketInfo { name: bucket.clone(), deleted: dvi.created, ..Default::default() };
                                 return Ok(());
                             }
                         }
                     }
-                    return Err(err);
+                    return Err(error);
                 }
                 Ok(v) => v,
             };
@@ -872,14 +872,14 @@ pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str
 
     let mut errs = g.wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    if let Some(err) = reduce_read_quorum_errs(ctx, &mut errs, &ignored, (local_drives.len() / 2) as i64) {
-        return Err(err);
+    if let Some(error) = reduce_read_quorum_errs(ctx, &mut errs, &ignored, (local_drives.len() / 2) as i64) {
+        return Err(error);
     }
 
     let buckets_info = buckets_info.lock().clone();
     let mut bucket_info = BucketInfo::default();
-    for (i, err) in errs.iter().enumerate() {
-        if err.is_none() {
+    for (i, error) in errs.iter().enumerate() {
+        if error.is_none() {
             bucket_info = buckets_info[i].clone();
             break;
         }
@@ -888,7 +888,7 @@ pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str
     Ok(bucket_info)
 }
 
-pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
     let local_drives = drives.snapshot();
 
     let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
@@ -898,17 +898,17 @@ pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
         let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
-        let opts = opts.clone();
+        let options = options.clone();
         g.go(async move {
             let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
-            let err = local_drive.make_vol(&ctx, bucket.clone()).await;
-            if let Err(e) = &err
-                && opts.force_create && s3lite_errkit::has(e, &StorageError::VolumeExists) {
+            let error = local_drive.make_vol(&ctx, bucket.clone()).await;
+            if let Err(e) = &error
+                && options.force_create && s3lite_errkit::has(e, &StorageError::VolumeExists) {
                     // No need to return error when force create was
                     // requested.
                     return Ok(());
                 }
-            err
+            error
         }, index);
     }
 
@@ -917,7 +917,7 @@ pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     reduce_write_quorum_errs(ctx, &mut errs, &ignored, ((local_drives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
-pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
     let local_drives = drives.snapshot();
 
     let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
@@ -927,10 +927,10 @@ pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, 
         let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
-        let opts = opts.clone();
+        let options = options.clone();
         g.go(async move {
             let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
-            local_drive.delete_vol(&ctx, bucket.clone(), opts.force).await
+            local_drive.delete_vol(&ctx, bucket.clone(), options.force).await
         }, index);
     }
 
@@ -1017,9 +1017,9 @@ pub(crate) async fn get_cluster_meta_info(app: &'static AppState, ctx: &Ctx) -> 
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
             let mut ci = admin_types::ClusterRegistrationInfo::default();
-            let rt = &app.rt;
-            ci.info.no_of_server_pools = rt.endpoints.read().len() as i64;
-            ci.info.no_of_servers = total_node_count(rt);
+            let runtime = &app.rt;
+            ci.info.no_of_server_pools = runtime.endpoints.read().len() as i64;
+            ci.info.no_of_servers = total_node_count(runtime);
             ci.info.srv_version = VERSION.to_string();
 
             // `si` is scoped so it is not kept alive across the later await points.
@@ -1208,14 +1208,14 @@ pub(crate) fn get_helm_version(helm_info_file_path: &str) -> String {
     // Read the file exists.
     let helm_info_file = match open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helm_info_file_path) {
         Ok(f) => f,
-        Err(err) => {
+        Err(error) => {
             // Log errors and return "" as s3.lite can be deployed
             // without Helm charts as well.
-            if !os_is_not_exist(&err) {
+            if !os_is_not_exist(&error) {
                 let req_info = Arc::new(logger::ReqInfo::default());
                 req_info.append_tags("helmInfoFilePath", helm_info_file_path);
                 let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-                internal_log_if(&ctx, Some(&err), &[]);
+                internal_log_if(&ctx, Some(&error), &[]);
             }
             return String::new();
         }
@@ -1237,8 +1237,8 @@ pub(crate) fn get_helm_version(helm_info_file_path: &str) -> String {
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
 pub(crate) fn is_source_build() -> bool {
-    let err = srv_version_to_release_time(VERSION).err();
-    err.is_some()
+    let error = srv_version_to_release_time(VERSION).err();
+    error.is_some()
 }
 
 // IsPCFTile returns if server is running in PCF

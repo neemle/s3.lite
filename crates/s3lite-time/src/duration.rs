@@ -5,16 +5,16 @@ use std::time::Duration;
 
 /// Go's time.parse_duration returning signed nanoseconds: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units "ns", "us" (or
 /// "\u{b5}s" / "\u{3bc}s"), "ms", "s", "m", "h" (the exact port in `goduration`: overflow rules and error texts included).
-pub fn parse_duration_nanos(s: &str) -> Result<i128> {
-    parse_duration_go(s, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|e| anyhow!("{}", e))
+pub fn parse_duration_nanos(text: &str) -> Result<i128> {
+    parse_duration_go(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|e| anyhow!("{}", e))
 }
 
 /// parse_duration parses a duration string (Go syntax). Negative durations are an error here since std::time::Duration
 /// cannot represent them; `pkg::time::SignedDuration` is the type that does (`parse_signed_duration`).
-pub fn parse_duration(s: &str) -> Result<Duration> {
-    let n = parse_duration_nanos(s)?;
+pub fn parse_duration(text: &str) -> Result<Duration> {
+    let n = parse_duration_nanos(text)?;
     if n < 0 {
-        return Err(anyhow!("time: negative duration {} is not representable", quote(s)));
+        return Err(anyhow!("time: negative duration {} is not representable", quote(text)));
     }
     Ok(Duration::from_nanos(n as u64))
 }
@@ -221,8 +221,8 @@ fn less_than_half(x: i64, y: i64) -> bool {
 /// parse_signed_duration is `time.parse_duration`: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units ns, us (or µs / μs), ms, s, m
 /// and h, the same overflow rules and the same error texts ("time: invalid duration \"x\"", "time: missing unit in
 /// duration ...", "time: unknown unit ... in duration ...").
-pub fn parse_signed_duration(s: &str) -> Result<SignedDuration> {
-    parse_duration_go(s, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|e| anyhow!("{}", e))
+pub fn parse_signed_duration(text: &str) -> Result<SignedDuration> {
+    parse_duration_go(text, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|e| anyhow!("{}", e))
 }
 
 // Duration.String of a signed value: the magnitude as the unsigned formatter prints it, behind a minus sign

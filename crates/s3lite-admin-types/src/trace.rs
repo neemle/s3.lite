@@ -13,8 +13,8 @@ pub mod go_duration {
         (d.as_nanos() as i64).serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
-        let n = i64::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
+        let n = i64::deserialize(deserializer)?;
         Ok(Duration::from_nanos(if n < 0 { 0 } else { n as u64 }))
     }
 }
@@ -28,8 +28,8 @@ pub(crate) mod go_bytes {
         s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        match Option::<String>::deserialize(d)? {
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        match Option::<String>::deserialize(deserializer)? {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
         }
@@ -43,17 +43,17 @@ pub(crate) mod go_headers {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::collections::{BTreeMap, HashMap};
 
-    pub fn serialize<S: Serializer>(h: &HeaderMap, s: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(headers: &HeaderMap, s: S) -> Result<S::Ok, S::Error> {
         let mut m: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for name in h.keys() {
-            let values = h.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
+        for name in headers.keys() {
+            let values = headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
             m.entry(canonical_mime_key(name.as_str())).or_default().extend(values);
         }
         s.collect_map(m)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<HeaderMap, D::Error> {
-        let m = Option::<HashMap<String, Option<Vec<String>>>>::deserialize(d)?.unwrap_or_default();
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HeaderMap, D::Error> {
+        let m = Option::<HashMap<String, Option<Vec<String>>>>::deserialize(deserializer)?.unwrap_or_default();
         let mut h = HeaderMap::new();
         for (name, values) in m {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(serde::de::Error::custom)?;
@@ -70,12 +70,12 @@ pub mod sorted_map {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::collections::HashMap;
 
-    pub fn serialize<S: Serializer>(m: &HashMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+    pub fn serialize<S: Serializer>(map: &HashMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<HashMap<String, String>, D::Error> {
-        Ok(Option::<HashMap<String, String>>::deserialize(d)?.unwrap_or_default())
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HashMap<String, String>, D::Error> {
+        Ok(Option::<HashMap<String, String>>::deserialize(deserializer)?.unwrap_or_default())
     }
 }
 

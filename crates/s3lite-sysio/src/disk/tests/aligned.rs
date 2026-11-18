@@ -67,6 +67,6 @@ fn block_can_move_across_threads() {
 #[test]
 fn impossible_size_panics_with_the_layout_message() {
     let r = catch_panic(|| AlignedBuf::new(usize::MAX));
-    let msg = r.expect_err("a size no layout can describe must panic");
-    assert!(msg.contains("aligned block layout"), "unexpected panic message: {msg}");
+    let message = r.expect_err("a size no layout can describe must panic");
+    assert!(message.contains("aligned block layout"), "unexpected panic message: {message}");
 }

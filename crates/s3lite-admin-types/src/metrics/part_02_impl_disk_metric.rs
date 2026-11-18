@@ -79,7 +79,7 @@ impl BatchJobMetrics {
         }
         for (k, v) in &other.jobs {
             match self.jobs.get(k) {
-                Some(cur) if !(v.last_update >= cur.last_update) => {}
+                Some(current) if !(v.last_update >= current.last_update) => {}
                 _ => {
                     self.jobs.insert(k.clone(), v.clone());
                 }

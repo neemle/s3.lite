@@ -38,9 +38,9 @@ pub struct RebalanceStats {
 }
 
 impl RebalanceStats {
-    pub fn update(&mut self, bucket: &str, fi: &FileInfo) {
+    pub fn update(&mut self, bucket: &str, file_info: &FileInfo) {
         let rs = self;
-        if fi.is_latest {
+        if file_info.is_latest {
             rs.num_objects += 1;
         }
 
@@ -50,12 +50,12 @@ impl RebalanceStats {
         // zero here is an integer divide-by-zero rather than a bad statistic. This
         // path does not build an Erasure, so NewErasure's validation does not cover
         // it; leave the size at zero for metadata that cannot describe a layout.
-        if !fi.deleted && fi.erasure.data_blocks > 0 {
-            on_disk_sz = fi.size * (fi.erasure.data_blocks + fi.erasure.parity_blocks) as i64 / fi.erasure.data_blocks as i64;
+        if !file_info.deleted && file_info.erasure.data_blocks > 0 {
+            on_disk_sz = file_info.size * (file_info.erasure.data_blocks + file_info.erasure.parity_blocks) as i64 / file_info.erasure.data_blocks as i64;
         }
         rs.bytes += on_disk_sz as u64;
         rs.bucket = bucket.to_string();
-        rs.object = fi.name.clone();
+        rs.object = file_info.name.clone();
     }
 }
 
@@ -111,9 +111,9 @@ impl ErasureServerPools {
             let _g = self.rebal_mu.write().await;
             *self.rebal_meta.write() = Some(r);
             let _ = self.update_rebalance_stats(ctx).await; // Go ignores the returned error
-        } else if let Err(err) = &res
-            && !s3lite_errkit::has(err, &ConfigError::NotFound) {
-                rebalance_log_if(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {err}")), &[]);
+        } else if let Err(error) = &res
+            && !s3lite_errkit::has(error, &ConfigError::NotFound) {
+                rebalance_log_if(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {error}")), &[]);
             }
         Ok(())
     }
@@ -194,18 +194,18 @@ impl ErasureServerPools {
         r.percent_free_goal = total_free as f64 / total_cap as f64;
 
         let now = Timestamp::now();
-        for idx in 0..self.server_pools.len() {
-            r.pool_stats[idx] = Some(RebalanceStats {
+        for index in 0..self.server_pools.len() {
+            r.pool_stats[index] = Some(RebalanceStats {
                 buckets: buckets.to_vec(),
                 rebalanced_buckets: Vec::with_capacity(buckets.len()),
-                init_free_space: disk_stats[idx].available_space,
-                init_capacity: disk_stats[idx].total_space,
+                init_free_space: disk_stats[index].available_space,
+                init_capacity: disk_stats[index].total_space,
                 ..Default::default()
             });
 
-            let pfi = disk_stats[idx].available_space as f64 / disk_stats[idx].total_space as f64;
+            let pfi = disk_stats[index].available_space as f64 / disk_stats[index].total_space as f64;
             if pfi < r.percent_free_goal {
-                let ps = r.pool_stats[idx].as_mut().unwrap();
+                let ps = r.pool_stats[index].as_mut().unwrap();
                 ps.participating = true;
                 ps.info = RebalanceInfo {
                     start_time: now,
@@ -222,12 +222,12 @@ impl ErasureServerPools {
         Ok(id)
     }
 
-    pub(crate) fn update_pool_stats(&self, pool_idx: usize, bucket: &str, fi: &FileInfo) {
+    pub(crate) fn update_pool_stats(&self, pool_idx: usize, bucket: &str, file_info: &FileInfo) {
         let mut guard = self.rebal_meta.write();
 
         let Some(r) = guard.as_mut() else { return };
 
-        r.pool_stats[pool_idx].as_mut().unwrap().update(bucket, fi);
+        r.pool_stats[pool_idx].as_mut().unwrap().update(bucket, file_info);
     }
 }
 
@@ -283,8 +283,8 @@ impl RebalanceMeta {
         self.load_with_opts(ctx, store, ObjectOptions::default()).await
     }
 
-    pub(crate) async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, opts: ObjectOptions) -> Result<()> {
-        let (data, _) = read_config_with_metadata(ctx, store, REBAL_META_NAME, opts).await?;
+    pub(crate) async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
+        let (data, _) = read_config_with_metadata(ctx, store, REBAL_META_NAME, options).await?;
 
         if data.is_empty() {
             return Ok(());
@@ -313,7 +313,7 @@ impl RebalanceMeta {
         Ok(())
     }
 
-    pub(crate) async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, opts: ObjectOptions) -> Result<()> {
+    pub(crate) async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
         let mut data: Vec<u8> = Vec::with_capacity(4);
         data.resize(4, 0);
 
@@ -321,9 +321,9 @@ impl RebalanceMeta {
         data[0..2].copy_from_slice(&REBAL_META_FMT.to_le_bytes());
         data[2..4].copy_from_slice(&REBAL_META_VER.to_le_bytes());
 
-        let buf = self.marshal_msg(data)?;
+        let buffer = self.marshal_msg(data)?;
 
-        save_config_with_opts(ctx, store, REBAL_META_NAME, &buf, opts).await
+        save_config_with_opts(ctx, store, REBAL_META_NAME, &buffer, options).await
     }
 
     pub async fn save(&self, ctx: &Ctx, store: &dyn ObjectIO) -> Result<()> {

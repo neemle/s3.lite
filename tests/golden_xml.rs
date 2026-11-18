@@ -28,8 +28,8 @@ fn go(name: &str) -> (String, String) {
     fixture().remove(name).unwrap_or_else(|| panic!("fixture {} missing", name))
 }
 
-fn show(b: &[u8]) -> String {
-    String::from_utf8_lossy(b).replace('\n', "\\n")
+fn show(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace('\n', "\\n")
 }
 
 #[track_caller]

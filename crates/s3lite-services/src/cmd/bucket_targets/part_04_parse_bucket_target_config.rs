@@ -7,7 +7,7 @@ use crate::admin_types;
 use crate::s3_client;
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parse_bucket_target_config(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
+pub async fn parse_bucket_target_config(config: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
     let t: admin_types::BucketTargets;
     if cdata.is_empty() {
@@ -16,14 +16,14 @@ pub async fn parse_bucket_target_config(cfg: &ConfigState, bucket: &str, cdata: 
     data = cdata.to_vec();
     // json := jsoniter.ConfigCompatibleWithStandardLibrary
     if !cmetadata.is_empty() {
-        let mut meta: HashMap<String, String> = serde_json::from_slice(cmetadata)?;
-        rekey_metadata(&mut meta, MetaPrefix::S3lite);
-        if crypto::S3.is_encrypted(&meta) {
+        let mut metadata: HashMap<String, String> = serde_json::from_slice(cmetadata)?;
+        rekey_metadata(&mut metadata, MetaPrefix::S3lite);
+        if crypto::S3.is_encrypted(&metadata) {
             data = decrypt_bucket_metadata(
-                cfg,
+                config,
                 cdata,
                 bucket,
-                &meta,
+                &metadata,
                 kms::Context::from([
                     (bucket.to_string(), bucket.to_string()),
                     (BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string()),

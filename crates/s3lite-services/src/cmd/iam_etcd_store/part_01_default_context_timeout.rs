@@ -31,8 +31,8 @@ pub(crate) fn etcd_kvs_to_set(prefix: &str, kvs: &[KeyValue]) -> set::StringSet 
 //	prefix := "config/iam/users/"
 //	suffix := "config.json"
 //	result is foo
-pub(crate) fn extract_path_prefix_and_suffix(s: &str, prefix: &str, suffix: &str) -> String {
-    let t = s.strip_prefix(prefix).unwrap_or(s);
+pub(crate) fn extract_path_prefix_and_suffix(text: &str, prefix: &str, suffix: &str) -> String {
+    let t = text.strip_prefix(prefix).unwrap_or(text);
     let t = t.strip_suffix(suffix).unwrap_or(t);
     path_clean(t)
 }

@@ -19,11 +19,11 @@ use crate::prelude::*;
 // Rust aliases of Cow<'static, str>, which cannot carry methods: the codec of each is a pair of free functions (Go: AppendString(string(z)) / ReadStringBytes).
 macro_rules! cow_string_codec {
     ($marshal:ident, $unmarshal:ident, $t:ty) => {
-        pub fn $marshal(z: &$t, b: Vec<u8>) -> Result<Vec<u8>> {
-            Ok(msgp::append_string(b, z.as_ref()))
+        pub fn $marshal(z: &$t, bytes: Vec<u8>) -> Result<Vec<u8>> {
+            Ok(msgp::append_string(bytes, z.as_ref()))
         }
-        pub fn $unmarshal<'a>(z: &mut $t, bts: &'a [u8]) -> Result<&'a [u8]> {
-            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &[])?;
+        pub fn $unmarshal<'a>(z: &mut $t, bytes: &'a [u8]) -> Result<&'a [u8]> {
+            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[])?;
             *z = std::borrow::Cow::Owned(v);
             Ok(r)
         }
@@ -36,9 +36,9 @@ cow_string_codec!(metric_type_v2_marshal_msg, metric_type_v2_unmarshal_msg, Metr
 
 // PORTED(msgp): MetricDescription (Go: map of 5)
 impl MetricDescription {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 5);
         o = msgp::append_string(o, "Namespace");
         o = msgp::append_string(o, z.namespace.as_ref());
@@ -53,31 +53,31 @@ impl MetricDescription {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
-                "Namespace" => bts = msgp::wrap(metric_namespace_unmarshal_msg(&mut z.namespace, bts), &["Namespace"])?,
-                "Subsystem" => bts = msgp::wrap(metric_subsystem_unmarshal_msg(&mut z.subsystem, bts), &["Subsystem"])?,
-                "Name" => bts = msgp::wrap(metric_name_unmarshal_msg(&mut z.name, bts), &["Name"])?,
-                "Help" => (z.help, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["Help"])?,
-                "Type" => bts = msgp::wrap(metric_type_v2_unmarshal_msg(&mut z.type_, bts), &["Type"])?,
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                "Namespace" => bytes = msgp::wrap(metric_namespace_unmarshal_msg(&mut z.namespace, bytes), &["Namespace"])?,
+                "Subsystem" => bytes = msgp::wrap(metric_subsystem_unmarshal_msg(&mut z.subsystem, bytes), &["Subsystem"])?,
+                "Name" => bytes = msgp::wrap(metric_name_unmarshal_msg(&mut z.name, bytes), &["Name"])?,
+                "Help" => (z.help, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["Help"])?,
+                "Type" => bytes = msgp::wrap(metric_type_v2_unmarshal_msg(&mut z.type_, bytes), &["Type"])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 // PORTED(msgp): MetricV2 (Go: map of 6)
 impl MetricV2 {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 6);
         o = msgp::append_string(o, "Description");
         o = msgp::wrap(z.description.marshal_msg(o), &["Description"])?;
@@ -98,21 +98,21 @@ impl MetricV2 {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
-                "Description" => bts = msgp::wrap(z.description.unmarshal_msg(bts), &["Description"])?,
-                "StaticLabels" => (z.static_labels, bts) = msgp::wrap(msgp::read_map_str_str_bytes(bts), &["StaticLabels"])?,
-                "Value" => (z.value, bts) = msgp::wrap(msgp::read_float64_bytes(bts), &["Value"])?,
-                "VariableLabels" => (z.variable_labels, bts) = msgp::wrap(msgp::read_map_str_str_bytes(bts), &["VariableLabels"])?,
-                "HistogramBucketLabel" => (z.histogram_bucket_label, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["HistogramBucketLabel"])?,
+                "Description" => bytes = msgp::wrap(z.description.unmarshal_msg(bytes), &["Description"])?,
+                "StaticLabels" => (z.static_labels, bytes) = msgp::wrap(msgp::read_map_str_str_bytes(bytes), &["StaticLabels"])?,
+                "Value" => (z.value, bytes) = msgp::wrap(msgp::read_float64_bytes(bytes), &["Value"])?,
+                "VariableLabels" => (z.variable_labels, bytes) = msgp::wrap(msgp::read_map_str_str_bytes(bytes), &["VariableLabels"])?,
+                "HistogramBucketLabel" => (z.histogram_bucket_label, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["HistogramBucketLabel"])?,
                 "Histogram" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["Histogram"])?;
+                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Histogram"])?;
                     z.histogram.clear();
                     while m > 0 {
                         m -= 1;
@@ -121,20 +121,20 @@ impl MetricV2 {
                         z.histogram.insert(k, v);
                         r = r3;
                     }
-                    bts = r;
+                    bytes = r;
                 }
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 // PORTED(msgp): MetricsGroupOpts (Go: map of 12 with the unexported field names as keys; -unexported)
 impl MetricsGroupOpts {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 12);
         o = msgp::append_string(o, "dependGlobalObjectAPI");
         o = msgp::append_bool(o, z.depend_global_object_api);
@@ -163,38 +163,38 @@ impl MetricsGroupOpts {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
-                "dependGlobalObjectAPI" => (z.depend_global_object_api, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalObjectAPI"])?,
-                "dependGlobalAuthNPlugin" => (z.depend_global_auth_n_plugin, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalAuthNPlugin"])?,
-                "dependGlobalSiteReplicationSys" => (z.depend_global_site_replication_sys, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalSiteReplicationSys"])?,
-                "dependGlobalNotificationSys" => (z.depend_global_notification_sys, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalNotificationSys"])?,
-                "dependGlobalKMS" => (z.depend_global_kms, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalKMS"])?,
-                "bucketOnly" => (z.bucket_only, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["bucketOnly"])?,
-                "dependGlobalLambdaTargetList" => (z.depend_global_lambda_target_list, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalLambdaTargetList"])?,
-                "dependGlobalIAMSys" => (z.depend_global_iam_sys, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalIAMSys"])?,
-                "dependGlobalLockServer" => (z.depend_global_lock_server, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalLockServer"])?,
-                "dependGlobalIsDistErasure" => (z.depend_global_is_dist_erasure, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalIsDistErasure"])?,
-                "dependGlobalBackgroundHealState" => (z.depend_global_background_heal_state, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependGlobalBackgroundHealState"])?,
-                "dependBucketTargetSys" => (z.depend_bucket_target_sys, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["dependBucketTargetSys"])?,
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                "dependGlobalObjectAPI" => (z.depend_global_object_api, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalObjectAPI"])?,
+                "dependGlobalAuthNPlugin" => (z.depend_global_auth_n_plugin, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalAuthNPlugin"])?,
+                "dependGlobalSiteReplicationSys" => (z.depend_global_site_replication_sys, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalSiteReplicationSys"])?,
+                "dependGlobalNotificationSys" => (z.depend_global_notification_sys, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalNotificationSys"])?,
+                "dependGlobalKMS" => (z.depend_global_kms, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalKMS"])?,
+                "bucketOnly" => (z.bucket_only, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["bucketOnly"])?,
+                "dependGlobalLambdaTargetList" => (z.depend_global_lambda_target_list, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalLambdaTargetList"])?,
+                "dependGlobalIAMSys" => (z.depend_global_iam_sys, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalIAMSys"])?,
+                "dependGlobalLockServer" => (z.depend_global_lock_server, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalLockServer"])?,
+                "dependGlobalIsDistErasure" => (z.depend_global_is_dist_erasure, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalIsDistErasure"])?,
+                "dependGlobalBackgroundHealState" => (z.depend_global_background_heal_state, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependGlobalBackgroundHealState"])?,
+                "dependBucketTargetSys" => (z.depend_bucket_target_sys, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["dependBucketTargetSys"])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 // PORTED(msgp): MetricsGroupV2 (Go: map of 2, -unexported; the metricsCache is `msg:"-"`)
 impl MetricsGroupV2 {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 2);
         o = msgp::append_string(o, "cacheInterval");
         o = msgp::append_duration(o, z.cache_interval.as_nanos() as i64);
@@ -203,23 +203,23 @@ impl MetricsGroupV2 {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "cacheInterval" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["cacheInterval"])?;
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["cacheInterval"])?;
                     z.cache_interval = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bts = r;
+                    bytes = r;
                 }
-                "metricsGroupOpts" => bts = msgp::wrap(z.metrics_group_opts.unmarshal_msg(bts), &["metricsGroupOpts"])?,
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                "metricsGroupOpts" => bytes = msgp::wrap(z.metrics_group_opts.unmarshal_msg(bytes), &["metricsGroupOpts"])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }

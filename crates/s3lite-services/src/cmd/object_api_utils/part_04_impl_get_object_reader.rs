@@ -29,25 +29,25 @@ pub fn compression_index_encrypter(
 
 #[expect(async_fn_in_trait, reason = "only implemented for ObjectInfo and never used as a trait object")]
 pub trait ObjectInfoCompressionIndex {
-    async fn compression_index_decrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>>;
+    async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>>;
 }
 
 impl ObjectInfoCompressionIndex for ObjectInfo {
     // compressionIndexDecrypt reverses compressionIndexEncrypter.
-    async fn compression_index_decrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>> {
-        self.metadata_decrypter(cfg, h)("compression-index".to_string(), input.to_vec()).await
+    async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>> {
+        self.metadata_decrypter(config, headers)("compression-index".to_string(), input.to_vec()).await
     }
 }
 
 // compressOpts are the options for writing compressed data.
 // func init(): on amd64 we have assembly and can use stronger compression.
 pub static COMPRESS_OPTS: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(|| {
-    let mut opts: Vec<s2::WriterOption> = Vec::new();
+    let mut options: Vec<s2::WriterOption> = Vec::new();
     if std::env::consts::ARCH == "x86_64" {
         // On amd64 we have assembly and can use stronger compression.
-        opts.push(s2::writer_better_compression());
+        options.push(s2::writer_better_compression());
     }
-    opts
+    options
 });
 
 // (The S2 stream aliases and constructors of the persisted listings moved with cmd/metacache-stream.go to s3lite-metacache.)
@@ -90,7 +90,7 @@ pub fn new_s2_compress_stream(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>, o
 }
 
 fn compress_writer_options(encrypted: bool) -> Vec<s2::WriterOption> {
-    let mut opts: Vec<s2::WriterOption> = COMPRESS_OPTS.clone();
+    let mut options: Vec<s2::WriterOption> = COMPRESS_OPTS.clone();
     if encrypted {
         // The values used for padding are not a security concern,
         // but we choose pseudo-random numbers instead of just zeros.
@@ -99,18 +99,18 @@ fn compress_writer_options(encrypted: bool) -> Vec<s2::WriterOption> {
             .map_or(0, |d| d.as_nanos() as u64);
         let mut o = vec![s2::writer_padding(COMP_PAD_ENCRYPTED), s2::writer_padding_seed(seed)];
         o.extend(COMPRESS_OPTS.iter().cloned());
-        opts = o;
+        options = o;
     }
-    opts
+    options
 }
 
 // compressStream runs the compressor over the whole input; the index goes to `index` when one was generated.
 async fn compress_stream(comp: &mut s2::Writer, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
     let cn = match comp.copy_from(r).await {
         Ok(cn) => cn,
-        Err(err) => {
+        Err(error) => {
             let _ = comp.close().await; // Go ignores the returned error
-            return Err(err);
+            return Err(error);
         }
     };
     if on > 0 && on != cn {
@@ -201,10 +201,10 @@ pub async fn compress_self_test() {
 // If a disk is nil or an error is returned the result will be nil as well.
 pub(crate) async fn get_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
     let mut res: Vec<Option<DiskInfo>> = vec![None; disks.len()];
-    let opts = DiskInfoOptions::default();
+    let options = DiskInfoOptions::default();
     for (i, disk) in disks.iter().enumerate() {
         let Some(disk) = disk else { continue };
-        if let Ok(di) = disk.disk_info(&GLOBAL_CONTEXT, opts.clone()).await {
+        if let Ok(di) = disk.disk_info(&GLOBAL_CONTEXT, options.clone()).await {
             res[i] = Some(di);
         }
     }

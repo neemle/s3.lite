@@ -27,27 +27,27 @@ pub trait IoCloser {
 pub struct BlockingRead<R>(pub R);
 
 impl<R: io::Read + Unpin> AsyncRead for BlockingRead<R> {
-    fn poll_read(self: Pin<&mut Self>, _cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, _cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        let n = this.0.read(buf.initialize_unfilled())?;
-        buf.advance(n);
+        let n = this.0.read(buffer.initialize_unfilled())?;
+        buffer.advance(n);
         Poll::Ready(Ok(()))
     }
 }
 
 /// Everything `r` yields until its end.
-pub async fn read_all<R: AsyncRead + Unpin + ?Sized>(r: &mut R) -> io::Result<Vec<u8>> {
+pub async fn read_all<R: AsyncRead + Unpin + ?Sized>(reader: &mut R) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
-    r.read_to_end(&mut out).await?;
+    reader.read_to_end(&mut out).await?;
     Ok(out)
 }
 
 /// Fills `buf` unless the stream ends first: the number of bytes read, equal to `buf.len()` unless the end was reached
 /// (`0` is a clean end before the first byte, a smaller count a stream that ended inside the buffer).
-pub async fn read_full_or_end<R: AsyncRead + Unpin + ?Sized>(r: &mut R, buf: &mut [u8]) -> io::Result<usize> {
+pub async fn read_full_or_end<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, buffer: &mut [u8]) -> io::Result<usize> {
     let mut n = 0;
-    while n < buf.len() {
-        match r.read(&mut buf[n..]).await? {
+    while n < buffer.len() {
+        match reader.read(&mut buffer[n..]).await? {
             0 => break,
             k => n += k,
         }
@@ -60,8 +60,8 @@ pub async fn read_full_or_end<R: AsyncRead + Unpin + ?Sized>(r: &mut R, buf: &mu
 pub struct BlockingWrite<W>(pub W);
 
 impl<W: io::Write + Unpin> AsyncWrite for BlockingWrite<W> {
-    fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
-        Poll::Ready(self.get_mut().0.write(buf))
+    fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buffer: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(self.get_mut().0.write(buffer))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -75,21 +75,21 @@ impl<W: io::Write + Unpin> AsyncWrite for BlockingWrite<W> {
 
 /// Copies up to `n` bytes from `src` to `dst`: the number copied and whether all `n` arrived (`Ok(false)`: the source
 /// ended first). Unlike `tokio::io::copy` the count survives a failing read or write.
-pub async fn copy_n<R, W>(dst: &mut W, src: &mut R, n: u64) -> (u64, io::Result<bool>)
+pub async fn copy_n<R, W>(destination: &mut W, source: &mut R, n: u64) -> (u64, io::Result<bool>)
 where
     R: AsyncRead + Unpin + ?Sized,
     W: AsyncWrite + Unpin + ?Sized,
 {
-    let mut buf = vec![0u8; 32 * 1024];
+    let mut buffer = vec![0u8; 32 * 1024];
     let mut copied = 0u64;
     while copied < n {
-        let want = buf.len().min((n - copied) as usize);
-        let got = match src.read(&mut buf[..want]).await {
+        let want = buffer.len().min((n - copied) as usize);
+        let got = match source.read(&mut buffer[..want]).await {
             Ok(0) => return (copied, Ok(false)),
             Ok(got) => got,
             Err(e) => return (copied, Err(e)),
         };
-        if let Err(e) = dst.write_all(&buf[..got]).await {
+        if let Err(e) = destination.write_all(&buffer[..got]).await {
             return (copied, Err(e));
         }
         copied += got as u64;
@@ -102,7 +102,7 @@ where
 pub struct BlockOnRead<R>(pub R);
 
 impl<R: AsyncRead + Unpin> io::Read for BlockOnRead<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        crate::block_on(self.0.read(buf))
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        crate::block_on(self.0.read(buffer))
     }
 }

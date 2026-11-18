@@ -99,11 +99,11 @@ pub(crate) static _HANDLER_ID_INDEX: [u16; 83] = [0, 14, 22, 31, 41, 52, 63, 78,
 impl HandlerID {
     pub fn string(&self) -> String {
         let i = self.0;
-        let idx = (i as i64) - 0;
-        if idx as usize >= _HANDLER_ID_INDEX.len() - 1 {
+        let index = (i as i64) - 0;
+        if index as usize >= _HANDLER_ID_INDEX.len() - 1 {
             return format!("{}{}{}", "HandlerID(", i as i64, ")");
         }
-        _HANDLER_ID_NAME[_HANDLER_ID_INDEX[idx as usize] as usize.._HANDLER_ID_INDEX[idx as usize + 1] as usize].to_string()
+        _HANDLER_ID_NAME[_HANDLER_ID_INDEX[index as usize] as usize.._HANDLER_ID_INDEX[index as usize + 1] as usize].to_string()
     }
 }
 

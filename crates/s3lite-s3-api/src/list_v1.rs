@@ -6,21 +6,21 @@ use s3lite_types::cmd::ListObjectsInfo;
 use s3s::dto::{ListObjectsInput, ListObjectsOutput};
 use s3s::{S3Request, S3Response, S3Result};
 
-pub(crate) async fn list_objects(req: S3Request<ListObjectsInput>) -> S3Result<S3Response<ListObjectsOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("ListObjectsV1", &req, &i.bucket, "")?;
+pub(crate) async fn list_objects(request: S3Request<ListObjectsInput>) -> S3Result<S3Response<ListObjectsOutput>> {
+    let i = &request.input;
+    let context = Cx::of("ListObjectsV1", &request, &i.bucket, "")?;
     let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
     let marker = i.marker.clone().unwrap_or_default();
     view.check(&marker)?;
     let args = ListObjectsArgs { bucket: &i.bucket, prefix: &view.prefix, marker: &marker, delimiter: &view.delimiter, max_keys: view.max_keys };
-    let mut info = cx.objects.list_objects(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
-    reveal_etags(&cx, &mut info.objects).await?;
-    Ok(S3Response::new(output(&cx, (&i.bucket, &marker), &view, &info)))
+    let mut info = context.objects.list_objects(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
+    reveal_etags(&context, &mut info.objects).await?;
+    Ok(S3Response::new(output(&context, (&i.bucket, &marker), &view, &info)))
 }
 
-fn output(cx: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo) -> ListObjectsOutput {
+fn output(context: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo) -> ListObjectsOutput {
     let (bucket, marker) = page;
-    let contents = named(&info.objects).map(|o| object_of(cx, view, o, Some(owner()))).collect();
+    let contents = named(&info.objects).map(|o| object_of(context, view, o, Some(owner()))).collect();
     ListObjectsOutput {
         name: Some(bucket.to_string()),
         prefix: Some(view.enc(&view.prefix)),

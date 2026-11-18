@@ -19,8 +19,8 @@ fn enabled_and_suspended_documents_parse() {
 #[test]
 fn an_unknown_or_missing_status_is_refused() {
     for body in ["<Status>Disabled</Status>", "<Status>enabled</Status>", ""] {
-        let err = parse(body).expect_err(body);
-        assert!(err.to_string().contains("unsupported Versioning status"), "{body}: {err}");
+        let error = parse(body).expect_err(body);
+        assert!(error.to_string().contains("unsupported Versioning status"), "{body}: {error}");
     }
 }
 
@@ -50,8 +50,8 @@ fn excluded_prefixes_need_enabled_versioning_and_are_capped_at_ten() {
     assert!(parse(suspended).unwrap_err().to_string().contains("only when versioning is enabled"));
     let eleven: String =
         (0..11).map(|i| format!("<ExcludedPrefixes><Prefix>p{i}/</Prefix></ExcludedPrefixes>")).collect();
-    let err = parse(&format!("<Status>Enabled</Status>{eleven}")).unwrap_err();
-    assert!(err.to_string().contains("too many excluded prefixes"), "{err}");
+    let error = parse(&format!("<Status>Enabled</Status>{eleven}")).unwrap_err();
+    assert!(error.to_string().contains("too many excluded prefixes"), "{error}");
     let ten: String = (0..10).map(|i| format!("<ExcludedPrefixes><Prefix>p{i}/</Prefix></ExcludedPrefixes>")).collect();
     parse(&format!("<Status>Enabled</Status>{ten}")).unwrap();
 }

@@ -10,9 +10,9 @@ fn pairs(kvs: &config::KVS) -> Vec<(String, String)> {
 
 fn webhook<'a>(extra: &[(&'a str, &str)]) -> Vec<(&'a str, String)> {
     let mut v: Vec<(&'a str, String)> = vec![("enable", "on".into()), ("endpoint", "http://logs.local:8080/ingest".into())];
-    for (k, val) in extra {
+    for (k, value) in extra {
         v.retain(|(kk, _)| kk != k);
-        v.push((k, val.to_string()));
+        v.push((k, value.to_string()));
     }
     v
 }
@@ -128,8 +128,8 @@ fn invalid_values_are_rejected_with_a_named_error() {
 #[test]
 fn an_unknown_key_is_rejected() {
     let _e = clean();
-    let err = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("bogus", "1".into())])).err().unwrap();
-    assert!(err.to_string().contains("bogus"), "{err}");
+    let error = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("bogus", "1".into())])).err().unwrap();
+    assert!(error.to_string().contains("bogus"), "{error}");
 }
 
 #[test]

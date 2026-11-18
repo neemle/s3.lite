@@ -14,9 +14,9 @@ impl ErasureServerPools {
     // provides if write access exists across sets, additionally
     // can be used to query scenarios if health may be lost
     // if this node is taken down by an external orchestrator.
-    pub async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
+    pub async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
         let req_info = Arc::new(logger::ReqInfo::default());
-        req_info.append_tags("maintenance", &opts.maintenance.to_string());
+        req_info.append_tags("maintenance", &options.maintenance.to_string());
 
         #[derive(Clone, Default)]
         struct SetInfo {
@@ -34,7 +34,7 @@ impl ErasureServerPools {
         let storage_info = self.storage_info(ctx, false).await;
 
         for disk in storage_info.disks.iter() {
-            if opts.maintenance {
+            if options.maintenance {
                 let ok = self.deps.drives.contains(&disk.endpoint);
                 if ok {
                     continue;
@@ -66,7 +66,7 @@ impl ErasureServerPools {
         }
 
         // Check if disks are healing on in-case of VMware vsphere deployments.
-        if opts.maintenance && opts.deployment_type == VMWARE
+        if options.maintenance && options.deployment_type == VMWARE
             && drives_healing > 0 {
                 healing_log_if(&logger::set_req_info(ctx, req_info.clone()), Some(&anyhow!("Total drives to be healed {drives_healing}")), &[]);
             }
@@ -110,7 +110,7 @@ impl ErasureServerPools {
         for pool_idx in 0..erasure_set_up_count.len() {
             for set_idx in 0..erasure_set_up_count[pool_idx].len() {
                 result.es_health.push(HealthResultESHealth {
-                    maintenance: opts.maintenance,
+                    maintenance: options.maintenance,
                     set_id: set_idx as i32,
                     pool_id: pool_idx as i32,
                     healthy: erasure_set_up_count[pool_idx][set_idx].online >= pool_write_quorums[pool_idx],
@@ -122,7 +122,7 @@ impl ErasureServerPools {
                 });
 
                 let healthy = erasure_set_up_count[pool_idx][set_idx].online >= pool_write_quorums[pool_idx];
-                if !healthy && !opts.no_logging {
+                if !healthy && !options.no_logging {
                     storage_log_if(&logger::set_req_info(ctx, req_info.clone()),
                         Some(&anyhow!("Write quorum could not be established on pool: {}, set: {}, expected write quorum: {}, drives-online: {}",
                             pool_idx, set_idx, pool_write_quorums[pool_idx], erasure_set_up_count[pool_idx][set_idx].online)), &[logger::FATAL_KIND]);
@@ -130,7 +130,7 @@ impl ErasureServerPools {
                 result.healthy = result.healthy && healthy;
 
                 let healthy_read = erasure_set_up_count[pool_idx][set_idx].online >= pool_read_quorums[pool_idx];
-                if !healthy_read && !opts.no_logging {
+                if !healthy_read && !options.no_logging {
                     storage_log_if(&logger::set_req_info(ctx, req_info.clone()),
                         Some(&anyhow!("Read quorum could not be established on pool: {}, set: {}, expected read quorum: {}, drives-online: {}",
                             pool_idx, set_idx, pool_read_quorums[pool_idx], erasure_set_up_count[pool_idx][set_idx].online)), &[]);
@@ -139,7 +139,7 @@ impl ErasureServerPools {
             }
         }
 
-        if opts.maintenance {
+        if options.maintenance {
             result.healthy = result.healthy && drives_healing == 0;
             result.healthy_read = result.healthy_read && drives_healing == 0;
             result.healing_drives = drives_healing;
@@ -149,15 +149,15 @@ impl ErasureServerPools {
     }
 
     // PutObjectMetadata - replace or add tags to an existing object
-    pub async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].put_object_metadata(&ctx, bucket, &object, opts).await;
+            return self.server_pools[0].put_object_metadata(&ctx, bucket, &object, options).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Lock the object before updating metadata.
             let lk = self.new_ns_lock(bucket, &[&object]);
             let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
@@ -165,7 +165,7 @@ impl ErasureServerPools {
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
 
-        let res = self.update_pool_metadata(&ctx, bucket, &object, opts).await;
+        let res = self.update_pool_metadata(&ctx, bucket, &object, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
@@ -173,15 +173,15 @@ impl ErasureServerPools {
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn put_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].put_object_tags(&ctx, bucket, &object, tags, opts).await;
+            return self.server_pools[0].put_object_tags(&ctx, bucket, &object, tags, options).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Lock the object before updating tags.
             let lk = self.new_ns_lock(bucket, &[&object]);
             let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
@@ -189,7 +189,7 @@ impl ErasureServerPools {
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
 
-        let res = self.put_object_tags_locked(&ctx, bucket, &object, tags, opts).await;
+        let res = self.put_object_tags_locked(&ctx, bucket, &object, tags, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
@@ -197,28 +197,28 @@ impl ErasureServerPools {
     }
 
     // body of PutObjectTags after the (deferred) object lock was taken
-    pub(super) async fn put_object_tags_locked(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        let mut opts = opts;
-        let copies = self.metadata_pool_infos(ctx, bucket, object, opts.clone()).await?;
+    pub(super) async fn put_object_tags_locked(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        let mut options = options;
+        let copies = self.metadata_pool_infos(ctx, bucket, object, options.clone()).await?;
         // Ordinary reads and replication can return any owning pool. Persist one
         // revision beyond all copies, so the returned value and every pool agree.
         let ts_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
-        let mut stamp = opts.user_defined.get(&ts_key).cloned().unwrap_or_default();
+        let mut stamp = options.user_defined.get(&ts_key).cloned().unwrap_or_default();
         if !stamp.is_empty() {
             for copy in copies.iter() {
                 stamp = monotonic_metadata_timestamp(&stamp, copy.obj_info.user_defined.get(&ts_key).map_or("", std::string::String::as_str));
             }
-            opts.user_defined = clone_mss(&opts.user_defined);
-            opts.user_defined.insert(ts_key.clone(), stamp);
+            options.user_defined = clone_mss(&options.user_defined);
+            options.user_defined.insert(ts_key.clone(), stamp);
         }
-        opts.no_lock = true;
-        opts.version_id = copies[0].obj_info.version_id.clone();
-        if opts.version_id.is_empty() {
-            opts.version_id = NULL_VERSION_ID.to_string();
+        options.no_lock = true;
+        options.version_id = copies[0].obj_info.version_id.clone();
+        if options.version_id.is_empty() {
+            options.version_id = NULL_VERSION_ID.to_string();
         }
         let mut primary = ObjectInfo::default();
         for copy in copies.iter() {
-            let oi = self.server_pools[copy.index].put_object_tags(ctx, bucket, object, tags, opts.clone()).await?;
+            let oi = self.server_pools[copy.index].put_object_tags(ctx, bucket, object, tags, options.clone()).await?;
             if copy.index == copies[0].index {
                 primary = oi;
             }
@@ -227,33 +227,33 @@ impl ErasureServerPools {
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.put_object_tags(ctx, bucket, object, "", opts).await
+    pub async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        self.put_object_tags(ctx, bucket, object, "", options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].get_object_tags(ctx, bucket, &object, opts).await;
+            return self.server_pools[0].get_object_tags(ctx, bucket, &object, options).await;
         }
 
-        let oi = self.get_object_info(ctx, bucket, &object, opts).await?;
+        let object_info = self.get_object_info(ctx, bucket, &object, options).await?;
 
-        tags::parse_object_tags(&oi.user_tags)
+        tags::parse_object_tags(&object_info.user_tags)
     }
 
     // TransitionObject - transition object content to target tier.
-    pub async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
-        let mut opts = opts;
+        let mut options = options;
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].transition_object(&ctx, bucket, &object, opts).await;
+            return self.server_pools[0].transition_object(&ctx, bucket, &object, options).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Acquire write lock before starting to transition the object.
             let lk = self.new_ns_lock(bucket, &[&object]);
             let lkctx = lk.get_lock(&ctx, &self.deps.delete_operation_timeout).await?;
@@ -262,12 +262,12 @@ impl ErasureServerPools {
         }
 
         // Avoid transitioning an object from a pool being decommissioned.
-        opts.skip_decommissioned = true;
-        opts.no_lock = true;
+        options.skip_decommissioned = true;
+        options.no_lock = true;
         let res: Result<()> = async {
-            let idx = self.get_pool_idx_existing_with_opts(&ctx, bucket, &object, opts.clone()).await?;
+            let index = self.get_pool_idx_existing_with_opts(&ctx, bucket, &object, options.clone()).await?;
 
-            self.server_pools[idx as usize].transition_object(&ctx, bucket, &object, opts).await
+            self.server_pools[index as usize].transition_object(&ctx, bucket, &object, options).await
         }.await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
@@ -275,12 +275,12 @@ impl ErasureServerPools {
         res
     }
 
-    pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
+    pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
         let mut ctx = ctx.clone();
-        let mut opts = opts;
+        let mut options = options;
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].check_abandoned_parts(&ctx, bucket, &object, opts).await;
+            return self.server_pools[0].check_abandoned_parts(&ctx, bucket, &object, options).await;
         }
         // Several pools: remove abandoned data under the pools lock, which every
         // write of the object takes, as healObjectInPool does. The lock of one
@@ -288,32 +288,32 @@ impl ErasureServerPools {
         // in place but not yet published the metadata that references it, such
         // as a native restore's commit.
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.remove && !opts.dry_run && !opts.no_lock {
+        if options.remove && !options.dry_run && !options.no_lock {
             let lk = self.new_object_ns_lock(bucket, &object);
             let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
-            opts.no_lock = true;
+            options.no_lock = true;
         }
         let mut errs: Vec<Option<Error>> = (0..self.server_pools.len()).map(|_| None).collect();
         let mut futs = Vec::new();
-        for (idx, pool) in self.server_pools.iter().enumerate() {
-            if self.is_suspended(idx) {
+        for (index, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(index) {
                 continue;
             }
-            let (ctx, object, opts) = (&ctx, &object, opts.clone());
+            let (ctx, object, options) = (&ctx, &object, options.clone());
             futs.push(async move {
-                let err = pool.check_abandoned_parts(ctx, bucket, object, opts).await;
+                let err = pool.check_abandoned_parts(ctx, bucket, object, options).await;
                 let mut e = None;
                 if let Err(err) = err
                     && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                         e = Some(err);
                     }
-                (idx, e)
+                (index, e)
             });
         }
-        for (idx, e) in join_all(futs).await {
-            errs[idx] = e;
+        for (index, e) in join_all(futs).await {
+            errs[index] = e;
         }
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
@@ -326,37 +326,37 @@ impl ErasureServerPools {
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, ctx: &Ctx, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+    pub async fn decom_tiered_object(&self, ctx: &Ctx, bucket: &str, object: &str, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
-        let mut opts = opts;
+        let mut options = options;
         let object = encode_dir_object(object);
         if self.single_pool() {
             return Err(anyhow!("error decommissioning {bucket}/{object}"));
         }
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             let ns = self.new_ns_lock(bucket, &[&object]);
             let lkctx = ns.get_lock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.context();
             lock = Some((ns, lkctx)); // defer ns.Unlock(lkctx)
-            opts.no_lock = true;
+            options.no_lock = true;
         }
         let res: Result<()> = async {
-            if opts.data_movement {
-                self.check_data_movement_copies(&ctx, bucket, &object, opts.clone()).await?;
+            if options.data_movement {
+                self.check_data_movement_copies(&ctx, bucket, &object, options.clone()).await?;
             }
-            let idx = self.get_pool_idx_no_lock(&ctx, bucket, &object, fi.size).await?;
+            let index = self.get_pool_idx_no_lock(&ctx, bucket, &object, file_info.size).await?;
 
-            if opts.data_movement && idx == opts.src_pool_idx {
+            if options.data_movement && index == options.src_pool_idx {
                 return Err(DataMovementOverwriteErr {
                     bucket: bucket.to_string(),
                     object: object.clone(),
-                    version_id: opts.version_id.clone(),
+                    version_id: options.version_id.clone(),
                     err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
                 }.into());
             }
 
-            self.server_pools[idx as usize].decom_tiered_object(&ctx, bucket, &object, fi, opts.clone()).await
+            self.server_pools[index as usize].decom_tiered_object(&ctx, bucket, &object, file_info, options.clone()).await
         }.await;
         if let Some((ns, lkctx)) = lock {
             ns.unlock_exclusive(lkctx);

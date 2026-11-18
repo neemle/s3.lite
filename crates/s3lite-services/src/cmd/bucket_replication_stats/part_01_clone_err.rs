@@ -88,9 +88,9 @@ impl ReplicationStats {
         let r = self;
         let cache = r.rw_mutex.read();
         for (_, s) in cache.iter() {
-            for (_, st) in s.stats.iter() {
-                st.xfer_rate_lrg.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
-                st.xfer_rate_sml.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+            for (_, state) in s.stats.iter() {
+                state.xfer_rate_lrg.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+                state.xfer_rate_sml.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
             }
         }
         drop(cache);
@@ -165,10 +165,10 @@ impl ReplicationStats {
         r.sr_update_replica_stat(n);
     }
 
-    pub(crate) fn sr_update_replica_stat(&self, sz: i64) {
+    pub(crate) fn sr_update_replica_stat(&self, size: i64) {
         let r = self;
         // if r == nil { return }
-        r.sr_stats.replica_size.fetch_add(sz, Ordering::SeqCst);
+        r.sr_stats.replica_size.fetch_add(size, Ordering::SeqCst);
         r.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
     }
 
@@ -341,7 +341,7 @@ impl ReplicationStats {
 
         match cache.get(bucket) {
             None => BucketReplicationStats { stats: HashMap::new(), ..Default::default() },
-            Some(st) => st.duplicate(),
+            Some(state) => state.duplicate(),
         }
     }
 }

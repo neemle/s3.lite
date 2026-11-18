@@ -96,10 +96,10 @@ async fn non_success_statuses_are_errors_with_a_hint() {
 async fn an_unreachable_endpoint_is_reported_as_not_connected() {
     let _e = clean();
     let t = target_for(&format!("http://{}/hook", dead_addr()), |_| {});
-    let err = t.is_active().unwrap_err();
-    assert!(is_not_connected(&err), "{err}");
-    let err = t.save(ev("b", "k")).unwrap_err();
-    assert!(is_not_connected(&err), "Save without a queue store surfaces the offline state: {err}");
+    let error = t.is_active().unwrap_err();
+    assert!(is_not_connected(&error), "{error}");
+    let error = t.save(ev("b", "k")).unwrap_err();
+    assert!(is_not_connected(&error), "Save without a queue store surfaces the offline state: {error}");
 }
 
 #[test]
@@ -117,21 +117,21 @@ fn a_scheme_without_a_default_port_is_rejected_when_the_target_is_built() {
     let _e = clean();
     let mut a = args("http://h.example.test/x");
     a.endpoint.scheme = "ftp".to_string();
-    let err = target::new_webhook_target(CancellationToken::new(), "1", a, quiet(), None).err().expect("ftp has no default port");
-    assert_eq!(err.to_string(), "unsupported scheme");
+    let error = target::new_webhook_target(CancellationToken::new(), "1", a, quiet(), None).err().expect("ftp has no default port");
+    assert_eq!(error.to_string(), "unsupported scheme");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn with_a_queue_directory_save_only_stores_and_the_replay_delivers() {
     let _e = clean();
-    let dir = TempDir::new("webhook-queue");
+    let directory = TempDir::new("webhook-queue");
     let srv = server(200);
-    let t = target_for(&srv.url, |a| a.queue_dir = dir.path());
-    let queue_dir = dir.0.join(format!("{}-webhook-1", target::STORE_PREFIX));
+    let t = target_for(&srv.url, |a| a.queue_dir = directory.path());
+    let queue_dir = directory.0.join(format!("{}-webhook-1", target::STORE_PREFIX));
     assert!(queue_dir.is_dir(), "the queue store lives in <queue_dir>/<prefix>-webhook-<id>");
     t.save(ev("b", "queued")).unwrap();
-    let st = t.store().expect("a queue directory means a store");
-    assert_eq!(st.length(), 1);
+    let state = t.store().expect("a queue directory means a store");
+    assert_eq!(state.length(), 1);
     assert!(std::fs::read_dir(&queue_dir).unwrap().flatten().any(|f| f.file_name().to_string_lossy().ends_with(".event")));
     wait_for("the replay to deliver the stored event", || !srv.reqs.lock().is_empty() && t.store().unwrap().length() == 0);
     let v: serde_json::Value = serde_json::from_str(&srv.reqs.lock()[0].body).unwrap();
@@ -162,13 +162,13 @@ fn target_with_store_and_no_replay(url: &str, queue_dir: &str) -> Arc<WebhookTar
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stored_event_survives_a_failing_endpoint_and_goes_out_when_it_recovers() {
     let _e = clean();
-    let dir = TempDir::new("webhook-recover");
+    let directory = TempDir::new("webhook-recover");
     let srv = server(500);
-    let t = target_with_store_and_no_replay(&srv.url, &dir.path());
+    let t = target_with_store_and_no_replay(&srv.url, &directory.path());
     t.save(ev("b", "late")).unwrap();
     let key = t.store().unwrap().list_all().pop().unwrap();
-    let err = t.send_from_store(key.clone()).unwrap_err().to_string();
-    assert!(err.contains("please check your endpoint configuration"), "{err}");
+    let error = t.send_from_store(key.clone()).unwrap_err().to_string();
+    assert!(error.contains("please check your endpoint configuration"), "{error}");
     assert_eq!(t.store().unwrap().length(), 1, "a failed delivery keeps the event");
     srv.status.store(200, std::sync::atomic::Ordering::SeqCst);
     t.send_from_store(key.clone()).unwrap();
@@ -180,11 +180,11 @@ async fn a_stored_event_survives_a_failing_endpoint_and_goes_out_when_it_recover
 #[test]
 fn a_queue_directory_that_cannot_be_created_fails_the_construction() {
     let _e = clean();
-    let dir = TempDir::new("webhook-badqueue");
-    let blocker = dir.0.join("file");
+    let directory = TempDir::new("webhook-badqueue");
+    let blocker = directory.0.join("file");
     std::fs::write(&blocker, b"x").unwrap();
     let mut a = args("http://127.0.0.1:1/hook");
     a.queue_dir = blocker.join("sub").to_string_lossy().to_string();
-    let err = target::new_webhook_target(CancellationToken::new(), "1", a, quiet(), None).err().expect("a path below a file cannot be a directory");
-    assert!(err.to_string().starts_with("unable to initialize the queue store of Webhook `1`: "), "{err}");
+    let error = target::new_webhook_target(CancellationToken::new(), "1", a, quiet(), None).err().expect("a path below a file cannot be a directory");
+    assert!(error.to_string().starts_with("unable to initialize the queue store of Webhook `1`: "), "{error}");
 }

@@ -19,9 +19,9 @@ pub const REPLICATE_ILM_DELETE: &str = "replicate:ilm:delete";
 
 /// withILMExpiryReplication makes `DeleteObject` decide, under the object lock, whether the expiry delete of
 /// `object` replicates (delete marker or purge of the addressed version).
-pub fn with_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, opts: &mut ObjectOptions, bucket: &str, object: &str) {
-    let (ctx, bucket, object, opts_c) = (ctx.clone(), bucket.to_string(), object.to_string(), opts.clone());
-    opts.set_eval_metadata_fn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+pub fn with_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, options: &mut ObjectOptions, bucket: &str, object: &str) {
+    let (ctx, bucket, object, opts_c) = (ctx.clone(), bucket.to_string(), object.to_string(), options.clone());
+    options.set_eval_metadata_fn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
         let (ctx, bucket, object, opts_c) = (ctx.clone(), bucket.clone(), object.clone(), opts_c.clone());
         Box::pin(async move {
             let target = ObjectToDelete {
@@ -59,8 +59,8 @@ pub fn ilm_expiry_replication_task(bucket: &str, object: &str, dobj: &ObjectInfo
 }
 
 /// scheduleILMExpiryReplication queues the replicated delete of an expiry that `DeleteObject` marked pending.
-pub(crate) fn schedule_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, src: &ObjectInfo, dobj: &ObjectInfo) {
-    if let Some(task) = ilm_expiry_replication_task(&src.bucket, &src.name, dobj) {
+pub(crate) fn schedule_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, source: &ObjectInfo, dobj: &ObjectInfo) {
+    if let Some(task) = ilm_expiry_replication_task(&source.bucket, &source.name, dobj) {
         schedule_replication_delete(&app.repl, ctx, task, obj_api);
     }
 }

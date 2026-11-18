@@ -30,7 +30,7 @@ impl ErasureServerPools {
         let filtered_results = o.gather_results(ctx, out_rx);
 
         let mc = o.new_metacache();
-        let meta = Arc::new(MetaCacheRPC {
+        let metadata = Arc::new(MetaCacheRPC {
             o: o.clone(),
             mu: tokio::sync::Mutex::new(mc),
             rpc: metacache_peer(z.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix])), &z.deps.metacache),
@@ -41,11 +41,11 @@ impl ErasureServerPools {
         {
             let saver = saver.clone();
             let list_ctx = list_ctx.clone();
-            let meta = meta.clone();
+            let metadata = metadata.clone();
             let cancel = cancel.clone();
             tokio::spawn(async move {
-                if let Err(err) = saver.save_meta_cache_stream(&list_ctx, &meta, save_rx).await {
-                    meta.set_err(&err.to_string()).await;
+                if let Err(err) = saver.save_meta_cache_stream(&list_ctx, &metadata, save_rx).await {
+                    metadata.set_err(&err.to_string()).await;
                 }
                 cancel.cancel();
             });
@@ -63,7 +63,7 @@ impl ErasureServerPools {
             let listing_done = listing_done.clone();
             let cache_error_done = cache_error_done.clone();
             let listing_err = listing_err.clone();
-            let meta = meta.clone();
+            let metadata = metadata.clone();
             let cancel = cancel.clone();
             tokio::spawn(async move {
                 let r = z.list_merged(&list_ctx, o.clone(), in_tx).await;
@@ -78,7 +78,7 @@ impl ErasureServerPools {
                 }
                 listing_done.cancel();
                 if failed {
-                    meta.set_err(err_str.as_ref().unwrap()).await;
+                    metadata.set_err(err_str.as_ref().unwrap()).await;
                     cancel.cancel();
                     cache_error_done.lock().unwrap().as_ref().unwrap().cancel();
                 }
@@ -111,8 +111,8 @@ impl ErasureServerPools {
                     }
                     if !returned {
                         returned = *func_returned.lock().unwrap();
-                        if let Some(tx) = &out_tx {
-                            let _ = tx.send(entry.clone()).await;
+                        if let Some(sender) = &out_tx {
+                            let _ = sender.send(entry.clone()).await;
                         }
                         if returned {
                             out_tx = None; // xioutil.SafeClose(outCh)
@@ -146,7 +146,7 @@ impl ErasureServerPools {
                         return (entries, Some(le));
                     }
             }
-            if let Some(cache_err) = meta.get_err().await {
+            if let Some(cache_err) = metadata.get_err().await {
                 return (entries, Some(cache_err));
             }
         }

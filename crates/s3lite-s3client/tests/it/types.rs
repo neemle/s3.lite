@@ -2,8 +2,8 @@
 use s3lite_s3client::xml;
 use s3lite_s3client::*;
 
-fn first(h: &std::collections::HashMap<String, Vec<String>>, k: &str) -> Option<String> {
-    h.get(k).and_then(|v| v.first()).cloned()
+fn first(h: &std::collections::HashMap<String, Vec<String>>, key: &str) -> Option<String> {
+    h.get(key).and_then(|v| v.first()).cloned()
 }
 
 #[test]

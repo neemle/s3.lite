@@ -14,7 +14,7 @@ impl Target {
     // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn start_queue_processor(self: &Arc<Self>, ctx: CancellationToken, main_worker: bool) {
         // h.logChMu.RLock() ... h.logCh == nil
-        let Some(log_rx) = self.log_ch.read().as_ref().map(|(_, rx)| rx.clone()) else { return };
+        let Some(log_rx) = self.log_ch.read().as_ref().map(|(_, receiver)| receiver.clone()) else { return };
 
         self.workers.fetch_add(1, Ordering::SeqCst);
 
@@ -36,14 +36,14 @@ impl Target {
 
     // SendFromStore - reads the log from store and sends it to webhook.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        let st = self.store.read().clone().unwrap();
-        let event_data = match st.get_raw(&key) {
+        let state = self.store.read().clone().unwrap();
+        let event_data = match state.get_raw(&key) {
             Ok(d) => d,
-            Err(err) => {
-                if is_not_exist(&err) {
+            Err(error) => {
+                if is_not_exist(&error) {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
@@ -57,7 +57,7 @@ impl Target {
         block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))?;
 
         // Delete the event from store.
-        st.delete_key(&key)
+        state.delete_key(&key)
     }
 
     // Send the log message 'entry' to the http target.
@@ -73,9 +73,9 @@ impl Target {
         }
 
         let g = self.log_ch.read();
-        let Some((tx, _)) = &*g else { return Ok(()) };
+        let Some((sender, _)) = &*g else { return Ok(()) };
 
-        match tx.try_send(entry) {
+        match sender.try_send(entry) {
             Ok(()) => {
                 self.total_messages.fetch_add(1, Ordering::SeqCst);
             }
@@ -121,8 +121,8 @@ impl Target {
     fn hand_queued_to_migrate_buffer(&self, log_ch: &Option<LogChan>) {
         let _l = LOG_CH_LOCK.lock();
         let migrate_buffer = LOG_CH_BUFFERS.lock().get(&self.name()).cloned();
-        let (Some(migrate_buffer), Some((_, rx))) = (migrate_buffer, log_ch) else { return };
-        while let Ok(v) = rx.try_recv() {
+        let (Some(migrate_buffer), Some((_, receiver))) = (migrate_buffer, log_ch) else { return };
+        while let Ok(v) = receiver.try_recv() {
             if migrate_buffer.0.try_send(v).is_err() {
                 break;
             }

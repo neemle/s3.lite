@@ -82,7 +82,7 @@ impl BatchJobPrincipal {
 
     // conditionValues are the values a request with the same identity would
     // carry, without any value taken from the request itself.
-    pub fn condition_values(&self, req: &BatchAuthzRequest) -> HashMap<String, Vec<String>> {
+    pub fn condition_values(&self, request: &BatchAuthzRequest) -> HashMap<String, Vec<String>> {
         let now = utc_now();
         let mut username = self.access_key.clone();
         if self.temp || self.service {
@@ -120,16 +120,16 @@ impl BatchJobPrincipal {
         }
         // For an authorization plugin: this is a batch job, not a request.
         values.insert("authType".to_string(), vec![BATCH_AUTHZ_MARKER.to_string()]);
-        if !req.version_id.is_empty() {
-            values.insert("versionid".to_string(), vec![req.version_id.clone()]);
+        if !request.version_id.is_empty() {
+            values.insert("versionid".to_string(), vec![request.version_id.clone()]);
         }
-        if !req.tags.is_empty()
-            && let Ok(t) = tags::parse_object_tags(&req.tags) {
+        if !request.tags.is_empty()
+            && let Ok(t) = tags::parse_object_tags(&request.tags) {
                 for (k, v) in t.to_map().iter() {
                     values.insert(path_join(&["ExistingObjectTag", k]), vec![v.clone()]);
                 }
             }
-        for (k, v) in req.values.iter() {
+        for (k, v) in request.values.iter() {
             values.insert(k.clone(), v.clone());
         }
         if let Some(grps_val) = self.claims.get("groups")
@@ -151,27 +151,27 @@ impl BatchJobPrincipal {
     }
 
     // authorize evaluates one action of the job as its submitter.
-    pub async fn authorize(&self, req: BatchAuthzRequest) -> Result<()> {
+    pub async fn authorize(&self, request: BatchAuthzRequest) -> Result<()> {
         let args = policy::Args {
             account_name: self.access_key.clone(),
             groups: self.groups.clone(),
-            action: req.action,
-            bucket_name: req.bucket.clone(),
-            object_name: req.object.clone(),
-            condition_values: self.condition_values(&req),
+            action: request.action,
+            bucket_name: request.bucket.clone(),
+            object_name: request.object.clone(),
+            condition_values: self.condition_values(&request),
             is_owner: self.owner,
             claims: self.claims.clone(),
             ..Default::default()
         };
-        self.authorize_args(args, Some(&req)).await
+        self.authorize_args(args, Some(&request)).await
     }
 
     // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
-    pub(crate) async fn authorize_args(&self, mut args: policy::Args, req: Option<&BatchAuthzRequest>) -> Result<()> {
+    pub(crate) async fn authorize_args(&self, mut args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
         let mut denied = BatchJobAuthzError { reason: format!("the batch job submitter is not allowed {}", args.action) };
-        if let Some(req) = req {
-            denied.reason = batch_denied_reason(req);
+        if let Some(request) = request {
+            denied.reason = batch_denied_reason(request);
         }
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
@@ -193,8 +193,8 @@ impl BatchJobPrincipal {
         // sessionNarrowed: the session policy lost an Allow below, so the
         // narrowed policy decides in its place.
         let mut session_narrowed = false;
-        if let Some(req) = req {
-            let supplied = req.supplied_condition_keys();
+        if let Some(request) = request {
+            let supplied = request.supplied_condition_keys();
             let mut refuse: bool;
             (mapped, _, refuse) = batch_context_free(mapped, &args, &supplied);
             if !refuse {
@@ -284,14 +284,14 @@ pub(crate) fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Arg
     let Some(pol) = pol else { return (None, false, false) };
     let mut dropped = false;
     let mut kept: Vec<policy::Statement> = Vec::new();
-    for (i, st) in pol.statements.iter().enumerate() {
-        if !batch_statement_needs_request(st, args, supplied) {
+    for (i, state) in pol.statements.iter().enumerate() {
+        if !batch_statement_needs_request(state, args, supplied) {
             if dropped {
-                kept.push(st.clone());
+                kept.push(state.clone());
             }
             continue;
         }
-        if st.effect != policy::ALLOW {
+        if state.effect != policy::ALLOW {
             return (Some(pol), false, true);
         }
         if !dropped {
@@ -308,15 +308,15 @@ pub(crate) fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Arg
     (Some(policy::Policy { id: pol.id.clone(), version: pol.version.clone(), statements: kept, ..Default::default() }), true, false)
 }
 
-pub(crate) fn batch_denied_reason(req: &BatchAuthzRequest) -> String {
-    let mut resource = req.bucket.clone();
-    if !req.object.is_empty() {
-        resource = path_join(&[&req.bucket, &req.object]);
+pub(crate) fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
+    let mut resource = request.bucket.clone();
+    if !request.object.is_empty() {
+        resource = path_join(&[&request.bucket, &request.object]);
     }
-    if !req.version_id.is_empty() {
-        resource += &(" (versionId ".to_string() + &req.version_id + ")");
+    if !request.version_id.is_empty() {
+        resource += &(" (versionId ".to_string() + &request.version_id + ")");
     }
-    format!("the batch job submitter is not allowed {} on {}", req.action, resource)
+    format!("the batch job submitter is not allowed {} on {}", request.action, resource)
 }
 
 // batchIAMLoadTimeout bounds one storage read of a lazy IAM load during

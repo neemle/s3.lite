@@ -151,8 +151,8 @@ s3lite_state::state_struct! {
 impl RuntimeState {
     /// Records the validated system directory name. The boot code calls it once, before the object layer is built;
     /// a second call with a different value is refused.
-    pub fn set_sys_dirs(&self, sys: SysDirs) -> std::result::Result<(), SysDirs> {
-        match self.sys_dirs_cell.set(sys) {
+    pub fn set_sys_dirs(&self, sys_dirs: SysDirs) -> std::result::Result<(), SysDirs> {
+        match self.sys_dirs_cell.set(sys_dirs) {
             Ok(()) => Ok(()),
             Err(rejected) if self.sys_dirs_cell.get() == Some(&rejected) => Ok(()),
             Err(rejected) => Err(rejected),

@@ -6,33 +6,33 @@ use super::objnames::{SLASH_SEPARATOR, SLASH_SEPARATOR_CHAR};
 use super::pathx;
 
 // pathJoin - like path.Join() but retains trailing SlashSeparator of the last element
-pub fn path_join(elem: &[&str]) -> String {
-    let trailing_slash = elem.last().is_some_and(|e| has_suffix_byte(e, SLASH_SEPARATOR_CHAR));
-    let mut dst = String::with_capacity(elem.iter().map(|e| e.len() + 1).sum());
+pub fn path_join(element: &[&str]) -> String {
+    let trailing_slash = element.last().is_some_and(|e| has_suffix_byte(e, SLASH_SEPARATOR_CHAR));
+    let mut destination = String::with_capacity(element.iter().map(|e| e.len() + 1).sum());
     let mut added = 0;
-    for e in elem.iter() {
+    for e in element.iter() {
         if added > 0 || !e.is_empty() {
             if added > 0 {
-                dst.push(SLASH_SEPARATOR_CHAR as char);
+                destination.push(SLASH_SEPARATOR_CHAR as char);
             }
-            dst.push_str(e);
+            destination.push_str(e);
             added += e.len();
         }
     }
 
-    if path_needs_clean(dst.as_bytes()) {
-        let s = pathx::clean(&dst);
+    if path_needs_clean(destination.as_bytes()) {
+        let s = pathx::clean(&destination);
         return if trailing_slash { s + SLASH_SEPARATOR } else { s };
     }
     if trailing_slash {
-        dst.push(SLASH_SEPARATOR_CHAR as char);
+        destination.push(SLASH_SEPARATOR_CHAR as char);
     }
-    dst
+    destination
 }
 
 // hasSuffixByte returns true if the last byte of s is 'suffix'
-pub fn has_suffix_byte(s: &str, suffix: u8) -> bool {
-    s.len() > 0 && s.as_bytes()[s.len() - 1] == suffix
+pub fn has_suffix_byte(text: &str, suffix: u8) -> bool {
+    text.len() > 0 && text.as_bytes()[text.len() - 1] == suffix
 }
 
 // pathNeedsClean returns whether path.Clean may change the path.

@@ -51,10 +51,10 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
     while app.infra.net_perf_rx.active_connections() != 0 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = app.infra.net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
+    let mut receiver = app.infra.net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
     let delta = *app.infra.net_perf_rx.first_to_disconnect.lock() - *app.infra.net_perf_rx.last_to_connect.lock();
     if delta < chrono::Duration::zero() {
-        rx = 0.0;
+        receiver = 0.0;
         *err_str.lock() = "network disconnection issues detected".to_string();
     }
 
@@ -64,7 +64,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
     admin_types::NetperfNodeResult {
         endpoint: String::new(),
         tx: r.n.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
-        rx: (rx / delta_secs) as u64,
+        rx: (receiver / delta_secs) as u64,
         error: err_str_v,
         ..Default::default()
     }
@@ -111,11 +111,11 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     let mut err_str = errors.lock().clone();
-    let mut rx = app.infra.site_net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
+    let mut receiver = app.infra.site_net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
     let delta = *app.infra.site_net_perf_rx.first_to_disconnect.lock() - *app.infra.site_net_perf_rx.last_to_connect.lock();
     // If the first disconnected before the last connected, we likely had a network issue.
     if delta <= chrono::Duration::zero() {
-        rx = 0.0;
+        receiver = 0.0;
         err_str = "detected network disconnections, possibly an unstable network".to_string();
     }
 
@@ -124,7 +124,7 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
         endpoint: String::new(),
         tx: r.n.load(Ordering::SeqCst),
         tx_total_duration: duration,
-        rx: rx as u64,
+        rx: receiver as u64,
         rx_total_duration: delta.to_std().unwrap_or_default(),
         error: err_str,
         total_conn: connections_per_peer as u64,
@@ -143,8 +143,8 @@ pub(crate) async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admi
         sent = sent => sent.err(),
         () = ctx.cancelled() => None,
     };
-    if let Some(err) = failure {
-        *errors.lock() = format!("error with {}: {err}", peer.name);
+    if let Some(error) = failure {
+        *errors.lock() = format!("error with {}: {error}", peer.name);
     }
 }
 
@@ -164,8 +164,8 @@ fn netperf_chunks(reader: Arc<NetperfReader>) -> impl futures::Stream<Item = s3l
 pub(crate) struct NetperfArcReader(pub Arc<NetperfReader>);
 
 impl Read for NetperfArcReader {
-    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        NetperfReader::read_into(&self.0, b)
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        NetperfReader::read_into(&self.0, bytes)
     }
 }
 

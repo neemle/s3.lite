@@ -90,8 +90,8 @@ impl LifeState {
         // We need a lock since we are need the 2 atomic values to remain in sync.
         let _g = self.service_freeze_mu.lock();
         // If multiple calls, first one creates channel.
-        let cnt = self.service_freeze_cnt.fetch_add(1, Ordering::SeqCst) + 1;
-        if cnt == 1 {
+        let count = self.service_freeze_cnt.fetch_add(1, Ordering::SeqCst) + 1;
+        if count == 1 {
             // make(chan struct{}) -- closed (cancelled) when unfrozen
             let ch: Arc<dyn std::any::Any + Send + Sync> = Arc::new(tokio_util::sync::CancellationToken::new());
             *self.service_freeze.write() = Some(ch);
@@ -104,11 +104,11 @@ impl LifeState {
         // We need a lock since we need the 2 atomic values to remain in sync.
         let _g = self.service_freeze_mu.lock();
         // Close when we reach 0
-        let cnt = self.service_freeze_cnt.fetch_sub(1, Ordering::SeqCst) - 1;
-        if cnt <= 0 {
+        let count = self.service_freeze_cnt.fetch_sub(1, Ordering::SeqCst) - 1;
+        if count <= 0 {
             // Set to a nil channel.
-            let val = self.service_freeze.write().take();
-            if let Some(ch) = val.as_ref().and_then(|v| v.downcast_ref::<tokio_util::sync::CancellationToken>()) {
+            let value = self.service_freeze.write().take();
+            if let Some(ch) = value.as_ref().and_then(|v| v.downcast_ref::<tokio_util::sync::CancellationToken>()) {
                 // Close previous non-nil channel.
                 ch.cancel(); // xioutil.SafeClose(ch)
             }

@@ -85,8 +85,8 @@ impl<T: serde::Serialize> serde::Serialize for ReqField<T> {
 }
 
 impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for ReqField<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        T::deserialize(d).map(ReqField::new)
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        T::deserialize(deserializer).map(ReqField::new)
     }
 }
 
@@ -189,20 +189,20 @@ impl ReqInfo {
     }
 
     // AppendTags - appends key/val to ReqInfo.tags
-    pub fn append_tags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
+    pub fn append_tags(&self, key: &str, value: &str) -> Option<&ReqInfo> {
         let mut tags = self.lock_exclusive();
-        tags.push(KeyVal { key: key.to_string(), val: val.to_string() });
+        tags.push(KeyVal { key: key.to_string(), val: value.to_string() });
         drop(tags);
         Some(self)
     }
 
     // SetTags - sets key/val to ReqInfo.tags
     // (Go ranges over a copy of the tag, so an existing key keeps its old value there; the stored tag is updated here.)
-    pub fn set_tags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
+    pub fn set_tags(&self, key: &str, value: &str) -> Option<&ReqInfo> {
         let mut tags = self.lock_exclusive();
         match tags.iter_mut().find(|tag| tag.key == key) {
-            Some(tag) => tag.val = val.to_string(),
-            None => tags.push(KeyVal { key: key.to_string(), val: val.to_string() }),
+            Some(tag) => tag.val = value.to_string(),
+            None => tags.push(KeyVal { key: key.to_string(), val: value.to_string() }),
         }
         drop(tags);
         Some(self)
@@ -237,9 +237,9 @@ impl ReqInfo {
 }
 
 // SetReqInfo sets ReqInfo in the context.
-pub fn set_req_info(ctx: &Ctx, req: impl Into<Arc<ReqInfo>>) -> Ctx {
-    let req: Arc<ReqInfo> = req.into();
-    ctx.with_value(req)
+pub fn set_req_info(ctx: &Ctx, request: impl Into<Arc<ReqInfo>>) -> Ctx {
+    let request: Arc<ReqInfo> = request.into();
+    ctx.with_value(request)
 }
 
 // GetReqInfo returns ReqInfo if set.
@@ -253,21 +253,21 @@ pub fn get_req_info(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
 /// Go `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the
 /// nil-tolerant method forwards on that pointer.
 pub trait ReqInfoPtr {
-    fn set_tags(&self, key: &str, val: &str);
-    fn append_tags(&self, key: &str, val: &str);
+    fn set_tags(&self, key: &str, value: &str);
+    fn append_tags(&self, key: &str, value: &str);
     fn get_tags(&self) -> Vec<KeyVal>;
     fn get_tags_map(&self) -> HashMap<String, String>;
 }
 
 impl ReqInfoPtr for Option<Arc<ReqInfo>> {
-    fn set_tags(&self, key: &str, val: &str) {
+    fn set_tags(&self, key: &str, value: &str) {
         if let Some(r) = self {
-            r.set_tags(key, val);
+            r.set_tags(key, value);
         }
     }
-    fn append_tags(&self, key: &str, val: &str) {
+    fn append_tags(&self, key: &str, value: &str) {
         if let Some(r) = self {
-            r.append_tags(key, val);
+            r.append_tags(key, value);
         }
     }
     fn get_tags(&self) -> Vec<KeyVal> {

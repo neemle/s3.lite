@@ -58,8 +58,8 @@ fn valid_optional_port(port: &str) -> bool {
     port.is_empty() || port.strip_prefix(':').is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn valid_userinfo(s: &str) -> bool {
-    s.chars().all(|r| r.is_ascii_alphanumeric() || "-._:~!$&'()*+,;=%@".contains(r))
+fn valid_userinfo(text: &str) -> bool {
+    text.chars().all(|r| r.is_ascii_alphanumeric() || "-._:~!$&'()*+,;=%@".contains(r))
 }
 
 fn parse_host(host: &str) -> Result<String, String> {
@@ -97,8 +97,8 @@ fn parse_authority(authority: &str) -> Result<(Option<Userinfo>, String), String
     Ok((Some(user), host))
 }
 
-fn valid_encoded(s: &str, mode: Mode) -> bool {
-    s.bytes().all(|b| b"!$&'()*+,;=:@[]%".contains(&b) || !should_escape(b, mode))
+fn valid_encoded(text: &str, mode: Mode) -> bool {
+    text.bytes().all(|b| b"!$&'()*+,;=:@[]%".contains(&b) || !should_escape(b, mode))
 }
 
 impl URL {
@@ -153,28 +153,28 @@ impl URL {
 
     /// String reassembles the URL into a valid URL string.
     pub fn string(&self) -> String {
-        let mut buf = if self.scheme.is_empty() { String::new() } else { format!("{}:", self.scheme) };
+        let mut buffer = if self.scheme.is_empty() { String::new() } else { format!("{}:", self.scheme) };
         if !self.opaque.is_empty() {
-            buf.push_str(&self.opaque);
+            buffer.push_str(&self.opaque);
         } else {
-            buf.push_str(&self.authority());
+            buffer.push_str(&self.authority());
             let path = self.escaped_path();
             if !path.is_empty() && !path.starts_with('/') && !self.host.is_empty() {
-                buf.push('/');
+                buffer.push('/');
             }
             // RFC 3986 4.2: a relative path whose first segment has a colon needs "./".
-            if buf.is_empty() && path.split('/').next().is_some_and(|s| s.contains(':')) {
-                buf.push_str("./");
+            if buffer.is_empty() && path.split('/').next().is_some_and(|s| s.contains(':')) {
+                buffer.push_str("./");
             }
-            buf.push_str(&path);
+            buffer.push_str(&path);
         }
         if self.force_query || !self.raw_query.is_empty() {
-            buf = format!("{buf}?{}", self.raw_query);
+            buffer = format!("{buffer}?{}", self.raw_query);
         }
         if !self.fragment.is_empty() {
-            buf = format!("{buf}#{}", self.escaped_fragment());
+            buffer = format!("{buffer}#{}", self.escaped_fragment());
         }
-        buf
+        buffer
     }
 
     pub fn is_abs(&self) -> bool {
@@ -237,8 +237,8 @@ impl fmt::Display for URL {
 
 impl std::str::FromStr for URL {
     type Err = anyhow::Error;
-    fn from_str(s: &str) -> Result<URL> {
-        parse_text(s)
+    fn from_str(text: &str) -> Result<URL> {
+        parse_text(text)
     }
 }
 
@@ -311,8 +311,8 @@ fn parse(raw: &str, via_request: bool) -> Result<URL, String> {
 /// Parse parses a raw URL (or reference); a `#fragment` is split off first.
 pub fn parse_text(raw: &str) -> Result<URL> {
     let (u, frag) = raw.split_once('#').unwrap_or((raw, ""));
-    let err = |e: String| anyhow!("parse {:?}: {}", u, e);
-    let mut url = parse(u, false).map_err(err)?;
+    let error = |e: String| anyhow!("parse {:?}: {}", u, e);
+    let mut url = parse(u, false).map_err(error)?;
     if !frag.is_empty() {
         url.set_fragment(frag).map_err(|e| anyhow!("parse {:?}: {}", raw, e))?;
     }

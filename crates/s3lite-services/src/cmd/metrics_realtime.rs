@@ -18,18 +18,18 @@ pub struct CollectMetricsOpts {
 }
 
 // TODO(port): async because getLocalServerProperty is async in the Rust port.
-pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricType, opts: &CollectMetricsOpts) -> RealtimeMetrics {
+pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
     let mut m = RealtimeMetrics::default();
     if types == admin_types::METRICS_NONE {
         return m;
     }
 
     let mut by_host_name = app.rt.srv_addr.read().clone();
-    if !opts.hosts.is_empty() {
+    if !options.hosts.is_empty() {
         let endpoints = app.rt.endpoints.read().clone();
         let local_node_name = app.rt.local_node_name.read().clone();
         let server = get_local_server_property(app, endpoints, Some(&local_node_name), false).await;
-        if opts.hosts.contains(&server.endpoint) {
+        if options.hosts.contains(&server.endpoint) {
             by_host_name = server.endpoint;
         } else {
             return m;
@@ -46,7 +46,7 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
             collected_at: Timestamp::now(),
             ..Default::default()
         };
-        for (name, disk) in collect_local_disks_metrics(app, &opts.disks).await {
+        for (name, disk) in collect_local_disks_metrics(app, &options.disks).await {
             m.realtime_metrics.by_disk.insert(name, disk.clone());
             aggr.merge(&disk);
         }
@@ -62,10 +62,10 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
         m.aggregated.metrics.os = Some(metrics);
     }
     if types.includes(admin_types::METRICS_BATCH_JOBS) {
-        m.aggregated.batch_jobs = Some(app.batch.batch_jobs_metrics.report(&opts.job_id));
+        m.aggregated.batch_jobs = Some(app.batch.batch_jobs_metrics.report(&options.job_id));
     }
     if types.includes(admin_types::METRICS_SITE_RESYNC) {
-        m.aggregated.metrics.site_resync = app.repl.site_resync_metrics.report(&opts.dep_id);
+        m.aggregated.metrics.site_resync = app.repl.site_resync_metrics.report(&options.dep_id);
     }
     if types.includes(admin_types::METRIC_NET) {
         m.aggregated.metrics.net = Some(admin_types::NetMetrics {
@@ -74,8 +74,8 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
             ..Default::default()
         });
         match net::get_interface_net_stats(&app.infra.internode_interface.read()) {
-            Err(err) => {
-                m.realtime_metrics.errors.push(format!("{}: {}  (nicstats)", by_host_name, err));
+            Err(error) => {
+                m.realtime_metrics.errors.push(format!("{}: {}  (nicstats)", by_host_name, error));
             }
             Ok(net_stats) => {
                 m.aggregated.metrics.net.as_mut().unwrap().net_stats = net_stats;
@@ -95,8 +95,8 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
             ..Default::default()
         });
         match host_stats::cpu_times() {
-            Err(err) => {
-                m.realtime_metrics.errors.push(format!("{}: {} (cpuTimes)", by_host_name, err));
+            Err(error) => {
+                m.realtime_metrics.errors.push(format!("{}: {} (cpuTimes)", by_host_name, error));
             }
             Ok(cm) => {
                 // not collecting per-cpu stats: the total of all CPUs
@@ -195,12 +195,12 @@ pub(crate) async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<
     metrics
 }
 
-pub async fn collect_remote_metrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, opts: &CollectMetricsOpts) -> RealtimeMetrics {
+pub async fn collect_remote_metrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
     let mut m = RealtimeMetrics::default();
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;
     }
-    let all = app.notify.notification_sys.get_metrics(ctx, types, opts.clone()).await;
+    let all = app.notify.notification_sys.get_metrics(ctx, types, options.clone()).await;
     for remote in all.iter() {
         m.merge(Some(remote));
     }

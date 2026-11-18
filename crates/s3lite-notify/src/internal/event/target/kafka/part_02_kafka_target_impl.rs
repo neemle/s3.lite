@@ -24,25 +24,25 @@ pub struct KafkaTarget {
 
 // the settings of the producer: SASL, TLS and compression from the target arguments
 fn producer_config(args: &KafkaArgs) -> sk::KafkaConfig {
-    let mut cfg = sk::KafkaConfig::new(args.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
+    let mut config = sk::KafkaConfig::new(args.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
     if args.sasl.enable {
-        cfg.sasl = Some(sk::SaslConfig {
+        config.sasl = Some(sk::SaslConfig {
             mechanism: sk::SaslMechanism::from_setting(&args.sasl.mechanism),
             username: args.sasl.user.clone(),
             password: args.sasl.password.clone(),
         });
     }
     if args.tls.enable {
-        cfg.tls = Some(sk::TlsSettings {
+        config.tls = Some(sk::TlsSettings {
             skip_verify: args.tls.skip_verify,
             root_cas_pem: args.tls.root_c_as.clone(),
             client_cert_file: args.tls.client_tls_cert.clone(),
             client_key_file: args.tls.client_tls_key.clone(),
         });
     }
-    cfg.compression = sk::Compression::from_setting(&args.producer.compression).unwrap_or_default();
-    cfg.deadline = Duration::from_secs(5);
-    cfg
+    config.compression = sk::Compression::from_setting(&args.producer.compression).unwrap_or_default();
+    config.deadline = Duration::from_secs(5);
+    config
 }
 
 impl KafkaTarget {
@@ -73,11 +73,11 @@ impl KafkaTarget {
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the kafka connection
     // is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
+        if let Some(state) = &self.store {
             if let Some(batch) = &self.batch {
                 return batch.add_entry(event_data);
             }
-            st.put(event_data)?;
+            state.put(event_data)?;
             return Ok(());
         }
         self.init()?;
@@ -162,20 +162,20 @@ impl KafkaTarget {
     pub fn init_kafka(&self) -> Result<()> {
         let args = &self.args;
         if args.version != ""
-            && let Err(err) = parse_kafka_version(&args.version) {
-                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
-                return Err(err);
+            && let Err(error) = parse_kafka_version(&args.version) {
+                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                return Err(error);
             }
 
         let producer = match kafka_block(sk::Producer::connect(&producer_config(args))) {
             Ok(p) => p,
-            Err(err) => {
+            Err(error) => {
                 // a broker that cannot be reached is the normal "target offline" case and not logged
-                if !err.is_connection() {
-                    let err = anyhow!("{err}");
-                    (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
+                if !error.is_connection() {
+                    let error = anyhow!("{error}");
+                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
                 }
-                return Err(err.into());
+                return Err(error.into());
             }
         };
         *self.producer.lock().unwrap() = Some(Arc::new(producer));
@@ -219,8 +219,8 @@ fn open_kafka_queue_store(id: &str, args: &KafkaArgs) -> Result<Option<Arc<dyn s
     }
     let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-kafka-", id));
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-    if let Err(err) = qs.open() {
-        return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {err}"));
+    if let Err(error) = qs.open() {
+        return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {error}"));
     }
     Ok(Some(Arc::new(qs)))
 }

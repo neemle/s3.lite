@@ -24,43 +24,43 @@ impl ErasureObjects {
     // lock. A failure that published nothing clears the attempt's marker. A
     // publication that reached some drives but not a write quorum converges
     // under the same lock hold, and in bounded background retries after it.
-    pub(crate) async fn restore_version(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, h: RestoreHooks) -> Result<()> {
+    pub(crate) async fn restore_version(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, h: RestoreHooks) -> Result<()> {
         let er = self;
-        let st = match er.stage_restore(ctx, bucket, object, &opts).await {
-            Err(err) => return restore_abandon(err, &h),
-            Ok(st) => st,
+        let state = match er.stage_restore(ctx, bucket, object, &options).await {
+            Err(error) => return restore_abandon(error, &h),
+            Ok(state) => state,
         };
         // defer er.deleteAll(context.Background(), sysMetaTmpBucket, st.tmpID)
         let res: Result<()> = async {
             let (lkctx, unlock) = match (h.lock)(ctx.clone()).await {
-                Err(err) => return restore_abandon(err, &h),
+                Err(error) => return restore_abandon(error, &h),
                 Ok(v) => v,
             };
-            let (pubn, err) = er.commit_restore(&lkctx.context(), bucket, object, &st, &opts, h.placed.clone()).await;
-            let Some(err) = err else {
+            let (pubn, error) = er.commit_restore(&lkctx.context(), bucket, object, &state, &options, h.placed.clone()).await;
+            let Some(error) = error else {
                 unlock();
                 return Ok(());
             };
             let Some(pubn) = pubn else {
                 unlock();
-                return restore_abandon(err, &h);
+                return restore_abandon(error, &h);
             };
             let (res, cerr) = er.converge_restore(&lkctx.context(), &pubn).await;
             unlock();
             match res {
                 RestoreCommitted => Ok(()),
-                RestoreConverged => Err(err),
+                RestoreConverged => Err(error),
                 RestoreStopped => {
                     er.log_restore_not_converged(&pubn, cerr.as_ref());
-                    Err(err)
+                    Err(error)
                 }
                 _ => {
                     er.recover_restore_publication(pubn, h.lock.clone());
-                    Err(err)
+                    Err(error)
                 }
             }
         }.await;
-        er.delete_all(self.sys().tmp(), &st.tmp_id).await;
+        er.delete_all(self.sys().tmp(), &state.tmp_id).await;
         res
     }
 }
@@ -90,7 +90,7 @@ impl ErasureObjects {
     // The set entry serves direct callers of one set. It takes the object lock in
     // the set's own domain and no restore lock; native restores of a cluster go
     // through erasureServerPools.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         let er = self.clone();
         let bucket_s = bucket.to_string();
         let object_s = object.to_string();
@@ -115,33 +115,33 @@ impl ErasureObjects {
             let lock = lock.clone();
             let bucket = bucket_s.clone();
             let object = object_s.clone();
-            let opts = opts.clone();
+            let options = options.clone();
             Arc::new(move || {
                 let er = er.clone();
                 let lock = lock.clone();
                 let bucket = bucket.clone();
                 let object = object.clone();
-                let opts = opts.clone();
+                let options = options.clone();
                 tokio::spawn(async move {
                     let try_clear = {
                         let er = er.clone();
                         let lock = lock.clone();
                         let bucket = bucket.clone();
                         let object = object.clone();
-                        let opts = opts.clone();
+                        let options = options.clone();
                         move |ctx: Ctx| {
                             let er = er.clone();
                             let lock = lock.clone();
                             let bucket = bucket.clone();
                             let object = object.clone();
-                            let opts = opts.clone();
+                            let options = options.clone();
                             async move {
                                 let (lkctx, unlock) = lock(ctx).await?;
-                                let mut version_id = opts.version_id.clone();
-                                if let Some(a) = &opts.transition.attempt {
+                                let mut version_id = options.version_id.clone();
+                                if let Some(a) = &options.transition.attempt {
                                     version_id = a.version_id.clone();
                                 }
-                                let err = er.clear_restore_status(&lkctx.context(), &bucket, &object, &version_id, opts.transition.attempt.as_deref()).await;
+                                let err = er.clear_restore_status(&lkctx.context(), &bucket, &object, &version_id, options.transition.attempt.as_deref()).await;
                                 unlock();
                                 if let Err(err) = err {
                                     if is_err_object_not_found(&err) || is_err_version_not_found(&err) || is_err_method_not_allowed(&err) {
@@ -176,11 +176,11 @@ impl ErasureObjects {
                             return;
                         }
                     }
-                    storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to clear the restore status of {}/{}({}): {}", bucket, object, opts.version_id, last_err.unwrap())), &[]);
+                    storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to clear the restore status of {}/{}({}): {}", bucket, object, options.version_id, last_err.unwrap())), &[]);
                 });
             })
         };
-        er.restore_version(ctx, bucket, object, opts, RestoreHooks { lock, placed: None, clear: Some(clear_marker) }).await
+        er.restore_version(ctx, bucket, object, options, RestoreHooks { lock, placed: None, clear: Some(clear_marker) }).await
     }
 }
 
@@ -191,11 +191,11 @@ impl ErasureServerPools {
     // A POST hands over the restore lock R of the version it registered in
     // opts.Transition.owner; a direct caller takes R here, waiting while ctx
     // lives. The restore runs while R is held, and releases it when it returns.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<()> {
+    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
         let z = self.arc();
         let object = encode_dir_object(object);
         let object = object.as_str();
-        let mut owner = opts.transition.owner.take();
+        let mut owner = options.transition.owner.take();
         if let Some(o) = &owner
             && o.ctx.is_cancelled() {
                 // The lock POST handed over ended before the restore ran, such as
@@ -204,7 +204,7 @@ impl ErasureServerPools {
                 owner = None;
             }
         // defer func() { owner.release() }()
-        let res = z.restore_transitioned_object_owned(ctx, bucket, object, &mut opts, &mut owner).await;
+        let res = z.restore_transitioned_object_owned(ctx, bucket, object, &mut options, &mut owner).await;
         if let Some(o) = &owner {
             o.release();
         }
@@ -212,33 +212,33 @@ impl ErasureServerPools {
     }
 
     // body of RestoreTransitionedObject after the deferred release is registered
-    pub(super) async fn restore_transitioned_object_owned(self: &Arc<Self>, ctx: &Ctx, bucket: &str, object: &str, opts: &mut ObjectOptions, owner: &mut Option<Arc<RestoreOwner>>) -> Result<()> {
+    pub(super) async fn restore_transitioned_object_owned(self: &Arc<Self>, ctx: &Ctx, bucket: &str, object: &str, options: &mut ObjectOptions, owner: &mut Option<Arc<RestoreOwner>>) -> Result<()> {
         let z = self.clone();
 
         // Avoid restoring object from a pool being decommissioned.
-        opts.skip_decommissioned = true;
-        opts.no_lock = true;
+        options.skip_decommissioned = true;
+        options.no_lock = true;
         let clear_marker: Arc<dyn Fn() + Send + Sync> = {
             let z = z.clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             Arc::new(move || {
                 let z = z.clone();
                 let bucket = bucket.clone();
                 let object = object.clone();
-                let opts = opts.clone();
+                let options = options.clone();
                 tokio::spawn(async move {
                     let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_RESET_ATTEMPT_TIMEOUT);
-                    let err = z.reset_restore_status_with_context(&ctx, &bucket, &object, &opts).await;
+                    let err = z.reset_restore_status_with_context(&ctx, &bucket, &object, &options).await;
                     ctx.cancel();
                     if err.is_err() {
-                        z.recover_restore_status(&bucket, &object, opts.clone());
+                        z.recover_restore_status(&bucket, &object, options.clone());
                     }
                 });
             })
         };
-        let (idx, err) = z.restore_pool_idx(ctx, bucket, object, opts).await;
+        let (index, err) = z.restore_pool_idx(ctx, bucket, object, options).await;
         if let Some(err) = err {
             match err.downcast::<RestoreResetError>() {
                 Ok(reset) => {
@@ -246,8 +246,8 @@ impl ErasureServerPools {
                     return Err(reset.error);
                 }
                 Err(mut err) => {
-                    if is_err_object_not_found(&err) && !opts.version_id.is_empty() {
-                        err = VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: opts.version_id.clone(), ..Default::default() }.into();
+                    if is_err_object_not_found(&err) && !options.version_id.is_empty() {
+                        err = VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: options.version_id.clone(), ..Default::default() }.into();
                     }
                     return Err(err);
                 }
@@ -260,15 +260,15 @@ impl ErasureServerPools {
             clear_marker();
             return Err(err);
         }
-        let er = z.server_pools[idx as usize].get_hashed_set(object);
+        let er = z.server_pools[index as usize].get_hashed_set(object);
         if owner.is_none() {
-            if opts.version_id.is_empty() {
+            if options.version_id.is_empty() {
                 // Restore the version that is latest now, by its own ID.
                 let r#gen = er.read_restore_generation(ctx, bucket, object, "").await
                     .map_err(|err| to_object_err(err, &[bucket, object]))?;
-                opts.version_id = restore_version_id(&r#gen.fi.version_id);
+                options.version_id = restore_version_id(&r#gen.fi.version_id);
             }
-            *owner = Some(z.take_restore_owner(ctx, bucket, object, &opts.version_id, None).await?);
+            *owner = Some(z.take_restore_owner(ctx, bucket, object, &options.version_id, None).await?);
         }
         let lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync> = {
             let z = z.clone();
@@ -290,28 +290,28 @@ impl ErasureServerPools {
             let z = z.clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             Arc::new(move |ctx: Ctx| {
                 let z = z.clone();
                 let bucket = bucket.clone();
                 let object = object.clone();
-                let opts = opts.clone();
+                let options = options.clone();
                 Box::pin(async move {
-                    let (got, err) = z.restore_pool_idx(&ctx, &bucket, &object, &opts).await;
+                    let (got, err) = z.restore_pool_idx(&ctx, &bucket, &object, &options).await;
                     if let Some(err) = err {
                         return match err.downcast::<RestoreResetError>() {
                             Ok(reset) => Err(reset.error),
                             Err(err) => Err(err),
                         };
                     }
-                    if got != idx {
+                    if got != index {
                         return Err(anyhow::Error::new(RestoreError::RestoreMoved));
                     }
                     Ok(())
                 })
             })
         };
-        er.restore_version(&owner.as_ref().unwrap().ctx, bucket, object, opts.clone(), RestoreHooks {
+        er.restore_version(&owner.as_ref().unwrap().ctx, bucket, object, options.clone(), RestoreHooks {
             lock,
             placed: Some(placed),
             clear: Some(clear_marker),

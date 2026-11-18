@@ -20,11 +20,11 @@ static _DECOM_METRIC_INDEX: [u8; 4] = [0, 18, 36, 60];
 impl DecomMetric {
     pub fn string(&self) -> String {
         let i = self.0 as i32;
-        let idx = (i - 0) as i64;
-        if i < 0 || idx >= (_DECOM_METRIC_INDEX.len() as i64 - 1) {
+        let index = (i - 0) as i64;
+        if i < 0 || index >= (_DECOM_METRIC_INDEX.len() as i64 - 1) {
             return format!("decomMetric({})", i as i64);
         }
-        let idx = idx as usize;
-        _DECOM_METRIC_NAME[_DECOM_METRIC_INDEX[idx] as usize.._DECOM_METRIC_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _DECOM_METRIC_NAME[_DECOM_METRIC_INDEX[index] as usize.._DECOM_METRIC_INDEX[index + 1] as usize].to_string()
     }
 }

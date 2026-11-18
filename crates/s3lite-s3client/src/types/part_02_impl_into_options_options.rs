@@ -278,12 +278,12 @@ pub(crate) fn encode_user_tags(tags: &HashMap<String, String>) -> String {
 }
 
 /// Header of a user metadata entry: standard, amz and s3.lite headers keep their name, the rest gets `X-Amz-Meta-`.
-fn user_metadata_header(k: &str) -> String {
-    let lk = k.to_lowercase();
+fn user_metadata_header(key: &str) -> String {
+    let lk = key.to_lowercase();
     if is_amz_header(&lk) || is_standard_header(&lk) || is_storage_class_header(&lk) || is_srv_header(&lk) {
-        k.to_string()
+        key.to_string()
     } else {
-        format!("X-Amz-Meta-{k}")
+        format!("X-Amz-Meta-{key}")
     }
 }
 

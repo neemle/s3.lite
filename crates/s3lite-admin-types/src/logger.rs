@@ -120,13 +120,13 @@ impl LogKind {
 }
 
 impl From<String> for LogKind {
-    fn from(s: String) -> Self {
-        LogKind(s)
+    fn from(text: String) -> Self {
+        LogKind(text)
     }
 }
 impl From<&str> for LogKind {
-    fn from(s: &str) -> Self {
-        LogKind(s.to_string())
+    fn from(text: &str) -> Self {
+        LogKind(text.to_string())
     }
 }
 

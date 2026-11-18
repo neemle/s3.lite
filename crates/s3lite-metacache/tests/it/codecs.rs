@@ -4,8 +4,8 @@ use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
 
-fn map_keys(b: &[u8]) -> Vec<String> {
-    let v = rmpv::decode::read_value(&mut &b[..]).expect("valid msgp");
+fn map_keys(bytes: &[u8]) -> Vec<String> {
+    let v = rmpv::decode::read_value(&mut &bytes[..]).expect("valid msgp");
     v.as_map().expect("a map").iter().map(|(k, _)| k.as_str().unwrap().to_string()).collect()
 }
 

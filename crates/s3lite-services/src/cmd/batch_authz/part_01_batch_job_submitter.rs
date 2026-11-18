@@ -154,8 +154,8 @@ pub(crate) fn batch_submitter_binding(typ: &str, cred: &auth::Credentials) -> Ve
 }
 
 // hmac.Equal
-pub(super) fn hmac_equal(a: &[u8], b: &[u8]) -> bool {
-    bool::from(a.ct_eq(b))
+pub(super) fn hmac_equal(a: &[u8], bytes: &[u8]) -> bool {
+    bool::from(a.ct_eq(bytes))
 }
 
 impl IAMSys {
@@ -190,7 +190,7 @@ pub fn new_batch_job_submitter_with(auth: &AuthCtx<'_>, cred: &auth::Credentials
     }
     let (u, ok) = match auth.iam.iam_sys.identity_record(&cred.access_key) {
         Ok(r) => r,
-        Err(err) => return Err(batch_unavailable("IAM identity lookup", Some(err)).unwrap()),
+        Err(error) => return Err(batch_unavailable("IAM identity lookup", Some(error)).unwrap()),
     };
     // The record must be the one the request was authenticated with.
     if !ok || u.credentials.access_key != cred.access_key || u.credentials.parent_user != cred.parent_user ||
@@ -274,7 +274,7 @@ impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
             }
             let (u, ok) = match auth.iam.iam_sys.check_key(&ctx, &s.access_key).await {
                 Ok(r) => r,
-                Err(err) => return Err(batch_unavailable("IAM credential lookup", Some(err)).unwrap()),
+                Err(error) => return Err(batch_unavailable("IAM credential lookup", Some(error)).unwrap()),
             };
             if !ok {
                 // Deleted, disabled, expired or revoked.
@@ -311,9 +311,9 @@ impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
                 // Verify the token as a request would, with the current signing keys.
                 let jwt_claims = match extract_jwt_claims(&auth, &u) {
                     Ok(c) => c,
-                    Err(err) => {
-                        if s3lite_errkit::has(&err, &TokenKeyError::SigningKeyUnavailable) {
-                            return Err(batch_unavailable("token signing key", Some(err)).unwrap());
+                    Err(error) => {
+                        if s3lite_errkit::has(&error, &TokenKeyError::SigningKeyUnavailable) {
+                            return Err(batch_unavailable("token signing key", Some(error)).unwrap());
                         }
                         return Err((*ERR_BATCH_JOB_INVALID).clone().into());
                     }
@@ -338,8 +338,8 @@ impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
     fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
             let p = self.principal(auth, ctx).await?;
-            for req in reqs.iter() {
-                p.authorize(req.clone()).await?;
+            for request in reqs.iter() {
+                p.authorize(request.clone()).await?;
             }
             Ok(())
         })

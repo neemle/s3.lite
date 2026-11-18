@@ -108,8 +108,8 @@ fn lookup_of_an_unknown_code_falls_back_to_the_internal_error() {
 #[test]
 fn lookup_appends_the_error_text_to_the_description() {
     let plain = ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, None, "");
-    let err = anyhow::anyhow!("disk 3 offline");
-    let with = ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, Some(&err), "");
+    let error = anyhow::anyhow!("disk 3 offline");
+    let with = ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, Some(&error), "");
     assert_eq!(with.description, format!("{} (disk 3 offline)", plain.description));
     assert_eq!((with.code, with.http_status_code), (plain.code, plain.http_status_code));
 }
@@ -123,8 +123,8 @@ fn only_the_malformed_authorization_header_names_the_region() {
     let other = ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, None, "eu-west-1");
     assert_eq!(other, ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, None, ""));
     // with an error attached the region text replaces the whole description (Go order: err first, then region)
-    let err = anyhow::anyhow!("x");
-    let both = ERROR_CODES.to_api_err_with_region(ERR_AUTHORIZATION_HEADER_MALFORMED, Some(&err), "eu-west-1");
+    let error = anyhow::anyhow!("x");
+    let both = ERROR_CODES.to_api_err_with_region(ERR_AUTHORIZATION_HEADER_MALFORMED, Some(&error), "eu-west-1");
     assert_eq!(both.description, named.description);
 }
 

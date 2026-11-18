@@ -43,8 +43,8 @@ pub(crate) fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, e
     }
 
     let read_quorum = raw_file_infos.len().div_ceil(2);
-    let meta = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &metadata_shallow_versions), ..Default::default() };
-    let lfi = match meta.to_file_info(bucket, object, "", incl_free_vers, true) {
+    let metadata = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &metadata_shallow_versions), ..Default::default() };
+    let lfi = match metadata.to_file_info(bucket, object, "", incl_free_vers, true) {
         Ok(lfi) => lfi,
         Err(err) => {
             // No version in quorum proves absence only when every drive answered.
@@ -146,9 +146,9 @@ pub(crate) fn has_version(xl: Option<&XlMetaV2>, incl_free_vers: bool) -> bool {
 //	  errs: errors from reading xl.meta in all disks
 //	   err: reduced errs
 //	bucket: the object name in question
-pub(crate) fn should_check_for_dangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys: &SysDirs) -> bool {
+pub(crate) fn should_check_for_dangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys_dirs: &SysDirs) -> bool {
     // Avoid data in .minio.sys for now
-    if bucket == sys.meta() {
+    if bucket == sys_dirs.meta() {
         return false;
     }
     // Check if we have a read quorum issue
@@ -190,8 +190,8 @@ impl ErasureObjects {
         let (raw, mut errs) = read_all_raw_file_info(&online, bucket, object, false).await;
         // TODO(port): ctx.Err() check dropped (no context)
         let mut absent = true;
-        for err in errs.iter() {
-            absent = absent && err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string());
+        for error in errs.iter() {
+            absent = absent && error.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string());
         }
         if absent {
             return Ok((FileInfo::default(), true));
@@ -199,8 +199,8 @@ impl ErasureObjects {
 
         // Keep the same latest-version and actual object parity quorum as GET,
         // without its opportunistic dangling deletion or generic NotFound mapping.
-        let meta = pick_latest_quorum_files_info(&raw, &mut errs, bucket, object, false, false);
-        let qres = object_quorum_from_meta(&GLOBAL_CONTEXT, &meta, &mut errs, self.default_parity_count as i64);
+        let metadata = pick_latest_quorum_files_info(&raw, &mut errs, bucket, object, false, false);
+        let qres = object_quorum_from_meta(&GLOBAL_CONTEXT, &metadata, &mut errs, self.default_parity_count as i64);
         let (quorum, qerr) = match qres {
             Ok((q, _)) => (q, reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &g14_ignored_targets(), q)),
             Err(e) => (0, Some(e)),
@@ -208,15 +208,15 @@ impl ErasureObjects {
         if qerr.is_some() {
             return Err(listing_read_quorum_error(bucket, object));
         }
-        let (_, mod_time, etag) = list_online_disks(&disks, &meta, &errs, quorum);
-        let fi = pick_valid_file_info(&GLOBAL_CONTEXT, &meta, mod_time, &etag, quorum);
-        match fi {
+        let (_, mod_time, etag) = list_online_disks(&disks, &metadata, &errs, quorum);
+        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &metadata, mod_time, &etag, quorum);
+        match file_info {
             Err(_) => Err(listing_read_quorum_error(bucket, object)),
-            Ok(fi) => {
-                if !fi.deleted && fi.erasure.distribution.len() != disks.len() {
+            Ok(file_info) => {
+                if !file_info.deleted && file_info.erasure.distribution.len() != disks.len() {
                     return Err(listing_read_quorum_error(bucket, object));
                 }
-                Ok((fi, false))
+                Ok((file_info, false))
             }
         }
     }

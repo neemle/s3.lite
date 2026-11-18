@@ -343,20 +343,20 @@ pub(crate) struct NetperfReader {
 }
 
 impl NetperfReader {
-    pub fn read_into(&self, b: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
         let m = self;
         if m.eof.is_cancelled() {
             return Ok(0); // io.EOF
         }
-        let n = std::cmp::min(b.len(), m.buf.len());
-        b[..n].copy_from_slice(&m.buf[..n]);
+        let n = std::cmp::min(bytes.len(), m.buf.len());
+        bytes[..n].copy_from_slice(&m.buf[..n]);
         m.n.fetch_add(n as u64, Ordering::SeqCst);
         Ok(n)
     }
 }
 
 impl Read for &NetperfReader {
-    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        NetperfReader::read_into(self, b)
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        NetperfReader::read_into(self, bytes)
     }
 }

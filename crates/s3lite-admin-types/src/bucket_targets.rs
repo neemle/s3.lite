@@ -14,8 +14,8 @@ pub(crate) mod admin_duration_ns {
         (v.as_nanos() as i64).serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Duration, D::Error> {
-        let n = i64::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Duration, D::Error> {
+        let n = i64::deserialize(deserializer)?;
         Ok(Duration::from_nanos(if n < 0 { 0 } else { n as u64 }))
     }
 
@@ -76,19 +76,19 @@ impl std::fmt::Display for ARN {
 }
 
 /// ParseARN return ARN struct from string in arn format.
-pub fn parse_arn(s: &str) -> Result<ARN> {
+pub fn parse_arn(text: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:<Type>:<REGION>:<ID>:<remote-bucket>
-    if !s.starts_with("arn:minio:") {
-        return Err(anyhow!("Invalid ARN {s}"));
+    if !text.starts_with("arn:minio:") {
+        return Err(anyhow!("Invalid ARN {text}"));
     }
 
-    let tokens: Vec<&str> = s.split(':').collect();
+    let tokens: Vec<&str> = text.split(':').collect();
     if tokens.len() != 6 {
-        return Err(anyhow!("Invalid ARN {s}"));
+        return Err(anyhow!("Invalid ARN {text}"));
     }
 
     if tokens[4] == "" || tokens[5] == "" {
-        return Err(anyhow!("Invalid ARN {s}"));
+        return Err(anyhow!("Invalid ARN {text}"));
     }
 
     Ok(ARN {
@@ -210,9 +210,9 @@ pub struct BucketTargets {
     pub targets: Vec<BucketTarget>,
 }
 
-fn targets_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<BucketTarget>, D::Error> {
+fn targets_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<BucketTarget>, D::Error> {
     use serde::Deserialize;
-    Ok(Option::<Vec<BucketTarget>>::deserialize(d)?.unwrap_or_default())
+    Ok(Option::<Vec<BucketTarget>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 impl BucketTargets {

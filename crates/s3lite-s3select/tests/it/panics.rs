@@ -5,15 +5,15 @@ use crate::support::{request, run, Outcome, CSV_OUT};
 use s3lite_s3select::internal::s3select::sql;
 use s3lite_testkit::catch_panic;
 
-fn run_sync(object: &[u8], req: &str) -> Outcome {
+fn run_sync(object: &[u8], request: &str) -> Outcome {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    rt.block_on(run(object, req))
+    rt.block_on(run(object, request))
 }
 
-fn assert_no_panic(label: &str, object: &[u8], req: &str) -> Outcome {
-    match catch_panic(|| run_sync(object, req)) {
+fn assert_no_panic(label: &str, object: &[u8], request: &str) -> Outcome {
+    match catch_panic(|| run_sync(object, request)) {
         Ok(o) => o,
-        Err(msg) => panic!("{label}: panicked: {msg}"),
+        Err(message) => panic!("{label}: panicked: {message}"),
     }
 }
 
@@ -29,8 +29,8 @@ impl Rng {
     }
 }
 
-fn mutate(src: &[u8], rng: &mut Rng) -> Vec<u8> {
-    let mut v = src.to_vec();
+fn mutate(source: &[u8], rng: &mut Rng) -> Vec<u8> {
+    let mut v = source.to_vec();
     for _ in 0..1 + rng.next() % 4 {
         let at = (rng.next() as usize) % v.len().max(1);
         match rng.next() % 4 {
@@ -78,9 +78,9 @@ fn nesting_at_the_limit_parses_and_beyond_it_is_a_clean_error() {
     assert_eq!(parse_error(&ok), None);
     for depth in [33usize, 100, 5000] {
         let q = format!("select * from s3object where {}1=1{}", "(".repeat(depth), ")".repeat(depth));
-        let (code, msg) = parse_error(&q).unwrap_or_else(|| panic!("depth {depth} must be rejected"));
+        let (code, message) = parse_error(&q).unwrap_or_else(|| panic!("depth {depth} must be rejected"));
         assert_eq!(code, "ParseSelectFailure");
-        assert!(msg.contains("nested too deeply"), "{msg}");
+        assert!(message.contains("nested too deeply"), "{message}");
         let f = format!("select {}1{} from s3object", "coalesce(".repeat(depth), ")".repeat(depth));
         assert!(parse_error(&f).is_some(), "function nesting {depth}");
     }
@@ -90,8 +90,8 @@ fn nesting_at_the_limit_parses_and_beyond_it_is_a_clean_error() {
 fn long_not_chains_are_bounded_too() {
     let q = |n: usize| format!("select * from s3object where {}a = 1", "not ".repeat(n));
     assert_eq!(parse_error(&q(150)), None);
-    let (_, msg) = parse_error(&q(250)).expect("250 NOTs are rejected");
-    assert!(msg.contains("nested too deeply"), "{msg}");
+    let (_, message) = parse_error(&q(250)).expect("250 NOTs are rejected");
+    assert!(message.contains("nested too deeply"), "{message}");
 }
 
 #[test]
@@ -124,18 +124,18 @@ fn malformed_csv_objects_end_in_a_message_not_a_panic() {
         ("empty object", b""),
         ("quote in the middle", b"a,b\nx\"y,z\"w\n"),
     ];
-    for (label, obj) in cases {
+    for (label, object) in cases {
         // an object without a data row after the header is rejected by `Open` (EOF); everything else streams
-        assert_no_panic(label, obj, &request("select * from s3object", CSV_IN, CSV_OUT));
+        assert_no_panic(label, object, &request("select * from s3object", CSV_IN, CSV_OUT));
     }
 }
 
 #[test]
 fn an_oversized_csv_record_is_an_error_event() {
-    let mut obj = b"a,b\n".to_vec();
-    obj.extend(std::iter::repeat_n(b'x', 2 << 20));
-    obj.extend_from_slice(b",1\n");
-    let o = assert_no_panic("2 MiB field", &obj, &request("select * from s3object", CSV_IN, CSV_OUT));
+    let mut object = b"a,b\n".to_vec();
+    object.extend(std::iter::repeat_n(b'x', 2 << 20));
+    object.extend_from_slice(b",1\n");
+    let o = assert_no_panic("2 MiB field", &object, &request("select * from s3object", CSV_IN, CSV_OUT));
     assert!(o.stream_error.is_some() || o.request_error.is_some(), "{:?}", o.messages);
 }
 
@@ -152,10 +152,10 @@ fn malformed_json_objects_end_in_a_message_not_a_panic() {
         ("invalid utf8", b"{\"a\":\"\xff\xfe\"}\n".to_vec()),
         ("only whitespace", b" \n\t\n".to_vec()),
     ];
-    for (label, obj) in cases {
+    for (label, object) in cases {
         for ty in ["LINES", "DOCUMENT"] {
             let inp = format!("<JSON><Type>{ty}</Type></JSON>");
-            assert_no_panic(label, &obj, &request("select * from s3object s", &inp, JSON_OUT));
+            assert_no_panic(label, &object, &request("select * from s3object s", &inp, JSON_OUT));
         }
     }
 }

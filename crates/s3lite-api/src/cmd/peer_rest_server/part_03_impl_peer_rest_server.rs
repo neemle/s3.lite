@@ -71,13 +71,13 @@ impl PeerRESTServer {
         if bucket_name == "" {
             return (BucketStats::default(), grid::new_remote_err_string("Bucket name is missing"));
         }
-        let Some(st) = self.app.repl.replication_stats.load_full() else {
+        let Some(state) = self.app.repl.replication_stats.load_full() else {
             return (BucketStats::default(), None);
         };
         let bs = BucketStats {
-            replication_stats: st.get_value(&bucket_name),
-            queue_stats: ReplicationQueueStats { nodes: vec![st.get_node_queue_stats(&bucket_name)], ..Default::default() },
-            proxy_stats: st.get_proxy_stats(&bucket_name), ..Default::default()
+            replication_stats: state.get_value(&bucket_name),
+            queue_stats: ReplicationQueueStats { nodes: vec![state.get_node_queue_stats(&bucket_name)], ..Default::default() },
+            proxy_stats: state.get_proxy_stats(&bucket_name), ..Default::default()
         };
         (bs, None)
     }
@@ -88,8 +88,8 @@ impl PeerRESTServer {
         if obj_api.is_none() {
             return (SRMetricsSummary::default(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        if let Some(st) = self.app.repl.replication_stats.load_full() {
-            let sm = st.get_sr_metrics_for_node();
+        if let Some(state) = self.app.repl.replication_stats.load_full() {
+            let sm = state.get_sr_metrics_for_node();
             return (sm, None);
         }
         (SRMetricsSummary::default(), None)
@@ -110,7 +110,7 @@ impl PeerRESTServer {
         }
         let obj_api = obj_api.unwrap();
 
-        let meta = match load_bucket_metadata(self.app, &Ctx::background(), &obj_api, &bucket_name).await {
+        let metadata = match load_bucket_metadata(self.app, &Ctx::background(), &obj_api, &bucket_name).await {
             Ok(m) => m,
             Err(err) => {
                 return (np, grid::new_remote_err(Some(&err)));
@@ -128,29 +128,29 @@ impl PeerRESTServer {
         // max of per-config timestamps and cannot order whole-record revisions, so a
         // publication guard keyed on it would wrongly reject legitimately newer
         // records (issue #105 follow-up dropped that guard).
-        self.app.buckets.bucket_metadata_sys.set(&bucket_name, meta.clone());
+        self.app.buckets.bucket_metadata_sys.set(&bucket_name, metadata.clone());
 
-        if meta.notification_config.is_some() {
-            self.app.notify.event_notifier.add_rules_map(&bucket_name, meta.notification_config.as_ref().unwrap().to_rules_map());
+        if metadata.notification_config.is_some() {
+            self.app.notify.event_notifier.add_rules_map(&bucket_name, metadata.notification_config.as_ref().unwrap().to_rules_map());
         }
 
-        if meta.bucket_target_config.is_some() {
-            self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, meta.bucket_target_config.as_deref());
+        if metadata.bucket_target_config.is_some() {
+            self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, metadata.bucket_target_config.as_deref());
         }
 
         (np, nerr)
     }
 
-    pub(crate) async fn get_metacache_listing_handler(&self, opts: &mut ListPathOptions) -> (Metacache, Option<grid::RemoteErr>) {
-        let resp = self.app.infra.metacache().get_bucket(&Ctx::background(), &opts.bucket).await.find_cache(opts.clone());
-        (resp, None)
+    pub(crate) async fn get_metacache_listing_handler(&self, options: &mut ListPathOptions) -> (Metacache, Option<grid::RemoteErr>) {
+        let response = self.app.infra.metacache().get_bucket(&Ctx::background(), &options.bucket).await.find_cache(options.clone());
+        (response, None)
     }
 
-    pub(crate) async fn update_metacache_listing_handler(&self, req: &mut Metacache) -> (Metacache, Option<grid::RemoteErr>) {
-        let cache = match self.app.infra.metacache().update_cache_entry(req.clone()).await {
+    pub(crate) async fn update_metacache_listing_handler(&self, request: &mut Metacache) -> (Metacache, Option<grid::RemoteErr>) {
+        let cache = match self.app.infra.metacache().update_cache_entry(request.clone()).await {
             Ok(c) => c,
-            Err(err) => {
-                return (Metacache::default(), grid::new_remote_err(Some(&err)));
+            Err(error) => {
+                return (Metacache::default(), grid::new_remote_err(Some(&error)));
             }
         };
         (cache, None)

@@ -225,8 +225,8 @@ pub(super) fn type_err(method: Type, got: u8) -> Error {
 // ---------------------------------------------------------------------------
 // Prefix handling
 // ---------------------------------------------------------------------------
-pub(super) fn get_type(b: u8) -> Type {
-    match b {
+pub(super) fn get_type(byte: u8) -> Type {
+    match byte {
         0x00..=0x7f => Type::IntType,
         0x80..=0x8f => Type::MapType,
         0x90..=0x9f => Type::ArrayType,
@@ -249,14 +249,14 @@ pub(super) fn get_type(b: u8) -> Type {
 }
 
 /// NextType returns the type of the next object in the slice.
-pub(crate) fn next_type(b: &[u8]) -> Type {
-    if b.is_empty() {
+pub(crate) fn next_type(bytes: &[u8]) -> Type {
+    if bytes.is_empty() {
         return Type::InvalidType;
     }
-    let t = get_type(b[0]);
+    let t = get_type(bytes[0]);
     if t == Type::ExtensionType {
         // extension -1 is time, 5 is msgp time
-        if let Some(et) = extension_type(b)
+        if let Some(et) = extension_type(bytes)
             && (et == 5 || et == -1) {
                 return Type::TimeType;
             }
@@ -264,19 +264,19 @@ pub(crate) fn next_type(b: &[u8]) -> Type {
     t
 }
 
-pub(super) fn extension_type(b: &[u8]) -> Option<i8> {
-    match b.first()? {
-        0xd4..=0xd8 => b.get(1).map(|v| *v as i8),
-        0xc7 => b.get(2).map(|v| *v as i8),
-        0xc8 => b.get(3).map(|v| *v as i8),
-        0xc9 => b.get(5).map(|v| *v as i8),
+pub(super) fn extension_type(bytes: &[u8]) -> Option<i8> {
+    match bytes.first()? {
+        0xd4..=0xd8 => bytes.get(1).map(|v| *v as i8),
+        0xc7 => bytes.get(2).map(|v| *v as i8),
+        0xc8 => bytes.get(3).map(|v| *v as i8),
+        0xc9 => bytes.get(5).map(|v| *v as i8),
         _ => None,
     }
 }
 
 #[inline]
-pub(super) fn need(b: &[u8], n: usize) -> Result<()> {
-    if b.len() < n {
+pub(super) fn need(bytes: &[u8], n: usize) -> Result<()> {
+    if bytes.len() < n {
         Err(err_short_bytes())
     } else {
         Ok(())
@@ -284,16 +284,16 @@ pub(super) fn need(b: &[u8], n: usize) -> Result<()> {
 }
 
 #[inline]
-pub(super) fn be16(b: &[u8]) -> u16 {
-    u16::from_be_bytes([b[0], b[1]])
+pub(super) fn be16(bytes: &[u8]) -> u16 {
+    u16::from_be_bytes([bytes[0], bytes[1]])
 }
 #[inline]
-pub(super) fn be32(b: &[u8]) -> u32 {
-    u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+pub(super) fn be32(bytes: &[u8]) -> u32 {
+    u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 #[inline]
-pub(super) fn be64(b: &[u8]) -> u64 {
-    u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+pub(super) fn be64(bytes: &[u8]) -> u64 {
+    u64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]])
 }
 
 // ---------------------------------------------------------------------------
@@ -301,38 +301,38 @@ pub(super) fn be64(b: &[u8]) -> u64 {
 // ---------------------------------------------------------------------------
 
 /// ReadNilBytes tries to read a "nil" byte off of 'b' and return the remaining bytes.
-pub fn read_nil_bytes(b: &[u8]) -> Result<&[u8]> {
-    need(b, 1)?;
-    if b[0] != 0xc0 {
-        return Err(type_err(Type::NilType, b[0]));
+pub fn read_nil_bytes(bytes: &[u8]) -> Result<&[u8]> {
+    need(bytes, 1)?;
+    if bytes[0] != 0xc0 {
+        return Err(type_err(Type::NilType, bytes[0]));
     }
-    Ok(&b[1..])
+    Ok(&bytes[1..])
 }
 
 /// ReadMapHeaderBytes reads a map header size from 'b' and returns the remaining bytes. A map of n entries needs at
 /// least 2n bytes (key and value are one byte each at the least), so a larger count is ErrShortBytes: a corrupt
 /// 32-bit count must not let callers size a collection from it (`HashMap::with_capacity(4G)` aborts the process).
-pub fn read_map_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let (n, rest) = read_map_header_raw(b)?;
+pub fn read_map_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = read_map_header_raw(bytes)?;
     bounded_count(n, 2, rest)
 }
 
 /// ReadMapHeaderRaw is ReadMapHeaderBytes without the count check, for the streaming Reader whose buffer
 /// does not hold the entries yet.
-pub(super) fn read_map_header_raw(b: &[u8]) -> Result<(u32, &[u8])> {
-    need(b, 1)?;
-    let l = b[0];
+pub(super) fn read_map_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    need(bytes, 1)?;
+    let l = bytes[0];
     if l & 0xf0 == 0x80 {
-        return Ok(((l & 0x0f) as u32, &b[1..]));
+        return Ok(((l & 0x0f) as u32, &bytes[1..]));
     }
     match l {
         0xde => {
-            need(b, 3)?;
-            Ok((be16(&b[1..]) as u32, &b[3..]))
+            need(bytes, 3)?;
+            Ok((be16(&bytes[1..]) as u32, &bytes[3..]))
         }
         0xdf => {
-            need(b, 5)?;
-            Ok((be32(&b[1..]), &b[5..]))
+            need(bytes, 5)?;
+            Ok((be32(&bytes[1..]), &bytes[5..]))
         }
         _ => Err(type_err(Type::MapType, l)),
     }
@@ -340,26 +340,26 @@ pub(super) fn read_map_header_raw(b: &[u8]) -> Result<(u32, &[u8])> {
 
 /// ReadArrayHeaderBytes attempts to read the array header size off of 'b' and return the size and remaining bytes.
 /// An array of n elements needs at least n bytes, so a larger count is ErrShortBytes (see ReadMapHeaderBytes).
-pub fn read_array_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let (n, rest) = read_array_header_raw(b)?;
+pub fn read_array_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = read_array_header_raw(bytes)?;
     bounded_count(n, 1, rest)
 }
 
 /// ReadArrayHeaderRaw is ReadArrayHeaderBytes without the count check (streaming Reader).
-pub(super) fn read_array_header_raw(b: &[u8]) -> Result<(u32, &[u8])> {
-    need(b, 1)?;
-    let l = b[0];
+pub(super) fn read_array_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
+    need(bytes, 1)?;
+    let l = bytes[0];
     if l & 0xf0 == 0x90 {
-        return Ok(((l & 0x0f) as u32, &b[1..]));
+        return Ok(((l & 0x0f) as u32, &bytes[1..]));
     }
     match l {
         0xdc => {
-            need(b, 3)?;
-            Ok((be16(&b[1..]) as u32, &b[3..]))
+            need(bytes, 3)?;
+            Ok((be16(&bytes[1..]) as u32, &bytes[3..]))
         }
         0xdd => {
-            need(b, 5)?;
-            Ok((be32(&b[1..]), &b[5..]))
+            need(bytes, 5)?;
+            Ok((be32(&bytes[1..]), &bytes[5..]))
         }
         _ => Err(type_err(Type::ArrayType, l)),
     }
@@ -373,24 +373,24 @@ fn bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<(u32, &[u8])> {
     Ok((n, rest))
 }
 
-pub(super) fn read_str_header(b: &[u8], allow_bin: bool) -> Result<(usize, &[u8])> {
-    need(b, 1)?;
-    let l = b[0];
+pub(super) fn read_str_header(bytes: &[u8], allow_bin: bool) -> Result<(usize, &[u8])> {
+    need(bytes, 1)?;
+    let l = bytes[0];
     if l & 0xe0 == 0xa0 {
-        return Ok(((l & 0x1f) as usize, &b[1..]));
+        return Ok(((l & 0x1f) as usize, &bytes[1..]));
     }
     match l {
         0xd9 | 0xc4 if l == 0xd9 || allow_bin => {
-            need(b, 2)?;
-            Ok((b[1] as usize, &b[2..]))
+            need(bytes, 2)?;
+            Ok((bytes[1] as usize, &bytes[2..]))
         }
         0xda | 0xc5 if l == 0xda || allow_bin => {
-            need(b, 3)?;
-            Ok((be16(&b[1..]) as usize, &b[3..]))
+            need(bytes, 3)?;
+            Ok((be16(&bytes[1..]) as usize, &bytes[3..]))
         }
         0xdb | 0xc6 if l == 0xdb || allow_bin => {
-            need(b, 5)?;
-            Ok((be32(&b[1..]) as usize, &b[5..]))
+            need(bytes, 5)?;
+            Ok((be32(&bytes[1..]) as usize, &bytes[5..]))
         }
         _ => Err(type_err(Type::StrType, l)),
     }

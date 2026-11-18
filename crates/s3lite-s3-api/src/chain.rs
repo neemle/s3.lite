@@ -13,8 +13,8 @@ pub(crate) type IndexFn = Arc<dyn Fn() -> Vec<u8> + Send + Sync>;
 pub(crate) struct ArcHashRead(pub Arc<hash::Reader>);
 
 impl std::io::Read for ArcHashRead {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read_shared(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_shared(buffer)
     }
 }
 
@@ -31,8 +31,8 @@ impl etag::Tagger for HashTagger {
 pub(crate) struct CloserRead(pub Arc<dyn io::ReadCloser>);
 
 impl std::io::Read for CloserRead {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read_into(buf).map_err(std::io::Error::other)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_into(buffer).map_err(std::io::Error::other)
     }
 }
 
@@ -54,8 +54,8 @@ impl Chain {
 }
 
 impl std::io::Read for Chain {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.r.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.r.read(buffer)
     }
 }
 
@@ -82,9 +82,9 @@ pub(crate) fn seal_index(key: crypto::ObjectKey, cb: IndexFn) -> IndexFn {
 }
 
 /// Seals the compression index of the options when the object is encrypted.
-pub(crate) fn seal_options_index(opts: &mut ObjectOptions, key: &crypto::ObjectKey) {
-    if let Some(cb) = opts.index_cb.take() {
-        opts.index_cb = Some(seal_index(key.clone(), cb));
+pub(crate) fn seal_options_index(options: &mut ObjectOptions, key: &crypto::ObjectKey) {
+    if let Some(cb) = options.index_cb.take() {
+        options.index_cb = Some(seal_index(key.clone(), cb));
     }
 }
 

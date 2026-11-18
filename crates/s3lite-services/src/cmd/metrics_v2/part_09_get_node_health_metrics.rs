@@ -6,10 +6,10 @@ use std::sync::atomic::Ordering;
 use crate::internal::logger;
 use super::*;
 
-pub(crate) fn get_node_health_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_node_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
@@ -30,10 +30,10 @@ pub(crate) fn get_node_health_metrics(app: &'static AppState, opts: MetricsGroup
     Arc::new(mg)
 }
 
-pub(crate) fn get_srv_healing_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_healing_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
@@ -100,10 +100,10 @@ pub(crate) fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
     m
 }
 
-pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(1),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
@@ -111,7 +111,7 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOp
             return vec![];
         }
 
-        let st = app.infra.lock_server.read().clone().unwrap().stats();
+        let state = app.infra.lock_server.read().clone().unwrap().stats();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
         metrics.push(MetricV2 {
@@ -122,7 +122,7 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOp
                 help: "Number of current locks on this peer".to_string(),
                 type_: GAUGE_METRIC,
             },
-            value: st.total as f64,
+            value: state.total as f64,
             ..Default::default()
         });
         metrics.push(MetricV2 {
@@ -133,7 +133,7 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOp
                 help: "Number of current WRITE locks on this peer".to_string(),
                 type_: GAUGE_METRIC,
             },
-            value: st.writes as f64,
+            value: state.writes as f64,
             ..Default::default()
         });
         metrics.push(MetricV2 {
@@ -144,7 +144,7 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOp
                 help: "Number of current READ locks on this peer".to_string(),
                 type_: GAUGE_METRIC,
             },
-            value: st.reads as f64,
+            value: state.reads as f64,
             ..Default::default()
         });
         metrics
@@ -152,10 +152,10 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOp
     Arc::new(mg)
 }
 
-pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_notification_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
@@ -207,7 +207,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                 value: nstats.total_events as f64,
                 ..Default::default()
             });
-            for (id, st) in nstats.target_stats.iter() {
+            for (id, state) in nstats.target_stats.iter() {
                 metrics.push(MetricV2 {
                     description: MetricDescription {
                         namespace: SRV_NAMESPACE.into(),
@@ -217,7 +217,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                         type_: COUNTER_METRIC,
                     },
                     variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
-                    value: st.total_events as f64,
+                    value: state.total_events as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
@@ -229,7 +229,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                         type_: COUNTER_METRIC,
                     },
                     variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
-                    value: st.failed_events as f64,
+                    value: state.failed_events as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
@@ -241,7 +241,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                         type_: GAUGE_METRIC,
                     },
                     variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
-                    value: st.current_send_calls as f64,
+                    value: state.current_send_calls as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
@@ -253,7 +253,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                         type_: GAUGE_METRIC,
                     },
                     variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
-                    value: st.current_queue as f64,
+                    value: state.current_queue as f64,
                     ..Default::default()
                 });
             }
@@ -261,7 +261,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
 
         // Audit and system:
         let audit = logger::current_stats();
-        for (id, st) in audit.iter() {
+        for (id, state) in audit.iter() {
             metrics.push(MetricV2 {
                 description: MetricDescription {
                     namespace: SRV_NAMESPACE.into(),
@@ -271,7 +271,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                     type_: GAUGE_METRIC,
                 },
                 variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
-                value: st.queue_length as f64,
+                value: state.queue_length as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
@@ -283,7 +283,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                     type_: COUNTER_METRIC,
                 },
                 variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
-                value: st.total_messages as f64,
+                value: state.total_messages as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
@@ -295,7 +295,7 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGrou
                     type_: COUNTER_METRIC,
                 },
                 variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
-                value: st.failed_messages as f64,
+                value: state.failed_messages as f64,
                 ..Default::default()
             });
         }

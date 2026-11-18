@@ -43,7 +43,7 @@ fn install_process_hooks() {
 
 /// The lower crates sit below the logger: hand each the sink it reports through.
 fn install_log_sinks(app: App) {
-    s3lite_rt::supervisor::set_log_sink(|msg| internal::logger::error("%s", &[&msg]));
+    s3lite_rt::supervisor::set_log_sink(|message| internal::logger::error("%s", &[&message]));
     // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
     internal::config::install_hooks();
     // s3lite-http sits below the logger: hand its REST client the "log once" and event sinks.

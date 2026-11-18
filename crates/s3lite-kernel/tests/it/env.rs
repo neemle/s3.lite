@@ -11,9 +11,9 @@ fn guard() -> parking_lot::MutexGuard<'static, ()> {
     g
 }
 
-fn set(k: &str, v: &str) {
+fn set(key: &str, v: &str) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(k, v) };
+    unsafe { std::env::set_var(key, v) };
 }
 
 #[test]
@@ -109,17 +109,17 @@ fn serve(status: &'static str, body: &'static str) -> (u16, std::thread::JoinHan
     let h = std::thread::spawn(move || {
         let (mut s, _) = l.accept().unwrap();
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        let mut req = Vec::new();
+        let mut request = Vec::new();
         let mut b = [0u8; 1024];
-        while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
             let n = s.read(&mut b).unwrap();
             if n == 0 {
                 break;
             }
-            req.extend_from_slice(&b[..n]);
+            request.extend_from_slice(&b[..n]);
         }
         write!(s, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
-        String::from_utf8_lossy(&req).into_owned()
+        String::from_utf8_lossy(&request).into_owned()
     });
     (port, h)
 }
@@ -139,13 +139,13 @@ fn lookup_env_plain_values_have_no_credentials() {
 #[test]
 fn lookup_env_fetches_remote_values_with_a_signed_bearer_token_and_caches_them() {
     let _g = guard();
-    let (port, req) = serve("200 OK", "remote-secret");
+    let (port, request) = serve("200 OK", "remote-secret");
     set("S3L_ENV_REMOTE", &format!("env://alice:s3cr3t@127.0.0.1:{port}/vars"));
     let (v, user, pass) = lookup_env("S3L_ENV_REMOTE").unwrap();
     assert_eq!((v.as_str(), user.as_str(), pass.as_str()), ("remote-secret", "alice", "s3cr3t"));
-    let req = req.join().unwrap();
-    assert!(req.starts_with("GET /vars?key=S3L_ENV_REMOTE HTTP/1.1"), "{req}");
-    let auth = req.lines().find(|l| l.to_ascii_lowercase().starts_with("authorization:")).expect("authorization header");
+    let request = request.join().unwrap();
+    assert!(request.starts_with("GET /vars?key=S3L_ENV_REMOTE HTTP/1.1"), "{request}");
+    let auth = request.lines().find(|l| l.to_ascii_lowercase().starts_with("authorization:")).expect("authorization header");
     let token = auth.split("Bearer ").nth(1).unwrap().trim();
     let parts: Vec<&str> = token.split('.').collect();
     assert_eq!(parts.len(), 3, "compact JWT");

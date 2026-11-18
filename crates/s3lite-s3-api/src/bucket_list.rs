@@ -15,22 +15,22 @@ use s3s::{s3_error, S3Request, S3Response, S3Result};
 /// The most buckets one answer may hold (the S3 API's own limit of `max-buckets`).
 const MAX_BUCKETS: i32 = 10_000;
 
-pub(crate) async fn list_buckets(req: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
-    let cx = Cx::of("ListBuckets", &req, "", "")?;
-    let caller = req.extensions.get::<Caller>().cloned().ok_or_else(|| cx.deny(ERR_ACCESS_DENIED))?;
-    let page = Paging::of(&req.input)?;
-    let code = authorize_request_with(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;
+pub(crate) async fn list_buckets(request: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
+    let context = Cx::of("ListBuckets", &request, "", "")?;
+    let caller = request.extensions.get::<Caller>().cloned().ok_or_else(|| context.deny(ERR_ACCESS_DENIED))?;
+    let page = Paging::of(&request.input)?;
+    let code = authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;
     if code != ERR_NONE && code != ERR_ACCESS_DENIED {
-        return Err(cx.deny(code));
+        return Err(context.deny(code));
     }
-    let mut all = cx.objects.list_buckets(&cx.ctx, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
+    let mut all = context.objects.list_buckets(&context.ctx, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
     if code == ERR_ACCESS_DENIED {
-        all = visible(&cx, &caller, all).await;
+        all = visible(&context, &caller, all).await;
         if all.is_empty() {
-            return Err(cx.deny(ERR_ACCESS_DENIED));
+            return Err(context.deny(ERR_ACCESS_DENIED));
         }
     }
-    Ok(S3Response::new(output(&cx, &page, all)))
+    Ok(S3Response::new(output(&context, &page, all)))
 }
 
 /// The filter and paging parameters of the request.
@@ -70,8 +70,8 @@ impl Paging {
     }
 }
 
-fn output(cx: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
-    let region = non_empty(&cx.state.cfg.site.read().region()).unwrap_or_else(|| "us-east-1".to_string());
+fn output(context: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
+    let region = non_empty(&context.state.cfg.site.read().region()).unwrap_or_else(|| "us-east-1".to_string());
     let (shown, next) = page.select(all, &region);
     let buckets = shown
         .iter()
@@ -92,14 +92,14 @@ fn output(cx: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
 
 /// The buckets the policies of the caller let it list (or locate) when it may not list all of them. The request carries no
 /// `prefix` or `delimiter`, so the conditions of such a policy see no value of `s3:prefix` and `s3:delimiter`.
-async fn visible(cx: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketInfo> {
-    let Some(iam) = cx.state.iam.iam_sys.read().clone() else { return Vec::new() };
+async fn visible(context: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketInfo> {
+    let Some(iam) = context.state.iam.iam_sys.read().clone() else { return Vec::new() };
     let args = |bucket: &str, action: policy::Action| policy::Args {
         account_name: caller.cred.access_key.clone(),
         groups: caller.cred.groups.clone(),
         action: action,
         bucket_name: bucket.to_string(),
-        condition_values: get_condition_values(&cx.state.iam, &cx.head, "", &caller.cred),
+        condition_values: get_condition_values(&context.state.iam, &context.head, "", &caller.cred),
         is_owner: caller.owner,
         object_name: String::new(),
         claims: caller.cred.claims.clone(),

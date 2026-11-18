@@ -14,11 +14,11 @@ async fn exercise<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
     out.push(format!("info={}", l.get_bucket_info(&c, "photos", BucketOptions::default()).await.unwrap().name));
     out.push(format!("missing={}", l.get_bucket_info(&c, "nope", BucketOptions { deleted: true, ..Default::default() }).await.unwrap_err()));
     out.push(format!("buckets={}", l.list_buckets(&c, BucketOptions::default()).await.unwrap().len()));
-    let oi = l
+    let object_info = l
         .get_object_info(&c, "photos", "a.jpg", ObjectOptions { version_id: "v1".to_string(), ..Default::default() })
         .await
         .unwrap();
-    out.push(format!("object={}/{}", oi.bucket, oi.name));
+    out.push(format!("object={}/{}", object_info.bucket, object_info.name));
     let del = l.delete_object(&c, "photos", "a.jpg", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
     out.push(format!("delete_marker={}", del.delete_marker));
     let (deleted, errs) = l.delete_objects(&c, "photos", vec![Default::default(), Default::default()], ObjectOptions::default()).await;
@@ -27,8 +27,8 @@ async fn exercise<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
     let _ = l.backend_info();
     let _ = l.storage_info(&c, true).await;
     let _ = l.local_storage_info(&c, false).await;
-    let (item, err) = l.heal_object(&c, ObjectRef::new("photos", "a.jpg"), "v1", Default::default()).await;
-    out.push(format!("heal={}/{} err={}", item.bucket, item.object, err.unwrap()));
+    let (item, error) = l.heal_object(&c, ObjectRef::new("photos", "a.jpg"), "v1", Default::default()).await;
+    out.push(format!("heal={}/{} err={}", item.bucket, item.object, error.unwrap()));
     let _ = l.health(&c, Default::default()).await;
     let _lock = l.new_ns_lock("photos", &["x", "y"]);
     let _lock = l.new_object_ns_lock("photos", "a.jpg");
@@ -80,8 +80,8 @@ async fn forwarding_impls_reach_the_inner_layer_with_the_same_arguments_and_resu
 #[tokio::test]
 async fn the_options_reach_the_layer_unchanged_through_the_forwarders() {
     let arc = Arc::new(FakeObjectLayer::default());
-    let opts = ObjectOptions { version_id: "v9".to_string(), no_lock: true, part_number: 4, ..Default::default() };
-    <Arc<FakeObjectLayer> as ObjectLayer>::get_object_info(&arc, &ctx(), "b", "o", opts).await.unwrap();
+    let options = ObjectOptions { version_id: "v9".to_string(), no_lock: true, part_number: 4, ..Default::default() };
+    <Arc<FakeObjectLayer> as ObjectLayer>::get_object_info(&arc, &ctx(), "b", "o", options).await.unwrap();
     let seen = arc.last_opts.lock().unwrap().clone().unwrap();
     assert_eq!((seen.version_id.as_str(), seen.no_lock, seen.part_number), ("v9", true, 4));
 }
@@ -124,8 +124,8 @@ async fn get_object_copies_the_body_to_the_writer_and_closes_the_reader() {
 async fn get_object_reports_a_failing_writer() {
     let layer = FakeObjectLayer::default();
     *layer.body.lock().unwrap() = vec![1, 2, 3];
-    let err = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", start_offset: 0, length: 3, etag: "" }, &mut FailWriter, ObjectOptions::default()).await.unwrap_err();
-    assert!(err.to_string().contains("writer closed"), "{err}");
+    let error = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", start_offset: 0, length: 3, etag: "" }, &mut FailWriter, ObjectOptions::default()).await.unwrap_err();
+    assert!(error.to_string().contains("writer closed"), "{error}");
     assert_eq!(layer.closed.load(std::sync::atomic::Ordering::SeqCst), 1, "the reader is released also when the copy fails");
 }
 
@@ -134,7 +134,7 @@ async fn get_object_passes_a_layer_error_through() {
     let layer = FakeObjectLayer::default();
     *layer.get_error.lock().unwrap() = Some("object not found".to_string());
     let mut sink: Vec<u8> = Vec::new();
-    let err = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "missing", start_offset: 0, length: 1, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap_err();
-    assert_eq!(err.to_string(), "object not found");
+    let error = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "missing", start_offset: 0, length: 1, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap_err();
+    assert_eq!(error.to_string(), "object not found");
     assert!(sink.is_empty(), "no partial output when the layer fails");
 }

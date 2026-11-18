@@ -59,8 +59,8 @@ fn validation_rejects_the_documented_invalid_configurations() {
         ("days zero", EXPIRE_LOGS.replace("<Days>30", "<Days>0"), "Days must be positive integer"),
     ];
     for (name, rules, needle) in cases {
-        let err = parse(&rules).and_then(|lc| lc.ensure_valid(&no_lock())).expect_err(name);
-        assert!(err.to_string().contains(needle), "{name}: {err}");
+        let error = parse(&rules).and_then(|lc| lc.ensure_valid(&no_lock())).expect_err(name);
+        assert!(error.to_string().contains(needle), "{name}: {error}");
     }
 }
 
@@ -77,8 +77,8 @@ fn a_locked_bucket_rejects_rules_that_delete_all_versions() {
 #[test]
 fn more_than_a_thousand_rules_are_refused() {
     let many: String = (0..1001).map(|i| EXPIRE_LOGS.replace("expire-logs", &format!("r{i}"))).collect();
-    let err = parse(&many).unwrap().ensure_valid(&no_lock()).expect_err("1001 rules");
-    assert!(err.to_string().contains("1000"), "{err}");
+    let error = parse(&many).unwrap().ensure_valid(&no_lock()).expect_err("1001 rules");
+    assert!(error.to_string().contains("1000"), "{error}");
 }
 
 #[test]
@@ -86,8 +86,8 @@ fn an_expiration_date_must_sit_on_midnight_utc() {
     let ok = EXPIRE_LOGS.replace("<Days>30</Days>", "<Date>2030-01-01T00:00:00Z</Date>");
     parse(&ok).unwrap().ensure_valid(&no_lock()).unwrap();
     let bad = EXPIRE_LOGS.replace("<Days>30</Days>", "<Date>2030-01-01T10:00:00Z</Date>");
-    let err = parse(&bad).expect_err("the date is checked while parsing");
-    assert!(err.to_string().contains("'Date' must be at midnight GMT"), "{err}");
+    let error = parse(&bad).expect_err("the date is checked while parsing");
+    assert!(error.to_string().contains("'Date' must be at midnight GMT"), "{error}");
 }
 
 #[test]

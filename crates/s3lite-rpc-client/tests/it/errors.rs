@@ -126,9 +126,9 @@ fn eof_texts_become_an_unexpected_eof_io_error() {
 
 #[test]
 fn unknown_texts_are_returned_unchanged() {
-    let err = to_storage_err(plain("some other peer failure"));
-    assert!(s3lite_errkit::find::<_, StorageError>(&err).is_none());
-    assert_eq!(err.to_string(), "some other peer failure");
+    let error = to_storage_err(plain("some other peer failure"));
+    assert!(s3lite_errkit::find::<_, StorageError>(&error).is_none());
+    assert_eq!(error.to_string(), "some other peer failure");
 }
 
 #[test]

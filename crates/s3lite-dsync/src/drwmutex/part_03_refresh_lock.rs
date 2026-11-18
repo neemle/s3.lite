@@ -11,22 +11,22 @@ async fn refresh_one(
     ctx: CancellationToken,
     args: LockArgs,
     timeout: Duration,
-    tx: tokio::sync::mpsc::UnboundedSender<RefreshResult>,
+    sender: tokio::sync::mpsc::UnboundedSender<RefreshResult>,
 ) {
     let Some(c) = c else {
-        let _ = tx.send(RefreshResult { offline: true, refreshed: false });
+        let _ = sender.send(RefreshResult { offline: true, refreshed: false });
         return;
     };
 
     let (ctx, _cancel) = with_timeout(&ctx, timeout);
 
     match c.refresh(ctx, args.clone()).await {
-        Err(err) => {
-            let _ = tx.send(RefreshResult { offline: true, refreshed: false });
-            log(format!("dsync: Unable to call Refresh failed with {} for {:?} at {}\n", err, args, c.string()));
+        Err(error) => {
+            let _ = sender.send(RefreshResult { offline: true, refreshed: false });
+            log(format!("dsync: Unable to call Refresh failed with {} for {:?} at {}\n", error, args, c.string()));
         }
         Ok(refreshed) => {
-            let _ = tx.send(RefreshResult { offline: false, refreshed });
+            let _ = sender.send(RefreshResult { offline: false, refreshed });
             if !refreshed {
                 log(format!("dsync: Refresh returned false for {:?} at {}\n", args, c.string()));
             }
@@ -43,14 +43,14 @@ async fn refresh_one(
 // and returns how many lockers did not know the lock.
 async fn tally_refreshes(
     ctx: &CancellationToken,
-    rx: &mut tokio::sync::mpsc::UnboundedReceiver<RefreshResult>,
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<RefreshResult>,
     clients: usize,
     quorum: isize,
 ) -> Result<isize> {
     let (mut lock_not_found, mut lock_refreshed): (isize, isize) = (0, 0);
     for _ in 0..clients {
         let r = tokio::select! {
-            r = rx.recv() => r,
+            r = receiver.recv() => r,
             // Refreshing is canceled
             _ = ctx.cancelled() => return Err(anyhow!("context canceled")),
         };
@@ -76,7 +76,7 @@ pub async fn refresh_lock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, _s
     let (rest_clnts, _) = (ds.get_lockers)();
 
     // Create channel for results (Go: buffered channel of size equal to total number of nodes).
-    let (tx, mut rx) = unbounded_channel::<RefreshResult>();
+    let (sender, mut receiver) = unbounded_channel::<RefreshResult>();
 
     let args = LockArgs {
         uid: id.to_string(),
@@ -86,14 +86,14 @@ pub async fn refresh_lock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, _s
 
     for c in rest_clnts.iter() {
         // Send refresh request to all nodes
-        tokio::spawn(refresh_one(c.clone(), ctx.clone(), args.clone(), refresh_call_timeout, tx.clone()));
+        tokio::spawn(refresh_one(c.clone(), ctx.clone(), args.clone(), refresh_call_timeout, sender.clone()));
     }
-    drop(tx);
+    drop(sender);
 
-    let lock_not_found = tally_refreshes(ctx, &mut rx, rest_clnts.len(), quorum).await?;
+    let lock_not_found = tally_refreshes(ctx, &mut receiver, rest_clnts.len(), quorum).await?;
 
     // We may have some unused results in rx; dropping rx lets the tasks finish (their sends are ignored).
-    drop(rx);
+    drop(receiver);
 
     let no_quorum = lock_not_found > rest_clnts.len() as isize - quorum;
     Ok(no_quorum)
@@ -140,8 +140,8 @@ async fn request_lock(c: Option<Arc<dyn NetLocker>>, ctx: CancellationToken, arg
     };
     match result {
         Ok(locked) => locked,
-        Err(err) => {
-            log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", err, args, c.string()));
+        Err(error) => {
+            log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", error, args, c.string()));
             false
         }
     }
@@ -156,7 +156,7 @@ async fn request_lock(c: Option<Arc<dyn NetLocker>>, ctx: CancellationToken, arg
 // marks the lockers that granted the lock in `locks` and returns how many did not.
 async fn collect_grants(
     ctx: &CancellationToken,
-    rx: &mut tokio::sync::mpsc::UnboundedReceiver<Granted>,
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Granted>,
     locks: &mut [String],
     clients: usize,
     tolerance: isize,
@@ -165,7 +165,7 @@ async fn collect_grants(
     // Loop until we acquired all locks
     for _ in 0..clients {
         let failed = tokio::select! {
-            grant = rx.recv() => match grant {
+            grant = receiver.recv() => match grant {
                 // Mark that this node has acquired the lock
                 Some(grant) if grant.is_locked() => {
                     locks[grant.index] = grant.lock_uid.clone();
@@ -193,11 +193,11 @@ async fn collect_grants(
 async fn release_abandoned(
     ctx: CancellationToken,
     ds: Arc<Dsync>,
-    mut rx: tokio::sync::mpsc::UnboundedReceiver<Granted>,
+    mut receiver: tokio::sync::mpsc::UnboundedReceiver<Granted>,
     rest_clnts: Vec<Option<Arc<dyn NetLocker>>>,
     rel: ReleaseTarget,
 ) {
-    while let Some(grant_to_be_released) = rx.recv().await {
+    while let Some(grant_to_be_released) = receiver.recv().await {
         if grant_to_be_released.is_locked() {
             // release abandoned lock
             log("Releasing abandoned lock\n".to_string());
@@ -209,7 +209,7 @@ async fn release_abandoned(
 // The lock request to all nodes: the answers (by locker index) arrive on the returned channel, which is closed once
 // all lock tasks are done.
 fn broadcast_lock(rest_clnts: &[Option<Arc<dyn NetLocker>>], args: &LockArgs, is_read_lock: bool) -> UnboundedReceiver<Granted> {
-    let (tx, rx) = unbounded_channel::<Granted>();
+    let (sender, receiver) = unbounded_channel::<Granted>();
 
     // Special context for NetLockers - do not use timeouts.
     // Also, pass the trace context info if found for debugging
@@ -218,14 +218,14 @@ fn broadcast_lock(rest_clnts: &[Option<Arc<dyn NetLocker>>], args: &LockArgs, is
 
     for (index, c) in rest_clnts.iter().enumerate() {
         // broadcast lock request to all nodes
-        let (tx, c, args, net_lock_ctx) = (tx.clone(), c.clone(), args.clone(), net_lock_ctx.clone());
+        let (sender, c, args, net_lock_ctx) = (sender.clone(), c.clone(), args.clone(), net_lock_ctx.clone());
         tokio::spawn(async move {
             let locked = request_lock(c, net_lock_ctx, &args, is_read_lock).await;
             let lock_uid = if locked { args.uid.clone() } else { String::new() };
-            let _ = tx.send(Granted { index, lock_uid });
+            let _ = sender.send(Granted { index, lock_uid });
         });
     }
-    rx
+    receiver
 }
 
 // lock tries to acquire the distributed lock, returning true or false.
@@ -248,9 +248,9 @@ pub async fn lock(ctx: &CancellationToken, ds: &Arc<Dsync>, locks: &mut Vec<Stri
     let (ctx, _cancel) = with_timeout(ctx, ds.timeouts.acquire);
 
     // Create channel of results (Go: buffered channel of size equal to total number of nodes).
-    let mut rx = broadcast_lock(&rest_clnts, &args, attempt.req.is_read_lock);
+    let mut receiver = broadcast_lock(&rest_clnts, &args, attempt.req.is_read_lock);
 
-    let locks_failed = collect_grants(&ctx, &mut rx, locks, rest_clnts.len(), attempt.tolerance).await;
+    let locks_failed = collect_grants(&ctx, &mut receiver, locks, rest_clnts.len(), attempt.tolerance).await;
 
     let rel = ReleaseTarget { owner, is_read_lock: attempt.req.is_read_lock, names: attempt.names.to_vec(), tolerance: attempt.tolerance };
     let quorum_locked = check_quorum_locked(locks, attempt.quorum) && locks_failed <= attempt.tolerance;
@@ -263,7 +263,7 @@ pub async fn lock(ctx: &CancellationToken, ds: &Arc<Dsync>, locks: &mut Vec<Stri
     }
 
     // We may have some unused results in rx, release them async.
-    tokio::spawn(release_abandoned(ctx.clone(), ds.clone(), rx, rest_clnts.clone(), rel));
+    tokio::spawn(release_abandoned(ctx.clone(), ds.clone(), receiver, rest_clnts.clone(), rel));
 
     quorum_locked
 }
@@ -368,8 +368,8 @@ pub async fn send_release(_ctx: &CancellationToken, ds: &Dsync, c: &Option<Arc<d
     } else {
         ("Unlock", c.unlock_exclusive(net_lock_ctx, args.clone()).await)
     };
-    if let Err(err) = result {
-        log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", err, args, c.string()));
+    if let Err(error) = result {
+        log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", error, args, c.string()));
         return false;
     }
 

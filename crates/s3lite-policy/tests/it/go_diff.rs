@@ -16,19 +16,19 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> String {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_policy");
-    let zst = dir.join(format!("{}.zst", name));
+    let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_policy");
+    let zst = directory.join(format!("{}.zst", name));
     if zst.exists() {
         let f = std::fs::File::open(zst).unwrap();
         return String::from_utf8(zstd::stream::decode_all(f).unwrap()).unwrap();
     }
-    std::fs::read_to_string(dir.join(name)).unwrap()
+    std::fs::read_to_string(directory.join(name)).unwrap()
 }
 
 type Res = Result<(), String>;
 
-fn s<'a>(v: &'a Value, k: &str) -> &'a str {
-    v.get(k).and_then(|x| x.as_str()).unwrap_or("")
+fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("")
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -38,8 +38,8 @@ fn strings(v: &Value) -> Vec<String> {
 fn cond_map(v: Option<&Value>) -> HashMap<String, Vec<String>> {
     let mut m = HashMap::new();
     if let Some(Value::Object(o)) = v {
-        for (k, vals) in o {
-            m.insert(k.clone(), strings(vals));
+        for (k, values) in o {
+            m.insert(k.clone(), strings(values));
         }
     }
     m
@@ -86,14 +86,14 @@ fn outcome<T>(r: &anyhow::Result<T>) -> String {
 
 /// norm_keys - Go prints the unsupported condition keys of a statement in map iteration order, so the order of the
 /// list inside "unsupported condition keys '[a b c]'" is not part of the comparison.
-fn norm_keys(msg: &str) -> String {
+fn norm_keys(message: &str) -> String {
     const HEAD: &str = "unsupported condition keys '[";
-    let Some(i) = msg.find(HEAD) else { return msg.to_string() };
-    let rest = &msg[i + HEAD.len()..];
-    let Some(j) = rest.find("]'") else { return msg.to_string() };
+    let Some(i) = message.find(HEAD) else { return message.to_string() };
+    let rest = &message[i + HEAD.len()..];
+    let Some(j) = rest.find("]'") else { return message.to_string() };
     let mut keys: Vec<&str> = rest[..j].split(' ').collect();
     keys.sort();
-    format!("{}{}{}", &msg[..i + HEAD.len()], keys.join(" "), &rest[j..])
+    format!("{}{}{}", &message[..i + HEAD.len()], keys.join(" "), &rest[j..])
 }
 
 /// expect_one_of - the Rust outcome has to be one of the (list of) Go outcomes.

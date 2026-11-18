@@ -36,28 +36,28 @@ async fn blocking_write_forwards_every_byte_even_with_short_writes() {
 #[tokio::test]
 async fn blocking_write_reports_the_sink_error() {
     let mut w = BlockingWrite(Rec { fail_after: Some(2), chunk: 2, ..Default::default() });
-    let err = w.write_all(b"abcdef").await.unwrap_err();
-    assert_eq!(err.to_string(), "sink failed");
+    let error = w.write_all(b"abcdef").await.unwrap_err();
+    assert_eq!(error.to_string(), "sink failed");
     assert_eq!(w.0.got, b"ab");
 }
 
 #[tokio::test]
 async fn copy_n_copies_exactly_n_and_leaves_the_rest() {
-    let mut src = io::Cursor::new(b"0123456789".to_vec());
+    let mut source = io::Cursor::new(b"0123456789".to_vec());
     let mut out = Vec::new();
-    let (n, res) = copy_n(&mut out, &mut src, 4).await;
+    let (n, res) = copy_n(&mut out, &mut source, 4).await;
     assert_eq!((n, res.unwrap()), (4, true));
     assert_eq!(out, b"0123");
     let mut rest = Vec::new();
-    src.read_to_end(&mut rest).await.unwrap();
+    source.read_to_end(&mut rest).await.unwrap();
     assert_eq!(rest, b"456789");
 }
 
 #[tokio::test]
 async fn copy_n_reports_a_source_that_ends_early() {
-    let mut src = io::Cursor::new(b"abc".to_vec());
+    let mut source = io::Cursor::new(b"abc".to_vec());
     let mut out = Vec::new();
-    let (n, res) = copy_n(&mut out, &mut src, 10).await;
+    let (n, res) = copy_n(&mut out, &mut source, 10).await;
     assert_eq!((n, res.unwrap()), (3, false));
     assert_eq!(out, b"abc");
 }
@@ -69,11 +69,11 @@ impl tokio::io::AsyncRead for Failing {
     fn poll_read(
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
-        buf: &mut tokio::io::ReadBuf<'_>,
+        buffer: &mut tokio::io::ReadBuf<'_>,
     ) -> std::task::Poll<io::Result<()>> {
-        let before = buf.filled().len();
-        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
-        if buf.filled().len() == before {
+        let before = buffer.filled().len();
+        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buffer);
+        if buffer.filled().len() == before {
             return std::task::Poll::Ready(Err(io::Error::other("source failed")));
         }
         r
@@ -82,9 +82,9 @@ impl tokio::io::AsyncRead for Failing {
 
 #[tokio::test]
 async fn copy_n_reports_the_read_error_with_the_count_so_far() {
-    let mut src = Failing(io::Cursor::new(b"xy".to_vec()));
+    let mut source = Failing(io::Cursor::new(b"xy".to_vec()));
     let mut out = Vec::new();
-    let (n, res) = copy_n(&mut out, &mut src, 5).await;
+    let (n, res) = copy_n(&mut out, &mut source, 5).await;
     assert_eq!(n, 2);
     assert_eq!(res.unwrap_err().to_string(), "source failed");
     assert_eq!(out, b"xy");
@@ -124,8 +124,8 @@ async fn pipe_delivers_the_writer_error_after_the_data() {
 async fn pipe_write_fails_once_the_reader_is_dropped() {
     let (r, mut w) = pipe(1);
     drop(r);
-    let err = w.write_all(b"data").await.unwrap_err();
-    assert_eq!(err.kind(), io::ErrorKind::BrokenPipe);
+    let error = w.write_all(b"data").await.unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
 }
 
 #[tokio::test]
@@ -200,9 +200,9 @@ async fn a_blocking_reader_sees_the_writer_error_after_the_data() {
     w.finish(Some(io::Error::other("walk failed"))).await;
     let res = tokio::task::spawn_blocking(move || {
         let mut r = BlockOnRead(r);
-        let mut buf = [0u8; 8];
-        let n = io::Read::read(&mut r, &mut buf).unwrap();
-        (buf[..n].to_vec(), io::Read::read(&mut r, &mut buf))
+        let mut buffer = [0u8; 8];
+        let n = io::Read::read(&mut r, &mut buffer).unwrap();
+        (buffer[..n].to_vec(), io::Read::read(&mut r, &mut buffer))
     })
     .await
     .unwrap();

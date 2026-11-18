@@ -53,14 +53,14 @@ impl SiteClient {
         done(self.rpc.clone().info(pb::Empty {}).await)
     }
 
-    pub async fn join(&self, req: &admin_types::SRPeerJoinReq) -> Result<()> {
-        done(self.rpc.clone().join(join_to_pb(req)).await).map(drop)
+    pub async fn join(&self, request: &admin_types::SRPeerJoinReq) -> Result<()> {
+        done(self.rpc.clone().join(join_to_pb(request)).await).map(drop)
     }
 
     /// Bucket operations; for make-with-versioning the bucket options (`lockEnabled`, `versioningEnabled`, `forceCreate`,
     /// `createdAt`) are in `opts`.
-    pub(crate) async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, opts: Option<&HashMap<String, String>>) -> Result<()> {
-        done(self.rpc.clone().bucket_op(bucket_op_to_pb(bucket, &op, opts)).await).map(drop)
+    pub(crate) async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, options: Option<&HashMap<String, String>>) -> Result<()> {
+        done(self.rpc.clone().bucket_op(bucket_op_to_pb(bucket, &op, options)).await).map(drop)
     }
 
     pub async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
@@ -81,18 +81,18 @@ impl SiteClient {
     }
 
     pub async fn edit_state(&self, state: &admin_types::SRStateEditReq) -> Result<()> {
-        let req = pb::StateRequest { peers: peers_to_pb(&state.peers), updated_at: Some(time_to_pb(&state.updated_at)) };
-        done(self.rpc.clone().edit_state(req).await).map(drop)
+        let request = pb::StateRequest { peers: peers_to_pb(&state.peers), updated_at: Some(time_to_pb(&state.updated_at)) };
+        done(self.rpc.clone().edit_state(request).await).map(drop)
     }
 
-    pub async fn remove_peer(&self, req: &admin_types::SRRemoveReq) -> Result<()> {
-        let req = pb::RemoveRequest { requesting_deployment_id: req.requesting_dep_id.clone(), site_names: req.site_names.clone(), remove_all: req.remove_all };
-        done(self.rpc.clone().remove_peer(req).await).map(drop)
+    pub async fn remove_peer(&self, request: &admin_types::SRRemoveReq) -> Result<()> {
+        let request = pb::RemoveRequest { requesting_deployment_id: request.requesting_dep_id.clone(), site_names: request.site_names.clone(), remove_all: request.remove_all };
+        done(self.rpc.clone().remove_peer(request).await).map(drop)
     }
 
     /// The metadata the peer holds.
-    pub async fn meta_info(&self, opts: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
-        let doc = done(self.rpc.clone().meta_info(status_opts_to_pb(opts)).await)?;
+    pub async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+        let doc = done(self.rpc.clone().meta_info(status_opts_to_pb(options)).await)?;
         Ok(serde_json::from_slice(&doc.json)?)
     }
 
@@ -225,8 +225,8 @@ pub fn status_opts_from_pb(o: pb::MetaInfoRequest) -> admin_types::SRStatusOptio
     }
 }
 
-fn bucket_op_to_pb(bucket: &str, op: &admin_types::BktOp, opts: Option<&HashMap<String, String>>) -> pb::BucketOpRequest {
-    let get = |key: &str| opts.and_then(|o| o.get(key));
+fn bucket_op_to_pb(bucket: &str, op: &admin_types::BktOp, options: Option<&HashMap<String, String>>) -> pb::BucketOpRequest {
+    let get = |key: &str| options.and_then(|o| o.get(key));
     let flag = |key: &str| get(key).is_some_and(|v| v == "true");
     pb::BucketOpRequest {
         bucket: bucket.to_string(),
@@ -264,33 +264,33 @@ mod tests {
 
     #[test]
     fn the_join_request_keeps_the_service_account_and_the_peers() {
-        let req = admin_types::SRPeerJoinReq {
+        let request = admin_types::SRPeerJoinReq {
             svc_acct_access_key: "sr-key".into(),
             svc_acct_secret_key: "sr-secret".into(),
             svc_acct_parent: "root".into(),
             peers: HashMap::from([("dep-2".to_string(), peer())]),
             updated_at: Timestamp::from_secs_nanos(1_700_000_001, 5),
         };
-        assert_eq!(join_from_pb(join_to_pb(&req)), req);
+        assert_eq!(join_from_pb(join_to_pb(&request)), request);
     }
 
     #[test]
     fn the_status_options_survive_the_trip() {
-        let opts = admin_types::SRStatusOptions { buckets: true, users: true, peer_state: true, entity: admin_types::SREntityType::from("bucket".to_string()), entity_value: "photos".into(), ..Default::default() };
-        assert_eq!(status_opts_from_pb(status_opts_to_pb(&opts)), opts);
+        let options = admin_types::SRStatusOptions { buckets: true, users: true, peer_state: true, entity: admin_types::SREntityType::from("bucket".to_string()), entity_value: "photos".into(), ..Default::default() };
+        assert_eq!(status_opts_from_pb(status_opts_to_pb(&options)), options);
     }
 
     #[test]
     fn a_bucket_operation_carries_the_options_of_the_bucket() {
-        let opts = HashMap::from([
+        let options = HashMap::from([
             ("versioningEnabled".to_string(), "true".to_string()),
             ("lockEnabled".to_string(), "true".to_string()),
             ("createdAt".to_string(), "2026-11-17T10:20:30.5Z".to_string()),
         ]);
-        let req = bucket_op_to_pb("photos", &admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&opts));
-        assert_eq!((req.bucket.as_str(), req.operation.as_str()), ("photos", "make-with-versioning"));
-        assert!(req.versioning_enabled && req.lock_enabled && !req.force_create);
-        let at = time_from_pb(req.created_at);
+        let request = bucket_op_to_pb("photos", &admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&options));
+        assert_eq!((request.bucket.as_str(), request.operation.as_str()), ("photos", "make-with-versioning"));
+        assert!(request.versioning_enabled && request.lock_enabled && !request.force_create);
+        let at = time_from_pb(request.created_at);
         assert_eq!((at.unix(), at.timestamp_subsec_nanos()), (1_794_910_830, 500_000_000));
         // no options, no flags and no time (the peer then orders the operation with its time sentinel)
         let bare = bucket_op_to_pb("photos", &admin_types::CONFIGURE_REPL_BKT_OP, None);

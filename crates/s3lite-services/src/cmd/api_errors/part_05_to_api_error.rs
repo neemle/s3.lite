@@ -215,19 +215,19 @@ pub fn get_api_error(code: APIErrorCode) -> APIError {
 
 // getAPIErrorResponse gets in standard error and resource value and
 // provides a encodable populated response values
-pub fn get_api_error_response(ctx: &Ctx, err: APIError, resource: &str, request_id: &str, host_id: &str) -> APIErrorResponse {
+pub fn get_api_error_response(ctx: &Ctx, error: APIError, resource: &str, request_id: &str, host_id: &str) -> APIErrorResponse {
     let req_info = logger::get_req_info(ctx).unwrap_or_default();
     APIErrorResponse {
-        code: err.code.clone(),
-        message: err.description.clone(),
+        code: error.code.clone(),
+        message: error.description.clone(),
         bucket_name: req_info.bucket_name.get(),
         key: req_info.object_name.get(),
         resource: resource.to_string(),
         region: req_info.site_region.clone(),
         request_id: request_id.to_string(),
         host_id: host_id.to_string(),
-        actual_object_size: err.object_size.clone(),
-        range_requested: err.range_requested.clone(),
+        actual_object_size: error.object_size.clone(),
+        range_requested: error.range_requested.clone(),
         ..Default::default()
     }
 }

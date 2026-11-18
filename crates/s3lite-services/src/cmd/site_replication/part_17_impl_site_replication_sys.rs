@@ -44,8 +44,8 @@ impl SiteReplicationSys {
         }
 
         for (d_id, b_status) in bs.iter() {
-            if let (Some(latest), Some(cur)) = (&latest_exp_lc_config, &b_status.meta.expiry_lc_config)
-                && latest.to_lowercase() == cur.to_lowercase()
+            if let (Some(latest), Some(current)) = (&latest_exp_lc_config, &b_status.meta.expiry_lc_config)
+                && latest.to_lowercase() == current.to_lowercase()
             {
                 continue;
             }
@@ -55,18 +55,18 @@ impl SiteReplicationSys {
                 // lifecycle transition change is not lost (issue #105). The merged
                 // blob is recomputed from the locked current document here rather
                 // than from an earlier unlocked read.
-                if let Err(err) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest_exp_lc_config.as_deref(), last_update).await {
-                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name} : {err}"), &[]);
+                if let Err(error) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest_exp_lc_config.as_deref(), last_update).await {
+                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name} : {error}"), &[]);
                 }
                 continue;
             }
 
             let site_client = match state.get_site_client(self.deps(), d_id) {
                 Ok(c) => c,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            if let Err(err) = site_client
+            if let Err(error) = site_client
                 .replicate_bucket_meta(admin_types::SRBucketMeta {
                     type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
                     bucket: bucket.to_string(),
@@ -78,7 +78,7 @@ impl SiteReplicationSys {
                 && let Err(e) = state.annotate_peer_err(
                     &peer_name,
                     REPLICATE_BUCKET_METADATA,
-                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peer_name} from peer {latest_peer_name} : {err}")),
+                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peer_name} from peer {latest_peer_name} : {error}")),
                 ) {
                     repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                 }

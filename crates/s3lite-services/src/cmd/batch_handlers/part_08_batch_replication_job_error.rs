@@ -32,7 +32,7 @@ impl std::error::Error for BatchReplicationJobError {}
 
 impl BatchJobReplicateV1 {
     // Validate validates the job definition input
-    pub async fn ensure_valid(&mut self, repl: &ReplState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&mut self, replication: &ReplState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
@@ -60,8 +60,8 @@ impl BatchJobReplicateV1 {
         }
         let info = match o.get_bucket_info(ctx, &local_bkt, BucketOptions::default()).await {
             Ok(info) => info,
-            Err(err) => {
-                if is_err_bucket_not_found(&err) {
+            Err(error) => {
+                if is_err_bucket_not_found(&error) {
                     return Err(BatchReplicationJobError {
                         code: "NoSuchSourceBucket".to_string(),
                         description: format!("The specified bucket {local_bkt} does not exist"),
@@ -70,7 +70,7 @@ impl BatchJobReplicateV1 {
                     }
                     .into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
@@ -131,7 +131,7 @@ impl BatchJobReplicateV1 {
             &s3c::Options {
                 creds: credentials::new_static_v4(&cred.access_key, &cred.secret_key, &cred.session_token),
                 secure: u.scheme == "https",
-                transport: repl.instance_transport(),
+                transport: replication.instance_transport(),
                 bucket_lookup: lookup_style(&path_style),
                 max_retries: s3c::NO_RETRIES,
                 ..Default::default()
@@ -141,8 +141,8 @@ impl BatchJobReplicateV1 {
 
         let vcfg = match c.get_bucket_versioning(ctx, &remote_bkt).await {
             Ok(v) => v,
-            Err(err) => {
-                if s3c::to_error_response(&err).code == "NoSuchBucket" {
+            Err(error) => {
+                if s3c::to_error_response(&error).code == "NoSuchBucket" {
                     return Err(BatchReplicationJobError {
                         code: "NoSuchTargetBucket".to_string(),
                         description: "The specified target bucket does not exist".to_string(),
@@ -151,7 +151,7 @@ impl BatchJobReplicateV1 {
                     }
                     .into());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         // if both source and target are s3.lite instances
@@ -203,11 +203,11 @@ impl BatchJobRequest {
     pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         match delete_config(ctx, &api, &get_job_path(j)).await {
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     return Ok(());
                 }
-                Err(err)
+                Err(error)
             }
             Ok(()) => Ok(()),
         }
@@ -282,9 +282,9 @@ impl BatchJobRequest {
     }
 }
 
-pub(crate) async fn batch_replication_opts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, _sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
-    let (mut put_opts, is_mp) = put_replication_opts(cfg, ctx, "", obj_info).await?;
+    let (mut put_opts, is_mp) = put_replication_opts(config, ctx, "", obj_info).await?;
     put_opts.internal = s3c::AdvancedPutOptions {
         source_version_id: obj_info.version_id.clone(),
         source_m_time: obj_info.mod_time,

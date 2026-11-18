@@ -10,17 +10,17 @@ use super::*;
 impl ErasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
-    pub(crate) async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
+    pub(crate) async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
         let no_read_quorum_pools: Vec<PoolErrs> = Vec::new();
         let mut pool_opts: Vec<ObjectOptions> = Vec::with_capacity(self.server_pools.len());
         for _i in 0..self.server_pools.len() {
-            pool_opts.push(opts.clone());
+            pool_opts.push(options.clone());
         }
 
         let mut futs = Vec::new();
         for (i, pool) in self.server_pools.iter().enumerate() {
             let pool = pool.clone();
-            let mut opts = pool_opts[i].clone();
+            let mut options = pool_opts[i].clone();
             futs.push(async move {
                 // remember the pool index, we may sort the slice original index might be lost.
                 let mut pinfo = PoolObjInfo {
@@ -29,13 +29,13 @@ impl ErasureServerPools {
                 };
                 // do not remove this check as it can lead to inconsistencies
                 // for all callers of bucket replication.
-                if !opts.metadata_chg {
-                    opts.version_id = String::new();
+                if !options.metadata_chg {
+                    options.version_id = String::new();
                 }
                 // Go keeps the ObjectInfo returned alongside the error: a delete marker is
                 // reported as ObjectNotFound with DeleteMarker set, which callers rely on.
-                let (oi, e) = pool.get_object_info_full(ctx, bucket, object, opts).await;
-                pinfo.obj_info = oi;
+                let (object_info, e) = pool.get_object_info_full(ctx, bucket, object, options).await;
+                pinfo.obj_info = object_info;
                 pinfo.err = e.map(s3lite_errkit::Shared::new);
                 pinfo
             });
@@ -57,20 +57,20 @@ impl ErasureServerPools {
             let pinfo = pool_obj_infos[i].clone();
             // skip all objects from suspended pools if asked by the
             // caller.
-            if opts.skip_decommissioned && self.is_suspended(pinfo.index) {
+            if options.skip_decommissioned && self.is_suspended(pinfo.index) {
                 continue;
             }
             // Skip object if it's from pools participating in a rebalance operation.
-            if opts.skip_rebalancing && self.is_pool_rebalancing(pinfo.index) {
+            if options.skip_rebalancing && self.is_pool_rebalancing(pinfo.index) {
                 continue;
             }
             if pinfo.err.is_none() {
                 // found a pool
-                let p = self.pools_with_object(&pool_obj_infos, &opts);
+                let p = self.pools_with_object(&pool_obj_infos, &options);
                 return (pinfo, p, None);
             }
 
-            if is_err_read_quorum(pinfo.err.as_ref().unwrap()) && !opts.metadata_chg {
+            if is_err_read_quorum(pinfo.err.as_ref().unwrap()) && !options.metadata_chg {
                 // read quorum is returned when the object is visibly
                 // present but its unreadable, we simply ask the writes to
                 // schedule to this pool instead. If there is no quorum
@@ -79,7 +79,7 @@ impl ErasureServerPools {
                 // break parity threshold, allow them to be overwritten
                 // or allow new versions to be added.
 
-                let p = self.pools_with_object(&pool_obj_infos, &opts);
+                let p = self.pools_with_object(&pool_obj_infos, &options);
                 return (pinfo, p, None);
             }
             def_pool = pinfo.clone();
@@ -95,7 +95,7 @@ impl ErasureServerPools {
                 return (pinfo, no_read_quorum_pools, None);
             }
         }
-        if opts.replication_request && opts.delete_marker && def_pool.index != usize::MAX {
+        if options.replication_request && options.delete_marker && def_pool.index != usize::MAX {
             // If the request is a delete marker replication request, return a default pool
             // in cases where the object does not exist.
             // This is to ensure that the delete marker is replicated to the destination.
@@ -106,14 +106,14 @@ impl ErasureServerPools {
 
     // return all pools with read quorum error or no error for an object with given opts.Note that this array is
     // returned in the order of recency of object ModTime.
-    pub(crate) fn pools_with_object(&self, pools: &[PoolObjInfo], opts: &ObjectOptions) -> Vec<PoolErrs> {
+    pub(crate) fn pools_with_object(&self, pools: &[PoolObjInfo], options: &ObjectOptions) -> Vec<PoolErrs> {
         let mut errs: Vec<PoolErrs> = Vec::new();
         for pool in pools {
-            if opts.skip_decommissioned && self.is_suspended(pool.index) {
+            if options.skip_decommissioned && self.is_suspended(pool.index) {
                 continue;
             }
             // Skip object if it's from pools participating in a rebalance operation.
-            if opts.skip_rebalancing && self.is_pool_rebalancing(pool.index) {
+            if options.skip_rebalancing && self.is_pool_rebalancing(pool.index) {
                 continue;
             }
             if pool.err.as_deref().is_none_or(is_err_read_quorum) {
@@ -123,10 +123,10 @@ impl ErasureServerPools {
         errs
     }
 
-    pub(crate) async fn get_pool_idx_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
-        let (pinfo, _, err) = self.get_pool_info_existing_with_opts(ctx, bucket, object, opts).await;
-        if let Some(err) = err {
-            return Err(err);
+    pub(crate) async fn get_pool_idx_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<i32> {
+        let (pinfo, _, error) = self.get_pool_info_existing_with_opts(ctx, bucket, object, options).await;
+        if let Some(error) = error {
+            return Err(error);
         }
         Ok(pinfo.index as i32)
     }
@@ -146,21 +146,21 @@ impl ErasureServerPools {
     }
 
     pub(crate) async fn get_pool_idx_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
-        let idx = match self.get_pool_idx_existing_no_lock(ctx, bucket, object).await {
+        let index = match self.get_pool_idx_existing_no_lock(ctx, bucket, object).await {
             Ok(i) => i,
             Err(err) => {
                 if !is_err_object_not_found(&err) {
                     return Err(err);
                 }
-                let idx = self.get_available_pool_idx(ctx, bucket, object, size).await;
-                if idx < 0 {
+                let index = self.get_available_pool_idx(ctx, bucket, object, size).await;
+                if index < 0 {
                     return Err(to_object_err(anyhow::Error::new(StorageError::DiskFull), &[]));
                 }
-                idx
+                index
             }
         };
 
-        Ok(idx)
+        Ok(index)
     }
 
     // getPoolIdx returns the found previous object and its corresponding pool idx,
@@ -201,9 +201,9 @@ impl ErasureServerPools {
         let futs = self.server_pools.iter().map(|p| p.shutdown(ctx));
         let errs = join_all(futs).await;
 
-        for err in errs {
-            if let Err(err) = err {
-                storage_log_if(ctx, Some(&err), &[]);
+        for error in errs {
+            if let Err(error) = error {
+                storage_log_if(ctx, Some(&error), &[]);
             }
             // let's the rest shutdown
         }

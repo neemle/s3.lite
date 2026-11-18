@@ -142,7 +142,7 @@ pub(crate) fn get_resource_key(name: &MetricName, labels: &HashMap<String, Strin
     name.to_string() + "_" + &sfx
 }
 
-pub(crate) fn update_resource_metrics(tele: &TeleState, (sub_sys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, is_cumulative: bool) {
+pub(crate) fn update_resource_metrics(tele: &TeleState, (sub_sys, name): (MetricSubsystem, MetricName), value: f64, labels: &HashMap<String, String>, is_cumulative: bool) {
     let _g = tele.resource_metrics_map_mu.write();
     let mut rmm = tele.resource_metrics_map.write();
     let mut subsys_metrics = rmm.get(&sub_sys).cloned().unwrap_or_else(ResourceMetrics::new);
@@ -158,14 +158,14 @@ pub(crate) fn update_resource_metrics(tele: &TeleState, (sub_sys, name): (Metric
     };
 
     if is_cumulative {
-        metric.current = val - metric.cumulative;
-        metric.cumulative = val;
+        metric.current = value - metric.cumulative;
+        metric.cumulative = value;
     } else {
-        metric.current = val;
+        metric.current = value;
     }
 
     if metric.current > metric.max {
-        metric.max = val;
+        metric.max = value;
     }
 
     metric.sum += metric.current;
@@ -232,12 +232,12 @@ pub(crate) async fn collect_drive_metrics(app: &AppState, m: &RealtimeMetrics) {
 
     for d in local_drives.iter() {
         let Some(d) = d else { continue };
-        let (di, err) = match d.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
+        let (di, error) = match d.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
             Ok(di) => (di, None),
             Err(e) => (DiskInfo::default(), Some(e)),
         };
         let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), di.endpoint.clone())]);
-        if err.is_none() {
+        if error.is_none() {
             update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_BYTES), di.used as f64, &labels, false);
             update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_BYTES), di.total as f64, &labels, false);
             update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_INODES), di.used_inodes as f64, &labels, false);

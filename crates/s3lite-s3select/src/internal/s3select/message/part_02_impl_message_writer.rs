@@ -132,10 +132,10 @@ impl MessageWriter {
         while payload.length() > 0 {
             let copied_len = {
                 let mut pb = self.payload_buffer.lock();
-                let idx = self.payload_buffer_index.load(Ordering::SeqCst);
-                let src = payload.bytes();
-                let n = std::cmp::min(pb.len() - idx, src.len());
-                pb[idx..idx + n].copy_from_slice(&src[..n]);
+                let index = self.payload_buffer_index.load(Ordering::SeqCst);
+                let source = payload.bytes();
+                let n = std::cmp::min(pb.len() - index, source.len());
+                pb[index..index + n].copy_from_slice(&source[..n]);
                 n
             };
             self.payload_buffer_index.fetch_add(copied_len, Ordering::SeqCst);
@@ -155,10 +155,10 @@ impl MessageWriter {
 
     /// Sends a single whole record.
     pub(crate) async fn send_record(&self, payload: BytesBuffer) -> Result<()> {
-        let tx = self.payload_ch.lock().clone();
-        let Some(tx) = tx else { return Err(anyhow!("messageWriter is done")) };
+        let sender = self.payload_ch.lock().clone();
+        let Some(sender) = sender else { return Err(anyhow!("messageWriter is done")) };
         tokio::select! {
-            r = tx.send(payload) => {
+            r = sender.send(payload) => {
                 match r {
                     Ok(_) => Ok(()),
                     Err(_) => Err(anyhow!("messageWriter is done")),
@@ -171,17 +171,17 @@ impl MessageWriter {
     }
 
     pub(crate) fn flush_records(&self) -> bool {
-        let idx = self.payload_buffer_index.load(Ordering::SeqCst);
-        if idx == 0 {
+        let index = self.payload_buffer_index.load(Ordering::SeqCst);
+        if index == 0 {
             return true;
         }
-        let msg = {
+        let message = {
             let pb = self.payload_buffer.lock();
-            new_records_message(&pb[0..idx])
+            new_records_message(&pb[0..index])
         };
-        let result = self.write(&msg);
+        let result = self.write(&message);
         if result {
-            self.bytes_returned.fetch_add(idx as i64, Ordering::SeqCst);
+            self.bytes_returned.fetch_add(index as i64, Ordering::SeqCst);
             self.payload_buffer_index.store(0, Ordering::SeqCst);
         }
         result
@@ -204,12 +204,12 @@ impl MessageWriter {
     }
 
     pub(crate) async fn finish_with_error(&self, error_code: &str, error_message: &str) -> Result<()> {
-        let msg = new_error_message(error_code.as_bytes(), error_message.as_bytes());
+        let message = new_error_message(error_code.as_bytes(), error_message.as_bytes());
         tokio::select! {
             _ = self.done_ch.cancelled() => {
                 Err(anyhow!("messageWriter is done"))
             }
-            _r = self.err_ch.send(msg) => {
+            _r = self.err_ch.send(message) => {
                 // Wait until the `start` go-routine is done.
                 self.done_ch.cancelled().await;
                 Ok(())

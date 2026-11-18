@@ -105,9 +105,9 @@ impl ErasureObjects {
             Err(err) => return Err(to_object_err(err, &[bucket, object])),
         };
         let mut versions: Vec<FileInfo> = Vec::new();
-        for fi in all {
-            if !fi.tier_free_version() {
-                versions.push(fi);
+        for file_info in all {
+            if !file_info.tier_free_version() {
+                versions.push(file_info);
             }
         }
         Ok(versions)
@@ -177,9 +177,9 @@ pub(super) fn version_revision_write_uint(h: &mut Sha256, n: usize) {
     h.update(&b);
 }
 
-pub(super) fn version_revision_write_field(h: &mut Sha256, b: &[u8]) {
-    version_revision_write_uint(h, b.len());
-    h.update(b);
+pub(super) fn version_revision_write_field(h: &mut Sha256, bytes: &[u8]) {
+    version_revision_write_uint(h, bytes.len());
+    h.update(bytes);
 }
 
 pub(super) fn version_revision_section(h: &mut Sha256, name: &str, entries: usize) {
@@ -187,23 +187,23 @@ pub(super) fn version_revision_section(h: &mut Sha256, name: &str, entries: usiz
     version_revision_write_uint(h, entries);
 }
 
-pub(super) fn version_revision_write_strings(h: &mut Sha256, name: &str, m: &HashMap<String, String>) {
-    version_revision_section(h, name, m.len());
-    let mut keys: Vec<&String> = m.keys().collect();
+pub(super) fn version_revision_write_strings(h: &mut Sha256, name: &str, map: &HashMap<String, String>) {
+    version_revision_section(h, name, map.len());
+    let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();
     for k in keys {
         version_revision_write_field(h, k.as_bytes());
-        version_revision_write_field(h, m[k].as_bytes());
+        version_revision_write_field(h, map[k].as_bytes());
     }
 }
 
-pub(super) fn version_revision_write_bytes(h: &mut Sha256, name: &str, m: &HashMap<String, Vec<u8>>) {
-    version_revision_section(h, name, m.len());
-    let mut keys: Vec<&String> = m.keys().collect();
+pub(super) fn version_revision_write_bytes(h: &mut Sha256, name: &str, map: &HashMap<String, Vec<u8>>) {
+    version_revision_section(h, name, map.len());
+    let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();
     for k in keys {
         version_revision_write_field(h, k.as_bytes());
-        version_revision_write_field(h, &m[k]);
+        version_revision_write_field(h, &map[k]);
     }
 }
 
@@ -231,13 +231,13 @@ pub(crate) fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Revi
     let mut key = RevisionKey { header: ver.header.clone(), digest: [0u8; 32] };
     let mut v = XlMetaV2Version::default();
     if v.unmarshal_v(meta_v, &ver.meta).is_ok() {
-        let mut bts: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
+        let mut bytes: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
         version_revision_section(&mut h, "type", 1);
         version_revision_write_field(&mut h, &[v.type_.0 as u8]);
         if v.type_ == OBJECT_TYPE
-            && let Some(obj) = &v.object_v2
+            && let Some(object) = &v.object_v2
         {
-            let mut c = obj.clone();
+            let mut c = object.clone();
             c.erasure_index = 0;
             if !c.part_e_tags.iter().any(|tag| !tag.is_empty()) {
                 c.part_e_tags = Default::default();
@@ -249,14 +249,14 @@ pub(crate) fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Revi
             version_revision_write_bytes(&mut h, "sys", &c.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
             c.meta_user = Default::default();
             c.meta_sys = Default::default();
-            bts = c.marshal_msg(Vec::new());
+            bytes = c.marshal_msg(Vec::new());
         } else if v.type_ == DELETE_TYPE
             && let Some(marker) = &v.delete_marker
         {
             let mut c = marker.clone();
             version_revision_write_bytes(&mut h, "sys", &c.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
             c.meta_sys = Default::default();
-            bts = c.marshal_msg(Vec::new());
+            bytes = c.marshal_msg(Vec::new());
         } else if v.type_ == LEGACY_TYPE
             && let Some(legacy) = &v.object_v1
         {
@@ -272,11 +272,11 @@ pub(crate) fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Revi
                 version_revision_write_strings(&mut h, "part-checksums", c.parts[i].checksums.as_ref().unwrap_or(&HashMap::new()));
                 c.parts[i].checksums = None;
             }
-            bts = c.marshal_msg(Vec::new());
+            bytes = c.marshal_msg(Vec::new());
         }
-        if let Ok(bts) = bts {
+        if let Ok(bytes) = bytes {
             version_revision_section(&mut h, "fields", 1);
-            version_revision_write_field(&mut h, &bts);
+            version_revision_write_field(&mut h, &bytes);
             key.digest.copy_from_slice(&h.clone().finalize());
             if v.type_ == LEGACY_TYPE {
                 let n = key.header.signature.len();

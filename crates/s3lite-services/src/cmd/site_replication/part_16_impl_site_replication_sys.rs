@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 impl SiteReplicationSys {
-    pub(crate) async fn start_heal_routine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -31,14 +31,14 @@ impl SiteReplicationSys {
             }
             let leader_ctx = merge_context(&leadership.context(), &Ctx::from(&ctx));
     let cancel = leader_ctx.clone();
-            self.heal_with_leadership(repl, &leader_ctx, obj_api.clone()).await;
+            self.heal_with_leadership(replication, &leader_ctx, obj_api.clone()).await;
             cancel.cancel();
             // Quorum loss cancels a leadership lease, not the subsystem. Wait
             // for a new lease so revocations can still reach offline sites.
         }
     }
 
-    pub(crate) async fn heal_with_leadership(&self, repl: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn heal_with_leadership(&self, replication: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         let mut heal_timer = Box::pin(tokio::time::sleep(SITE_HEAL_TIME_INTERVAL));
 
@@ -53,7 +53,7 @@ impl SiteReplicationSys {
                     };
                     if enabled {
                         let refresh_start = std::time::Instant::now();
-                        let _ = self.heal_iam_system(repl, &obj_api).await; // heal IAM system first
+                        let _ = self.heal_iam_system(replication, &obj_api).await; // heal IAM system first
                         let _ = self.heal_buckets(&obj_api).await;   // heal buckets subsequently
 
                         let took = refresh_start.elapsed().as_secs_f64();
@@ -246,13 +246,13 @@ impl SiteReplicationSys {
             // Send details to other sites for healing
             let site_client = match state.get_site_client(self.deps(), d_id) {
                 Ok(c) => c,
-                Err(err) => return Err(wrap_sr_err(err).into()),
+                Err(error) => return Err(wrap_sr_err(error).into()),
             };
-            if let Err(err) = site_client.edit_state(&admin_types::SRStateEditReq { peers: latest_peers.clone(), updated_at: last_update }).await
+            if let Err(error) = site_client.edit_state(&admin_types::SRStateEditReq { peers: latest_peers.clone(), updated_at: last_update }).await
                 && let Err(e) = state.annotate_peer_err(
                     &ps.name,
                     SITE_REPLICATION_EDIT,
-                    Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.name, latest_peer_name, err)),
+                    Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.name, latest_peer_name, error)),
                 ) {
                     repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                 }
@@ -261,14 +261,14 @@ impl SiteReplicationSys {
     }
 
     pub(crate) async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
-        let repl = &self.deps().repl;
+        let replication = &self.deps().repl;
         let buckets = self.list_buckets().await?;
         let mut ilm_expiry_cfg_healed = false;
-        let opts = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
+        let options = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
         for bi in buckets.iter() {
             let bucket = bi.name.clone();
             let info = self
-                .compute_site_replication_status(repl,
+                .compute_site_replication_status(replication,
                     obj_api,
                     admin_types::SRStatusOptions {
                         entity: admin_types::SR_BUCKET_ENTITY,
@@ -288,7 +288,7 @@ impl SiteReplicationSys {
                 let _ = self.heal_o_lock_config_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
                 let _ = self.heal_sse_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
                 let _ = self.heal_cors_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_bucket_replication_config(obj_api, &bucket, &info, &opts).await; // Go ignores the returned error
+                let _ = self.heal_bucket_replication_config(obj_api, &bucket, &info, &options).await; // Go ignores the returned error
                 let _ = self.heal_bucket_policies(obj_api, &bucket, &info).await; // Go ignores the returned error
                 let _ = self.heal_tag_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
                 let _ = self.heal_bucket_quota_config(obj_api, &bucket, &info).await; // Go ignores the returned error

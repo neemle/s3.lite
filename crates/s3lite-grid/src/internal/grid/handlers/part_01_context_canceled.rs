@@ -209,14 +209,14 @@ impl HandlerID {
 pub struct RemoteErr(pub String);
 
 impl From<&str> for RemoteErr {
-    fn from(s: &str) -> Self {
-        RemoteErr(s.to_string())
+    fn from(text: &str) -> Self {
+        RemoteErr(text.to_string())
     }
 }
 
 impl From<String> for RemoteErr {
-    fn from(s: String) -> Self {
-        RemoteErr(s)
+    fn from(text: String) -> Self {
+        RemoteErr(text)
     }
 }
 
@@ -237,8 +237,8 @@ pub fn new_np_err(err: Option<&Error>) -> (NoPayload, Option<RemoteErr>) {
 }
 
 // NewRemoteErrString creates a new remote error from a string.
-pub fn new_remote_err_string(msg: &str) -> Option<RemoteErr> {
-    let r = RemoteErr(msg.to_string());
+pub fn new_remote_err_string(message: &str) -> Option<RemoteErr> {
+    let r = RemoteErr(message.to_string());
     Some(r)
 }
 

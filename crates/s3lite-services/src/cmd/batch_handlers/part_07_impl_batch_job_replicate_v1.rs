@@ -185,8 +185,8 @@ impl BatchJobReplicateV1 {
                             drop(walk_tx); // xioutil.SafeClose(walkCh)
                             return;
                         }
-                        while let Some(obj) = prefix_walk_ch.recv().await {
-                            let _ = walk_tx.send(obj).await;
+                        while let Some(object) = prefix_walk_ch.recv().await {
+                            let _ = walk_tx.send(object).await;
                         }
                     }
                     drop(walk_tx); // xioutil.SafeClose(walkCh)

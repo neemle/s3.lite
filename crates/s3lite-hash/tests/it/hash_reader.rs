@@ -43,16 +43,16 @@ fn expected_md5_and_sha256_are_verified_at_eof() {
 #[test]
 fn md5_mismatch_reports_both_digests() {
     let mut r = reader(DIGITS, 9, HELLO_MD5, "").unwrap();
-    let err = read_all(&mut r).expect_err("content differs");
-    let bad = cause::<BadDigest>(&err).expect("BadDigest");
+    let error = read_all(&mut r).expect_err("content differs");
+    let bad = cause::<BadDigest>(&error).expect("BadDigest");
     assert_eq!((bad.expected_md5.as_str(), bad.calculated_md5.as_str()), (HELLO_MD5, DIGITS_MD5));
 }
 
 #[test]
 fn sha256_mismatch_reports_both_digests() {
     let mut r = reader(DIGITS, 9, "", ABC_SHA256).unwrap();
-    let err = read_all(&mut r).expect_err("content differs");
-    let bad = cause::<SHA256Mismatch>(&err).expect("SHA256Mismatch");
+    let error = read_all(&mut r).expect_err("content differs");
+    let bad = cause::<SHA256Mismatch>(&error).expect("SHA256Mismatch");
     assert_eq!(bad.expected_sha256, ABC_SHA256);
     assert_eq!(bad.calculated_sha256.len(), 64);
     assert_ne!(bad.calculated_sha256, ABC_SHA256);
@@ -78,22 +78,22 @@ fn invalid_hex_references_are_rejected_up_front() {
 #[test]
 fn content_longer_than_the_declared_size_is_an_error() {
     let mut r = reader(DIGITS, 4, "", "").unwrap();
-    let err = read_all(&mut r).expect_err("9 bytes behind a size of 4");
-    assert!(err.to_string().contains("more bytes"), "{err}");
+    let error = read_all(&mut r).expect_err("9 bytes behind a size of 4");
+    assert!(error.to_string().contains("more bytes"), "{error}");
 }
 
 #[test]
 fn expected_min_and_max_are_enforced_at_eof() {
     let r = reader(DIGITS, -1, "", "").unwrap();
     r.set_expected_min(10);
-    let err = read_all(&mut &r).expect_err("9 bytes < 10");
-    let e = cause::<SizeTooSmall>(&err).expect("SizeTooSmall");
+    let error = read_all(&mut &r).expect_err("9 bytes < 10");
+    let e = cause::<SizeTooSmall>(&error).expect("SizeTooSmall");
     assert_eq!((e.want, e.got), (10, 9));
 
     let r = reader(DIGITS, -1, "", "").unwrap();
     r.set_expected_max(5);
-    let err = read_all(&mut &r).expect_err("9 bytes > 5");
-    let e = cause::<SizeTooLarge>(&err).expect("SizeTooLarge");
+    let error = read_all(&mut &r).expect_err("9 bytes > 5");
+    let e = cause::<SizeTooLarge>(&error).expect("SizeTooLarge");
     assert_eq!((e.want, e.got), (5, 9));
 }
 

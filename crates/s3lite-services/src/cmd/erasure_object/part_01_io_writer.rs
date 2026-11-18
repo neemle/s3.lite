@@ -19,11 +19,11 @@ pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
 }
 
 // er.getObjectInfo as a func value (method value in Go).
-pub(crate) fn er_get_object_info_fn(er: &ErasureObjects) -> ObjectInfoGetFn {
-    let er = er.clone();
-    Arc::new(move |_ctx: Ctx, bucket: String, object: String, opts: ObjectOptions| {
-        let er = er.clone();
-        async move { er.read_object_info(&bucket, &object, &opts).await }.boxed()
+pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
+    let erasure_objects = erasure_objects.clone();
+    Arc::new(move |_ctx: Ctx, bucket: String, object: String, options: ObjectOptions| {
+        let erasure_objects = erasure_objects.clone();
+        async move { erasure_objects.read_object_info(&bucket, &object, &options).await }.boxed()
     })
 }
 
@@ -32,9 +32,9 @@ pub(crate) fn er_get_object_info_fn(er: &ErasureObjects) -> ObjectInfoGetFn {
 pub(crate) struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
 
 impl std::io::Read for HashReaderSrc {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
-        self.0.read_shared(buf)
+        self.0.read_shared(buffer)
     }
 }
 
@@ -113,11 +113,11 @@ impl ErasureObjects {
             let (mut online_disks, mut mod_time, etag) = list_online_disks(&storage_disks, &meta_arr, &errs, read_quorum);
 
             // Pick latest valid metadata.
-            let mut fi = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(fi) => fi,
+            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
+                Ok(file_info) => file_info,
                 Err(err) => return Err(to_object_err(err, &[src_bucket, src_object])),
             };
-            if fi.deleted {
+            if file_info.deleted {
                 if src_opts.version_id.is_empty() {
                     return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[src_bucket, src_object]));
                 }
@@ -126,7 +126,7 @@ impl ErasureObjects {
             }
 
             if dst_opts.replica_lock_reconcile {
-                let mut stored = fi.to_object_info(self.deps.cfg, dst_bucket, dst_object, dst_opts.versioned || dst_opts.version_suspended);
+                let mut stored = file_info.to_object_info(self.deps.cfg, dst_bucket, dst_object, dst_opts.versioned || dst_opts.version_suspended);
                 if src_info.version_only || dst_opts.replica_object_info.is_some() {
                     // fi describes the source of the new reference, not the version
                     // being replaced. A pooled lookup also preserves protection merged
@@ -135,9 +135,9 @@ impl ErasureObjects {
                     if let Some(f) = &dst_opts.replica_object_info {
                         get_info = f.clone();
                     }
-                    let wrapped: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, mut opts: ObjectOptions| {
-                        opts.no_lock = true;
-                        get_info(ctx, bucket, object, opts)
+                    let wrapped: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, mut options: ObjectOptions| {
+                        options.no_lock = true;
+                        get_info(ctx, bucket, object, options)
                     });
                     stored = replica_stored_object_info(&GLOBAL_CONTEXT, &wrapped, dst_bucket, dst_object, &dst_opts.version_id).await?;
                 }
@@ -145,7 +145,7 @@ impl ErasureObjects {
                 reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
             }
 
-            filter_online_disks_inplace(&fi, &meta_arr, &mut online_disks);
+            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
 
             let mut version_id = src_info.version_id.clone();
             if src_info.version_only {
@@ -153,7 +153,7 @@ impl ErasureObjects {
                 // preserve destination versionId if specified.
                 if version_id.is_empty() {
                     version_id = must_get_uuid();
-                    fi.is_latest = true; // we are creating a new version so this is latest.
+                    file_info.is_latest = true; // we are creating a new version so this is latest.
                 }
             }
             if src_info.version_only && (dst_opts.replica_lock_reconcile || dst_opts.replication_request) && !dst_opts.data_movement {
@@ -162,7 +162,7 @@ impl ErasureObjects {
                     candidate[i].version_id = version_id.clone();
                     candidate[i].metadata = src_info.user_defined.clone();
                 }
-                let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &candidate, &fi);
+                let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &candidate, &file_info);
                 self.check_replica_content(dst_bucket, dst_object, src_bucket, src_object, &read_meta, &read_disks, &dst_opts).await?;
             }
 
@@ -180,21 +180,21 @@ impl ErasureObjects {
             mod_time = utc_now(); // We only preserve modTime if dstOpts.MTime is true.
             // in all other cases mtime is latest.
 
-            fi.version_id = version_id.clone(); // set any new versionID we might have created
-            fi.mod_time = mod_time; // set modTime for the new versionID
+            file_info.version_id = version_id.clone(); // set any new versionID we might have created
+            file_info.mod_time = mod_time; // set modTime for the new versionID
             if !timestamp_is_zero(&dst_opts.m_time) {
                 mod_time = dst_opts.m_time;
-                fi.mod_time = dst_opts.m_time;
+                file_info.mod_time = dst_opts.m_time;
             }
             // check inline before overwriting metadata.
-            let inline_data = fi.inline_data();
+            let inline_data = file_info.inline_data();
 
             // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
             src_info.user_defined.insert("etag".to_string(), src_info.e_tag.clone());
-            fi.metadata = src_info.user_defined.clone();
+            file_info.metadata = src_info.user_defined.clone();
 
-            let free_version_id = fi.tier_free_version_id();
-            let free_version_marker = fi.tier_free_version();
+            let free_version_id = file_info.tier_free_version_id();
+            let free_version_marker = file_info.tier_free_version();
 
             // Update `xl.meta` content on each disks.
             for index in 0..meta_arr.len() {
@@ -228,7 +228,7 @@ impl ErasureObjects {
                 return Err(to_object_err(err, &[src_bucket, src_object]));
             }
 
-            Ok(fi.to_object_info(self.deps.cfg, src_bucket, src_object, src_opts.versioned || src_opts.version_suspended))
+            Ok(file_info.to_object_info(self.deps.cfg, src_bucket, src_object, src_opts.versioned || src_opts.version_suspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.unlock_exclusive(lkctx);
@@ -239,8 +239,8 @@ impl ErasureObjects {
     // GetObjectNInfo - returns object info and an object
     // Read(Closer). When err != nil, the returned reader is always nil.
     // TODO(port): Go sometimes returns a non-nil *GetObjectReader (with ObjInfo only) together with an error.
-    pub async fn get_object_n_info(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, mut opts: ObjectOptions) -> Result<GetObjectReader> {
-        if !opts.no_audit_log {
+    pub async fn get_object_n_info(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, mut options: ObjectOptions) -> Result<GetObjectReader> {
+        if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObject", object, self);
         }
 
@@ -248,7 +248,7 @@ impl ErasureObjects {
         let mut ns_unlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
 
         // Acquire lock
-        if !opts.no_lock {
+        if !options.no_lock {
             let lock = self.new_ns_lock(bucket, object);
             let lkctx = lock.get_r_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
 
@@ -270,14 +270,14 @@ impl ErasureObjects {
         let unlock_flag = std::sync::atomic::AtomicBool::new(unlock_on_defer);
         let ns_unlocker_cell: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(Some(ns_unlocker)));
         let res: Result<GetObjectReader> = async {
-            let (fi, meta_arr, online_disks) = match self.get_object_file_info(bucket, object, &opts, true).await {
+            let (file_info, meta_arr, online_disks) = match self.get_object_file_info(bucket, object, &options, true).await {
                 Ok(v) => v,
                 Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
 
-            let obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+            let obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
             if obj_info.delete_marker {
-                if opts.version_id.is_empty() {
+                if options.version_id.is_empty() {
                     // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error
                     return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
                 }
@@ -286,19 +286,19 @@ impl ErasureObjects {
             }
 
             // Set NoDecryption for SSE-C objects and if replication request
-            if crypto::SSEC.is_encrypted(&obj_info.user_defined) && opts.replication_request {
-                opts.no_decryption = true;
+            if crypto::SSEC.is_encrypted(&obj_info.user_defined) && options.replication_request {
+                options.no_decryption = true;
             }
 
             let rs_owned: Option<HTTPRangeSpec> = rs.cloned();
             if obj_info.size == 0 {
                 rs_owned.get_offset_length(obj_info.size)?;
                 // Zero byte objects don't even need to further initialize pipes etc.
-                let mut gr = new_get_object_reader_from_reader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), obj_info.clone(), &opts, Vec::new()).await?;
+                let mut gr = new_get_object_reader_from_reader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), obj_info.clone(), &options, Vec::new()).await?;
                 // With no data, the reader above cannot authenticate an SSE-C key the
                 // way NewGetObjectReader does. Check it after the preconditions so zero
                 // and non-zero reads preserve the same error ordering.
-                if let Err(err) = check_ssec_read_key(h, &obj_info, &opts) {
+                if let Err(err) = check_ssec_read_key(headers, &obj_info, &options) {
                     let _ = gr.close(); // Go ignores the returned error
                     return Err(err);
                 }
@@ -306,26 +306,26 @@ impl ErasureObjects {
             }
 
             if obj_info.is_remote() {
-                let mut gr = get_transitioned_object_reader(self.deps.cfg, self.deps.tiers, &GLOBAL_CONTEXT, bucket, object, rs, h, &obj_info, opts.clone()).await?;
+                let mut gr = get_transitioned_object_reader(self.deps.cfg, self.deps.tiers, &GLOBAL_CONTEXT, bucket, object, rs, headers, &obj_info, options.clone()).await?;
                 unlock_flag.store(false, std::sync::atomic::Ordering::SeqCst);
                 let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
                 gr.with_cleanup_funcs(vec![ns_unlocker]);
                 return Ok(gr);
             }
 
-            let (mut fn_, off, length) = new_get_object_reader(self.deps.cfg, rs_owned, obj_info.clone(), &opts, h).await?;
+            let (mut fn_, off, length) = new_get_object_reader(self.deps.cfg, rs_owned, obj_info.clone(), &options, headers).await?;
 
             if unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
-                unlock_flag.store(fi.inline_data() || fi.data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);
+                unlock_flag.store(file_info.inline_data() || file_info.data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);
             }
 
             let (pr, pipe) = {
                 let er = self.clone();
                 let (bucket, object) = (bucket.to_string(), object.to_string());
-                let (fi, meta_arr, online_disks) = (fi.clone(), meta_arr.clone(), online_disks.clone());
+                let (file_info, meta_arr, online_disks) = (file_info.clone(), meta_arr.clone(), online_disks.clone());
                 s3lite_rt::io::spawn_pipe(4, move |pw| {
                     Box::pin(async move {
-                        er.get_object_with_file_info(&bucket, &object, off, length, pw, &fi, meta_arr, online_disks).await.map_err(s3lite_errkit::Shared::into_io)
+                        er.get_object_with_file_info(&bucket, &object, off, length, pw, &file_info, meta_arr, online_disks).await.map_err(s3lite_errkit::Shared::into_io)
                     })
                 })
             };
@@ -336,10 +336,10 @@ impl ErasureObjects {
 
             if !unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
                 let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
-                return fn_(Box::new(pr), h, vec![pipe_closer, ns_unlocker]).await;
+                return fn_(Box::new(pr), headers, vec![pipe_closer, ns_unlocker]).await;
             }
 
-            fn_(Box::new(pr), h, vec![pipe_closer]).await
+            fn_(Box::new(pr), headers, vec![pipe_closer]).await
         }.await;
         if unlock_flag.load(std::sync::atomic::Ordering::SeqCst)
             && let Some(f) = ns_unlocker_cell.lock().unwrap().take() {

@@ -71,14 +71,14 @@ impl Values {
 }
 
 impl From<HashMap<String, Vec<String>>> for Values {
-    fn from(m: HashMap<String, Vec<String>>) -> Self {
-        Values(m)
+    fn from(map: HashMap<String, Vec<String>>) -> Self {
+        Values(map)
     }
 }
 
 impl From<&HashMap<String, Vec<String>>> for Values {
-    fn from(m: &HashMap<String, Vec<String>>) -> Self {
-        Values(m.clone())
+    fn from(map: &HashMap<String, Vec<String>>) -> Self {
+        Values(map.clone())
     }
 }
 

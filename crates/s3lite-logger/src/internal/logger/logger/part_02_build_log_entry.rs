@@ -11,25 +11,25 @@ pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: 
     // if ek, ok := errKind[0].(admin_types.LogKind); ok
     let log_kind: &str = err_kind.first().copied().unwrap_or(admin_types::LOG_KIND_ERROR);
 
-    let req = request_or_system(ctx);
-    let req_tags = req.r_lock(); // req.RLock(); defer req.RUnlock()
+    let request = request_or_system(ctx);
+    let req_tags = request.r_lock(); // req.RLock(); defer req.RUnlock()
 
     // Copy tags. We hold read lock already.
     let tags: HashMap<String, serde_json::Value> =
         req_tags.iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect();
 
     // Get the cause for the Error
-    let deployment_id = if req.deployment_id == "" { deployment_id() } else { req.deployment_id.clone() };
+    let deployment_id = if request.deployment_id == "" { deployment_id() } else { request.deployment_id.clone() };
 
     let mut entry = log::Entry {
         deployment_id: deployment_id,
         level: log_kind.to_string(),
-        remote_host: req.remote_host.clone(),
-        host: req.host.clone(),
-        request_id: req.request_id.clone(),
-        user_agent: req.user_agent.clone(),
+        remote_host: request.remote_host.clone(),
+        host: request.host.clone(),
+        request_id: request.request_id.clone(),
+        user_agent: request.user_agent.clone(),
         time: Timestamp::now(),
-        api: Some(log::API { name: entry_api_name(&req, subsystem), args: Some(request_args(&req)) }),
+        api: Some(log::API { name: entry_api_name(&request, subsystem), args: Some(request_args(&request)) }),
         ..Default::default()
     };
 
@@ -58,9 +58,9 @@ fn request_or_system(ctx: &Ctx) -> Arc<ReqInfo> {
 }
 
 // entryAPIName is the API of the request, or SYSTEM (qualified by the subsystem) when it has none.
-fn entry_api_name(req: &ReqInfo, subsystem: &str) -> String {
-    if req.api != "" {
-        return req.api.clone();
+fn entry_api_name(request: &ReqInfo, subsystem: &str) -> String {
+    if request.api != "" {
+        return request.api.clone();
     }
     let mut api = "SYSTEM".to_string();
     if subsystem != "" {
@@ -69,16 +69,16 @@ fn entry_api_name(req: &ReqInfo, subsystem: &str) -> String {
     api
 }
 
-fn request_args(req: &ReqInfo) -> log::Args {
-    let objects: Vec<log::ObjectVersion> = req
+fn request_args(request: &ReqInfo) -> log::Args {
+    let objects: Vec<log::ObjectVersion> = request
         .objects
         .iter()
         .map(|ov| log::ObjectVersion { object_name: ov.object_name.clone(), version_id: ov.version_id.clone() })
         .collect();
     log::Args {
-        bucket: req.bucket_name.get(),
-        object: req.object_name.get(),
-        version_id: req.version_id.get(),
+        bucket: request.bucket_name.get(),
+        object: request.object_name.get(),
+        version_id: request.version_id.get(),
         objects: objects,
     }
 }
@@ -127,7 +127,7 @@ pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
 
     // Iterate over all logger targets to send the log entry
     for t in system_tgts.iter() {
-        if let Err(err) = t.deliver_entry(ctx, &entry) {
+        if let Err(error) = t.deliver_entry(ctx, &entry) {
             let console = CONSOLE_TGT.read().clone();
             if let Some(console) = console {
                 // Sending to the console never fails
@@ -136,7 +136,7 @@ pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
                     &err_to_entry(
                         ctx,
                         "logging",
-                        &anyhow!("unable to send log event to Logger target ({}): {}", t.string(), err),
+                        &anyhow!("unable to send log event to Logger target ({}): {}", t.string(), error),
                         &[entry.level.as_str()],
                     ),
                 );
@@ -146,11 +146,11 @@ pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
 }
 
 // Event sends a event log to  log targets
-pub fn event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn std::fmt::Display]) {
+pub fn event(ctx: &Ctx, subsystem: &str, message: &str, args: &[&dyn std::fmt::Display]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    let entry = log_to_entry(ctx, subsystem, &fmt_sprintf(msg, args), &[EVENT_KIND]);
+    let entry = log_to_entry(ctx, subsystem, &fmt_sprintf(message, args), &[EVENT_KIND]);
     send_log(ctx, entry);
 }
 
@@ -161,20 +161,20 @@ pub const ERR_CRITICAL: ErrCriticalT = ErrCriticalT;
 
 // CriticalIf logs the provided error on the console. It fails the
 // current go-routine by causing a `panic(ErrCritical)`.
-pub fn critical_if(ctx: &Ctx, err: impl AsLogErr, err_kind: &[&str]) {
-    let err = err.as_log_err();
-    if err.is_some() {
-        log_if(ctx, "", err, err_kind);
+pub fn critical_if(ctx: &Ctx, error: impl AsLogErr, err_kind: &[&str]) {
+    let error = error.as_log_err();
+    if error.is_some() {
+        log_if(ctx, "", error, err_kind);
         std::panic::panic_any(ERR_CRITICAL);
     }
 }
 
 // FatalIf is similar to Fatal() but it ignores passed nil error
-pub fn fatal_if(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
-    let msg: &str = msg.as_ref();
-    let err = err.as_log_err();
-    let Some(err) = err else { return };
-    fatal(err, msg, data);
+pub fn fatal_if(error: impl AsLogErr, message: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
+    let message: &str = message.as_ref();
+    let error = error.as_log_err();
+    let Some(error) = error else { return };
+    fatal(error, message, data);
 }
 
 impl std::fmt::Display for ErrCriticalT {

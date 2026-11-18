@@ -123,14 +123,14 @@ impl ReplicationPool {
     }
 }
 
-pub(crate) fn queue_replicate_deletes_wrapper(repl: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
+pub(crate) fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
     if let Some(targets) = &existing_object_resync.targets {
         for (k, v) in targets.iter() {
             if v.replicate {
                 doi.reset_id = v.reset_id.clone();
                 doi.target_arn = k.clone();
 
-                if let Some(pool) = repl.replication_pool.get_non_blocking() {
+                if let Some(pool) = replication.replication_pool.get_non_blocking() {
                     pool.queue_replica_delete_task(doi.clone());
                 }
             }
@@ -196,9 +196,9 @@ pub(crate) struct ReplicationPoolOpts {
 
 pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) {
     let stats = new_replication_stats(app, &ctx, object_api.clone());
-    let repl = &app.repl;
-    repl.replication_pool.set(Some(new_replication_pool(ctx.clone(), object_api, app.cfg.api_config.get_replication_opts(), stats.clone(), app)));
-    repl.replication_stats.store(Some(stats.clone()));
+    let replication = &app.repl;
+    replication.replication_pool.set(Some(new_replication_pool(ctx.clone(), object_api, app.cfg.api_config.get_replication_opts(), stats.clone(), app)));
+    replication.replication_stats.store(Some(stats.clone()));
     spawn_supervised("replication stats EWMA", ctx.to_token(), move || {
         let stats = stats.clone();
         async move { stats.track_ewma().await }
@@ -213,59 +213,59 @@ pub struct ProxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxy_get_to_replication_target(cfg: &'static ConfigState, repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions, proxy_targets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
-    let (tgt, oi, proxy) = proxy_head_to_rep_target(repl, ctx, bucket, object, rs, &opts, proxy_targets).await;
+pub async fn proxy_get_to_replication_target(config: &'static ConfigState, replication: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions, proxy_targets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
+    let (tgt, object_info, proxy) = proxy_head_to_rep_target(replication, ctx, bucket, object, rs, &options, proxy_targets).await;
     if !proxy.proxy {
         return (None, proxy, None);
     }
     let tgt = tgt.unwrap();
-    let (mut fn_, _, _) = match new_get_object_reader(cfg, None, oi.clone(), &opts, &h).await {
+    let (mut fn_, _, _) = match new_get_object_reader(config, None, object_info.clone(), &options, &headers).await {
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };
     let mut gopts = s3c::GetObjectOptions {
-        version_id: opts.version_id.clone(),
-        server_side_encryption: opts.server_side_encryption.clone(),
+        version_id: options.version_id.clone(),
+        server_side_encryption: options.server_side_encryption.clone(),
         internal: s3c::AdvancedGetOptions {
             replication_proxy_request: "true".to_string(),
             ..Default::default()
         },
-        part_number: opts.part_number,
+        part_number: options.part_number,
         ..Default::default()
     };
     // get correct offsets for encrypted object
     if let Some(rs) = rs {
-        let h = match Some(rs.clone()).to_header() {
-            Ok(h) => h,
+        let headers = match Some(rs.clone()).to_header() {
+            Ok(headers) => headers,
             Err(err) => return (None, proxy, Some(err)),
         };
-        gopts.set(xhttp::RANGE, &h);
+        gopts.set(xhttp::RANGE, &headers);
     }
     // Make sure to match ETag when proxying.
-    if let Err(err) = gopts.set_match_e_tag(&oi.e_tag) {
+    if let Err(err) = gopts.set_match_e_tag(&object_info.e_tag) {
         return (None, proxy, Some(err));
     }
     let c = s3c::Core { client: tgt.client.clone(), ..Default::default() };
-    let (obj, _, h) = match c.get_object(ctx, &tgt.bucket, object, gopts).await {
+    let (obj, _, headers) = match c.get_object(ctx, &tgt.bucket, object, gopts).await {
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };
     let mut hm = ::http::HeaderMap::new();
-    for (name, values) in &h.0 {
+    for (name, values) in &headers.0 {
         for value in values {
             xhttp::hdr::add(&mut hm, name, value);
         }
     }
-    let h = hm;
+    let headers = hm;
     let obj_for_close = obj.clone();
     let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = obj_for_close.close(); }); // Go ignores the returned error
-    let mut reader = match fn_(Box::new(obj), &h, vec![close_reader]).await {
+    let mut reader = match fn_(Box::new(obj), &headers, vec![close_reader]).await {
         Ok(r) => r,
         Err(err) => return (None, proxy, Some(err)),
     };
-    reader.obj_info = oi.duplicate();
+    reader.obj_info = object_info.duplicate();
     if rs.is_some() {
-        let content_size = match parse_size_from_content_range(&h) {
+        let content_size = match parse_size_from_content_range(&headers) {
             Ok(s) => s,
             Err(err) => return (None, proxy, Some(err)),
         };
@@ -275,25 +275,25 @@ pub async fn proxy_get_to_replication_target(cfg: &'static ConfigState, repl: &R
     (Some(reader), ProxyResult { proxy: true, ..Default::default() }, None)
 }
 
-pub async fn get_proxy_targets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> admin_types::BucketTargets {
-    if opts.version_suspended {
+pub async fn get_proxy_targets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> admin_types::BucketTargets {
+    if options.version_suspended {
         return admin_types::BucketTargets::default();
     }
-    if opts.proxy_request || (opts.proxy_header_set && !opts.proxy_request) {
+    if options.proxy_request || (options.proxy_header_set && !options.proxy_request) {
         return admin_types::BucketTargets::default();
     }
-    let cfg = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Ok(Some(cfg)) => cfg,
+    let config = match get_replication_config(&app.buckets, ctx, bucket).await {
+        Ok(Some(config)) => config,
         res => {
-            if let Err(err) = res {
-                repl_log_once_if(ctx, err, bucket, &[]);
+            if let Err(error) = res {
+                repl_log_once_if(ctx, error, bucket, &[]);
             }
 
             return admin_types::BucketTargets::default();
         }
     };
     let topts = replication::ObjectOpts { name: object.to_string(), ..Default::default() };
-    let tgt_arns = cfg.filter_target_arns(&topts);
+    let tgt_arns = config.filter_target_arns(&topts);
     let mut tgts = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget::default(); tgt_arns.len()], ..Default::default() };
     for (i, tgt_arn) in tgt_arns.iter().enumerate() {
         let tgt = app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(ctx, bucket, tgt_arn);

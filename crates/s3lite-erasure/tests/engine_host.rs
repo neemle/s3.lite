@@ -18,9 +18,9 @@ impl EngineHost for Named {
     fn drive_max_timeout(&self) -> Duration {
         Duration::from_secs(7)
     }
-    fn new_storage_api(&self, endpoint: Endpoint, opts: StorageOpts) -> anyhow::Result<Arc<dyn StorageAPI>> {
+    fn new_storage_api(&self, endpoint: Endpoint, options: StorageOpts) -> anyhow::Result<Arc<dyn StorageAPI>> {
         self.opened.fetch_add(1, Ordering::SeqCst);
-        Err(anyhow::anyhow!("{} saw {} cleanUp={}", self.name, endpoint.string(), opts.clean_up))
+        Err(anyhow::anyhow!("{} saw {} cleanUp={}", self.name, endpoint.string(), options.clean_up))
     }
 }
 
@@ -33,16 +33,16 @@ fn endpoints(n: usize) -> Endpoints {
 async fn the_drive_factory_is_the_host_that_was_passed() {
     let (a, b) = (Named { name: "first", opened: AtomicUsize::new(0) }, Named { name: "second", opened: AtomicUsize::new(0) });
     let eps = endpoints(3);
-    let opts = StorageOpts { clean_up: true, health_check: false };
+    let options = StorageOpts { clean_up: true, health_check: false };
 
-    let (disks, errs) = init_storage_disks_with_errors(&eps, opts.clone(), &a).await;
+    let (disks, errs) = init_storage_disks_with_errors(&eps, options.clone(), &a).await;
     assert!(disks.iter().all(std::option::Option::is_none));
     assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().starts_with("first saw ")), "{errs:?}");
     assert!(errs[2].as_ref().unwrap().to_string().ends_with("s3lite-er-host-2 cleanUp=true"));
     assert_eq!(a.opened.load(Ordering::SeqCst), 3);
 
     // a second host in the same process answers for itself
-    let (_, errs) = init_storage_disks_with_errors(&eps, opts, &b).await;
+    let (_, errs) = init_storage_disks_with_errors(&eps, options, &b).await;
     assert!(errs[0].as_ref().unwrap().to_string().starts_with("second saw "));
     assert_eq!((a.opened.load(Ordering::SeqCst), b.opened.load(Ordering::SeqCst)), (3, 3));
 }
@@ -60,13 +60,13 @@ fn a_custom_host_overrides_only_what_it_implements() {
     assert_eq!(host.drive_max_timeout(), Duration::from_secs(7));
     assert!(DefaultEngineHost.drive_max_timeout() > Duration::ZERO);
     // the rename is not overridden: the plain filesystem default
-    let dir = std::env::temp_dir().join(format!("s3lite-er-host-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("a"), b"x").unwrap();
-    host.rename_all(dir.join("a").to_str().unwrap(), dir.join("sub/b").to_str().unwrap(), dir.to_str().unwrap()).unwrap();
-    assert_eq!(std::fs::read(dir.join("sub/b")).unwrap(), b"x");
-    let _ = std::fs::remove_dir_all(&dir);
+    let directory = std::env::temp_dir().join(format!("s3lite-er-host-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a"), b"x").unwrap();
+    host.rename_all(directory.join("a").to_str().unwrap(), directory.join("sub/b").to_str().unwrap(), directory.to_str().unwrap()).unwrap();
+    assert_eq!(std::fs::read(directory.join("sub/b")).unwrap(), b"x");
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

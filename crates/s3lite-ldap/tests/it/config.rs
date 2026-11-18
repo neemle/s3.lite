@@ -66,8 +66,8 @@ fn connect_needs_an_enabled_config_and_a_known_srv_mode() {
 fn connect_plain_and_address_forms() {
     let srv = Server::dir(testdir::standard());
     let c = cfg(&srv);
-    let mut conn = c.open_connection().expect("plain text allowed by ServerInsecure");
-    c.lookup_bind(&mut conn).unwrap();
+    let mut connection = c.open_connection().expect("plain text allowed by ServerInsecure");
+    c.lookup_bind(&mut connection).unwrap();
     assert_eq!(srv.binds(), vec![(SVC_DN.to_string(), SVC_PW.to_string())]);
 
     let mut bad = cfg(&srv);
@@ -86,8 +86,8 @@ fn connect_without_a_port_uses_636() {
     let c = Config { enabled: true, server_addr: "127.0.0.1".into(), server_insecure: true, ..Default::default() };
     match Server::dir_on(636, testdir::standard()) {
         Some(srv) => {
-            let mut conn = c.open_connection().expect("the default port is 636");
-            conn.bind(SVC_DN, SVC_PW).unwrap();
+            let mut connection = c.open_connection().expect("the default port is 636");
+            connection.bind(SVC_DN, SVC_PW).unwrap();
             assert_eq!(srv.binds().len(), 1);
         }
         None => assert_eq!(code_of(&c.open_connection().unwrap_err()), g::LDAP_RESULT_CONNECT_ERROR, "636 cannot be served here, nobody answers"),
@@ -98,8 +98,8 @@ fn connect_without_a_port_uses_636() {
 fn connect_over_ldaps() {
     let srv = Server::dir_ldaps(testdir::standard());
     let mut c = Config { enabled: true, server_addr: srv.addr(), tls: Some(trusting()), lookup_bind_dn: SVC_DN.into(), lookup_bind_password: SVC_PW.into(), ..Default::default() };
-    let mut conn = c.open_connection().expect("trusted CA");
-    c.lookup_bind(&mut conn).unwrap();
+    let mut connection = c.open_connection().expect("trusted CA");
+    c.lookup_bind(&mut connection).unwrap();
 
     // the server name of the configuration is replaced by the host that is dialed
     let mut t = trusting();
@@ -168,8 +168,8 @@ fn connect_through_srv_records() {
     let (stub, log) = dnsstub::logged_stub(vec![(1, 1, srv.port, "localhost.".into())], 0);
     with_resolver(stub, |r| {
         let c = srv_cfg("ldap", &r);
-        let mut conn = c.open_connection().expect("the SRV target is dialed on its own port");
-        c.lookup_bind(&mut conn).unwrap();
+        let mut connection = c.open_connection().expect("the SRV target is dialed on its own port");
+        c.lookup_bind(&mut connection).unwrap();
         let mut c = srv_cfg("on", &r);
         c.open_connection().expect("service-less lookup of the name itself");
         c.srv_record_name = "ldaps".into();
@@ -187,8 +187,8 @@ fn srv_targets_work_with_tls_names() {
         let mut c = srv_cfg("ldaps", &r);
         c.server_insecure = false;
         c.tls = Some(trusting());
-        let mut conn = c.open_connection().expect("the SRV target `localhost.` is dialed and verified as `localhost`");
-        c.lookup_bind(&mut conn).unwrap();
+        let mut connection = c.open_connection().expect("the SRV target `localhost.` is dialed and verified as `localhost`");
+        c.lookup_bind(&mut connection).unwrap();
     });
 }
 
@@ -200,8 +200,8 @@ fn srv_failover_and_failures() {
     let stub = dnsstub::stub(vec![(2, 1, live.port, "localhost.".into()), (1, 1, dead, "localhost.".into())], 0);
     with_resolver(stub, |r| {
         let c = srv_cfg("ldap", &r);
-        let mut conn = c.open_connection().expect("falls through to the second record");
-        c.lookup_bind(&mut conn).unwrap();
+        let mut connection = c.open_connection().expect("falls through to the second record");
+        c.lookup_bind(&mut connection).unwrap();
     });
     assert_eq!(live.binds().len(), 1);
 
@@ -225,11 +225,11 @@ fn srv_failover_and_failures() {
 fn lookup_bind_reports_credentials_and_server_problems() {
     let srv = Server::dir(testdir::standard());
     let mut c = cfg(&srv);
-    let mut conn = c.open_connection().unwrap();
-    c.lookup_bind(&mut conn).unwrap();
+    let mut connection = c.open_connection().unwrap();
+    c.lookup_bind(&mut connection).unwrap();
 
     c.lookup_bind_password = "wrong".into();
-    let e = c.lookup_bind(&mut conn).unwrap_err();
+    let e = c.lookup_bind(&mut connection).unwrap_err();
     assert_eq!(e.to_string(), "ldap lookup bind user invalid credentials error: LDAP Result Code 49 \"Invalid Credentials\": invalid credentials");
 
     // no password: an unauthenticated bind, which this server refuses with 53
@@ -243,23 +243,23 @@ fn lookup_bind_reports_credentials_and_server_problems() {
     assert_eq!(e.to_string(), "ldap client: LDAP Result Code 53 \"Unwilling To Perform\": unauthenticated bind refused");
     assert_eq!(srv2.binds(), vec![(SVC_DN.to_string(), String::new())]);
 
-    conn.close().unwrap();
-    assert!(c.lookup_bind(&mut conn).unwrap_err().to_string().starts_with("ldap client: "));
+    connection.close().unwrap();
+    assert!(c.lookup_bind(&mut connection).unwrap_err().to_string().starts_with("ldap client: "));
 }
 
 fn validated(srv: &Server) -> (Config, g::Conn) {
     let mut c = cfg(srv);
     expect_ok(&c.ensure_valid());
-    let mut conn = c.open_connection().unwrap();
-    c.lookup_bind(&mut conn).unwrap();
-    (c, conn)
+    let mut connection = c.open_connection().unwrap();
+    c.lookup_bind(&mut connection).unwrap();
+    (c, connection)
 }
 
 #[test]
 fn lookup_username_finds_the_user_and_the_requested_attributes() {
     let srv = Server::dir(testdir::standard());
-    let (c, mut conn) = validated(&srv);
-    let r = c.lookup_username(&mut conn, "alice").unwrap();
+    let (c, mut connection) = validated(&srv);
+    let r = c.lookup_username(&mut connection, "alice").unwrap();
     assert_eq!((r.norm_dn.as_str(), r.actual_dn.as_str()), (ALICE, ALICE));
     assert_eq!(r.attributes.get("cn"), Some(&vec!["Alice A".to_string()]));
     assert_eq!(r.attributes.get("mail"), Some(&vec!["alice@example.org".to_string()]));
@@ -278,8 +278,8 @@ fn lookup_username_finds_the_user_and_the_requested_attributes() {
 #[test]
 fn lookup_dn_checks_one_entry_with_base_scope() {
     let srv = Server::dir(testdir::standard());
-    let mut conn = cfg(&srv).open_connection().unwrap();
-    let r = ldap::lookup_dn(&mut conn, "UID=Alice, OU=People, DC=Example, DC=Org", &["cn".to_string(), "mail".to_string()]).unwrap().expect("found");
+    let mut connection = cfg(&srv).open_connection().unwrap();
+    let r = ldap::lookup_dn(&mut connection, "UID=Alice, OU=People, DC=Example, DC=Org", &["cn".to_string(), "mail".to_string()]).unwrap().expect("found");
     assert_eq!((r.norm_dn.as_str(), r.actual_dn.as_str()), (ALICE, ALICE), "the server's spelling of the DN");
     assert_eq!(r.attributes.get("cn"), Some(&vec!["Alice A".to_string()]));
     assert_eq!(r.attributes.len(), 2);
@@ -290,24 +290,24 @@ fn lookup_dn_checks_one_entry_with_base_scope() {
         }
         other => panic!("{:?}", other),
     }
-    assert!(ldap::lookup_dn(&mut conn, "uid=nobody,ou=people,dc=example,dc=org", &[]).unwrap().is_none(), "no such object is no error");
-    let e = ldap::lookup_dn(&mut conn, "garbage", &[]);
+    assert!(ldap::lookup_dn(&mut connection, "uid=nobody,ou=people,dc=example,dc=org", &[]).unwrap().is_none(), "no such object is no error");
+    let e = ldap::lookup_dn(&mut connection, "garbage", &[]);
     assert!(e.unwrap().is_none(), "the directory does not know it either");
 }
 
 #[test]
 fn lookup_dn_reports_other_failures() {
     let srv = Server::dir(testdir::standard().fail_search(ALICE, 0, 53));
-    let mut conn = cfg(&srv).open_connection().unwrap();
-    let e = ldap::lookup_dn(&mut conn, ALICE, &[]).unwrap_err();
+    let mut connection = cfg(&srv).open_connection().unwrap();
+    let e = ldap::lookup_dn(&mut connection, ALICE, &[]).unwrap_err();
     assert_eq!(e.to_string(), "ldap client: LDAP Result Code 53 \"Unwilling To Perform\": search failed");
     let two = Server::plain(|r| vec![entry(r.id, ALICE, &[]), entry(r.id, BOB, &[]), done(r.id, 0, "")]);
-    let mut conn = cfg(&two).open_connection().unwrap();
-    let e = ldap::lookup_dn(&mut conn, ALICE, &[]).unwrap_err();
+    let mut connection = cfg(&two).open_connection().unwrap();
+    let e = ldap::lookup_dn(&mut connection, ALICE, &[]).unwrap_err();
     assert!(e.to_string().starts_with("multiple DNs found for"), "{}", e);
     let none = Server::plain(|r| vec![done(r.id, 0, "")]);
-    let mut conn = cfg(&none).open_connection().unwrap();
-    assert!(ldap::lookup_dn(&mut conn, ALICE, &[]).is_err(), "a base search that finds nothing is not a valid answer");
+    let mut connection = cfg(&none).open_connection().unwrap();
+    assert!(ldap::lookup_dn(&mut connection, ALICE, &[]).is_err(), "a base search that finds nothing is not a valid answer");
 }
 
 #[test]
@@ -316,8 +316,8 @@ fn lookup_username_without_attributes_asks_for_none() {
     let mut c = cfg(&srv);
     c.user_dn_attributes = String::new();
     expect_ok(&c.ensure_valid());
-    let mut conn = c.open_connection().unwrap();
-    let r = c.lookup_username(&mut conn, "bob").unwrap();
+    let mut connection = c.open_connection().unwrap();
+    let r = c.lookup_username(&mut connection, "bob").unwrap();
     assert_eq!(r.norm_dn, BOB);
     assert!(r.attributes.is_empty());
     match srv.searches().last().unwrap() {
@@ -329,18 +329,18 @@ fn lookup_username_without_attributes_asks_for_none() {
 #[test]
 fn lookup_username_escapes_the_name_and_reports_misses() {
     let srv = Server::dir(testdir::standard());
-    let (c, mut conn) = validated(&srv);
-    let e = c.lookup_username(&mut conn, "a)(uid=*").unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.lookup_username(&mut connection, "a)(uid=*").unwrap_err();
     assert_eq!(e.to_string(), "user DN not found for: a)(uid=*");
     match srv.searches().last().unwrap() {
         Op::Search { filter, .. } => assert_eq!(filter, &Filter::Eq("uid".into(), "a)(uid=*".into()), "the injection attempt arrived as plain data"),
         other => panic!("{:?}", other),
     }
-    assert_eq!(c.lookup_username(&mut conn, "nobody").unwrap_err().to_string(), "user DN not found for: nobody");
+    assert_eq!(c.lookup_username(&mut connection, "nobody").unwrap_err().to_string(), "user DN not found for: nobody");
     // not validated: no base DN known, nothing to search
     let before = srv.requests().len();
     let fresh = cfg(&srv);
-    assert_eq!(fresh.lookup_username(&mut conn, "alice").unwrap_err().to_string(), "user DN not found for: alice");
+    assert_eq!(fresh.lookup_username(&mut connection, "alice").unwrap_err().to_string(), "user DN not found for: alice");
     assert_eq!(srv.requests().len(), before);
 }
 
@@ -351,39 +351,39 @@ fn lookup_username_demands_exactly_one_match() {
     c.user_dn_search_base_dist_name = format!("{};{}", PEOPLE, PEOPLE2);
     expect_ok(&c.ensure_valid());
     assert_eq!(c.get_user_dn_search_base_dist_names().len(), 2);
-    let mut conn = c.open_connection().unwrap();
-    assert_eq!(c.lookup_username(&mut conn, "alice").unwrap_err().to_string(), "multiple DNs for alice found - please fix the search filter");
-    assert_eq!(c.lookup_username(&mut conn, "bob").unwrap().norm_dn, BOB, "bob exists once");
+    let mut connection = c.open_connection().unwrap();
+    assert_eq!(c.lookup_username(&mut connection, "alice").unwrap_err().to_string(), "multiple DNs for alice found - please fix the search filter");
+    assert_eq!(c.lookup_username(&mut connection, "bob").unwrap().norm_dn, BOB, "bob exists once");
 }
 
 #[test]
 fn lookup_username_reports_directory_errors() {
     let srv = Server::dir(testdir::standard().fail_search(PEOPLE, 2, 32));
-    let (c, mut conn) = validated(&srv);
-    let e = c.lookup_username(&mut conn, "alice").unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.lookup_username(&mut connection, "alice").unwrap_err();
     assert_eq!(e.to_string(), format!("base DN ({}) for user DN search does not exist: LDAP Result Code 32 \"No Such Object\": search failed", PEOPLE));
 
     let srv = Server::dir(testdir::standard().fail_search(PEOPLE, 2, 53));
-    let (c, mut conn) = validated(&srv);
-    let e = c.lookup_username(&mut conn, "alice").unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.lookup_username(&mut connection, "alice").unwrap_err();
     assert_eq!(e.to_string(), "LDAP Result Code 53 \"Unwilling To Perform\": search failed");
 
     // an entry whose DN does not parse
-    let dir = testdir::standard();
+    let directory = testdir::standard();
     let srv = Server::plain(move |r| match &r.op {
         Op::Search { scope: 2, .. } => vec![entry(r.id, "no equals sign", &[]), done(r.id, 0, "")],
-        _ => dir.handle(r),
+        _ => directory.handle(r),
     });
-    let (c, mut conn) = validated(&srv);
-    let e = c.lookup_username(&mut conn, "alice").unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.lookup_username(&mut connection, "alice").unwrap_err();
     assert_eq!(e.to_string(), "DN (no equals sign) parse failure: DN ended with incomplete type, value pair");
 }
 
 #[test]
 fn group_memberships_by_user_dn_and_name() {
     let srv = Server::dir(testdir::standard());
-    let (c, mut conn) = validated(&srv);
-    let groups = c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap();
+    let (c, mut connection) = validated(&srv);
+    let groups = c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap();
     assert_eq!(groups, vec!["cn=admins,ou=groups,dc=example,dc=org", "cn=devs,ou=groups,dc=example,dc=org"]);
     match srv.searches().last().unwrap() {
         Op::Search { base, filter, attrs, .. } => {
@@ -393,17 +393,17 @@ fn group_memberships_by_user_dn_and_name() {
         }
         other => panic!("{:?}", other),
     }
-    assert_eq!(c.search_for_user_groups(&mut conn, "bob", BOB).unwrap(), vec!["cn=devs,ou=groups,dc=example,dc=org", "cn=Ops Team,ou=groups,dc=example,dc=org"]);
-    assert!(c.search_for_user_groups(&mut conn, "nobody", "uid=nobody,dc=x").unwrap().is_empty());
+    assert_eq!(c.search_for_user_groups(&mut connection, "bob", BOB).unwrap(), vec!["cn=devs,ou=groups,dc=example,dc=org", "cn=Ops Team,ou=groups,dc=example,dc=org"]);
+    assert!(c.search_for_user_groups(&mut connection, "nobody", "uid=nobody,dc=x").unwrap().is_empty());
 
     // the user name may be used instead of the DN, and both can be mixed
     let mut c = cfg(&srv);
     c.group_search_filter = "(&(objectClass=groupOfNames)(memberUid=%s))".into();
     expect_ok(&c.ensure_valid());
-    assert_eq!(c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap().len(), 2);
+    assert_eq!(c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap().len(), 2);
     c.group_search_filter = "(|(memberUid=%s)(member=%d))".into();
     expect_ok(&c.ensure_valid());
-    assert_eq!(c.search_for_user_groups(&mut conn, "bob", BOB).unwrap().len(), 2, "devs and Ops Team, each listed once by the server");
+    assert_eq!(c.search_for_user_groups(&mut connection, "bob", BOB).unwrap().len(), 2, "devs and Ops Team, each listed once by the server");
     assert_eq!(c.get_group_search_base_dist_names()[0].server_dn, GROUPS);
 
     // no group filter: no search at all
@@ -421,31 +421,31 @@ fn group_memberships_by_user_dn_and_name() {
         }
         before = now;
     }
-    assert!(c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap().is_empty());
+    assert!(c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap().is_empty());
     assert_eq!(srv.requests().len(), before);
 }
 
 #[test]
 fn group_lookup_errors() {
     let srv = Server::dir(testdir::standard().fail_search(GROUPS, 2, 32));
-    let (c, mut conn) = validated(&srv);
-    let e = c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap_err();
     assert_eq!(
         e.to_string(),
         format!("error finding groups of {}: base DN ({}) for group search does not exist: LDAP Result Code 32 \"No Such Object\": search failed", ALICE, GROUPS)
     );
     let srv = Server::dir(testdir::standard().fail_search(GROUPS, 2, 53));
-    let (c, mut conn) = validated(&srv);
-    let e = c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap_err();
     assert_eq!(e.to_string(), format!("error finding groups of {}: ldap client: LDAP Result Code 53 \"Unwilling To Perform\": search failed", ALICE));
 
-    let dir = testdir::standard();
+    let directory = testdir::standard();
     let srv = Server::plain(move |r| match &r.op {
         Op::Search { base, scope: 2, .. } if base.as_str() == GROUPS => vec![entry(r.id, "=broken", &[]), done(r.id, 0, "")],
-        _ => dir.handle(r),
+        _ => directory.handle(r),
     });
-    let (c, mut conn) = validated(&srv);
-    let e = c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap_err();
+    let (c, mut connection) = validated(&srv);
+    let e = c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap_err();
     assert!(e.to_string().starts_with(&format!("error finding groups of {}: DN (=broken) parse failure", ALICE)), "{}", e);
 }
 
@@ -456,8 +456,8 @@ fn group_lookup_over_several_bases() {
     c.group_search_base_dist_name = format!("cn=admins,{};cn=devs,{}", GROUPS, GROUPS);
     c.group_search_filter = "(&(objectClass=groupOfNames)(memberUid=%s))".into();
     expect_ok(&c.ensure_valid());
-    let mut conn = c.open_connection().unwrap();
-    let groups = c.search_for_user_groups(&mut conn, "alice", ALICE).unwrap();
+    let mut connection = c.open_connection().unwrap();
+    let groups = c.search_for_user_groups(&mut connection, "alice", ALICE).unwrap();
     assert_eq!(groups, vec!["cn=admins,ou=groups,dc=example,dc=org", "cn=devs,ou=groups,dc=example,dc=org"], "one search per base, results concatenated");
 }
 
@@ -616,9 +616,9 @@ fn validate_user_search_base() {
 #[test]
 fn validate_user_attributes_and_filter() {
     let srv = Server::dir(testdir::standard());
-    let t = |attrs: &str, filter: &str| {
+    let t = |attributes: &str, filter: &str| {
         let mut c = cfg(&srv);
-        c.user_dn_attributes = attrs.into();
+        c.user_dn_attributes = attributes.into();
         c.user_dn_search_filter = filter.into();
         verdict(&mut c)
     };
@@ -758,14 +758,14 @@ fn validate_lookup_failure_modes() {
     assert!(v.err_cause.is_some());
 
     // the lookup bind works for the validation and fails for the lookup
-    let dir = testdir::standard();
+    let directory = testdir::standard();
     let binds = Arc::new(AtomicUsize::new(0));
     let b2 = binds;
     let srv = Server::plain(move |r| {
         if matches!(r.op, Op::Bind { .. }) && b2.fetch_add(1, Ordering::SeqCst) >= 1 {
             return vec![bind_result(r.id, 49, "password changed")];
         }
-        dir.handle(r)
+        directory.handle(r)
     });
     let mut c = cfg(&srv);
     let (res, v) = c.validate_lookup("alice");
@@ -778,8 +778,8 @@ fn validate_lookup_failure_modes() {
         (testdir::standard().fail_search(PEOPLE, 2, 53), "alice", ldap::USER_DN_LOOKUP_ERROR, "Got an error when looking up user (alice) DN: LDAP Result Code 53 \"Unwilling To Perform\": search failed"),
         (testdir::standard(), "nobody", ldap::USER_DN_LOOKUP_ERROR, "Got an error when looking up user (nobody) DN: user DN not found for: nobody"),
     ];
-    for (dir, user, kind, detail) in cases {
-        let srv = Server::dir(dir);
+    for (directory, user, kind, detail) in cases {
+        let srv = Server::dir(directory);
         let (res, v) = cfg(&srv).validate_lookup(user);
         assert!(res.is_none());
         assert_eq!((v.result, v.detail.as_str()), (kind, detail));

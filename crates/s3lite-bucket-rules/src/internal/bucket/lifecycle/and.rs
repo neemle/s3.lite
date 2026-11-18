@@ -124,11 +124,11 @@ impl And {
     /// ObjectSizeLessThan/ObjectSizeGreaterthan or a logical AND of these predicates
     /// Note: And combines size and other predicates like Tags, Prefix, etc. This
     /// method applies exclusively to size predicates only.
-    pub(crate) fn by_size(&self, sz: i64) -> bool {
-        if self.object_size_greater_than > 0 && sz <= self.object_size_greater_than {
+    pub(crate) fn by_size(&self, size: i64) -> bool {
+        if self.object_size_greater_than > 0 && size <= self.object_size_greater_than {
             return false;
         }
-        if self.object_size_less_than > 0 && sz >= self.object_size_less_than {
+        if self.object_size_less_than > 0 && size >= self.object_size_less_than {
             return false;
         }
         true

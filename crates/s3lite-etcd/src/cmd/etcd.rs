@@ -54,9 +54,9 @@ pub async fn read_key_etcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<
     match with_timeout(ctx, client.get(key)).await {
         Ok(Some(value)) => Ok(value),
         Ok(None) => Err(ConfigError::NotFound.into()),
-        Err(err) => {
-            etcd_log_once_if(ctx, Some(&err), "etcd-retrieve-keys", &[]);
-            Err(etcd_err_to_err(Some(err), &client.endpoints()).unwrap_err())
+        Err(error) => {
+            etcd_log_once_if(ctx, Some(&error), "etcd-retrieve-keys", &[]);
+            Err(etcd_err_to_err(Some(error), &client.endpoints()).unwrap_err())
         }
     }
 }

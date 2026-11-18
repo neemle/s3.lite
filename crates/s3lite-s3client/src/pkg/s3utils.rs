@@ -99,8 +99,8 @@ pub fn encode_path(path_name: &str) -> String {
                 continue;
             }
             _ => {
-                let mut buf = [0u8; 4];
-                for b in s.encode_utf8(&mut buf).as_bytes() {
+                let mut buffer = [0u8; 4];
+                for b in s.encode_utf8(&mut buffer).as_bytes() {
                     encoded_pathname.push_str(&format!("%{b:02X}"));
                 }
             }
@@ -118,8 +118,8 @@ pub fn query_encode(v: &HashMap<String, Vec<String>>) -> String {
 
 // QueryEscape escapes the string so it can be safely placed
 // inside a URL query (the S3 escaping with %20 for a space).
-pub fn query_escape(s: &str) -> String {
-    s3lite_urlkit::s3_escape(s).replace('+', "%20")
+pub fn query_escape(text: &str) -> String {
+    s3lite_urlkit::s3_escape(text).replace('+', "%20")
 }
 
 // Bucket-name validation lives in s3lite-kernel (domain::kernel::bucketname) so that callers below the S3 client

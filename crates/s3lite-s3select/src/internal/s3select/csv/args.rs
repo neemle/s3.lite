@@ -43,20 +43,20 @@ impl ReaderArgs {
 
 impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match d.token() {
+            let t = match decoder.token() {
                 Ok(t) => t,
                 Err(XmlErr::Eof) => break,
-                Err(err) => return Err(err.into()),
+                Err(error) => return Err(error.into()),
             };
 
             if let Token::StartElement(se) = t {
-                args.element(d, &se)?;
+                args.element(decoder, &se)?;
             }
         }
 
@@ -83,12 +83,12 @@ impl ReaderArgs {
     }
 
     // one child element of <CSV>: the element is decoded first, then its name decides what the text means
-    fn element(&mut self, d: &mut Decoder, se: &StartElement) -> Result<()> {
+    fn element(&mut self, decoder: &mut Decoder, se: &StartElement) -> Result<()> {
         if se.name.local == "AllowQuotedRecordDelimiter" {
-            self.allow_quoted_record_delimiter = d.decode_bool()?;
+            self.allow_quoted_record_delimiter = decoder.decode_bool()?;
             return Ok(());
         }
-        let s = d.decode_string()?;
+        let s = decoder.decode_string()?;
         match se.name.local.as_str() {
             "FileHeaderInfo" => self.set_file_header_info(s),
             "RecordDelimiter" => Ok(set_if_nonempty(&mut self.record_delimiter, Some(s))),
@@ -100,11 +100,11 @@ impl ReaderArgs {
         }
     }
 
-    fn set_quote_character(&mut self, s: String) -> Result<()> {
-        if s.chars().count() > 1 {
-            return Err(anyhow!("unsupported QuoteCharacter '{s}'"));
+    fn set_quote_character(&mut self, text: String) -> Result<()> {
+        if text.chars().count() > 1 {
+            return Err(anyhow!("unsupported QuoteCharacter '{text}'"));
         }
-        self.quote_character = s;
+        self.quote_character = text;
         Ok(())
     }
 
@@ -128,38 +128,38 @@ impl ReaderArgs {
         Ok(())
     }
 
-    fn set_file_header_info(&mut self, s: String) -> Result<()> {
-        let s = s.to_lowercase();
-        if !s.is_empty() {
-            if s != NONE && s != USE && s != IGNORE {
+    fn set_file_header_info(&mut self, text: String) -> Result<()> {
+        let text = text.to_lowercase();
+        if !text.is_empty() {
+            if text != NONE && text != USE && text != IGNORE {
                 return Err(anyhow!("unsupported FileHeaderInfo"));
             }
-            self.file_header_info = s;
+            self.file_header_info = text;
         }
         Ok(())
     }
 
-    fn set_quote_escape_character(&mut self, s: String) -> Result<()> {
-        self.quote_escape_character = single_char_or(s, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteEscapeCharacter")?;
+    fn set_quote_escape_character(&mut self, text: String) -> Result<()> {
+        self.quote_escape_character = single_char_or(text, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteEscapeCharacter")?;
         Ok(())
     }
 }
 
 // the new value when it is present and not empty, otherwise `dst` keeps what it has
-fn set_if_nonempty(dst: &mut String, value: Option<String>) {
+fn set_if_nonempty(destination: &mut String, value: Option<String>) {
     if let Some(s) = value
         && !s.is_empty()
     {
-        *dst = s;
+        *destination = s;
     }
 }
 
 // a single-character option: empty text selects `empty`, more than one character is an error naming `what`
-fn single_char_or(s: String, empty: &str, what: &str) -> Result<String> {
-    match s.chars().count() {
+fn single_char_or(text: String, empty: &str, what: &str) -> Result<String> {
+    match text.chars().count() {
         0 => Ok(empty.to_string()),
-        1 => Ok(s),
-        _ => Err(anyhow!("unsupported {what} '{s}'")),
+        1 => Ok(text),
+        _ => Err(anyhow!("unsupported {what} '{text}'")),
     }
 }
 
@@ -183,20 +183,20 @@ impl WriterArgs {
 
 impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match d.token() {
+            let t = match decoder.token() {
                 Ok(t) => t,
                 Err(XmlErr::Eof) => break,
-                Err(err) => return Err(err.into()),
+                Err(error) => return Err(error.into()),
             };
 
             if let Token::StartElement(se) = t {
-                let s = d.decode_string()?;
+                let s = decoder.decode_string()?;
                 args.element(&se.name.local, s)?;
             }
         }
@@ -221,15 +221,15 @@ impl WriterArgs {
         *self = WriterArgs { unmarshaled: self.unmarshaled, ..Self::defaults() };
     }
 
-    fn element(&mut self, tag: &str, s: String) -> Result<()> {
+    fn element(&mut self, tag: &str, text: String) -> Result<()> {
         match tag {
-            "QuoteFields" => self.quote_fields = s.to_lowercase(),
-            "RecordDelimiter" => self.record_delimiter = s,
-            "FieldDelimiter" => self.field_delimiter = s,
-            "QuoteCharacter" => self.quote_character = single_char_or(s, "\x00", "QuoteCharacter")?,
+            "QuoteFields" => self.quote_fields = text.to_lowercase(),
+            "RecordDelimiter" => self.record_delimiter = text,
+            "FieldDelimiter" => self.field_delimiter = text,
+            "QuoteCharacter" => self.quote_character = single_char_or(text, "\x00", "QuoteCharacter")?,
             // the message names QuoteCharacter for the escape option too (as the original does)
             "QuoteEscapeCharacter" => {
-                self.quote_escape_character = single_char_or(s, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteCharacter")?
+                self.quote_escape_character = single_char_or(text, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteCharacter")?
             }
             _ => return Err(anyhow!("unrecognized option")),
         }
@@ -259,8 +259,8 @@ impl WriterArgs {
 
 // serde based decoding (used through the select request decoder; mirrors UnmarshalXML above).
 // goBool - encoding/xml's bool decoding: empty text is false, anything else goes through strconv.ParseBool
-fn go_bool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<bool>, D::Error> {
-    let Some(s) = Option::<String>::deserialize(d)? else {
+fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<bool>, D::Error> {
+    let Some(s) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
     match s.trim() {

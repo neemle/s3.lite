@@ -200,15 +200,15 @@ where
     }
 }
 
-pub fn get_stsldap_login_source_ip(iam: &IamState, r: &RestReq) -> String {
-    let peer_ip = get_stsldap_login_canonical_ip(&r.remote);
+pub fn get_stsldap_login_source_ip(iam: &IamState, rest_request: &RestReq) -> String {
+    let peer_ip = get_stsldap_login_canonical_ip(&rest_request.remote);
     let mut source_ip = peer_ip.clone();
     if source_ip == "" {
-        source_ip = get_stsldap_login_peer_addr(&r.remote);
+        source_ip = get_stsldap_login_peer_addr(&rest_request.remote);
     }
     // globalIAMSys != nil -- always set once handlers are serving
     if peer_ip != "" && iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&peer_ip) {
-        let forwarded_ip = get_stsldap_trusted_proxy_source_ip(iam, r);
+        let forwarded_ip = get_stsldap_trusted_proxy_source_ip(iam, rest_request);
         if forwarded_ip != "" {
             return forwarded_ip;
         }
@@ -233,13 +233,13 @@ pub fn get_stsldap_login_source_ip(iam: &IamState, r: &RestReq) -> String {
 //
 // The RFC 7239 Forwarded header is intentionally not honored here; such
 // deployments fall back to the safe peer-address bucket.
-pub fn get_stsldap_trusted_proxy_source_ip(iam: &IamState, r: &RestReq) -> String {
-    let real_ip = get_stsldap_login_canonical_ip(r.header("x-real-ip"));
+pub fn get_stsldap_trusted_proxy_source_ip(iam: &IamState, rest_request: &RestReq) -> String {
+    let real_ip = get_stsldap_login_canonical_ip(rest_request.header("x-real-ip"));
     if real_ip != "" {
         return real_ip;
     }
 
-    let forwarded: Vec<String> = r.header("x-forwarded-for").split(",").map(std::string::ToString::to_string).collect();
+    let forwarded: Vec<String> = rest_request.header("x-forwarded-for").split(",").map(std::string::ToString::to_string).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = get_stsldap_login_canonical_ip(&forwarded[i]);
         if ip == "" || iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&ip) {
@@ -257,12 +257,12 @@ pub fn get_stsldap_login_peer_addr(remote_addr: &str) -> String {
     }
 }
 
-pub fn get_stsldap_login_canonical_ip(addr: &str) -> String {
-    let addr = get_stsldap_login_peer_addr(addr);
-    let addr = addr.trim();
-    let addr = addr.strip_prefix("[").unwrap_or(addr);
-    let addr = addr.strip_suffix("]").unwrap_or(addr);
-    if let Ok(ip) = addr.parse::<std::net::IpAddr>() {
+pub fn get_stsldap_login_canonical_ip(address: &str) -> String {
+    let address = get_stsldap_login_peer_addr(address);
+    let address = address.trim();
+    let address = address.strip_prefix("[").unwrap_or(address);
+    let address = address.strip_suffix("]").unwrap_or(address);
+    if let Ok(ip) = address.parse::<std::net::IpAddr>() {
         return ip.to_canonical().to_string();
     }
     String::new()
@@ -271,8 +271,8 @@ pub fn get_stsldap_login_canonical_ip(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub(crate) fn reserve_stsldap_login(limiter: &StsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<StsLDAPLoginReservation> {
-    limiter.reserve(&get_stsldap_login_source_ip(iam, r))
+pub(crate) fn reserve_stsldap_login(limiter: &StsLDAPLoginRateLimiter, iam: &IamState, rest_request: &RestReq) -> Option<StsLDAPLoginReservation> {
+    limiter.reserve(&get_stsldap_login_source_ip(iam, rest_request))
 }
 
 pub(crate) fn ldap_bind_error_to_sts(err: &Error) -> (STSErrorCode, Option<Error>) {

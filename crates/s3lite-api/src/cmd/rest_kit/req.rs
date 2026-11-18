@@ -29,16 +29,16 @@ pub struct RestReq {
 impl RestReq {
     pub fn new(req: axum::extract::Request) -> RestReq {
         let (parts, body) = req.into_parts();
-        let meta = parts.extensions.get::<ConnMeta>().cloned();
+        let metadata = parts.extensions.get::<ConnMeta>().cloned();
         let query = parts.uri.query().map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect()).unwrap_or_default();
         let content_length = declared_length(&parts.headers, &body);
         RestReq {
             method: parts.method,
             uri: parts.uri,
             headers: parts.headers,
-            ctx: meta.as_ref().map_or_else(Ctx::background, |m| m.req_ctx.clone()),
-            remote: meta.as_ref().map(|m| m.remote.clone()).unwrap_or_default(),
-            tls: meta.and_then(|m| m.tls),
+            ctx: metadata.as_ref().map_or_else(Ctx::background, |m| m.req_ctx.clone()),
+            remote: metadata.as_ref().map(|m| m.remote.clone()).unwrap_or_default(),
+            tls: metadata.and_then(|m| m.tls),
             query,
             content_length,
             body: std::sync::Mutex::new(Some(body)),

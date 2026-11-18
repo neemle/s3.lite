@@ -10,13 +10,13 @@ pub mod go_systime {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::SystemTime;
 
-    pub fn serialize<S: Serializer>(t: &SystemTime, s: S) -> Result<S::Ok, S::Error> {
-        let dt: s3lite_time::Timestamp = (*t).into();
+    pub fn serialize<S: Serializer>(time: &SystemTime, s: S) -> Result<S::Ok, S::Error> {
+        let dt: s3lite_time::Timestamp = (*time).into();
         dt.serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<SystemTime, D::Error> {
-        let dt = DateTime::<Utc>::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SystemTime, D::Error> {
+        let dt = DateTime::<Utc>::deserialize(deserializer)?;
         Ok(dt.into())
     }
 }
@@ -122,13 +122,13 @@ pub(super) fn is_zero_i32(v: &i32) -> bool {
 }
 
 // encoding/json writes map keys sorted: every map of the metrics types goes through this.
-pub(super) fn sorted<S, K, V>(m: &HashMap<K, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+pub(super) fn sorted<S, K, V>(map: &HashMap<K, V>, s: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     K: Serialize + Ord,
     V: Serialize,
 {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Option<map>: nil is written as null (callers skip it), a present map is written sorted.
@@ -145,12 +145,12 @@ where
 }
 
 // Go writes a nil slice / map as `null` and reads `null` as nil: such a member decodes to the empty value.
-pub(super) fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+pub(super) fn null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Default + serde::Deserialize<'de>,
 {
-    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 // A Go slice that was never filled is nil, which encoding/json writes as `null` (not `[]`).
@@ -224,16 +224,16 @@ impl RuntimeMetrics {
 // merge_opt merges `other` into `dst`, cloning when dst is empty.
 // Go: `if r.X == nil && other.X != nil { r.X = &X{} }; r.X.Merge(other.X)` -- merge into a fresh value, so that what the
 // type's Merge does not carry over (the interface names of NetMetrics) stays empty in the aggregate.
-pub(super) fn merge_opt_new<T: Default>(dst: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
+pub(super) fn merge_opt_new<T: Default>(destination: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
     if let Some(o) = other {
-        merge(dst.get_or_insert_with(T::default), o);
+        merge(destination.get_or_insert_with(T::default), o);
     }
 }
 
-pub(super) fn merge_opt<T: Clone>(dst: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
-    match (dst.as_mut(), other) {
+pub(super) fn merge_opt<T: Clone>(destination: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
+    match (destination.as_mut(), other) {
         (_, None) => {}
-        (None, Some(o)) => *dst = Some(o.clone()),
+        (None, Some(o)) => *destination = Some(o.clone()),
         (Some(d), Some(o)) => merge(d, o),
     }
 }
@@ -302,27 +302,27 @@ impl RealtimeMetrics {
 }
 
 // TimedAction lives in info.rs; this adds the accumulate helper used by Merge.
-pub(super) fn merge_timed(dst: &mut TimedAction, other: &TimedAction) {
-    dst.count += other.count;
-    dst.acc_time += other.acc_time;
-    if other.min_time != 0 && (dst.min_time == 0 || other.min_time < dst.min_time) {
-        dst.min_time = other.min_time;
+pub(super) fn merge_timed(destination: &mut TimedAction, other: &TimedAction) {
+    destination.count += other.count;
+    destination.acc_time += other.acc_time;
+    if other.min_time != 0 && (destination.min_time == 0 || other.min_time < destination.min_time) {
+        destination.min_time = other.min_time;
     }
-    if other.max_time > dst.max_time {
-        dst.max_time = other.max_time;
+    if other.max_time > destination.max_time {
+        destination.max_time = other.max_time;
     }
-    dst.bytes += other.bytes;
+    destination.bytes += other.bytes;
 }
 
-pub(super) fn merge_u64_map(dst: &mut HashMap<String, u64>, other: &HashMap<String, u64>) {
+pub(super) fn merge_u64_map(destination: &mut HashMap<String, u64>, other: &HashMap<String, u64>) {
     for (k, v) in other {
-        *dst.entry(k.clone()).or_insert(0) += *v;
+        *destination.entry(k.clone()).or_insert(0) += *v;
     }
 }
 
-pub(super) fn merge_timed_map(dst: &mut HashMap<String, TimedAction>, other: &HashMap<String, TimedAction>) {
+pub(super) fn merge_timed_map(destination: &mut HashMap<String, TimedAction>, other: &HashMap<String, TimedAction>) {
     for (k, v) in other {
-        merge_timed(dst.entry(k.clone()).or_default(), v);
+        merge_timed(destination.entry(k.clone()).or_default(), v);
     }
 }
 

@@ -16,38 +16,38 @@ fn the_drive_timeout_is_the_configured_default() {
 
 #[test]
 fn no_storage_adapters_means_no_drives() {
-    let ep = new_endpoint("/tmp/s3lite-er-none").unwrap();
-    let r = DefaultEngineHost.new_storage_api(ep, StorageOpts::default());
+    let endpoint = new_endpoint("/tmp/s3lite-er-none").unwrap();
+    let r = DefaultEngineHost.new_storage_api(endpoint, StorageOpts::default());
     assert!(r.is_err(), "the engine cannot open a drive without the root's adapters");
 }
 
 #[test]
 fn rename_all_defaults_to_the_filesystem_and_maps_a_missing_source() {
-    let dir = std::env::temp_dir().join(format!("s3lite-er-ren-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("a"), b"x").unwrap();
-    let dst = dir.join("deep/er/b");
+    let directory = std::env::temp_dir().join(format!("s3lite-er-ren-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a"), b"x").unwrap();
+    let destination = directory.join("deep/er/b");
     DefaultEngineHost
         .rename_all(
-            dir.join("a").to_str().unwrap(),
-            dst.to_str().unwrap(),
-            dir.to_str().unwrap(),
+            directory.join("a").to_str().unwrap(),
+            destination.to_str().unwrap(),
+            directory.to_str().unwrap(),
         )
         .unwrap();
-    assert_eq!(std::fs::read(&dst).unwrap(), b"x", "destination parents are created");
-    let err = DefaultEngineHost
+    assert_eq!(std::fs::read(&destination).unwrap(), b"x", "destination parents are created");
+    let error = DefaultEngineHost
         .rename_all(
-            dir.join("gone").to_str().unwrap(),
-            dir.join("c").to_str().unwrap(),
-            dir.to_str().unwrap(),
+            directory.join("gone").to_str().unwrap(),
+            directory.join("c").to_str().unwrap(),
+            directory.to_str().unwrap(),
         )
         .unwrap_err();
     assert!(
-        s3lite_errkit::has(&err, &s3lite_types::cmd::StorageError::FileNotFound),
-        "{err:?}"
+        s3lite_errkit::has(&error, &s3lite_types::cmd::StorageError::FileNotFound),
+        "{error:?}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -65,9 +65,9 @@ fn a_bare_coder_has_a_default_pool_of_its_own_and_with_pool_replaces_it() {
     let a = new_erasure(&ctx, 2, 2, 1 << 20).unwrap();
     let b = new_erasure(&ctx, 2, 2, 1 << 20).unwrap();
     assert!(!std::sync::Arc::ptr_eq(&a.pool, &b.pool), "no process-wide pool: every bare coder has its own");
-    let buf = a.pool.get_value();
-    assert!(buf.capacity() > 0);
-    a.pool.put(buf);
+    let buffer = a.pool.get_value();
+    assert!(buffer.capacity() > 0);
+    a.pool.put(buffer);
     let shared = default_byte_pool();
     let a = a.with_pool(shared.clone());
     assert!(std::sync::Arc::ptr_eq(&a.pool, &shared));

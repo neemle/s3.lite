@@ -215,10 +215,10 @@ pub const NEUTRAL_REQUEST_HEADERS: [(&str, &str); 2] = [
 /// alias_request_headers copies the value of each neutral request header to its upstream name, which is the one the
 /// handlers read; the neutral header stays (a signed request lists it in its SignedHeaders). The neutral spelling wins when a
 /// request carries both.
-pub fn alias_request_headers(h: &mut http::HeaderMap) {
+pub fn alias_request_headers(headers: &mut http::HeaderMap) {
     for (neutral, upstream) in NEUTRAL_REQUEST_HEADERS {
-        if let Some(v) = h.get(neutral).cloned() {
-            h.insert(upstream, v);
+        if let Some(v) = headers.get(neutral).cloned() {
+            headers.insert(upstream, v);
         }
     }
 }

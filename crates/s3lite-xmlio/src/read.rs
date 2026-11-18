@@ -31,11 +31,11 @@ pub fn unmarshal<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
 /// The byte range of the first element of the document (up to the end tag that closes it).
 fn first_element(data: &[u8]) -> Result<Range<usize>> {
     let mut rd = Reader::from_reader(data);
-    let (mut start, mut depth, mut buf) = (None, 0i64, Vec::new());
+    let (mut start, mut depth, mut buffer) = (None, 0i64, Vec::new());
     loop {
-        buf.clear();
+        buffer.clear();
         let before = rd.buffer_position() as usize;
-        match rd.read_event_into(&mut buf).map_err(syntax_error)? {
+        match rd.read_event_into(&mut buffer).map_err(syntax_error)? {
             Event::Start(_) => {
                 start.get_or_insert(before);
                 depth += 1;
@@ -65,10 +65,10 @@ pub fn decode_first<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
 /// that far (the decoder reports those errors).
 pub fn root_name(data: &[u8]) -> Option<String> {
     let mut rd = Reader::from_reader(strip_bom(data));
-    let mut buf = Vec::new();
+    let mut buffer = Vec::new();
     loop {
-        buf.clear();
-        match rd.read_event_into(&mut buf).ok()? {
+        buffer.clear();
+        match rd.read_event_into(&mut buffer).ok()? {
             Event::Start(e) | Event::Empty(e) => {
                 let name = e.name().as_ref().to_owned();
                 return Some(name.rsplit(':').next().unwrap_or(&name).to_string());

@@ -79,13 +79,13 @@ pub(crate) type ErrFn = Arc<dyn Fn(Option<&anyhow::Error>) -> Err + Send + Sync>
 /// Create a UI error generator, this is needed to simplify
 /// the update of the detailed error message in several places
 /// in s3.lite code
-pub fn new_err_fn(msg: &str, action: &str, hint: &str) -> ErrFn {
-    let msg = msg.to_string();
+pub fn new_err_fn(message: &str, action: &str, hint: &str) -> ErrFn {
+    let message = message.to_string();
     let action = action.to_string();
     let hint = hint.to_string();
     Arc::new(move |err: Option<&anyhow::Error>| {
         let mut u = Err {
-            msg: msg.clone(),
+            msg: message.clone(),
             action: action.clone(),
             hint: hint.clone(),
             detail: String::new(),

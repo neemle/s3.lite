@@ -40,16 +40,16 @@ fn mkdir_all_creates_parents_and_is_idempotent() {
 #[test]
 fn mkdir_all_refuses_empty_paths_file_parents_and_long_names() {
     let d = Dir::new("mkdirerr");
-    let err = make_all_directories(env(), "", FileMode(0o777), "").unwrap_err();
-    assert!(err.to_string().to_lowercase().contains("invalid"), "{err:#}");
+    let error = make_all_directories(env(), "", FileMode(0o777), "").unwrap_err();
+    assert!(error.to_string().to_lowercase().contains("invalid"), "{error:#}");
 
     std::fs::write(d.0.join("file"), b"x").unwrap();
-    let err = make_all_directories(env(), &d.s("file/sub"), FileMode(0o777), &d.base()).unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileAccessDenied), "a file as parent: {err:#}");
+    let error = make_all_directories(env(), &d.s("file/sub"), FileMode(0o777), &d.base()).unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileAccessDenied), "a file as parent: {error:#}");
 
     let long = "n".repeat(300);
-    let err = make_all_directories(env(), &d.s(&long), FileMode(0o777), &d.base()).unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNameTooLong), "{err:#}");
+    let error = make_all_directories(env(), &d.s(&long), FileMode(0o777), &d.base()).unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileNameTooLong), "{error:#}");
 }
 
 #[test]
@@ -65,8 +65,8 @@ fn rename_all_creates_the_destination_parents() {
 #[test]
 fn rename_all_of_a_missing_source_is_file_not_found() {
     let d = Dir::new("renamemiss");
-    let err = rename_all(env(), &d.s("nope"), &d.s("dst"), &d.base()).unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNotFound), "{err:#}");
+    let error = rename_all(env(), &d.s("nope"), &d.s("dst"), &d.base()).unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
 }
 
 #[test]
@@ -80,8 +80,8 @@ fn remove_all_removes_trees_and_validates_input() {
 
     assert!(remove_directory_tree(env(), "").is_err(), "an empty path is never a removal target");
     std::fs::write(d.0.join("file"), b"x").unwrap();
-    let err = remove_directory_tree(env(), &d.s("file/child")).unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileAccessDenied), "{err:#}");
+    let error = remove_directory_tree(env(), &d.s("file/child")).unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileAccessDenied), "{error:#}");
 }
 
 #[test]

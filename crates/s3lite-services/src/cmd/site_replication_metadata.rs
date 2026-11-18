@@ -30,53 +30,53 @@ use crate::internal::logger;
 pub(crate) fn log_bucket_config_replication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: Timestamp, created: Timestamp, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
     // times and peer errors belong in ReqInfo, not in the error's message.
-    let req = logger::ReqInfo { api: "SiteReplicationMetadata".to_string(), bucket_name: bucket.to_string().into(), ..Default::default() };
-    req.append_tags("field", file);
-    req.append_tags("sourceTime", &at.to_rfc3339_nano());
-    req.append_tags("created", &created.to_rfc3339_nano());
-    req.append_tags("detail", detail);
-    repl_log_once_if(&logger::set_req_info(ctx, Arc::new(req)), Some(&anyhow!("{}", "bucket metadata replication: ".to_string() + reason)),
+    let request = logger::ReqInfo { api: "SiteReplicationMetadata".to_string(), bucket_name: bucket.to_string().into(), ..Default::default() };
+    request.append_tags("field", file);
+    request.append_tags("sourceTime", &at.to_rfc3339_nano());
+    request.append_tags("created", &created.to_rfc3339_nano());
+    request.append_tags("detail", detail);
+    repl_log_once_if(&logger::set_req_info(ctx, Arc::new(request)), Some(&anyhow!("{}", "bucket metadata replication: ".to_string() + reason)),
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WARNING_KIND]);
 }
 
-pub(crate) fn initial_bucket_config_replication_event(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
-    let name = meta.name.clone();
-    let created = meta.created;
-    let lock_enabled = !meta.object_lock_config_xml.is_empty();
-    let (data, at) = replicated_bucket_config(&mut meta, file);
+pub(crate) fn initial_bucket_config_replication_event(replication: &ReplState, mut metadata: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
+    let name = metadata.name.clone();
+    let created = metadata.created;
+    let lock_enabled = !metadata.object_lock_config_xml.is_empty();
+    let (data, at) = replicated_bucket_config(&mut metadata, file);
     let state = new_bucket_config_state(&name, file, data.unwrap().clone(), *at.unwrap(), created, lock_enabled)?;
-    if !state.candidate() || (state.data.is_empty() && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
+    if !state.candidate() || (state.data.is_empty() && !replication.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((admin_types::SRBucketMeta::default(), false));
     }
     Ok((new_bucket_config_replication_event(&name, file, &state), true))
 }
 
-pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, meta: &admin_types::SRBucketInfo) -> Result<BucketConfigState> {
+pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: &admin_types::SRBucketInfo) -> Result<BucketConfigState> {
     let mut payload: Option<String> = None;
     let mut at = Timestamp::default();
     match file {
         BUCKET_POLICY_CONFIG => {
-            return new_bucket_config_state(bucket, file, meta.policy.clone(), meta.policy_updated_at, meta.created_at, false);
+            return new_bucket_config_state(bucket, file, metadata.policy.clone(), metadata.policy_updated_at, metadata.created_at, false);
         }
         BUCKET_TAGGING_CONFIG => {
-            payload = meta.tags.clone();
-            at = meta.tag_config_updated_at;
+            payload = metadata.tags.clone();
+            at = metadata.tag_config_updated_at;
         }
         BUCKET_SSE_CONFIG => {
-            payload = meta.sse_config.clone();
-            at = meta.sse_config_updated_at;
+            payload = metadata.sse_config.clone();
+            at = metadata.sse_config_updated_at;
         }
         BUCKET_QUOTA_CONFIG_FILE => {
-            payload = meta.quota_config.clone();
-            at = meta.quota_config_updated_at;
+            payload = metadata.quota_config.clone();
+            at = metadata.quota_config_updated_at;
         }
         BUCKET_VERSIONING_CONFIG => {
-            payload = meta.versioning.clone();
-            at = meta.versioning_config_updated_at;
+            payload = metadata.versioning.clone();
+            at = metadata.versioning_config_updated_at;
         }
         OBJECT_LOCK_CONFIG => {
-            payload = meta.object_lock_config.clone();
-            at = meta.object_lock_config_updated_at;
+            payload = metadata.object_lock_config.clone();
+            at = metadata.object_lock_config_updated_at;
         }
         _ => {}
     }
@@ -84,8 +84,8 @@ pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, meta: &adm
     if let Some(payload) = &payload {
         data = base64::engine::general_purpose::STANDARD.decode(payload)?;
     }
-    let lock_enabled = meta.object_lock_config.as_ref().is_some_and(|v| !v.is_empty());
-    new_bucket_config_state(bucket, file, data, at, meta.created_at, lock_enabled)
+    let lock_enabled = metadata.object_lock_config.as_ref().is_some_and(|v| !v.is_empty());
+    new_bucket_config_state(bucket, file, data, at, metadata.created_at, lock_enabled)
 }
 
 pub(crate) fn new_bucket_config_replication_event(bucket: &str, file: &str, state: &BucketConfigState) -> admin_types::SRBucketMeta {

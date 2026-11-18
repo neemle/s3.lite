@@ -22,10 +22,10 @@ fn an_empty_slot_is_a_typed_error() {
     let slot: Svc<String> = Svc::new();
     assert!(slot.is_none() && !slot.is_some());
     assert!(slot.read().is_none() && slot.as_ref().is_none());
-    let err = slot.svc_get().unwrap_err();
-    assert!(err.service.contains("String"), "{}", err.service);
-    assert!(err.to_string().contains("not initialized"), "{}", err);
-    assert_eq!(slot.svc_arc().unwrap_err(), err);
+    let error = slot.svc_get().unwrap_err();
+    assert!(error.service.contains("String"), "{}", error.service);
+    assert!(error.to_string().contains("not initialized"), "{}", error);
+    assert_eq!(slot.svc_arc().unwrap_err(), error);
 }
 
 #[test]

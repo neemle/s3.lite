@@ -28,13 +28,13 @@ pub(crate) fn is_iam_policy_replicated(cnt_replicated: i32, total: i32, policies
         return false;
     }
     // check if policies match between sites
-    let mut prev: Option<&policy::Policy> = None;
+    let mut previous: Option<&policy::Policy> = None;
     for (i, p) in policies.iter().enumerate() {
         if i == 0 {
-            prev = Some(p);
+            previous = Some(p);
             continue;
         }
-        if prev.unwrap() != p {
+        if previous.unwrap() != p {
             return false;
         }
     }
@@ -48,13 +48,13 @@ pub(crate) fn is_policy_mapping_replicated(cnt_replicated: i32, total: i32, poli
         return false;
     }
     // check if policies match between sites
-    let mut prev = admin_types::SRPolicyMapping::default();
+    let mut previous = admin_types::SRPolicyMapping::default();
     for (i, p) in policies.iter().enumerate() {
         if i == 0 {
-            prev = p.clone();
+            previous = p.clone();
             continue;
         }
-        if prev.is_group != p.is_group || prev.policy != p.policy || prev.user_or_group != p.user_or_group {
+        if previous.is_group != p.is_group || previous.policy != p.policy || previous.user_or_group != p.user_or_group {
             return false;
         }
     }
@@ -66,13 +66,13 @@ pub(crate) fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[ad
         return false;
     }
     // check if policies match between sites
-    let mut prev = admin_types::UserInfo::default();
+    let mut previous = admin_types::UserInfo::default();
     for (i, ui) in uis.iter().enumerate() {
         if i == 0 {
-            prev = ui.clone();
+            previous = ui.clone();
             continue;
         }
-        if !is_user_info_equal(&prev, ui) {
+        if !is_user_info_equal(&previous, ui) {
             return false;
         }
     }
@@ -84,13 +84,13 @@ pub(crate) fn is_group_desc_replicated(cnt_replicated: i32, total: i32, gds: &[a
         return false;
     }
     // check if policies match between sites
-    let mut prev = admin_types::GroupDesc::default();
+    let mut previous = admin_types::GroupDesc::default();
     for (i, gd) in gds.iter().enumerate() {
         if i == 0 {
-            prev = gd.clone();
+            previous = gd.clone();
             continue;
         }
-        if !is_group_desc_equal(&prev, gd) {
+        if !is_group_desc_equal(&previous, gd) {
             return false;
         }
     }
@@ -111,14 +111,14 @@ pub(crate) fn is_bkt_quota_cfg_replicated(total: i32, quota_cfgs: &[Option<admin
     if numquota_cfgs > 0 && numquota_cfgs != total {
         return false;
     }
-    let mut prev: Option<&admin_types::BucketQuota> = None;
+    let mut previous: Option<&admin_types::BucketQuota> = None;
     for (i, q) in quota_cfgs.iter().enumerate() {
         let Some(q) = q else { return false };
         if i == 0 {
-            prev = Some(q);
+            previous = Some(q);
             continue;
         }
-        let prevq = prev.unwrap();
+        let prevq = previous.unwrap();
         if prevq.type_ != q.type_ {
             return false;
         }
@@ -149,17 +149,17 @@ pub(crate) fn is_bkt_policy_replicated(total: i32, policies: &[Option<policy::Bu
         return false;
     }
     // check if policies match between sites
-    let mut prev: Option<Vec<u8>> = None;
+    let mut previous: Option<Vec<u8>> = None;
     let mut first = true;
     for p in policies.iter() {
         let Some(p) = p else { continue };
         // Heal treats statement/set permutations as the same effective state.
         // Status must agree even when an upgraded peer retains legacy bytes.
         let Ok(key) = canonical_bucket_policy(p) else { return false };
-        if !first && prev != key {
+        if !first && previous != key {
             return false;
         }
-        prev = key;
+        previous = key;
         first = false;
     }
     true
@@ -180,14 +180,14 @@ pub(crate) fn is_bkt_repl_cfg_replicated(total: i32, cfgs: &[Option<sreplication
         return false;
     }
     // check if policies match between sites
-    let mut prev: Option<&sreplication::Config> = None;
+    let mut previous: Option<&sreplication::Config> = None;
     for (i, c) in cfgs.iter().enumerate() {
         let Some(c) = c else { continue };
         if i == 0 {
-            prev = Some(c);
+            previous = Some(c);
             continue;
         }
-        if prev.unwrap().rules.len() != c.rules.len() {
+        if previous.unwrap().rules.len() != c.rules.len() {
             return false;
         }
         if c.rules.len() as i32 != total - 1 {
@@ -216,14 +216,14 @@ pub(crate) fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules:
         return false;
     }
     // check if policies match between sites
-    let mut prev: Option<&lifecycle::Rule> = None;
+    let mut previous: Option<&lifecycle::Rule> = None;
     for (i, r) in rules.iter().enumerate() {
         if i == 0 {
-            prev = Some(r);
+            previous = Some(r);
             continue;
         }
         // Check equality of rules
-        let Ok(prev_r_data) = xml_marshal(prev.unwrap()) else { return false };
+        let Ok(prev_r_data) = xml_marshal(previous.unwrap()) else { return false };
         let Ok(r_data) = xml_marshal(r) else { return false };
         if prev_r_data != r_data {
             return false;

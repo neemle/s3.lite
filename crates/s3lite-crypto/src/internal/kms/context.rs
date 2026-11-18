@@ -36,8 +36,8 @@ impl<const N: usize> From<[(String, String); N]> for Context {
 }
 
 impl From<HashMap<String, String>> for Context {
-    fn from(m: HashMap<String, String>) -> Self {
-        Context(m)
+    fn from(map: HashMap<String, String>) -> Self {
+        Context(map)
     }
 }
 
@@ -90,30 +90,30 @@ impl Context {
 pub(crate) static HEX_TABLE: &str = "0123456789abcdef";
 
 // flushPending writes the pending unescaped run s[start..end] to dst.
-fn flush_pending(dst: &mut Vec<u8>, s: &str, start: usize, end: usize) {
+fn flush_pending(destination: &mut Vec<u8>, text: &str, start: usize, end: usize) {
     if start < end {
-        dst.extend_from_slice(s[start..end].as_bytes());
+        destination.extend_from_slice(text[start..end].as_bytes());
     }
 }
 
 // pushAsciiEscape writes the escape sequence for an ASCII byte that is not HTML-safe.
-fn push_ascii_escape(dst: &mut Vec<u8>, b: u8) {
+fn push_ascii_escape(destination: &mut Vec<u8>, byte: u8) {
     let hex = HEX_TABLE.as_bytes();
-    dst.push(b'\\');
-    match b {
-        b'\\' | b'"' => dst.push(b),
-        b'\n' => dst.push(b'n'),
-        b'\r' => dst.push(b'r'),
-        b'\t' => dst.push(b't'),
+    destination.push(b'\\');
+    match byte {
+        b'\\' | b'"' => destination.push(byte),
+        b'\n' => destination.push(b'n'),
+        b'\r' => destination.push(b'r'),
+        b'\t' => destination.push(b't'),
         _ => {
             // This encodes bytes < 0x20 except for \t, \n and \r.
             // If escapeHTML is set, it also escapes <, >, and &
             // because they can lead to security holes when
             // user-controlled strings are rendered into JSON
             // and served to some browsers.
-            dst.extend_from_slice(b"u00");
-            dst.push(hex[(b >> 4) as usize]);
-            dst.push(hex[(b & 0xF) as usize]);
+            destination.extend_from_slice(b"u00");
+            destination.push(hex[(byte >> 4) as usize]);
+            destination.push(hex[(byte & 0xF) as usize]);
         }
     }
 }
@@ -137,32 +137,32 @@ fn special_rune_escape(c: char, size: usize) -> Option<&'static [u8]> {
 }
 
 // escapeStringJSON will escape a string for JSON and write it to dst.
-pub(crate) fn escape_string_json(dst: &mut Vec<u8>, s: &str) {
-    let sb = s.as_bytes();
+pub(crate) fn escape_string_json(destination: &mut Vec<u8>, text: &str) {
+    let sb = text.as_bytes();
     let mut start = 0usize;
     let mut i = 0usize;
-    while i < s.len() {
+    while i < text.len() {
         let b = sb[i];
         if b < 0x80 {
             if !HTML_SAFE_SET[b as usize] {
-                flush_pending(dst, s, start, i);
-                push_ascii_escape(dst, b);
+                flush_pending(destination, text, start, i);
+                push_ascii_escape(destination, b);
                 start = i + 1;
             }
             i += 1;
             continue;
         }
         // utf8.DecodeRuneInString(s[i:])
-        let c = s[i..].chars().next().unwrap();
+        let c = text[i..].chars().next().unwrap();
         let size = c.len_utf8();
         if let Some(esc) = special_rune_escape(c, size) {
-            flush_pending(dst, s, start, i);
-            dst.extend_from_slice(esc);
+            flush_pending(destination, text, start, i);
+            destination.extend_from_slice(esc);
             start = i + size;
         }
         i += size;
     }
-    flush_pending(dst, s, start, s.len());
+    flush_pending(destination, text, start, text.len());
 }
 
 // htmlSafeSet holds the value true if the ASCII character with the given

@@ -11,18 +11,18 @@ pub use s3lite_urlkit::{s3_escape as url_QueryEscape, Values as url_Values};
 // Hand written grid types delegate to their inherent msgp methods; every other
 // payload type goes through serde + rmp-serde (map encoded, like msgp structs).
 // ---------------------------------------------------------------------------
-pub fn rt_serde_marshal<T: Serialize>(v: &T, mut b: Vec<u8>) -> Result<Vec<u8>> {
+pub fn rt_serde_marshal<T: Serialize>(v: &T, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     let w = rmp_serde::to_vec_named(v)?;
-    b.extend_from_slice(&w);
-    Ok(b)
+    bytes.extend_from_slice(&w);
+    Ok(bytes)
 }
 
-pub fn rt_serde_unmarshal<'a, T: serde::de::DeserializeOwned>(v: &mut T, b: &'a [u8]) -> Result<&'a [u8]> {
-    let mut de = rmp_serde::Deserializer::new(std::io::Cursor::new(b));
+pub fn rt_serde_unmarshal<'a, T: serde::de::DeserializeOwned>(v: &mut T, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    let mut de = rmp_serde::Deserializer::new(std::io::Cursor::new(bytes));
     let nv: T = serde::Deserialize::deserialize(&mut de)?;
     let pos = de.get_ref().position() as usize;
     *v = nv;
-    Ok(&b[pos..])
+    Ok(&bytes[pos..])
 }
 
 pub fn rt_serde_size<T: Serialize>(v: &T) -> usize {
@@ -44,11 +44,11 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone + Send + Sync 
 }
 
 impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone + Send + Sync + 'static> RoundTripper for JSON<T> {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        JSON::<T>::unmarshal_msg(self, b)
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        JSON::<T>::unmarshal_msg(self, bytes)
     }
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        JSON::<T>::marshal_msg(self, b)
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        JSON::<T>::marshal_msg(self, bytes)
     }
     fn msgsize(&self) -> usize {
         JSON::<T>::msgsize(self)
@@ -71,11 +71,11 @@ impl<T: RoundTripper> Recycler for Array<T> {
 }
 
 impl<T: RoundTripper> RoundTripper for Array<T> {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        Array::<T>::unmarshal_msg(self, b)
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        Array::<T>::unmarshal_msg(self, bytes)
     }
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Array::<T>::marshal_msg(self, b)
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Array::<T>::marshal_msg(self, bytes)
     }
     fn msgsize(&self) -> usize {
         Array::<T>::msgsize(self)
@@ -90,11 +90,11 @@ where
     K: Serialize + serde::de::DeserializeOwned + Eq + std::hash::Hash + Send + Sync + 'static,
     V: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
 {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        rt_serde_unmarshal(self, b)
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        rt_serde_unmarshal(self, bytes)
     }
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        rt_serde_marshal(self, b)
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        rt_serde_marshal(self, bytes)
     }
     fn msgsize(&self) -> usize {
         rt_serde_size(self)
@@ -108,8 +108,8 @@ where
 macro_rules! impl_round_tripper_msgp {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::unmarshal_msg(self, b) }
-            fn marshal_msg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::marshal_msg(self, b) }
+            fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::unmarshal_msg(self, bytes) }
+            fn marshal_msg(&self, bytes: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::marshal_msg(self, bytes) }
             fn msgsize(&self) -> usize { 0 }
         }
     )*};
@@ -158,9 +158,9 @@ impl_round_tripper_serde!(
 // (monitor_gen.go). This is the wire format of getBandwidthRPC, byte for byte (tests/golden_peer_vectors.rs); the
 // report of a peer therefore never carries data, in Go and here alike.
 // msgp.Skip: one value of any type, whatever it holds.
-fn msgp_skip_value(b: &[u8]) -> Result<&[u8]> {
+fn msgp_skip_value(bytes: &[u8]) -> Result<&[u8]> {
     use serde::Deserialize;
-    let mut rest = b;
+    let mut rest = bytes;
     let mut de = rmp_serde::Deserializer::new(&mut rest);
     serde::de::IgnoredAny::deserialize(&mut de).map_err(|e| anyhow!("msgp: {e}"))?;
     drop(de);
@@ -168,16 +168,16 @@ fn msgp_skip_value(b: &[u8]) -> Result<&[u8]> {
 }
 
 impl RoundTripper for crate::internal::bucket::bandwidth::BucketBandwidthReport {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-        let (n, mut rest) = msgp_read_map_header_bytes(b)?;
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (n, mut rest) = msgp_read_map_header_bytes(bytes)?;
         for _ in 0..n * 2 {
             rest = msgp_skip_value(rest)?;
         }
         Ok(rest)
     }
-    fn marshal_msg(&self, mut b: Vec<u8>) -> Result<Vec<u8>> {
-        b.push(0x80);
-        Ok(b)
+    fn marshal_msg(&self, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+        bytes.push(0x80);
+        Ok(bytes)
     }
     fn msgsize(&self) -> usize {
         1

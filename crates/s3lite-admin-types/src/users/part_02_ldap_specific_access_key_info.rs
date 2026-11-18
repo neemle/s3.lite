@@ -322,8 +322,8 @@ impl Serialize for IAMErrEntity {
     }
 }
 impl<'de> Deserialize<'de> for IAMErrEntity {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let j = IAMErrEntityJson::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let j = IAMErrEntityJson::deserialize(deserializer)?;
         Ok(IAMErrEntity { name: j.name, error: anyhow!("{}", j.error).into() })
     }
 }
@@ -352,8 +352,8 @@ impl Serialize for IAMErrPolicyEntity {
     }
 }
 impl<'de> Deserialize<'de> for IAMErrPolicyEntity {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let j = IAMErrPolicyEntityJson::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let j = IAMErrPolicyEntityJson::deserialize(deserializer)?;
         Ok(IAMErrPolicyEntity { name: j.name, policies: j.policies, error: anyhow!("{}", j.error).into() })
     }
 }

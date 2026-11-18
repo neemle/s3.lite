@@ -32,12 +32,12 @@ fn entries(batch: &Batch) -> (Vec<Entry>, Vec<s3s::dto::Error>, Vec<DeletedObjec
     for (index, slot) in batch.slots.iter().enumerate() {
         let asked = &batch.requested[index];
         // Storage normalizes a directory to the null version; the answer keeps the caller's version identity.
-        let dir = is_dir_object(&asked.object_name);
+        let directory = is_dir_object(&asked.object_name);
         match slot {
-            Slot::Failed(err) => errors.push(restored(err.clone(), dir, &asked.version_id)),
+            Slot::Failed(err) => errors.push(restored(err.clone(), directory, &asked.version_id)),
             Slot::Done(done) => {
                 let mut done = done.clone();
-                if dir {
+                if directory {
                     done.version_id = asked.version_id.clone();
                 }
                 deleted.push(entry(&done));
@@ -50,8 +50,8 @@ fn entries(batch: &Batch) -> (Vec<Entry>, Vec<s3s::dto::Error>, Vec<DeletedObjec
     (deleted, errors, events)
 }
 
-fn restored(mut err: s3s::dto::Error, dir: bool, version: &str) -> s3s::dto::Error {
-    if dir {
+fn restored(mut err: s3s::dto::Error, directory: bool, version: &str) -> s3s::dto::Error {
+    if directory {
         err.version_id = non_empty(version);
     }
     err

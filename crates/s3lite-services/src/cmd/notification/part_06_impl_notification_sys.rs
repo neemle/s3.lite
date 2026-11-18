@@ -22,7 +22,7 @@ impl NotificationSys {
             wg.spawn({
                 let client = client.clone();
                 async move {
-                    let idx = i;
+                    let index = i;
                     let info = match client.local_storage_info(&ctx2, metrics).await {
                         Ok(info) => info,
                         Err(_) => {
@@ -31,7 +31,7 @@ impl NotificationSys {
                             info
                         }
                     };
-                    replies2.lock().unwrap()[idx] = info;
+                    replies2.lock().unwrap()[index] = info;
                 }
             });
         }
@@ -63,7 +63,7 @@ impl NotificationSys {
             wg.spawn({
                 let client = client.clone();
                 async move {
-                    let idx = i;
+                    let index = i;
                     let ctx = ctx2.with_timeout(Duration::from_secs(10));
                     let info = match client.server_info(&ctx, metrics).await {
                         Ok(info) => info,
@@ -75,7 +75,7 @@ impl NotificationSys {
                             info
                         }
                     };
-                    reply2.lock().unwrap()[idx] = info;
+                    reply2.lock().unwrap()[index] = info;
                     ctx.cancel();
                 }
             });
@@ -88,7 +88,7 @@ impl NotificationSys {
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
-    pub(crate) fn rest_client_from_hash(&self, s: &str) -> Option<Arc<PeerRESTClient>> {
+    pub(crate) fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
         let sys = self;
         if sys.peer_clients.is_empty() {
             return None;
@@ -97,8 +97,8 @@ impl NotificationSys {
         if peer_clients.is_empty() {
             return None;
         }
-        let idx = xxhash_rust::xxh64::xxh64(s.as_bytes(), 0) % (peer_clients.len() as u64);
-        peer_clients[idx as usize].clone()
+        let index = xxhash_rust::xxh64::xxh64(text.as_bytes(), 0) % (peer_clients.len() as u64);
+        peer_clients[index as usize].clone()
     }
 
     // GetPeerOnlineCount gets the count of online and offline nodes.

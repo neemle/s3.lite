@@ -10,9 +10,9 @@ const FIRST_RESERVE: usize = 16 * 1024;
 
 /// Exactly `n` bytes of `r`. A stream that ends earlier is `UnexpectedEof` (and nothing was sized from `n`); a
 /// legitimate `n` costs a few doublings of the buffer at most.
-pub fn read_exact_vec<R: Read + ?Sized>(r: &mut R, n: usize) -> io::Result<Vec<u8>> {
+pub fn read_exact_vec<R: Read + ?Sized>(reader: &mut R, n: usize) -> io::Result<Vec<u8>> {
     let mut out = Vec::with_capacity(n.min(FIRST_RESERVE));
-    let got = r.take(n as u64).read_to_end(&mut out)?;
+    let got = reader.take(n as u64).read_to_end(&mut out)?;
     if got < n {
         return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
     }
@@ -20,8 +20,8 @@ pub fn read_exact_vec<R: Read + ?Sized>(r: &mut R, n: usize) -> io::Result<Vec<u
 }
 
 /// Reads and drops exactly `n` bytes of `r` through a small fixed buffer (`UnexpectedEof` if the stream is shorter).
-pub fn skip_exact<R: Read + ?Sized>(r: &mut R, n: u64) -> io::Result<()> {
-    let copied = io::copy(&mut r.take(n), &mut io::sink())?;
+pub fn skip_exact<R: Read + ?Sized>(reader: &mut R, n: u64) -> io::Result<()> {
+    let copied = io::copy(&mut reader.take(n), &mut io::sink())?;
     if copied < n {
         return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
     }

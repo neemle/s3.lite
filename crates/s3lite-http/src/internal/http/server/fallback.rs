@@ -30,12 +30,12 @@ pub fn not_found_fallback() -> axum::Router {
 }
 
 /// A plain-text error reply the way Go's `http.Error` writes it.
-fn text_reply(status: hyper::StatusCode, msg: &str) -> hyper::Response<Body> {
+fn text_reply(status: hyper::StatusCode, message: &str) -> hyper::Response<Body> {
     hyper::Response::builder()
         .status(status)
         .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
         .header("x-content-type-options", "nosniff")
-        .body(Body::from(format!("{msg}\n")))
+        .body(Body::from(format!("{message}\n")))
         .expect("static response")
 }
 
@@ -63,11 +63,11 @@ pub(super) fn expectation(req: &hyper::Request<hyper::body::Incoming>) -> Expect
 }
 
 /// Does the request say it has a body (a Content-Length other than 0, or a Transfer-Encoding)?
-fn declares_body(h: &hyper::HeaderMap) -> bool {
-    let length = h.get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
+fn declares_body(headers: &hyper::HeaderMap) -> bool {
+    let length = headers.get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
     match length {
         Some(n) => n != 0,
-        None => h.contains_key(hyper::header::TRANSFER_ENCODING),
+        None => headers.contains_key(hyper::header::TRANSFER_ENCODING),
     }
 }
 
@@ -91,19 +91,19 @@ fn panic_message(rec: &(dyn std::any::Any + Send)) -> String {
 }
 
 /// What net/http does when a handler panics: the panic is logged and only this request ends, with a bare 500.
-fn recovered(meta: &ConnMeta, site: &str, rec: &(dyn std::any::Any + Send)) -> hyper::Response<Body> {
-    meta.log(&format!("http: panic serving {site}: {}", panic_message(rec)));
+fn recovered(metadata: &ConnMeta, site: &str, rec: &(dyn std::any::Any + Send)) -> hyper::Response<Body> {
+    metadata.log(&format!("http: panic serving {site}: {}", panic_message(rec)));
     text_reply(hyper::StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
 }
 
 /// Runs the service for one request; a panic of the call becomes a 500 reply.
 async fn call_service(service: Fallback, request: hyper::Request<Body>) -> hyper::Response<Body> {
     let site = format!("{} {} {}", request.extensions().get::<ConnMeta>().map(|m| m.remote.as_str()).unwrap_or_default(), request.method(), request.uri());
-    let meta = request.extensions().get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached);
+    let metadata = request.extensions().get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached);
     match std::panic::AssertUnwindSafe(service.oneshot(request)).catch_unwind().await {
         Ok(Ok(resp)) => resp,
         Ok(Err(never)) => match never {},
-        Err(rec) => recovered(&meta, &site, rec.as_ref()),
+        Err(rec) => recovered(&metadata, &site, rec.as_ref()),
     }
 }
 

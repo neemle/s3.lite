@@ -15,10 +15,10 @@ pub struct WarmBackendGCS {
 
 #[async_trait]
 impl WarmBackend for WarmBackendGCS {
-    async fn put_with_meta(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+    async fn put_with_meta(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         // FIXME: add support for remote version ID in GCS remote tier and remove this.
         // Currently it's a no-op.
-        self.tier.put(key, data, length, meta).await?;
+        self.tier.put(key, data, length, metadata).await?;
         Ok(RemoteVersionID(String::new()))
     }
 
@@ -26,8 +26,8 @@ impl WarmBackend for WarmBackendGCS {
         self.put_with_meta(key, data, length, HashMap::new()).await
     }
 
-    async fn get_value(&self, key: &str, _rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.tier.get(key, opts.start_offset, opts.length).await
+    async fn get_value(&self, key: &str, _rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.tier.get(key, options.start_offset, options.length).await
     }
 
     async fn remove_entries(&self, key: &str, _rv: RemoteVersionID) -> Result<()> {

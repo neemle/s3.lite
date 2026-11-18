@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl BucketReplicationResyncStatus {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 4);
         o = msgp::append_string(o, "v");
         o = msgp::append_int(o, (*(&z.version)) as i64);
@@ -26,61 +26,61 @@ impl BucketReplicationResyncStatus {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Version"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
                     z.version = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "brs" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["TargetsMap"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["TargetsMap"])?;
+                        bytes = r;
                         let mut zv5 = std::mem::take(&mut z.targets_map);
                         zv5.clear();
                         for _ in 0..n {
                             let mut zv3 = msgp::KeyDefault::key_default(&zv5);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["TargetsMap"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["TargetsMap"])?;
                             zv3 = v.into();
-                            bts = r;
+                            bytes = r;
                             let mut zv4 = msgp::ValDefault::val_default(&zv5);
-                            bts = msgp::wrap(zv4.unmarshal_msg(bts), &["TargetsMap"])?;
+                            bytes = msgp::wrap(zv4.unmarshal_msg(bytes), &["TargetsMap"])?;
                             zv5.insert(zv3, zv4);
                         }
                         z.targets_map = zv5;
                     }
                 }
                 "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["ID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ID"])?;
                     z.id = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "lu" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LastUpdate"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
                     z.last_update = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl MRFReplicateEntries {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 2);
         o = msgp::append_string(o, "e");
         o = msgp::append_map_header(o, z.entries.len() as u32);
@@ -94,51 +94,51 @@ impl MRFReplicateEntries {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "e" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["Entries"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Entries"])?;
+                        bytes = r;
                         let mut zv5 = std::mem::take(&mut z.entries);
                         zv5.clear();
                         for _ in 0..n {
                             let mut zv3 = msgp::KeyDefault::key_default(&zv5);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Entries"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Entries"])?;
                             zv3 = v.into();
-                            bts = r;
+                            bytes = r;
                             let mut zv4 = msgp::ValDefault::val_default(&zv5);
-                            bts = msgp::wrap(zv4.unmarshal_msg(bts), &["Entries"])?;
+                            bytes = msgp::wrap(zv4.unmarshal_msg(bytes), &["Entries"])?;
                             zv5.insert(zv3, zv4);
                         }
                         z.entries = zv5;
                     }
                 }
                 "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Version"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
                     z.version = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl MRFReplicateEntry {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 3);
         o = msgp::append_string(o, "b");
         o = msgp::append_string(o, &z.bucket);
@@ -150,59 +150,59 @@ impl MRFReplicateEntry {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "b" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "o" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "rc" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["RetryCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["RetryCount"])?;
                     z.retry_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl ResyncStatusType {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o = msgp::append_int(o, (*(&self.0)) as i64);
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["ResyncStatusType"])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let mut bytes = bytes;
+        let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ResyncStatusType"])?;
         self.0 = v as _;
-        bts = r;
-        Ok(bts)
+        bytes = r;
+        Ok(bytes)
     }
 }
 
 impl ResyncTarget {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 11);
         o = msgp::append_string(o, "Arn");
         o = msgp::append_string(o, &z.arn);
@@ -230,83 +230,83 @@ impl ResyncTarget {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Arn" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Arn"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Arn"])?;
                     z.arn = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "ResetID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ResetID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ResetID"])?;
                     z.reset_id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "StartTime" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StartTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
                     z.start_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "EndTime" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["EndTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["EndTime"])?;
                     z.end_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "ResyncStatus" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ResyncStatus"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ResyncStatus"])?;
                     z.resync_status = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "ReplicatedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["ReplicatedSize"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?;
                     z.replicated_size = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "FailedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["FailedSize"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedSize"])?;
                     z.failed_size = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "FailedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["FailedCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedCount"])?;
                     z.failed_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "ReplicatedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["ReplicatedCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?;
                     z.replicated_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Bucket" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Object" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl ResyncTargetsInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 1);
         o = msgp::append_string(o, "Targets");
         o = msgp::append_array_header(o, z.targets.len() as u32);
@@ -317,42 +317,42 @@ impl ResyncTargetsInfo {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Targets" => {
                     {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Targets"])?;
-                        bts = r;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Targets"])?;
+                        bytes = r;
                         let mut zv3 = std::mem::take(&mut z.targets);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            bts = msgp::wrap(zv2.unmarshal_msg(bts), &["Targets", &zv4.to_string()])?;
+                            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Targets", &zv4.to_string()])?;
                             zv3.push(zv2);
                         }
                         z.targets = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 
 impl TargetReplicationResyncStatus {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 11);
         o = msgp::append_string(o, "st");
         o = msgp::append_go_time(o, (*(&z.start_time)).clone());
@@ -380,73 +380,73 @@ impl TargetReplicationResyncStatus {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "st" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StartTime"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
                     z.start_time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "lst" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LastUpdate"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
                     z.last_update = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ResyncID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ResyncID"])?;
                     z.resync_id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "rdt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ResyncBeforeDate"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ResyncBeforeDate"])?;
                     z.resync_before_date = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "rst" => {
-                    bts = msgp::wrap(z.resync_status.unmarshal_msg(bts), &["ResyncStatus"])?;
+                    bytes = msgp::wrap(z.resync_status.unmarshal_msg(bytes), &["ResyncStatus"])?;
                 }
                 "fs" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["FailedSize"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedSize"])?;
                     z.failed_size = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "frc" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["FailedCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedCount"])?;
                     z.failed_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "rs" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["ReplicatedSize"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?;
                     z.replicated_size = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "rrc" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["ReplicatedCount"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?;
                     z.replicated_count = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "bkt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "obj" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

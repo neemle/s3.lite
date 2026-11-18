@@ -6,15 +6,15 @@ use std::sync::atomic::Ordering;
 use crate::internal::rest;
 use super::*;
 
-pub(crate) fn get_http_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     // Go closure reads mg.metricsGroupOpts.bucketOnly
-    let mg_metrics_group_opts = opts;
+    let mg_metrics_group_opts = options;
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if !mg_metrics_group_opts.bucket_only {
@@ -237,10 +237,10 @@ pub(crate) fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2>
     Arc::new(mg)
 }
 
-pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
@@ -250,8 +250,8 @@ pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, opts: MetricsGro
         metrics = Vec::with_capacity(50);
         let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer).await {
             Ok(v) => v,
-            Err(err) => {
-                metrics_log_if(&ctx, err, &[]);
+            Err(error) => {
+                metrics_log_if(&ctx, error, &[]);
                 return metrics;
             }
         };

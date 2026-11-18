@@ -2,11 +2,11 @@ use super::*;
 
 #[test]
 fn the_free_helpers_copy_and_report_readable_bytes() {
-    let mut dst = [0u8; 3];
-    assert_eq!(copy(&mut dst, b"abcdef"), 3);
-    assert_eq!(&dst, b"abc");
-    assert_eq!(copy(&mut dst, b"z"), 1);
-    assert_eq!(&dst, b"zbc");
+    let mut destination = [0u8; 3];
+    assert_eq!(copy(&mut destination, b"abcdef"), 3);
+    assert_eq!(&destination, b"abc");
+    assert_eq!(copy(&mut destination, b"z"), 1);
+    assert_eq!(&destination, b"zbc");
     assert_eq!(copy(&mut [], b"abc"), 0);
 }
 

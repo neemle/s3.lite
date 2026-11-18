@@ -23,12 +23,12 @@ pub(crate) fn new_parquet_reader(rsc: Box<dyn crate::internal::s3select::ReadSee
     let fr = match (|| -> Result<parquetgo::FileReader> {
         // Load the whole content (the parquet reader works on an in-memory buffer).
         std::io::Seek::seek(&mut rsc, std::io::SeekFrom::Start(0))?;
-        let mut buf: Vec<u8> = Vec::new();
-        std::io::Read::read_to_end(&mut *rsc, &mut buf)?;
-        parquetgo::new_file_reader_from_bytes(buf)
+        let mut buffer: Vec<u8> = Vec::new();
+        std::io::Read::read_to_end(&mut *rsc, &mut buffer)?;
+        parquetgo::new_file_reader_from_bytes(buffer)
     })() {
         Ok(fr) => fr,
-        Err(err) => return Err(err_parquet_parsing_error(err).into()),
+        Err(error) => return Err(err_parquet_parsing_error(error).into()),
     };
 
     Ok(Reader { closer: rsc, r: fr })
@@ -40,17 +40,17 @@ impl Reader {
     }
 
     // Read returns io.EOF (as an anyhow error, see s3lite_rt::io::EOF) at end of input.
-    pub fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let next_row = match self.r.next_row() {
             Ok(r) => r,
-            Err(err) if s3lite_errkit::is_stream_end(&err) => return Err(err),
-            Err(err) => return Err(err_parquet_parsing_error(err).into()),
+            Err(error) if s3lite_errkit::is_stream_end(&error) => return Err(error),
+            Err(error) => return Err(err_parquet_parsing_error(error).into()),
         };
 
         let kvs = self.row_to_kvs(&next_row)?;
 
         // Reuse destination if we can.
-        let mut dst_rec = jsonfmt::reuse_record(dst);
+        let mut dst_rec = jsonfmt::reuse_record(destination);
         dst_rec.select_format = sql::SELECT_FMT_PARQUET;
         dst_rec.kvs = kvs;
         Ok(dst_rec)
@@ -94,24 +94,24 @@ pub(crate) fn convert_from_annotation(se: Option<&parquettypes::SchemaElement>, 
 }
 
 // an INT32 column: a DATE annotation makes it a timestamp (days since the epoch), otherwise it stays an integer
-fn convert_int32(se: &parquettypes::SchemaElement, val: i64) -> sql::Any {
+fn convert_int32(se: &parquettypes::SchemaElement, value: i64) -> sql::Any {
     let is_date = match se.get_logical_type() {
         Some(logical_type) => logical_type.is_set_date(),
         None => se.get_converted_type() == parquettypes::CONVERTED_TYPE_DATE,
     };
     if !is_date {
-        return Some(Arc::new(val));
+        return Some(Arc::new(value));
     }
-    let date = chrono::DateTime::from_timestamp(60 * 60 * 24 * val, 0).unwrap().fixed_offset();
+    let date = chrono::DateTime::from_timestamp(60 * 60 * 24 * value, 0).unwrap().fixed_offset();
     Some(Arc::new(sql::format_sql_timestamp(date)))
 }
 
 // an INT64 column: a timestamp annotation makes it a timestamp, otherwise it stays an integer
-fn convert_int64(se: &parquettypes::SchemaElement, val: i64) -> Result<sql::Any> {
-    let Some(logical_type) = se.get_logical_type() else { return Ok(Some(Arc::new(val))) };
+fn convert_int64(se: &parquettypes::SchemaElement, value: i64) -> Result<sql::Any> {
+    let Some(logical_type) = se.get_logical_type() else { return Ok(Some(Arc::new(value))) };
     match logical_type.get_timestamp() {
-        Some(ts) => logical_timestamp(&ts, val),
-        None => Ok(converted_timestamp(se, val)),
+        Some(ts) => logical_timestamp(&ts, value),
+        None => Ok(converted_timestamp(se, value)),
     }
 }
 
@@ -122,16 +122,16 @@ fn timestamp_after_epoch(duration: chrono::Duration) -> sql::Any {
 }
 
 // a TIMESTAMP logical type; only UTC normalized timestamps are supported, others stay integers.
-fn logical_timestamp(ts: &parquettypes::TimestampType, val: i64) -> Result<sql::Any> {
+fn logical_timestamp(ts: &parquettypes::TimestampType, value: i64) -> Result<sql::Any> {
     if !ts.is_adjusted_to_utc {
-        return Ok(Some(Arc::new(val)));
+        return Ok(Some(Arc::new(value)));
     }
     let duration = if ts.unit.is_set_nanos() {
-        chrono::Duration::nanoseconds(val)
+        chrono::Duration::nanoseconds(value)
     } else if ts.unit.is_set_millis() {
-        chrono::Duration::milliseconds(val)
+        chrono::Duration::milliseconds(value)
     } else if ts.unit.is_set_micros() {
-        chrono::Duration::microseconds(val)
+        chrono::Duration::microseconds(value)
     } else {
         return Err(anyhow!("Invalid LogicalType annotation found"));
     };
@@ -139,13 +139,13 @@ fn logical_timestamp(ts: &parquettypes::TimestampType, val: i64) -> Result<sql::
 }
 
 // the deprecated TIMESTAMP_MILLIS / TIMESTAMP_MICROS converted types
-fn converted_timestamp(se: &parquettypes::SchemaElement, val: i64) -> sql::Any {
+fn converted_timestamp(se: &parquettypes::SchemaElement, value: i64) -> sql::Any {
     let converted = se.get_converted_type();
     if converted == parquettypes::CONVERTED_TYPE_TIMESTAMP_MILLIS {
-        return timestamp_after_epoch(chrono::Duration::milliseconds(val));
+        return timestamp_after_epoch(chrono::Duration::milliseconds(value));
     }
     if converted == parquettypes::CONVERTED_TYPE_TIMESTAMP_MICROS {
-        return timestamp_after_epoch(chrono::Duration::microseconds(val));
+        return timestamp_after_epoch(chrono::Duration::microseconds(value));
     }
-    Some(Arc::new(val))
+    Some(Arc::new(value))
 }

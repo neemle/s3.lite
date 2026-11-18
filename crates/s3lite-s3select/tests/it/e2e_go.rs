@@ -41,9 +41,9 @@ struct Collect {
 }
 
 impl std::io::Write for Collect {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.out.lock().extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.out.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -52,9 +52,9 @@ impl std::io::Write for Collect {
 }
 
 // the XML escaping of an error response body (encoding/xml EscapeText)
-fn xml_escape(s: &str) -> String {
+fn xml_escape(text: &str) -> String {
     let mut o = String::new();
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             '"' => o.push_str("&#34;"),
             '\'' => o.push_str("&#39;"),
@@ -70,12 +70,12 @@ fn xml_escape(s: &str) -> String {
     o
 }
 
-fn err_result(status: i32, code: &str, msg: &str) -> Value {
-    serde_json::json!([status.to_string(), code, xml_escape(msg)])
+fn err_result(status: i32, code: &str, message: &str) -> Value {
+    serde_json::json!([status.to_string(), code, xml_escape(message)])
 }
 
 // the event stream as the probe normalises it: Records payloads joined, Stats without white space, error events, the rest by name
-fn events(b: &[u8]) -> Value {
+fn events(bytes: &[u8]) -> Value {
     let (mut out, mut rec, mut i) = (Vec::<Value>::new(), Vec::<u8>::new(), 0usize);
     let flush = |out: &mut Vec<Value>, rec: &mut Vec<u8>| {
         if !rec.is_empty() {
@@ -83,11 +83,11 @@ fn events(b: &[u8]) -> Value {
             rec.clear();
         }
     };
-    while i + 12 <= b.len() {
-        let total = u32::from_be_bytes(b[i..i + 4].try_into().unwrap()) as usize;
-        let hl = u32::from_be_bytes(b[i + 4..i + 8].try_into().unwrap()) as usize;
-        let hb = &b[i + 12..i + 12 + hl];
-        let payload = &b[i + 12 + hl..i + total - 4];
+    while i + 12 <= bytes.len() {
+        let total = u32::from_be_bytes(bytes[i..i + 4].try_into().unwrap()) as usize;
+        let hl = u32::from_be_bytes(bytes[i + 4..i + 8].try_into().unwrap()) as usize;
+        let hb = &bytes[i + 12..i + 12 + hl];
+        let payload = &bytes[i + 12 + hl..i + total - 4];
         let mut hd = std::collections::HashMap::<String, String>::new();
         let mut j = 0;
         while j < hb.len() {
@@ -123,16 +123,16 @@ fn events(b: &[u8]) -> Value {
     Value::Array(out)
 }
 
-async fn run(object: Vec<u8>, req: &[u8]) -> Value {
-    if req.is_empty() {
+async fn run(object: Vec<u8>, request: &[u8]) -> Value {
+    if request.is_empty() {
         // the handler refuses an empty body before it decodes anything
         return err_result(400, "EmptyRequestBody", "Request body cannot be empty.");
     }
-    let mut sel = match new_s3_select(&mut Cursor::new(req.to_vec())) {
+    let mut sel = match new_s3_select(&mut Cursor::new(request.to_vec())) {
         Ok(s) => s,
         Err(e) => {
             return match as_select_error(&e) {
-                Some((code, msg, status)) => err_result(status, &code, &msg),
+                Some((code, message, status)) => err_result(status, &code, &message),
                 // toAPIError: an *xml.SyntaxError is MalformedXML, any other error InternalError with its text
                 None if s3lite_errkit::find::<_, s3lite_xmlio::SyntaxError>(&e).is_some() => err_result(
                     400,
@@ -153,7 +153,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
     );
     if let Err(e) = sel.open(Box::new(rsc)) {
         return match as_select_error(&e) {
-            Some((code, msg, status)) => err_result(status, &code, &msg),
+            Some((code, message, status)) => err_result(status, &code, &message),
             None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
         };
     }
@@ -180,8 +180,8 @@ async fn select_requests_match_go() {
     let mut bad = Vec::new();
     for c in cases {
         let name = c["name"].as_str().unwrap();
-        let req = b64.decode(c["req"].as_str().unwrap()).unwrap();
-        let got = run(objects[c["key"].as_str().unwrap()].clone(), &req).await;
+        let request = b64.decode(c["req"].as_str().unwrap()).unwrap();
+        let got = run(objects[c["key"].as_str().unwrap()].clone(), &request).await;
         if got != c["go"] {
             bad.push(format!("{}\n   go  : {}\n   rust: {}", name, c["go"].to_string().chars().take(4000).collect::<String>(), got.to_string().chars().take(4000).collect::<String>()));
         }

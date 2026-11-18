@@ -144,13 +144,13 @@ impl RetentionMode {
 }
 
 impl From<String> for RetentionMode {
-    fn from(s: String) -> Self {
-        RetentionMode(s)
+    fn from(text: String) -> Self {
+        RetentionMode(text)
     }
 }
 impl From<&str> for RetentionMode {
-    fn from(s: &str) -> Self {
-        RetentionMode(s.to_string())
+    fn from(text: &str) -> Self {
+        RetentionMode(text.to_string())
     }
 }
 
@@ -170,18 +170,18 @@ impl LegalHoldStatus {
 }
 
 impl From<String> for LegalHoldStatus {
-    fn from(s: String) -> Self {
-        LegalHoldStatus(s)
+    fn from(text: String) -> Self {
+        LegalHoldStatus(text)
     }
 }
 impl From<&str> for LegalHoldStatus {
-    fn from(s: &str) -> Self {
-        LegalHoldStatus(s.to_string())
+    fn from(text: &str) -> Self {
+        LegalHoldStatus(text.to_string())
     }
 }
 impl From<&String> for LegalHoldStatus {
-    fn from(s: &String) -> Self {
-        LegalHoldStatus(s.clone())
+    fn from(text: &String) -> Self {
+        LegalHoldStatus(text.clone())
     }
 }
 
@@ -260,19 +260,19 @@ pub fn is_network_or_host_down(err: &anyhow::Error, expect_timeouts: bool) -> bo
             }
         }
     }
-    let msg = err.to_string().to_lowercase();
-    if msg.contains("context canceled") || msg.contains("context deadline exceeded") {
+    let message = err.to_string().to_lowercase();
+    if message.contains("context canceled") || message.contains("context deadline exceeded") {
         return false;
     }
-    msg.contains("connection refused")
-        || msg.contains("no such host")
-        || msg.contains("connection reset")
-        || msg.contains("broken pipe")
-        || msg.contains("network is unreachable")
-        || msg.contains("no route to host")
-        || msg.contains("dial tcp")
-        || msg.contains("lookup ")
-        || (!expect_timeouts && (msg.contains("i/o timeout") || msg.contains("timed out")))
+    message.contains("connection refused")
+        || message.contains("no such host")
+        || message.contains("connection reset")
+        || message.contains("broken pipe")
+        || message.contains("network is unreachable")
+        || message.contains("no route to host")
+        || message.contains("dial tcp")
+        || message.contains("lookup ")
+        || (!expect_timeouts && (message.contains("i/o timeout") || message.contains("timed out")))
 }
 
 // ---------------------------------------------------------------------------------------------

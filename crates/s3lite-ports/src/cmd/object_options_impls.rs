@@ -58,24 +58,24 @@ impl ObjectOptions {
     // creates a marker, addresses a single version, moves data or deletes a
     // prefix.
     pub fn delete_all_invalid(&self) -> Result<()> {
-        let opts = self;
-        if !opts.delete_all_versions {
+        let options = self;
+        if !options.delete_all_versions {
             return Err(anyhow!("only a purge of all versions authorizes the versions it deletes"));
-        } else if opts.delete_prefix || opts.delete_prefix_object {
+        } else if options.delete_prefix || options.delete_prefix_object {
             return Err(anyhow!("a purge of all versions is not a prefix delete"));
-        } else if opts.version_id != "" {
+        } else if options.version_id != "" {
             return Err(anyhow!("a purge of all versions addresses no single version"));
-        } else if opts.data_movement {
+        } else if options.data_movement {
             return Err(anyhow!("a purge of all versions moves no data"));
-        } else if opts.delete_marker || opts.versioned || opts.version_suspended {
+        } else if options.delete_marker || options.versioned || options.version_suspended {
             return Err(anyhow!("a purge of all versions creates no delete marker"));
-        } else if opts.replication_request || opts.incl_free_versions || !opts.transition.is_zero() ||
-            opts.check_precond_fn.is_some() || opts.eval_metadata_fn.is_some() || opts.eval_retention_bypass_fn.is_some() ||
-            opts.expiration.checked_all_pools {
+        } else if options.replication_request || options.incl_free_versions || !options.transition.is_zero() ||
+            options.check_precond_fn.is_some() || options.eval_metadata_fn.is_some() || options.eval_retention_bypass_fn.is_some() ||
+            options.expiration.checked_all_pools {
             return Err(anyhow!("a purge of all versions takes no options of other deletes"));
-        } else if opts.expiration.expire == opts.delete_all_latest.is_some() {
+        } else if options.expiration.expire == options.delete_all_latest.is_some() {
             return Err(anyhow!("a purge of all versions needs exactly one approval"));
-        } else if opts.delete_all_latest.is_some() != opts.delete_all_authorize.is_some() {
+        } else if options.delete_all_latest.is_some() != options.delete_all_authorize.is_some() {
             return Err(anyhow!("a batch purge of all versions, and only it, authorizes the versions it deletes"));
         }
         Ok(())

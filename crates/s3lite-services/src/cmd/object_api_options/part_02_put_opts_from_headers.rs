@@ -22,14 +22,14 @@ pub(crate) fn put_opts_from_headers(_ctx: &Ctx, hdr: &::http::HeaderMap, metadat
     if !mtime_str.is_empty() {
         mtime = match parse_rfc3339(&mtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, err)),
+            Err(error) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, error)),
         };
     }
     let mut retaintimestmp = Timestamp::default();
     if !retaintime_str.is_empty() {
         retaintimestmp = match parse_rfc3339(&retaintime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, err)),
+            Err(error) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, error)),
         };
     }
 
@@ -37,14 +37,14 @@ pub(crate) fn put_opts_from_headers(_ctx: &Ctx, hdr: &::http::HeaderMap, metadat
     if !lholdtime_str.is_empty() {
         lholdtimestmp = match parse_rfc3339(&lholdtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP, err)),
+            Err(error) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP, error)),
         };
     }
     let mut taggingtimestmp = Timestamp::default();
     if !tagtime_str.is_empty() {
         taggingtimestmp = match parse_rfc3339(&tagtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, err)),
+            Err(error) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, error)),
         };
     }
 
@@ -78,84 +78,84 @@ pub(crate) fn put_opts_from_headers(_ctx: &Ctx, hdr: &::http::HeaderMap, metadat
         return Ok(op);
     }
     // default case of passing encryption headers and UserDefined metadata to backend
-    let (mut opts, err) = get_default_opts(hdr, false, Some(metadata));
-    if let Some(err) = err {
-        return Err(err);
+    let (mut options, error) = get_default_opts(hdr, false, Some(metadata));
+    if let Some(error) = error {
+        return Err(error);
     }
 
-    opts.m_time = mtime;
-    opts.replication_request = trusted_replication;
-    opts.replication_source_legalhold_timestamp = lholdtimestmp;
-    opts.replication_source_retention_timestamp = retaintimestmp;
-    opts.replication_source_tagging_timestamp = taggingtimestmp;
-    opts.preserve_e_tag = etag;
+    options.m_time = mtime;
+    options.replication_request = trusted_replication;
+    options.replication_source_legalhold_timestamp = lholdtimestmp;
+    options.replication_source_retention_timestamp = retaintimestmp;
+    options.replication_source_tagging_timestamp = taggingtimestmp;
+    options.preserve_e_tag = etag;
 
-    Ok(opts)
+    Ok(options)
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
-pub async fn copy_dst_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    hash::get_content_checksum(&r.headers)?;
-    put_opts_from_req(buckets, ctx, r, obj, metadata).await
+pub async fn copy_dst_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, object: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+    hash::get_content_checksum(&request_head.headers)?;
+    put_opts_from_req(buckets, ctx, request_head, object, metadata).await
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
-pub fn copy_src_opts(ctx: &Ctx, r: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
+pub fn copy_src_opts(ctx: &Ctx, request_head: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
-    let (mut opts, err) = get_default_opts(&r.headers, false, None);
-    if let Some(err) = err {
-        return Err(err);
+    let (mut options, error) = get_default_opts(&request_head.headers, false, None);
+    if let Some(error) = error {
+        return Err(error);
     }
-    opts.replication_request = is_replica_trusted(ctx);
-    Ok(opts)
+    options.replication_request = is_replica_trusted(ctx);
+    Ok(options)
 }
 
 // get ObjectOptions for CompleteMultipart calls
-pub fn complete_multipart_opts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let mut opts = ObjectOptions::default();
+pub fn complete_multipart_opts(ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+    let mut options = ObjectOptions::default();
     let trusted_replication = is_trusted_replication(ctx);
     let mut mtime_str = String::new();
     if trusted_replication {
-        mtime_str = xhttp::hdr::get(&r.headers, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
+        mtime_str = xhttp::hdr::get(&request_head.headers, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
     }
     let mut mtime = Timestamp::default();
     if !mtime_str.is_empty() {
         mtime = match parse_rfc3339(&mtime_str) {
             Ok(t) => t,
-            Err(err) => {
+            Err(error) => {
                 return Err(InvalidArgument {
                     bucket: bucket.to_string(),
                     object: object.to_string(),
-                    err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, err).into()), ..Default::default()
+                    err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, error).into()), ..Default::default()
                 }
                 .into());
             }
         };
     }
 
-    opts.want_checksum_type = xhttp::hdr::get(&r.headers, xhttp::AMZ_CHECKSUM_TYPE);
-    match opts.want_checksum_type.as_str() {
+    options.want_checksum_type = xhttp::hdr::get(&request_head.headers, xhttp::AMZ_CHECKSUM_TYPE);
+    match options.want_checksum_type.as_str() {
         "" | xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE | xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT => {}
         _ => {
             return Err(hash::ERR_INVALID_CHECKSUM.clone().into());
         }
     }
 
-    opts.want_checksum = hash::get_content_checksum(&r.headers)?;
-    opts.m_time = mtime;
-    opts.user_defined = HashMap::new();
+    options.want_checksum = hash::get_content_checksum(&request_head.headers)?;
+    options.m_time = mtime;
+    options.user_defined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn
-    if crypto::SSEC.is_requested(&r.headers)
-        && let Ok(key) = parse_sse_customer_request(r) {
+    if crypto::SSEC.is_requested(&request_head.headers)
+        && let Ok(key) = parse_sse_customer_request(request_head) {
             // Set EncryptFn to return SSEC key
-            opts.encrypt_fn = Some(Arc::new(move |_base_key: &str, _data: &[u8]| -> Vec<u8> { key.clone() }));
+            options.encrypt_fn = Some(Arc::new(move |_base_key: &str, _data: &[u8]| -> Vec<u8> { key.clone() }));
         }
     if trusted_replication {
-        opts.replication_request = true;
-        opts.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::hdr::get(&r.headers, xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE));
-        if !xhttp::hdr::get(&r.headers, REPLICATION_SSEC_CHECKSUM_HEADER).is_empty() {
-            opts.user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), xhttp::hdr::get(&r.headers, REPLICATION_SSEC_CHECKSUM_HEADER));
+        options.replication_request = true;
+        options.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::hdr::get(&request_head.headers, xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE));
+        if !xhttp::hdr::get(&request_head.headers, REPLICATION_SSEC_CHECKSUM_HEADER).is_empty() {
+            options.user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), xhttp::hdr::get(&request_head.headers, REPLICATION_SSEC_CHECKSUM_HEADER));
         }
     }
-    Ok(opts)
+    Ok(options)
 }

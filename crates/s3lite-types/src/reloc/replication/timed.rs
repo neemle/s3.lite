@@ -102,8 +102,8 @@ impl ReplicationLastHour {
             .as_secs() as i64
             / 60;
         l.forward_to(minutes);
-        for elem in l.totals[..].iter() {
-            res.merge(elem.clone());
+        for element in l.totals[..].iter() {
+            res.merge(element.clone());
         }
         res
     }
@@ -119,8 +119,8 @@ impl ReplicationLastHour {
         }
         while self.last_min != t {
             // Clear next element.
-            let idx = (self.last_min + 1) % 60;
-            self.totals[idx as usize] = AccElem::default();
+            let index = (self.last_min + 1) % 60;
+            self.totals[index as usize] = AccElem::default();
             self.last_min += 1;
         }
     }
@@ -151,18 +151,18 @@ pub struct RTimedMetrics {
 
 impl RTimedMetrics {
     pub fn string(&self) -> String {
-        let rt = self;
-        let s = rt.to_metric();
+        let runtime = self;
+        let s = runtime.to_metric();
         format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.last_minute.count, s.last_hour.count, s.totals.count)
     }
 
     pub fn to_metric(&self) -> admin_types::TimedErrStats {
-        let rt = self;
+        let runtime = self;
         // (rt == nil is not representable)
         let mut err_counts: HashMap<String, i32> = HashMap::new();
-        err_counts.extend(rt.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
-        let minute_totals = rt.last_minute.get_total();
-        let hour_totals = rt.last_hour.get_total();
+        err_counts.extend(runtime.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
+        let minute_totals = runtime.last_minute.get_total();
+        let hour_totals = runtime.last_hour.get_total();
         admin_types::TimedErrStats {
             last_minute: admin_types::RStat {
                 count: minute_totals.n as f64,
@@ -173,38 +173,38 @@ impl RTimedMetrics {
                 bytes: hour_totals.size,
             },
             totals: admin_types::RStat {
-                count: rt.since_uptime.count as f64,
-                bytes: rt.since_uptime.bytes,
+                count: runtime.since_uptime.count as f64,
+                bytes: runtime.since_uptime.bytes,
             },
             err_counts: err_counts,
         }
     }
 
     pub fn addsize(&mut self, size: i64, err: Option<&Error>) {
-        let rt = self;
+        let runtime = self;
         // failures seen since uptime
-        rt.since_uptime.bytes += size; // atomic.AddInt64
-        rt.since_uptime.count += 1; // atomic.AddInt64
-        rt.last_minute.addsize(size);
-        rt.last_hour.addsize(size);
+        runtime.since_uptime.bytes += size; // atomic.AddInt64
+        runtime.since_uptime.count += 1; // atomic.AddInt64
+        runtime.last_minute.addsize(size);
+        runtime.last_hour.addsize(size);
         if let Some(err) = err
             && s3c::to_error_response(err).code == "AccessDenied" {
-                *rt.err_counts.entry("AccessDenied".to_string()).or_insert(0) += 1;
+                *runtime.err_counts.entry("AccessDenied".to_string()).or_insert(0) += 1;
             }
     }
 
     pub fn merge(&self, o: &RTimedMetrics) -> RTimedMetrics {
-        let rt = self;
+        let runtime = self;
         let mut n = RTimedMetrics::default();
-        n.since_uptime.bytes = rt.since_uptime.bytes + o.since_uptime.bytes;
-        n.since_uptime.count = rt.since_uptime.count + o.since_uptime.count;
+        n.since_uptime.bytes = runtime.since_uptime.bytes + o.since_uptime.bytes;
+        n.since_uptime.count = runtime.since_uptime.count + o.since_uptime.count;
 
-        n.last_minute = n.last_minute.merge(&rt.last_minute);
+        n.last_minute = n.last_minute.merge(&runtime.last_minute);
         n.last_minute = n.last_minute.merge(&o.last_minute);
-        n.last_hour = n.last_hour.merge(&rt.last_hour);
+        n.last_hour = n.last_hour.merge(&runtime.last_hour);
         n.last_hour = n.last_hour.merge(&o.last_hour);
         n.err_counts = HashMap::new();
-        n.err_counts.extend(rt.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
+        n.err_counts.extend(runtime.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
         for (k, v) in o.err_counts.iter() {
             *n.err_counts.entry(k.clone()).or_insert(0) += *v;
         }

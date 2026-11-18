@@ -24,23 +24,23 @@ impl WsWriter {
     pub(crate) fn write_frame(&mut self, w: &mut Vec<u8>, f: ws::Frame) -> Result<()> {
         const BIT0: u8 = 0x80;
 
-        let bts = &mut self.tmp[..];
-        bts.fill(0); // (Go keeps tmp between calls; header bytes are always fully re-assigned below)
+        let bytes = &mut self.tmp[..];
+        bytes.fill(0); // (Go keeps tmp between calls; header bytes are always fully re-assigned below)
         if f.header.fin {
-            bts[0] |= BIT0;
+            bytes[0] |= BIT0;
         }
-        bts[0] |= f.header.rsv << 4;
-        bts[0] |= f.header.op_code.0;
+        bytes[0] |= f.header.rsv << 4;
+        bytes[0] |= f.header.op_code.0;
 
-        let mut n = encode_frame_length(bts, f.header.length)?;
+        let mut n = encode_frame_length(bytes, f.header.length)?;
 
         if f.header.masked {
-            bts[1] |= BIT0;
-            bts[n..n + 4].copy_from_slice(&f.header.mask);
+            bytes[1] |= BIT0;
+            bytes[n..n + 4].copy_from_slice(&f.header.mask);
             n += 4;
         }
 
-        w.extend_from_slice(&bts[..n]);
+        w.extend_from_slice(&bytes[..n]);
 
         w.extend_from_slice(f.payload);
         Ok(())
@@ -49,21 +49,21 @@ impl WsWriter {
 
 // Writes the payload length into the frame header `bts`; returns the header size so far.
 #[inline]
-fn encode_frame_length(bts: &mut [u8], length: i64) -> Result<usize> {
+fn encode_frame_length(bytes: &mut [u8], length: i64) -> Result<usize> {
     const LEN7: i64 = 125;
     const LEN16: i64 = u16::MAX as i64;
     const LEN64: i64 = i64::MAX;
 
     if length <= LEN7 {
-        bts[1] = length as u8;
+        bytes[1] = length as u8;
         Ok(2)
     } else if length <= LEN16 {
-        bts[1] = 126;
-        bts[2..4].copy_from_slice(&(length as u16).to_be_bytes());
+        bytes[1] = 126;
+        bytes[2..4].copy_from_slice(&(length as u16).to_be_bytes());
         Ok(4)
     } else if length <= LEN64 {
-        bts[1] = 127;
-        bts[2..10].copy_from_slice(&(length as u64).to_be_bytes());
+        bytes[1] = 127;
+        bytes[2..10].copy_from_slice(&(length as u64).to_be_bytes());
         Ok(10)
     } else {
         Err(ws::WsError::HeaderLengthUnexpected.to_string().into_err())

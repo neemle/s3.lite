@@ -61,7 +61,7 @@ fn invalid(err: impl Into<Error>) -> Status {
 }
 
 fn document<T: serde::Serialize>(item: &T) -> Reply<pb::Document> {
-    Ok(pb::Document { json: serde_json::to_vec(item).map_err(|err| failed(err.into()))?.into() })
+    Ok(pb::Document { json: serde_json::to_vec(item).map_err(|error| failed(error.into()))?.into() })
 }
 
 impl SiteRpc {
@@ -84,26 +84,26 @@ impl SiteBackend for SiteRpc {
         Ok(pb::InfoReply { deployment_id: self.app.rt.deployment_id() })
     }
 
-    async fn join(&self, req: pb::JoinRequest) -> Reply<()> {
-        self.sys().peer_join_req(&self.app.repl, join_from_pb(req)).await.map_err(failed)
+    async fn join(&self, request: pb::JoinRequest) -> Reply<()> {
+        self.sys().peer_join_req(&self.app.repl, join_from_pb(request)).await.map_err(failed)
     }
 
-    async fn edit_peer(&self, req: pb::PeerInfo) -> Reply<()> {
-        self.sys().peer_edit_req(peer_info_from_pb(req)).await.map_err(failed)
+    async fn edit_peer(&self, request: pb::PeerInfo) -> Reply<()> {
+        self.sys().peer_edit_req(peer_info_from_pb(request)).await.map_err(failed)
     }
 
-    async fn remove_peer(&self, req: pb::RemoveRequest) -> Reply<()> {
-        let req = admin_types::SRRemoveReq { requesting_dep_id: req.requesting_deployment_id, site_names: req.site_names, remove_all: req.remove_all };
-        self.sys().internal_remove_req(&self.app.repl, &self.object_layer()?, req).await.map_err(failed)
+    async fn remove_peer(&self, request: pb::RemoveRequest) -> Reply<()> {
+        let request = admin_types::SRRemoveReq { requesting_dep_id: request.requesting_deployment_id, site_names: request.site_names, remove_all: request.remove_all };
+        self.sys().internal_remove_req(&self.app.repl, &self.object_layer()?, request).await.map_err(failed)
     }
 
-    async fn edit_state(&self, req: pb::StateRequest) -> Reply<()> {
-        let state = admin_types::SRStateEditReq { peers: peers_from_pb(req.peers), updated_at: time_from_pb(req.updated_at) };
+    async fn edit_state(&self, request: pb::StateRequest) -> Reply<()> {
+        let state = admin_types::SRStateEditReq { peers: peers_from_pb(request.peers), updated_at: time_from_pb(request.updated_at) };
         self.sys().peer_state_edit_req(state).await.map_err(failed)
     }
 
-    async fn meta_info(&self, req: pb::MetaInfoRequest) -> Reply<pb::Document> {
-        let info = self.sys().site_replication_meta_info(&self.app.repl, &self.object_layer()?, status_opts_from_pb(req)).await.map_err(failed)?;
+    async fn meta_info(&self, request: pb::MetaInfoRequest) -> Reply<pb::Document> {
+        let info = self.sys().site_replication_meta_info(&self.app.repl, &self.object_layer()?, status_opts_from_pb(request)).await.map_err(failed)?;
         document(&info)
     }
 
@@ -112,12 +112,12 @@ impl SiteBackend for SiteRpc {
         self.sys().peer_replicate_iam_item(item).await.map_err(failed)
     }
 
-    async fn iam_revisions(&self, req: pb::IamRevisionsRequest) -> Reply<pb::IamRevisionsReply> {
-        peer_iam_revisions(self.app, &GLOBAL_CONTEXT, &req.batch_json).await.map_err(failed)
+    async fn iam_revisions(&self, request: pb::IamRevisionsRequest) -> Reply<pb::IamRevisionsReply> {
+        peer_iam_revisions(self.app, &GLOBAL_CONTEXT, &request.batch_json).await.map_err(failed)
     }
 
-    async fn bucket_op(&self, req: pb::BucketOpRequest) -> Reply<()> {
-        self.sys().peer_bucket_op(&self.object_layer()?, &req).await.map_err(failed)
+    async fn bucket_op(&self, request: pb::BucketOpRequest) -> Reply<()> {
+        self.sys().peer_bucket_op(&self.object_layer()?, &request).await.map_err(failed)
     }
 
     async fn replicate_bucket_meta(&self, doc: pb::Document) -> Reply<()> {
@@ -129,22 +129,22 @@ impl SiteBackend for SiteRpc {
         document(&self.sys().get_idp_settings().await)
     }
 
-    async fn net_perf(&self, req: pb::NetPerfRequest) -> Reply<pb::NetPerfReply> {
-        let duration = Duration::from_nanos(u64::try_from(req.duration_nanos).unwrap_or(0)).max(GLOBAL_NET_PERF_MIN_DURATION);
+    async fn net_perf(&self, request: pb::NetPerfRequest) -> Reply<pb::NetPerfReply> {
+        let duration = Duration::from_nanos(u64::try_from(request.duration_nanos).unwrap_or(0)).max(GLOBAL_NET_PERF_MIN_DURATION);
         let r = site_netperf(self.app, &GLOBAL_CONTEXT, duration).await;
         let nanos = |d: Duration| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX);
         Ok(pb::NetPerfReply { tx: r.tx, tx_total_duration_nanos: nanos(r.tx_total_duration), rx: r.rx, rx_total_duration_nanos: nanos(r.rx_total_duration), total_conn: r.total_conn, error: r.error })
     }
 
     async fn dev_null(&self, mut body: tonic::Streaming<pb::Chunk>) -> Reply<()> {
-        let rx = &self.app.infra.site_net_perf_rx;
-        rx.open_connection();
-        let _disconnect = scopeguard::guard((), |()| rx.disconnect());
+        let receiver = &self.app.infra.site_net_perf_rx;
+        receiver.open_connection();
+        let _disconnect = scopeguard::guard((), |()| receiver.disconnect());
         let connected = std::time::Instant::now();
         loop {
             match body.message().await {
                 Ok(Some(chunk)) => {
-                    rx.rx.fetch_add(chunk.data.len() as u64, std::sync::atomic::Ordering::SeqCst);
+                    receiver.rx.fetch_add(chunk.data.len() as u64, std::sync::atomic::Ordering::SeqCst);
                 }
                 Ok(None) => return Ok(()),
                 Err(status) => {

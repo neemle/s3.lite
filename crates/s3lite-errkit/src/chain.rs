@@ -59,8 +59,8 @@ impl<T: ErrSource> ErrSource for Option<T> {
 /// Visits `root`, its `source()` chain, the members of every [`crate::ErrorSet`], the error inside every
 /// [`crate::Shared`] and the payload of every `io::Error` met on the way (depth first); stops as soon as `visit` returns true.
 fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool {
-    let mut cur = Some(root);
-    while let Some(c) = cur {
+    let mut current = Some(root);
+    while let Some(c) = current {
         if visit(c) {
             return true;
         }
@@ -76,15 +76,15 @@ fn each<'a>(root: DynErr<'a>, visit: &mut dyn FnMut(DynErr<'a>) -> bool) -> bool
         if payload.is_some_and(|p| each(p, visit)) {
             return true;
         }
-        cur = c.source();
+        current = c.source();
     }
     false
 }
 
 /// The first error of type `T` on the chain of `err` (sources, set members, `io::Error` payloads), depth first.
-pub fn find<E: ErrSource + ?Sized, T: StdError + 'static>(err: &E) -> Option<&T> {
+pub fn find<E: ErrSource + ?Sized, T: StdError + 'static>(error: &E) -> Option<&T> {
     let mut found = None;
-    if let Some(root) = err.root() {
+    if let Some(root) = error.root() {
         each(root, &mut |c| {
             found = c.downcast_ref::<T>();
             found.is_some()
@@ -94,8 +94,8 @@ pub fn find<E: ErrSource + ?Sized, T: StdError + 'static>(err: &E) -> Option<&T>
 }
 
 /// Does the chain of `err` hold an error equal to `target` (same type, equal value)?
-pub fn has<E: ErrSource + ?Sized, T: StdError + PartialEq + 'static>(err: &E, target: &T) -> bool {
-    err.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<T>() == Some(target)))
+pub fn has<E: ErrSource + ?Sized, T: StdError + PartialEq + 'static>(error: &E, target: &T) -> bool {
+    error.root().is_some_and(|root| each(root, &mut |c| c.downcast_ref::<T>() == Some(target)))
 }
 
 /// Does the chain of `err` hold an `io::Error` of `kind` (`NotFound` for "does not exist", `PermissionDenied`, ...)?
@@ -104,13 +104,13 @@ pub fn has_io_kind<E: ErrSource + ?Sized>(err: &E, kind: std::io::ErrorKind) -> 
 }
 
 /// Does any element of the chain of `err` (sources, set members, `io::Error` payloads) satisfy `pred`?
-pub fn has_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&(dyn StdError + 'static)) -> bool) -> bool {
-    err.root().is_some_and(|root| each(root, &mut |c| pred(c)))
+pub fn has_where<E: ErrSource + ?Sized>(error: &E, pred: impl Fn(&(dyn StdError + 'static)) -> bool) -> bool {
+    error.root().is_some_and(|root| each(root, &mut |c| pred(c)))
 }
 
 /// Does the chain of `err` hold an OS error with this raw code (`ENOENT`, `ENOTDIR`, ...)?
-pub fn has_os_error<E: ErrSource + ?Sized>(err: &E, code: i32) -> bool {
-    has_io_where(err, |e| e.raw_os_error() == Some(code))
+pub fn has_os_error<E: ErrSource + ?Sized>(error: &E, code: i32) -> bool {
+    has_io_where(error, |e| e.raw_os_error() == Some(code))
 }
 
 /// Does the chain of `err` hold an `io::Error` for which `pred` is true?

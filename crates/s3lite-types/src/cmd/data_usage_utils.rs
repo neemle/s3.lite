@@ -126,21 +126,21 @@ pub struct DataUsageInfo {
 
 // Go encodes nil maps as JSON `null` (e.g. "objectsReplicationInfo": null for a bucket without replication), which
 // serde's `default` alone rejects: read such values as the empty/default value, like encoding/json does.
-fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+fn null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de> + Default,
 {
-    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 // Go only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`, never `{}`.
-fn null_if_empty<S, V>(m: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+fn null_if_empty<S, V>(map: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     V: Serialize,
 {
-    if m.is_empty() { s.serialize_none() } else { m.serialize(s) }
+    if map.is_empty() { s.serialize_none() } else { map.serialize(s) }
 }
 
 fn is_zero_u64(v: &u64) -> bool {

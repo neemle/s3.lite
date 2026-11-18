@@ -14,8 +14,8 @@ const DISK: &str = "/data/disk1";
 async fn pair() -> (TestGrid, StorageRESTClient) {
     env();
     let g = setup_test_grid(2).await.unwrap();
-    let ep = s3lite_types::cmd::new_endpoint(&format!("{}{DISK}", g.hosts[1])).unwrap();
-    let c = new_storage_rest_client(ep, false, &g.managers[0], rpc_host()).unwrap();
+    let endpoint = s3lite_types::cmd::new_endpoint(&format!("{}{DISK}", g.hosts[1])).unwrap();
+    let c = new_storage_rest_client(endpoint, false, &g.managers[0], rpc_host()).unwrap();
     g.managers[0]
         .connection(&g.hosts[1])
         .unwrap()
@@ -74,9 +74,9 @@ async fn a_remote_error_text_comes_back_as_the_typed_storage_error() {
         )
         .unwrap();
 
-    let err = c.stat_vol(&Ctx::background(), "nope".into()).await.unwrap_err();
+    let error = c.stat_vol(&Ctx::background(), "nope".into()).await.unwrap_err();
 
-    assert!(has(&err, &StorageError::VolumeNotFound), "{err:?}");
+    assert!(has(&error, &StorageError::VolumeNotFound), "{error:?}");
     g.cleanup();
 }
 
@@ -84,11 +84,11 @@ async fn a_remote_error_text_comes_back_as_the_typed_storage_error() {
 async fn a_peer_without_the_handler_answers_invalid_handler_and_is_an_inconsistent_drive() {
     let (g, c) = pair().await;
 
-    let err = c.stat_vol(&Ctx::background(), "vol".into()).await.unwrap_err();
+    let error = c.stat_vol(&Ctx::background(), "vol".into()).await.unwrap_err();
 
     // The grid server names the missing sub-route handler ("Invalid Handler for type: ..."): like the whole-connection
     // "unknown mux handler" text it is a drive the peer does not serve, an InconsistentDisk for the caller.
-    assert!(has(&err, &StorageError::InconsistentDisk), "{err:?}");
+    assert!(has(&error, &StorageError::InconsistentDisk), "{error:?}");
     g.cleanup();
 }
 
@@ -217,10 +217,10 @@ async fn the_drive_is_online_while_the_grid_is_connected_and_a_missing_drive_aft
     eventually("the grid link to drop", 20, || !c.is_online_ws()).await;
 
     assert!(has(&c.get_disk_id().unwrap_err(), &StorageError::DiskNotFound));
-    let err = c
+    let error = c
         .disk_info(&Ctx::background(), DiskInfoOptions::default())
         .await
         .unwrap_err();
-    assert!(has(&err, &StorageError::DiskNotFound), "{err:?}");
+    assert!(has(&error, &StorageError::DiskNotFound), "{error:?}");
     g.cleanup();
 }

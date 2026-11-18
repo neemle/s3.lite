@@ -20,25 +20,25 @@ pub static REPLICATED_BUCKET_CONFIGS: [&str; 6] = [
     BUCKET_TAGGING_CONFIG, BUCKET_SSE_CONFIG, BUCKET_QUOTA_CONFIG_FILE,
 ];
 
-pub fn replicated_bucket_config<'a>(meta: &'a mut BucketMetadata, file: &str) -> (Option<&'a mut Vec<u8>>, Option<&'a mut Timestamp>) {
+pub fn replicated_bucket_config<'a>(metadata: &'a mut BucketMetadata, file: &str) -> (Option<&'a mut Vec<u8>>, Option<&'a mut Timestamp>) {
     match file {
         BUCKET_POLICY_CONFIG => {
-            return (Some(&mut meta.policy_config_json), Some(&mut meta.policy_config_updated_at));
+            return (Some(&mut metadata.policy_config_json), Some(&mut metadata.policy_config_updated_at));
         }
         BUCKET_TAGGING_CONFIG => {
-            return (Some(&mut meta.tagging_config_xml), Some(&mut meta.tagging_config_updated_at));
+            return (Some(&mut metadata.tagging_config_xml), Some(&mut metadata.tagging_config_updated_at));
         }
         BUCKET_SSE_CONFIG => {
-            return (Some(&mut meta.encryption_config_xml), Some(&mut meta.encryption_config_updated_at));
+            return (Some(&mut metadata.encryption_config_xml), Some(&mut metadata.encryption_config_updated_at));
         }
         BUCKET_QUOTA_CONFIG_FILE => {
-            return (Some(&mut meta.quota_config_json), Some(&mut meta.quota_config_updated_at));
+            return (Some(&mut metadata.quota_config_json), Some(&mut metadata.quota_config_updated_at));
         }
         BUCKET_VERSIONING_CONFIG => {
-            return (Some(&mut meta.versioning_config_xml), Some(&mut meta.versioning_config_updated_at));
+            return (Some(&mut metadata.versioning_config_xml), Some(&mut metadata.versioning_config_updated_at));
         }
         OBJECT_LOCK_CONFIG => {
-            return (Some(&mut meta.object_lock_config_xml), Some(&mut meta.object_lock_config_updated_at));
+            return (Some(&mut metadata.object_lock_config_xml), Some(&mut metadata.object_lock_config_updated_at));
         }
         _ => {}
     }
@@ -96,11 +96,11 @@ pub(crate) fn canonical_bucket_policy_json(data: &[u8]) -> Result<Option<Vec<u8>
 }
 
 fn canonical_object(data: &[u8]) -> Result<Vec<u8>> {
-    let mut obj: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
-    for value in obj.values_mut() {
+    let mut object: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
+    for value in object.values_mut() {
         *value = canonical_raw(value)?;
     }
-    Ok(gojson::to_vec(&obj)?)
+    Ok(gojson::to_vec(&object)?)
 }
 
 fn canonical_array(data: &[u8]) -> Result<Vec<u8>> {
@@ -122,37 +122,37 @@ fn canonical_raw(value: &RawValue) -> Result<Box<RawValue>> {
 // Encode the validated policy fields explicitly: BPStatement's required
 // Action/Resource tags otherwise try to marshal empty sets for the supported
 // NotAction/NotResource alternatives. This stays within the existing schema.
-pub fn canonical_bucket_policy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8>>> {
-    if cfg.is_blank() {
+pub fn canonical_bucket_policy(config: &policy::BucketPolicy) -> Result<Option<Vec<u8>>> {
+    if config.is_blank() {
         return Ok(None);
     }
     let mut doc: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    doc.insert("Version".to_string(), serde_json::to_value(&cfg.version)?);
-    if !cfg.id.is_empty() {
-        doc.insert("ID".to_string(), serde_json::to_value(&cfg.id)?);
+    doc.insert("Version".to_string(), serde_json::to_value(&config.version)?);
+    if !config.id.is_empty() {
+        doc.insert("ID".to_string(), serde_json::to_value(&config.id)?);
     }
-    let mut statements: Vec<BTreeMap<String, serde_json::Value>> = Vec::with_capacity(cfg.statements.len());
-    for st in cfg.statements.iter() {
+    let mut statements: Vec<BTreeMap<String, serde_json::Value>> = Vec::with_capacity(config.statements.len());
+    for state in config.statements.iter() {
         let mut statement: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-        statement.insert("Effect".to_string(), serde_json::to_value(&st.effect)?);
-        statement.insert("Principal".to_string(), serde_json::to_value(&st.principal)?);
-        if !st.sid.is_empty() {
-            statement.insert("Sid".to_string(), serde_json::to_value(&st.sid)?);
+        statement.insert("Effect".to_string(), serde_json::to_value(&state.effect)?);
+        statement.insert("Principal".to_string(), serde_json::to_value(&state.principal)?);
+        if !state.sid.is_empty() {
+            statement.insert("Sid".to_string(), serde_json::to_value(&state.sid)?);
         }
-        if !st.actions.is_empty() {
-            statement.insert("Action".to_string(), serde_json::to_value(&st.actions)?);
+        if !state.actions.is_empty() {
+            statement.insert("Action".to_string(), serde_json::to_value(&state.actions)?);
         }
-        if !st.not_actions.is_empty() {
-            statement.insert("NotAction".to_string(), serde_json::to_value(&st.not_actions)?);
+        if !state.not_actions.is_empty() {
+            statement.insert("NotAction".to_string(), serde_json::to_value(&state.not_actions)?);
         }
-        if !st.resources.is_empty() {
-            statement.insert("Resource".to_string(), serde_json::to_value(&st.resources)?);
+        if !state.resources.is_empty() {
+            statement.insert("Resource".to_string(), serde_json::to_value(&state.resources)?);
         }
-        if !st.not_resources.is_empty() {
-            statement.insert("NotResource".to_string(), serde_json::to_value(&st.not_resources)?);
+        if !state.not_resources.is_empty() {
+            statement.insert("NotResource".to_string(), serde_json::to_value(&state.not_resources)?);
         }
-        if !st.conditions.is_empty() {
-            statement.insert("Condition".to_string(), serde_json::to_value(&st.conditions)?);
+        if !state.conditions.is_empty() {
+            statement.insert("Condition".to_string(), serde_json::to_value(&state.conditions)?);
         }
         statements.push(statement);
     }
@@ -176,15 +176,15 @@ pub fn bucket_config_payload(bucket: &str, file: &str, data: Vec<u8>, lock_enabl
             if data.trim_ascii() == b"null" {
                 return Ok((Vec::new(), Vec::new()));
             }
-            let cfg = parse_bucket_policy_strict_bytes(&data, bucket)?;
-            if cfg.is_blank() {
+            let config = parse_bucket_policy_strict_bytes(&data, bucket)?;
+            if config.is_blank() {
                 return Ok((Vec::new(), Vec::new()));
             }
-            key = canonical_bucket_policy(&cfg)?.unwrap_or_default();
+            key = canonical_bucket_policy(&config)?.unwrap_or_default();
         }
         BUCKET_QUOTA_CONFIG_FILE => {
-            let cfg = parse_bucket_quota(bucket, &data)?;
-            key = gojson::to_vec(&cfg)?;
+            let config = parse_bucket_quota(bucket, &data)?;
+            key = gojson::to_vec(&config)?;
         }
         BUCKET_TAGGING_CONFIG => {
             tags::parse_bucket_xml(&mut std::io::Cursor::new(&data))?;
@@ -263,10 +263,10 @@ pub(crate) fn compare_bucket_config_states(a: &BucketConfigState, b: &BucketConf
     a.key.cmp(&b.key) as i32
 }
 
-pub fn local_bucket_config_updated_at(meta: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: Timestamp) -> Timestamp {
-    let mut meta: BucketMetadata = meta.borrow().clone();
-    let created = meta.created;
-    let (_, at) = replicated_bucket_config(&mut meta, file);
+pub fn local_bucket_config_updated_at(metadata: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: Timestamp) -> Timestamp {
+    let mut metadata: BucketMetadata = metadata.borrow().clone();
+    let created = metadata.created;
+    let (_, at) = replicated_bucket_config(&mut metadata, file);
     let at = *at.unwrap();
     let mut now = now;
     for lower in [created, at] {
@@ -288,34 +288,34 @@ impl AsObjLayer for Arc<dyn ObjectLayer> {
     fn as_obj_layer(&self) -> &dyn ObjectLayer { &**self }
 }
 
-pub async fn ensure_bucket_metadata_created(ctx: &Ctx, obj: &(impl AsObjLayer + ?Sized), meta: &mut BucketMetadata) -> Result<()> {
-    let obj = obj.as_obj_layer();
-    if !meta.created.is_zero() {
+pub async fn ensure_bucket_metadata_created(ctx: &Ctx, object: &(impl AsObjLayer + ?Sized), metadata: &mut BucketMetadata) -> Result<()> {
+    let object = object.as_obj_layer();
+    if !metadata.created.is_zero() {
         return Ok(());
     }
-    let info = obj.get_bucket_info(ctx, &meta.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
+    let info = object.get_bucket_info(ctx, &metadata.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
     if info.created.is_zero() {
         return Err(anyhow!("bucket metadata creation time is unknown"));
     }
-    meta.created = info.created;
+    metadata.created = info.created;
     Ok(())
 }
 
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
 // changes only the selected field; the caller persists once after all checks.
-pub(crate) fn apply_bucket_config(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
+pub(crate) fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
     let data: Vec<u8> = data.as_ref().to_vec();
     if bucket_config_update_only(file) && data.is_empty() {
         return Ok(false);
     }
-    let lock_enabled = !meta.object_lock_config_xml.is_empty();
-    let name = meta.name.clone();
-    let created = meta.created;
+    let lock_enabled = !metadata.object_lock_config_xml.is_empty();
+    let name = metadata.name.clone();
+    let created = metadata.created;
     let incoming = new_bucket_config_state(&name, file, data, at, created, lock_enabled)?;
     if !incoming.candidate() {
         return Ok(false);
     }
-    let (current, current_at) = replicated_bucket_config(meta, file);
+    let (current, current_at) = replicated_bucket_config(metadata, file);
     let current = current.unwrap();
     let current_at = current_at.unwrap();
     let local = new_bucket_config_state(&name, file, current.clone(), *current_at, created, lock_enabled)?;
@@ -327,15 +327,15 @@ pub(crate) fn apply_bucket_config(meta: &mut BucketMetadata, file: &str, data: i
     Ok(true)
 }
 
-pub(crate) fn rebase_bucket_config_defaults(meta: &mut BucketMetadata, old_created: Timestamp) {
-    if meta.created.is_equal(old_created) {
+pub(crate) fn rebase_bucket_config_defaults(metadata: &mut BucketMetadata, old_created: Timestamp) {
+    if metadata.created.is_equal(old_created) {
         return;
     }
     // These six fields alone use Created to distinguish a baseline from a
     // tombstone. Preserve actual source times when adopting an existing bucket.
-    let created = meta.created;
+    let created = metadata.created;
     for file in REPLICATED_BUCKET_CONFIGS.iter() {
-        let (_, at) = replicated_bucket_config(meta, file);
+        let (_, at) = replicated_bucket_config(metadata, file);
         let at = at.unwrap();
         if at.is_zero() || at.is_equal(old_created) {
             *at = created;

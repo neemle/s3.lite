@@ -99,8 +99,8 @@ async fn iam_without_imds_token_support_still_reads_the_role() {
 #[tokio::test]
 async fn listing_errors_can_be_cloned_with_the_item() {
     let fake = constant(Resp::error(403, "AccessDenied", "denied")).await;
-    let mut rx = client(&fake).list_objects(&(), "bucket", ListObjectsOptions::default());
-    let item = rx.recv().await.unwrap();
+    let mut receiver = client(&fake).list_objects(&(), "bucket", ListObjectsOptions::default());
+    let item = receiver.recv().await.unwrap();
     let copy = item.clone();
     assert_eq!(copy.err.as_ref().unwrap().to_string(), item.err.as_ref().unwrap().to_string());
 }
@@ -120,19 +120,19 @@ async fn objects_of_unknown_length_are_statted_before_seeking_from_the_end() {
     })
     .await;
     let c = client(&fake);
-    let mut obj = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    let mut object = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     let mut first = [0u8; 4];
-    assert_eq!(obj.read_into(&mut first).await.unwrap(), 4);
+    assert_eq!(object.read_into(&mut first).await.unwrap(), 4);
     // the size is not known from the GET: Stat asks the server
     let before = fake.count();
-    assert_eq!(obj.fetch_stat().await.unwrap().size, 10);
+    assert_eq!(object.fetch_stat().await.unwrap().size, 10);
     assert_eq!(fake.last().method, "HEAD");
     assert_eq!(fake.count(), before + 1);
     // with the size known a seek from the end needs no request
     let n = fake.count();
-    assert_eq!(obj.seek(-2, 2).await.unwrap(), 8);
+    assert_eq!(object.seek(-2, 2).await.unwrap(), 8);
     assert_eq!(fake.count(), n);
     let mut rest = Vec::new();
-    obj.read_to_end(&mut rest).await.unwrap();
+    object.read_to_end(&mut rest).await.unwrap();
     assert_eq!(rest, b"89");
 }

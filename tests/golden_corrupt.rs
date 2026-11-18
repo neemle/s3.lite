@@ -15,9 +15,9 @@ fn lcg(seed: &mut u64) -> u64 {
 const MARKERS: [u8; 14] = [0x00, 0x7f, 0x80, 0x90, 0xc0, 0xc4, 0xc6, 0xd9, 0xdb, 0xdc, 0xdd, 0xde, 0xdf, 0xff];
 
 fn fuzz_one<F: Fn(&[u8]) -> bool>(name: &str, valid: &[u8], dec: F, failures: &mut Vec<String>) {
-    let mut run = |label: &str, buf: &[u8]| {
-        if catch_unwind(AssertUnwindSafe(|| dec(buf))).is_err() {
-            failures.push(format!("{}: panic on {} ({} bytes)", name, label, buf.len()));
+    let mut run = |label: &str, buffer: &[u8]| {
+        if catch_unwind(AssertUnwindSafe(|| dec(buffer))).is_err() {
+            failures.push(format!("{}: panic on {} ({} bytes)", name, label, buffer.len()));
             return false;
         }
         true

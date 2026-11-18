@@ -26,9 +26,9 @@ fn parse_select_statement_matches_go() {
         let want_ok = c["ok"].as_bool().unwrap();
         let want_code = c["code"].as_str().unwrap_or("");
         let want_msg = c["msg"].as_str().unwrap_or("");
-        let (ok, code, msg) = verdict(q);
-        if ok != want_ok || code != want_code || msg != want_msg {
-            bad.push(format!("{q:?}\n   go   : ok={want_ok} {want_code} {want_msg}\n   rust : ok={ok} {code} {msg}"));
+        let (ok, code, message) = verdict(q);
+        if ok != want_ok || code != want_code || message != want_msg {
+            bad.push(format!("{q:?}\n   go   : ok={want_ok} {want_code} {want_msg}\n   rust : ok={ok} {code} {message}"));
         }
     }
     let shown: Vec<_> = bad.iter().take(25).cloned().collect();

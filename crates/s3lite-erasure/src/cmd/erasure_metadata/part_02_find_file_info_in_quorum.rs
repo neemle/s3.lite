@@ -184,10 +184,10 @@ impl MetaWriter<'_> {
             return Some(StorageError::DiskNotFound.into());
         };
         // Pick one FileInfo for a disk at index.
-        let mut fi = files[index].clone();
-        fi.erasure.index = index + 1;
-        if fi.is_valid() {
-            return disk.write_metadata(self.ctx, self.origbucket.to_string(), StoragePath::new(self.bucket.to_string(), self.prefix.to_string()), fi).await.err();
+        let mut file_info = files[index].clone();
+        file_info.erasure.index = index + 1;
+        if file_info.is_valid() {
+            return disk.write_metadata(self.ctx, self.origbucket.to_string(), StoragePath::new(self.bucket.to_string(), self.prefix.to_string()), file_info).await.err();
         }
         Some(StorageError::FileCorrupt.into())
     }
@@ -323,9 +323,9 @@ pub fn object_quorum_from_meta(ctx: &Ctx, parts_meta_data: &[FileInfo], errs: &m
 pub use s3lite_types::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
-pub fn get_internal_replication_state(m: &HashMap<String, Vec<u8>>) -> ReplicationState {
-    let mut m1: HashMap<String, String> = HashMap::with_capacity(m.len());
-    for (k, v) in m.iter() {
+pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
+    let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
+    for (k, v) in map.iter() {
         m1.insert(k.clone(), String::from_utf8_lossy(v).to_string());
     }
     parse_internal_replication_state(&m1)

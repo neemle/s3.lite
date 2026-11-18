@@ -228,7 +228,7 @@ fn load_legacy_http_targets(ctx: &Ctx, env_name: &str, log_id_prefix: &str, targ
             Ok(url) => {
                 targets.insert(target, http::Config { enabled: true, endpoint: Some(url), ..Default::default() });
             }
-            Err(err) => log_once_if(ctx, "logging", Some(&err), &(log_id_prefix.to_string() + &endpoint), &[]),
+            Err(error) => log_once_if(ctx, "logging", Some(&error), &(log_id_prefix.to_string() + &endpoint), &[]),
         }
     }
 }
@@ -249,8 +249,8 @@ pub(crate) fn lookup_audit_kafka_config(scfg: &config::Config, mut cfg: Config) 
 }
 
 // kafkaTargetConfig reads the settings of the enabled kafka target `k` (the ENVs override the stored values).
-fn kafka_target_config(k: &str, kv: &KVS) -> Result<kafka::Config> {
-    let kafka_brokers = get_cfg_val(ENV_KAFKA_BROKERS, k, &kv.get_value(KAFKA_BROKERS));
+fn kafka_target_config(key: &str, kv: &KVS) -> Result<kafka::Config> {
+    let kafka_brokers = get_cfg_val(ENV_KAFKA_BROKERS, key, &kv.get_value(KAFKA_BROKERS));
     if kafka_brokers.is_empty() {
         return Err(config::errorf("kafka 'brokers' cannot be empty".to_string()).into());
     }
@@ -259,22 +259,22 @@ fn kafka_target_config(k: &str, kv: &KVS) -> Result<kafka::Config> {
         brokers.push(xnet::parse_host(s)?);
     }
 
-    let client_auth_cfg_val = get_cfg_val(ENV_KAFKA_TLS_CLIENT_AUTH, k, &kv.get_value(KAFKA_TLS_CLIENT_AUTH));
+    let client_auth_cfg_val = get_cfg_val(ENV_KAFKA_TLS_CLIENT_AUTH, key, &kv.get_value(KAFKA_TLS_CLIENT_AUTH));
     let client_auth: isize = client_auth_cfg_val.parse()?;
 
     let mut kafka_args = kafka::Config {
         enabled: true,
         brokers: brokers,
-        topic: get_cfg_val(ENV_KAFKA_TOPIC, k, &kv.get_value(KAFKA_TOPIC)),
-        version: get_cfg_val(ENV_KAFKA_VERSION, k, &kv.get_value(KAFKA_VERSION)),
+        topic: get_cfg_val(ENV_KAFKA_TOPIC, key, &kv.get_value(KAFKA_TOPIC)),
+        version: get_cfg_val(ENV_KAFKA_VERSION, key, &kv.get_value(KAFKA_VERSION)),
         ..Default::default()
     };
-    apply_kafka_tls(&mut kafka_args, k, kv, client_auth);
-    apply_kafka_sasl(&mut kafka_args, k, kv);
+    apply_kafka_tls(&mut kafka_args, key, kv, client_auth);
+    apply_kafka_sasl(&mut kafka_args, key, kv);
 
-    kafka_args.queue_dir = get_cfg_val(ENV_KAFKA_QUEUE_DIR, k, &kv.get_value(KAFKA_QUEUE_DIR));
+    kafka_args.queue_dir = get_cfg_val(ENV_KAFKA_QUEUE_DIR, key, &kv.get_value(KAFKA_QUEUE_DIR));
 
-    let queue_size_cfg_val = get_cfg_val(ENV_KAFKA_QUEUE_SIZE, k, &kv.get_value(KAFKA_QUEUE_SIZE));
+    let queue_size_cfg_val = get_cfg_val(ENV_KAFKA_QUEUE_SIZE, key, &kv.get_value(KAFKA_QUEUE_SIZE));
     let queue_size: isize = queue_size_cfg_val.parse()?;
     if queue_size <= 0 {
         return Err(err_invalid_queue_size());
@@ -283,17 +283,17 @@ fn kafka_target_config(k: &str, kv: &KVS) -> Result<kafka::Config> {
     Ok(kafka_args)
 }
 
-fn apply_kafka_tls(kafka_args: &mut kafka::Config, k: &str, kv: &KVS, client_auth: isize) {
-    kafka_args.tls.enable = get_cfg_val(ENV_KAFKA_TLS, k, &kv.get_value(KAFKA_TLS)) == config::ENABLE_ON;
-    kafka_args.tls.skip_verify = get_cfg_val(ENV_KAFKA_TLS_SKIP_VERIFY, k, &kv.get_value(KAFKA_TLS_SKIP_VERIFY)) == config::ENABLE_ON;
+fn apply_kafka_tls(kafka_args: &mut kafka::Config, key: &str, kv: &KVS, client_auth: isize) {
+    kafka_args.tls.enable = get_cfg_val(ENV_KAFKA_TLS, key, &kv.get_value(KAFKA_TLS)) == config::ENABLE_ON;
+    kafka_args.tls.skip_verify = get_cfg_val(ENV_KAFKA_TLS_SKIP_VERIFY, key, &kv.get_value(KAFKA_TLS_SKIP_VERIFY)) == config::ENABLE_ON;
     kafka_args.tls.client_auth = client_auth as _; // tls.ClientAuthType(clientAuth)
-    kafka_args.tls.client_tls_cert = get_cfg_val(ENV_KAFKA_CLIENT_TLS_CERT, k, &kv.get_value(KAFKA_CLIENT_TLS_CERT));
-    kafka_args.tls.client_tls_key = get_cfg_val(ENV_KAFKA_CLIENT_TLS_KEY, k, &kv.get_value(KAFKA_CLIENT_TLS_KEY));
+    kafka_args.tls.client_tls_cert = get_cfg_val(ENV_KAFKA_CLIENT_TLS_CERT, key, &kv.get_value(KAFKA_CLIENT_TLS_CERT));
+    kafka_args.tls.client_tls_key = get_cfg_val(ENV_KAFKA_CLIENT_TLS_KEY, key, &kv.get_value(KAFKA_CLIENT_TLS_KEY));
 }
 
-fn apply_kafka_sasl(kafka_args: &mut kafka::Config, k: &str, kv: &KVS) {
-    kafka_args.sasl.enable = get_cfg_val(ENV_KAFKA_SASL_ENABLE, k, &kv.get_value(KAFKA_SASL)) == config::ENABLE_ON;
-    kafka_args.sasl.user = get_cfg_val(ENV_KAFKA_SASL_USERNAME, k, &kv.get_value(KAFKA_SASL_USERNAME));
-    kafka_args.sasl.password = get_cfg_val(ENV_KAFKA_SASL_PASSWORD, k, &kv.get_value(KAFKA_SASL_PASSWORD));
-    kafka_args.sasl.mechanism = get_cfg_val(ENV_KAFKA_SASL_MECHANISM, k, &kv.get_value(KAFKA_SASL_MECHANISM));
+fn apply_kafka_sasl(kafka_args: &mut kafka::Config, key: &str, kv: &KVS) {
+    kafka_args.sasl.enable = get_cfg_val(ENV_KAFKA_SASL_ENABLE, key, &kv.get_value(KAFKA_SASL)) == config::ENABLE_ON;
+    kafka_args.sasl.user = get_cfg_val(ENV_KAFKA_SASL_USERNAME, key, &kv.get_value(KAFKA_SASL_USERNAME));
+    kafka_args.sasl.password = get_cfg_val(ENV_KAFKA_SASL_PASSWORD, key, &kv.get_value(KAFKA_SASL_PASSWORD));
+    kafka_args.sasl.mechanism = get_cfg_val(ENV_KAFKA_SASL_MECHANISM, key, &kv.get_value(KAFKA_SASL_MECHANISM));
 }

@@ -54,13 +54,13 @@ fn refuse_insecure_ssec(state: &AppState, head: &ReqHead) -> S3Result<()> {
 }
 
 impl Write {
-    pub(crate) fn open<T>(api: &str, req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
-        let cx = Cx::of(api, req, bucket, key)?;
-        let head = (*cx.head).clone();
-        let state = cx.state;
+    pub(crate) fn open<T>(api: &str, request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
+        let context = Cx::of(api, request, bucket, key)?;
+        let head = (*context.head).clone();
+        let state = context.state;
         refuse_insecure_ssec(state, &head)?;
-        let caller = req.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
-        Ok(Write { cx, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
+        let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
+        Ok(Write { cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {
@@ -84,10 +84,10 @@ impl Write {
 
     /// Decides whether the request may carry replication semantics; a probe of the replication settings may not write data.
     pub(crate) async fn evaluate_trust(&mut self) -> S3Result<()> {
-        let (trusted, replica, err) =
+        let (trusted, replica, error) =
             evaluate_replication_trust(&self.cx.auth(), &self.cx.ctx, &self.head, ObjRef { bucket: &self.bucket, object: &self.key }, policy::REPLICATE_OBJECT_ACTION).await;
-        if err != ERR_NONE {
-            return Err(from_code(err));
+        if error != ERR_NONE {
+            return Err(from_code(error));
         }
         self.trust = Trust { trusted, replica };
         Ok(())
@@ -148,7 +148,7 @@ impl Write {
     pub(crate) async fn apply_default_encryption(&mut self) {
         let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await.unwrap_or(None);
-        let opts = sse::ApplyOptions { auto_encrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
-        sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, opts);
+        let options = sse::ApplyOptions { auto_encrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
+        sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
 }

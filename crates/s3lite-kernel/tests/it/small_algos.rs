@@ -53,8 +53,8 @@ fn damerau_levenshtein_distances() {
 fn randreader_fills_any_length_and_is_not_constant() {
     let mut r = randreader::new();
     for n in [0usize, 1, 7, 8, 9, 100, 4096] {
-        let mut buf = vec![0u8; n];
-        assert_eq!(r.read(&mut buf).unwrap(), n);
+        let mut buffer = vec![0u8; n];
+        assert_eq!(r.read(&mut buffer).unwrap(), n);
     }
     let mut a = vec![0u8; 64];
     let mut b = vec![0u8; 64];
@@ -74,9 +74,9 @@ fn randreader_fills_any_length_and_is_not_constant() {
 #[tokio::test]
 async fn randreader_async_read_fills_the_buffer() {
     let mut r = randreader::new();
-    let mut buf = vec![0u8; 1000];
-    tokio::io::AsyncReadExt::read_exact(&mut r, &mut buf).await.unwrap();
-    assert!(buf.iter().any(|x| *x != 0));
+    let mut buffer = vec![0u8; 1000];
+    tokio::io::AsyncReadExt::read_exact(&mut r, &mut buffer).await.unwrap();
+    assert!(buffer.iter().any(|x| *x != 0));
     let mut empty: [u8; 0] = [];
     assert_eq!(tokio::io::AsyncReadExt::read(&mut r, &mut empty).await.unwrap(), 0);
 }
@@ -121,8 +121,8 @@ async fn workers_take_give_wait_and_try_take() {
 #[test]
 fn workers_give_without_take_panics() {
     let w = workers::new(1u64).unwrap();
-    let msg = s3lite_testkit::catch_panic(|| w.give()).unwrap_err();
-    assert_eq!(msg, "Wait and Give mismatch");
+    let message = s3lite_testkit::catch_panic(|| w.give()).unwrap_err();
+    assert_eq!(message, "Wait and Give mismatch");
 }
 
 #[test]

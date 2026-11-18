@@ -23,8 +23,8 @@ pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, mut ri: 
         let bucket = ri.bucket.clone();
         let object = ri.name.clone();
 
-        let cfg = match get_replication_config(&app.buckets, &ctx, &bucket).await {
-            Ok(Some(cfg)) => cfg,
+        let config = match get_replication_config(&app.buckets, &ctx, &bucket).await {
+            Ok(Some(config)) => config,
             res => {
                 if let Err(err) = res {
                     repl_log_once_if(&ctx, err, &format!("get-replication-config-{bucket}"), &[]);
@@ -40,7 +40,7 @@ pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, mut ri: 
                 return ReplicatedInfos::default();
             }
         };
-        let tgt_arns = cfg.filter_target_arns(&replication::ObjectOpts {
+        let tgt_arns = config.filter_target_arns(&replication::ObjectOpts {
             name: object.clone(),
             ssec: ri.ssec,
             user_tags: ri.user_tags.clone(),

@@ -5,8 +5,8 @@ use s3lite_kernel::domain::kernel::gojson;
 use std::path::PathBuf;
 
 // fatal prints the message to stderr and exits with status 1 (Go log.Fatal).
-fn fatal(msg: impl std::fmt::Display) -> ! {
-    eprintln!("{msg}");
+fn fatal(message: impl std::fmt::Display) -> ! {
+    eprintln!("{message}");
     std::process::exit(1)
 }
 
@@ -19,7 +19,7 @@ pub(crate) fn fmt_gen_main(app: App, ctxt: &StartArgs, deployment_id: &str) {
         fatal(err);
     }
     handle_common_args(app, app.rt.server_ctxt.read().clone());
-    let (pools, _) = match s3lite_services::envs::types_env::with_endpoint_ctx(app, |srv| create_server_endpoints(&app.rt.srv_addr.read(), &app.rt.server_ctxt.read().layout.pools, app.rt.server_ctxt.read().layout.legacy, srv)) {
+    let (pools, _) = match s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| create_server_endpoints(&app.rt.srv_addr.read(), &app.rt.server_ctxt.read().layout.pools, app.rt.server_ctxt.read().layout.legacy, server)) {
         Ok(v) => v,
         Err(err) => {
             fatal(err);

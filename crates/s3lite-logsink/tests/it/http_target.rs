@@ -124,8 +124,8 @@ fn a_full_queue_without_a_worker_reports_the_buffer_as_full() {
     c.queue_size = 1;
     let t = http::new(c).unwrap();
     t.deliver_entry(CancellationToken::new(), json!(1)).unwrap();
-    let err = t.deliver_entry(CancellationToken::new(), json!(2)).unwrap_err();
-    assert_eq!(err.to_string(), "log buffer full");
+    let error = t.deliver_entry(CancellationToken::new(), json!(2)).unwrap_err();
+    assert_eq!(error.to_string(), "log buffer full");
     let s = t.stats();
     assert_eq!((s.queue_length, s.failed_messages), (1, 1));
     t.cancel();
@@ -174,19 +174,19 @@ fn queue_dir(tag: &str) -> PathBuf {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn with_a_queue_directory_entries_are_persisted_and_replayed_to_the_endpoint() {
     let _e = clean();
-    let dir = queue_dir("replay");
+    let directory = queue_dir("replay");
     let srv = server(200);
     let mut c = config(&srv, "t9", 1);
-    c.queue_dir = dir.to_string_lossy().to_string();
+    c.queue_dir = directory.to_string_lossy().to_string();
     let t = http::new(c).unwrap();
     t.initialize(&ctx()).await.unwrap();
     t.deliver_entry(CancellationToken::new(), json!({"persisted": 1})).unwrap();
     wait_for("the replayed request", || !srv.reqs.lock().is_empty());
     assert!(srv.reqs.lock()[0].body.contains("persisted"));
-    let store_dir = dir.join("minio-http-t9");
+    let store_dir = directory.join("minio-http-t9");
     wait_for("the store to be emptied", || std::fs::read_dir(&store_dir).is_ok_and(|d| d.count() == 0));
     stop(&t).await;
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -198,8 +198,8 @@ async fn an_unusable_queue_directory_fails_the_initialization() {
     let mut c = config(&srv, "t10", 1);
     c.queue_dir = file.to_string_lossy().to_string();
     let t = http::new(c).unwrap();
-    let err = t.initialize(&ctx()).await.unwrap_err();
-    assert!(err.to_string().contains("unable to initialize the queue store of minio-http-t10 webhook"), "{err}");
+    let error = t.initialize(&ctx()).await.unwrap_err();
+    assert!(error.to_string().contains("unable to initialize the queue store of minio-http-t10 webhook"), "{error}");
     let _ = std::fs::remove_file(&file);
 }
 
@@ -229,13 +229,13 @@ fn a_batch_size_of_zero_is_raised_to_one_and_large_batches_use_fewer_workers() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_send_in_flight_during_cancel_does_not_reopen_the_target() {
     let _e = clean();
-    let srv = server_delayed(200, Duration::from_millis(500));
-    let old = http::new(config(&srv, "t13", 1)).unwrap();
-    let new = http::new(config(&srv, "t13", 1)).unwrap();
+    let server = server_delayed(200, Duration::from_millis(500));
+    let old = http::new(config(&server, "t13", 1)).unwrap();
+    let new = http::new(config(&server, "t13", 1)).unwrap();
     old.assign_migrate_target(new.clone());
     old.initialize(&ctx()).await.unwrap();
     old.deliver_entry(CancellationToken::new(), json!({"inflight": true})).unwrap();
-    wait_for("the request to be in flight", || !srv.reqs.lock().is_empty());
+    wait_for("the request to be in flight", || !server.reqs.lock().is_empty());
     stop(&old).await; // returns after the answer arrived and the worker is gone
     assert!(!old.is_online(CancellationToken::new()), "the answer of the in-flight request must not set the closed target online");
     old.deliver_entry(CancellationToken::new(), json!({"after": true})).unwrap();

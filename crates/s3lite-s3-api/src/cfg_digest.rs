@@ -25,19 +25,19 @@ enum Promise {
 
 /// The request carries a digest of its body (otherwise `MissingContentMD5`) and the captured body matches it
 /// (otherwise `BadDigest`).
-pub(crate) fn require<T>(cx: &Cx, req: &S3Request<T>) -> S3Result<()> {
-    match promise(cx) {
-        Promise::Missing => Err(cx.deny(ERR_MISSING_CONTENT_MD5)),
+pub(crate) fn require<T>(context: &Cx, request: &S3Request<T>) -> S3Result<()> {
+    match promise(context) {
+        Promise::Missing => Err(context.deny(ERR_MISSING_CONTENT_MD5)),
         Promise::Trailing => Ok(()),
-        Promise::Digest(hasher, want) => match req.extensions.get::<RawBody>() {
-            Some(raw) if !matches(hasher, &want, &raw.0) => Err(cx.deny(ERR_BAD_DIGEST)),
+        Promise::Digest(hasher, want) => match request.extensions.get::<RawBody>() {
+            Some(raw) if !matches(hasher, &want, &raw.0) => Err(context.deny(ERR_BAD_DIGEST)),
             _ => Ok(()),
         },
     }
 }
 
-fn promise(cx: &Cx) -> Promise {
-    let map = &cx.head.headers;
+fn promise(context: &Cx) -> Promise {
+    let map = &context.head.headers;
     let md5 = xhttp::hdr::get(map, xhttp::CONTENT_MD5);
     if !md5.is_empty() {
         let decoded = base64::engine::general_purpose::STANDARD.decode(&md5);

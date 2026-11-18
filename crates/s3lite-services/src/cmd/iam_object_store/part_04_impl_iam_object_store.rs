@@ -14,8 +14,8 @@ impl IAMObjectStore {
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + SLASH_SEPARATOR));
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.err {
-                return Err(err);
+            if let Some(error) = item.err {
+                return Err(error);
             }
 
             let second_index = item.item.starts_with(POLICY_DB_PREFIX);
@@ -334,7 +334,7 @@ impl IAMObjectStore {
 // Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
 pub(crate) fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, path_prefix: &str) -> tokio::sync::mpsc::Receiver<ItemOrErr<String>> {
-    let (ch, rx) = tokio::sync::mpsc::channel::<ItemOrErr<String>>(1);
+    let (ch, receiver) = tokio::sync::mpsc::channel::<ItemOrErr<String>>(1);
 
     let ctx = ctx.clone();
     let path_prefix = path_prefix.to_string();
@@ -344,24 +344,24 @@ pub(crate) fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, pa
         // Allocate new results channel to receive ObjectInfo.
         let (obj_info_tx, mut obj_info_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
-        if let Err(err) = obj_api.walk(&ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &path_prefix), obj_info_tx, WalkOptions::default()).await {
+        if let Err(error) = obj_api.walk(&ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &path_prefix), obj_info_tx, WalkOptions::default()).await {
             tokio::select! {
-                _ = ch.send(ItemOrErr { err: Some(err), item: String::new() }) => {}
+                _ = ch.send(ItemOrErr { err: Some(error), item: String::new() }) => {}
                 _ = ctx.cancelled() => {}
             }
             return;
         }
 
-        while let Some(obj) = obj_info_ch.recv().await {
-            if let Some(err) = obj.err {
+        while let Some(object) = obj_info_ch.recv().await {
+            if let Some(error) = object.err {
                 tokio::select! {
-                    _ = ch.send(ItemOrErr { err: Some(err), item: String::new() }) => {}
+                    _ = ch.send(ItemOrErr { err: Some(error), item: String::new() }) => {}
                     _ = ctx.cancelled() => {
                         return;
                     }
                 }
             }
-            let item = obj.item.name.strip_prefix(path_prefix.as_str()).unwrap_or(&obj.item.name).to_string();
+            let item = object.item.name.strip_prefix(path_prefix.as_str()).unwrap_or(&object.item.name).to_string();
             let item = item.strip_suffix(SLASH_SEPARATOR).unwrap_or(&item).to_string();
             tokio::select! {
                 _ = ch.send(ItemOrErr { item: item, err: None }) => {}
@@ -372,5 +372,5 @@ pub(crate) fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, pa
         }
     });
 
-    rx
+    receiver
 }

@@ -29,12 +29,12 @@ impl AdminAPIHandlers {
     // 1. object lock config - object lock should have been specified at time of bucket creation. Only default retention settings are imported here.
     // 2. Replication config - is omitted from import as remote target credentials are not available from exported data for security reasons.
     // 3. lifecycle config - if transition rules are present, tier name needs to have been defined.
-    pub async fn import_bucket_metadata_handler(&self, mut c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::IMPORT_BUCKET_METADATA_ACTION).await?;
+    pub async fn import_bucket_metadata_handler(&self, mut call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::IMPORT_BUCKET_METADATA_ACTION).await?;
         let (buckets_state, notify_state) = (&self.app.buckets, &self.app.notify);
-        let data = c.body(MAX_BUCKET_METADATA_IMPORT_SIZE).await?;
-        let ctx = c.ctx.clone();
-        let mut zr = ZipIn::new(data.to_vec()).map_err(|_| c.fail(ERR_INVALID_REQUEST))?;
+        let data = call.body(MAX_BUCKET_METADATA_IMPORT_SIZE).await?;
+        let ctx = call.ctx.clone();
+        let mut zr = ZipIn::new(data.to_vec()).map_err(|_| call.fail(ERR_INVALID_REQUEST))?;
         let mut rpt = ImportMetaReport {
             bucket_meta_import_errs: admin_types::BucketMetaImportErrs {
                 buckets: HashMap::with_capacity(zr.names().len()),
@@ -59,10 +59,10 @@ impl AdminAPIHandlers {
                 continue;
             }
             let bucket = slc[0];
-            let (meta, rerr) = read_bucket_metadata(&ctx, &object_api, bucket).await;
+            let (metadata, rerr) = read_bucket_metadata(&ctx, &object_api, bucket).await;
             match rerr {
                 None => {
-                    bucket_map.insert(bucket.to_string(), meta);
+                    bucket_map.insert(bucket.to_string(), metadata);
                 }
                 Some(err) => {
                     if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -93,7 +93,7 @@ impl AdminAPIHandlers {
                     }
                 };
                 let config = match objectlock::parse_object_lock_config(&mut reader) {
-                    Ok(c) => c,
+                    Ok(call) => call,
                     Err(err) => {
                         rpt.set_status(bucket, file_name, Some(&anyhow!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, err)));
                         continue;
@@ -108,12 +108,12 @@ impl AdminAPIHandlers {
                     }
                 };
                 if !bucket_map.contains_key(bucket) {
-                    let opts = MakeBucketOptions {
+                    let options = MakeBucketOptions {
                         lock_enabled: config.enabled(),
                         force_create: true, // ignore if it already exists
                         ..Default::default()
                     };
-                    if let Err(err) = object_api.make_bucket(&ctx, bucket, opts).await {
+                    if let Err(err) = object_api.make_bucket(&ctx, bucket, options).await {
                         rpt.set_status(bucket, file_name, Some(&err));
                         continue;
                     }
@@ -234,7 +234,7 @@ impl AdminAPIHandlers {
             match file_name {
                 BUCKET_NOTIFICATION_CONFIG => {
                     let config = match event::parse_config(reader.take(sz as u64), &self.app.cfg.site.read().region(), &notify_state.event_notifier.target_list) {
-                        Ok(c) => c,
+                        Ok(call) => call,
                         Err(err) => {
                             rpt.set_status(bucket, file_name, Some(&anyhow!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, err)));
                             continue;
@@ -337,7 +337,7 @@ impl AdminAPIHandlers {
                 BUCKET_SSE_CONFIG => {
                     // Parse bucket encryption xml
                     let enc_config = match validate_bucket_sse_config(&mut reader.take(MAX_BUCKET_SSE_CONFIG_SIZE as u64)) {
-                        Ok(c) => c,
+                        Ok(call) => call,
                         Err(err) => {
                             rpt.set_status(bucket, file_name, Some(&anyhow!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, err)));
                             continue;
@@ -458,7 +458,7 @@ impl AdminAPIHandlers {
             Some(v)
         };
 
-        for (bucket, meta) in bucket_map.iter_mut() {
+        for (bucket, metadata) in bucket_map.iter_mut() {
             let fields = imported_fields.get(bucket).cloned().unwrap_or_default();
             if fields.0.len() == 0 {
                 continue;
@@ -476,7 +476,7 @@ impl AdminAPIHandlers {
                         commit_at = local_bucket_config_updated_at(merged.clone(), file, commit_at);
                     }
                 }
-                apply_imported_bucket_metadata(&mut merged, meta, &fields);
+                apply_imported_bucket_metadata(&mut merged, metadata, &fields);
                 for file in REPLICATED_BUCKET_CONFIGS.iter() {
                     if !fields.0.contains_key(*file) {
                         continue;
@@ -493,39 +493,39 @@ impl AdminAPIHandlers {
                 rpt.set_status(bucket, "", Some(&err));
                 continue;
             }
-            *meta = merged;
+            *metadata = merged;
             notify_state.notification_sys.load_bucket_metadata(&bg_context(&ctx), bucket).await;
             let mut hook = admin_types::SRBucketMeta { bucket: bucket.clone(), updated_at: commit_at, ..Default::default() };
             let mut hook_needed = false;
             if fields.0.contains_key(BUCKET_QUOTA_CONFIG_FILE) {
-                hook.quota = meta.quota_config_json.clone();
+                hook.quota = metadata.quota_config_json.clone();
                 hook_needed = true;
             }
             if fields.0.contains_key(BUCKET_POLICY_CONFIG) {
-                hook.policy = meta.policy_config_json.clone();
+                hook.policy = metadata.policy_config_json.clone();
                 hook_needed = hook_needed || hook.policy.len() != 0;
             }
             if fields.0.contains_key(BUCKET_VERSIONING_CONFIG) {
-                hook.versioning = enc(&meta.versioning_config_xml);
+                hook.versioning = enc(&metadata.versioning_config_xml);
                 hook_needed = true;
             }
             if fields.0.contains_key(BUCKET_TAGGING_CONFIG) {
-                hook.tags = enc(&meta.tagging_config_xml);
+                hook.tags = enc(&metadata.tagging_config_xml);
                 hook_needed = true;
             }
             if fields.0.contains_key(OBJECT_LOCK_CONFIG) {
-                hook.object_lock_config = enc(&meta.object_lock_config_xml);
+                hook.object_lock_config = enc(&metadata.object_lock_config_xml);
                 hook_needed = true;
             }
             if fields.0.contains_key(BUCKET_SSE_CONFIG) {
-                hook.sse_config = enc(&meta.encryption_config_xml);
+                hook.sse_config = enc(&metadata.encryption_config_xml);
                 hook_needed = true;
             }
             let mut err: Option<Error> = None;
             if hook_needed {
                 err = self.app.repl.site_replication_sys.bucket_meta_hook(hook).await.err();
             }
-            if fields.0.contains_key(BUCKET_POLICY_CONFIG) && meta.policy_config_json.len() == 0 {
+            if fields.0.contains_key(BUCKET_POLICY_CONFIG) && metadata.policy_config_json.len() == 0 {
                 // An omitted bulk Policy cannot express deletion.
                 err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.bucket_meta_hook(admin_types::SRBucketMeta {
                     type_: admin_types::SR_BUCKET_META_TYPE_POLICY.into(), bucket: bucket.clone(), updated_at: commit_at, ..Default::default()
@@ -537,7 +537,7 @@ impl AdminAPIHandlers {
                 // is announced even when the shared hook failed: the document is
                 // already committed locally, and a peer that is unreachable for
                 // one config must not withhold CORS from the reachable ones.
-                let (cors_event, live) = new_bucket_cors_replication_event(bucket, meta);
+                let (cors_event, live) = new_bucket_cors_replication_event(bucket, metadata);
                 if live {
                     err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.bucket_meta_hook(cors_event).await.err()]);
                 }
@@ -548,6 +548,6 @@ impl AdminAPIHandlers {
             }
         }
 
-        c.ok_json(&rpt.bucket_meta_import_errs)
+        call.ok_json(&rpt.bucket_meta_import_errs)
     }
 }

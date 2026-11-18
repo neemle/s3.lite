@@ -26,21 +26,21 @@ pub struct EtcdConfig {
     pub tls: Option<EtcdTls>,
 }
 
-fn connect_options(cfg: &EtcdConfig) -> Result<ConnectOptions> {
-    let mut opts = ConnectOptions::new();
-    if !cfg.dial_timeout.is_zero() {
-        opts = opts.with_connect_timeout(cfg.dial_timeout);
+fn connect_options(config: &EtcdConfig) -> Result<ConnectOptions> {
+    let mut options = ConnectOptions::new();
+    if !config.dial_timeout.is_zero() {
+        options = options.with_connect_timeout(config.dial_timeout);
     }
-    if !cfg.keep_alive_time.is_zero() && !cfg.keep_alive_timeout.is_zero() {
-        opts = opts.with_keep_alive(cfg.keep_alive_time, cfg.keep_alive_timeout);
+    if !config.keep_alive_time.is_zero() && !config.keep_alive_timeout.is_zero() {
+        options = options.with_keep_alive(config.keep_alive_time, config.keep_alive_timeout);
     }
-    if !cfg.username.is_empty() {
-        opts = opts.with_user(cfg.username.clone(), cfg.password.clone());
+    if !config.username.is_empty() {
+        options = options.with_user(config.username.clone(), config.password.clone());
     }
-    if let Some(tls) = &cfg.tls {
-        opts = opts.with_tls(tls_options(tls)?);
+    if let Some(tls) = &config.tls {
+        options = options.with_tls(tls_options(tls)?);
     }
-    Ok(opts)
+    Ok(options)
 }
 
 fn tls_options(tls: &EtcdTls) -> Result<TlsOptions> {
@@ -65,9 +65,9 @@ pub(crate) struct GrpcBackend {
 impl GrpcBackend {
     /// Connects to the cluster. The channel connects lazily, so a member is asked for its status: a cluster nobody answers
     /// for is an error here, like clientv3.New with its dial timeout.
-    pub async fn connect(cfg: &EtcdConfig) -> Result<GrpcBackend> {
-        let dial = if cfg.dial_timeout.is_zero() { Duration::from_secs(30) } else { cfg.dial_timeout };
-        let connect = Client::connect(&cfg.endpoints, Some(connect_options(cfg)?));
+    pub async fn connect(config: &EtcdConfig) -> Result<GrpcBackend> {
+        let dial = if config.dial_timeout.is_zero() { Duration::from_secs(30) } else { config.dial_timeout };
+        let connect = Client::connect(&config.endpoints, Some(connect_options(config)?));
         let client = match tokio::time::timeout(dial, connect).await {
             Ok(r) => r?,
             Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
@@ -76,7 +76,7 @@ impl GrpcBackend {
             Ok(r) => r.map(|_| ())?,
             Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
         }
-        Ok(GrpcBackend { client, endpoints: cfg.endpoints.clone() })
+        Ok(GrpcBackend { client, endpoints: config.endpoints.clone() })
     }
 }
 
@@ -87,35 +87,35 @@ impl KvBackend for GrpcBackend {
     }
 
     async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
-        let mut opts = GetOptions::new();
+        let mut options = GetOptions::new();
         if prefix {
-            opts = opts.with_prefix();
+            options = options.with_prefix();
         }
         if keys_only {
-            opts = opts.with_keys_only();
+            options = options.with_keys_only();
         }
-        let resp = self.client.kv_client().get(key, Some(opts)).await?;
-        Ok(resp.kvs().iter().map(|kv| (kv.key().to_vec(), kv.value().to_vec())).collect())
+        let response = self.client.kv_client().get(key, Some(options)).await?;
+        Ok(response.kvs().iter().map(|kv| (kv.key().to_vec(), kv.value().to_vec())).collect())
     }
 
     async fn put(&self, key: Vec<u8>, value: Vec<u8>, lease: i64) -> Result<()> {
-        let opts = (lease != 0).then(|| PutOptions::new().with_lease(lease));
-        self.client.kv_client().put(key, value, opts).await?;
+        let options = (lease != 0).then(|| PutOptions::new().with_lease(lease));
+        self.client.kv_client().put(key, value, options).await?;
         Ok(())
     }
 
     async fn delete(&self, key: Vec<u8>, prefix: bool) -> Result<()> {
-        let opts = prefix.then(|| DeleteOptions::new().with_prefix());
-        self.client.kv_client().delete(key, opts).await?;
+        let options = prefix.then(|| DeleteOptions::new().with_prefix());
+        self.client.kv_client().delete(key, options).await?;
         Ok(())
     }
 
     async fn grant(&self, ttl: i64) -> Result<i64> {
-        let resp = self.client.lease_client().grant(ttl, None).await?;
-        if !resp.error().is_empty() {
-            return Err(anyhow!("{}", resp.error()));
+        let response = self.client.lease_client().grant(ttl, None).await?;
+        if !response.error().is_empty() {
+            return Err(anyhow!("{}", response.error()));
         }
-        Ok(resp.id())
+        Ok(response.id())
     }
 
     async fn revoke(&self, lease: i64) -> Result<()> {
@@ -133,8 +133,8 @@ impl KvBackend for GrpcBackend {
     }
 
     async fn watch(&self, prefix: Vec<u8>) -> Result<Box<dyn RawWatch>> {
-        let opts = WatchOptions::new().with_prefix();
-        let stream = self.client.watch_client().watch(prefix, Some(opts)).await?;
+        let options = WatchOptions::new().with_prefix();
+        let stream = self.client.watch_client().watch(prefix, Some(options)).await?;
         Ok(Box::new(GrpcWatch { stream }))
     }
 
@@ -152,13 +152,13 @@ struct GrpcWatch {
 impl RawWatch for GrpcWatch {
     async fn next(&mut self) -> Result<Option<Vec<RawEvent>>> {
         loop {
-            let Some(resp) = self.stream.message().await? else {
+            let Some(response) = self.stream.message().await? else {
                 return Ok(None);
             };
-            if resp.canceled() {
-                return Err(anyhow!("etcd watch canceled: {}", resp.cancel_reason()));
+            if response.canceled() {
+                return Err(anyhow!("etcd watch canceled: {}", response.cancel_reason()));
             }
-            let events: Vec<RawEvent> = resp
+            let events: Vec<RawEvent> = response
                 .events()
                 .iter()
                 .filter_map(|ev| ev.kv().map(|kv| (ev.event_type(), kv.key().to_vec())))

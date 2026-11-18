@@ -31,18 +31,18 @@ pub(crate) enum Mode {
 }
 
 /// `None` lets the write go on; `Some` is the refusal to send.
-pub(crate) async fn check(cfg: &'static ConfigState, ctx: &Ctx, head: &ReqHead, mut oi: ObjectInfo, (opts, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
+pub(crate) async fn check(config: &'static ConfigState, ctx: &Ctx, head: &ReqHead, mut oi: ObjectInfo, (options, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
     let conditional = !head.value(xhttp::IF_MATCH).is_empty() || !head.value(xhttp::IF_NONE_MATCH).is_empty();
-    let ssec_replica = is_replica_trusted(ctx) && crypto::SSEC.is_encrypted(&opts.user_defined);
+    let ssec_replica = is_replica_trusted(ctx) && crypto::SSEC.is_encrypted(&options.user_defined);
     if (mode == Mode::Decrypt || !ssec_replica || conditional)
-        && let (_, Some(err)) = decrypt_object_info((cfg, ctx), &mut oi, Some(head)).await
+        && let (_, Some(error)) = decrypt_object_info((config, ctx), &mut oi, Some(head)).await
     {
-        return Some(from_err(ctx, &err));
+        return Some(from_err(ctx, &error));
     }
-    refusal(ctx, head, &oi, opts)
+    refusal(ctx, head, &oi, options)
 }
 
-fn refusal(ctx: &Ctx, head: &ReqHead, oi: &ObjectInfo, opts: &ObjectOptions) -> Option<S3Error> {
+fn refusal(ctx: &Ctx, head: &ReqHead, oi: &ObjectInfo, options: &ObjectOptions) -> Option<S3Error> {
     // an object without a plausible modification time or a delete marker on top: proceed to upload
     if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) || oi.delete_marker {
         return None;
@@ -51,19 +51,19 @@ fn refusal(ctx: &Ctx, head: &ReqHead, oi: &ObjectInfo, opts: &ObjectOptions) -> 
     let if_none_match = head.value(xhttp::IF_NONE_MATCH);
     let failed = (!if_match.is_empty() && !etag_equal(&oi.e_tag, &if_match))
         || (!if_none_match.is_empty() && etag_equal(&oi.e_tag, &if_none_match))
-        || already_stored(ctx, oi, opts);
+        || already_stored(ctx, oi, options);
     failed.then(|| precondition_failed(oi))
 }
 
 /// The same version and ETag are stored already, so the (replicated) write is skipped; it is not for an SSE-C replica
 /// (the key is not there to verify it) nor for a replica that carries newer tags.
-fn already_stored(ctx: &Ctx, oi: &ObjectInfo, opts: &ObjectOptions) -> bool {
-    let etag_match = !opts.preserve_e_tag.is_empty() && etag_equal(&oi.e_tag, &opts.preserve_e_tag);
-    let version_match = !opts.version_id.is_empty() && opts.version_id == oi.version_id;
+fn already_stored(ctx: &Ctx, oi: &ObjectInfo, options: &ObjectOptions) -> bool {
+    let etag_match = !options.preserve_e_tag.is_empty() && etag_equal(&oi.e_tag, &options.preserve_e_tag);
+    let version_match = !options.version_id.is_empty() && options.version_id == oi.version_id;
     let replica = is_replica_trusted(ctx);
-    let ssec_replica = replica && crypto::SSEC.is_encrypted(&opts.user_defined);
+    let ssec_replica = replica && crypto::SSEC.is_encrypted(&options.user_defined);
     let key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
-    let newer_tags = replica && older_than(oi.user_defined.get(&key).map(String::as_str).unwrap_or(""), opts.replication_source_tagging_timestamp);
+    let newer_tags = replica && older_than(oi.user_defined.get(&key).map(String::as_str).unwrap_or(""), options.replication_source_tagging_timestamp);
     etag_match && version_match && !ssec_replica && !newer_tags
 }
 
@@ -88,22 +88,22 @@ pub(crate) fn precondition_failed(oi: &ObjectInfo) -> S3Error {
 }
 
 /// Arms the object layer's precondition callback when the request (or a replica write) carries a condition.
-pub(crate) fn install(w: &Write, opts: &mut ObjectOptions, mode: Mode) -> Verdict {
+pub(crate) fn install(writer: &Write, options: &mut ObjectOptions, mode: Mode) -> Verdict {
     let verdict = Verdict::default();
-    let h = &w.head.headers;
-    opts.has_if_match = !xhttp::hdr::get(h, xhttp::IF_MATCH).is_empty();
-    if !opts.preserve_e_tag.is_empty() || opts.has_if_match || !xhttp::hdr::get(h, xhttp::IF_NONE_MATCH).is_empty() {
-        opts.check_precond_fn = Some(callback(w, opts, mode, verdict.clone()));
+    let h = &writer.head.headers;
+    options.has_if_match = !xhttp::hdr::get(h, xhttp::IF_MATCH).is_empty();
+    if !options.preserve_e_tag.is_empty() || options.has_if_match || !xhttp::hdr::get(h, xhttp::IF_NONE_MATCH).is_empty() {
+        options.check_precond_fn = Some(callback(writer, options, mode, verdict.clone()));
     }
     verdict
 }
 
-fn callback(w: &Write, opts: &ObjectOptions, mode: Mode, verdict: Verdict) -> CheckPreconditionFn {
-    let (head, ctx, opts, cfg) = (Arc::new(w.head.clone()), w.cx.ctx.clone(), opts.clone(), &w.state.cfg);
+fn callback(writer: &Write, options: &ObjectOptions, mode: Mode, verdict: Verdict) -> CheckPreconditionFn {
+    let (head, ctx, options, config) = (Arc::new(writer.head.clone()), writer.cx.ctx.clone(), options.clone(), &writer.state.cfg);
     Arc::new(move |oi: ObjectInfo| {
-        let (head, ctx, opts, verdict) = (head.clone(), ctx.clone(), opts.clone(), verdict.clone());
+        let (head, ctx, options, verdict) = (head.clone(), ctx.clone(), options.clone(), verdict.clone());
         Box::pin(async move {
-            let refused = check(cfg, &ctx, &head, oi, (&opts, mode)).await;
+            let refused = check(config, &ctx, &head, oi, (&options, mode)).await;
             let stop = refused.is_some();
             *verdict.lock().unwrap() = refused;
             stop

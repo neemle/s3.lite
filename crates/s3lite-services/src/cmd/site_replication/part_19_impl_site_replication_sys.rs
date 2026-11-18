@@ -48,7 +48,7 @@ impl SiteReplicationSys {
                 continue;
             }
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            let err = self
+            let error = self
                 .iam_change_hook(admin_types::SRIAMItem {
                     type_: admin_types::SRIAM_ITEM_POLICY.to_string(),
                     name: policy.to_string(),
@@ -57,9 +57,9 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await;
-            if let Err(err) = err {
+            if let Err(error) = error {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM policy {policy} from peer site {latest_peer_name} -> site {peer_name} : {err}"),
+                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM policy {policy} from peer site {latest_peer_name} -> site {peer_name} : {error}"),
                     &format!("heal-policy-{policy}"), &[],
                 );
             }
@@ -108,7 +108,7 @@ impl SiteReplicationSys {
                 continue;
             }
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            let err = self
+            let error = self
                 .iam_change_hook(admin_types::SRIAMItem {
                     type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
                     policy_mapping: Some(admin_types::SRPolicyMapping {
@@ -122,9 +122,9 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await;
-            if let Err(err) = err {
+            if let Err(error) = error {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM user policy mapping from peer site {latest_peer_name} -> site {peer_name} : {err}"),
+                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM user policy mapping from peer site {latest_peer_name} -> site {peer_name} : {error}"),
                     &format!("heal-user-policy-{user}"), &[],
                 );
             }
@@ -175,7 +175,7 @@ impl SiteReplicationSys {
             }
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
 
-            let err = self
+            let error = self
                 .iam_change_hook(admin_types::SRIAMItem {
                     type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
                     policy_mapping: Some(admin_types::SRPolicyMapping {
@@ -189,9 +189,9 @@ impl SiteReplicationSys {
                     ..Default::default()
                 })
                 .await;
-            if let Err(err) = err {
+            if let Err(error) = error {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM group policy mapping for from peer site {latest_peer_name} -> site {peer_name} : {err}"),
+                    &GLOBAL_CONTEXT, anyhow!("Unable to heal IAM group policy mapping for from peer site {latest_peer_name} -> site {peer_name} : {error}"),
                     &format!("heal-group-policy-{group}"), &[],
                 );
             }
@@ -253,7 +253,7 @@ impl SiteReplicationSys {
             if creds.is_service_account() {
                 // The hook sends the account as it is stored (see
                 // replicationItem), not as this server has it cached.
-                if let Err(err) = self
+                if let Err(error) = self
                     .iam_change_hook(admin_types::SRIAMItem {
                         type_: admin_types::SRIAM_ITEM_SVC_ACC.to_string(),
                         svc_acc_change: Some(admin_types::SRSvcAccChange {
@@ -266,7 +266,7 @@ impl SiteReplicationSys {
                     .await
                 {
                     repl_log_once_if(
-                        &GLOBAL_CONTEXT, anyhow!("Unable to heal service account from peer site {latest_peer_name} -> {peer_name} : {err}"),
+                        &GLOBAL_CONTEXT, anyhow!("Unable to heal service account from peer site {latest_peer_name} -> {peer_name} : {error}"),
                         &format!("heal-user-{user}"), &[],
                     );
                 }
@@ -275,14 +275,14 @@ impl SiteReplicationSys {
             if creds.is_temp() && !creds.is_expired() {
                 let mut parent_policy = String::new();
                 match self.deps().iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, &creds.parent_user).await {
-                    Err(err) => {
+                    Err(error) => {
                         // Parent may be "virtual" (for ldap, oidc, client tls auth,
                         // custom auth plugin), so in such cases we apply no parent
                         // policy. The session token will contain info about policy to
                         // be applied.
-                        if !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
+                        if !s3lite_errkit::has(&error, &IamError::NoSuchUser) {
                             repl_log_once_if(
-                                &GLOBAL_CONTEXT, anyhow!("Unable to heal temporary credentials from peer site {latest_peer_name} -> {peer_name} : {err}"),
+                                &GLOBAL_CONTEXT, anyhow!("Unable to heal temporary credentials from peer site {latest_peer_name} -> {peer_name} : {error}"),
                                 &format!("heal-user-{user}"), &[],
                             );
                             continue;
@@ -293,7 +293,7 @@ impl SiteReplicationSys {
                     }
                 }
                 // Call hook for site replication.
-                if let Err(err) = self
+                if let Err(error) = self
                     .iam_change_hook(admin_types::SRIAMItem {
                         type_: admin_types::SRIAM_ITEM_STS_ACC.to_string(),
                         sts_credential: Some(admin_types::SRSTSCredential {
@@ -309,13 +309,13 @@ impl SiteReplicationSys {
                     .await
                 {
                     repl_log_once_if(
-                        &GLOBAL_CONTEXT, anyhow!("Unable to heal temporary credentials from peer site {latest_peer_name} -> {peer_name} : {err}"),
+                        &GLOBAL_CONTEXT, anyhow!("Unable to heal temporary credentials from peer site {latest_peer_name} -> {peer_name} : {error}"),
                         &format!("heal-user-{user}"), &[],
                     );
                 }
                 continue;
             }
-            if let Err(err) = self
+            if let Err(error) = self
                 .iam_change_hook(admin_types::SRIAMItem {
                     type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
                     iam_user: Some(admin_types::SRIAMUser {
@@ -332,7 +332,7 @@ impl SiteReplicationSys {
                 })
                 .await
             {
-                repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal user from peer site {latest_peer_name} -> {peer_name} : {err}"), &format!("heal-user-{user}"), &[]);
+                repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal user from peer site {latest_peer_name} -> {peer_name} : {error}"), &format!("heal-user-{user}"), &[]);
             }
         }
         Ok(())

@@ -95,8 +95,8 @@ fn diff_compares_names_and_deep_diff_compares_values() {
 
 #[test]
 fn save_then_load_round_trips_json_and_keeps_a_backup() {
-    let dir = scratch("quick_json");
-    let f = dir.join("sub/dir/config.json").to_string_lossy().to_string();
+    let directory = scratch("quick_json");
+    let f = directory.join("sub/dir/config.json").to_string_lossy().to_string();
     quick::save_config(&sample(), &f, &NoEtcd::None).unwrap();
     let mut back = Cfg::default();
     let c = quick::load_config(&f, &NoEtcd::None, &mut back).unwrap();
@@ -116,9 +116,9 @@ fn save_then_load_round_trips_json_and_keeps_a_backup() {
 
 #[test]
 fn save_and_load_yaml_by_extension() {
-    let dir = scratch("quick_yaml");
+    let directory = scratch("quick_yaml");
     for name in ["c.yaml", "c.YML"] {
-        let f = dir.join(name).to_string_lossy().to_string();
+        let f = directory.join(name).to_string_lossy().to_string();
         quick::save_config(&sample(), &f, &NoEtcd::None).unwrap();
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(text.contains("version: '1'") || text.contains("version: \"1\""), "{text}");
@@ -127,47 +127,47 @@ fn save_and_load_yaml_by_extension() {
         assert_eq!((back.count, back.name.as_str()), (3, "n <&> \u{2028}"));
         assert_eq!(quick::get_version(&f, &NoEtcd::None).unwrap(), "1");
     }
-    let bad = dir.join("bad.yaml");
+    let bad = directory.join("bad.yaml");
     std::fs::write(&bad, "version: [unclosed").unwrap();
     assert!(quick::get_version(&bad.to_string_lossy(), &NoEtcd::None).is_err());
 }
 
 #[test]
 fn load_failures_and_null_documents() {
-    let dir = scratch("quick_fail");
-    let missing = dir.join("nope.json").to_string_lossy().to_string();
+    let directory = scratch("quick_fail");
+    let missing = directory.join("nope.json").to_string_lossy().to_string();
     let mut c = Cfg::default();
     let err = quick::load_config(&missing, &NoEtcd::None, &mut c).unwrap_err();
     assert!(err.to_string().starts_with("open "), "{err}");
     assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     // a directory cannot be read as a file: the OS error text is lower-cased like Go's
-    let err = quick::load_config(&dir.to_string_lossy(), &NoEtcd::None, &mut c).unwrap_err().to_string();
+    let err = quick::load_config(&directory.to_string_lossy(), &NoEtcd::None, &mut c).unwrap_err().to_string();
     assert!(err.starts_with("open ") && !err.contains("(os error"), "{err}");
     // a null document leaves the value alone (and then fails the version check on the untouched struct)
-    let f = dir.join("null.json");
+    let f = directory.join("null.json");
     std::fs::write(&f, "null").unwrap();
     let mut keep = sample();
     quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut keep).unwrap();
     assert_eq!(keep.count, 3);
     // Config::Load replaces the data; nulls inside leave members out
-    let g = dir.join("load.json");
+    let g = directory.join("load.json");
     std::fs::write(&g, r#"{"version":"2","gone":null,"nested":{"x":null,"y":1},"list":[{"z":null}]}"#).unwrap();
-    let mut cfg = quick::new(&sample()).unwrap();
-    cfg.load(&g.to_string_lossy()).unwrap();
-    assert_eq!(cfg.version(), "2");
-    assert_eq!(cfg.data(), &json!({"version":"2","nested":{"y":1},"list":[{}]}));
+    let mut config = quick::new(&sample()).unwrap();
+    config.load(&g.to_string_lossy()).unwrap();
+    assert_eq!(config.version(), "2");
+    assert_eq!(config.data(), &json!({"version":"2","nested":{"y":1},"list":[{}]}));
     std::fs::write(&g, "null").unwrap();
-    cfg.load(&g.to_string_lossy()).unwrap();
-    assert_eq!(cfg.version(), "2", "a null document is a no-op");
-    assert!(cfg.load(&missing).is_err());
+    config.load(&g.to_string_lossy()).unwrap();
+    assert_eq!(config.version(), "2", "a null document is a no-op");
+    assert!(config.load(&missing).is_err());
     std::fs::write(&g, "{broken").unwrap();
-    assert!(cfg.load(&g.to_string_lossy()).unwrap_err().to_string().contains("syntax error"));
+    assert!(config.load(&g.to_string_lossy()).unwrap_err().to_string().contains("syntax error"));
 }
 
 #[test]
 fn config_load_reads_yaml_files() {
-    let dir = scratch("quick_yaml_load");
-    let f = dir.join("held.yaml");
+    let directory = scratch("quick_yaml_load");
+    let f = directory.join("held.yaml");
     std::fs::write(&f, "version: '3'\nlist:\n  - 1\n  - 2\n").unwrap();
     let mut c = quick::new(&json!({"version": "0"})).unwrap();
     c.load(&f.to_string_lossy()).unwrap();
@@ -176,8 +176,8 @@ fn config_load_reads_yaml_files() {
 
 #[test]
 fn config_save_writes_the_held_data() {
-    let dir = scratch("quick_save");
-    let f = dir.join("held.json").to_string_lossy().to_string();
+    let directory = scratch("quick_save");
+    let f = directory.join("held.json").to_string_lossy().to_string();
     let c = quick::new(&json!({"version": "9", "k": [1, 2]})).unwrap();
     c.save(&f).unwrap();
     c.save(&f).unwrap();
@@ -190,8 +190,8 @@ fn config_save_writes_the_held_data() {
 #[test]
 fn saved_files_are_private() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = scratch("quick_perm");
-    let f = dir.join("deep/er/c.json");
+    let directory = scratch("quick_perm");
+    let f = directory.join("deep/er/c.json");
     quick::save_config(&sample(), &f.to_string_lossy(), &NoEtcd::None).unwrap();
     assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(f.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
@@ -199,33 +199,33 @@ fn saved_files_are_private() {
 
 #[test]
 fn save_reports_unwritable_locations() {
-    let dir = scratch("quick_ro");
+    let directory = scratch("quick_ro");
     // a path whose parent is a regular file
-    let file = dir.join("plain");
+    let file = directory.join("plain");
     std::fs::write(&file, "x").unwrap();
     let under_file = file.join("c.json").to_string_lossy().to_string();
     assert!(quick::save_config(&sample(), &under_file, &NoEtcd::None).is_err());
     // the target is a directory: the rename fails and the temporary file is removed
-    let target = dir.join("isdir");
+    let target = directory.join("isdir");
     std::fs::create_dir_all(target.join("child")).unwrap();
     let t = target.to_string_lossy().to_string();
     assert!(quick::save_config(&sample(), &t, &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty(), "temporary files are cleaned up");
     // an unreadable existing file stops the backup step
-    let unreadable = dir.join("dirfile.json");
+    let unreadable = directory.join("dirfile.json");
     std::fs::create_dir(&unreadable).unwrap();
     assert!(quick::save_config(&sample(), &unreadable.to_string_lossy(), &NoEtcd::None).is_err());
 }
 
 #[test]
 fn a_failing_backup_write_leaves_no_temporary_file() {
-    let dir = scratch("quick_backup");
-    let f = dir.join("c.json");
+    let directory = scratch("quick_backup");
+    let f = directory.join("c.json");
     std::fs::write(&f, "{}").unwrap();
-    std::fs::create_dir(dir.join("c.json.old")).unwrap(); // the backup cannot replace a directory
+    std::fs::create_dir(directory.join("c.json.old")).unwrap(); // the backup cannot replace a directory
     assert!(quick::save_config(&sample(), &f.to_string_lossy(), &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty());
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "{}", "the config itself is untouched");
 }
@@ -238,7 +238,7 @@ fn saving_to_an_empty_name_fails_cleanly() {
 #[test]
 fn save_without_a_directory_part_uses_the_current_directory_name() {
     // a bare file name has an empty parent: no directory is created
-    let dir = scratch("quick_bare");
+    let directory = scratch("quick_bare");
     let cwd = std::env::current_dir().unwrap();
     let name = format!("quick_bare_{}.json", std::process::id());
     let full = cwd.join(&name);
@@ -246,7 +246,7 @@ fn save_without_a_directory_part_uses_the_current_directory_name() {
     assert!(full.exists());
     std::fs::remove_file(&full).unwrap();
     let _ = std::fs::remove_file(format!("{}.old", full.display()));
-    drop(dir);
+    drop(directory);
 }
 
 // ---- syntax error text ----
@@ -266,12 +266,12 @@ fn syntax_error_line_is_cut_to_the_terminal_width() {
 
 #[test]
 fn json_syntax_errors_name_the_offending_line() {
-    let dir = scratch("quick_syntax");
-    let f = dir.join("bad.json");
+    let directory = scratch("quick_syntax");
+    let f = directory.join("bad.json");
     for (doc, line) in [("{\"version\": \"1\",\n \"a\": ,}", "    2:"), ("{\"version\": ", "    1:"), ("", "    1:")] {
         std::fs::write(&f, doc).unwrap();
-        let err = quick::get_version(&f.to_string_lossy(), &NoEtcd::None).unwrap_err().to_string();
-        assert!(err.starts_with("unable to parse JSON schema due to a syntax error at '") && err.contains(line), "{doc:?}: {err}");
+        let error = quick::get_version(&f.to_string_lossy(), &NoEtcd::None).unwrap_err().to_string();
+        assert!(error.starts_with("unable to parse JSON schema due to a syntax error at '") && error.contains(line), "{doc:?}: {error}");
     }
 }
 
@@ -342,8 +342,8 @@ mod etcd_store {
         let loaded = r.run(move || {
             quick::save_config(&sample(), "/config/config.json", &c).unwrap();
             let mut back = Cfg::default();
-            let cfg = quick::load_config("/config/config.json", &c, &mut back).unwrap();
-            (cfg.version(), back.count, quick::get_version("/config/config.json", &c).unwrap())
+            let config = quick::load_config("/config/config.json", &c, &mut back).unwrap();
+            (config.version(), back.count, quick::get_version("/config/config.json", &c).unwrap())
         });
         assert_eq!(loaded, ("1".to_string(), 3, "1".to_string()));
         let stored = String::from_utf8(r.client.keys.lock().get("/config/config.json").cloned().unwrap()).unwrap();
@@ -386,14 +386,14 @@ mod etcd_store {
         let r = rig(false);
         let c = r.client.clone();
         let data = r.run(move || {
-            let mut cfg = quick::new(&sample()).unwrap();
+            let mut config = quick::new(&sample()).unwrap();
             let mut back = Cfg::default();
             // LoadConfig hands the client on to the returned Config
             quick::save_config(&sample(), "/cfg", &c).unwrap();
             let mut held = quick::load_config("/cfg", &c, &mut back).unwrap();
             held.save("/cfg2").unwrap();
             held.load("/cfg2").unwrap();
-            cfg.load("/cfg2").ok();
+            config.load("/cfg2").ok();
             held.data().clone()
         });
         assert_eq!(data["version"], "1");
@@ -404,11 +404,11 @@ mod etcd_store {
     fn store_failures_are_reported_with_the_endpoints() {
         let r = rig(true);
         let c = r.client.clone();
-        let err = r.run(move || quick::save_config(&sample(), "/x", &c).unwrap_err().to_string());
-        assert!(err.contains("unexpected error") && err.contains("please check your endpoints [http://127.0.0.1:"), "{err}");
+        let error = r.run(move || quick::save_config(&sample(), "/x", &c).unwrap_err().to_string());
+        assert!(error.contains("unexpected error") && error.contains("please check your endpoints [http://127.0.0.1:"), "{error}");
         let c = r.client.clone();
-        let err = r.run(move || quick::get_version("/x", &c).unwrap_err().to_string());
-        assert!(err.contains("unexpected error"), "{err}");
+        let error = r.run(move || quick::get_version("/x", &c).unwrap_err().to_string());
+        assert!(error.contains("unexpected error"), "{error}");
     }
 
     #[test]

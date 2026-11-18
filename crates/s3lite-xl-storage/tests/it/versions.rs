@@ -16,28 +16,28 @@ async fn drive(tag: &str) -> Drive {
 
 /// A version of `object` with one 1000-byte part (not inline), written at `secs` seconds after the epoch.
 fn version(object: &str, version_id: &str, secs: i64) -> FileInfo {
-    let mut fi = new_file_info(object, 2, 2);
-    fi.volume = BUCKET.to_string();
-    fi.name = object.to_string();
-    fi.version_id = version_id.to_string();
-    fi.data_dir = Uuid::new_v4().to_string();
-    fi.size = 1000;
-    fi.mod_time = Timestamp::from_secs_nanos(secs, 0);
-    fi.erasure.index = 1;
-    fi.parts = vec![ObjectPartInfo {
+    let mut file_info = new_file_info(object, 2, 2);
+    file_info.volume = BUCKET.to_string();
+    file_info.name = object.to_string();
+    file_info.version_id = version_id.to_string();
+    file_info.data_dir = Uuid::new_v4().to_string();
+    file_info.size = 1000;
+    file_info.mod_time = Timestamp::from_secs_nanos(secs, 0);
+    file_info.erasure.index = 1;
+    file_info.parts = vec![ObjectPartInfo {
         number: 1,
         size: 1000,
         actual_size: 1000,
         e_tag: "etag".into(),
         ..Default::default()
     }];
-    fi.metadata.insert("etag".to_string(), "0123456789abcdef".to_string());
-    fi
+    file_info.metadata.insert("etag".to_string(), "0123456789abcdef".to_string());
+    file_info
 }
 
-async fn write(d: &Drive, object: &str, fi: FileInfo) {
+async fn write(d: &Drive, object: &str, file_info: FileInfo) {
     d.api()
-        .write_metadata(&ctx(), String::new(), StoragePath::new(BUCKET, object), fi)
+        .write_metadata(&ctx(), String::new(), StoragePath::new(BUCKET, object), file_info)
         .await
         .unwrap();
 }
@@ -55,9 +55,9 @@ async fn read(d: &Drive, object: &str, version_id: &str) -> anyhow::Result<FileI
 async fn write_metadata_produces_an_xl2_file_that_reads_back() {
     let d = drive("meta").await;
     let v1 = Uuid::new_v4().to_string();
-    let fi = version("photos/cat.jpg", &v1, 1_700_000_000);
-    let want_dd = fi.data_dir.clone();
-    write(&d, "photos/cat.jpg", fi).await;
+    let file_info = version("photos/cat.jpg", &v1, 1_700_000_000);
+    let want_dd = file_info.data_dir.clone();
+    write(&d, "photos/cat.jpg", file_info).await;
 
     let raw = std::fs::read(d.path("bucket-a/photos/cat.jpg/xl.meta")).unwrap();
     assert_eq!(&raw[..4], b"XL2 ", "xl.meta starts with the v2 magic");
@@ -106,14 +106,14 @@ async fn several_versions_are_ordered_newest_first_and_individually_readable() {
     );
     assert_eq!(latest.num_versions, 3);
     for (id, secs) in [(&a, 1_700_000_100), (&b, 1_700_000_200), (&c, 1_700_000_300)] {
-        let fi = read(&d, "obj", id).await.unwrap();
+        let file_info = read(&d, "obj", id).await.unwrap();
         assert_eq!(
-            (fi.version_id.as_str(), fi.mod_time.unix_nanos() / 1_000_000_000),
+            (file_info.version_id.as_str(), file_info.mod_time.unix_nanos() / 1_000_000_000),
             (id.as_str(), secs)
         );
     }
-    let err = read(&d, "obj", &Uuid::new_v4().to_string()).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileVersionNotFound), "{err:#}");
+    let error = read(&d, "obj", &Uuid::new_v4().to_string()).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileVersionNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -170,8 +170,8 @@ async fn deleting_versions_rewrites_xl_meta_and_the_last_one_removes_the_object(
         !d.path("bucket-a/obj").exists(),
         "the last version takes the object directory with it"
     );
-    let err = read(&d, "obj", "").await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::FileNotFound), "{err:#}");
+    let error = read(&d, "obj", "").await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
 }
 
 fn del_opts() -> DeleteVersionOpts {
@@ -185,14 +185,14 @@ fn del_opts() -> DeleteVersionOpts {
 async fn update_metadata_changes_user_metadata_of_one_version() {
     let d = drive("updmeta").await;
     let a = Uuid::new_v4().to_string();
-    let mut fi = version("obj", &a, 1_700_000_100);
-    write(&d, "obj", fi.clone()).await;
-    fi.metadata.insert("x-amz-meta-color".to_string(), "blue".to_string());
+    let mut file_info = version("obj", &a, 1_700_000_100);
+    write(&d, "obj", file_info.clone()).await;
+    file_info.metadata.insert("x-amz-meta-color".to_string(), "blue".to_string());
     d.api()
         .update_metadata(
             &ctx(),
             StoragePath::new(BUCKET, "obj"),
-            fi,
+            file_info,
             UpdateMetadataOpts::default(),
         )
         .await
@@ -204,12 +204,12 @@ async fn update_metadata_changes_user_metadata_of_one_version() {
 
 async fn stage_part(d: &Drive, tmp_path: &str, data_dir: &str, bytes: &[u8]) {
     let mut rd = bytes;
-    let src = FileSource {
+    let source = FileSource {
         size: bytes.len() as i64,
         reader: &mut rd,
     };
     let p = StoragePath::new(".minio.sys/tmp", format!("{tmp_path}/{data_dir}/part.1"));
-    d.api().create_file(&ctx(), String::new(), p, src).await.unwrap();
+    d.api().create_file(&ctx(), String::new(), p, source).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -245,13 +245,13 @@ async fn rename_data_commits_a_staged_object_and_replaces_the_old_data_dir() {
         src: StoragePath::new(".minio.sys/tmp", "stage-2"),
         dst: StoragePath::new(BUCKET, "obj"),
     };
-    let resp = d
+    let response = d
         .api()
         .rename_data(&ctx(), mv, fi2.clone(), RenameOptions::default())
         .await
         .unwrap();
     assert_eq!(
-        resp.old_data_dir, fi1.data_dir,
+        response.old_data_dir, fi1.data_dir,
         "the response names the data dir that was replaced"
     );
     assert_eq!(
@@ -272,10 +272,10 @@ async fn write_metadata_over_a_corrupt_xl_meta_starts_a_fresh_one() {
     let b = Uuid::new_v4().to_string();
     write(&d, "obj", version("obj", &b, 1_700_000_200)).await;
     assert_eq!(read(&d, "obj", "").await.unwrap().num_versions, 1);
-    let err = read(&d, "obj", &a).await.unwrap_err();
+    let error = read(&d, "obj", &a).await.unwrap_err();
     assert!(
-        is_storage_err(&err, &SE::FileVersionNotFound),
-        "the old version is lost: {err:#}"
+        is_storage_err(&error, &SE::FileVersionNotFound),
+        "the old version is lost: {error:#}"
     );
 }
 

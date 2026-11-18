@@ -17,8 +17,8 @@ async fn drain(mut r: impl tokio::io::AsyncRead + Unpin) -> std::io::Result<Vec<
 async fn computes_the_md5_of_everything_read() {
     let mut r = etag::new_reader(ctx().to_token(), boxed(DIGITS), ETag(Vec::new()), &[]);
     assert_eq!(r.e_tag().string(), EMPTY_MD5, "nothing read yet");
-    let mut buf = [0u8; 4];
-    r.read_exact(&mut buf).await.unwrap();
+    let mut buffer = [0u8; 4];
+    r.read_exact(&mut buffer).await.unwrap();
     let partial = r.e_tag().string();
     assert_ne!(partial, EMPTY_MD5);
     let mut rest = Vec::new();
@@ -32,18 +32,18 @@ async fn matching_expected_etag_passes_and_wrong_one_fails_at_eof() {
     let want = etag::parse_text(DIGITS_MD5).unwrap();
     assert_eq!(drain(etag::new_reader(ctx().to_token(), boxed(DIGITS), want, &[])).await.unwrap(), DIGITS);
     let wrong = etag::parse_text(HELLO_MD5).unwrap();
-    let err = drain(etag::new_reader(ctx().to_token(), boxed(DIGITS), wrong, &[])).await.expect_err("mismatch");
-    let v = cause::<VerifyError>(&err).expect("typed cause");
+    let error = drain(etag::new_reader(ctx().to_token(), boxed(DIGITS), wrong, &[])).await.expect_err("mismatch");
+    let v = cause::<VerifyError>(&error).expect("typed cause");
     assert_eq!(v.expected.string(), HELLO_MD5);
     assert_eq!(v.computed.string(), DIGITS_MD5);
-    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
 }
 
 #[tokio::test]
 async fn truncated_content_is_detected_as_a_mismatch() {
     let want = etag::parse_text(DIGITS_MD5).unwrap();
-    let err = drain(etag::new_reader(ctx().to_token(), boxed(&DIGITS[..6]), want, &[])).await.expect_err("short stream");
-    assert!(cause::<VerifyError>(&err).is_some());
+    let error = drain(etag::new_reader(ctx().to_token(), boxed(&DIGITS[..6]), want, &[])).await.expect_err("short stream");
+    assert!(cause::<VerifyError>(&error).is_some());
 }
 
 #[tokio::test]

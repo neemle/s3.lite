@@ -22,8 +22,8 @@ macro_rules! str_newtype {
             }
         }
         impl $name {
-            pub const fn from_static(s: &'static str) -> Self {
-                $name(std::borrow::Cow::Borrowed(s))
+            pub const fn from_static(text: &'static str) -> Self {
+                $name(std::borrow::Cow::Borrowed(text))
             }
             pub fn as_str(&self) -> &str {
                 &*self.0
@@ -41,18 +41,18 @@ macro_rules! str_newtype {
             }
         }
         impl From<&str> for $name {
-            fn from(s: &str) -> Self {
-                $name(std::borrow::Cow::Owned(s.to_string()))
+            fn from(text: &str) -> Self {
+                $name(std::borrow::Cow::Owned(text.to_string()))
             }
         }
         impl From<&String> for $name {
-            fn from(s: &String) -> Self {
-                $name(std::borrow::Cow::Owned(s.clone()))
+            fn from(text: &String) -> Self {
+                $name(std::borrow::Cow::Owned(text.clone()))
             }
         }
         impl From<String> for $name {
-            fn from(s: String) -> Self {
-                $name(std::borrow::Cow::Owned(s))
+            fn from(text: String) -> Self {
+                $name(std::borrow::Cow::Owned(text))
             }
         }
         impl From<std::borrow::Cow<'static, str>> for $name {
@@ -103,8 +103,8 @@ pub mod admin_rawjson {
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<u8>, D::Error> {
-        let v = serde_json::Value::deserialize(d)?;
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
+        let v = serde_json::Value::deserialize(deserializer)?;
         if v.is_null() {
             return Ok(Vec::new());
         }
@@ -164,16 +164,16 @@ pub(crate) fn ser_vec_nil<T: serde::Serialize, S: serde::Serializer>(v: &Vec<T>,
     if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
 }
 
-pub(crate) fn de_vec_nil<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<T>, D::Error> {
-    Ok(<Option<Vec<T>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+pub(crate) fn de_vec_nil<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<T>, D::Error> {
+    Ok(<Option<Vec<T>> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 pub(crate) fn ser_hmap_nil<V: serde::Serialize, S: serde::Serializer>(v: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error> {
     if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
 }
 
-pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<HashMap<String, V>, D::Error> {
-    Ok(<Option<HashMap<String, V>> as serde::Deserialize>::deserialize(d)?.unwrap_or_default())
+pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, V>, D::Error> {
+    Ok(<Option<HashMap<String, V>> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 // Go marshals the zero time.Time as "0001-01-01T00:00:00Z" (omitempty never drops a struct); the port also keeps the unix

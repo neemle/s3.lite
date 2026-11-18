@@ -147,13 +147,13 @@ pub(super) fn time_from_nanos(n: i128) -> Time {
 /// Go `time.Time` methods on `chrono::DateTime<Utc>`.
 pub trait GoTime {
     fn compare<T: TimeArg>(&self, u: T) -> i32;
-    fn add_entry<D: DurationLike>(&self, d: D) -> Time;
+    fn add_entry<D: DurationLike>(&self, deserializer: D) -> Time;
     fn duration_since<T: TimeArg>(&self, u: T) -> Duration;
     fn local(&self) -> Time;
     fn format(&self, layout: &str) -> String;
     fn string(&self) -> String;
-    fn truncate_to<D: DurationLike>(&self, d: D) -> Time;
-    fn round_to_multiple<D: DurationLike>(&self, d: D) -> Time;
+    fn truncate_to<D: DurationLike>(&self, deserializer: D) -> Time;
+    fn round_to_multiple<D: DurationLike>(&self, deserializer: D) -> Time;
     fn add_calendar_date(&self, years: i64, months: i64, days: i64) -> Time;
     fn calendar_year(&self) -> i32;
     fn calendar_month(&self) -> Month;
@@ -180,8 +180,8 @@ impl GoTime for Time {
             std::cmp::Ordering::Greater => 1,
         }
     }
-    fn add_entry<D: DurationLike>(&self, d: D) -> Time {
-        time_from_nanos(nanos_since_epoch(self) + d.to_nanos())
+    fn add_entry<D: DurationLike>(&self, deserializer: D) -> Time {
+        time_from_nanos(nanos_since_epoch(self) + deserializer.to_nanos())
     }
     fn duration_since<T: TimeArg>(&self, u: T) -> Duration {
         // Go saturates the difference at +-maxDuration (~292 years): `Since(time.Time{})` is maxDuration.
@@ -197,8 +197,8 @@ impl GoTime for Time {
     fn string(&self) -> String {
         format_time(self, "2006-01-02 15:04:05.999999999 -0700 MST")
     }
-    fn truncate_to<D: DurationLike>(&self, d: D) -> Time {
-        let m = d.to_nanos();
+    fn truncate_to<D: DurationLike>(&self, deserializer: D) -> Time {
+        let m = deserializer.to_nanos();
         if m <= 0 {
             return *self;
         }
@@ -207,8 +207,8 @@ impl GoTime for Time {
         let n = nanos_since_epoch(self) - z;
         time_from_nanos(n - n.rem_euclid(m) + z)
     }
-    fn round_to_multiple<D: DurationLike>(&self, d: D) -> Time {
-        let m = d.to_nanos();
+    fn round_to_multiple<D: DurationLike>(&self, deserializer: D) -> Time {
+        let m = deserializer.to_nanos();
         if m <= 0 {
             return *self;
         }
@@ -333,6 +333,6 @@ pub(super) enum Tok {
     FracNine(usize, char),  // .999 / ,999
 }
 
-pub(super) fn is_digit_at(b: &[u8], i: usize) -> bool {
-    i < b.len() && b[i].is_ascii_digit()
+pub(super) fn is_digit_at(bytes: &[u8], i: usize) -> bool {
+    i < bytes.len() && bytes[i].is_ascii_digit()
 }

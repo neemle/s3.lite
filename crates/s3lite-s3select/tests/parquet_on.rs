@@ -20,8 +20,8 @@ fn switch_on() {
 fn parquet_object() -> Vec<u8> {
     let text = "message m { REQUIRED INT32 id; REQUIRED BYTE_ARRAY name (UTF8); }";
     let schema = Arc::new(parse_message_type(text).unwrap());
-    let mut buf = Vec::new();
-    let mut w = SerializedFileWriter::new(&mut buf, schema, Arc::new(WriterProperties::builder().build())).unwrap();
+    let mut buffer = Vec::new();
+    let mut w = SerializedFileWriter::new(&mut buffer, schema, Arc::new(WriterProperties::builder().build())).unwrap();
     let mut rg = w.next_row_group().unwrap();
     let mut col = rg.next_column().unwrap().unwrap();
     col.typed::<Int32Type>().write_batch(&[1, 2, 3], None, None).unwrap();
@@ -32,7 +32,7 @@ fn parquet_object() -> Vec<u8> {
     col.close().unwrap();
     rg.close().unwrap();
     w.close().unwrap();
-    buf
+    buffer
 }
 
 fn req(sql: &str) -> String {
@@ -70,9 +70,9 @@ async fn a_truncated_parquet_file_is_rejected_with_the_parsing_error() {
     switch_on();
     let good = parquet_object();
     let o = run(&good[..good.len() - 9], &req("select * from s3object")).await;
-    let (code, msg) = o.request_error.expect("the footer is gone");
+    let (code, message) = o.request_error.expect("the footer is gone");
     assert_eq!(code, "ParquetParsingError");
-    assert!(msg.starts_with("Error parsing Parquet file"), "{msg}");
+    assert!(message.starts_with("Error parsing Parquet file"), "{message}");
 }
 
 #[test]
@@ -89,8 +89,8 @@ fn damaged_parquet_never_panics() {
         v[at] ^= 0xff;
         cases.push((format!("flip {at}"), v));
     }
-    for (label, obj) in cases {
-        let r = catch_panic(|| rt.block_on(run(&obj, &req("select * from s3object"))));
+    for (label, object) in cases {
+        let r = catch_panic(|| rt.block_on(run(&object, &req("select * from s3object"))));
         assert!(r.is_ok(), "{label}: panicked: {:?}", r.err());
     }
 }

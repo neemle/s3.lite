@@ -54,25 +54,25 @@ impl EvalQueue {
     /// Marshals the queued records and sends them as one message; false when the evaluation has to stop
     /// (the reason is in `err` or the client was told already).
     async fn flush(&mut self, s3_select: &S3Select) -> Result<bool> {
-        let mut buf = BUF_POOL.get_value();
-        buf.reset();
+        let mut buffer = BUF_POOL.get_value();
+        buffer.reset();
 
         // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
         for qi in 0..self.len {
             let Some(output_record) = &self.records[qi] else { continue };
-            let before = buf.length();
-            if let Err(e) = s3_select.marshal(&mut buf, output_record.as_ref()) {
-                BUF_POOL.put(buf);
+            let before = buffer.length();
+            if let Err(e) = s3_select.marshal(&mut buffer, output_record.as_ref()) {
+                BUF_POOL.put(buffer);
                 return self.marshal_failed(e);
             }
-            if buf.length() - before > MAX_RECORD_SIZE {
+            if buffer.length() - before > MAX_RECORD_SIZE {
                 let _ = self.writer.finish_with_error("OverMaxRecordSize", "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.").await;
-                BUF_POOL.put(buf);
+                BUF_POOL.put(buffer);
                 return Ok(false);
             }
         }
 
-        if self.writer.send_record(buf).await.is_err() {
+        if self.writer.send_record(buffer).await.is_err() {
             // FIXME: log this error.
             self.err = None;
             return Ok(false);
@@ -434,7 +434,7 @@ pub fn new_object_read_seek_closer(segment_reader: ObjectSegmentReaderFn, actual
 
 impl std::io::Seek for ObjectReadSeekCloser {
     fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
-        let invalid = |msg: &str| std::io::Error::new(std::io::ErrorKind::InvalidInput, msg.to_string());
+        let invalid = |message: &str| std::io::Error::new(std::io::ErrorKind::InvalidInput, message.to_string());
         self.offset = match pos {
             std::io::SeekFrom::Start(offset) => offset as i64,
             std::io::SeekFrom::Current(offset) => self.offset + offset,

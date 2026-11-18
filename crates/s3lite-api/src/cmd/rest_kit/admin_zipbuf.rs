@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 struct SharedSink(Arc<Mutex<Vec<u8>>>);
 
 impl std::io::Write for SharedSink {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(b);
-        Ok(b.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -28,8 +28,8 @@ pub struct ZipBuf {
 
 impl Default for ZipBuf {
     fn default() -> Self {
-        let buf = Arc::new(Mutex::new(Vec::new()));
-        ZipBuf { zip: ZipOut::new(Box::new(SharedSink(buf.clone()))), buf }
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        ZipBuf { zip: ZipOut::new(Box::new(SharedSink(buffer.clone()))), buf: buffer }
     }
 }
 

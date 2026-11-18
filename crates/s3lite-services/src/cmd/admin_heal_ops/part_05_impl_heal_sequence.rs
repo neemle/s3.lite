@@ -76,11 +76,11 @@ impl HealSequence {
         }
 
         let h = self.clone();
-        if let Err(err) = obj_api.heal_objects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, version_id: String, scan_mode: admin_types::HealScanMode| {
+        if let Err(error) = obj_api.heal_objects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, version_id: String, scan_mode: admin_types::HealScanMode| {
             let h = h.clone();
             Box::pin(async move { h.perform_heal_object(&bucket, &object, &version_id, scan_mode).await })
         })).await {
-            return Err(err_fn_heal_from_api_err(&self.ctx, err));
+            return Err(err_fn_heal_from_api_err(&self.ctx, error));
         }
         Ok(())
     }

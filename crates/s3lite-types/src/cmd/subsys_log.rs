@@ -4,18 +4,18 @@
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 
-pub(crate) fn storage_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, Subsys::STORAGE, err, err_kind);
+pub(crate) fn storage_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::STORAGE, error, err_kind);
 }
 
-pub(crate) fn internal_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, Subsys::INTERNAL, err, err_kind);
+pub(crate) fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::INTERNAL, error, err_kind);
 }
 
-pub(crate) fn enc_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, Subsys::ENCRYPTION, err, err_kind);
+pub(crate) fn enc_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::ENCRYPTION, error, err_kind);
 }
 
-pub(crate) fn boot_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
-    logger::subsys_log_once_if(ctx, Subsys::BOOTSTRAP, err, id, err_kind);
+pub(crate) fn boot_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, Subsys::BOOTSTRAP, error, id, err_kind);
 }

@@ -17,8 +17,8 @@ impl XlStorageDiskIDCheck {
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_DELETE_BULK, &all).await?;
 
         let r = p.storage.delete_bulk(&ctx, volume, paths.to_vec()).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
@@ -30,14 +30,14 @@ impl XlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = worker_run(&ctx, w, move |ctx| async move { storage.delete(&ctx, &volume, &path, delete_opts).await }).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
     /// DeleteVersions deletes slice of versions, it can be same object
     /// or multiple objects.
-    pub async fn delete_versions(&self, ctx: &Ctx, volume: &str, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<Error>> {
+    pub async fn delete_versions(&self, ctx: &Ctx, volume: &str, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<Error>> {
         let p = self;
         // Merely for tracing storage
         let path = versions.first().map(|v| v.name.clone()).unwrap_or_default();
@@ -47,7 +47,7 @@ impl XlStorageDiskIDCheck {
         };
 
         let nversions = versions.clone();
-        let errs = p.storage.delete_versions(&ctx, volume, versions, opts).await;
+        let errs = p.storage.delete_versions(&ctx, volume, versions, options).await;
         let err = errs.iter().find_map(Option::as_ref);
 
         // defer func() { ... }()
@@ -66,8 +66,8 @@ impl XlStorageDiskIDCheck {
         let mut delete_markers: u64 = 0;
 
         let succeeded = errs.iter().zip(versions).filter(|(nerr, _)| nerr.is_none());
-        for fi in succeeded.flat_map(|(_, v)| v.versions.iter()) {
-            if fi.deleted {
+        for file_info in succeeded.flat_map(|(_, v)| v.versions.iter()) {
+            if file_info.deleted {
                 // Delete markers are a write operation not a permanent delete.
                 delete_markers += 1;
             } else {
@@ -82,49 +82,49 @@ impl XlStorageDiskIDCheck {
         }
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_VERIFY_FILE, &[volume, path]).await?;
 
-        let r = p.storage.verify_file(&ctx, volume, path, fi).await;
-        let err = err_of(&r);
-        done(0, err);
+        let r = p.storage.verify_file(&ctx, volume, path, file_info).await;
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
-    pub async fn write_all(&self, ctx: &Ctx, volume: &str, path: &str, b: &[u8]) -> Result<()> {
+    pub async fn write_all(&self, ctx: &Ctx, volume: &str, path: &str, bytes: &[u8]) -> Result<()> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_WRITE_ALL, &[volume, path]).await?;
 
         let w = xioutil::new_deadline_worker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let (volume_, path_, b_) = (volume.to_string(), path.to_string(), b.to_vec());
+        let (volume_, path_, b_) = (volume.to_string(), path.to_string(), bytes.to_vec());
         let r = worker_run(&ctx, w, move |ctx| async move { storage.write_all(&ctx, &volume_, &path_, b_).await }).await;
-        let err = err_of(&r);
-        done(b.len() as i64, err);
+        let error = err_of(&r);
+        done(bytes.len() as i64, error);
         r
     }
 
-    pub async fn delete_version(&self, ctx: &Ctx, sp: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+    pub async fn delete_version(&self, ctx: &Ctx, sp: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_DELETE_VERSION, &[&sp.volume, &sp.path]).await?;
 
         let w = xioutil::new_deadline_worker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
-        let fi_deleted = fi.deleted;
+        let fi_deleted = file_info.deleted;
         let undo_write = del.opts.undo_write;
         let writes_data = !p.storage.skip_access_checks(&sp.volume);
         let r = worker_run(&ctx, w, move |ctx| async move {
-            let req = DeleteVersionReq { volume: &sp.volume, path: &sp.path, fi, force_del_marker: del.force_del_marker, opts: del.opts };
-            storage.delete_version(&ctx, req).await
+            let request = DeleteVersionReq { volume: &sp.volume, path: &sp.path, fi: file_info, force_del_marker: del.force_del_marker, opts: del.opts };
+            storage.delete_version(&ctx, request).await
         }).await;
 
         // defer func() { ... }()
         if r.is_ok() && writes_data {
             p.count_delete_version(undo_write, fi_deleted);
         }
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
@@ -141,21 +141,21 @@ impl XlStorageDiskIDCheck {
         }
     }
 
-    pub async fn update_metadata(&self, ctx: &Ctx, sp: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn update_metadata(&self, ctx: &Ctx, sp: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_UPDATE_METADATA, &[&sp.volume, &sp.path]).await?;
 
         let w = xioutil::new_deadline_worker(p.storage.host.drive_max_timeout());
         let storage = p.storage.clone();
         let r = worker_run(&ctx, w, move |ctx| async move {
-            storage.update_metadata(&ctx, VolumePath { volume: &sp.volume, path: &sp.path }, fi, opts).await
+            storage.update_metadata(&ctx, VolumePath { volume: &sp.volume, path: &sp.path }, file_info, options).await
         }).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
-    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: &str, sp: StoragePath, fi: FileInfo) -> Result<()> {
+    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: &str, sp: StoragePath, file_info: FileInfo) -> Result<()> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_WRITE_METADATA, &[&sp.volume, &sp.path]).await?;
 
@@ -164,24 +164,24 @@ impl XlStorageDiskIDCheck {
         let origvolume = origvolume.to_string();
         let r = worker_run(&ctx, w, move |ctx| async move {
             let target = MetaTarget { origvolume: &origvolume, volume: &sp.volume, path: &sp.path };
-            storage.write_metadata(&ctx, target, fi).await
+            storage.write_metadata(&ctx, target, file_info).await
         }).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
-    pub async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_READ_VERSION, &[&loc.path.volume, &loc.path.path]).await?;
 
         let storage = p.storage.clone();
         let c = ctx.clone();
         let r = xioutil::with_deadline::<FileInfo, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
-            storage.read_version(&c, &loc, opts).await
+            storage.read_version(&c, &loc, options).await
         }).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
@@ -196,9 +196,9 @@ impl XlStorageDiskIDCheck {
             storage.read_all(&c, &volume, &path).await
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
-        let sz: usize = r.as_ref().map(std::vec::Vec::len).unwrap_or(0);
-        let err = err_of(&r);
-        done(sz as i64, err);
+        let size: usize = r.as_ref().map(std::vec::Vec::len).unwrap_or(0);
+        let error = err_of(&r);
+        done(size as i64, error);
         r
     }
 
@@ -213,9 +213,9 @@ impl XlStorageDiskIDCheck {
             storage.read_xl(&c, &volume, &path, read_data).await
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()
-        let sz: usize = r.as_ref().map(|rf| rf.buf.as_ref().map_or(0, std::vec::Vec::len)).unwrap_or(0);
-        let err = err_of(&r);
-        done(sz as i64, err);
+        let size: usize = r.as_ref().map(|rf| rf.buf.as_ref().map_or(0, std::vec::Vec::len)).unwrap_or(0);
+        let error = err_of(&r);
+        done(size as i64, error);
         r
     }
 
@@ -224,8 +224,8 @@ impl XlStorageDiskIDCheck {
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_STAT_INFO_FILE, &[volume, path]).await?;
 
         let r = p.storage.stat_info_file(&ctx, volume, path, glob).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
@@ -239,8 +239,8 @@ impl XlStorageDiskIDCheck {
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_READ_PARTS, &[volume, &part_path]).await?;
 
         let r = p.storage.read_parts(&ctx, volume, part_meta_paths.to_vec()).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 
@@ -254,8 +254,8 @@ impl XlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = worker_run(&ctx, w, move |ctx| async move { storage.clean_abandoned_data(&ctx, &volume, &path).await }).await;
-        let err = err_of(&r);
-        done(0, err);
+        let error = err_of(&r);
+        done(0, error);
         r
     }
 }

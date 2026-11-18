@@ -5,8 +5,8 @@ use s3lite_time::Timestamp;
 use chrono::{TimeZone, Utc};
 use s3lite_msgp as msgp;
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 #[test]
@@ -94,8 +94,8 @@ fn string_bin_and_headers_thresholds() {
 fn bin_is_not_a_string_and_keys_accept_both() {
     let bin = msgp::append_bytes(Vec::new(), b"ab");
     assert_eq!(msgp::read_map_key_zc(&bin).unwrap().0, b"ab");
-    let st = msgp::append_string(Vec::new(), "ab");
-    assert!(msgp::read_bytes_bytes(&st).is_err(), "str is not bin");
+    let state = msgp::append_string(Vec::new(), "ab");
+    assert!(msgp::read_bytes_bytes(&state).is_err(), "str is not bin");
     let mut into = [0u8; 3];
     assert!(msgp::read_exact_bytes(&bin, &mut into[..]).is_err(), "ReadExactBytes enforces the length");
     let mut into2 = [0u8; 2];
@@ -134,8 +134,8 @@ fn time_is_extension_5_with_go_zero_semantics() {
     assert!(msgp::read_time_bytes(&hex_to_bytes("c70c06000000000000000000000000")).is_err());
 }
 
-fn hex_to_bytes(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+fn hex_to_bytes(text: &str) -> Vec<u8> {
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
 }
 
 #[test]

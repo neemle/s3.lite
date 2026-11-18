@@ -47,7 +47,7 @@ impl SiteReplicationSys {
                 continue;
             }
             let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            if let Err(err) = self
+            if let Err(error) = self
                 .iam_change_hook(admin_types::SRIAMItem {
                     type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
                     group_info: Some(admin_types::SRGroupInfo {
@@ -64,7 +64,7 @@ impl SiteReplicationSys {
                 .await
             {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name} : {err}"),
+                    &GLOBAL_CONTEXT, anyhow!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name} : {error}"),
                     &format!("heal-group-{group}"), &[],
                 );
             }

@@ -23,23 +23,23 @@ use super::*;
 pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 // NewHTTPTransportWithTimeout allows setting a timeout.
-pub fn new_http_transport_with_timeout(rt: &RuntimeState, timeout: Duration) -> xhttp::Transport {
+pub fn new_http_transport_with_timeout(runtime: &RuntimeState, timeout: Duration) -> xhttp::Transport {
     xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
         enable_http2: false,
-        ..conn_settings_of(rt)
+        ..conn_settings_of(runtime)
     }
     .new_http_transport_with_timeout(timeout)
 }
 
 // NewRemoteTargetHTTPTransport returns a new http configuration
 // used while communicating with the remote replication targets.
-pub fn new_remote_target_http_transport(rt: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
+pub fn new_remote_target_http_transport(runtime: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
     xhttp::ConnSettings {
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
         enable_http2: false,
-        ..conn_settings_of(rt)
+        ..conn_settings_of(runtime)
     }
     .new_remote_target_http_transport(insecure)
 }
@@ -49,55 +49,55 @@ pub fn new_remote_target_http_transport(rt: &RuntimeState, insecure: bool) -> Bo
 // (moved down into the kernel `objnames`).
 pub use crate::domain::kernel::objnames::path_clean;
 
-pub fn trim_leading_slash(ep: &str) -> String {
-    let mut ep = ep.to_string();
-    if !ep.is_empty() && ep.as_bytes()[0] == b'/' {
+pub fn trim_leading_slash(endpoint: &str) -> String {
+    let mut endpoint = endpoint.to_string();
+    if !endpoint.is_empty() && endpoint.as_bytes()[0] == b'/' {
         // Path ends with '/' preserve it
-        if ep.as_bytes()[ep.len() - 1] == b'/' && ep.len() > 1 {
-            ep = pathx::clean(&ep);
-            ep += SLASH_PATH_SEPARATOR;
+        if endpoint.as_bytes()[endpoint.len() - 1] == b'/' && endpoint.len() > 1 {
+            endpoint = pathx::clean(&endpoint);
+            endpoint += SLASH_PATH_SEPARATOR;
         } else {
-            ep = pathx::clean(&ep);
+            endpoint = pathx::clean(&endpoint);
         }
-        ep = ep[1..].to_string();
+        endpoint = endpoint[1..].to_string();
     }
-    ep
+    endpoint
 }
 
 // unescapeGeneric is similar to url.PathUnescape or url.QueryUnescape
 // depending on input, additionally also handles situations such as
 // `//` are normalized as `/`, also removes any `/` prefix before
 // returning.
-pub(crate) fn unescape_generic(p: &str, escape_fn: impl Fn(&str) -> Result<String>) -> Result<String> {
-    let ep = escape_fn(p)?;
-    Ok(trim_leading_slash(&ep))
+pub(crate) fn unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> Result<String> {
+    let endpoint = escape_fn(path)?;
+    Ok(trim_leading_slash(&endpoint))
 }
 
 // similar to unescapeGeneric but never returns any error if the unescaping
 // fails, returns the input as is in such occasion, not meant to be
 // used where strict validation is expected.
-pub(crate) fn likely_unescape_generic(p: &str, escape_fn: impl Fn(&str) -> Result<String>) -> String {
-    match unescape_generic(p, escape_fn) {
-        Ok(ep) => ep,
-        Err(_err) => p.to_string(),
+pub(crate) fn likely_unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> String {
+    match unescape_generic(path, escape_fn) {
+        Ok(endpoint) => endpoint,
+        Err(_err) => path.to_string(),
     }
 }
 
 pub fn update_req_context(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    let req = logger::get_req_info(ctx);
-    if let Some(req) = req {
+    let request = logger::get_req_info(ctx);
+    if let Some(request) = request {
         // TODO(port): Go mutates req under req.Lock() and re-sets it; ReqInfo is immutable behind an Arc here, so clone-and-replace.
-        let mut req = (*req).clone();
-        req.objects = Vec::with_capacity(objects.len());
+        let mut request = (*request).clone();
+        request.objects = Vec::with_capacity(objects.len());
         for ov in objects.iter() {
-            req.objects.push(logger::ObjectVersion {
+            request.objects.push(logger::ObjectVersion {
                 object_name: ov.object_name.clone(),
                 version_id: ov.version_id.clone(),
             });
         }
-        return logger::set_req_info(ctx, Arc::new(req));
+        return logger::set_req_info(ctx, Arc::new(request));
     }
     ctx.clone()
 }
@@ -176,13 +176,13 @@ pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub fn get_srv_mode(rt: &RuntimeState) -> String {
+pub fn get_srv_mode(runtime: &RuntimeState) -> String {
     use std::sync::atomic::Ordering::SeqCst;
-    if rt.is_dist_erasure.load(SeqCst) {
+    if runtime.is_dist_erasure.load(SeqCst) {
         GLOBAL_SRV_MODE_DIST_ERASURE.to_string()
-    } else if rt.is_erasure.load(SeqCst) {
+    } else if runtime.is_erasure.load(SeqCst) {
         GLOBAL_SRV_MODE_ERASURE.to_string()
-    } else if rt.is_erasure_sd.load(SeqCst) {
+    } else if runtime.is_erasure_sd.load(SeqCst) {
         GLOBAL_SRV_MODE_ERASURE_SD.to_string()
     } else {
         GLOBAL_SRV_MODE_FS.to_string()
@@ -194,8 +194,8 @@ pub fn iam_policy_claim_name_sa() -> String {
 }
 
 // Helper method to return total number of nodes in cluster
-pub fn total_node_count(rt: &RuntimeState) -> usize {
-    let mut total_nodes_count = rt.endpoints.read().hostnames().len();
+pub fn total_node_count(runtime: &RuntimeState) -> usize {
+    let mut total_nodes_count = runtime.endpoints.read().hostnames().len();
     if total_nodes_count == 0 {
         total_nodes_count = 1; // For standalone erasure coding
     }
@@ -216,30 +216,30 @@ pub struct AuditLogOptions {
 }
 
 // sends audit logs for internal subsystem activity
-pub fn audit_log_internal(rt: &RuntimeState, ctx: &Ctx, mut opts: AuditLogOptions) {
+pub fn audit_log_internal(runtime: &RuntimeState, ctx: &Ctx, mut options: AuditLogOptions) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if logger::audit_targets().is_empty() {
         return;
     }
 
-    let mut entry = audit::new_entry(&rt.deployment_id());
-    entry.trigger = opts.event.clone();
-    entry.event = opts.event.clone();
-    entry.error = opts.error.clone();
-    entry.api.name = opts.api_name.clone();
-    entry.api.bucket = opts.bucket.clone();
-    entry.api.objects = vec![xaudit::ObjectVersion { object_name: opts.object.clone(), version_id: opts.version_id.clone() }];
-    entry.api.status = opts.status.clone();
-    entry.tags = HashMap::with_capacity(opts.tags.len());
-    for (k, v) in opts.tags.iter() {
+    let mut entry = audit::new_entry(&runtime.deployment_id());
+    entry.trigger = options.event.clone();
+    entry.event = options.event.clone();
+    entry.error = options.error.clone();
+    entry.api.name = options.api_name.clone();
+    entry.api.bucket = options.bucket.clone();
+    entry.api.objects = vec![xaudit::ObjectVersion { object_name: options.object.clone(), version_id: options.version_id.clone() }];
+    entry.api.status = options.status.clone();
+    entry.tags = HashMap::with_capacity(options.tags.len());
+    for (k, v) in options.tags.iter() {
         entry.tags.insert(k.clone(), serde_json::Value::String(v.clone()));
     }
 
     // Merge tag information if found - this is currently needed for tags
     // set during decommissioning.
     if let Some(req_info) = logger::get_req_info(ctx) {
-        req_info.populate_tags_map(Some(&mut opts.tags));
+        req_info.populate_tags_map(Some(&mut options.tags));
     }
     let ctx = logger::set_audit_entry(ctx, Arc::new(entry));
     logger::audit_log(&ctx);

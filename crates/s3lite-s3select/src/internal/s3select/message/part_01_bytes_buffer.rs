@@ -61,8 +61,8 @@ impl BytesBuffer {
         self.buf.truncate(self.off + n);
     }
 
-    pub fn write_string(&mut self, s: &str) {
-        self.buf.extend_from_slice(s.as_bytes());
+    pub fn write_string(&mut self, text: &str) {
+        self.buf.extend_from_slice(text.as_bytes());
     }
 
 }
@@ -90,18 +90,18 @@ pub(crate) fn gen_message(header: &[u8], payload: &[u8]) -> Vec<u8> {
     let payload_length = payload.len();
     let total_length = total_byte_length(header_length, payload_length);
 
-    let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(&(total_length as u32).to_be_bytes());
-    buf.extend_from_slice(&(header_length as u32).to_be_bytes());
-    let prelude = buf.clone();
-    buf.extend_from_slice(&crc32fast::hash(&prelude).to_be_bytes());
-    buf.extend_from_slice(header);
+    let mut buffer: Vec<u8> = Vec::new();
+    buffer.extend_from_slice(&(total_length as u32).to_be_bytes());
+    buffer.extend_from_slice(&(header_length as u32).to_be_bytes());
+    let prelude = buffer.clone();
+    buffer.extend_from_slice(&crc32fast::hash(&prelude).to_be_bytes());
+    buffer.extend_from_slice(header);
     // if payload != nil
-    buf.extend_from_slice(payload);
-    let message = buf.clone();
-    buf.extend_from_slice(&crc32fast::hash(&message).to_be_bytes());
+    buffer.extend_from_slice(payload);
+    let message = buffer.clone();
+    buffer.extend_from_slice(&crc32fast::hash(&message).to_be_bytes());
 
-    buf
+    buffer
 }
 
 // Refer genRecordsHeader().
@@ -256,19 +256,19 @@ pub(crate) static END_MESSAGE: &[u8] = &[
 /// Payload specification:
 /// Request-level error messages have no payload.
 pub(crate) fn new_error_message(error_code: &[u8], error_message: &[u8]) -> Vec<u8> {
-    let mut buf: Vec<u8> = Vec::new();
+    let mut buffer: Vec<u8> = Vec::new();
 
-    buf.extend_from_slice(&[13, b':', b'm', b'e', b's', b's', b'a', b'g', b'e', b'-', b't', b'y', b'p', b'e', 7, 0, 5, b'e', b'r', b'r', b'o', b'r']);
+    buffer.extend_from_slice(&[13, b':', b'm', b'e', b's', b's', b'a', b'g', b'e', b'-', b't', b'y', b'p', b'e', 7, 0, 5, b'e', b'r', b'r', b'o', b'r']);
 
-    buf.extend_from_slice(&[14, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'm', b'e', b's', b's', b'a', b'g', b'e', 7]);
-    buf.extend_from_slice(&(error_message.len() as u16).to_be_bytes());
-    buf.extend_from_slice(error_message);
+    buffer.extend_from_slice(&[14, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'm', b'e', b's', b's', b'a', b'g', b'e', 7]);
+    buffer.extend_from_slice(&(error_message.len() as u16).to_be_bytes());
+    buffer.extend_from_slice(error_message);
 
-    buf.extend_from_slice(&[11, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'c', b'o', b'd', b'e', 7]);
-    buf.extend_from_slice(&(error_code.len() as u16).to_be_bytes());
-    buf.extend_from_slice(error_code);
+    buffer.extend_from_slice(&[11, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'c', b'o', b'd', b'e', 7]);
+    buffer.extend_from_slice(&(error_code.len() as u16).to_be_bytes());
+    buffer.extend_from_slice(error_code);
 
-    gen_message(&buf, &[])
+    gen_message(&buffer, &[])
 }
 
 pub(crate) struct MessageWriter {

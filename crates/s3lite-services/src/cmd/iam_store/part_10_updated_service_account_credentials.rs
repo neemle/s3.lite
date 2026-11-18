@@ -12,39 +12,39 @@ use super::*;
 // updatedServiceAccountCredentials returns cr, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, cr: auth::Credentials, opts: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
+pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, cr: auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
     let current_secret_key = cr.secret_key.clone();
-    if !opts.secret_key.is_empty() {
-        if !auth::is_secret_key_valid(&opts.secret_key) {
+    if !options.secret_key.is_empty() {
+        if !auth::is_secret_key_valid(&options.secret_key) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
-        cr.secret_key = opts.secret_key.clone();
+        cr.secret_key = options.secret_key.clone();
     }
 
-    if !opts.name.is_empty() {
-        cr.name = opts.name.clone();
+    if !options.name.is_empty() {
+        cr.name = options.name.clone();
     }
 
-    if !opts.description.is_empty() {
-        cr.description = opts.description.clone();
+    if !options.description.is_empty() {
+        cr.description = options.description.clone();
     }
 
-    if let Some(expiration) = &opts.expiration {
+    if let Some(expiration) = &options.expiration {
         let expiration_in_utc = *expiration;
         validate_svc_expiration_in_utc(ctx, expiration_in_utc.clone())?;
         cr.expiration = expiration_in_utc;
     }
 
     // The caller did not ask to update status account, do nothing
-    if opts.status.is_empty() {
-    } else if opts.status == admin_types::ACCOUNT_ENABLED.to_string() {
+    if options.status.is_empty() {
+    } else if options.status == admin_types::ACCOUNT_ENABLED.to_string() {
         cr.status = auth::ACCOUNT_ON.to_string();
-    } else if opts.status == admin_types::ACCOUNT_DISABLED.to_string() {
+    } else if options.status == admin_types::ACCOUNT_DISABLED.to_string() {
         cr.status = auth::ACCOUNT_OFF.to_string();
     // Update account status
-    } else if opts.status == auth::ACCOUNT_ON || opts.status == auth::ACCOUNT_OFF {
-        cr.status = opts.status.clone();
+    } else if options.status == auth::ACCOUNT_ON || options.status == auth::ACCOUNT_OFF {
+        cr.status = options.status.clone();
     } else {
         return Err(anyhow::Error::msg("unknown account status value"));
     }
@@ -62,8 +62,8 @@ pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, acc
     // the embedded one stays. Only a policy that was given, and is empty,
     // removes it: the account then has all its parent is allowed, which is
     // usually more.
-    if opts.session_policy.is_some() {
-        let policy_buf = marshal_service_account_policy(opts.session_policy.as_ref())?.unwrap_or_default();
+    if options.session_policy.is_some() {
+        let policy_buf = marshal_service_account_policy(options.session_policy.as_ref())?.unwrap_or_default();
         if policy_buf.is_empty() {
             m.delete(policy::SESSION_POLICY_NAME);
             m.set(&iam_policy_claim_name_sa(), INHERITED_POLICY_TYPE.into());
@@ -247,17 +247,17 @@ impl IAMStoreSys {
     // cached copy, which is dropped, so a lookup loads what is stored.
     pub(crate) async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = IamIdentityEdit { user_identity: UserIdentity::default(), access_key: access_key.to_string(), edit: edit, unchanged: false };
-        let err = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut op).await;
-        if let Err(e) = &err
+        let error = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut op).await;
+        if let Err(e) = &error
             && (s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate)) {
                 // Storage holds something else than the cached copy: drop it.
                 self.forget_cached_identity(cache, access_key, user_type);
             }
-        err?;
-        if let Err(err) = cache.update_user_with_claims(access_key, op.user_identity.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
+        error?;
+        if let Err(error) = cache.update_user_with_claims(access_key, op.user_identity.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
             // Stored but not cached: a lookup loads it.
             self.forget_cached_identity(cache, access_key, user_type);
-            return Err(err);
+            return Err(error);
         }
         Ok((op.user_identity.clone(), op.unchanged))
     }

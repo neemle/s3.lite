@@ -45,73 +45,73 @@ impl AdminAPIHandlers {
     // TraceHandler - GET /api/v1/trace
     // ----------
     // The handler sends http trace to the connected HTTP client.
-    pub(crate) async fn trace_handler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn trace_handler(&self, call: AdminCall) -> AdminResult {
         // Validate request signature.
-        let (_, admin_api_err) = check_admin_request_auth_with(&self.auth(), &c.ctx, &c.head, policy::TRACE_ADMIN_ACTION, "").await;
+        let (_, admin_api_err) = check_admin_request_auth_with(&self.auth(), &call.ctx, &call.head, policy::TRACE_ADMIN_ACTION, "").await;
         if admin_api_err != ERR_NONE {
-            return Err(c.fail(admin_api_err));
+            return Err(call.fail(admin_api_err));
         }
-        let (trace_opts, err) = extract_trace_options(|key| c.form(key));
-        if err.is_err() {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+        let (trace_opts, error) = extract_trace_options(|key| call.form(key));
+        if error.is_err() {
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
         // Trace Publisher and peer-trace-client uses nonblocking send and hence does not wait for slow receivers.
         // Keep 100k buffered channel.
         // If receiver cannot keep up with that we drop events.
         let (trace_tx, trace_ch) = mpsc::channel::<Vec<u8>>(100000);
-        self.subscribe_trace(&c, &trace_opts, &trace_tx)?;
+        self.subscribe_trace(&call, &trace_opts, &trace_tx)?;
         // Publish bootstrap events that have already occurred before client could subscribe.
         if trace_opts.trace_types().includes(admin_types::TRACE_BOOTSTRAP) {
-            let (ctx, app) = (c.ctx.clone(), self.app);
+            let (ctx, app) = (call.ctx.clone(), self.app);
             tokio::spawn(async move { app.tele.bootstrap_tracer.publish(&ctx, &app.tele.trace) });
         }
         let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
         for peer in peers.iter() {
-            peer.trace(c.ctx.clone(), trace_tx.clone(), trace_opts.clone());
+            peer.trace(call.ctx.clone(), trace_tx.clone(), trace_opts.clone());
         }
-        Ok(stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
+        Ok(stream_reply(&call, StreamKind::Event, move |out, ctx| async move {
             let _trace_tx = trace_tx;
             pump(&out, &ctx, trace_ch, Duration::from_secs(1), chunk_frames(b" ")).await;
         }))
     }
 
     /// Subscribes the trace of this node for the request: what is traced goes to `traceTx` until the request ends.
-    fn subscribe_trace(&self, c: &AdminCall, opts: &admin_types::ServiceTraceOpts, trace_tx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
-        let wanted = opts.clone();
+    fn subscribe_trace(&self, call: &AdminCall, options: &admin_types::ServiceTraceOpts, trace_tx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
+        let wanted = options.clone();
         let subscribe = crate::internal::pubsub::SubscribeJSONOpts {
             filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { should_trace(entry, &wanted) })),
             tracker: None,
             byte_buffer: Some(grid::get_byte_buffer),
         };
-        self.app.tele.trace.subscribe_json(opts.trace_types(), trace_tx.clone(), c.ctx.to_token().clone(), subscribe).map_err(|err| c.fail_err(&err))
+        self.app.tele.trace.subscribe_json(options.trace_types(), trace_tx.clone(), call.ctx.to_token().clone(), subscribe).map_err(|error| call.fail_err(&error))
     }
 
     // The ConsoleLogHandler handler sends console logs to the connected HTTP client.
-    pub(crate) async fn console_log_handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::CONSOLE_LOG_ADMIN_ACTION).await?;
-        let node = c.form("node");
+    pub(crate) async fn console_log_handler(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::CONSOLE_LOG_ADMIN_ACTION).await?;
+        let node = call.form("node");
         // limit buffered console entries if client requested it.
-        let limit_lines: i64 = c.form("limit").parse::<i64>().unwrap_or(10);
-        let log_kind = console_log_kind(&c.form("logType"));
+        let limit_lines: i64 = call.form("limit").parse::<i64>().unwrap_or(10);
+        let log_kind = console_log_kind(&call.form("logType"));
         let (log_tx, log_ch) = mpsc::channel::<log::Info>(1000);
         let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
         let (encoded_tx, encoded_ch) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
-        let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(c.fail(ERR_INTERNAL_ERROR)) };
-        console.subscribe(log_tx, c.ctx.to_token().clone(), &node, limit_lines as i32, log_kind, None).await.map_err(|err| c.fail_err(&err))?;
+        let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(call.fail(ERR_INTERNAL_ERROR)) };
+        console.subscribe(log_tx, call.ctx.to_token().clone(), &node, limit_lines as i32, log_kind, None).await.map_err(|error| call.fail_err(&error))?;
         // Convert local entries to JSON
-        spawn_console_encoder(c.ctx.clone(), node.clone(), log_kind, log_ch, encoded_tx.clone());
+        spawn_console_encoder(call.ctx.clone(), node.clone(), log_kind, log_ch, encoded_tx.clone());
         // Collect from matching peers
         for peer in peers.iter().filter(|peer| node.is_empty() || peer.host.name.eq_ignore_ascii_case(&node)) {
-            peer.console_log(c.ctx.clone(), log_kind, encoded_tx.clone());
+            peer.console_log(call.ctx.clone(), log_kind, encoded_tx.clone());
         }
-        let mut resp = stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
+        let mut response = stream_reply(&call, StreamKind::Event, move |out, ctx| async move {
             let _encoded_tx = encoded_tx;
             pump(&out, &ctx, encoded_ch, Duration::from_millis(500), chunk_frames(b" ")).await;
         });
         // Avoid reusing tcp connection if read timeout is hit
         // This is needed to make the request context end as expected in case of read timeout
-        set_header(&mut resp, "connection", "close");
-        Ok(resp)
+        set_header(&mut response, "connection", "close");
+        Ok(response)
     }
 }
 

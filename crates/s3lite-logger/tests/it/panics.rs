@@ -95,11 +95,11 @@ fn panicking_hooks_reach_the_caller_and_do_not_hold_the_hook_lock() {
 struct PanicWriter(Arc<std::sync::atomic::AtomicBool>);
 
 impl Write for PanicWriter {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if self.0.load(Ordering::SeqCst) {
             panic!("writer failed");
         }
-        Ok(b.len())
+        Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -137,5 +137,5 @@ fn a_panicking_error_renderer_does_not_poison_the_renderer_registration() {
     logger::register_error(Arc::new(|i, er, _| format!("{i}/{er}")));
     logger::log_fatal(anyhow!("x"), "m", &[]);
     assert!(e.out.text().contains("m/x"), "{}", e.out.text());
-    logger::register_error(Arc::new(|intro, err, _| format!("msg: {intro}\n err:{err}")));
+    logger::register_error(Arc::new(|intro, error, _| format!("msg: {intro}\n err:{error}")));
 }

@@ -13,12 +13,12 @@ use tokio_util::sync::CancellationToken;
 struct Quiet(Arc<AtomicBool>);
 
 impl NetConn for Quiet {
-    fn read_into(&mut self, b: &mut [u8]) -> anyhow::Result<usize> {
-        b[0] = 1;
+    fn read_into(&mut self, bytes: &mut [u8]) -> anyhow::Result<usize> {
+        bytes[0] = 1;
         Ok(1)
     }
-    fn write_from(&mut self, b: &[u8]) -> anyhow::Result<usize> {
-        Ok(b.len())
+    fn write_from(&mut self, bytes: &[u8]) -> anyhow::Result<usize> {
+        Ok(bytes.len())
     }
     fn close(&mut self) -> anyhow::Result<()> {
         Ok(())
@@ -131,22 +131,22 @@ async fn a_panicking_connection_state_callback_costs_only_its_connection() {
     let first = Arc::new(AtomicBool::new(true));
     let f = first.clone();
     let h = app(|_req| async move { reply(200, "ok") });
-    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
-    srv.use_fallback(h);
-    srv.http_server.get_mut().conn_state = Some(Arc::new(move |_c: &dyn std::any::Any, st| {
-        if st == xhttp::ConnState::StateNew && f.swap(false, Ordering::SeqCst) {
+    let mut server = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
+    server.use_fallback(h);
+    server.http_server.get_mut().conn_state = Some(Arc::new(move |_c: &dyn std::any::Any, state| {
+        if state == xhttp::ConnState::StateNew && f.swap(false, Ordering::SeqCst) {
             panic!("boom: ConnState callback");
         }
     }));
-    let srv = Arc::new(srv);
-    let run = srv.initialize(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let server = Arc::new(server);
+    let run = server.initialize(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
-    let _ = get_raw(addr, "/healthy").await; // the doomed connection: an answer or EOF, either is fine
+    let address = server.listener.lock().as_ref().unwrap().addrs()[0];
+    let _ = get_raw(address, "/healthy").await; // the doomed connection: an answer or EOF, either is fine
     for _ in 0..2 {
-        let r = crate::common::parse_reply(&get_raw(addr, "/healthy").await);
+        let r = crate::common::parse_reply(&get_raw(address, "/healthy").await);
         assert_eq!((r.status, r.text().as_str()), (200, "ok"));
     }
 }

@@ -215,25 +215,25 @@ pub(crate) fn to_admin_api_err_code(ctx: &Ctx, err: &Error) -> APIErrorCode {
 }
 
 // wraps export error for more context
-pub fn export_error(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn export_error(ctx: &Ctx, error: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return to_api_error(ctx, anyhow!("error exporting {fname} with: {err}"));
+        return to_api_error(ctx, anyhow!("error exporting {fname} with: {error}"));
     }
-    to_api_error(ctx, anyhow!("error exporting {entity} from {fname} with: {err}"))
+    to_api_error(ctx, anyhow!("error exporting {entity} from {fname} with: {error}"))
 }
 
 // wraps import error for more context
-pub fn import_error(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn import_error(ctx: &Ctx, error: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return to_api_error(ctx, anyhow!("error importing {fname} with: {err}"));
+        return to_api_error(ctx, anyhow!("error importing {fname} with: {error}"));
     }
-    to_api_error(ctx, anyhow!("error importing {entity} from {fname} with: {err}"))
+    to_api_error(ctx, anyhow!("error importing {entity} from {fname} with: {error}"))
 }
 
 // wraps import error for more context
-pub fn import_error_with_api_err(_ctx: &Ctx, api_err: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn import_error_with_api_err(_ctx: &Ctx, api_err: APIErrorCode, error: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {fname} with: {err}")));
+        return ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {fname} with: {error}")));
     }
-    ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {entity} from {fname} with: {err}")))
+    ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {entity} from {fname} with: {error}")))
 }

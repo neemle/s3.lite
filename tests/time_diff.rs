@@ -31,9 +31,9 @@ fn default_object_info_and_file_info_are_go_zero() {
     for (k, v) in &times {
         assert_eq!(v, GO_ZERO_JSON, "ObjectInfo.{}", k);
     }
-    let fi = FileInfo::default();
-    assert!(fi.mod_time.is_zero() && fi.successor_mod_time.is_zero());
-    let b = hex::encode(fi.marshal_msg(Vec::new()).unwrap());
+    let file_info = FileInfo::default();
+    assert!(file_info.mod_time.is_zero() && file_info.successor_mod_time.is_zero());
+    let b = hex::encode(file_info.marshal_msg(Vec::new()).unwrap());
     assert!(b.contains(GO_ZERO_MSGP) && !b.contains(EPOCH_MSGP), "FileInfo zero msgp: {}", b);
     // a FileInfo that really is at the epoch keeps it
     let mut e = FileInfo::default();

@@ -93,19 +93,19 @@ fn a_remote_value_is_requested_under_the_spelling_that_carries_it() {
     clear("ENVNAME_REMOTE");
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
-    let srv = std::thread::spawn(move || {
+    let server = std::thread::spawn(move || {
         let (mut s, _) = l.accept().unwrap();
-        let mut buf = vec![0u8; 8192];
-        let n = s.read(&mut buf).unwrap();
+        let mut buffer = vec![0u8; 8192];
+        let n = s.read(&mut buffer).unwrap();
         let body = "remote-value";
         write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
-        String::from_utf8_lossy(&buf[..n]).to_string()
+        String::from_utf8_lossy(&buffer[..n]).to_string()
     });
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("MINIO_ENVNAME_REMOTE", format!("env://u:p@127.0.0.1:{port}/v1/getenv")) };
     assert_eq!(get_value("S3LITE_ENVNAME_REMOTE", ""), "remote-value");
-    let req = srv.join().unwrap();
-    assert!(req.contains("key=MINIO_ENVNAME_REMOTE"), "the remote server is asked for the name the operator set: {req}");
+    let request = server.join().unwrap();
+    assert!(request.contains("key=MINIO_ENVNAME_REMOTE"), "the remote server is asked for the name the operator set: {request}");
     clear("ENVNAME_REMOTE");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::remove_var("_MINIO_ENVNAME_REMOTE") };

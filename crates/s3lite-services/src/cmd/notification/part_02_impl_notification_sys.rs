@@ -13,7 +13,7 @@ impl NotificationSys {
     pub async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, policy_name2) = (client.clone(), ctx.clone(), policy_name.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, policy_name) = (c.clone(), ctx2.clone(), policy_name2.clone());
@@ -23,7 +23,7 @@ impl NotificationSys {
                     };
                     client.delete_policy(&ctx, &policy_name).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -32,7 +32,7 @@ impl NotificationSys {
     pub async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, policy_name2) = (client.clone(), ctx.clone(), policy_name.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, policy_name) = (c.clone(), ctx2.clone(), policy_name2.clone());
@@ -42,7 +42,7 @@ impl NotificationSys {
                     };
                     client.load_policy(&ctx, &policy_name).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -51,7 +51,7 @@ impl NotificationSys {
     pub async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, user_or_group2) = (client.clone(), ctx.clone(), user_or_group.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, user_or_group) = (c.clone(), ctx2.clone(), user_or_group2.clone());
@@ -61,7 +61,7 @@ impl NotificationSys {
                     };
                     client.load_policy_mapping(&ctx, &user_or_group, user_type, is_group).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -70,7 +70,7 @@ impl NotificationSys {
     pub async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
@@ -80,7 +80,7 @@ impl NotificationSys {
                     };
                     client.delete_user(&ctx, &access_key).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -89,7 +89,7 @@ impl NotificationSys {
     pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
@@ -99,7 +99,7 @@ impl NotificationSys {
                     };
                     client.load_user_by_access_key(&ctx, &access_key, temp).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -108,7 +108,7 @@ impl NotificationSys {
     pub async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, group2) = (client.clone(), ctx.clone(), group.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, group) = (c.clone(), ctx2.clone(), group2.clone());
@@ -118,7 +118,7 @@ impl NotificationSys {
                     };
                     client.load_group(&ctx, &group).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -127,7 +127,7 @@ impl NotificationSys {
     pub async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
@@ -137,7 +137,7 @@ impl NotificationSys {
                     };
                     client.delete_service_account(&ctx, &access_key).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -146,7 +146,7 @@ impl NotificationSys {
     pub async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
             ng.go(ctx, move || {
                 let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
@@ -156,7 +156,7 @@ impl NotificationSys {
                     };
                     client.load_service_account(&ctx, &access_key).await
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
         ng.wait().await
     }
@@ -166,7 +166,7 @@ impl NotificationSys {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
         let states = Arc::new(Mutex::new(vec![admin_types::BgHealState::default(); sys.peer_clients.len()]));
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, states2) = (client.clone(), ctx.clone(), states.clone());
             ng.go(ctx, move || {
@@ -175,11 +175,11 @@ impl NotificationSys {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    let st = client.background_heal_status(&ctx).await?;
-                    states.lock().unwrap()[idx] = st;
+                    let state = client.background_heal_status(&ctx).await?;
+                    states.lock().unwrap()[index] = state;
                     Ok(())
                 })
-            }, idx, client.as_ref().unwrap().host.clone()).await;
+            }, index, client.as_ref().unwrap().host.clone()).await;
         }
 
         let errs = ng.wait().await;
@@ -191,7 +191,7 @@ impl NotificationSys {
     pub async fn start_profiling(&self, ctx: &Ctx, profiler: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -200,7 +200,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx, profiler) = (c.clone(), ctx2.clone(), profiler2.clone());
                 Box::pin(async move { client.start_profiling(&ctx, &profiler).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         ng.wait().await
     }
@@ -238,10 +238,10 @@ impl NotificationSys {
                         let data = client.download_profile_data(&ctx).await;
                         let data = match data {
                             Ok(data) => data,
-                            Err(err) => {
+                            Err(error) => {
                                 let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &client.host.string()); r };
                                 let ctx = logger::set_req_info(&ctx, req_info);
-                                peers_log_once_if(&ctx, Some(&err), &client.host.string(), &[]);
+                                peers_log_once_if(&ctx, Some(&error), &client.host.string(), &[]);
                                 cancel.cancel();
                                 return Ok(());
                             }
@@ -249,15 +249,15 @@ impl NotificationSys {
 
                         for (typ, data) in data.iter() {
                             // zip writer only handles one concurrent write
-                            let err = {
+                            let error = {
                                 let _g = write_mu.lock().unwrap();
                                 profiling_data_found.store(true, std::sync::atomic::Ordering::SeqCst);
                                 embed_file_in_zip(&mut zip_writer.lock().unwrap(), &format!("profile-{}-{}", client.host.string(), typ), data, FileMode(0o600))
                             };
-                            if let Err(err) = err {
+                            if let Err(error) = error {
                                 let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &client.host.string()); r };
                                 let ctx = logger::set_req_info(&ctx, req_info);
-                                peers_log_once_if(&ctx, Some(&err), &client.host.string(), &[]);
+                                peers_log_once_if(&ctx, Some(&error), &client.host.string(), &[]);
                             }
                         }
                         cancel.cancel();
@@ -273,18 +273,18 @@ impl NotificationSys {
             // Local host
             let this_addr = match xnet::parse_host(&self.app.rt.local_node_name.read()) {
                 Ok(h) => h,
-                Err(err) => {
-                    bug_log_if(ctx, Some(&err), &[]);
+                Err(error) => {
+                    bug_log_if(ctx, Some(&error), &[]);
                     break 'body profiling_data_found.load(std::sync::atomic::Ordering::SeqCst);
                 }
             };
 
             let data = match get_profile_data(&self.app.tele) {
                 Ok(d) => d,
-                Err(err) => {
+                Err(error) => {
                     let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &this_addr.string()); r };
                     let ctx = logger::set_req_info(ctx, req_info);
-                    bug_log_if(&ctx, Some(&err), &[]);
+                    bug_log_if(&ctx, Some(&error), &[]);
                     break 'body profiling_data_found.load(std::sync::atomic::Ordering::SeqCst);
                 }
             };
@@ -293,8 +293,8 @@ impl NotificationSys {
 
             // Send profiling data to zip as file
             for (typ, data) in data.iter() {
-                let err = embed_file_in_zip(&mut zip_writer.lock().unwrap(), &format!("profile-{}-{}", this_addr.string(), typ), data, FileMode(0o600));
-                internal_log_if(ctx, err.as_ref().err(), &[]);
+                let error = embed_file_in_zip(&mut zip_writer.lock().unwrap(), &format!("profile-{}-{}", this_addr.string(), typ), data, FileMode(0o600));
+                internal_log_if(ctx, error.as_ref().err(), &[]);
             }
 
             profiling_data_found.load(std::sync::atomic::Ordering::SeqCst)
@@ -322,7 +322,7 @@ impl NotificationSys {
         // for this function in future.
         let max_workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2; // runtime.GOMAXPROCS(0) / 2
         let ng = with_n_peers_throttled(sys.peer_clients.len(), max_workers);
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -333,7 +333,7 @@ impl NotificationSys {
                 Box::pin(async move {
                     client.verify_binary(&ctx, &u, &sha256_sum, &release_info, crate::internal::rest::RequestBody::BytesReader(Bytes::from(bin))).await
                 })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         ng.wait().await
     }
@@ -342,7 +342,7 @@ impl NotificationSys {
     pub async fn commit_binary(&self, ctx: &Ctx) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -351,7 +351,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
                 Box::pin(async move { client.commit_binary(&ctx).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         ng.wait().await
     }
@@ -360,7 +360,7 @@ impl NotificationSys {
     pub async fn signal_config_reload(&self, sub_sys: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -369,7 +369,7 @@ impl NotificationSys {
             ng.go(&GLOBAL_CONTEXT, move || {
                 let (client, sub_sys) = (c.clone(), sub_sys2.clone());
                 Box::pin(async move { client.signal_service(ServiceReloadDynamic, &sub_sys, false, None).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         ng.wait().await
     }

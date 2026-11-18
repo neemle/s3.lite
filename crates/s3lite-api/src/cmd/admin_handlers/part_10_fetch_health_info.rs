@@ -17,17 +17,17 @@ pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_
     let anon_addr = {
         let anon_param = anon_param.clone();
         let host_anonymizer = host_anonymizer.clone();
-        move |addr: &str| -> String {
+        move |address: &str| -> String {
             if anon_param != ANONYMIZE_STRICT {
-                return addr.to_string();
+                return address.to_string();
             }
-            if let Some(new_addr) = host_anonymizer.get(addr) {
+            if let Some(new_addr) = host_anonymizer.get(address) {
                 return new_addr.clone();
             }
 
             // If we reach here, it means that the given addr doesn't contain any of the hosts.
             // Return it as is. Can happen for drive paths in non-distributed mode
-            addr.to_string()
+            address.to_string()
         }
     };
 

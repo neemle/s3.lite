@@ -58,8 +58,8 @@ async fn large_inputs_get_an_index_and_small_ones_do_not() {
     let (_, small) = compress(&text(1 << 20), -1, false).await;
     assert!(small.is_empty(), "no index below compMinIndexSize");
     let big = text((COMP_MIN_INDEX_SIZE as usize) + (1 << 20));
-    let (out, idx) = compress(&big, big.len() as i64, false).await;
-    assert!(!idx.is_empty(), "an index above compMinIndexSize");
+    let (out, index) = compress(&big, big.len() as i64, false).await;
+    assert!(!index.is_empty(), "an index above compMinIndexSize");
     assert_eq!(decompress(out).await.len(), big.len());
 }
 
@@ -79,11 +79,11 @@ impl AsyncRead for Failing {
     fn poll_read(
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
-        buf: &mut tokio::io::ReadBuf<'_>,
+        buffer: &mut tokio::io::ReadBuf<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
-        let before = buf.filled().len();
-        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
-        if buf.filled().len() == before {
+        let before = buffer.filled().len();
+        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buffer);
+        if buffer.filled().len() == before {
             return std::task::Poll::Ready(Err(std::io::Error::other("client went away")));
         }
         r
@@ -94,8 +94,8 @@ impl AsyncRead for Failing {
 async fn a_failing_source_fails_the_stream_with_its_error() {
     let mut s = new_s2_compress_stream(Box::new(Failing(Cursor::new(text(5_000)))), -1, false);
     let mut sink = Vec::new();
-    let err = s.reader.read_to_end(&mut sink).await.expect_err("the source error arrives");
-    assert!(err.to_string().contains("client went away"), "{err}");
+    let error = s.reader.read_to_end(&mut sink).await.expect_err("the source error arrives");
+    assert!(error.to_string().contains("client went away"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -104,11 +104,11 @@ async fn the_blocking_read_closer_reads_everything_and_close_ends_an_open_stream
     let (rc, _idx) = new_s2_compress_reader(Box::new(Cursor::new(data.clone())), data.len() as i64, false);
     let out = tokio::task::spawn_blocking(move || {
         let mut out = Vec::new();
-        let mut buf = vec![0u8; 8192];
+        let mut buffer = vec![0u8; 8192];
         loop {
-            match rc.read_into(&mut buf).unwrap() {
+            match rc.read_into(&mut buffer).unwrap() {
                 0 => return out,
-                n => out.extend_from_slice(&buf[..n]),
+                n => out.extend_from_slice(&buffer[..n]),
             }
         }
     })
@@ -119,10 +119,10 @@ async fn the_blocking_read_closer_reads_everything_and_close_ends_an_open_stream
     // an endless source: Close releases the compressor, the next read fails instead of hanging
     let (rc, _) = new_s2_compress_reader(Box::new(tokio::io::repeat(7)), -1, false);
     let res = tokio::task::spawn_blocking(move || {
-        let mut buf = vec![0u8; 4096];
-        assert!(rc.read_into(&mut buf).unwrap() > 0);
+        let mut buffer = vec![0u8; 4096];
+        assert!(rc.read_into(&mut buffer).unwrap() > 0);
         rc.close().unwrap();
-        rc.read_into(&mut buf)
+        rc.read_into(&mut buffer)
     })
     .await
     .unwrap();

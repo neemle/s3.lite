@@ -5,8 +5,8 @@ use s3lite_admin_types::*;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-fn at(s: &str) -> Timestamp {
-    serde_json::from_str(&format!("\"{s}\"")).unwrap()
+fn at(text: &str) -> Timestamp {
+    serde_json::from_str(&format!("\"{text}\"")).unwrap()
 }
 
 fn ta(count: u64, acc: u64, min: u64, max: u64, bytes: u64) -> TimedAction {
@@ -155,7 +155,7 @@ fn site_resync_metrics_follow_the_newest_report() {
 
 #[test]
 fn net_mem_and_cpu_metrics_merge() {
-    let line = |rx: u64| NetDevLine { name: "eth0".into(), rx_bytes: rx, ..Default::default() };
+    let line = |receiver: u64| NetDevLine { name: "eth0".into(), rx_bytes: receiver, ..Default::default() };
     let mut n = NetMetrics { collected_at: at("2024-01-01T00:00:00Z"), interface_name: "eth0".into(), net_stats: line(1) };
     n.merge(&NetMetrics { collected_at: at("2024-01-02T00:00:00Z"), interface_name: "eth1".into(), net_stats: line(2) });
     assert_eq!((n.net_stats.rx_bytes, n.collected_at), (3, at("2024-01-02T00:00:00Z")));

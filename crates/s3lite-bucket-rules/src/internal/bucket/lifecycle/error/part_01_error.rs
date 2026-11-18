@@ -131,25 +131,25 @@ pub struct XmlDecoder {
 pub(crate) fn xml_new_decoder<R: std::io::Read>(r: R) -> XmlDecoder {
     use quick_xml::events::Event;
     let mut rd = quick_xml::Reader::from_reader(std::io::BufReader::new(r));
-    let mut buf = Vec::new();
+    let mut buffer = Vec::new();
     let mut tokens = Vec::new();
-    let mut err = None;
+    let mut error = None;
     loop {
-        buf.clear();
-        let event = match rd.read_event_into(&mut buf) {
+        buffer.clear();
+        let event = match rd.read_event_into(&mut buffer) {
             Err(e) => {
-                err = Some(format!("XML syntax error: {}", e));
+                error = Some(format!("XML syntax error: {}", e));
                 break;
             }
             Ok(Event::Eof) => break,
             Ok(event) => event,
         };
         if let Err(e) = push_event_tokens(event, &mut tokens) {
-            err = Some(e);
+            error = Some(e);
             break;
         }
     }
-    XmlDecoder { tokens, pos: 0, err, barrier: false }
+    XmlDecoder { tokens, pos: 0, err: error, barrier: false }
 }
 
 /// Appends the tokens `event` stands for; the error is the syntax error message.
@@ -344,9 +344,9 @@ pub struct XmlEncoder {
     pub buf: String,
 }
 
-pub fn xml_escape(s: &str) -> String {
-    let mut o = String::with_capacity(s.len());
-    for c in s.chars() {
+pub fn xml_escape(text: &str) -> String {
+    let mut o = String::with_capacity(text.len());
+    for c in text.chars() {
         match c {
             '&' => o.push_str("&amp;"),
             '<' => o.push_str("&lt;"),

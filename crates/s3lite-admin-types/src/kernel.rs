@@ -28,8 +28,8 @@ fn kernel_version_at(path: &str) -> u32 {
 
 // OldKernelVersion returns true when the running kernel is older than the given version string.
 pub fn old_kernel_version(release: &str) -> bool {
-    let cur = current_kernel_version();
-    cur != 0 && cur < version_from_release(release)
+    let current = current_kernel_version();
+    current != 0 && current < version_from_release(release)
 }
 
 #[cfg(test)]

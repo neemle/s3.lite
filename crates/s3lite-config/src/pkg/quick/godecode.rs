@@ -23,8 +23,8 @@ impl std::fmt::Display for DeErr {
 impl std::error::Error for DeErr {}
 
 impl de::Error for DeErr {
-    fn custom<T: std::fmt::Display>(msg: T) -> DeErr {
-        DeErr(msg.to_string())
+    fn custom<T: std::fmt::Display>(message: T) -> DeErr {
+        DeErr(message.to_string())
     }
 }
 
@@ -399,9 +399,9 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let elem = RefCell::new(String::new());
-        let _ = visitor.visit_seq(ProbeSeq { elem: &elem, names: self.names });
-        let e = elem.into_inner();
+        let element = RefCell::new(String::new());
+        let _ = visitor.visit_seq(ProbeSeq { elem: &element, names: self.names });
+        let e = element.into_inner();
         self.say(&format!("[]{}", if e.is_empty() { "interface {}" } else { &e }))
     }
 

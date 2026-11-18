@@ -226,9 +226,9 @@ fn rule_is_active(rule: &Rule) -> bool {
 
 // ParseLifecycleConfigWithID - parses for a Lifecycle config and assigns
 /// unique id to rules with empty ID.
-pub fn parse_lifecycle_config_with_id<R: Read>(r: R) -> Result<Lifecycle> {
+pub fn parse_lifecycle_config_with_id<R: Read>(reader: R) -> Result<Lifecycle> {
     let mut lc = Lifecycle::default();
-    xml_new_decoder(r).decode_value(&mut lc)?;
+    xml_new_decoder(reader).decode_value(&mut lc)?;
     // assign a unique id for rules with empty ID
     for i in 0..lc.rules.len() {
         if lc.rules[i].id == "" {
@@ -278,8 +278,8 @@ impl Lifecycle {
     }
 
     /// FilterRules returns the rules filtered by the status, prefix and tags
-    pub(crate) fn filter_rules(&self, obj: &ObjectOpts) -> Vec<Rule> {
-        if obj.name == "" {
+    pub(crate) fn filter_rules(&self, object: &ObjectOpts) -> Vec<Rule> {
+        if object.name == "" {
             return Vec::new();
         }
         let mut rules: Vec<Rule> = Vec::new();
@@ -287,13 +287,13 @@ impl Lifecycle {
             if rule.status == DISABLED {
                 continue;
             }
-            if !obj.name.starts_with(&rule.get_prefix()) {
+            if !object.name.starts_with(&rule.get_prefix()) {
                 continue;
             }
-            if !rule.filter.test_tags(&obj.user_tags) {
+            if !rule.filter.test_tags(&object.user_tags) {
                 continue;
             }
-            if !obj.delete_marker && !rule.filter.by_size(obj.size) {
+            if !object.delete_marker && !rule.filter.by_size(object.size) {
                 continue;
             }
             rules.push(rule.clone());

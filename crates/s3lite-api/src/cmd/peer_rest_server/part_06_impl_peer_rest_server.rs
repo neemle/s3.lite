@@ -100,9 +100,9 @@ pub(crate) fn register_peer_rest_handlers(app: &'static AppState, gm: &grid::Man
         let s = server.clone();
         let mut hnd = grid::StreamTypeHandler::clone(&*CONSOLE_LOG_RPC);
         logger::fatal_if(
-            hnd.register_no_input(gm, Arc::new(move |ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
+            hnd.register_no_input(gm, Arc::new(move |ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
                 let s = s.clone();
-                async move { s.console_log_handler(ctx, params, out).await }.boxed()
+                async move { s.console_log_handler(ctx, parameters, out).await }.boxed()
             }), &[]).err().as_ref(),
             "unable to register handler",
             &[],

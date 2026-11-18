@@ -53,17 +53,17 @@ fn rust_reads_what_go_writes() {
     assert!(prof["heap"].is_empty());
 }
 
-fn encode<T: serde::Serialize>(vals: &[&T]) -> Vec<u8> {
+fn encode<T: serde::Serialize>(values: &[&T]) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     let mut enc = gob::new_encoder(&mut out);
-    for v in vals {
+    for v in values {
         enc.encode_value(*v).unwrap();
     }
     out
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// Rust -> Rust round trip of every type; the bytes are also written to .check/perf/rust_gob.json for the Go side

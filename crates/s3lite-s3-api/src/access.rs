@@ -78,17 +78,17 @@ pub(crate) struct IamAccess {
 
 #[async_trait::async_trait]
 impl S3Access for IamAccess {
-    async fn check(&self, cx: &mut S3AccessContext<'_>) -> S3Result<()> {
-        let op = cx.s3_op().name().to_string();
+    async fn check(&self, context: &mut S3AccessContext<'_>) -> S3Result<()> {
+        let op = context.s3_op().name().to_string();
         if op == "PostObject" {
             return Ok(()); // the form is signed by its fields: `post::post_object` identifies and authorizes the caller
         }
-        let call: SharedCall = cx.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
-        let (bucket, key) = split(cx.s3_path());
+        let call: SharedCall = context.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+        let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
         check_region(self.state, &prepared.head, &op)?;
-        let access_key = cx.credentials().map(|c| c.access_key.clone());
+        let access_key = context.credentials().map(|c| c.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.access_key.is_empty() {
             return Err(s3_error!(AccessDenied));
@@ -96,8 +96,8 @@ impl S3Access for IamAccess {
         if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op.as_str()) {
             authorize(self.state, &prepared.ctx, &prepared.head, &op).await?;
         }
-        cx.extensions_mut().insert(caller);
-        cx.extensions_mut().insert(prepared);
+        context.extensions_mut().insert(caller);
+        context.extensions_mut().insert(prepared);
         Ok(())
     }
 }
@@ -120,9 +120,9 @@ pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access
     let Some(ak) = access_key else {
         return Ok(Caller { cred: auth::Credentials::default(), owner: false });
     };
-    let (cred, owner, err) = sigv4_verify::check_key_valid(&AuthCtx::of(state), ctx, &head.session_token(), ak).await;
-    if err != ERR_NONE {
-        return Err(from_code(err));
+    let (cred, owner, error) = sigv4_verify::check_key_valid(&AuthCtx::of(state), ctx, &head.session_token(), ak).await;
+    if error != ERR_NONE {
+        return Err(from_code(error));
     }
     info.set_cred(cred.clone());
     info.set_owner(owner);

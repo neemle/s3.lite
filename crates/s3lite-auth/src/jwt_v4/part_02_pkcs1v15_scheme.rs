@@ -60,7 +60,7 @@ impl SigningMethodRSA {
 
 impl SigningMethod for SigningMethodRSA {
     fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
-        let sig = decode_segment(signature)?;
+        let signal = decode_segment(signature)?;
         let pubkey: rsa::RsaPublicKey = if let Some(k) = key.downcast_ref::<rsa::RsaPublicKey>() {
             k.clone()
         } else if let Some(PublicKey::Rsa(k)) = key.downcast_ref::<PublicKey>() {
@@ -78,7 +78,7 @@ impl SigningMethod for SigningMethodRSA {
         // Verify the signature
         // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
         pubkey
-            .verify(scheme, &hashed, &sig)
+            .verify(scheme, &hashed, &signal)
             .map_err(|_| anyhow!("crypto/rsa: verification error"))
     }
 
@@ -202,13 +202,13 @@ impl EcdsaPublicKey {
         use p256::ecdsa::signature::hazmat::PrehashVerifier;
         match (self, padded_rs(r, s, self.field_size())) {
             (EcdsaPublicKey::P256(k), Some(raw)) => {
-                p256::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
+                p256::ecdsa::Signature::from_slice(&raw).is_ok_and(|signal| k.verify_prehash(hashed, &signal).is_ok())
             }
             (EcdsaPublicKey::P384(k), Some(raw)) => {
-                p384::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
+                p384::ecdsa::Signature::from_slice(&raw).is_ok_and(|signal| k.verify_prehash(hashed, &signal).is_ok())
             }
             (EcdsaPublicKey::P521(k), Some(raw)) => {
-                p521::ecdsa::Signature::from_slice(&raw).is_ok_and(|sig| k.verify_prehash(hashed, &sig).is_ok())
+                p521::ecdsa::Signature::from_slice(&raw).is_ok_and(|signal| k.verify_prehash(hashed, &signal).is_ok())
             }
             _ => false,
         }
@@ -237,7 +237,7 @@ impl SigningMethodECDSA {
 impl SigningMethod for SigningMethodECDSA {
     fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
         // Decode the signature
-        let sig = decode_segment(signature)?;
+        let signal = decode_segment(signature)?;
         // Get the key
         let ecdsa_key: &EcdsaPublicKey = if let Some(k) = key.downcast_ref::<EcdsaPublicKey>() {
             k
@@ -246,10 +246,10 @@ impl SigningMethod for SigningMethodECDSA {
         } else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        if sig.len() != 2 * self.key_size {
+        if signal.len() != 2 * self.key_size {
             return Err(anyhow::Error::new(ERR_ECDSA_VERIFICATION));
         }
-        let (r, s) = sig.split_at(self.key_size);
+        let (r, s) = signal.split_at(self.key_size);
         // Create hasher
         let hashed = digest_of(self.hash, signing_string.as_bytes())?;
         // Verify the signature
@@ -270,16 +270,16 @@ impl SigningMethod for SigningMethodECDSA {
         // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
         let raw: Vec<u8> = match ecdsa_key {
             EcdsaPrivateKey::P256(k) => {
-                let sig: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                sig.to_bytes().to_vec()
+                let signal: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
+                signal.to_bytes().to_vec()
             }
             EcdsaPrivateKey::P384(k) => {
-                let sig: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                sig.to_bytes().to_vec()
+                let signal: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
+                signal.to_bytes().to_vec()
             }
             EcdsaPrivateKey::P521(k) => {
-                let sig: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                sig.to_bytes().to_vec()
+                let signal: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
+                signal.to_bytes().to_vec()
             }
         };
         if raw.len() != 2 * self.key_size {
@@ -317,13 +317,13 @@ impl SigningMethod for SigningMethodEd25519 {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
         // Decode the signature
-        let sig = decode_segment(signature)?;
+        let signal = decode_segment(signature)?;
         // Verify the signature
         let ok = (|| -> Option<()> {
             let pk: [u8; 32] = pk.as_slice().try_into().ok()?;
             let vk = ed25519_dalek::VerifyingKey::from_bytes(&pk).ok()?;
-            let sig: [u8; 64] = sig.as_slice().try_into().ok()?;
-            vk.verify_strict(signing_string.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig)).ok()
+            let signal: [u8; 64] = signal.as_slice().try_into().ok()?;
+            vk.verify_strict(signing_string.as_bytes(), &ed25519_dalek::Signature::from_bytes(&signal)).ok()
         })();
         match ok {
             Some(()) => Ok(()),
@@ -391,41 +391,41 @@ pub type MapClaims = Map<String, Value>;
 
 /// Helper methods of Go's MapClaims.
 pub trait MapClaimsExt {
-    fn verify_expires_at(&self, cmp: i64, req: bool) -> bool;
-    fn verify_issued_at(&self, cmp: i64, req: bool) -> bool;
-    fn verify_not_before(&self, cmp: i64, req: bool) -> bool;
-    fn verify_audience(&self, cmp: &str, req: bool) -> bool;
-    fn verify_issuer(&self, cmp: &str, req: bool) -> bool;
+    fn verify_expires_at(&self, cmp: i64, request: bool) -> bool;
+    fn verify_issued_at(&self, cmp: i64, request: bool) -> bool;
+    fn verify_not_before(&self, cmp: i64, request: bool) -> bool;
+    fn verify_audience(&self, cmp: &str, request: bool) -> bool;
+    fn verify_issuer(&self, cmp: &str, request: bool) -> bool;
 }
 
 impl MapClaimsExt for MapClaims {
     // VerifyExpiresAt compares the exp claim against cmp (cmp <= exp).
-    fn verify_expires_at(&self, cmp: i64, req: bool) -> bool {
-        self.get("exp").and_then(number_of).map_or(!req, |exp| cmp as f64 <= exp)
+    fn verify_expires_at(&self, cmp: i64, request: bool) -> bool {
+        self.get("exp").and_then(number_of).map_or(!request, |exp| cmp as f64 <= exp)
     }
 
     // VerifyIssuedAt compares the iat claim against cmp (cmp >= iat).
-    fn verify_issued_at(&self, cmp: i64, req: bool) -> bool {
-        self.get("iat").and_then(number_of).map_or(!req, |iat| cmp as f64 >= iat)
+    fn verify_issued_at(&self, cmp: i64, request: bool) -> bool {
+        self.get("iat").and_then(number_of).map_or(!request, |iat| cmp as f64 >= iat)
     }
 
     // VerifyNotBefore compares the nbf claim against cmp (cmp >= nbf).
-    fn verify_not_before(&self, cmp: i64, req: bool) -> bool {
-        self.get("nbf").and_then(number_of).map_or(!req, |nbf| cmp as f64 >= nbf)
+    fn verify_not_before(&self, cmp: i64, request: bool) -> bool {
+        self.get("nbf").and_then(number_of).map_or(!request, |nbf| cmp as f64 >= nbf)
     }
 
-    fn verify_audience(&self, cmp: &str, req: bool) -> bool {
+    fn verify_audience(&self, cmp: &str, request: bool) -> bool {
         match self.get("aud") {
             Some(Value::String(s)) => s == cmp,
             Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some(cmp)),
-            _ => !req,
+            _ => !request,
         }
     }
 
-    fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
+    fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
         match self.get("iss") {
             Some(Value::String(s)) => s == cmp,
-            _ => !req,
+            _ => !request,
         }
     }
 }
@@ -490,8 +490,8 @@ impl Serialize for NumericDate {
 }
 
 impl<'de> Deserialize<'de> for NumericDate {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let v = Value::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let v = Value::deserialize(deserializer)?;
         let f = number_of(&v).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
         let secs = f.floor() as i64;
         let nanos = ((f - f.floor()) * 1e9) as u32;
@@ -518,8 +518,8 @@ impl Serialize for ClaimStrings {
 }
 
 impl<'de> Deserialize<'de> for ClaimStrings {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        match Value::deserialize(d)? {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
             Value::Null => Ok(ClaimStrings(Vec::new())),
             Value::String(s) => Ok(ClaimStrings(vec![s])),
             Value::Array(a) => {
@@ -561,24 +561,24 @@ pub(super) fn claim_strings_is_empty(c: &ClaimStrings) -> bool {
 }
 
 impl RegisteredClaims {
-    pub fn verify_audience(&self, cmp: &str, req: bool) -> bool {
+    pub fn verify_audience(&self, cmp: &str, request: bool) -> bool {
         if self.audience.0.is_empty() {
-            return !req;
+            return !request;
         }
         self.audience.0.iter().any(|a| a == cmp)
     }
-    pub fn verify_expires_at(&self, cmp: Timestamp, req: bool) -> bool {
-        self.expires_at.map_or(!req, |e| cmp < e.0)
+    pub fn verify_expires_at(&self, cmp: Timestamp, request: bool) -> bool {
+        self.expires_at.map_or(!request, |e| cmp < e.0)
     }
-    pub fn verify_issued_at(&self, cmp: Timestamp, req: bool) -> bool {
-        self.issued_at.map_or(!req, |e| cmp >= e.0)
+    pub fn verify_issued_at(&self, cmp: Timestamp, request: bool) -> bool {
+        self.issued_at.map_or(!request, |e| cmp >= e.0)
     }
-    pub fn verify_not_before(&self, cmp: Timestamp, req: bool) -> bool {
-        self.not_before.map_or(!req, |e| cmp >= e.0)
+    pub fn verify_not_before(&self, cmp: Timestamp, request: bool) -> bool {
+        self.not_before.map_or(!request, |e| cmp >= e.0)
     }
-    pub fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
+    pub fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
         if self.issuer == "" {
-            return !req;
+            return !request;
         }
         self.issuer == cmp
     }

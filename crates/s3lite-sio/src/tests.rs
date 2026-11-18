@@ -126,8 +126,8 @@ mod internals {
     #[test]
     fn a_nonce_that_is_not_96_bits_is_an_invariant_violation() {
         let aead = AEAD::new(AES_GCM, &[0; 32]).unwrap();
-        let msg = catch_panic(|| aead.seal(&[0; 5], b"", b"x")).expect_err("must panic");
-        assert!(!msg.is_empty());
+        let message = catch_panic(|| aead.seal(&[0; 5], b"", b"x")).expect_err("must panic");
+        assert!(!message.is_empty());
         let ok = aead.seal(&[0; 12], b"", b"x");
         assert_eq!(ok.len(), 17);
         assert_eq!(aead.open(&[0; 12], b"", &ok).unwrap(), b"x");

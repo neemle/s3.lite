@@ -45,11 +45,11 @@ fn pb_int(out: &mut Vec<u8>, field: u32, v: i32) {
     pb_varint(out, v as i64 as u64);
 }
 
-fn pb_read_varint(b: &mut &[u8]) -> Result<u64> {
+fn pb_read_varint(bytes: &mut &[u8]) -> Result<u64> {
     let (mut v, mut shift) = (0u64, 0u32);
     loop {
-        let (c, rest) = b.split_first().ok_or_else(|| anyhow!("stan: truncated protobuf message"))?;
-        *b = rest;
+        let (c, rest) = bytes.split_first().ok_or_else(|| anyhow!("stan: truncated protobuf message"))?;
+        *bytes = rest;
         v |= ((c & 0x7f) as u64) << shift;
         if c & 0x80 == 0 {
             return Ok(v);
@@ -62,32 +62,32 @@ fn pb_read_varint(b: &mut &[u8]) -> Result<u64> {
 }
 
 // pbTake - splits the next n bytes off the message.
-fn pb_take<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
-    if b.len() < n {
+fn pb_take<'a>(bytes: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
+    if bytes.len() < n {
         return Err(anyhow!("stan: truncated protobuf field"));
     }
-    let (head, rest) = b.split_at(n);
-    *b = rest;
+    let (head, rest) = bytes.split_at(n);
+    *bytes = rest;
     Ok(head)
 }
 
 // pbParse - decodes a message into (field number, varint value, bytes value) triples.
-fn pb_parse(mut b: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
+fn pb_parse(mut bytes: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
     let mut out = Vec::new();
-    while !b.is_empty() {
-        let key = pb_read_varint(&mut b)?;
+    while !bytes.is_empty() {
+        let key = pb_read_varint(&mut bytes)?;
         let (field, wire) = ((key >> 3) as u32, key & 7);
         match wire {
-            0 => out.push((field, pb_read_varint(&mut b)?, Vec::new())),
+            0 => out.push((field, pb_read_varint(&mut bytes)?, Vec::new())),
             2 => {
-                let n = pb_read_varint(&mut b)? as usize;
-                out.push((field, 0, pb_take(&mut b, n)?.to_vec()));
+                let n = pb_read_varint(&mut bytes)? as usize;
+                out.push((field, 0, pb_take(&mut bytes, n)?.to_vec()));
             }
             1 => {
-                pb_take(&mut b, 8)?;
+                pb_take(&mut bytes, 8)?;
             }
             5 => {
-                pb_take(&mut b, 4)?;
+                pb_take(&mut bytes, 4)?;
             }
             w => return Err(anyhow!("stan: unsupported protobuf wire type {w}")),
         }
@@ -178,8 +178,8 @@ impl StanConn {
 
     fn pub_msg(&self, subject: &str, data: &[u8]) -> (String, String, bytes::Bytes) {
         let guid = uuid::Uuid::new_v4().simple().to_string();
-        let msg = encode_pub_msg(&self.client_id, &guid, subject, data, &self.conn_id);
-        (guid, format!("{}.{}", self.pub_prefix, subject), msg.into())
+        let message = encode_pub_msg(&self.client_id, &guid, subject, data, &self.conn_id);
+        (guid, format!("{}.{}", self.pub_prefix, subject), message.into())
     }
 
     fn check_ack(guid: &str, payload: &[u8]) -> Result<()> {
@@ -205,7 +205,7 @@ impl StanConn {
 
     // PublishAsync - publishes without waiting for the ack; the ack is checked in the background. Returns the GUID.
     pub fn publish_async(&self, subject: &str, data: &[u8]) -> Result<String> {
-        let (guid, subj, msg) = self.pub_msg(subject, data);
+        let (guid, subj, message) = self.pub_msg(subject, data);
         let nc = self.nc.clone();
         let sem = self.inflight.clone();
         let ack_wait = self.ack_wait;
@@ -214,18 +214,18 @@ impl StanConn {
         let permit = nats_block(sem.acquire_owned()).map_err(|e| anyhow!("stan: {e}"))?;
         tokio::spawn(async move {
             let _permit = permit;
-            check_async_publish_ack(nc, subj, msg, ack_wait, g).await;
+            check_async_publish_ack(nc, subj, message, ack_wait, g).await;
         });
         Ok(guid)
     }
 
     // Publish - publishes and waits for the server ack.
     pub fn publish(&self, subject: &str, data: &[u8]) -> Result<()> {
-        let (guid, subj, msg) = self.pub_msg(subject, data);
+        let (guid, subj, message) = self.pub_msg(subject, data);
         let ack_wait = self.ack_wait;
         let nc = self.nc.clone();
-        let resp = nats_block(async move { tokio::time::timeout(ack_wait, nc.request(subj, msg)).await });
-        match resp {
+        let response = nats_block(async move { tokio::time::timeout(ack_wait, nc.request(subj, message)).await });
+        match response {
             Ok(Ok(m)) => Self::check_ack(&guid, &m.payload),
             Ok(Err(e)) => Err(anyhow!("stan: publish failed: {e}")),
             Err(_) => Err(anyhow!("stan: publish ack timeout")),
@@ -246,8 +246,8 @@ impl StanConn {
         if subj.is_empty() {
             return Ok(());
         }
-        let resp = nats_block(async move { tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subj, req.into())).await });
-        match resp {
+        let response = nats_block(async move { tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subj, req.into())).await });
+        match response {
             Ok(Ok(m)) => {
                 let e = pb_string(&pb_parse(&m.payload)?, 1);
                 if e.is_empty() {
@@ -287,12 +287,12 @@ async fn spawn_heartbeat_responder(nc: &NatsConn, hb_inbox: &str) -> Result<toki
 async fn stan_handshake(nc: &NatsConn, cluster_id: &str, client_id: &str, hb_inbox: &str, conn_id: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
     let req = encode_connect_request(client_id, hb_inbox, conn_id, STAN_DEFAULT_PING_INTERVAL, STAN_DEFAULT_PING_MAX_OUT);
     let subject = format!("{STAN_DEFAULT_DISCOVER_PREFIX}.{cluster_id}");
-    let resp = match tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subject, req.into())).await {
+    let response = match tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subject, req.into())).await {
         Ok(Ok(m)) => m,
         Ok(Err(e)) => return Err(anyhow!("stan: connect request failed: {e} (nats: no responders / bad cluster id?)")),
         Err(_) => return Err(anyhow!("stan: connect request timeout (cluster id {cluster_id:?})")),
     };
-    let f = pb_parse(&resp.payload)?;
+    let f = pb_parse(&response.payload)?;
     let err_str = pb_string(&f, 5);
     if !err_str.is_empty() {
         return Err(anyhow!("stan: {err_str}"));
@@ -314,8 +314,8 @@ fn spawn_pinger(c: NatsConn, subj: String, id: Vec<u8>, interval: i32) -> tokio:
 }
 
 // Waits for the ack of an async publish and reports a failure.
-async fn check_async_publish_ack(nc: NatsConn, subj: String, msg: bytes::Bytes, ack_wait: Duration, guid: String) {
-    match tokio::time::timeout(ack_wait, nc.request(subj, msg)).await {
+async fn check_async_publish_ack(nc: NatsConn, subj: String, message: bytes::Bytes, ack_wait: Duration, guid: String) {
+    match tokio::time::timeout(ack_wait, nc.request(subj, message)).await {
         Ok(Ok(m)) => {
             if let Err(e) = StanConn::check_ack(&guid, &m.payload) {
                 eprintln!("stan: async publish {guid} failed: {e}");

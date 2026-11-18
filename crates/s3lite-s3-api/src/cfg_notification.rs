@@ -11,32 +11,32 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_bucket_notification_configuration(
-    req: S3Request<PutBucketNotificationConfigurationInput>,
+    request: S3Request<PutBucketNotificationConfigurationInput>,
 ) -> S3Result<S3Response<PutBucketNotificationConfigurationOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("PutBucketNotification", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let config = parsed(&cx, &req.input.notification_configuration)?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
-    cx.state
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("PutBucketNotification", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let config = parsed(&context, &request.input.notification_configuration)?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    context.state
         .buckets
         .bucket_metadata_sys
-        .update(&cx.ctx, &bucket, BUCKET_NOTIFICATION_CONFIG, data)
+        .update(&context.ctx, &bucket, BUCKET_NOTIFICATION_CONFIG, data)
         .await
-        .map_err(|e| cx.fail(&e))?;
-    cx.state.notify.event_notifier.add_rules_map(&bucket, config.to_rules_map());
+        .map_err(|e| context.fail(&e))?;
+    context.state.notify.event_notifier.add_rules_map(&bucket, config.to_rules_map());
     Ok(S3Response::new(PutBucketNotificationConfigurationOutput::default()))
 }
 
 /// The queues of the request, each naming a known target with valid filter rules; other failures are a malformed
 /// document.
-fn parsed(cx: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
+fn parsed(context: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
-    let region = cx.state.cfg.site.read().region();
-    let targets = &cx.state.notify.event_notifier.target_list;
-    event::parse_config(xml.as_slice(), &region, targets).map_err(|err| {
-        if event::is_event_error(&err) {
-            cx.fail(&err)
+    let region = context.state.cfg.site.read().region();
+    let targets = &context.state.notify.event_notifier.target_list;
+    event::parse_config(xml.as_slice(), &region, targets).map_err(|error| {
+        if event::is_event_error(&error) {
+            context.fail(&error)
         } else {
             malformed("The XML you provided was not well-formed")
         }
@@ -44,20 +44,20 @@ fn parsed(cx: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
 }
 
 pub(crate) async fn get_bucket_notification_configuration(
-    req: S3Request<GetBucketNotificationConfigurationInput>,
+    request: S3Request<GetBucketNotificationConfigurationInput>,
 ) -> S3Result<S3Response<GetBucketNotificationConfigurationOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("GetBucketNotification", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let stored = cx
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("GetBucketNotification", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let stored = context
         .state
         .buckets
         .bucket_metadata_sys
         .get_notification_config(&bucket)
         .await
-        .map_err(|e| cx.fail(&e))?;
-    let config = current(&cx, stored.map(|c| (*c).clone()).unwrap_or_default())?;
-    let xml = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
+        .map_err(|e| context.fail(&e))?;
+    let config = current(&context, stored.map(|c| (*c).clone()).unwrap_or_default())?;
+    let xml = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
     let dto: NotificationConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetBucketNotificationConfigurationOutput {
         event_bridge_configuration: dto.event_bridge_configuration,
@@ -69,12 +69,12 @@ pub(crate) async fn get_bucket_notification_configuration(
 
 /// The stored configuration with the region set; a queue whose target no longer exists is left out (older versions let
 /// such entries in, the answer must not fail for them).
-fn current(cx: &Cx, mut config: Config) -> S3Result<Config> {
-    let region = cx.state.cfg.site.read().region();
+fn current(context: &Cx, mut config: Config) -> S3Result<Config> {
+    let region = context.state.cfg.site.read().region();
     config.set_region(&region);
-    if let Err(err) = config.ensure_valid(&region, &cx.state.notify.event_notifier.target_list) {
-        let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&err) else {
-            return Err(cx.fail(&err));
+    if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list) {
+        let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) else {
+            return Err(context.fail(&error));
         };
         config.queue_list.retain(|queue| queue.arn != stale.arn);
     }

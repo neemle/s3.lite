@@ -57,33 +57,33 @@ impl Gate {
     }
 }
 
-pub(crate) async fn get_object(req: S3Request<GetObjectInput>) -> S3Result<S3Response<GetObjectOutput>> {
-    let i = &req.input;
-    let mut rd = Read::begin("GetObject", &req, &i.bucket, &i.key).await?;
+pub(crate) async fn get_object(request: S3Request<GetObjectInput>) -> S3Result<S3Response<GetObjectOutput>> {
+    let i = &request.input;
+    let mut rd = Read::begin("GetObject", &request, &i.bucket, &i.key).await?;
     let gate = Arc::new(Gate::default());
     rd.opts.check_precond_fn = Some(precondition_fn(&rd, gate.clone()));
     rd.opts.fast_get_obj_info = true;
     let (reader, proxied) = match open(&rd).await {
         Ok(gr) => (gr, false),
-        Err(err) => recover(&rd, &gate, err).await?,
+        Err(error) => recover(&rd, &gate, error).await?,
     };
     respond(rd, &gate, reader, proxied).await
 }
 
-async fn open(rd: &Read) -> anyhow::Result<GetObjectReader> {
-    let request = ReadRequest { rs: rd.rs.clone(), h: rd.cx.head.headers.clone() };
-    let target = ObjectRef::new(&rd.bucket, &rd.key);
-    rd.cx.objects.get_object_n_info(&rd.cx.ctx, target, request, rd.opts.clone()).await
+async fn open(reader: &Read) -> anyhow::Result<GetObjectReader> {
+    let request = ReadRequest { rs: reader.rs.clone(), h: reader.cx.head.headers.clone() };
+    let target = ObjectRef::new(&reader.bucket, &reader.key);
+    reader.cx.objects.get_object_n_info(&reader.cx.ctx, target, request, reader.opts.clone()).await
 }
 
 /// The object layer calls this with the stored info before it opens the data; true stops the read, the gate keeps why.
-fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
-    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), head: rd.cx.head.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
-    let cx = Arc::new(cx);
+fn precondition_fn(reader: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
+    let (context, options) = (Cx { ctx: reader.cx.ctx.clone(), head: reader.cx.head.clone(), objects: reader.cx.objects.clone(), state: reader.cx.state }, reader.opts.clone());
+    let context = Arc::new(context);
     Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
-        let (cx, opts, gate) = (cx.clone(), opts.clone(), gate.clone());
+        let (context, options, gate) = (context.clone(), options.clone(), gate.clone());
         Box::pin(async move {
-            let verdict = judge(&cx, &opts, oi.clone()).await;
+            let verdict = judge(&context, &options, oi.clone()).await;
             let stop = verdict.is_some();
             gate.set(oi.user_tags, verdict);
             stop
@@ -92,15 +92,15 @@ fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
 }
 
 /// Authorization with the stored tags, decryption of the info and the conditional headers, in this order.
-async fn judge(cx: &Cx, opts: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Error> {
-    let code = authorize_versioned_request_with_existing_tags(&cx.auth(), &cx.ctx, &cx.head, (policy::GET_OBJECT_ACTION, &opts.version_id), &oi.user_tags).await;
+async fn judge(context: &Cx, options: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Error> {
+    let code = authorize_versioned_request_with_existing_tags(&context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &options.version_id), &oi.user_tags).await;
     if code != ERR_NONE {
-        return Some(cx.deny(code));
+        return Some(context.deny(code));
     }
-    if let (_, Some(err)) = decrypt_object_info((&cx.state.cfg, &cx.ctx), &mut oi, Some(&cx.head)).await {
-        return Some(from_err(&cx.ctx, &err));
+    if let (_, Some(error)) = decrypt_object_info((&context.state.cfg, &context.ctx), &mut oi, Some(&context.head)).await {
+        return Some(from_err(&context.ctx, &error));
     }
-    precond::verdict(cx, &oi, opts)
+    precond::verdict(context, &oi, options)
 }
 
 /// A read that failed: replication may serve it from a target, else the error is the answer (after the authorization
@@ -121,16 +121,16 @@ async fn recover(rd: &Read, gate: &Gate, err: Error) -> S3Result<(GetObjectReade
 
 /// Proxies the read to a replication target when active-active replication is in place and the caller may read.
 async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
-    let (state, cx) = (rd.cx.state, &rd.cx);
-    let targets = get_proxy_targets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorize_versioned_request_with_potential_tags(&cx.auth(), &cx.ctx, &cx.head, (policy::GET_OBJECT_ACTION, &rd.opts.version_id)).await;
+    let (state, context) = (rd.cx.state, &rd.cx);
+    let targets = get_proxy_targets(state, &context.ctx, &rd.bucket, &rd.key, &rd.opts).await;
+    let allowed = authorize_versioned_request_with_potential_tags(&context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &rd.opts.version_id)).await;
     if targets.empty() || allowed != ERR_NONE {
         return (None, ProxyResult::default());
     }
     let stats = current_replication_stats(&state.repl);
     stats.inc_proxy(&rd.bucket, GET_OBJECT_API, false);
     let rs = rd.rs.as_ref();
-    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cfg, &state.repl, &cx.ctx, &rd.bucket, &rd.key, rs, cx.head.headers.clone(), rd.opts.clone(), &targets).await;
+    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cfg, &state.repl, &context.ctx, &rd.bucket, &rd.key, rs, context.head.headers.clone(), rd.opts.clone(), &targets).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.inc_proxy(&rd.bucket, GET_OBJECT_API, true);
@@ -145,31 +145,31 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     (None, proxy)
 }
 
-fn log_proxy_failure(rd: &Read, failure: Error) {
+fn log_proxy_failure(reader: &Read, failure: Error) {
     let text = failure.to_string();
-    let err = error_resp_to_object_error(failure, &[&rd.bucket, &rd.key]);
+    let err = error_resp_to_object_error(failure, &[&reader.bucket, &reader.key]);
     let expected = is_err_bucket_not_found(&err) || is_err_object_not_found(&err) || is_err_version_not_found(&err);
     if !(expected || is_err_precondition_failed(&err) || is_err_invalid_range(&err)) {
-        let msg = format!("Proxying request (replication) failed for {}/{}({}) - {}", rd.bucket, rd.key, rd.opts.version_id, text);
-        repl_log_if(&rd.cx.ctx, Some(anyhow::anyhow!(msg)), &[]);
+        let message = format!("Proxying request (replication) failed for {}/{}({}) - {}", reader.bucket, reader.key, reader.opts.version_id, text);
+        repl_log_if(&reader.cx.ctx, Some(anyhow::anyhow!(message)), &[]);
     }
 }
 
 /// The error answer of a read that failed and was not served by a proxy.
-async fn refuse(rd: &Read, gate: &Gate, failed: (&Error, Option<&ObjectInfo>), proxy: &ProxyResult) -> S3Error {
+async fn refuse(reader: &Read, gate: &Gate, failed: (&Error, Option<&ObjectInfo>), proxy: &ProxyResult) -> S3Error {
     // The precondition callback already decided (conditional header, authorization with the stored tags, decryption).
     if let Some(verdict) = gate.take_verdict() {
         return verdict;
     }
     let (err, info) = failed;
     let read_err: &Error = proxy.err.as_deref().unwrap_or(err);
-    if let Err(denied) = rd.authorize_failed(gate.tags().as_deref(), read_err).await {
+    if let Err(denied) = reader.authorize_failed(gate.tags().as_deref(), read_err).await {
         return denied;
     }
     if let Some(proxy_err) = &proxy.err {
-        return rd.cx.fail(proxy_err);
+        return reader.cx.fail(proxy_err);
     }
-    rd.marker_error(err, info, HeaderMap::new(), false).await
+    reader.marker_error(err, info, HeaderMap::new(), false).await
 }
 
 /// Closes the reader (and so releases the namespace lock it holds) unless the body task took it over.
@@ -198,16 +198,16 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
     let mut reader = Closing(Some(gr));
     let stored = reader.info();
     admit(&rd, gate, &stored, proxied).await?;
-    let mut oi = stored;
-    rd.filter_lock(&mut oi).await;
+    let mut object_info = stored;
+    rd.filter_lock(&mut object_info).await;
     let mut sink = Sink::default();
-    encryption_headers(&rd, &mut sink.headers, &mut oi).await;
-    rd.object_headers(&mut sink.headers, &oi).await?;
+    encryption_headers(&rd, &mut sink.headers, &mut object_info).await;
+    rd.object_headers(&mut sink.headers, &object_info).await?;
     let part_request = rd.rs.is_some() || rd.opts.part_number > 0;
     if part_request {
         sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
     }
-    let args = rd.event_args(event::OBJECT_ACCESSED_GET, &oi, &mut sink.headers).await;
+    let args = rd.event_args(event::OBJECT_ACCESSED_GET, &object_info, &mut sink.headers).await;
     let body = match reader.take() {
         Some(gr) => Some(open_body(&rd.cx, pump(rd.cx.state, gr, args)).await?),
         None => None,
@@ -217,23 +217,23 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
 
 /// The checks of an opened object: authorization with its tags when the precondition callback did not see them, the
 /// expiry rule and the replication heal queue (both only for the local copy).
-async fn admit(rd: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3Result<()> {
+async fn admit(reader: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3Result<()> {
     if gate.tags().is_none() {
-        rd.authorize_existing(&stored.user_tags).await?;
+        reader.authorize_existing(&stored.user_tags).await?;
     }
     if !proxied {
-        rd.expire_on_read(stored, LC_EVENT_SRC_S3_GET_OBJECT).await?;
-        rd.queue_heal(stored).await;
+        reader.expire_on_read(stored, LC_EVENT_SRC_S3_GET_OBJECT).await?;
+        reader.queue_heal(stored).await;
     }
     Ok(())
 }
 
 /// SSE response headers of an encrypted object; the stored ETag of an SSE-C/KMS object is replaced by the one S3 shows.
-async fn encryption_headers(rd: &Read, w: &mut HeaderMap, oi: &mut ObjectInfo) {
+async fn encryption_headers(reader: &Read, w: &mut HeaderMap, oi: &mut ObjectInfo) {
     let (_, encrypted) = crypto::is_encrypted(&oi.user_defined);
     if encrypted {
-        sse_headers(w, &rd.cx.head.headers, oi);
-        oi.e_tag = get_decrypted_e_tag(&rd.cx.state.cfg, &rd.cx.head.headers, oi, false).await;
+        sse_headers(w, &reader.cx.head.headers, oi);
+        oi.e_tag = get_decrypted_e_tag(&reader.cx.state.cfg, &reader.cx.head.headers, oi, false).await;
     }
 }
 
@@ -245,35 +245,35 @@ fn reply(body: Option<StreamingBlob>, sink: Sink) -> S3Response<GetObjectOutput>
         content_range: non_empty(&sink.get("Content-Range")),
         ..Default::default()
     };
-    let mut resp = S3Response::new(out);
-    sink.apply(&mut resp);
-    resp
+    let mut response = S3Response::new(out);
+    sink.apply(&mut response);
+    response
 }
 
 /// Reads the object on its own task (the reader is not `Sync`, the stream of s3s must be) and closes it at the end,
 /// which releases the namespace lock the reader holds. The access event goes out once the whole object was read.
 fn pump(state: &'static AppState, mut gr: GetObjectReader, args: EventArgs) -> mpsc::Receiver<Result<Bytes, std::io::Error>> {
-    let (tx, rx) = mpsc::channel(4);
+    let (sender, receiver) = mpsc::channel(4);
     tokio::spawn(async move {
-        let finished = stream(&mut gr, &tx).await;
+        let finished = stream(&mut gr, &sender).await;
         let _ = gr.close();
         if finished {
             send_event_to(state, args);
         }
     });
-    rx
+    receiver
 }
 
 /// Copies the object into the channel; true when the object was read to its end.
-async fn stream(gr: &mut GetObjectReader, tx: &mpsc::Sender<Result<Bytes, std::io::Error>>) -> bool {
+async fn stream(gr: &mut GetObjectReader, sender: &mpsc::Sender<Result<Bytes, std::io::Error>>) -> bool {
     loop {
-        let mut buf = BytesMut::with_capacity(64 * 1024);
-        match gr.read_buf(&mut buf).await {
+        let mut buffer = BytesMut::with_capacity(64 * 1024);
+        match gr.read_buf(&mut buffer).await {
             Ok(0) => return true,
-            Ok(_) if tx.send(Ok(buf.freeze())).await.is_ok() => {}
+            Ok(_) if sender.send(Ok(buffer.freeze())).await.is_ok() => {}
             Ok(_) => return false,
             Err(e) => {
-                let _ = tx.send(Err(e)).await;
+                let _ = sender.send(Err(e)).await;
                 return false;
             }
         }
@@ -282,18 +282,18 @@ async fn stream(gr: &mut GetObjectReader, tx: &mpsc::Sender<Result<Bytes, std::i
 
 /// The body stream once the first block was read: the old handler wrote nothing before the first read succeeded, so a
 /// read that fails right away (not enough shards left) is an error response, not a 200 that dies without a body.
-async fn open_body(cx: &Cx, rx: mpsc::Receiver<Result<Bytes, std::io::Error>>) -> S3Result<StreamingBlob> {
-    match after_first_block(rx).await {
+async fn open_body(context: &Cx, receiver: mpsc::Receiver<Result<Bytes, std::io::Error>>) -> S3Result<StreamingBlob> {
+    match after_first_block(receiver).await {
         Ok(stream) => Ok(StreamingBlob::wrap(stream)),
-        Err(e) => Err(cx.fail(&Error::from(e))),
+        Err(e) => Err(context.fail(&Error::from(e))),
     }
 }
 
 async fn after_first_block(
-    mut rx: mpsc::Receiver<Result<Bytes, std::io::Error>>,
+    mut receiver: mpsc::Receiver<Result<Bytes, std::io::Error>>,
 ) -> Result<impl Stream<Item = Result<Bytes, std::io::Error>> + Send + Sync + 'static, std::io::Error> {
-    let first = rx.recv().await.transpose()?;
-    Ok(futures::stream::iter(first.map(Ok::<Bytes, std::io::Error>)).chain(PipeStream(rx)))
+    let first = receiver.recv().await.transpose()?;
+    Ok(futures::stream::iter(first.map(Ok::<Bytes, std::io::Error>)).chain(PipeStream(receiver)))
 }
 
 struct PipeStream(mpsc::Receiver<Result<Bytes, std::io::Error>>);
@@ -311,18 +311,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_read_that_fails_at_once_is_an_error() {
-        let (tx, rx) = mpsc::channel(4);
-        tx.send(Err(std::io::Error::other("insufficient read quorum"))).await.unwrap();
-        assert!(after_first_block(rx).await.is_err());
+        let (sender, receiver) = mpsc::channel(4);
+        sender.send(Err(std::io::Error::other("insufficient read quorum"))).await.unwrap();
+        assert!(after_first_block(receiver).await.is_err());
     }
 
     #[tokio::test]
     async fn the_first_block_stays_in_front_of_the_rest() {
-        let (tx, rx) = mpsc::channel(4);
-        tx.send(Ok(Bytes::from_static(b"ab"))).await.unwrap();
-        tx.send(Err(std::io::Error::other("lost shard"))).await.unwrap();
-        drop(tx);
-        let items: Vec<_> = after_first_block(rx).await.unwrap().collect().await;
+        let (sender, receiver) = mpsc::channel(4);
+        sender.send(Ok(Bytes::from_static(b"ab"))).await.unwrap();
+        sender.send(Err(std::io::Error::other("lost shard"))).await.unwrap();
+        drop(sender);
+        let items: Vec<_> = after_first_block(receiver).await.unwrap().collect().await;
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].as_ref().unwrap(), &Bytes::from_static(b"ab"));
         assert!(items[1].is_err());
@@ -330,8 +330,8 @@ mod tests {
 
     #[tokio::test]
     async fn an_empty_object_is_an_empty_stream() {
-        let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
-        drop(tx);
-        assert_eq!(after_first_block(rx).await.unwrap().count().await, 0);
+        let (sender, receiver) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+        drop(sender);
+        assert_eq!(after_first_block(receiver).await.unwrap().count().await, 0);
     }
 }

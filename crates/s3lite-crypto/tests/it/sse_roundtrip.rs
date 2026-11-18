@@ -60,12 +60,12 @@ async fn sse_s3_batch_unseal_checks_counts_and_cancellation() {
     let (buckets, objects) = (vec!["b".to_string()], vec!["o".to_string()]);
     let keys = S3.unseal_object_keys(CancellationToken::new(), Some(&k), &[md.clone()], &buckets, &objects).await.unwrap();
     assert!(keys.len() == 1 && keys[0] == key);
-    let err = S3.unseal_object_keys(CancellationToken::new(), Some(&k), &[md.clone()], &buckets, &[]).await.err_of();
-    assert!(text(&err).contains("invalid metadata/object count"));
+    let error = S3.unseal_object_keys(CancellationToken::new(), Some(&k), &[md.clone()], &buckets, &[]).await.err_of();
+    assert!(text(&error).contains("invalid metadata/object count"));
     let cancelled = CancellationToken::new();
     cancelled.cancel();
-    let err = S3.unseal_object_keys(cancelled, Some(&k), &[md], &buckets, &objects).await.err_of();
-    assert!(text(&err).contains("context canceled"));
+    let error = S3.unseal_object_keys(cancelled, Some(&k), &[md], &buckets, &objects).await.err_of();
+    assert!(text(&error).contains("context canceled"));
     assert!(S3.unseal_object_keys(CancellationToken::new(), None, &[], &[], &[]).await.is_err());
 }
 

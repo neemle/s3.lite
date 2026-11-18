@@ -11,12 +11,12 @@ type PoolsResult<'a> = std::result::Result<&'a ErasureServerPools, AdminErr>;
 impl AdminAPIHandlers {
     /// The erasure pools of the object layer for the pool calls: they do not exist with the legacy argument style (no
     /// ellipses) nor on a single set.
-    fn erasure_pools<'a>(&self, c: &AdminCall, object_api: &'a Arc<dyn ObjectLayer>) -> PoolsResult<'a> {
+    fn erasure_pools<'a>(&self, call: &AdminCall, object_api: &'a Arc<dyn ObjectLayer>) -> PoolsResult<'a> {
         // Legacy args style such as non-ellipses style is not supported with this API.
         if self.app.rt.endpoints.read().legacy() {
-            return Err(c.fail(ERR_NOT_IMPLEMENTED));
+            return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| c.fail(ERR_NOT_IMPLEMENTED))
+        object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))
     }
 
     /// The index of the pool a call names: `pool` is its index with `by-id=true`, else its command line argument.
@@ -29,88 +29,88 @@ impl AdminAPIHandlers {
     }
 
     /// The pool indices of the comma separated `pool` of a decommission call.
-    fn decommission_indices(&self, c: &AdminCall, z: &ErasureServerPools) -> std::result::Result<Vec<i32>, AdminErr> {
-        let by_id = c.form("by-id") == "true";
-        let invalid = || c.fail_err(&anyhow::Error::new(RequestError::InvalidArgument));
-        c.form("pool").split(',').map(|pool| {
+    fn decommission_indices(&self, call: &AdminCall, erasure_server_pools: &ErasureServerPools) -> std::result::Result<Vec<i32>, AdminErr> {
+        let by_id = call.form("by-id") == "true";
+        let invalid = || call.fail_err(&anyhow::Error::new(RequestError::InvalidArgument));
+        call.form("pool").split(',').map(|pool| {
             // We didn't find any matching pools, invalid input
-            let idx = if by_id { pool.parse::<i32>().map_err(|_| invalid())? } else { self.app.rt.endpoints.read().get_pool_idx(pool) as i32 };
-            usize::try_from(idx).ok().filter(|&i| i < z.server_pools.len()).map(|_| idx).ok_or_else(invalid)
+            let index = if by_id { pool.parse::<i32>().map_err(|_| invalid())? } else { self.app.rt.endpoints.read().get_pool_idx(pool) as i32 };
+            usize::try_from(index).ok().filter(|&i| i < erasure_server_pools.server_pools.len()).map(|_| index).ok_or_else(invalid)
         }).collect()
     }
 
     // StartDecommission - POST /api/v1/pools/{pool}/decommission
-    pub async fn start_decommission(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
-        let z = self.erasure_pools(&c, &object_api)?;
+    pub async fn start_decommission(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
+        let z = self.erasure_pools(&call, &object_api)?;
         if z.server_pools.len() == 1 {
-            return Err(c.fail(ERR_NOT_IMPLEMENTED));
+            return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
         if z.is_decommission_running() {
-            return Err(c.fail_err(&anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning)));
+            return Err(call.fail_err(&anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning)));
         }
-        if z.is_rebalance_started(&c.ctx).await {
-            return Err(c.fail(ERR_ADMIN_REBALANCE_ALREADY_STARTED));
+        if z.is_rebalance_started(&call.ctx).await {
+            return Err(call.fail(ERR_ADMIN_REBALANCE_ALREADY_STARTED));
         }
-        let pool_indices = self.decommission_indices(&c, z)?;
+        let pool_indices = self.decommission_indices(&call, z)?;
         let decom_ep = self.app.rt.endpoints.read()[pool_indices[0] as usize].endpoints[0].clone();
-        if let Some(proxied) = self.proxy_decommission(&c, &decom_ep).await {
+        if let Some(proxied) = self.proxy_decommission(&call, &decom_ep).await {
             return Ok(proxied);
         }
-        z.decommission(&c.ctx, &pool_indices).await.map_err(|err| c.fail_err(&err))?;
-        c.ok()
+        z.decommission(&call.ctx, &pool_indices).await.map_err(|err| call.fail_err(&err))?;
+        call.ok()
     }
 
     // CancelDecommission - DELETE /api/v1/pools/{pool}/decommission
-    pub(crate) async fn cancel_decommission(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
-        let pools = self.erasure_pools(&c, &object_api)?;
-        let idx = self.pool_index(&c.form("pool"), c.form("by-id") == "true");
-        if idx == -1 {
+    pub(crate) async fn cancel_decommission(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
+        let pools = self.erasure_pools(&call, &object_api)?;
+        let index = self.pool_index(&call.form("pool"), call.form("by-id") == "true");
+        if index == -1 {
             // We didn't find any matching pools, invalid input
-            return Err(c.fail_err(&anyhow::Error::new(RequestError::InvalidArgument)));
+            return Err(call.fail_err(&anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        let decom_ep = self.app.rt.endpoints.read()[idx as usize].endpoints[0].clone();
-        if let Some(proxied) = self.proxy_decommission(&c, &decom_ep).await {
+        let decom_ep = self.app.rt.endpoints.read()[index as usize].endpoints[0].clone();
+        if let Some(proxied) = self.proxy_decommission(&call, &decom_ep).await {
             return Ok(proxied);
         }
-        pools.decommission_cancel(&c.ctx, idx).await.map_err(|err| c.fail_err(&err))?;
-        c.ok()
+        pools.decommission_cancel(&call.ctx, index).await.map_err(|err| call.fail_err(&err))?;
+        call.ok()
     }
 
     // StatusPool - GET /api/v1/pools/{pool}
-    pub(crate) async fn status_pool(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
-        let pools = self.erasure_pools(&c, &object_api)?;
-        let v = c.form("pool");
-        let idx = self.pool_index(&v, c.form("by-id") == "true");
-        if idx == -1 {
+    pub(crate) async fn status_pool(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
+        let pools = self.erasure_pools(&call, &object_api)?;
+        let v = call.form("pool");
+        let index = self.pool_index(&v, call.form("by-id") == "true");
+        if index == -1 {
             // We didn't find any matching pools, invalid input
-            let mut api_err = to_admin_api_err(&c.ctx, anyhow::Error::new(RequestError::InvalidArgument));
+            let mut api_err = to_admin_api_err(&call.ctx, anyhow::Error::new(RequestError::InvalidArgument));
             api_err.description = format!("specified pool '{}' not found, please specify a valid pool", v);
-            return Err(c.fail_api(api_err));
+            return Err(call.fail_api(api_err));
         }
-        c.ok_json(&pools.status(&c.ctx, idx).await.map_err(|err| c.fail_err(&err))?)
+        call.ok_json(&pools.status(&call.ctx, index).await.map_err(|err| call.fail_err(&err))?)
     }
 
     // ListPools - GET /api/v1/pools
-    pub(crate) async fn list_pools(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
-        let pools = self.erasure_pools(&c, &object_api)?;
+    pub(crate) async fn list_pools(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
+        let pools = self.erasure_pools(&call, &object_api)?;
         let n_pools = self.app.rt.endpoints.read().len();
         let mut pools_status: Vec<PoolStatus> = Vec::with_capacity(n_pools);
-        for idx in 0..n_pools {
-            pools_status.push(pools.status(&c.ctx, idx as i32).await.map_err(|err| c.fail_err(&err))?);
+        for index in 0..n_pools {
+            pools_status.push(pools.status(&call.ctx, index as i32).await.map_err(|error| call.fail_err(&error))?);
         }
-        c.ok_json(&pools_status)
+        call.ok_json(&pools_status)
     }
 
     /// Hands a decommission call to the node that runs the decommission of the pool, when that is another node.
-    pub(crate) async fn proxy_decommission(&self, c: &AdminCall, default_end_point: &Endpoint) -> Option<Response> {
+    pub(crate) async fn proxy_decommission(&self, call: &AdminCall, default_end_point: &Endpoint) -> Option<Response> {
         let host = env::get_value("_S3LITE_DECOM_ENDPOINT_HOST", &default_end_point.host);
         if host.is_empty() {
             return None;
         }
-        c.proxy_to_host(&host).await
+        call.proxy_to_host(&host).await
     }
 }

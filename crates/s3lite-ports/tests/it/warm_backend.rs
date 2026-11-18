@@ -41,24 +41,24 @@ async fn a_healthy_backend_gets_a_put_get_remove_round_trip() {
 #[tokio::test]
 async fn a_put_failure_is_a_permission_error_unless_the_backend_is_down() {
     let b = FakeWarmBackend { put_err: Some(plain), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    let perm = s3lite_errkit::find::<_, TierPermErr>(&err).expect("tierPermErr");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    let perm = s3lite_errkit::find::<_, TierPermErr>(&error).expect("tierPermErr");
     assert_eq!(perm.op, TIER_PUT);
-    assert_eq!(err.to_string(), "failed to perform PUT: access denied");
-    assert!(err_is_tier_perm_error(&err));
+    assert_eq!(error.to_string(), "failed to perform PUT: access denied");
+    assert!(err_is_tier_perm_error(&error));
     assert_eq!(calls(&b).len(), 1, "nothing is read or removed after a failed put");
 
     let b = FakeWarmBackend { put_err: Some(backend_down), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert!(s3lite_errkit::find::<_, BackendDown>(&err).is_some(), "a down backend is reported as is, not as missing permissions");
-    assert!(!err_is_tier_perm_error(&err));
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, BackendDown>(&error).is_some(), "a down backend is reported as is, not as missing permissions");
+    assert!(!err_is_tier_perm_error(&error));
 }
 
 #[tokio::test]
 async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     let b = FakeWarmBackend { get_err: Some(bucket_missing), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    let admin = s3lite_errkit::find::<_, AdminError>(&err).expect("AdminError");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    let admin = s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError");
     assert_eq!(admin.code, "XMinioAdminTierBucketNotFound");
     assert_eq!(admin.status_code, 400);
     assert_eq!(admin.code, ERR_TIER_BUCKET_NOT_FOUND.code);
@@ -69,41 +69,41 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     );
 
     let b = FakeWarmBackend { get_err: Some(bad_signature), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    let admin = s3lite_errkit::find::<_, AdminError>(&err).expect("AdminError");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    let admin = s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError");
     assert_eq!(admin.code, "XMinioAdminTierInvalidCredentials");
     assert_eq!(admin.message, ERR_TIER_INVALID_CREDENTIALS.message);
 
     let b = FakeWarmBackend { get_err: Some(plain), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, TierPermErr>(&err).unwrap().op, TIER_GET);
-    assert_eq!(err.to_string(), "failed to perform GET: access denied");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, TierPermErr>(&error).unwrap().op, TIER_GET);
+    assert_eq!(error.to_string(), "failed to perform GET: access denied");
 
     let b = FakeWarmBackend { get_err: Some(backend_down), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert!(s3lite_errkit::find::<_, BackendDown>(&err).is_some());
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, BackendDown>(&error).is_some());
     assert_eq!(calls(&b).len(), 2, "a down backend is not asked to remove anything");
 }
 
 #[tokio::test]
 async fn a_failed_cleanup_after_a_failed_get_does_not_hide_the_get_error() {
     let b = FakeWarmBackend { get_err: Some(bucket_missing), remove_err: Some(plain), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, AdminError>(&err).expect("AdminError").code, "XMinioAdminTierBucketNotFound");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError").code, "XMinioAdminTierBucketNotFound");
     assert_eq!(calls(&b).len(), 3, "the removal was attempted");
 }
 
 #[tokio::test]
 async fn a_remove_failure_is_a_delete_permission_error() {
     let b = FakeWarmBackend { remove_err: Some(plain), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, TierPermErr>(&err).unwrap().op, TIER_DELETE);
-    assert_eq!(err.to_string(), "failed to perform DELETE: access denied");
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, TierPermErr>(&error).unwrap().op, TIER_DELETE);
+    assert_eq!(error.to_string(), "failed to perform DELETE: access denied");
     assert_eq!(calls(&b).len(), 3);
 
     let b = FakeWarmBackend { remove_err: Some(backend_down), ..Default::default() };
-    let err = check_warm_backend(&b).await.unwrap_err();
-    assert!(s3lite_errkit::find::<_, BackendDown>(&err).is_some());
+    let error = check_warm_backend(&b).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, BackendDown>(&error).is_some());
 }
 
 #[test]

@@ -35,36 +35,36 @@ pub fn set_common_headers(w: &mut ::http::HeaderMap, region: &str) {
 
 // Encodes the response headers into XML format.
 pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
-    let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(xml::HEADER.as_bytes());
+    let mut buffer: Vec<u8> = Vec::new();
+    buffer.extend_from_slice(xml::HEADER.as_bytes());
     // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
     match xml::marshal(response) {
-        Ok(b) => buf.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&b)).as_bytes()),
-        Err(err) => {
-            bug_log_if(&GLOBAL_CONTEXT, err, &[]);
+        Ok(b) => buffer.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&b)).as_bytes()),
+        Err(error) => {
+            bug_log_if(&GLOBAL_CONTEXT, error, &[]);
             return Vec::new();
         }
     }
-    buf
+    buffer
 }
 
 // The STS responses carry the namespace of the STS API on their root element (`xml:"https://sts.amazonaws.com/doc/2011-06-15/
 // AssumeRole...Response"` in Go); serde/quick-xml cannot express that on the struct, so it is injected here for the same set of
 // root elements. S3 clients refuse an STS response without it.
-pub(crate) fn add_stsxmlns(s: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
     const STS_ROOTS: &[&str] = &[
         "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
         "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
     ];
-    let Some(rest) = s.strip_prefix('<') else {
-        return std::borrow::Cow::Borrowed(s);
+    let Some(rest) = text.strip_prefix('<') else {
+        return std::borrow::Cow::Borrowed(text);
     };
     let end = rest.find(['>', ' ', '/']).unwrap_or(rest.len());
     let name = &rest[..end];
     if STS_ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
         return std::borrow::Cow::Owned(format!("<{} xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"{}", name, &rest[end..]));
     }
-    std::borrow::Cow::Borrowed(s)
+    std::borrow::Cow::Borrowed(text)
 }
 
 // Encodes the response headers into JSON format.
@@ -91,7 +91,7 @@ pub struct HeaderEnv<'a> {
 }
 
 // Write object header
-pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, obj_info: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
+pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, obj_info: ObjectInfo, rs: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<()> {
     let mut rs = rs;
     // set common headers
     set_common_headers(w, &env.app.cfg.site.read().region());
@@ -118,12 +118,12 @@ pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, 
     }
 
     // Both the count and the optional values require permission to read tags.
-    if opts.tagging_count && obj_info.user_tags.len() > 0 {
+    if options.tagging_count && obj_info.user_tags.len() > 0 {
         let tags = tags::parse_object_tags(&obj_info.user_tags).ok();
         if let Some(tags) = tags
             && tags.count() > 0 {
                 xhttp::hdr::set(w, xhttp::AMZ_TAG_COUNT, &tags.count().to_string());
-                if opts.tagging {
+                if options.tagging {
                     // This is s3.lite only extension to return back tags along with the count.
                     xhttp::hdr::set(w, xhttp::AMZ_OBJECT_TAGGING, &obj_info.user_tags);
                 }
@@ -199,8 +199,8 @@ pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, 
 
     let total_object_size = obj_info.get_actual_size()?;
 
-    if rs.is_none() && opts.part_number > 0 {
-        rs = part_number_to_range_spec(&obj_info, opts.part_number)?;
+    if rs.is_none() && options.part_number > 0 {
+        rs = part_number_to_range_spec(&obj_info, options.part_number)?;
     }
 
     // For providing ranged content
@@ -245,8 +245,8 @@ pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, 
 
 // needsEncoding reports whether s contains any bytes that need to be encoded.
 // see mime.needsEncoding
-pub(crate) fn needs_mime_encoding(s: &str) -> bool {
-    for b in s.chars() {
+pub(crate) fn needs_mime_encoding(text: &str) -> bool {
+    for b in text.chars() {
         if (b < ' ' || b > '~') && b != '\t' {
             return true;
         }

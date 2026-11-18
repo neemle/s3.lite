@@ -83,10 +83,10 @@ impl Conn for StubKMS {
     }
 
     // ListKeys returns a list of keys with metadata.
-    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
         let mut matches: Vec<admin_types::KMSKeyInfo> = Vec::new();
-        let mut prefix = req.prefix.clone();
+        let mut prefix = request.prefix.clone();
         if prefix == "" {
             prefix = "*".to_string();
         }
@@ -105,23 +105,23 @@ impl Conn for StubKMS {
     }
 
     // CreateKey creates a new key with the given name.
-    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
         let s = self;
-        if s.contains_key_name(&req.name) {
+        if s.contains_key_name(&request.name) {
             return Err(ERR_KEY_EXISTS.into());
         }
-        s.key_names.lock().push(req.name.clone());
+        s.key_names.lock().push(request.name.clone());
         Ok(())
     }
 
     // GenerateKey is a non-functional stub.
-    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         let s = self;
-        if !s.contains_key_name(&req.name) {
+        if !s.contains_key_name(&request.name) {
             return Err(ERR_KEY_NOT_FOUND.into());
         }
         Ok(DEK {
-            key_id: req.name.clone(),
+            key_id: request.name.clone(),
             version: 0,
             plaintext: b"stubplaincharswhichare32bytelong".to_vec(),
             ciphertext: b"stubplaincharswhichare32bytelong".to_vec(),
@@ -129,8 +129,8 @@ impl Conn for StubKMS {
     }
 
     // Decrypt is a non-functional stub.
-    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
-        Ok(req.ciphertext.clone())
+    async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
+        Ok(request.ciphertext.clone())
     }
 
     // MAC is a non-functional stub.

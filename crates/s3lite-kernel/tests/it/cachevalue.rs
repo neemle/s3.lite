@@ -91,8 +91,8 @@ fn init_once_sets_the_function_a_single_time() {
 #[test]
 fn get_without_a_function_panics() {
     let c = new::<usize>();
-    let msg = s3lite_testkit::catch_panic(|| c.get_value()).unwrap_err();
-    assert_eq!(msg, "cachevalue: updateFn not set");
+    let message = s3lite_testkit::catch_panic(|| c.get_value()).unwrap_err();
+    assert_eq!(message, "cachevalue: updateFn not set");
 }
 
 fn async_counting(calls: &Arc<AtomicUsize>) -> AsyncUpdateFn<usize> {

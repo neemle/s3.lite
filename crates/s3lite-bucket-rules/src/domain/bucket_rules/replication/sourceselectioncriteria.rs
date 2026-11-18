@@ -57,8 +57,8 @@ impl SourceSelectionCriteria {
 }
 
 impl<'de> Deserialize<'de> for SourceSelectionCriteria {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let mut ssc = PlainSourceSelectionCriteria::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let mut ssc = PlainSourceSelectionCriteria::deserialize(deserializer)?;
         if ssc.replica_modifications.status.len() == 0 {
             ssc.replica_modifications.status = ENABLED.to_string();
         }
@@ -72,10 +72,10 @@ impl Serialize for SourceSelectionCriteria {
         use serde::ser::SerializeStruct;
         let s = self;
         let n = usize::from(s.is_valid());
-        let mut st = ser.serialize_struct("SourceSelectionCriteria", n)?;
+        let mut state = ser.serialize_struct("SourceSelectionCriteria", n)?;
         if s.is_valid() {
-            st.serialize_field("ReplicaModifications", &s.replica_modifications)?;
+            state.serialize_field("ReplicaModifications", &s.replica_modifications)?;
         }
-        st.end()
+        state.end()
     }
 }

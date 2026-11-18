@@ -61,12 +61,12 @@ pub(crate) const CGROUP_V2_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory.max";
 
 pub(crate) fn cgroup_mem_limit() -> u64 {
     let limit: u64;
-    let mut buf = std::fs::read(CGROUP_V2_MEM_LIMIT_FILE);
-    if buf.is_err() {
-        buf = std::fs::read(CGROUP_V1_MEM_LIMIT_FILE);
+    let mut buffer = std::fs::read(CGROUP_V2_MEM_LIMIT_FILE);
+    if buffer.is_err() {
+        buffer = std::fs::read(CGROUP_V1_MEM_LIMIT_FILE);
     }
-    let Ok(buf) = buf else { return 0 };
-    limit = match String::from_utf8_lossy(&buf).trim().parse::<u64>() {
+    let Ok(buffer) = buffer else { return 0 };
+    limit = match String::from_utf8_lossy(&buffer).trim().parse::<u64>() {
         Ok(l) => l,
         Err(_) => {
             // The kernel can return valid but non integer values

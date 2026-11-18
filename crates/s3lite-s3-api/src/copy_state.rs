@@ -23,22 +23,22 @@ use s3s::S3Result;
 use std::sync::Arc;
 
 /// PutObject on the destination with the given tags as the request tags of the policy.
-pub(crate) async fn authorize_tags(w: &Write, tags: &str) -> APIErrorCode {
-    let auth = AuthCtx::of(w.state);
-    with_scoped_req_object(&w.cx.ctx, &w.bucket, &w.key, "", || {
-        authorize_request_with_tags_with(&auth, &w.cx.ctx, &w.head, policy::PUT_OBJECT_ACTION, TagCtx { existing: "", request: Some(tags) })
+pub(crate) async fn authorize_tags(writer: &Write, tags: &str) -> APIErrorCode {
+    let auth = AuthCtx::of(writer.state);
+    with_scoped_req_object(&writer.cx.ctx, &writer.bucket, &writer.key, "", || {
+        authorize_request_with_tags_with(&auth, &writer.cx.ctx, &writer.head, policy::PUT_OBJECT_ACTION, TagCtx { existing: "", request: Some(tags) })
     })
     .await
 }
 
 /// `GetObjectInfo` under the locks the copy holds (the lock is not taken again).
-fn info_fn(w: &Write, lock: &Lock) -> GetObjectInfoFn {
-    let (objects, ctx) = (w.cx.objects.clone(), lock.ctx.clone());
-    Arc::new(move |_ctx, bucket, object, mut opts| {
+fn info_fn(writer: &Write, lock: &Lock) -> GetObjectInfoFn {
+    let (objects, ctx) = (writer.cx.objects.clone(), lock.ctx.clone());
+    Arc::new(move |_ctx, bucket, object, mut options| {
         let (objects, ctx) = (objects.clone(), ctx.clone());
         Box::pin(async move {
-            opts.no_lock = true;
-            objects.get_object_info(&ctx, &bucket, &object, opts).await
+            options.no_lock = true;
+            objects.get_object_info(&ctx, &bucket, &object, options).await
         })
     })
 }

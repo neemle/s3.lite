@@ -108,7 +108,7 @@ impl IamCache {
 #[async_trait::async_trait]
 pub trait IamMappingLoader: Send + Sync {
     fn get_users_sys_type(&self) -> UsersSysType;
-    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()>;
     async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()>;
 }
 
@@ -191,7 +191,7 @@ impl IamCache {
             &self.iam_user_policy_map
         };
         match store.load_mapped_policy(&Ctx::background(), name, user_type, is_group, m).await {
-            Err(err) if !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) => Err(err),
+            Err(error) if !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => Err(error),
             _ => Ok(()),
         }
     }

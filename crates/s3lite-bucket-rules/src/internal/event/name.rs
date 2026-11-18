@@ -156,8 +156,8 @@ impl Name {
 
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the already-decoded element text.
-    pub fn unmarshal_xml(&mut self, s: &str) -> Result<()> {
-        let event_name = parse_name(s)?;
+    pub fn unmarshal_xml(&mut self, text: &str) -> Result<()> {
+        let event_name = parse_name(text)?;
 
         *self = event_name;
         Ok(())

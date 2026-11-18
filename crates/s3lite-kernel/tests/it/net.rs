@@ -196,10 +196,10 @@ fn parse_go_url_is_the_raw_parser() {
     let u = parse_go_url("file:///etc/hosts").unwrap();
     assert!(!u.omit_host);
     assert_eq!(u.string(), "file:///etc/hosts");
-    let err = parse_go_url("http://h/%zz").unwrap_err().to_string();
-    assert!(err.starts_with("parse \"http://h/%zz\": "), "{err}");
-    let err = parse_go_url("http://h/#%zz").unwrap_err().to_string();
-    assert!(err.starts_with("parse \"http://h/#%zz\": "), "{err}");
+    let error = parse_go_url("http://h/%zz").unwrap_err().to_string();
+    assert!(error.starts_with("parse \"http://h/%zz\": "), "{error}");
+    let error = parse_go_url("http://h/#%zz").unwrap_err().to_string();
+    assert!(error.starts_with("parse \"http://h/#%zz\": "), "{error}");
 }
 
 #[test]
@@ -336,14 +336,14 @@ fn timeouts_depend_on_expect_timeouts() {
 
 #[test]
 fn cancellation_is_never_a_network_failure() {
-    for msg in ["context canceled", "operation canceled", "request canceled", "read: connection reset by peer: context canceled"] {
-        assert!(!is_network_or_host_down(&anyhow::anyhow!(msg), false), "{msg}");
+    for message in ["context canceled", "operation canceled", "request canceled", "read: connection reset by peer: context canceled"] {
+        assert!(!is_network_or_host_down(&anyhow::anyhow!(message), false), "{message}");
     }
 }
 
 #[test]
 fn network_down_by_message() {
-    for msg in [
+    for message in [
         "connection closed by foreign host",
         "write: broken pipe",
         "lookup foo: no such host",
@@ -359,7 +359,7 @@ fn network_down_by_message() {
         "connection refused",
         "connection reset by peer",
     ] {
-        assert!(is_network_or_host_down(&anyhow::anyhow!(msg), false), "{msg}");
+        assert!(is_network_or_host_down(&anyhow::anyhow!(message), false), "{message}");
     }
     assert!(!is_network_or_host_down(&anyhow::anyhow!("permission denied"), false));
 }

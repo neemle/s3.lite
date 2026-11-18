@@ -286,8 +286,8 @@ fn fold_rune(r: char) -> char {
 
 // foldString returns a folded string such that foldString(x) == foldString(y) is identical to bytes.EqualFold(x, y):
 // ASCII is lower-cased, other runes map to the smallest rune of their fold set.
-pub(super) fn fold_string(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { fold_rune(c) }).collect()
+pub(super) fn fold_string(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { fold_rune(c) }).collect()
 }
 
 impl fmt::Display for AttributeTypeAndValue {
@@ -305,8 +305,8 @@ pub struct RelativeDN {
 impl RelativeDN {
     pub(super) fn has_all_attributes(&self, attrs: &[AttributeTypeAndValue], eq: impl Fn(&AttributeTypeAndValue, &AttributeTypeAndValue) -> bool) -> bool {
         let mut matched = vec![false; self.attributes.len()];
-        for attr in attrs {
-            let free = self.attributes.iter().enumerate().position(|(i, mine)| !matched[i] && eq(mine, attr));
+        for attribute in attrs {
+            let free = self.attributes.iter().enumerate().position(|(i, mine)| !matched[i] && eq(mine, attribute));
             let Some(i) = free else {
                 return false;
             };

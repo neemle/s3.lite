@@ -8,7 +8,7 @@ use crate::s3_client::pkg::set;
 use super::*;
 
 // isUserDNMissing - whether the directory has no entry `dn` that matches the filter.
-fn is_user_dn_missing(conn: &mut ldap::Conn, dn: &str, filter: &str) -> Result<bool> {
+fn is_user_dn_missing(connection: &mut ldap::Conn, dn: &str, filter: &str) -> Result<bool> {
     // only the DN is needed, so no attributes are requested
     let search_request = ldap::SearchRequest {
         base_dn: dn.to_string(),
@@ -16,11 +16,11 @@ fn is_user_dn_missing(conn: &mut ldap::Conn, dn: &str, filter: &str) -> Result<b
         filter: filter.to_string(),
         ..Default::default()
     };
-    match conn.search_entries(&search_request) {
+    match connection.search_entries(&search_request) {
         Ok(r) => Ok(r.entries.is_empty()),
         // Object does not exist error?
-        Err(err) if ldap::is_error_with_code(&err, 32) => Ok(true),
-        Err(err) => Err(err),
+        Err(error) if ldap::is_error_with_code(&error, 32) => Ok(true),
+        Err(error) => Err(error),
     }
 }
 
@@ -28,22 +28,22 @@ impl Config {
     /// LookupUserDN searches for the full DN and groups of a given short/login
     /// username.
     pub fn lookup_user_dn(&self, username: &str) -> Result<(xldap::DNSearchResult, Vec<String>)> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close() -- closed on Drop
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // Lookup user DN
-        let lookup_res = match self.ldap.lookup_username(&mut conn, username) {
+        let lookup_res = match self.ldap.lookup_username(&mut connection, username) {
             Ok(r) => r,
-            Err(err) => {
-                let err_ret = anyhow!("Unable to find user DN: {}", err);
+            Err(error) => {
+                let err_ret = anyhow!("Unable to find user DN: {}", error);
                 return Err(err_ret);
             }
         };
 
-        let groups = self.ldap.search_for_user_groups(&mut conn, username, &lookup_res.actual_dn)?;
+        let groups = self.ldap.search_for_user_groups(&mut connection, username, &lookup_res.actual_dn)?;
 
         Ok((lookup_res, groups))
     }
@@ -58,22 +58,22 @@ impl Config {
     ///
     /// If the user is not found, err = nil, otherwise, err != nil.
     pub fn get_validated_dn_for_username(&self, username: &str) -> Result<Option<xldap::DNSearchResult>> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // Check if the passed in username is a valid DN.
         if !self.parses_as_dn(username) {
             // We consider it as a login username and attempt to check it exists in
             // the directory.
-            return self.lookup_login_name(&mut conn, username);
+            return self.lookup_login_name(&mut connection, username);
         }
 
         // Since the username parses as a valid DN, check that it exists and is
         // under a configured base DN in the LDAP directory.
-        let (valid_dn, is_under_base_dn) = self.get_validated_user_dn(&mut conn, username)?;
+        let (valid_dn, is_under_base_dn) = self.get_validated_user_dn(&mut connection, username)?;
         if !is_under_base_dn {
             // Not under any configured base DN, so treat as not found.
             return Ok(None);
@@ -82,27 +82,27 @@ impl Config {
     }
 
     // lookupLoginName - the user of a login (short) username; None if the directory has no such user.
-    fn lookup_login_name(&self, conn: &mut ldap::Conn, username: &str) -> Result<Option<xldap::DNSearchResult>> {
-        match self.ldap.lookup_username(conn, username) {
+    fn lookup_login_name(&self, connection: &mut ldap::Conn, username: &str) -> Result<Option<xldap::DNSearchResult>> {
+        match self.ldap.lookup_username(connection, username) {
             Ok(r) => Ok(Some(r)),
-            Err(err) if is_user_dn_not_found_error(Some(&err)) => Ok(None),
-            Err(err) => Err(anyhow!("Unable to find user DN: {}", err)),
+            Err(error) if is_user_dn_not_found_error(Some(&error)) => Ok(None),
+            Err(error) => Err(anyhow!("Unable to find user DN: {}", error)),
         }
     }
 
     /// GetValidatedUserDN validates the given user DN. Will error out if conn is nil. The returned
     /// boolean is true iff the user DN is found under one of the LDAP user base DNs.
-    pub fn get_validated_user_dn(&self, conn: &mut ldap::Conn, user_dn: &str) -> Result<(Option<xldap::DNSearchResult>, bool)> {
-        self.get_validated_dn_under_base_dn(conn, user_dn,
+    pub fn get_validated_user_dn(&self, connection: &mut ldap::Conn, user_dn: &str) -> Result<(Option<xldap::DNSearchResult>, bool)> {
+        self.get_validated_dn_under_base_dn(connection, user_dn,
             &self.ldap.get_user_dn_search_base_dist_names(), &self.ldap.get_user_dn_attributes_list())
     }
 
     /// GetValidatedGroupDN validates the given group DN. If conn is nil, creates a
     /// connection. The returned boolean is true iff the group DN is found under one
     /// of the configured LDAP base DNs.
-    pub fn get_validated_group_dn(&self, conn: Option<&mut ldap::Conn>, group_dn: &str) -> Result<(Option<xldap::DNSearchResult>, bool)> {
+    pub fn get_validated_group_dn(&self, connection: Option<&mut ldap::Conn>, group_dn: &str) -> Result<(Option<xldap::DNSearchResult>, bool)> {
         let mut own_conn: ldap::Conn;
-        let conn: &mut ldap::Conn = match conn {
+        let connection: &mut ldap::Conn = match connection {
             Some(c) => c,
             None => {
                 own_conn = self.ldap.open_connection()?;
@@ -114,7 +114,7 @@ impl Config {
             }
         };
 
-        self.get_validated_dn_under_base_dn(conn, group_dn,
+        self.get_validated_dn_under_base_dn(connection, group_dn,
             &self.ldap.get_group_search_base_dist_names(), &[])
     }
 
@@ -135,15 +135,15 @@ impl Config {
     ///
     /// The returned boolean is true iff the DN is found under one of the LDAP
     /// subtrees listed in `baseDNList`.
-    pub(crate) fn get_validated_dn_under_base_dn(&self, conn: &mut ldap::Conn, dn: &str, base_dn_list: &[xldap::BaseDNInfo], attrs: &[String]) -> Result<(Option<xldap::DNSearchResult>, bool)> {
+    pub(crate) fn get_validated_dn_under_base_dn(&self, connection: &mut ldap::Conn, dn: &str, base_dn_list: &[xldap::BaseDNInfo], attributes: &[String]) -> Result<(Option<xldap::DNSearchResult>, bool)> {
         if base_dn_list.len() == 0 {
             return Err(anyhow!("no Base DNs given"));
         }
 
         // Check that DN exists in the LDAP directory.
-        let search_res = match xldap::lookup_dn(conn, dn, attrs) {
+        let search_res = match xldap::lookup_dn(connection, dn, attributes) {
             Ok(r) => r,
-            Err(err) => return Err(anyhow!("Error looking up DN {}: {}", dn, err)),
+            Err(error) => return Err(anyhow!("Error looking up DN {}: {}", dn, error)),
         };
         let Some(search_res) = search_res else {
             return Ok((None, false));
@@ -170,24 +170,24 @@ impl Config {
     /// If username is required in group search but a DN is passed, no groups are
     /// returned.
     pub fn get_validated_dn_with_groups(&self, username: &str) -> Result<Option<(xldap::DNSearchResult, Vec<String>)>> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // Check if the passed in username is a valid DN.
         let (lookup_res, short_username) = if !self.parses_as_dn(username) {
             // We consider it as a login username and attempt to check it exists in
             // the directory.
-            let Some(r) = self.lookup_login_name(&mut conn, username)? else {
+            let Some(r) = self.lookup_login_name(&mut connection, username)? else {
                 return Ok(None);
             };
             (r, username)
         } else {
             // Since the username parses as a valid DN, check that it exists and is
             // under a configured base DN in the LDAP directory.
-            let (r, is_under_base_dn) = self.get_validated_user_dn(&mut conn, username)?;
+            let (r, is_under_base_dn) = self.get_validated_user_dn(&mut connection, username)?;
             if !is_under_base_dn {
                 // Go: fmt.Errorf("Unable to find user DN: %w", err) with err == nil
                 return Err(anyhow!("Unable to find user DN: %!w(<nil>)"));
@@ -195,25 +195,25 @@ impl Config {
             (r.unwrap(), "")
         };
 
-        let groups = self.ldap.search_for_user_groups(&mut conn, short_username, &lookup_res.actual_dn)?;
+        let groups = self.ldap.search_for_user_groups(&mut connection, short_username, &lookup_res.actual_dn)?;
         Ok(Some((lookup_res, groups)))
     }
 
     /// Bind - binds to ldap, searches LDAP and returns the distinguished name of the
     /// user and the list of groups.
     pub fn bind(&self, username: &str, password: &str) -> Result<(xldap::DNSearchResult, Vec<String>)> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // Lookup user DN
-        let lookup_result = match self.ldap.lookup_username(&mut conn, username) {
+        let lookup_result = match self.ldap.lookup_username(&mut connection, username) {
             Ok(r) => r,
-            Err(err) => {
-                let err_ret = anyhow!("Unable to find user DN: {}", err);
-                if is_user_dn_not_found_error(Some(&err)) {
+            Err(error) => {
+                let err_ret = anyhow!("Unable to find user DN: {}", error);
+                if is_user_dn_not_found_error(Some(&error)) {
                     return Err(wrap_auth_error(Some(err_ret)).unwrap());
                 }
                 return Err(err_ret);
@@ -221,16 +221,16 @@ impl Config {
         };
 
         // Authenticate the user credentials.
-        if let Err(err) = conn.bind(&lookup_result.actual_dn, password) {
-            let err_ret = anyhow!("LDAP auth failed for DN {}: {}", lookup_result.actual_dn, err);
+        if let Err(error) = connection.bind(&lookup_result.actual_dn, password) {
+            let err_ret = anyhow!("LDAP auth failed for DN {}: {}", lookup_result.actual_dn, error);
             return Err(wrap_auth_error(Some(err_ret)).unwrap());
         }
 
         // Bind to the lookup user account again to perform group search.
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // User groups lookup.
-        let groups = self.ldap.search_for_user_groups(&mut conn, username, &lookup_result.actual_dn)?;
+        let groups = self.ldap.search_for_user_groups(&mut connection, username, &lookup_result.actual_dn)?;
 
         Ok((lookup_result, groups))
     }
@@ -289,18 +289,18 @@ impl Config {
     /// GetNonEligibleUserDistNames - find user accounts (DNs) that are no longer
     /// present in the LDAP server or do not meet filter criteria anymore
     pub fn get_non_eligible_user_dist_names(&self, user_dist_names: &[String]) -> Result<Vec<String>> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         // Evaluate the filter again with generic wildcard instead of specific values
         let filter = self.ldap.user_dn_search_filter.replace("%s", "*");
 
         let mut non_existent_users: Vec<String> = vec![];
         for dn in user_dist_names {
-            if is_user_dn_missing(&mut conn, dn, &filter)? {
+            if is_user_dn_missing(&mut connection, dn, &filter)? {
                 // DN was not found - this means this user account is expired.
                 let ndn = ldap::parse_dn(dn)?;
                 non_existent_users.push(ndn.string());
@@ -312,16 +312,16 @@ impl Config {
     /// LookupGroupMemberships - for each DN finds the set of LDAP groups they are a
     /// member of.
     pub fn lookup_group_memberships(&self, user_dist_names: &[String], user_dn_to_username_map: &HashMap<String, String>) -> Result<HashMap<String, set::StringSet>> {
-        let mut conn = self.ldap.open_connection()?;
+        let mut connection = self.ldap.open_connection()?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut conn)?;
+        self.ldap.lookup_bind(&mut connection)?;
 
         let mut res: HashMap<String, set::StringSet> = HashMap::with_capacity(user_dist_names.len());
         for user_dist_name in user_dist_names {
             let username = user_dn_to_username_map.get(user_dist_name).cloned().unwrap_or_default();
-            let groups = self.ldap.search_for_user_groups(&mut conn, &username, user_dist_name)?;
+            let groups = self.ldap.search_for_user_groups(&mut connection, &username, user_dist_name)?;
             res.insert(user_dist_name.clone(), set::create_string_set(groups));
         }
 

@@ -21,13 +21,13 @@ pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> 
         ..Default::default()
     };
 
-    let (tx, rx) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
+    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
 
     Arc::new(HealSequence {
         object: String::new(),
         client_address: String::new(),
         force_started: false,
-        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
+        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
         mutex: parking_lot::RwLock::new(HealSequenceState {
             end_time: None,
             settings: hs.clone(),
@@ -55,7 +55,7 @@ pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> 
 }
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
-pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDrives, rt: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
+pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDrives, runtime: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
     let Some(bg_seq) = heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
         return (admin_types::BgHealState::default(), false);
     };
@@ -66,7 +66,7 @@ pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDr
     };
 
     let mut heal_disks_map: HashSet<String> = HashSet::new();
-    for ep in get_local_disks_to_heal(drives, rt).await.iter() {
+    for ep in get_local_disks_to_heal(drives, runtime).await.iter() {
         heal_disks_map.insert(ep.string());
     }
 

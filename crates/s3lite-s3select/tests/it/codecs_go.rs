@@ -29,14 +29,14 @@ impl<R: Read> Read for Counter<R> {
 }
 
 fn drain(r: &mut dyn Read) -> (usize, u32, String) {
-    let mut buf = vec![0u8; 4096];
+    let mut buffer = vec![0u8; 4096];
     let mut crc = flate2::Crc::new();
     let mut total = 0;
     loop {
-        match r.read(&mut buf) {
+        match r.read(&mut buffer) {
             Ok(0) => return (total, crc.sum(), "EOF".to_string()),
             Ok(n) => {
-                crc.update(&buf[..n]);
+                crc.update(&buffer[..n]);
                 total += n;
             }
             Err(e) => return (total, crc.sum(), CompErr::from_io(&e).map(std::string::ToString::to_string).unwrap_or_else(|| e.to_string())),
@@ -46,15 +46,15 @@ fn drain(r: &mut dyn Read) -> (usize, u32, String) {
 
 fn answer(c: &str, data: Vec<u8>) -> String {
     let n = Arc::new(AtomicUsize::new(0));
-    let src = Counter { r: std::io::Cursor::new(data), n: n.clone() };
+    let source = Counter { r: std::io::Cursor::new(data), n: n.clone() };
     let (total, sum, errs) = match c {
-        "gz" => match gzip_new_reader(Box::new(src)) {
+        "gz" => match gzip_new_reader(Box::new(source)) {
             Err(e) => (0, 0, format!("NEW:{e}")),
             Ok(mut z) => drain(&mut z),
         },
-        "lz4" => drain(&mut Lz4Reader::new(src)),
-        "zst" => drain(&mut ZstdReader::new(src).expect("zstd")),
-        _ => drain(&mut Bzip2Reader::new(Box::new(src))),
+        "lz4" => drain(&mut Lz4Reader::new(source)),
+        "zst" => drain(&mut ZstdReader::new(source).expect("zstd")),
+        _ => drain(&mut Bzip2Reader::new(Box::new(source))),
     };
     format!("{}\t{:08x}\t{}\t{}", total, sum, n.load(Ordering::SeqCst), errs)
 }
@@ -77,8 +77,8 @@ fn codecs_match_go() {
     for line in ANSWERS.lines() {
         let (name, rest) = line.split_once('\t').unwrap();
         let (c, want) = rest.split_once('\t').unwrap();
-        let obj = fx["objects"][name].as_str().or_else(|| fuzz["objects"][name].as_str());
-        let data = b64.decode(obj.unwrap_or_else(|| panic!("object {name}"))).unwrap();
+        let object = fx["objects"][name].as_str().or_else(|| fuzz["objects"][name].as_str());
+        let data = b64.decode(object.unwrap_or_else(|| panic!("object {name}"))).unwrap();
         let got = answer(c, data);
         checked += 1;
         if got != want {

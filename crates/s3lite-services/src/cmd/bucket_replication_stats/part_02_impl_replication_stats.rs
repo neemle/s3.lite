@@ -120,28 +120,28 @@ impl ReplicationStats {
         r.calculate_bucket_replication_stats(bucket, bucket_stats)
     }
 
-    pub(crate) fn inc_q(&self, bucket: &str, sz: i64, _is_delete_repl: bool, _op_type: replication::Type) {
+    pub(crate) fn inc_q(&self, bucket: &str, size: i64, _is_delete_repl: bool, _op_type: replication::Type) {
         let r = self;
         let mut q = r.q_cache.rw_mutex.write();
         {
             let v = q.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
-            v.now_bytes.fetch_add(sz, Ordering::SeqCst);
+            v.now_bytes.fetch_add(size, Ordering::SeqCst);
             v.now_count.fetch_add(1, Ordering::SeqCst);
         }
-        q.sr_queue_stats.now_bytes.fetch_add(sz, Ordering::SeqCst);
+        q.sr_queue_stats.now_bytes.fetch_add(size, Ordering::SeqCst);
         q.sr_queue_stats.now_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub(crate) fn dec_q(&self, bucket: &str, sz: i64, _is_del_marker: bool, _op_type: replication::Type) {
+    pub(crate) fn dec_q(&self, bucket: &str, size: i64, _is_del_marker: bool, _op_type: replication::Type) {
         let r = self;
         let mut q = r.q_cache.rw_mutex.write();
         {
             let v = q.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
-            v.now_bytes.fetch_add(-1 * sz, Ordering::SeqCst);
+            v.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
             v.now_count.fetch_add(-1, Ordering::SeqCst);
         }
 
-        q.sr_queue_stats.now_bytes.fetch_add(-1 * sz, Ordering::SeqCst);
+        q.sr_queue_stats.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
         q.sr_queue_stats.now_count.fetch_add(-1, Ordering::SeqCst);
     }
 
@@ -279,15 +279,15 @@ impl ReplicationStats {
         qs.q_stats = r.q_cache.get_site_stats();
         qs.mrf_stats = r.mrf_stats.snapshot();
         let cache = r.rw_mutex.read();
-        let tx = new_xfer_stats();
+        let sender = new_xfer_stats();
         for (_, brs) in cache.iter() {
             for (_, v) in brs.stats.iter() {
                 // NOTE: Go shadows `tx` here, so the outer tx is never updated
-                let tx = tx.merge(&v.xfer_rate_lrg);
-                let _tx = tx.merge(&v.xfer_rate_sml);
+                let sender = sender.merge(&v.xfer_rate_lrg);
+                let _tx = sender.merge(&v.xfer_rate_sml);
             }
         }
-        qs.xfer_stats.insert(TOTAL.to_string(), tx);
+        qs.xfer_stats.insert(TOTAL.to_string(), sender);
         qs
     }
 }

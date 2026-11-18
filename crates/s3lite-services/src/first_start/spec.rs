@@ -137,9 +137,9 @@ fn parse_buckets(raw: &str, errs: &mut Vec<SpecError>) -> Vec<BucketSpec> {
     let mut out = Vec::new();
     for (i, entry) in raw.split(',').enumerate() {
         match parse_bucket_entry(entry) {
-            Err(msg) => errs.push(SpecError::new(
+            Err(message) => errs.push(SpecError::new(
                 ENV_BUCKETS,
-                &format!("entry {} ({:?}): {}", i + 1, entry, msg),
+                &format!("entry {} ({:?}): {}", i + 1, entry, message),
             )),
             Ok(b) if !seen.insert(b.name.clone()) => errs.push(SpecError::new(
                 ENV_BUCKETS,
@@ -227,10 +227,10 @@ fn parse_access_key(ak: Option<String>, sk: Option<String>, errs: &mut Vec<SpecE
 
 fn check_access_key(ak: &str, errs: &mut Vec<SpecError>) {
     if ak.len() < ACCESS_KEY_MIN || ak.len() > ACCESS_KEY_MAX {
-        let msg = format!(
+        let message = format!(
             "length must be between {ACCESS_KEY_MIN} and {ACCESS_KEY_MAX} characters"
         );
-        errs.push(SpecError::new(ENV_ACCESS_KEY, &msg));
+        errs.push(SpecError::new(ENV_ACCESS_KEY, &message));
     }
     if ak.contains(['=', ',']) {
         errs.push(SpecError::new(ENV_ACCESS_KEY, "must not contain '=' or ','"));
@@ -239,8 +239,8 @@ fn check_access_key(ak: &str, errs: &mut Vec<SpecError>) {
 
 fn check_secret_key(sk: &str, errs: &mut Vec<SpecError>) {
     if sk.len() < SECRET_KEY_MIN {
-        let msg = format!("must be at least {SECRET_KEY_MIN} characters long");
-        errs.push(SpecError::new(ENV_SECRET_KEY, &msg));
+        let message = format!("must be at least {SECRET_KEY_MIN} characters long");
+        errs.push(SpecError::new(ENV_SECRET_KEY, &message));
     }
 }
 

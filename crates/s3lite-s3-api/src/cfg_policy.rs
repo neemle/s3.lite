@@ -19,102 +19,102 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_bucket_policy(
-    req: S3Request<PutBucketPolicyInput>,
+    request: S3Request<PutBucketPolicyInput>,
 ) -> S3Result<S3Response<PutBucketPolicyOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("PutBucketPolicy", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let data = checked_policy(&cx, &bucket, &req.input.policy)?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
-    let (result, err) = sys
-        .update_and_parse_metadata(&cx.ctx, &bucket, BUCKET_POLICY_CONFIG, data, false, false, None)
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("PutBucketPolicy", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let data = checked_policy(&context, &bucket, &request.input.policy)?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
+    let (result, error) = sys
+        .update_and_parse_metadata(&context.ctx, &bucket, BUCKET_POLICY_CONFIG, data, false, false, None)
         .await;
-    if let Some(err) = err {
-        return Err(cx.fail(&err));
+    if let Some(error) = error {
+        return Err(context.fail(&error));
     }
-    let meta = SRBucketMeta {
+    let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_POLICY.to_string(),
         bucket: bucket,
         policy: result.meta.policy_config_json.clone(),
         updated_at: result.updated_at,
         ..Default::default()
     };
-    site_hook(&cx, meta).await;
+    site_hook(&context, metadata).await;
     Ok(S3Response::new(PutBucketPolicyOutput::default()))
 }
 
 /// The policy document as it is stored: within the size limit, strictly parsed for the bucket, with a version,
 /// canonical.
-fn checked_policy(cx: &Cx, bucket: &str, document: &str) -> S3Result<Vec<u8>> {
+fn checked_policy(context: &Cx, bucket: &str, document: &str) -> S3Result<Vec<u8>> {
     let size = i64::try_from(document.len()).unwrap_or(i64::MAX);
     if size <= 0 {
-        return Err(cx.deny(ERR_MISSING_CONTENT_LENGTH));
+        return Err(context.deny(ERR_MISSING_CONTENT_LENGTH));
     }
     if size > MAX_BUCKET_POLICY_SIZE {
-        return Err(cx.deny(ERR_POLICY_TOO_LARGE));
+        return Err(context.deny(ERR_POLICY_TOO_LARGE));
     }
     let parsed = parse_bucket_policy_strict_bytes(document.as_bytes(), bucket)
         .map_err(|e| api_error(ERR_MALFORMED_XML, Some("MalformedPolicy"), e.to_string()))?;
     if parsed.version.is_empty() {
-        return Err(cx.deny(ERR_POLICY_INVALID_VERSION));
+        return Err(context.deny(ERR_POLICY_INVALID_VERSION));
     }
-    let canonical = canonical_bucket_policy(&parsed).map_err(|e| cx.fail(&e))?;
+    let canonical = canonical_bucket_policy(&parsed).map_err(|e| context.fail(&e))?;
     Ok(canonical.unwrap_or_default())
 }
 
 pub(crate) async fn delete_bucket_policy(
-    req: S3Request<DeleteBucketPolicyInput>,
+    request: S3Request<DeleteBucketPolicyInput>,
 ) -> S3Result<S3Response<DeleteBucketPolicyOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("DeleteBucketPolicy", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("DeleteBucketPolicy", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
-        .delete(&cx.ctx, &bucket, BUCKET_POLICY_CONFIG)
+        .delete(&context.ctx, &bucket, BUCKET_POLICY_CONFIG)
         .await
-        .map_err(|e| cx.fail(&e))?;
-    let meta = SRBucketMeta {
+        .map_err(|e| context.fail(&e))?;
+    let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_POLICY.to_string(),
         bucket: bucket,
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&cx, meta).await;
+    site_hook(&context, metadata).await;
     Ok(S3Response::new(DeleteBucketPolicyOutput::default()))
 }
 
 pub(crate) async fn get_bucket_policy(
-    req: S3Request<GetBucketPolicyInput>,
+    request: S3Request<GetBucketPolicyInput>,
 ) -> S3Result<S3Response<GetBucketPolicyOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("GetBucketPolicy", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let config = cx
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("GetBucketPolicy", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let config = context
         .state
         .buckets
         .policy_sys
         .get_value(&bucket)
         .await
-        .map_err(|e| cx.fail(&e))?;
+        .map_err(|e| context.fail(&e))?;
     let data = canonical_bucket_policy(&config)
-        .map_err(|e| cx.fail(&e))?
+        .map_err(|e| context.fail(&e))?
         .unwrap_or_default();
-    let document = String::from_utf8(data).map_err(|e| cx.fail(&anyhow::Error::new(e)))?;
-    let mut resp = S3Response::new(GetBucketPolicyOutput { policy: Some(document) });
-    resp.headers
+    let document = String::from_utf8(data).map_err(|e| context.fail(&anyhow::Error::new(e)))?;
+    let mut response = S3Response::new(GetBucketPolicyOutput { policy: Some(document) });
+    response.headers
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    Ok(resp)
+    Ok(response)
 }
 
 /// Public means that an anonymous caller may both list the bucket and put objects into it.
 pub(crate) async fn get_bucket_policy_status(
-    req: S3Request<GetBucketPolicyStatusInput>,
+    request: S3Request<GetBucketPolicyStatusInput>,
 ) -> S3Result<S3Response<GetBucketPolicyStatusOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("GetBucketPolicyStatus", &req, &bucket, "")?;
-    require_bucket(&cx, &bucket).await?;
-    let readable = anonymous_may(&cx, &bucket, policy::LIST_BUCKET_ACTION).await;
-    let writable = anonymous_may(&cx, &bucket, policy::PUT_OBJECT_ACTION).await;
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("GetBucketPolicyStatus", &request, &bucket, "")?;
+    require_bucket(&context, &bucket).await?;
+    let readable = anonymous_may(&context, &bucket, policy::LIST_BUCKET_ACTION).await;
+    let writable = anonymous_may(&context, &bucket, policy::PUT_OBJECT_ACTION).await;
     let status = PolicyStatus {
         is_public: Some(readable && writable),
     };
@@ -123,13 +123,13 @@ pub(crate) async fn get_bucket_policy_status(
     }))
 }
 
-async fn anonymous_may(cx: &Cx, bucket: &str, action: policy::Action) -> bool {
+async fn anonymous_may(context: &Cx, bucket: &str, action: policy::Action) -> bool {
     let args = policy::BucketPolicyArgs {
         action: action,
         bucket_name: bucket.to_string(),
-        condition_values: get_condition_values(&cx.state.iam, &cx.head, "", &auth::anonymous_credentials()),
+        condition_values: get_condition_values(&context.state.iam, &context.head, "", &auth::anonymous_credentials()),
         is_owner: false,
         ..Default::default()
     };
-    cx.state.buckets.policy_sys.is_allowed(args).await
+    context.state.buckets.policy_sys.is_allowed(args).await
 }

@@ -30,14 +30,14 @@ impl DecCore {
         if !self.ciphers.contains(&cipher) {
             return Err(ERR_UNSUPPORTED_CIPHER);
         }
-        let idx = cipher as usize;
-        if idx > 1 {
+        let index = cipher as usize;
+        if index > 1 {
             return Err(ERR_UNSUPPORTED_CIPHER);
         }
-        if self.aeads[idx].is_none() {
-            self.aeads[idx] = Some(AEAD::new(cipher, &self.key)?);
+        if self.aeads[index].is_none() {
+            self.aeads[index] = Some(AEAD::new(cipher, &self.key)?);
         }
-        Ok(self.aeads[idx].as_ref().unwrap())
+        Ok(self.aeads[index].as_ref().unwrap())
     }
 
     /// Decrypts as many complete packages from `pending` as possible.
@@ -225,23 +225,23 @@ pub struct DareReader<R> {
 }
 
 impl<R> DareReader<R> {
-    pub(super) fn new(src: R, core: Core) -> DareReader<R> {
-        DareReader { src, core, src_done: false, err: None, buf: vec![0u8; 32 * 1024] }
+    pub(super) fn new(source: R, core: Core) -> DareReader<R> {
+        DareReader { src: source, core, src_done: false, err: None, buf: vec![0u8; 32 * 1024] }
     }
 
-    pub(super) fn copy_out(&mut self, dst: &mut [u8]) -> usize {
+    pub(super) fn copy_out(&mut self, destination: &mut [u8]) -> usize {
         let avail = self.core.available();
-        let n = std::cmp::min(avail.len(), dst.len());
-        dst[..n].copy_from_slice(&avail[..n]);
+        let n = std::cmp::min(avail.len(), destination.len());
+        destination[..n].copy_from_slice(&avail[..n]);
         self.core.consume(n);
         n
     }
 
     /// Moves what the core has produced into `dst`.
-    pub(super) fn copy_out_buf(&mut self, dst: &mut ReadBuf<'_>) {
+    pub(super) fn copy_out_buf(&mut self, destination: &mut ReadBuf<'_>) {
         let avail = self.core.available();
-        let n = std::cmp::min(avail.len(), dst.remaining());
-        dst.put_slice(&avail[..n]);
+        let n = std::cmp::min(avail.len(), destination.remaining());
+        destination.put_slice(&avail[..n]);
         self.core.consume(n);
     }
 
@@ -260,13 +260,13 @@ impl<R> DareReader<R> {
 }
 
 impl<R: Read> Read for DareReader<R> {
-    fn read(&mut self, dst: &mut [u8]) -> std::io::Result<usize> {
-        if dst.is_empty() {
+    fn read(&mut self, destination: &mut [u8]) -> std::io::Result<usize> {
+        if destination.is_empty() {
             return Ok(0);
         }
         loop {
             if !self.core.drained() {
-                return Ok(self.copy_out(dst));
+                return Ok(self.copy_out(destination));
             }
             if let Some(e) = self.err {
                 return Err(io_err(e));
@@ -281,11 +281,11 @@ impl<R: Read> Read for DareReader<R> {
 }
 
 impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut TaskContext<'_>, dst: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, context: &mut TaskContext<'_>, destination: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         loop {
             if !this.core.drained() {
-                this.copy_out_buf(dst);
+                this.copy_out_buf(destination);
                 return Poll::Ready(Ok(()));
             }
             if let Some(e) = this.err {
@@ -295,7 +295,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
                 return Poll::Ready(Ok(()));
             }
             let mut rb = ReadBuf::new(&mut this.buf);
-            match Pin::new(&mut this.src).poll_read(cx, &mut rb) {
+            match Pin::new(&mut this.src).poll_read(context, &mut rb) {
                 Poll::Pending => return Poll::Pending,
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                 Poll::Ready(Ok(())) => {
@@ -319,8 +319,8 @@ pub struct DareWriter<W> {
 }
 
 impl<W> DareWriter<W> {
-    pub(super) fn new(dst: W, core: Core) -> DareWriter<W> {
-        DareWriter { dst, core, closed: false }
+    pub(super) fn new(destination: W, core: Core) -> DareWriter<W> {
+        DareWriter { dst: destination, core, closed: false }
     }
 
     /// Into the wrapped writer.
@@ -357,13 +357,13 @@ impl<W: Write> DareWriter<W> {
 }
 
 impl<W: Write> Write for DareWriter<W> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         if self.closed {
             return Err(std::io::Error::other("sio: write on closed writer"));
         }
-        self.core.feed(buf).map_err(io_err)?;
+        self.core.feed(buffer).map_err(io_err)?;
         self.drain()?;
-        Ok(buf.len())
+        Ok(buffer.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -373,11 +373,11 @@ impl<W: Write> Write for DareWriter<W> {
 }
 
 impl<W: AsyncWrite + Unpin> DareWriter<W> {
-    pub(super) fn poll_drain(&mut self, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
+    pub(super) fn poll_drain(&mut self, context: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
         while !self.core.drained() {
             let r = {
                 let avail = self.core.available();
-                Pin::new(&mut self.dst).poll_write(cx, avail)
+                Pin::new(&mut self.dst).poll_write(context, avail)
             };
             match r {
                 Poll::Pending => return Poll::Pending,
@@ -391,31 +391,31 @@ impl<W: AsyncWrite + Unpin> DareWriter<W> {
 }
 
 impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
-    fn poll_write(self: Pin<&mut Self>, cx: &mut TaskContext<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+    fn poll_write(self: Pin<&mut Self>, context: &mut TaskContext<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
         if this.closed {
             return Poll::Ready(Err(std::io::Error::other("sio: write on closed writer")));
         }
-        match this.poll_drain(cx) {
+        match this.poll_drain(context) {
             Poll::Pending => return Poll::Pending,
             Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
             Poll::Ready(Ok(())) => {}
         }
-        if let Err(e) = this.core.feed(buf) {
+        if let Err(e) = this.core.feed(buffer) {
             return Poll::Ready(Err(io_err(e)));
         }
-        Poll::Ready(Ok(buf.len()))
+        Poll::Ready(Ok(buffer.len()))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        match this.poll_drain(cx) {
-            Poll::Ready(Ok(())) => Pin::new(&mut this.dst).poll_flush(cx),
+        match this.poll_drain(context) {
+            Poll::Ready(Ok(())) => Pin::new(&mut this.dst).poll_flush(context),
             other => other,
         }
     }
 
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         if !this.closed {
             this.closed = true;
@@ -423,8 +423,8 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
                 return Poll::Ready(Err(io_err(e)));
             }
         }
-        match this.poll_drain(cx) {
-            Poll::Ready(Ok(())) => Pin::new(&mut this.dst).poll_shutdown(cx),
+        match this.poll_drain(context) {
+            Poll::Ready(Ok(())) => Pin::new(&mut this.dst).poll_shutdown(context),
             other => other,
         }
     }

@@ -149,10 +149,10 @@ pub(crate) fn drop_rune(text: &str) -> (String, bool) {
     (r[1..].iter().collect(), true)
 }
 
-pub(crate) fn eval_sql_substring(s: &str, start_idx: i64, length: i64) -> Result<String> {
+pub(crate) fn eval_sql_substring(text: &str, start_idx: i64, length: i64) -> Result<String> {
     let mut start_idx = start_idx;
     let mut length = length;
-    let rs: Vec<char> = s.chars().collect();
+    let rs: Vec<char> = text.chars().collect();
 
     // According to s3 document, if startIdx < 1, it is set to 1.
     if start_idx < 1 {

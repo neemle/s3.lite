@@ -25,37 +25,37 @@ pub const AMZ_DATE_FORMATS: &[&str] = &[
 
 /// strip_weekday drops a leading "Mon, " the way Go's time.Parse treats the "Mon" layout element:
 /// the name must be a valid abbreviated weekday but is never checked against the date.
-fn strip_weekday(s: &str) -> Option<&str> {
+fn strip_weekday(text: &str) -> Option<&str> {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let day = s.get(..3)?;
-    let rest = &s[3..]; // the boundary at 3 was just checked
+    let day = text.get(..3)?;
+    let rest = &text[3..]; // the boundary at 3 was just checked
     if !DAYS.contains(&day) {
         return None;
     }
     rest.strip_prefix(", ")
 }
 
-fn parse_layout(layout: &str, s: &str) -> Option<Timestamp> {
-    let (layout, s) = match layout.strip_prefix("%a, ") {
-        Some(l) => (l, strip_weekday(s)?),
-        None => (layout, s),
+fn parse_layout(layout: &str, text: &str) -> Option<Timestamp> {
+    let (layout, text) = match layout.strip_prefix("%a, ") {
+        Some(l) => (l, strip_weekday(text)?),
+        None => (layout, text),
     };
     // "%Z" names a zone abbreviation (GMT, UTC, PST); chrono would skip a numeric offset like "+0200" there and
     // read the wall clock as UTC, so numeric zones are left to the "%z" layout.
-    if layout.contains("%Z") && !s.rsplit(' ').next().is_some_and(|z| !z.is_empty() && z.chars().all(|c| c.is_ascii_alphabetic())) {
+    if layout.contains("%Z") && !text.rsplit(' ').next().is_some_and(|z| !z.is_empty() && z.chars().all(|c| c.is_ascii_alphabetic())) {
         return None;
     }
     // a naive parse reads (and then drops) a "%z" offset, which would keep the wall clock of a non-UTC time
     if !layout.contains("%z")
-        && let Ok(t) = NaiveDateTime::parse_from_str(s, layout) {
+        && let Ok(t) = NaiveDateTime::parse_from_str(text, layout) {
             return Some(Timestamp(Utc.from_utc_datetime(&t)));
         }
-    if let Ok(t) = DateTime::parse_from_str(s, layout) {
+    if let Ok(t) = DateTime::parse_from_str(text, layout) {
         return Some(Timestamp(t.with_timezone(&Utc)));
     }
     // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
     if layout.contains("%Z")
-        && let Ok(t) = DateTime::parse_from_rfc2822(s) {
+        && let Ok(t) = DateTime::parse_from_rfc2822(text) {
             return Some(Timestamp(t.with_timezone(&Utc)));
         }
     None

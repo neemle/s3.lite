@@ -20,10 +20,10 @@ const _TARGET_TYPE_INDEX: [u8; 4] = [0, 7, 11, 16];
 impl TargetType {
     pub fn string(&self) -> String {
         let i = *self;
-        let idx = (i.0 as i64) - 1;
-        if i.0 < 1 || idx >= (_TARGET_TYPE_INDEX.len() as i64) - 1 {
+        let index = (i.0 as i64) - 1;
+        if i.0 < 1 || index >= (_TARGET_TYPE_INDEX.len() as i64) - 1 {
             return "TargetType(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _TARGET_TYPE_NAME[_TARGET_TYPE_INDEX[idx as usize] as usize.._TARGET_TYPE_INDEX[idx as usize + 1] as usize].to_string()
+        _TARGET_TYPE_NAME[_TARGET_TYPE_INDEX[index as usize] as usize.._TARGET_TYPE_INDEX[index as usize + 1] as usize].to_string()
     }
 }

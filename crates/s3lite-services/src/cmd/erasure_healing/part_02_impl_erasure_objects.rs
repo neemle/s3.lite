@@ -9,10 +9,10 @@ use super::*;
 
 impl ErasureObjects {
     // Heals an object by re-writing corrupt/missing erasure blocks.
-    pub async fn perform_heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        let opts = opts;
-        let dry_run = opts.dry_run;
-        let scan_mode = opts.scan_mode;
+    pub async fn perform_heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        let options = options;
+        let dry_run = options.dry_run;
+        let scan_mode = options.scan_mode;
 
         let storage_disks = (self.get_disks)();
         let storage_endpoints = (self.get_endpoints)();
@@ -40,7 +40,7 @@ impl ErasureObjects {
         let mut locked_ctx: Ctx = ctx.clone();
         let mut lock_failed: Option<Error> = None;
 
-        if !opts.no_lock {
+        if !options.no_lock {
             let lk = self.new_ns_lock(bucket, object);
             match lk.get_lock(ctx, &self.deps.operation_timeout).await {
                 Err(err) => {
@@ -229,9 +229,9 @@ impl ErasureObjects {
                         &errs, bucket, object, version_id), Some(err));
                 }
 
-                let clean_file_info = |fi: &FileInfo| -> FileInfo {
+                let clean_file_info = |file_info: &FileInfo| -> FileInfo {
                     // Returns a copy of the 'fi' with erasure index, checksums and inline data niled.
-                    let mut nfi = fi.clone();
+                    let mut nfi = file_info.clone();
                     if !nfi.is_remote() {
                         nfi.data = None;
                         nfi.erasure.index = 0;
@@ -349,9 +349,9 @@ impl ErasureObjects {
                             let disk = disk.as_ref().unwrap();
                             let part_path = path_join(&[&tmp_id, &dst_data_dir, &format!("part.{part_number}")]);
                             if !inline_buffers.is_empty() {
-                                let mut buf = grid::get_byte_buffer_cap(erasure.shard_file_size(latest_meta.size) as usize + 64);
-                                buf.clear();
-                                inline_buffers[i] = Some(Arc::new(std::sync::Mutex::new(buf)));
+                                let mut buffer = grid::get_byte_buffer_cap(erasure.shard_file_size(latest_meta.size) as usize + 64);
+                                buffer.clear();
+                                inline_buffers[i] = Some(Arc::new(std::sync::Mutex::new(buffer)));
                                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
 
                                 writers[i] = Some(new_streaming_bitrot_writer_buffer(inline_buffers[i].clone().unwrap(), DEFAULT_BITROT_ALGORITHM, erasure.shard_size()));
@@ -459,7 +459,7 @@ impl ErasureObjects {
             lk.unlock_exclusive(lkctx);
         }
         if let Some(start_time) = trace_start {
-            heal_trace(&self.deps, HEALING_METRIC_OBJECT, start_time, bucket, object, Some(&opts), err.as_ref(), Some(&result));
+            heal_trace(&self.deps, HEALING_METRIC_OBJECT, start_time, bucket, object, Some(&options), err.as_ref(), Some(&result));
         }
         self.audit_heal_object(ctx, bucket, object, version_id, &result, err.as_ref());
         (result, err)

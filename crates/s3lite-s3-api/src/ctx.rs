@@ -43,8 +43,8 @@ pub(crate) struct Cx {
 impl Cx {
     /// The context of an operation: the one the access hook prepared (with the caller in its request info and the
     /// process state it resolved).
-    pub(crate) fn of<T>(_api: &str, req: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
-        let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+    pub(crate) fn of<T>(_api: &str, request: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
+        let prepared = request.extensions.get::<Prepared>().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
         let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
         Ok(Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state })
     }
@@ -77,8 +77,8 @@ impl Cx {
 /// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
 /// site and the source of the request.
 pub(crate) fn event_params(state: &AppState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
-    let cred = logger::get_req_info(ctx).map(|info| info.cred.get()).unwrap_or_default();
-    extract_req_params(&cred, state.cfg.site.read().region(), head, ctx)
+    let credentials = logger::get_req_info(ctx).map(|info| info.cred.get()).unwrap_or_default();
+    extract_req_params(&credentials, state.cfg.site.read().region(), head, ctx)
 }
 
 /// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request
@@ -89,10 +89,10 @@ pub(crate) fn conn_of(extensions: &http::Extensions) -> ConnMeta {
 
 /// The head of a request as the helpers read it: the neutral `x-s3lite-*` spellings reach them under the upstream names, the
 /// peer address and the TLS state of its connection (`aws:SecureTransport` reads the latter) are the ones the server recorded.
-pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, conn: &ConnMeta) -> ReqHead {
+pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, connection: &ConnMeta) -> ReqHead {
     let mut headers = headers.clone();
     xhttp::alias_request_headers(&mut headers);
-    ReqHead::new(method, uri, &headers, &conn.remote, conn.tls.is_some())
+    ReqHead::new(method, uri, &headers, &connection.remote, connection.tls.is_some())
 }
 
 pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {

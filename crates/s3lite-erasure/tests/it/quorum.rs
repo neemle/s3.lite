@@ -111,13 +111,13 @@ fn common_parity_requires_enough_shards_for_read_quorum() {
 fn metas(n: usize, data: isize, parity: isize) -> Vec<FileInfo> {
     (0..n)
         .map(|i| {
-            let mut fi = new_file_info("obj", data, parity);
-            fi.volume = "bucket".to_string();
-            fi.name = "obj".to_string();
-            fi.size = 100;
-            fi.erasure.index = i + 1;
-            fi.data_dir = "00000000-0000-0000-0000-000000000001".to_string();
-            fi
+            let mut file_info = new_file_info("obj", data, parity);
+            file_info.volume = "bucket".to_string();
+            file_info.name = "obj".to_string();
+            file_info.size = 100;
+            file_info.erasure.index = i + 1;
+            file_info.data_dir = "00000000-0000-0000-0000-000000000001".to_string();
+            file_info
         })
         .collect()
 }

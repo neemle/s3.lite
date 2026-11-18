@@ -53,7 +53,7 @@ pub fn retry_interval_from_env(lri: &str) -> Duration {
     }
     match lri.parse::<u64>() {
         Ok(v) => Duration::from_millis(v),
-        Err(err) => panic!("{}", err),
+        Err(error) => panic!("{}", error),
     }
 }
 
@@ -66,14 +66,14 @@ pub static LOCK_RETRY_BACK_OFF: LazyLock<Box<dyn Fn(&mut dyn rand::Rng, u32) -> 
 });
 
 // log(format string, data ...any): callers pass an already formatted String.
-pub fn log(s: String) {
-    log_to(*DSYNC_LOG, &mut std::io::stdout(), s);
+pub fn log(text: String) {
+    log_to(*DSYNC_LOG, &mut std::io::stdout(), text);
 }
 
 // logTo writes `s` to `w` when tracing is `enabled` (console.Printf).
-pub fn log_to(enabled: bool, w: &mut dyn std::io::Write, s: String) {
+pub fn log_to(enabled: bool, w: &mut dyn std::io::Write, text: String) {
     if enabled {
-        let _ = w.write_all(s.as_bytes());
+        let _ = w.write_all(text.as_bytes());
     }
 }
 

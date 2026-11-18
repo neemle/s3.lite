@@ -37,8 +37,8 @@ impl<T> Clone for ChanTx<T> {
 }
 
 impl<T: Send + 'static> ChanTx<T> {
-    pub fn new(tx: mpsc::Sender<T>) -> ChanTx<T> {
-        ChanTx { inner: Arc::new(parking_lot::Mutex::new(Some(tx))) }
+    pub fn new(sender: mpsc::Sender<T>) -> ChanTx<T> {
+        ChanTx { inner: Arc::new(parking_lot::Mutex::new(Some(sender))) }
     }
 
     // Close the channel (SafeClose).
@@ -51,7 +51,7 @@ impl<T: Send + 'static> ChanTx<T> {
         let g = self.inner.lock();
         match &*g {
             None => Err(v),
-            Some(tx) => match tx.try_send(v) {
+            Some(sender) => match sender.try_send(v) {
                 Ok(()) => Ok(()),
                 Err(mpsc::error::TrySendError::Full(v)) => Err(v),
                 Err(mpsc::error::TrySendError::Closed(v)) => Err(v),
@@ -61,19 +61,19 @@ impl<T: Send + 'static> ChanTx<T> {
 
     // blocking send; Err(value) if closed.
     pub async fn send(&self, v: T) -> std::result::Result<(), T> {
-        let tx = self.inner.lock().clone();
-        match tx {
+        let sender = self.inner.lock().clone();
+        match sender {
             None => Err(v),
-            Some(tx) => tx.send(v).await.map_err(|e| e.0),
+            Some(sender) => sender.send(v).await.map_err(|e| e.0),
         }
     }
 
     // reserve a slot (for use in select! where the value must not be lost).
     pub async fn reserve(&self) -> Option<mpsc::OwnedPermit<T>> {
-        let tx = self.inner.lock().clone();
-        match tx {
+        let sender = self.inner.lock().clone();
+        match sender {
             None => None,
-            Some(tx) => tx.reserve_owned().await.ok(),
+            Some(sender) => sender.reserve_owned().await.ok(),
         }
     }
 }
@@ -163,20 +163,20 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
 impl Connection {
     // Non-blocking enqueue used while a muxClient lock is held (Go blocks on the channel instead).
     // TODO(port): ordering is not guaranteed once the out queue is full.
-    pub fn send_sync(&self, ctx: &Ctx, msg: Vec<u8>) -> Result<()> {
+    pub fn send_sync(&self, ctx: &Ctx, message: Vec<u8>) -> Result<()> {
         if ctx.is_cancelled() {
             // Returning error here is too noisy.
             return Ok(());
         }
-        match self.out_queue_tx.try_send(msg) {
+        match self.out_queue_tx.try_send(message) {
             Ok(()) => Ok(()),
-            Err(mpsc::error::TrySendError::Full(msg)) => {
-                let tx = self.out_queue_tx.clone();
+            Err(mpsc::error::TrySendError::Full(message)) => {
+                let sender = self.out_queue_tx.clone();
                 let ctx = ctx.clone();
                 tokio::spawn(async move {
                     tokio::select! {
                         _ = ctx.cancelled() => {}
-                        _ = tx.send(msg) => {}
+                        _ = sender.send(message) => {}
                     }
                 });
                 Ok(())

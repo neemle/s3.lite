@@ -21,8 +21,8 @@ fn vectors() -> Value {
     serde_json::from_str(VECTORS).unwrap()
 }
 
-fn s<'a>(v: &'a Value, k: &str) -> &'a str {
-    v[k].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", k, v))
+fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", key, v))
 }
 
 fn time_eq(rust: &Timestamp, go: &str) -> bool {
@@ -30,32 +30,32 @@ fn time_eq(rust: &Timestamp, go: &str) -> bool {
 }
 
 /// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.
-fn check_fi(what: &str, fi: &FileInfo, go: &Value) {
-    assert_eq!(fi.volume, s(go, "volume"), "{what}: volume");
-    assert_eq!(fi.name, s(go, "name"), "{what}: name");
-    assert_eq!(fi.version_id, s(go, "versionId"), "{what}: versionId");
-    assert_eq!(fi.is_latest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
-    assert_eq!(fi.deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
-    assert_eq!(fi.data_dir, s(go, "dataDir"), "{what}: dataDir");
-    assert_eq!(fi.xlv1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
-    assert!(time_eq(&fi.mod_time, s(go, "modTime")), "{what}: modTime {:?} vs {}", fi.mod_time, s(go, "modTime"));
-    assert_eq!(fi.size, go["size"].as_i64().unwrap(), "{what}: size");
+fn check_fi(what: &str, file_info: &FileInfo, go: &Value) {
+    assert_eq!(file_info.volume, s(go, "volume"), "{what}: volume");
+    assert_eq!(file_info.name, s(go, "name"), "{what}: name");
+    assert_eq!(file_info.version_id, s(go, "versionId"), "{what}: versionId");
+    assert_eq!(file_info.is_latest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
+    assert_eq!(file_info.deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
+    assert_eq!(file_info.data_dir, s(go, "dataDir"), "{what}: dataDir");
+    assert_eq!(file_info.xlv1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
+    assert!(time_eq(&file_info.mod_time, s(go, "modTime")), "{what}: modTime {:?} vs {}", file_info.mod_time, s(go, "modTime"));
+    assert_eq!(file_info.size, go["size"].as_i64().unwrap(), "{what}: size");
     let want: std::collections::BTreeMap<String, String> = match go["metadata"].as_object() {
         // the Go fixture spells internal keys with the upstream prefix; FileInfo carries the logical one
         Some(m) => m.iter().map(|(k, v)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), v.as_str().unwrap().to_string())).collect(),
         None => Default::default(),
     };
-    let got: std::collections::BTreeMap<String, String> = fi.metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let got: std::collections::BTreeMap<String, String> = file_info.metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     assert_eq!(got, want, "{what}: metadata");
     let parts = go["parts"].as_array().cloned().unwrap_or_default();
-    assert_eq!(fi.parts.len(), parts.len(), "{what}: parts");
-    for (p, g) in fi.parts.iter().zip(parts.iter()) {
+    assert_eq!(file_info.parts.len(), parts.len(), "{what}: parts");
+    for (p, g) in file_info.parts.iter().zip(parts.iter()) {
         assert_eq!(p.number as i64, g["number"].as_i64().unwrap(), "{what}: part number");
         assert_eq!(p.e_tag, s(g, "etag"), "{what}: part etag");
         assert_eq!(p.size, g["size"].as_i64().unwrap(), "{what}: part size");
         assert_eq!(p.actual_size, g["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
     }
-    let e = &fi.erasure;
+    let e = &file_info.erasure;
     assert_eq!(e.algorithm, s(go, "algorithm"), "{what}: algorithm");
     assert_eq!(e.data_blocks as i64, go["data"].as_i64().unwrap(), "{what}: data");
     assert_eq!(e.parity_blocks as i64, go["parity"].as_i64().unwrap(), "{what}: parity");
@@ -70,7 +70,7 @@ fn check_fi(what: &str, fi: &FileInfo, go: &Value) {
         assert_eq!(c.algorithm.string(), s(g, "algorithm"), "{what}: checksum algorithm");
         assert_eq!(hex::encode(&c.hash), s(g, "hash"), "{what}: checksum hash");
     }
-    assert_eq!(fi.num_versions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
+    assert_eq!(file_info.num_versions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
 }
 
 #[test]
@@ -80,21 +80,21 @@ fn legacy_xl_json_decodes_like_go() {
     assert!(docs.len() >= 13);
     for d in docs {
         let what = format!("{}/{} on {}", s(d, "bucket"), s(d, "name"), s(d, "drive"));
-        let buf = s(d, "xlJson").as_bytes();
+        let buffer = s(d, "xlJson").as_bytes();
         // the document is not the msgp container: the loader must convert it
-        assert!(!is_xl2_v1_format(buf), "{what}: xl.json taken for xl.meta");
-        let fi = get_file_info(buf, s(d, "bucket"), s(d, "name"), "", FileInfoOpts::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
-        check_fi(&what, &fi, &d["fileInfo"]);
-        let fivs = get_all_file_info_versions(buf, s(d, "bucket"), s(d, "name"), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(!is_xl2_v1_format(buffer), "{what}: xl.json taken for xl.meta");
+        let file_info = get_file_info(buffer, s(d, "bucket"), s(d, "name"), "", FileInfoOpts::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        check_fi(&what, &file_info, &d["fileInfo"]);
+        let fivs = get_all_file_info_versions(buffer, s(d, "bucket"), s(d, "name"), true).unwrap_or_else(|e| panic!("{what}: {e}"));
         let want = d["versions"].as_array().unwrap();
         assert_eq!(fivs.versions.len(), want.len(), "{what}: versions");
-        for (fi, g) in fivs.versions.iter().zip(want.iter()) {
-            check_fi(&format!("{what} (versions)"), fi, g);
+        for (file_info, g) in fivs.versions.iter().zip(want.iter()) {
+            check_fi(&format!("{what} (versions)"), file_info, g);
         }
         assert_eq!(fivs.versions.len(), 1, "{what}: a legacy object has exactly one version");
         // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
         let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
-        xl.load_or_convert(buf).unwrap();
+        xl.load_or_convert(buffer).unwrap();
         let rust = xl.append_to(Vec::new()).unwrap();
         let go = hex::decode(s(d, "xlMetaHex")).unwrap();
         assert!(xl_meta_same(&rust, &go), "{what}: xl.meta bytes after conversion: {}", first_diff(&rust, &go));
@@ -106,18 +106,18 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
     let v = vectors();
     for d in v["documents"].as_array().unwrap() {
         let name = s(d, "name");
-        let buf = s(d, "xlJson").as_bytes();
-        let r = get_file_info(buf, "bkt", "obj", "", FileInfoOpts::default());
+        let buffer = s(d, "xlJson").as_bytes();
+        let r = get_file_info(buffer, "bkt", "obj", "", FileInfoOpts::default());
         match d.get("error").and_then(|e| e.as_str()) {
-            Some(err) => {
+            Some(error) => {
                 let got = r.expect_err(&format!("{name}: Go rejects this document, Rust accepted it"));
-                assert_eq!(got.to_string(), err, "{name}: error text");
+                assert_eq!(got.to_string(), error, "{name}: error text");
             }
             None => {
-                let fi = r.unwrap_or_else(|e| panic!("{name}: Go accepts this document, Rust says {e}"));
-                check_fi(name, &fi, &d["fileInfo"]);
+                let file_info = r.unwrap_or_else(|e| panic!("{name}: Go accepts this document, Rust says {e}"));
+                check_fi(name, &file_info, &d["fileInfo"]);
                 let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
-                xl.load_or_convert(buf).unwrap();
+                xl.load_or_convert(buffer).unwrap();
                 let rust = xl.append_to(Vec::new()).unwrap();
                 let go = hex::decode(s(d, "xlMetaHex")).unwrap();
                 assert!(xl_meta_same(&rust, &go), "{name}: xl.meta bytes: {}", first_diff(&rust, &go));
@@ -128,7 +128,7 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
 
 /// canon decodes msgp and sorts map entries (Go map iteration order, and therefore the byte order of the metadata maps in
 /// xl.meta, is random); nested msgp documents carried as bin (the versions in the xl.meta container) are decoded too.
-fn canon(b: &[u8]) -> rmpv::Value {
+fn canon(bytes: &[u8]) -> rmpv::Value {
     fn norm(v: rmpv::Value) -> rmpv::Value {
         match v {
             rmpv::Value::Map(m) => {
@@ -139,10 +139,10 @@ fn canon(b: &[u8]) -> rmpv::Value {
             rmpv::Value::Array(a) => rmpv::Value::Array(a.into_iter().map(norm).collect()),
             rmpv::Value::Binary(b) => {
                 // a bin may carry a whole msgp stream (the version list of the xl.meta container)
-                let mut cur = std::io::Cursor::new(&b[..]);
+                let mut current = std::io::Cursor::new(&b[..]);
                 let mut seq = Vec::new();
-                while (cur.position() as usize) < b.len() {
-                    match rmpv::decode::read_value(&mut cur) {
+                while (current.position() as usize) < b.len() {
+                    match rmpv::decode::read_value(&mut current) {
                         Ok(v) => seq.push(norm(v)),
                         Err(_) => {
                             seq.clear();
@@ -161,8 +161,8 @@ fn canon(b: &[u8]) -> rmpv::Value {
     }
     // the container: 4 byte magic + 4 byte format version, then the meta blob (bin) and its checksum, which covers the
     // map order and is therefore left out
-    let mut cur = std::io::Cursor::new(&b[8..]);
-    norm(rmpv::decode::read_value(&mut cur).expect("xl.meta blob"))
+    let mut current = std::io::Cursor::new(&bytes[8..]);
+    norm(rmpv::decode::read_value(&mut current).expect("xl.meta blob"))
 }
 
 /// xl_meta_same: byte-identical, or identical once map order is ignored (what a Go run against itself also gives).
@@ -181,10 +181,10 @@ struct Drive(PathBuf);
 
 impl Drive {
     fn new(tag: &str, format: &str) -> Drive {
-        let dir = std::env::temp_dir().join(format!("s3lite-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
-        std::fs::create_dir_all(dir.join(".minio.sys").join("multipart").join("bkt").join("obj")).unwrap();
-        std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-        Drive(dir)
+        let directory = std::env::temp_dir().join(format!("s3lite-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
+        std::fs::create_dir_all(directory.join(".minio.sys").join("multipart").join("bkt").join("obj")).unwrap();
+        std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+        Drive(directory)
     }
 }
 
@@ -212,14 +212,14 @@ fn format_json_migration_matches_go() {
     for f in v["formatMigrate"].as_array().unwrap() {
         let name = s(f, "name");
         let drive = Drive::new(&name.replace(' ', "-"), s(f, "input"));
-        let dir = drive.0.to_string_lossy().to_string();
-        let r = format_erasure_migrate(&dir, &LegacyHost);
+        let directory = drive.0.to_string_lossy().to_string();
+        let r = format_erasure_migrate(&directory, &LegacyHost);
         match f.get("error").and_then(|e| e.as_str()) {
-            Some(err) => {
+            Some(error) => {
                 let got = r.expect_err(&format!("{name}: Go refuses this format.json"));
-                let got = got.to_string().replace(&dir, "<drive>").replace('\\', "/");
+                let got = got.to_string().replace(&directory, "<drive>").replace('\\', "/");
                 // the Go vector still carries the documentation URL of the reference build
-                let want = err.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
+                let want = error.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
                 assert_eq!(got, want, "{name}: error text");
                 // a refused format.json is left untouched
                 let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
@@ -264,15 +264,15 @@ fn legacy_config_json_v33_written_by_go_decodes() {
         }
     }
     assert!(bad.is_empty(), "sections of the Go-written config.json that serverConfigV33 cannot decode: {bad:?}");
-    let cfg: ServerConfigV33 = serde_json::from_value(v).unwrap_or_else(|e| panic!("serverConfigV33: {e}"));
-    assert_eq!(cfg.version, "33");
-    assert_eq!(cfg.region, "eu-west-1");
-    assert_eq!(cfg.storage_class.standard.parity, 2);
-    assert_eq!(cfg.storage_class.rrs.parity, 1);
-    assert!(cfg.compression.enabled);
-    assert_eq!(cfg.compression.extensions, vec![".txt".to_string(), ".log".to_string()]);
-    assert_eq!(cfg.compression.mime_types, vec!["text/*".to_string(), "application/json".to_string()]);
-    let hook = cfg.notify.webhook.get("legacy").expect("webhook target legacy");
+    let config: ServerConfigV33 = serde_json::from_value(v).unwrap_or_else(|e| panic!("serverConfigV33: {e}"));
+    assert_eq!(config.version, "33");
+    assert_eq!(config.region, "eu-west-1");
+    assert_eq!(config.storage_class.standard.parity, 2);
+    assert_eq!(config.storage_class.rrs.parity, 1);
+    assert!(config.compression.enabled);
+    assert_eq!(config.compression.extensions, vec![".txt".to_string(), ".log".to_string()]);
+    assert_eq!(config.compression.mime_types, vec!["text/*".to_string(), "application/json".to_string()]);
+    let hook = config.notify.webhook.get("legacy").expect("webhook target legacy");
     assert!(hook.enable);
     assert_eq!(hook.auth_token, "legacy-token");
 }

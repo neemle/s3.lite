@@ -53,7 +53,7 @@ impl Stream for Chunks {
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Item>> {
         let mut side = self.0.lock().unwrap();
         let poll = match side.rx.as_mut() {
-            Some(rx) => rx.poll_recv(cx),
+            Some(receiver) => receiver.poll_recv(cx),
             None => return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed")))),
         };
         if poll.is_pending() {
@@ -71,8 +71,8 @@ pub struct PipeReader {
 }
 
 impl AsyncRead for PipeReader {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_read(cx, buf)
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_read(cx, buffer)
     }
 }
 
@@ -133,8 +133,8 @@ pub struct PipeFinisher {
 
 impl PipeFinisher {
     pub async fn finish(self, err: Option<io::Error>) {
-        if let (Some(err), Some(tx)) = (err, &self.tx) {
-            let _ = tx.send(Err(err)).await;
+        if let (Some(err), Some(sender)) = (err, &self.tx) {
+            let _ = sender.send(Err(err)).await;
         }
         self.done.set();
     }
@@ -147,8 +147,8 @@ impl Drop for PipeWriter {
 }
 
 impl AsyncWrite for PipeWriter {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
-        if buf.is_empty() {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &[u8]) -> Poll<io::Result<usize>> {
+        if buffer.is_empty() {
             return Poll::Ready(Ok(0));
         }
         match self.tx.poll_reserve(cx) {
@@ -156,8 +156,8 @@ impl AsyncWrite for PipeWriter {
             Poll::Ready(Err(_)) => return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
             Poll::Ready(Ok(())) => {}
         }
-        match self.tx.send_item(Ok(Bytes::copy_from_slice(buf))) {
-            Ok(()) => Poll::Ready(Ok(buf.len())),
+        match self.tx.send_item(Ok(Bytes::copy_from_slice(buffer))) {
+            Ok(()) => Poll::Ready(Ok(buffer.len())),
             Err(_) => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
         }
     }
@@ -174,11 +174,11 @@ impl AsyncWrite for PipeWriter {
 
 /// A pipe that buffers up to `chunks` writes.
 pub fn pipe(chunks: usize) -> (PipeReader, PipeWriter) {
-    let (tx, rx) = mpsc::channel(chunks.max(1));
-    let rx: SharedRx = Arc::new(Mutex::new(ReadSide { rx: Some(rx), waker: None }));
+    let (sender, receiver) = mpsc::channel(chunks.max(1));
+    let receiver: SharedRx = Arc::new(Mutex::new(ReadSide { rx: Some(receiver), waker: None }));
     let done = Arc::new(Done::default());
-    let reader = PipeReader { inner: StreamReader::new(Chunks(rx.clone())), rx, done: done.clone() };
-    (reader, PipeWriter { tx: PollSender::new(tx), done })
+    let reader = PipeReader { inner: StreamReader::new(Chunks(receiver.clone())), rx: receiver, done: done.clone() };
+    (reader, PipeWriter { tx: PollSender::new(sender), done })
 }
 
 /// Runs `produce` on a task, writing into a new pipe, and ends the pipe with its result: the reader sees the bytes

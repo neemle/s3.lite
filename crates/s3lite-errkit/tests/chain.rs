@@ -27,8 +27,8 @@ fn has_compares_variants_by_value_through_context_layers() {
 
 #[test]
 fn has_does_not_match_a_flattened_text() {
-    let err = anyhow::anyhow!("drive not found");
-    assert!(!has(&err, &Disk::NotFound));
+    let error = anyhow::anyhow!("drive not found");
+    assert!(!has(&error, &Disk::NotFound));
 }
 
 #[test]

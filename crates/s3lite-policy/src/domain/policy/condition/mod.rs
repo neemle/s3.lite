@@ -39,6 +39,6 @@ pub use value::*;
 pub(super) use decode::functions_from_node;
 
 /// kn - a KeyName constant.
-pub(crate) const fn kn(s: &'static str) -> KeyName {
-    KeyName(Cow::Borrowed(s))
+pub(crate) const fn kn(text: &'static str) -> KeyName {
+    KeyName(Cow::Borrowed(text))
 }

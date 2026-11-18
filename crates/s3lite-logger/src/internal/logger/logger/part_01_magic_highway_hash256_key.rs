@@ -50,8 +50,8 @@ pub static ANON_FLAG: AtomicBool = AtomicBool::new(false);
 // Custom function to format error
 // can be registered by RegisterError
 pub(crate) static ERROR_FMT_FUNC: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
-    parking_lot::RwLock::new(Arc::new(|intro_msg: &str, err: &Error, _json_flag: bool| {
-        format!("msg: {intro_msg}\n err:{err}")
+    parking_lot::RwLock::new(Arc::new(|intro_msg: &str, error: &Error, _json_flag: bool| {
+        format!("msg: {intro_msg}\n err:{error}")
     }))
 });
 
@@ -212,7 +212,7 @@ pub(crate) fn trim_trace(f: &str) -> String {
 pub(crate) fn backtrace_frames() -> Vec<(String, String, u32)> {
     let bt = std::backtrace::Backtrace::force_capture().to_string();
     let mut frames: Vec<(String, String, u32)> = Vec::new();
-    let mut cur: Option<String> = None;
+    let mut current: Option<String> = None;
     for line in bt.lines() {
         let l = line.trim();
         if let Some(rest) = l.strip_prefix("at ") {
@@ -220,18 +220,18 @@ pub(crate) fn backtrace_frames() -> Vec<(String, String, u32)> {
             let _col = it.next();
             let ln = it.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
             let file = it.next().unwrap_or("").to_string();
-            if let Some(name) = cur.take() {
+            if let Some(name) = current.take() {
                 frames.push((name, file, ln));
             }
-        } else if let Some(idx) = l.find(": ")
-            && l[..idx].chars().all(|c| c.is_ascii_digit()) && idx > 0 {
-                if let Some(name) = cur.take() {
+        } else if let Some(index) = l.find(": ")
+            && l[..index].chars().all(|c| c.is_ascii_digit()) && index > 0 {
+                if let Some(name) = current.take() {
                     frames.push((name, String::new(), 0));
                 }
-                cur = Some(l[idx + 2..].to_string());
+                current = Some(l[index + 2..].to_string());
             }
     }
-    if let Some(name) = cur.take() {
+    if let Some(name) = current.take() {
         frames.push((name, String::new(), 0));
     }
     // drop the capture frames up to and including this function
@@ -299,23 +299,23 @@ pub fn hash_string(input: &str) -> String {
 
 // LogAlwaysIf prints a detailed error message during
 // the execution of the server.
-pub fn log_always_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, err_kind: &[&str]) {
-    let err = err.as_log_err();
-    if err.is_none() {
+pub fn log_always_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, err_kind: &[&str]) {
+    let error = error.as_log_err();
+    if error.is_none() {
         return;
     }
-    log_if_error(ctx, subsystem, err, err_kind);
+    log_if_error(ctx, subsystem, error, err_kind);
 }
 
 // LogIf prints a detailed error message during
 // the execution of the server, if it is not an
 // ignored error.
-pub fn log_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, err_kind: &[&str]) {
-    let err = err.as_log_err();
-    if log_ignore_error(err) {
+pub fn log_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, err_kind: &[&str]) {
+    let error = error.as_log_err();
+    if log_ignore_error(error) {
         return;
     }
-    log_if_error(ctx, subsystem, err, err_kind);
+    log_if_error(ctx, subsystem, error, err_kind);
 }
 
 // LogIfNot prints a detailed error message during

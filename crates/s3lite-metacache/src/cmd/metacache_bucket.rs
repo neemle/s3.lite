@@ -84,13 +84,13 @@ impl BucketMetacache {
 
         // Grab a write lock, since we create one if we cannot find one.
         let mut g = self.mu.write();
-        let st = &mut *g;
+        let state = &mut *g;
 
         // Check if exists already.
-        if let Some(c) = st.caches.get(&o.id) {
+        if let Some(c) = state.caches.get(&o.id) {
             let mut c = c.clone();
             c.last_handout = Timestamp::now();
-            st.caches.insert(o.id.clone(), c.clone());
+            state.caches.insert(o.id.clone(), c.clone());
             self.debugf(format!("returning existing {:?}", o.id));
             return c;
         }
@@ -106,9 +106,9 @@ impl BucketMetacache {
 
         // Create new and add.
         let best = o.new_metacache();
-        st.caches.insert(o.id, best.clone());
-        st.caches_root.entry(best.root.clone()).or_default().push(best.id.clone());
-        st.updated = true;
+        state.caches.insert(o.id, best.clone());
+        state.caches_root.entry(best.root.clone()).or_default().push(best.id.clone());
+        state.updated = true;
         self.debugf(format!("returning new cache {}, bucket: {:?}", best.id, best.bucket));
         best
     }
@@ -165,18 +165,18 @@ impl BucketMetacache {
     // cloneCaches will return a clone of all current caches.
     pub fn clone_caches(&self) -> (HashMap<String, Metacache>, HashMap<String, Vec<String>>) {
         let g = self.mu.read();
-        let mut dst: HashMap<String, Metacache> = HashMap::with_capacity(g.caches.len());
+        let mut destination: HashMap<String, Metacache> = HashMap::with_capacity(g.caches.len());
         for (k, v) in g.caches.iter() {
-            dst.insert(k.clone(), v.clone());
+            destination.insert(k.clone(), v.clone());
         }
         // Copy indexes
         let mut dst2: HashMap<String, Vec<String>> = HashMap::with_capacity(g.caches_root.len());
         for (k, v) in g.caches_root.iter() {
-            let tmp = v.clone();
-            dst2.insert(k.clone(), tmp);
+            let temporary = v.clone();
+            dst2.insert(k.clone(), temporary);
         }
 
-        (dst, dst2)
+        (destination, dst2)
     }
 
     // deleteAll will delete all on disk data for ALL caches.

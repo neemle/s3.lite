@@ -22,16 +22,16 @@ pub fn get_file_info_versions(xl_meta_buf_: &[u8], volume: &str, path_: &str, in
     // all the non-free versions and fivs.FreeVersions has all the free
     // versions.
     let mut n: usize = 0;
-    for idx in 0..fivs.versions.len() {
-        let fi = fivs.versions[idx].clone();
+    for index in 0..fivs.versions.len() {
+        let file_info = fivs.versions[index].clone();
         // filter our tier object delete marker
-        if fi.tier_free_version() {
+        if file_info.tier_free_version() {
             if !incl_free_versions {
-                fivs.free_versions.push(fi);
+                fivs.free_versions.push(file_info);
             }
         } else {
             if !incl_free_versions {
-                fivs.versions[n] = fi;
+                fivs.versions[n] = file_info;
             }
             n += 1;
         }
@@ -78,9 +78,9 @@ pub fn get_all_file_info_versions(xl_meta_buf_: &[u8], volume: &str, path_: &str
 fn get_all_file_info_versions_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, all_parts: bool) -> Result<FileInfoVersions> {
     let r: Result<Vec<FileInfo>>;
 
-    let (buf, _) = is_indexed_meta_v2(xl_meta_buf_)?;
-    if let Some(buf) = buf {
-        r = buf.list_versions(volume, path_, all_parts);
+    let (buffer, _) = is_indexed_meta_v2(xl_meta_buf_)?;
+    if let Some(buffer) = buffer {
+        r = buffer.list_versions(volume, path_, all_parts);
     } else {
         let mut xl_meta = XlMetaV2::default();
         xl_meta.load_or_convert(xl_meta_buf_)?;
@@ -116,14 +116,14 @@ pub struct FileInfoOpts {
     pub data: bool,
 }
 
-pub fn get_file_info(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, opts: FileInfoOpts) -> Result<FileInfo> {
-    corrupt_guard(|| get_file_info_unguarded(xl_meta_buf_, volume, path_, version_id, opts))
+pub fn get_file_info(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, options: FileInfoOpts) -> Result<FileInfo> {
+    corrupt_guard(|| get_file_info_unguarded(xl_meta_buf_, volume, path_, version_id, options))
 }
 
-fn get_file_info_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, opts: FileInfoOpts) -> Result<FileInfo> {
-    let (buf, data) = is_indexed_meta_v2(xl_meta_buf_)?;
-    let (mut fi, in_data) = if let Some(buf) = buf {
-        (file_info_from_indexed(&buf, volume, path_, version_id)?, data)
+fn get_file_info_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, options: FileInfoOpts) -> Result<FileInfo> {
+    let (buffer, data) = is_indexed_meta_v2(xl_meta_buf_)?;
+    let (mut file_info, in_data) = if let Some(buffer) = buffer {
+        (file_info_from_indexed(&buffer, volume, path_, version_id)?, data)
     } else {
         let mut xl_meta = XlMetaV2::default();
         xl_meta.load_or_convert(xl_meta_buf_)?;
@@ -131,26 +131,26 @@ fn get_file_info_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, versi
             // This special case is needed to handle len(xlMeta.versions) == 0
             return Ok(no_versions_file_info(volume, path_, version_id));
         }
-        let req = FileInfoRequest { volume, path: path_, version_id, incl_free_vers: opts.incl_free_versions, all_parts: true };
-        let fi = xl_meta.to_file_info_for(&req)?;
-        (fi, xl_meta.data.clone())
+        let request = FileInfoRequest { volume, path: path_, version_id, incl_free_vers: options.incl_free_versions, all_parts: true };
+        let file_info = xl_meta.to_file_info_for(&request)?;
+        (file_info, xl_meta.data.clone())
     };
-    if !opts.data {
-        return Ok(fi);
+    if !options.data {
+        return Ok(file_info);
     }
-    let mut version_id = fi.version_id.clone();
+    let mut version_id = file_info.version_id.clone();
     if version_id == "" {
         version_id = NULL_VERSION_ID.to_string();
     }
 
-    fi.data = in_data.find(&version_id).map(<[u8]>::to_vec);
-    if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
+    file_info.data = in_data.find(&version_id).map(<[u8]>::to_vec);
+    if file_info.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
         // PR #11758 used DataDir, preserve it
         // for users who might have used master
         // branch
-        fi.data = in_data.find(&fi.data_dir).map(<[u8]>::to_vec);
+        file_info.data = in_data.find(&file_info.data_dir).map(<[u8]>::to_vec);
     }
-    Ok(fi)
+    Ok(file_info)
 }
 
 /// The FileInfo of an object whose xl.meta holds no versions at all.
@@ -167,14 +167,14 @@ fn no_versions_file_info(volume: &str, path_: &str, version_id: &str) -> FileInf
 }
 
 /// Resolves the FileInfo of an indexed xl.meta buffer; an empty version list reads as a deleted object.
-fn file_info_from_indexed(buf: &XlMetaBuf, volume: &str, path_: &str, version_id: &str) -> Result<FileInfo> {
-    match buf.to_file_info(volume, path_, version_id, true) {
+fn file_info_from_indexed(buffer: &XlMetaBuf, volume: &str, path_: &str, version_id: &str) -> Result<FileInfo> {
+    match buffer.to_file_info(volume, path_, version_id, true) {
         Ok(f) => Ok(f),
         // This special case is needed to handle len(xlMeta.versions) == 0
-        Err(err) if buf.0.len() != 0 && err.to_string() == StorageError::FileNotFound.to_string() => {
+        Err(error) if buffer.0.len() != 0 && error.to_string() == StorageError::FileNotFound.to_string() => {
             Ok(no_versions_file_info(volume, path_, version_id))
         }
-        Err(err) => Err(err),
+        Err(error) => Err(error),
     }
 }
 

@@ -146,7 +146,7 @@ impl ErasureServerPools {
     // MakeBucket - creates a new bucket across all serverPools simultaneously
     // even if one of the sets fail to create buckets, we proceed all the successful
     // operations.
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
@@ -155,7 +155,7 @@ impl ErasureServerPools {
                 return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
             }
 
-            if !opts.no_lock {
+            if !options.no_lock {
                 // Lock the bucket name before creating.
                 let lk = self.new_ns_lock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
                 let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
@@ -164,7 +164,7 @@ impl ErasureServerPools {
                 lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
             }
         }
-        let res = self.make_bucket_locked(&ctx, bucket, opts).await;
+        let res = self.make_bucket_locked(&ctx, bucket, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
@@ -172,10 +172,10 @@ impl ErasureServerPools {
     }
 
     // body of MakeBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn make_bucket_locked(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub(super) async fn make_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let obj_api: Arc<dyn ObjectLayer> = self.arc();
-        if let Err(err) = self.s3_peer.make_bucket(ctx, bucket, opts.clone()).await {
-            if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
+        if let Err(error) = self.s3_peer.make_bucket(ctx, bucket, options.clone()).await {
+            if s3lite_errkit::find::<_, BucketExists>(&error).is_none() {
                 // Delete created buckets, ignoring errors.
                 let _ = self.delete_bucket(&Ctx::background(), bucket, DeleteBucketOptions {
                     no_lock: true,
@@ -183,69 +183,69 @@ impl ErasureServerPools {
                     ..Default::default()
                 }).await;
             }
-            return Err(err);
+            return Err(error);
         }
 
         if self.sys().is_meta_bucket(bucket) {
-            let mut meta = new_bucket_metadata(bucket);
-            meta.set_created_at(opts.created_at);
-            if let Err(err) = meta.save(self.deps.cfg, &Ctx::background(), &obj_api).await {
-                return Err(to_object_err(err, &[bucket]));
+            let mut metadata = new_bucket_metadata(bucket);
+            metadata.set_created_at(options.created_at);
+            if let Err(error) = metadata.save(self.deps.cfg, &Ctx::background(), &obj_api).await {
+                return Err(to_object_err(error, &[bucket]));
             }
-            self.deps.buckets.bucket_metadata_sys.set(bucket, meta);
+            self.deps.buckets.bucket_metadata_sys.set(bucket, metadata);
             return Ok(());
         }
 
         let (ctx, unlock) = match lock_bucket_metadata(self.deps.app, ctx, &obj_api, bucket).await {
             Ok(v) => v,
-            Err(err) => return Err(to_object_err(err, &[bucket])),
+            Err(error) => return Err(to_object_err(error, &[bucket])),
         };
-        let err: Result<()> = async {
+        let error: Result<()> = async {
             // defer unlock() -- invoked after this block
-            let mut meta = new_bucket_metadata(bucket);
-            if opts.force_create {
+            let mut metadata = new_bucket_metadata(bucket);
+            if options.force_create {
                 match load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, bucket, true).await {
-                    Ok(existing) => meta = existing,
-                    Err(err) => {
-                        if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                            return Err(err);
+                    Ok(existing) => metadata = existing,
+                    Err(error) => {
+                        if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
+                            return Err(error);
                         }
                     }
                 }
             }
-            if msgp::time_is_go_zero(&meta.created) {
-                meta.set_created_at(opts.created_at);
+            if msgp::time_is_go_zero(&metadata.created) {
+                metadata.set_created_at(options.created_at);
             }
-            if opts.lock_enabled {
-                enable_peer_bucket_versioning(&mut meta, true)?;
-                if meta.object_lock_config_xml.is_empty() {
-                    meta.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
-                    meta.object_lock_config_updated_at = meta.created;
+            if options.lock_enabled {
+                enable_peer_bucket_versioning(&mut metadata, true)?;
+                if metadata.object_lock_config_xml.is_empty() {
+                    metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
+                    metadata.object_lock_config_updated_at = metadata.created;
                 }
             }
-            if opts.versioning_enabled {
-                enable_peer_bucket_versioning(&mut meta, opts.lock_enabled)?;
+            if options.versioning_enabled {
+                enable_peer_bucket_versioning(&mut metadata, options.lock_enabled)?;
             }
-            meta.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
-            self.deps.buckets.bucket_metadata_sys.set(bucket, meta);
+            metadata.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
+            self.deps.buckets.bucket_metadata_sys.set(bucket, metadata);
             Ok(())
         }.await;
         unlock();
-        if let Err(err) = err {
-            return Err(to_object_err(err, &[bucket]));
+        if let Err(error) = error {
+            return Err(to_object_err(error, &[bucket]));
         }
 
         // Success.
         Ok(())
     }
 
-    pub async fn get_object_n_info(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn get_object_n_info(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
         let mut ctx = ctx.clone();
-        let mut opts = opts;
+        let mut options = options;
         check_get_obj_args(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
-        if let Ok(gr) = veeam_sosapi_get_object(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, rs, opts.clone()).await {
+        if let Ok(gr) = veeam_sosapi_get_object(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, rs, options.clone()).await {
             return Ok(gr);
         }
 
@@ -254,7 +254,7 @@ impl ErasureServerPools {
         let object = encode_dir_object(object);
 
         if self.single_pool() {
-            return self.server_pools[0].get_object_n_info(&ctx, bucket, &object, rs, &h, opts).await;
+            return self.server_pools[0].get_object_n_info(&ctx, bucket, &object, rs, &headers, options).await;
         }
 
         let mut unlock_on_defer = false;
@@ -262,7 +262,7 @@ impl ErasureServerPools {
         // defer func() { if unlockOnDefer { nsUnlocker() } }() -- see the explicit calls below
 
         // Acquire lock
-        if !opts.no_lock {
+        if !options.no_lock {
             let lock = self.new_ns_lock(bucket, &[&object]);
             let lkctx = lock.get_r_lock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.context();
@@ -271,16 +271,16 @@ impl ErasureServerPools {
             unlock_on_defer = true;
         }
 
-        let check_precond_fn = opts.check_precond_fn.take();
+        let check_precond_fn = options.check_precond_fn.take();
         // opts.CheckPrecondFn = nil -- do not need to apply pre-conditions at lower layer.
-        opts.no_lock = true; // no locks needed at lower levels for getObjectInfo()
-        let (obj_info, z_idx, err) = self.get_latest_object_info_with_idx(&ctx, bucket, &object, opts.clone()).await;
+        options.no_lock = true; // no locks needed at lower levels for getObjectInfo()
+        let (obj_info, z_idx, err) = self.get_latest_object_info_with_idx(&ctx, bucket, &object, options.clone()).await;
         if let Some(err) = err {
             if unlock_on_defer {
                 ns_unlocker();
             }
             if obj_info.delete_marker {
-                if opts.version_id.is_empty() {
+                if options.version_id.is_empty() {
                     // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
                     return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
                 }
@@ -299,8 +299,8 @@ impl ErasureServerPools {
                 return Err(PreConditionFailed::default().into());
             }
 
-        opts.no_lock = true;
-        let gr = self.server_pools[z_idx as usize].get_object_n_info(&ctx, bucket, &object, rs, &h, opts).await;
+        options.no_lock = true;
+        let gr = self.server_pools[z_idx as usize].get_object_n_info(&ctx, bucket, &object, rs, &headers, options).await;
         let gr = match gr {
             Err(e) => {
                 if unlock_on_defer {

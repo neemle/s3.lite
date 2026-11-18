@@ -34,11 +34,11 @@ pub fn remove_directory_tree(host: &dyn XlStorageHost, dir_path: &str) -> Result
 // syscall.ENOTEMPTY (children has files).
 pub(crate) fn reliable_remove_all(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
     let mut i = 0;
-    let mut err: Result<()>;
+    let mut error: Result<()>;
     loop {
         // Removes all the directories and files.
-        err = remove_all(host, dir_path);
-        if let Err(e) = &err {
+        error = remove_all(host, dir_path);
+        if let Err(e) = &error {
             // Retry only for the first retryable error.
             if is_sys_err_not_empty(e) && i == 0 {
                 i += 1;
@@ -47,7 +47,7 @@ pub(crate) fn reliable_remove_all(host: &dyn XlStorageHost, dir_path: &str) -> R
         }
         break;
     }
-    err
+    error
 }
 
 // Wrapper functions to os.MkdirAll, which calls reliableMkdirAll
@@ -95,12 +95,12 @@ pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i3
     loop {
         // Create top level directories if they don't exist.
         // with mode 0777 mkdir honors system umask.
-        if let Err(err) = reliable_mkdir_all(host, &parent_dir, FileMode(0o777), base_dir) {
-            if retries > 0 && os_is_not_exist(&err) {
+        if let Err(error) = reliable_mkdir_all(host, &parent_dir, FileMode(0o777), base_dir) {
+            if retries > 0 && os_is_not_exist(&error) {
                 retries -= 1;
                 continue;
             }
-            return Err(mkdir_all_err(Err(err)).unwrap_err());
+            return Err(mkdir_all_err(Err(error)).unwrap_err());
         }
         let r: Result<std::fs::File>;
         if direct {
@@ -108,8 +108,8 @@ pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i3
         } else {
             r = open_file(host, file_path, flags, FileMode(0o666));
         }
-        if let Err(err) = &r
-            && retries > 0 && os_is_not_exist(err) && flags & oflag::CREATE != 0 {
+        if let Err(error) = &r
+            && retries > 0 && os_is_not_exist(error) && flags & oflag::CREATE != 0 {
                 retries -= 1;
                 continue;
             }
@@ -121,10 +121,10 @@ pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i3
 // syscall.ENOENT (parent does not exist).
 pub(crate) fn reliable_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, mode: FileMode, base_dir: &str) -> Result<()> {
     // Creates all the parent directories, with mode 0777 mkdir honors system umask.
-    let err = os_mkdir_all(host, dir_path, mode.clone(), base_dir);
+    let error = os_mkdir_all(host, dir_path, mode.clone(), base_dir);
     // Retry only for the first retryable error.
-    if !matches!(&err, Err(e) if os_is_not_exist(e)) {
-        return err;
+    if !matches!(&error, Err(e) if os_is_not_exist(e)) {
+        return error;
     }
     // Determine if os.NotExist error is because of
     // baseDir's parent being present, retry it once such
@@ -206,22 +206,22 @@ pub(crate) fn retries_against_cleanup(file_path: &str, base_dir: &str) -> isize 
 pub(crate) fn reliable_rename(host: &dyn XlStorageHost, src_file_path: &str, dst_file_path: &str, base_dir: &str) -> Result<()> {
     let mut retries = retries_against_cleanup(dst_file_path, base_dir);
     loop {
-        let mut err = reliable_mkdir_all(host, &pathx::dir(dst_file_path), FileMode(0o777), base_dir);
-        if err.is_ok() {
+        let mut error = reliable_mkdir_all(host, &pathx::dir(dst_file_path), FileMode(0o777), base_dir);
+        if error.is_ok() {
             // After a successful parent directory create attempt a rename.
-            err = rename(host, src_file_path, dst_file_path);
+            error = rename(host, src_file_path, dst_file_path);
         }
-        match &err {
-            Ok(()) => return err,
+        match &error {
+            Ok(()) => return error,
             Err(e) => {
                 if retries == 0 || !os_is_not_exist(e) {
-                    return err;
+                    return error;
                 }
             }
         }
         if let Err(_serr) = lstat(host, &pathx::clean(src_file_path)) {
             // The source is gone: a late call, which the caller cleans up.
-            return err;
+            return error;
         }
         retries -= 1;
     }

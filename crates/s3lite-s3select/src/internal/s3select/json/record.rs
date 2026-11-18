@@ -47,9 +47,9 @@ impl sql::Record for Record {
     }
 
     /// Clone the record and if possible use the destination provided.
-    fn duplicate(&self, dst: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
+    fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let r = self;
-        let mut other = reuse_record(dst);
+        let mut other = reuse_record(destination);
         if !other.kvs.0.is_empty() {
             other.kvs.0.truncate(0);
         }
@@ -70,7 +70,7 @@ impl sql::Record for Record {
     }
 
     /// WriteCSV - encodes to CSV data.
-    fn write_csv(&self, writer: &mut dyn Write, opts: sql::WriteCSVOpts) -> Result<()> {
+    fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
         let r = self;
         let mut csv_record: Vec<String> = Vec::new();
         for kv in r.kvs.0.iter() {
@@ -78,10 +78,10 @@ impl sql::Record for Record {
         }
 
         let mut w = csv::new_writer(writer);
-        w.comma = opts.field_delimiter;
-        w.quote = opts.quote;
-        w.always_quote = opts.always_quote;
-        w.quote_escape = opts.quote_escape;
+        w.comma = options.field_delimiter;
+        w.quote = options.quote;
+        w.always_quote = options.always_quote;
+        w.quote_escape = options.quote_escape;
         w.write_from(&csv_record)?;
         w.flush_pending();
         w.error()
@@ -121,8 +121,8 @@ impl sql::Record for Record {
 }
 
 /// reuseRecord - the record handed back by the caller when it is a json Record, a new one otherwise.
-pub(crate) fn reuse_record(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
-    dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
+pub(crate) fn reuse_record(destination: Option<Box<dyn sql::Record>>) -> Box<Record> {
+    destination.and_then(|destination| destination.into_any().downcast::<Record>().ok()).unwrap_or_default()
 }
 
 /// sqlToJSONValue - the JSON value of a sql.Value; None for a missing value (nothing is set then).
@@ -163,14 +163,14 @@ fn scalar_to_json(value: &sql::Value) -> Option<serde_json::Value> {
 }
 
 // Raw bytes can either be raw json or a CSV value. Only objects and arrays are treated as JSON.
-fn bytes_to_json(b: &[u8]) -> serde_json::Value {
-    let text = || serde_json::Value::String(String::from_utf8_lossy(b).into_owned());
-    if !b.starts_with(b"{") && !b.starts_with(b"[") {
+fn bytes_to_json(bytes: &[u8]) -> serde_json::Value {
+    let text = || serde_json::Value::String(String::from_utf8_lossy(bytes).into_owned());
+    if !bytes.starts_with(b"{") && !bytes.starts_with(b"[") {
         return text();
     }
     // v = RawJSON(b)
     // TODO(port): RawJSON is kept verbatim in Go; here it is parsed into a serde_json::Value
-    serde_json::from_slice::<serde_json::Value>(b).unwrap_or_else(|_| text())
+    serde_json::from_slice::<serde_json::Value>(bytes).unwrap_or_else(|_| text())
 }
 
 /// sqlValueToJSON converts a sql.Value (as found in an array) to the JSON value json.Marshal would produce for it.

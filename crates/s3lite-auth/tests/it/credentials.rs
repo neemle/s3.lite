@@ -257,42 +257,42 @@ fn exp_any_from_json_value() {
 struct Pattern(Vec<u8>);
 
 impl Read for Pattern {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.0.len() < buf.len() {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.0.len() < buffer.len() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
                 "pattern exhausted",
             ));
         }
-        buf.copy_from_slice(&self.0[..buf.len()]);
-        self.0.drain(..buf.len());
-        Ok(buf.len())
+        buffer.copy_from_slice(&self.0[..buffer.len()]);
+        self.0.drain(..buffer.len());
+        Ok(buffer.len())
     }
 }
 
 #[test]
 fn access_key_maps_random_bytes_onto_the_table() {
-    let mut src = Pattern((0u8..=255).cycle().take(40).collect());
-    let key = generate_access_key(20, Some(&mut src)).unwrap();
+    let mut source = Pattern((0u8..=255).cycle().take(40).collect());
+    let key = generate_access_key(20, Some(&mut source)).unwrap();
     assert_eq!(key, "0123456789ABCDEFGHIJ");
-    let mut src = Pattern(vec![36, 37, 71, 72]);
-    assert_eq!(generate_access_key(4, Some(&mut src)).unwrap(), "01Z0");
+    let mut source = Pattern(vec![36, 37, 71, 72]);
+    assert_eq!(generate_access_key(4, Some(&mut source)).unwrap(), "01Z0");
 }
 
 #[test]
 fn access_key_defaults_to_the_maximum_length() {
-    let mut src = Pattern(vec![0; 20]);
-    assert_eq!(generate_access_key(0, Some(&mut src)).unwrap(), "0".repeat(20));
-    let mut src = Pattern(vec![1; 20]);
-    assert_eq!(generate_access_key(-5, Some(&mut src)).unwrap(), "1".repeat(20));
+    let mut source = Pattern(vec![0; 20]);
+    assert_eq!(generate_access_key(0, Some(&mut source)).unwrap(), "0".repeat(20));
+    let mut source = Pattern(vec![1; 20]);
+    assert_eq!(generate_access_key(-5, Some(&mut source)).unwrap(), "1".repeat(20));
 }
 
 #[test]
 fn access_key_rejects_short_lengths_and_failing_readers() {
     let e = generate_access_key(2, None).unwrap_err();
     assert_eq!(e.to_string(), "auth: access key length is too short");
-    let mut src = Pattern(vec![0; 3]);
-    let e = generate_access_key(5, Some(&mut src)).unwrap_err();
+    let mut source = Pattern(vec![0; 3]);
+    let e = generate_access_key(5, Some(&mut source)).unwrap_err();
     assert_eq!(e.to_string(), "pattern exhausted");
 }
 
@@ -307,24 +307,24 @@ fn random_access_keys_are_alphanumeric_and_distinct() {
 
 #[test]
 fn secret_key_is_unpadded_base64_with_slash_replaced() {
-    let mut src = Pattern(vec![0xff; 30]);
-    let key = generate_secret_key(40, Some(&mut src)).unwrap();
+    let mut source = Pattern(vec![0xff; 30]);
+    let key = generate_secret_key(40, Some(&mut source)).unwrap();
     assert_eq!(key.len(), 40);
     assert_eq!(key, "+".repeat(40), "0xff bytes encode to '/' which becomes '+'");
-    let mut src = Pattern(vec![0; 6]);
-    assert_eq!(generate_secret_key(8, Some(&mut src)).unwrap(), "A".repeat(8));
+    let mut source = Pattern(vec![0; 6]);
+    assert_eq!(generate_secret_key(8, Some(&mut source)).unwrap(), "A".repeat(8));
 }
 
 #[test]
 fn secret_key_defaults_and_errors() {
-    let mut src = Pattern(vec![0; 30]);
-    assert_eq!(generate_secret_key(0, Some(&mut src)).unwrap().len(), 40);
-    let mut src = Pattern(vec![0; 30]);
-    assert_eq!(generate_secret_key(-1, Some(&mut src)).unwrap().len(), 40);
+    let mut source = Pattern(vec![0; 30]);
+    assert_eq!(generate_secret_key(0, Some(&mut source)).unwrap().len(), 40);
+    let mut source = Pattern(vec![0; 30]);
+    assert_eq!(generate_secret_key(-1, Some(&mut source)).unwrap().len(), 40);
     let e = generate_secret_key(7, None).unwrap_err();
     assert_eq!(e.to_string(), "auth: secret key length is too short");
-    let mut src = Pattern(vec![0; 2]);
-    assert!(generate_secret_key(8, Some(&mut src)).is_err());
+    let mut source = Pattern(vec![0; 2]);
+    assert!(generate_secret_key(8, Some(&mut source)).is_err());
     let random = generate_secret_key(40, None).unwrap();
     assert_eq!(random.len(), 40);
     assert!(!random.contains('/'));

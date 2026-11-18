@@ -37,13 +37,13 @@ fn policy_marshals_every_statement_member() {
 
 #[test]
 fn marshal_then_parse_round_trips() {
-    let src = r#"{"ID":"p1","Version":"2012-10-17","Statement":[
+    let source = r#"{"ID":"p1","Version":"2012-10-17","Statement":[
         {"Sid":"a","Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::b","arn:aws:s3:::b/*"],
          "Condition":{"IpAddress":{"aws:SourceIp":["10.0.0.0/8","192.168.1.1/32"]},"Bool":{"aws:SecureTransport":["true"]},
          "NumericLessThan":{"s3:max-keys":[100]},"DateGreaterThan":{"aws:CurrentTime":["2020-01-01T00:00:00Z"]},
          "Null":{"s3:prefix":[false]},"StringLike":{"s3:prefix":["home/*"]}}},
         {"Effect":"Deny","NotAction":["s3:PutObject"],"Resource":["arn:aws:s3:::c/*"]}]}"#;
-    let p = policy(src);
+    let p = policy(source);
     let again = policy(&marshal(&p));
     assert!(p.equals(&again), "{p:#?}\n{again:#?}");
     // serde goes through the same encoder
@@ -119,8 +119,8 @@ fn field_names_are_case_insensitive_and_nulls_are_tolerated() {
 
 #[test]
 fn action_lists_are_lenient_sets() {
-    let st = statement(r#"{"Effect":"Allow","Action":[1,true,null,"s3:GetObject","s3:GetObject",{"a":1},[2,"x"]]}"#);
-    let got: Vec<&str> = st.actions.iter().map(|a| a.0).collect();
+    let state = statement(r#"{"Effect":"Allow","Action":[1,true,null,"s3:GetObject","s3:GetObject",{"a":1},[2,"x"]]}"#);
+    let got: Vec<&str> = state.actions.iter().map(|a| a.0).collect();
     assert_eq!(got, vec!["1", "<nil>", "[2 x]", "map[a:1]", "s3:GetObject", "true"]);
     let one = statement(r#"{"Effect":"Allow","Action":"s3:GetObject"}"#);
     assert_eq!(one.actions.to_slice(), vec![GET_OBJECT_ACTION]);
@@ -159,8 +159,8 @@ fn serde_deserialisers_match_the_unmarshal_functions() {
     let p: Policy = serde_json::from_str(READ_B).unwrap();
     assert_eq!(p.statements.len(), 1);
     assert!(serde_json::from_str::<Policy>(r#"{"Statement":"x"}"#).is_err());
-    let st: Statement = serde_json::from_str(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#).unwrap();
-    assert_eq!(st.effect, ALLOW);
+    let state: Statement = serde_json::from_str(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#).unwrap();
+    assert_eq!(state.effect, ALLOW);
     assert!(serde_json::from_str::<Statement>("[]").is_err());
     let actions: ActionSet = serde_json::from_str(r#"["s3:GetObject","s3:PutObject"]"#).unwrap();
     assert_eq!(actions.len(), 2);
@@ -199,11 +199,11 @@ fn principals_decode_from_a_star_or_an_aws_member() {
 
 #[test]
 fn bucket_policy_json_round_trip_and_errors() {
-    let src = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#;
-    let bp = BucketPolicy::unmarshal_json(src.as_bytes()).unwrap();
-    assert_eq!(String::from_utf8(bp.marshal_json().unwrap()).unwrap(), src);
-    assert_eq!(serde_json::to_string(&bp).unwrap(), src);
-    let back: BucketPolicy = serde_json::from_str(src).unwrap();
+    let source = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#;
+    let bp = BucketPolicy::unmarshal_json(source.as_bytes()).unwrap();
+    assert_eq!(String::from_utf8(bp.marshal_json().unwrap()).unwrap(), source);
+    assert_eq!(serde_json::to_string(&bp).unwrap(), source);
+    let back: BucketPolicy = serde_json::from_str(source).unwrap();
     assert!(back.equals(&bp));
     assert!(serde_json::from_str::<BucketPolicy>("[]").is_err());
     // decoding validates the policy

@@ -64,14 +64,14 @@ impl Duration {
 /// ParseDuration parses a duration string like pkg xtime: the std `time.ParseDuration` first and, when that
 /// fails, the same grammar with the additional units "d" (24h) and "w" (7d) (there is no "y" unit). The error is the one
 /// of the second parser (no "time: " prefix). std durations are unsigned, a negative result is an error.
-pub fn parse_duration(s: &str) -> Result<Duration> {
+pub fn parse_duration(text: &str) -> Result<Duration> {
     use s3lite_time::go_syntax::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
-    let ns = match parse_duration_go(s, LIMIT_STD, false, "time: ") {
+    let ns = match parse_duration_go(text, LIMIT_STD, false, "time: ") {
         Ok(ns) => ns,
-        Err(_) => parse_duration_go(s, LIMIT_INT64, true, "").map_err(|e| anyhow!("{}", e))?,
+        Err(_) => parse_duration_go(text, LIMIT_INT64, true, "").map_err(|e| anyhow!("{}", e))?,
     };
     if ns < 0 {
-        return Err(anyhow!("negative duration {} is not representable", format!("{:?}", s)));
+        return Err(anyhow!("negative duration {} is not representable", format!("{:?}", text)));
     }
     Ok(Duration(std::time::Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32)))
 }
@@ -83,14 +83,14 @@ impl serde::Serialize for Duration {
 }
 
 impl<'de> serde::Deserialize<'de> for Duration {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Raw {
             S(String),
             N(u64),
         }
-        match Raw::deserialize(d)? {
+        match Raw::deserialize(deserializer)? {
             Raw::S(s) => parse_duration(&s).map_err(serde::de::Error::custom),
             Raw::N(n) => Ok(Duration(std::time::Duration::from_nanos(n))),
         }

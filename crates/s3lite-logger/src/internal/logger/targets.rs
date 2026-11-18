@@ -108,21 +108,21 @@ pub fn current_stats() -> HashMap<String, types::TargetStats> {
     let sys = system_targets();
     let audit = audit_targets();
     let mut res: HashMap<String, types::TargetStats> = HashMap::with_capacity(sys.len() + audit.len());
-    let mut cnt: HashMap<String, i64> = HashMap::with_capacity(sys.len() + audit.len());
+    let mut count: HashMap<String, i64> = HashMap::with_capacity(sys.len() + audit.len());
 
     // Add system and audit.
     for t in sys.iter() {
         let mut key = t.type_().string().to_lowercase();
-        let n = *cnt.get(&key).unwrap_or(&0);
-        *cnt.entry(key.clone()).or_insert(0) += 1;
+        let n = *count.get(&key).unwrap_or(&0);
+        *count.entry(key.clone()).or_insert(0) += 1;
         key = format!("sys_{key}_{n}");
         res.insert(key, t.stats());
     }
 
     for t in audit.iter() {
         let mut key = t.type_().string().to_lowercase();
-        let n = *cnt.get(&key).unwrap_or(&0);
-        *cnt.entry(key.clone()).or_insert(0) += 1;
+        let n = *count.get(&key).unwrap_or(&0);
+        *count.entry(key.clone()).or_insert(0) += 1;
         key = format!("audit_{key}_{n}");
         res.insert(key, t.stats());
     }

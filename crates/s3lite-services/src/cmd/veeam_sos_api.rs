@@ -155,19 +155,19 @@ pub(crate) struct VeeamHost<'a> {
     pub api: &'a dyn ObjectLayer,
 }
 
-pub(crate) async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
-    match veeam_sosapi_get_object(host, ctx, obj, None, opts).await {
+pub(crate) async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, object: ObjRef<'_>, options: ObjectOptions) -> Result<ObjectInfo> {
+    match veeam_sosapi_get_object(host, ctx, object, None, options).await {
         Ok(mut gr) => {
             let _ = gr.close(); // Go ignores the returned error
             Ok(gr.obj_info.clone())
         }
-        Err(err) => Err(err),
+        Err(error) => Err(error),
     }
 }
 
-pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, options: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
-    let buf: Vec<u8> = match object {
+    let buffer: Vec<u8> = match object {
         SYSTEM_XML_OBJECT => {
             let mut si = SystemInfo {
                 protocol_version: "\"1.0\"".to_string(),
@@ -210,8 +210,8 @@ pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj:
         }
     };
 
-    let etag = get_md5_hash(&buf);
-    let mut r = std::io::Cursor::new(buf);
+    let etag = get_md5_hash(&buffer);
+    let mut r = std::io::Cursor::new(buffer);
     let r_size = r.get_ref().len() as i64;
 
     let (mut off, mut length) = (0i64, r_size);
@@ -235,7 +235,7 @@ pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj:
             mod_time: utc_now(),
             ..Default::default()
         },
-        &opts,
+        &options,
         Vec::new(),
     )
     .await

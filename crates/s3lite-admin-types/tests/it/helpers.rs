@@ -130,7 +130,7 @@ fn trace_type_names() {
 
 #[test]
 fn trace_options_map_to_types_and_query_parameters() {
-    let opts = ServiceTraceOpts {
+    let options = ServiceTraceOpts {
         s3: true,
         internal: true,
         storage: true,
@@ -149,7 +149,7 @@ fn trace_options_map_to_types_and_query_parameters() {
         only_errors: true,
         threshold: Duration::from_millis(1500),
     };
-    assert_eq!(opts.trace_types().0, TRACE_ALL.0 & !(1 << 13), "bit 13 (the removed FTP trace) is reserved");
+    assert_eq!(options.trace_types().0, TRACE_ALL.0 & !(1 << 13), "bit 13 (the removed FTP trace) is reserved");
     let mut legacy_ftp = ServiceTraceOpts::default();
     legacy_ftp.parse_params(&{
         let mut form = s3lite_urlkit::Values::new();
@@ -159,7 +159,7 @@ fn trace_options_map_to_types_and_query_parameters() {
     assert_eq!(legacy_ftp, ServiceTraceOpts::default(), "the ftp query parameter is ignored");
     assert_eq!(ServiceTraceOpts::default().trace_types(), TraceType(0));
     let mut q = s3lite_urlkit::Values::new();
-    opts.add_params(&mut q);
+    options.add_params(&mut q);
     assert_eq!(q.get_value("threshold"), "1500000000ns");
     assert_eq!(q.get_value("batch-keyrotation"), "true");
     let mut none = s3lite_urlkit::Values::new();
@@ -167,7 +167,7 @@ fn trace_options_map_to_types_and_query_parameters() {
     assert_eq!((none.get_value("s3"), none.get_value("threshold")), ("false".to_string(), String::new()));
     let mut back = ServiceTraceOpts::default();
     back.parse_params(&q).unwrap();
-    assert_eq!(back, opts);
+    assert_eq!(back, options);
     let mut bogus = s3lite_urlkit::Values::new();
     bogus.set("threshold", "bogus");
     assert!(ServiceTraceOpts::default().parse_params(&bogus).is_err());
@@ -468,12 +468,12 @@ fn proxy_metric_wire_names_and_msgp_codec() {
 
 #[test]
 fn trace_http_records_also_read_their_positional_form() {
-    let req: TraceRequestInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z","HTTP/1.1","GET","/p","a=1",{"X-A":["v"]},"aGk=","10.0.0.1"]"#).unwrap();
-    assert_eq!((req.method.as_str(), req.path.as_str(), req.raw_query.as_str(), req.client.as_str()), ("GET", "/p", "a=1", "10.0.0.1"));
-    assert_eq!(req.body, b"hi");
-    assert_eq!(req.headers.get("x-a").unwrap(), "v");
-    let resp: TraceResponseInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z",{"X-B":["w"]},"aGk=",404]"#).unwrap();
-    assert_eq!((resp.status_code, resp.body), (404, b"hi".to_vec()));
+    let request: TraceRequestInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z","HTTP/1.1","GET","/p","a=1",{"X-A":["v"]},"aGk=","10.0.0.1"]"#).unwrap();
+    assert_eq!((request.method.as_str(), request.path.as_str(), request.raw_query.as_str(), request.client.as_str()), ("GET", "/p", "a=1", "10.0.0.1"));
+    assert_eq!(request.body, b"hi");
+    assert_eq!(request.headers.get("x-a").unwrap(), "v");
+    let response: TraceResponseInfo = serde_json::from_str(r#"["2024-01-01T00:00:00Z",{"X-B":["w"]},"aGk=",404]"#).unwrap();
+    assert_eq!((response.status_code, response.body), (404, b"hi".to_vec()));
     assert_eq!(serde_json::from_str::<TraceResponseInfo>("[]").unwrap(), TraceResponseInfo::default());
 }
 
@@ -483,8 +483,8 @@ fn trace_headers_travel_as_go_writes_them() {
     h.append("x-b", http::HeaderValue::from_static("1"));
     h.append("x-b", http::HeaderValue::from_static("2"));
     h.append("content-type", http::HeaderValue::from_static("text/plain"));
-    let resp = TraceResponseInfo { headers: h.clone(), ..Default::default() };
-    let v = serde_json::to_value(&resp).unwrap();
+    let response = TraceResponseInfo { headers: h.clone(), ..Default::default() };
+    let v = serde_json::to_value(&response).unwrap();
     assert_eq!(json(&v["headers"]), r#"{"Content-Type":["text/plain"],"X-B":["1","2"]}"#, "canonical keys, sorted");
     assert_eq!(serde_json::from_value::<TraceResponseInfo>(v).unwrap().headers, h);
     assert!(serde_json::to_value(TraceResponseInfo::default()).unwrap().get("headers").is_none(), "no headers, no key");

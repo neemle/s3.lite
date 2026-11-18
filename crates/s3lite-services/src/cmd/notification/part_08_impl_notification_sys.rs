@@ -72,14 +72,14 @@ impl NotificationSys {
         let mut wg = tokio::task::JoinSet::new();
 
         let mut peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
                 if sys.peer_clients[index].is_some() {
                     let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
                         &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
-                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(err), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
+                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(error), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
                 } else {
-                    peers_log_once_if(ctx, Some(err), "peer-offline", &[]);
+                    peers_log_once_if(ctx, Some(error), "peer-offline", &[]);
                 }
                 continue;
             }

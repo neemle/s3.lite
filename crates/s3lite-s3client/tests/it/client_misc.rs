@@ -47,8 +47,8 @@ async fn dead_port() -> String {
     format!("127.0.0.1:{}", l.local_addr().unwrap().port())
 }
 
-async fn offline_client(addr: &str) -> s3lite_s3client::Client {
-    let c = s3lite_s3client::new(addr, Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() }).unwrap();
+async fn offline_client(address: &str) -> s3lite_s3client::Client {
+    let c = s3lite_s3client::new(address, Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() }).unwrap();
     // the stop function is dropped on purpose: the background check runs for the life of the test
     let _stop = c.health_check(Duration::from_secs(1)).unwrap();
     assert!(c.bucket_exists(&(), "bucket").await.is_err());
@@ -58,9 +58,9 @@ async fn offline_client(addr: &str) -> s3lite_s3client::Client {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_probe_answered_with_a_service_error_brings_the_client_back_online() {
-    let addr = dead_port().await;
-    let c = offline_client(&addr).await;
-    let _fake = Fake::start_on(&addr, |_| Resp::error(404, "NoSuchBucket", "probe bucket does not exist")).await;
+    let address = dead_port().await;
+    let c = offline_client(&address).await;
+    let _fake = Fake::start_on(&address, |_| Resp::error(404, "NoSuchBucket", "probe bucket does not exist")).await;
     let mut online = false;
     for _ in 0..40 {
         if c.is_online() {
@@ -74,9 +74,9 @@ async fn a_probe_answered_with_a_service_error_brings_the_client_back_online() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_probe_that_times_out_keeps_the_client_offline() {
-    let addr = dead_port().await;
-    let c = offline_client(&addr).await;
-    let fake = Fake::start_on(&addr, |_| Resp { stall: true, ..Resp::new(200) }).await;
+    let address = dead_port().await;
+    let c = offline_client(&address).await;
+    let fake = Fake::start_on(&address, |_| Resp { stall: true, ..Resp::new(200) }).await;
     // two probe rounds: the first one is cut after 3 seconds
     tokio::time::sleep(Duration::from_millis(4500)).await;
     assert!(c.is_offline());

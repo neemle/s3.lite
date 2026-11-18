@@ -46,8 +46,8 @@ pub(super) fn is_eof(e: &Error) -> bool {
     s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
-pub(super) fn perr(start_line: i64, line: i64, col: usize, msg: &str) -> Error {
-    Error::new(ParseError { start_line: start_line, line: line, column: col as i64, err: msg.to_string() })
+pub(super) fn perr(start_line: i64, line: i64, col: usize, message: &str) -> Error {
+    Error::new(ParseError { start_line: start_line, line: line, column: col as i64, err: message.to_string() })
 }
 
 // ---- Reader ------------------------------------------------------------------------------------

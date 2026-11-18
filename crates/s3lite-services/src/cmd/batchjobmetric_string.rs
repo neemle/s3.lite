@@ -20,10 +20,10 @@ pub(crate) static _BATCH_JOB_METRIC_INDEX: [u8; 4] = [0, 11, 22, 28];
 impl BatchJobMetric {
     pub fn string(&self) -> String {
         let i = self.0;
-        let idx = (i - 0) as i64;
-        if idx as usize >= _BATCH_JOB_METRIC_INDEX.len() - 1 {
+        let index = (i - 0) as i64;
+        if index as usize >= _BATCH_JOB_METRIC_INDEX.len() - 1 {
             return format!("batchJobMetric({i})");
         }
-        _BATCH_JOB_METRIC_NAME[_BATCH_JOB_METRIC_INDEX[idx as usize] as usize.._BATCH_JOB_METRIC_INDEX[idx as usize + 1] as usize].to_string()
+        _BATCH_JOB_METRIC_NAME[_BATCH_JOB_METRIC_INDEX[index as usize] as usize.._BATCH_JOB_METRIC_INDEX[index as usize + 1] as usize].to_string()
     }
 }

@@ -7,20 +7,20 @@ use super::super::metacache::Metacache;
 use crate::internal::grid;
 use futures::future::BoxFuture;
 
-pub(crate) fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys: &SysDirs) -> Result<()> {
+pub(crate) fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    read_dir_fn(&host, &path_join(&[ep_path, sys.meta(), BUCKET_META_PREFIX]), |name: String, typ: FileMode| -> Result<()> {
+    read_dir_fn(&host, &path_join(&[ep_path, sys_dirs.meta(), BUCKET_META_PREFIX]), |name: String, typ: FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == FileMode::DIR {
-            let tmp_metacache_old = pathx::join(&[ep_path, sys.trash(), &must_get_uuid()]);
-            if let Err(err) = rename_all(&host, &path_join(&[ep_path, sys.meta(), &metacache_prefix_for_id(name, SLASH_PATH_SEPARATOR)]), &tmp_metacache_old, ep_path)
-                && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+            let tmp_metacache_old = pathx::join(&[ep_path, sys_dirs.trash(), &must_get_uuid()]);
+            if let Err(error) = rename_all(&host, &path_join(&[ep_path, sys_dirs.meta(), &metacache_prefix_for_id(name, SLASH_PATH_SEPARATOR)]), &tmp_metacache_old, ep_path)
+                && !s3lite_errkit::has(&error, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
-                        path_join(&[ep_path, &(sys.meta().to_string() + &metacache_prefix_for_id(sys.meta(), SLASH_PATH_SEPARATOR))]),
+                        path_join(&[ep_path, &(sys_dirs.meta().to_string() + &metacache_prefix_for_id(sys_dirs.meta(), SLASH_PATH_SEPARATOR))]),
                         tmp_metacache_old,
-                        os_err_to_file_err(err).map_or_else(|| "<nil>".to_string(), |e| e.to_string())
+                        os_err_to_file_err(error).map_or_else(|| "<nil>".to_string(), |e| e.to_string())
                     ));
                 }
         }
@@ -107,8 +107,8 @@ impl ErasureServerPools {
             err = None;
             match &rpc {
                 None => {
-                    let resp = z.deps.metacache.get_bucket(ctx, &o.bucket).await.find_cache(o.clone());
-                    c = Some(resp);
+                    let response = z.deps.metacache.get_bucket(ctx, &o.bucket).await.find_cache(o.clone());
+                    c = Some(response);
                 }
                 Some(rpc) => {
                     let rctx = ctx.with_timeout(Duration::from_secs(5));
@@ -289,9 +289,9 @@ impl ErasureServerPools {
         let second = source.new_ns_lock(bucket, object);
         let second_ctx = match second.get_r_lock(&first_ctx.context(), &self.deps.listing_operation_timeout).await {
             Ok(c) => c,
-            Err(err) => {
+            Err(error) => {
                 first.r_unlock(first_ctx);
-                return Err(err);
+                return Err(error);
             }
         };
         let sc = second_ctx.clone();

@@ -52,12 +52,12 @@ fn set_of(mode: Mode) -> &'static AsciiSet {
 }
 
 /// Escapes `s` for the component `mode` (a space becomes `+` in `Mode::Query` only).
-pub fn escape(s: &str, mode: Mode) -> String {
+pub fn escape(text: &str, mode: Mode) -> String {
     let set = set_of(mode);
     if mode != Mode::Query {
-        return utf8_percent_encode(s, set).to_string();
+        return utf8_percent_encode(text, set).to_string();
     }
-    s.split(' ').map(|p| utf8_percent_encode(p, set).to_string()).collect::<Vec<_>>().join("+")
+    text.split(' ').map(|p| utf8_percent_encode(p, set).to_string()).collect::<Vec<_>>().join("+")
 }
 
 /// Whether `c` must be escaped in the component `mode`.
@@ -69,19 +69,19 @@ fn host_char_ok(c: u8) -> bool {
     c.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:[]<>\"".contains(&c)
 }
 
-fn esc_err(s: &str) -> EscapeError {
-    EscapeError(s.chars().take(3).collect())
+fn esc_err(text: &str) -> EscapeError {
+    EscapeError(text.chars().take(3).collect())
 }
 
-fn hex_value(b: &[u8]) -> Option<u8> {
-    let h = (b[0] as char).to_digit(16)?;
-    let l = (b[1] as char).to_digit(16)?;
+fn hex_value(bytes: &[u8]) -> Option<u8> {
+    let h = (bytes[0] as char).to_digit(16)?;
+    let l = (bytes[1] as char).to_digit(16)?;
     Some((h * 16 + l) as u8)
 }
 
-fn percent_ok(s: &str, i: usize, mode: Mode) -> Result<(), EscapeError> {
-    let v = s.as_bytes().get(i + 1..i + 3).and_then(hex_value).ok_or_else(|| esc_err(&s[i..]))?;
-    let lit = &s[i..i + 3];
+fn percent_ok(text: &str, i: usize, mode: Mode) -> Result<(), EscapeError> {
+    let v = text.as_bytes().get(i + 1..i + 3).and_then(hex_value).ok_or_else(|| esc_err(&text[i..]))?;
+    let lit = &text[i..i + 3];
     // RFC 3986: %-encoding in a host is for non-ASCII bytes only (and "%25" introducing a zone).
     let bad = match mode {
         Mode::Host => v < 0x80 && lit != "%25",
@@ -91,18 +91,18 @@ fn percent_ok(s: &str, i: usize, mode: Mode) -> Result<(), EscapeError> {
     if bad { Err(esc_err(lit)) } else { Ok(()) }
 }
 
-fn check_escapes(s: &str, mode: Mode) -> Result<(), EscapeError> {
-    let b = s.as_bytes();
+fn check_escapes(text: &str, mode: Mode) -> Result<(), EscapeError> {
+    let b = text.as_bytes();
     let host = matches!(mode, Mode::Host | Mode::Zone);
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {
-            percent_ok(s, i, mode)?;
+            percent_ok(text, i, mode)?;
             i += 3;
             continue;
         }
         if host && b[i] < 0x80 && !host_char_ok(b[i]) {
-            return Err(esc_err(&s[i..i + 1]));
+            return Err(esc_err(&text[i..i + 1]));
         }
         i += 1;
     }
@@ -110,37 +110,37 @@ fn check_escapes(s: &str, mode: Mode) -> Result<(), EscapeError> {
 }
 
 /// Unescapes `s` for the component `mode`; a malformed escape is an error (`+` is a space in `Mode::Query` only).
-pub fn unescape(s: &str, mode: Mode) -> Result<String, EscapeError> {
-    check_escapes(s, mode)?;
-    if mode == Mode::Query && s.contains('+') {
-        return Ok(percent_decode_str(&s.replace('+', " ")).decode_utf8_lossy().into_owned());
+pub fn unescape(text: &str, mode: Mode) -> Result<String, EscapeError> {
+    check_escapes(text, mode)?;
+    if mode == Mode::Query && text.contains('+') {
+        return Ok(percent_decode_str(&text.replace('+', " ")).decode_utf8_lossy().into_owned());
     }
-    Ok(percent_decode_str(s).decode_utf8_lossy().into_owned())
+    Ok(percent_decode_str(text).decode_utf8_lossy().into_owned())
 }
 
 /// url.QueryEscape (the S3 query escaping, see the module doc).
-pub fn s3_escape(s: &str) -> String {
-    escape(s, Mode::Query)
+pub fn s3_escape(text: &str) -> String {
+    escape(text, Mode::Query)
 }
 
 /// url.QueryUnescape.
-pub fn query_unescape(s: &str) -> Result<String> {
-    Ok(unescape(s, Mode::Query)?)
+pub fn query_unescape(text: &str) -> Result<String> {
+    Ok(unescape(text, Mode::Query)?)
 }
 
 /// url.PathUnescape.
-pub fn path_unescape(s: &str) -> Result<String> {
-    Ok(unescape(s, Mode::Segment)?)
+pub fn path_unescape(text: &str) -> Result<String> {
+    Ok(unescape(text, Mode::Segment)?)
 }
 
 /// url.QueryEscape.
-pub fn query_escape(s: &str) -> String {
-    s3_escape(s)
+pub fn query_escape(text: &str) -> String {
+    s3_escape(text)
 }
 
 /// url.PathEscape.
-pub fn path_escape(s: &str) -> String {
-    escape(s, Mode::Segment)
+pub fn path_escape(text: &str) -> String {
+    escape(text, Mode::Segment)
 }
 
 #[cfg(test)]

@@ -183,8 +183,8 @@ fn write_go_items<'a>(
 }
 
 // goEscape - the HTML-safe escapes encoding/json applies inside strings (they only occur inside strings)
-fn go_escape(s: &str) -> String {
-    s.replace('<', "\\u003c")
+fn go_escape(text: &str) -> String {
+    text.replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('&', "\\u0026")
         .replace('\u{2028}', "\\u2028")
@@ -246,11 +246,11 @@ pub fn format_json_syntax_error_width(data: &[u8], offset: i64, term_width: Opti
     let error_shift = error_line(1, "").len() as i64;
     let (read_line, err_line) = read_error_line(data, offset);
     let line_len = read_line.len() as i64;
-    let mut idx = line_len - term_width + error_shift;
-    if idx < 0 || idx > line_len - 1 {
-        idx = 0;
+    let mut index = line_len - term_width + error_shift;
+    if index < 0 || index > line_len - 1 {
+        index = 0;
     }
-    error_line(err_line, &String::from_utf8_lossy(&read_line[idx as usize..]))
+    error_line(err_line, &String::from_utf8_lossy(&read_line[index as usize..]))
 }
 
 // readErrorLine - the bytes of the line holding the byte at `offset` (tabs as spaces, cut at a carriage return) and its number
@@ -275,11 +275,11 @@ fn read_error_line(data: &[u8], offset: i64) -> (Vec<u8>, usize) {
 }
 
 // jsonOffset - the byte offset encoding/json reports for a syntax error: bytes read up to and including the offending one
-fn json_offset(b: &[u8], e: &serde_json::Error) -> i64 {
+fn json_offset(bytes: &[u8], e: &serde_json::Error) -> i64 {
     if e.is_eof() {
-        return b.len() as i64;
+        return bytes.len() as i64;
     }
-    let lines: Vec<&[u8]> = b.split(|c| *c == b'\n').collect();
+    let lines: Vec<&[u8]> = bytes.split(|c| *c == b'\n').collect();
     let before: usize = lines.iter().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum();
     let width = lines.get(e.line().saturating_sub(1)).map_or(0, |l| l.len());
     (before + e.column().min(width + 1)) as i64
@@ -287,8 +287,8 @@ fn json_offset(b: &[u8], e: &serde_json::Error) -> i64 {
 
 /// goJSONError - jsonEncoding.Unmarshal's error text for a serde_json failure on `b`. Parsing into a `Value` fails
 /// only with syntax errors (type errors come later, from godecode).
-fn go_json_error(b: &[u8], e: serde_json::Error) -> Error {
-    anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(b, json_offset(b, &e)))
+fn go_json_error(bytes: &[u8], e: serde_json::Error) -> Error {
+    anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(bytes, json_offset(bytes, &e)))
 }
 
 // dropNulls - json.Unmarshal treats a null as "leave the field alone": remove the object members that are null
@@ -304,11 +304,11 @@ fn drop_nulls(v: serde_json::Value) -> serde_json::Value {
 
 /// unmarshalFor - toUnmarshaller(ext): YAML for yml / yaml files, JSON otherwise. `None` is a document that is the
 /// JSON `null`, which Go decodes as a no-op.
-fn unmarshal_for<T: DeserializeOwned>(filename: &str, b: &[u8], top: Option<&str>) -> Result<Option<T>> {
+fn unmarshal_for<T: DeserializeOwned>(filename: &str, bytes: &[u8], top: Option<&str>) -> Result<Option<T>> {
     if is_yaml(filename) {
-        return Ok(Some(serde_yaml_ng::from_slice(b)?));
+        return Ok(Some(serde_yaml_ng::from_slice(bytes)?));
     }
-    let v: serde_json::Value = serde_json::from_slice(b).map_err(|e| go_json_error(b, e))?;
+    let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| go_json_error(bytes, e))?;
     if v.is_null() {
         return Ok(None);
     }
@@ -385,24 +385,24 @@ impl Config {
 
 // writeFile - safe.CreateFile + Write + Close: parent directories 0700, a 0600 temporary file renamed into place.
 fn write_file(filename: &str, data: &[u8]) -> Result<()> {
-    if let Some(dir) = Path::new(filename).parent()
-        && !dir.as_os_str().is_empty() {
-            mkdir_all0700(dir)?;
+    if let Some(directory) = Path::new(filename).parent()
+        && !directory.as_os_str().is_empty() {
+            mkdir_all0700(directory)?;
         }
     let base = Path::new(filename).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-    let tmp = Path::new(filename).with_file_name(format!("$tmpfile.{}.{}", base, uuid::Uuid::new_v4().simple()));
-    let done = create_private(&tmp).and_then(|mut f| f.write_all(data)).and_then(|_| std::fs::rename(&tmp, filename));
+    let temporary = Path::new(filename).with_file_name(format!("$tmpfile.{}.{}", base, uuid::Uuid::new_v4().simple()));
+    let done = create_private(&temporary).and_then(|mut f| f.write_all(data)).and_then(|_| std::fs::rename(&temporary, filename));
     if done.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file(&temporary);
     }
     Ok(done?)
 }
 
-fn mkdir_all0700(dir: &Path) -> std::io::Result<()> {
+fn mkdir_all0700(directory: &Path) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true);
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(dir)
+    b.create(directory)
 }
 
 fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
@@ -418,7 +418,7 @@ fn save_file_config(filename: &str, data: &[u8]) -> Result<()> {
 
 /// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
 pub fn go_open_error(filename: &str, e: std::io::Error) -> Error {
-    let msg = match e.kind() {
+    let message = match e.kind() {
         std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
         std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
         _ => {
@@ -428,7 +428,7 @@ pub fn go_open_error(filename: &str, e: std::io::Error) -> Error {
             c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
         }
     };
-    std::io::Error::new(e.kind(), format!("open {}: {}", filename, msg)).into()
+    std::io::Error::new(e.kind(), format!("open {}: {}", filename, message)).into()
 }
 
 fn load_file_config(filename: &str) -> Result<Vec<u8>> {
@@ -508,6 +508,6 @@ fn load_config_as<C: EtcdClientRef + ?Sized, T: Serialize + DeserializeOwned>(
 
 /// SaveConfig - saves `data` as json to filename (or etcd).
 pub fn save_config<C: EtcdClientRef + ?Sized, T: Serialize + ?Sized>(data: &T, filename: &str, clnt: &C) -> Result<()> {
-    let cfg = new_with(data, clnt.client())?;
-    cfg.save(filename)
+    let config = new_with(data, clnt.client())?;
+    config.save(filename)
 }

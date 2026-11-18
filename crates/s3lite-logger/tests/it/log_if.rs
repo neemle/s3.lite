@@ -10,8 +10,8 @@ fn an_error_becomes_one_entry_with_the_request_fields() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let req = new_req_info("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
-    let c = set_req_info(&ctx(), req);
+    let request = new_req_info("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
+    let c = set_req_info(&ctx(), request);
     logger::log_if(&c, "api", anyhow!("disk failed"), &[]);
     let logs = sink.logs.lock();
     assert_eq!(logs.len(), 1);
@@ -42,9 +42,9 @@ fn tags_of_the_request_travel_in_the_trace_variables() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let req = new_req_info("", "", "", "", "PutObject", "b", "o");
-    req.append_tags("pool", "2");
-    let c = set_req_info(&ctx(), req);
+    let request = new_req_info("", "", "", "", "PutObject", "b", "o");
+    request.append_tags("pool", "2");
+    let c = set_req_info(&ctx(), request);
     logger::log_if(&c, "api", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     // a trace is only attached when stack frames are available; the tags never leak into the plain message
@@ -122,9 +122,9 @@ fn anonymous_mode_hashes_the_names_and_drops_the_tag_values() {
     let sink = MemSink::http("h1");
     system(&[&sink]);
     logger::enable_anonymous();
-    let req = new_req_info("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
-    req.append_tags("k", "v");
-    logger::log_if(&set_req_info(&ctx(), req), "s", anyhow!("boom"), &[]);
+    let request = new_req_info("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
+    request.append_tags("k", "v");
+    logger::log_if(&set_req_info(&ctx(), request), "s", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     let e = &logs[0];
     let args = e.api.as_ref().unwrap().args.as_ref().unwrap();

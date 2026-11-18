@@ -19,30 +19,30 @@ use s3lite_types::reloc::api_errors::ERR_NONE;
 use s3s::dto::{HeadObjectInput, HeadObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 
-pub(crate) async fn head_object(req: S3Request<HeadObjectInput>) -> S3Result<S3Response<HeadObjectOutput>> {
-    let i = &req.input;
-    let mut rd = Read::begin("HeadObject", &req, &i.bucket, &i.key).await?;
-    rd.opts.fast_get_obj_info = true;
-    let (mut oi, err) = stat(&rd).await;
-    let proxy = match &err {
-        Some(e) if !oi.delete_marker && retriable(e) => proxy_head(&rd, &mut oi).await,
+pub(crate) async fn head_object(request: S3Request<HeadObjectInput>) -> S3Result<S3Response<HeadObjectOutput>> {
+    let i = &request.input;
+    let mut reader = Read::begin("HeadObject", &request, &i.bucket, &i.key).await?;
+    reader.opts.fast_get_obj_info = true;
+    let (mut object_info, error) = stat(&reader).await;
+    let proxy = match &error {
+        Some(e) if !object_info.delete_marker && retriable(e) => proxy_head(&reader, &mut object_info).await,
         _ => ProxyResult::default(),
     };
-    authorize(&rd, &oi, err.as_ref(), &proxy).await?;
+    authorize(&reader, &object_info, error.as_ref(), &proxy).await?;
     if !proxy.proxy {
-        admit_local(&rd, &oi, err.as_ref()).await?;
+        admit_local(&reader, &object_info, error.as_ref()).await?;
     }
-    respond(rd, oi).await
+    respond(reader, object_info).await
 }
 
 /// The object is missing (the error answer, with the delete-marker headers) or the expiry rule and the replication heal
 /// queue apply: both are for the local copy only.
-async fn admit_local(rd: &Read, oi: &ObjectInfo, err: Option<&Error>) -> S3Result<()> {
+async fn admit_local(reader: &Read, oi: &ObjectInfo, err: Option<&Error>) -> S3Result<()> {
     if let Some(e) = err {
-        return Err(refuse(rd, e, oi).await);
+        return Err(refuse(reader, e, oi).await);
     }
-    rd.expire_on_read(oi, LC_EVENT_SRC_S3_HEAD_OBJECT).await?;
-    rd.queue_heal(oi).await;
+    reader.expire_on_read(oi, LC_EVENT_SRC_S3_HEAD_OBJECT).await?;
+    reader.queue_heal(oi).await;
     Ok(())
 }
 
@@ -52,94 +52,94 @@ fn retriable(e: &Error) -> bool {
 }
 
 /// The stored info; an object-layer error carries the info of a delete marker.
-async fn stat(rd: &Read) -> (ObjectInfo, Option<Error>) {
-    match rd.cx.objects.get_object_info(&rd.cx.ctx, &rd.bucket, &rd.key, rd.opts.clone()).await {
+async fn stat(reader: &Read) -> (ObjectInfo, Option<Error>) {
+    match reader.cx.objects.get_object_info(&reader.cx.ctx, &reader.bucket, &reader.key, reader.opts.clone()).await {
         Ok(oi) => (oi, None),
         Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
     }
 }
 
 /// Proxies the HEAD to a replication target when active-active replication is in place and the caller may read.
-async fn proxy_head(rd: &Read, oi: &mut ObjectInfo) -> ProxyResult {
-    let (state, cx) = (rd.cx.state, &rd.cx);
-    let targets = get_proxy_targets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorize_versioned_request_with_potential_tags(&cx.auth(), &cx.ctx, &cx.head, (policy::GET_OBJECT_ACTION, &rd.opts.version_id)).await;
+async fn proxy_head(reader: &Read, oi: &mut ObjectInfo) -> ProxyResult {
+    let (state, context) = (reader.cx.state, &reader.cx);
+    let targets = get_proxy_targets(state, &context.ctx, &reader.bucket, &reader.key, &reader.opts).await;
+    let allowed = authorize_versioned_request_with_potential_tags(&context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &reader.opts.version_id)).await;
     if targets.empty() || allowed != ERR_NONE {
         return ProxyResult::default();
     }
     let stats = current_replication_stats(&state.repl);
-    stats.inc_proxy(&rd.bucket, HEAD_OBJECT_API, false);
-    let (found, proxy) = proxy_head_to_replication_target(&state.repl, &cx.ctx, &rd.bucket, &rd.key, rd.rs.as_ref(), &rd.opts, &targets).await;
+    stats.inc_proxy(&reader.bucket, HEAD_OBJECT_API, false);
+    let (found, proxy) = proxy_head_to_replication_target(&state.repl, &context.ctx, &reader.bucket, &reader.key, reader.rs.as_ref(), &reader.opts, &targets).await;
     if proxy.proxy && proxy.err.is_none() {
         *oi = found;
     }
     if proxy.err.is_some() {
-        stats.inc_proxy(&rd.bucket, HEAD_OBJECT_API, true);
+        stats.inc_proxy(&reader.bucket, HEAD_OBJECT_API, true);
     }
     proxy
 }
 
 /// Authorization with the tags of the stored object, or with every candidate tag set when the object could not be read.
-async fn authorize(rd: &Read, oi: &ObjectInfo, err: Option<&Error>, proxy: &ProxyResult) -> S3Result<()> {
+async fn authorize(reader: &Read, oi: &ObjectInfo, err: Option<&Error>, proxy: &ProxyResult) -> S3Result<()> {
     let unread = err.is_some_and(|_| !proxy.proxy) || proxy.err.is_some();
     if unread && let Some(read_err) = proxy.err.as_deref().or(err) {
-        rd.authorize_failed(None, read_err).await?;
+        reader.authorize_failed(None, read_err).await?;
     } else {
-        rd.authorize_existing(&oi.user_tags).await?;
+        reader.authorize_existing(&oi.user_tags).await?;
     }
     match &proxy.err {
-        Some(proxy_err) => Err(rd.cx.fail(proxy_err)),
+        Some(proxy_err) => Err(reader.cx.fail(proxy_err)),
         None => Ok(()),
     }
 }
 
 /// The error answer for an object that is not there: the replication state of a delete marker travels in the headers.
-async fn refuse(rd: &Read, err: &Error, oi: &ObjectInfo) -> S3Error {
+async fn refuse(reader: &Read, err: &Error, oi: &ObjectInfo) -> S3Error {
     let mut extra = HeaderMap::new();
-    if rd.opts.check_dm_replication_ready && replication_ready(rd).await {
+    if reader.opts.check_dm_replication_ready && replication_ready(reader).await {
         put(&mut extra, xhttp::SRV_TARGET_REPLICATION_READY, "true");
     }
-    rd.marker_error(err, Some(oi), extra, true).await
+    reader.marker_error(err, Some(oi), extra, true).await
 }
 
 /// A delete marker is ready to be replicated when the object (latest version) answers, or reports a deletion.
-async fn replication_ready(rd: &Read) -> bool {
-    let mut opts = rd.opts.clone();
-    opts.version_id = String::new();
-    match rd.cx.objects.get_object_info(&rd.cx.ctx, &rd.bucket, &rd.key, opts).await {
+async fn replication_ready(reader: &Read) -> bool {
+    let mut options = reader.opts.clone();
+    options.version_id = String::new();
+    match reader.cx.objects.get_object_info(&reader.cx.ctx, &reader.bucket, &reader.key, options).await {
         Ok(_) => true,
         Err(e) => !object_info_of_err(&e).unwrap_or_default().version_id.is_empty(),
     }
 }
 
 /// The success path: conditional headers, SSE and object headers, the status and the access event.
-async fn respond(mut rd: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadObjectOutput>> {
-    rd.filter_lock(&mut oi).await;
-    if let (_, Some(err)) = decrypt_object_info((&rd.cx.state.cfg, &rd.cx.ctx), &mut oi, Some(&rd.cx.head)).await {
-        return Err(rd.cx.fail(&err));
+async fn respond(mut reader: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadObjectOutput>> {
+    reader.filter_lock(&mut oi).await;
+    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cfg, &reader.cx.ctx), &mut oi, Some(&reader.cx.head)).await {
+        return Err(reader.cx.fail(&error));
     }
-    if let Some(verdict) = precond::verdict(&rd.cx, &oi, &rd.opts) {
+    if let Some(verdict) = precond::verdict(&reader.cx, &oi, &reader.opts) {
         return Err(verdict);
     }
     let mut sink = Sink::default();
-    sse_headers(&mut sink.headers, &rd.cx.head.headers, &oi);
-    check_customer_key(&rd, &oi)?;
-    rd.object_headers(&mut sink.headers, &oi).await?;
-    if rd.rs.is_some() || rd.opts.part_number > 0 {
+    sse_headers(&mut sink.headers, &reader.cx.head.headers, &oi);
+    check_customer_key(&reader, &oi)?;
+    reader.object_headers(&mut sink.headers, &oi).await?;
+    if reader.rs.is_some() || reader.opts.part_number > 0 {
         sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
     }
-    let args = rd.event_args(event::OBJECT_ACCESSED_HEAD, &oi, &mut sink.headers).await;
-    send_event_to(rd.cx.state, args);
+    let args = reader.event_args(event::OBJECT_ACCESSED_HEAD, &oi, &mut sink.headers).await;
+    send_event_to(reader.cx.state, args);
     Ok(reply(sink))
 }
 
 /// An SSE-C object is only described to a caller that holds its key (replication peers are trusted).
-fn check_customer_key(rd: &Read, oi: &ObjectInfo) -> S3Result<()> {
-    let cx = &rd.cx;
-    if !crypto::SSEC.is_encrypted(&oi.user_defined) || is_replica_trusted(&cx.ctx) {
+fn check_customer_key(reader: &Read, oi: &ObjectInfo) -> S3Result<()> {
+    let context = &reader.cx;
+    if !crypto::SSEC.is_encrypted(&oi.user_defined) || is_replica_trusted(&context.ctx) {
         return Ok(());
     }
-    crypto::SSEC.unseal_object_key(&cx.head.headers, &oi.user_defined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
+    crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|e| context.fail(&e))?;
     Ok(())
 }
 
@@ -149,7 +149,7 @@ fn reply(sink: Sink) -> S3Response<HeadObjectOutput> {
         content_range: non_empty(&sink.get("Content-Range")),
         ..Default::default()
     };
-    let mut resp = S3Response::new(out);
-    sink.apply(&mut resp);
-    resp
+    let mut response = S3Response::new(out);
+    sink.apply(&mut response);
+    response
 }

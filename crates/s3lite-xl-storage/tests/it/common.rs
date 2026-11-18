@@ -51,7 +51,7 @@ impl XlStorageHost for TestEnv {
         &self,
         disk: &Arc<XlStorage>,
         _ctx: &Ctx,
-        req: NsScanRequest,
+        request: NsScanRequest,
     ) -> anyhow::Result<DataUsageCache> {
         self.scans.fetch_add(1, Ordering::SeqCst);
         if self.panic_in_scanner.load(Ordering::SeqCst) {
@@ -63,8 +63,8 @@ impl XlStorageHost for TestEnv {
             1,
             "the drive counts a scan in progress while the hook runs"
         );
-        drop(req.updates);
-        Ok(req.cache)
+        drop(request.updates);
+        Ok(request.cache)
     }
     async fn walk_dir(&self, _: &XlStorage, _: &Ctx, _opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
         self.walks.fetch_add(1, Ordering::SeqCst);
@@ -74,9 +74,9 @@ impl XlStorageHost for TestEnv {
         drop(wr);
         Ok(())
     }
-    fn format_migrate(&self, export: &str, sys: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
+    fn format_migrate(&self, export: &str, sys_dirs: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
         self.migrations.lock().unwrap().push(export.to_string());
-        let path = Path::new(export).join(sys.meta()).join("format.json");
+        let path = Path::new(export).join(sys_dirs.meta()).join("format.json");
         let data = std::fs::read(&path)?;
         Ok((data, std::fs::metadata(&path)?))
     }
@@ -151,8 +151,8 @@ fn unique_dir(tag: &str) -> PathBuf {
 }
 
 /// The endpoint of a local directory at the given position of the pool / set / drive layout.
-pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
-    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+pub fn endpoint(directory: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
+    let mut ep = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
     ep.pool_idx = pool;
     ep.set_idx = set;
     ep.disk_idx = disk;
@@ -174,15 +174,15 @@ pub fn open_drive_on(host: &Arc<TestEnv>, tag: &str) -> Drive {
     open_at_on(host, unique_dir(tag), 0, 0, 0, false)
 }
 
-pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    open_at_on(&TEST_ENV, dir, pool, set, disk, cleanup)
+pub fn open_at(directory: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
+    open_at_on(&TEST_ENV, directory, pool, set, disk, cleanup)
 }
 
 /// [`open_at`] on the given host instead of the shared one.
-pub fn open_at_on(host: &Arc<TestEnv>, dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = new_xl_storage(endpoint(&dir, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
+pub fn open_at_on(host: &Arc<TestEnv>, directory: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
+    let xl = new_xl_storage(endpoint(&directory, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
     let disk = new_xl_storage_disk_id_check(xl.clone(), false);
-    Drive { dir, xl, disk }
+    Drive { dir: directory, xl, disk }
 }
 
 /// The `format.json` of a drive in a layout of `sets` (drive IDs per set), as the Go server writes it.
@@ -214,17 +214,17 @@ pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -
 
 /// [`open_formatted`] on the given host instead of the shared one.
 pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
-    let dir = unique_dir(tag);
-    std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
-    std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-    let ep = endpoint(&dir, pool, set, disk);
+    let directory = unique_dir(tag);
+    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+    let ep = endpoint(&directory, pool, set, disk);
     match new_xl_storage(ep, false, host.clone(), sys()) {
         Ok(xl) => {
             let disk = new_xl_storage_disk_id_check(xl.clone(), false);
-            Ok(Drive { dir, xl, disk })
+            Ok(Drive { dir: directory, xl, disk })
         }
         Err(e) => {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&directory);
             Err(e)
         }
     }

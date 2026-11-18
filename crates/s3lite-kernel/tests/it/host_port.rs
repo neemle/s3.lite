@@ -23,9 +23,9 @@ fn reports_the_structure_problem_of_a_malformed_address() {
         ("[a]b]:80", MissingPort),
     ];
     for (input, problem) in bad {
-        let err = split_host_port(input).unwrap_err();
-        assert_eq!(err, HostPortError { addr: input.to_string(), problem }, "{input:?}");
-        assert!(input.is_empty() || err.to_string().starts_with(&format!("address {input}: ")), "{err}");
+        let error = split_host_port(input).unwrap_err();
+        assert_eq!(error, HostPortError { addr: input.to_string(), problem }, "{input:?}");
+        assert!(input.is_empty() || error.to_string().starts_with(&format!("address {input}: ")), "{error}");
     }
     assert_eq!(split_host_port("[::1").unwrap_err().to_string(), "address [::1: missing ']' in address");
     assert_eq!(split_host_port("x").unwrap_err().to_string(), "address x: missing port in address");

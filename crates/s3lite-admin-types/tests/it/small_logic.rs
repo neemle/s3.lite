@@ -7,8 +7,8 @@ fn node_info<T: NodeInfo + Default>() -> (String, String, String) {
     let mut n = T::default();
     n.set_addr("host:9000");
     n.set_error("bad");
-    let addr = n.get_addr();
-    (addr.clone(), format!("{}", addr.len()), String::new())
+    let address = n.get_addr();
+    (address.clone(), format!("{}", address.len()), String::new())
 }
 
 #[test]

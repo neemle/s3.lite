@@ -12,64 +12,64 @@ use super::*;
 impl AdminAPIHandlers {
 
     // AttachDetachPolicyBuiltin - POST /api/v1/policy-mappings/{operation}
-    pub(crate) async fn attach_detach_policy_builtin(&self, mut c: AdminCall) -> AdminResult {
-        c.auth([policy::UPDATE_POLICY_ASSOCIATION_ACTION, policy::ATTACH_POLICY_ADMIN_ACTION]).await?;
-        let is_attach = is_attach_operation(&c)?;
-        let par: admin_types::PolicyAssociationReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
-        par.is_valid().map_err(fail_with(&c))?;
+    pub(crate) async fn attach_detach_policy_builtin(&self, mut call: AdminCall) -> AdminResult {
+        call.auth([policy::UPDATE_POLICY_ASSOCIATION_ACTION, policy::ATTACH_POLICY_ADMIN_ACTION]).await?;
+        let is_attach = is_attach_operation(&call)?;
+        let par: admin_types::PolicyAssociationReq = call.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
+        par.is_valid().map_err(fail_with(&call))?;
 
-        let (updated_at, added_or_removed) = self.update_builtin_policies(&c, is_attach, par).await?;
-        c.ok_json(&policy_association_resp(is_attach, updated_at, added_or_removed))
+        let (updated_at, added_or_removed) = self.update_builtin_policies(&call, is_attach, par).await?;
+        call.ok_json(&policy_association_resp(is_attach, updated_at, added_or_removed))
     }
 
     /// Attaches or detaches the policies; the names that were added or removed are tagged on the audit entry.
-    async fn update_builtin_policies(&self, c: &AdminCall, is_attach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
-        let (updated_at, added_or_removed) = match self.app.iam.iam_sys.policy_db_update_builtin(&c.ctx, is_attach, par).await {
+    async fn update_builtin_policies(&self, call: &AdminCall, is_attach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
+        let (updated_at, added_or_removed) = match self.app.iam.iam_sys.policy_db_update_builtin(&call.ctx, is_attach, par).await {
             Ok((updated_at, added_or_removed, _)) => (updated_at, added_or_removed),
             Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.ldap_config.read().enabled() => {
                 // When LDAP is enabled, warn user that they are using the wrong
                 // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
-                return Err(c.fail_err(&anyhow::Error::new(IamError::NoSuchUserLDAPWarn)));
+                return Err(call.fail_err(&anyhow::Error::new(IamError::NoSuchUserLDAPWarn)));
             }
-            Err(err) => return Err(c.fail_err(&err)),
+            Err(err) => return Err(call.fail_err(&err)),
         };
-        set_req_info_policy_name(&c.ctx, &added_or_removed.join(","));
+        set_req_info_policy_name(&call.ctx, &added_or_removed.join(","));
         Ok((updated_at, added_or_removed))
     }
 
     // RevokeTokens - DELETE /api/v1/tokens/{userProvider}
-    pub async fn revoke_tokens(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let token_revoke_type = c.form("tokenRevokeType");
-        let full_revoke = c.form("fullRevoke") == "true";
-        let is_token_self_revoke = c.form("user") == "";
-        let mut user = c.form("user");
+    pub async fn revoke_tokens(&self, call: AdminCall) -> AdminResult {
+        let (credentials, owner) = call.signed().await?;
+        let token_revoke_type = call.form("tokenRevokeType");
+        let full_revoke = call.form("fullRevoke") == "true";
+        let is_token_self_revoke = call.form("user") == "";
+        let mut user = call.form("user");
         if !is_token_self_revoke {
-            user = get_user_with_provider_with(&c.auth_ctx(), &c.ctx, &c.var("userProvider"), &user, false).await.map_err(|err| c.fail_err(&err))?;
+            user = get_user_with_provider_with(&call.auth_ctx(), &call.ctx, &call.var("userProvider"), &user, false).await.map_err(|error| call.fail_err(&error))?;
         }
         if (user != "" && token_revoke_type == "" && !full_revoke) || (token_revoke_type != "" && full_revoke) {
-            return Err(c.fail(ERR_INVALID_REQUEST));
+            return Err(call.fail(ERR_INVALID_REQUEST));
         }
-        let parent_user = if cred.parent_user != "" { cred.parent_user.clone() } else { cred.access_key.clone() };
+        let parent_user = if credentials.parent_user != "" { credentials.parent_user.clone() } else { credentials.access_key.clone() };
         let is_self_target = is_token_self_revoke || user == parent_user;
-        self.check_revoke_allowed(&c, (&cred, owner), is_self_target, if is_self_target { &parent_user } else { &user }).await?;
+        self.check_revoke_allowed(&call, (&credentials, owner), is_self_target, if is_self_target { &parent_user } else { &user }).await?;
         if is_self_target {
             user = parent_user;
         }
-        let token_revoke_type = infer_token_revoke_type(&c, &cred, token_revoke_type, (is_token_self_revoke, full_revoke))?;
-        self.app.iam.iam_sys.revoke_tokens(&c.ctx, &user, &token_revoke_type).await.map_err(|err| c.fail_err(&err))?;
-        c.ok()
+        let token_revoke_type = infer_token_revoke_type(&call, &credentials, token_revoke_type, (is_token_self_revoke, full_revoke))?;
+        self.app.iam.iam_sys.revoke_tokens(&call.ctx, &user, &token_revoke_type).await.map_err(|error| call.fail_err(&error))?;
+        call.ok()
     }
 
     /// Whether the caller may revoke the tokens of the target: the service account removal action (only the explicit
     /// denies for the caller itself), and the root credentials only for who manages them.
-    async fn check_revoke_allowed(&self, c: &AdminCall, who: (&auth::Credentials, bool), is_self_target: bool, target: &str) -> std::result::Result<(), AdminErr> {
+    async fn check_revoke_allowed(&self, call: &AdminCall, who: (&auth::Credentials, bool), is_self_target: bool, target: &str) -> std::result::Result<(), AdminErr> {
         let (cred, owner) = who;
         let args = policy::Args {
             account_name: cred.access_key.clone(),
             groups: cred.groups.clone(),
             action: policy::REMOVE_SERVICE_ACCOUNT_ADMIN_ACTION.into(),
-            condition_values: get_condition_values(&self.app.iam, &c.head, "", cred),
+            condition_values: get_condition_values(&self.app.iam, &call.head, "", cred),
             is_owner: owner,
             claims: cred.claims.clone(),
             deny_only: is_self_target,
@@ -77,16 +77,16 @@ impl AdminAPIHandlers {
         };
         let root_denied = self.app.iam.authz_plugin().is_none() && target == self.app.iam.active_cred.read().access_key && !can_manage_root_credentials(&self.app.iam, cred);
         if root_denied || !is_allowed_service_account_action(&self.app.iam, cred, args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         Ok(())
     }
 
     // InfoAccessKey - GET /api/v1/access-keys/{accessKey}
-    pub(crate) async fn info_access_key(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = c.signed().await?;
-        let access_key = Some(c.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.access_key.clone());
-        let (u, ok) = self.app.iam.iam_sys.get_user(&c.ctx, &access_key).await;
+    pub(crate) async fn info_access_key(&self, call: AdminCall) -> AdminResult {
+        let (cred, owner) = call.signed().await?;
+        let access_key = Some(call.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.access_key.clone());
+        let (u, ok) = self.app.iam.iam_sys.get_user(&call.ctx, &access_key).await;
         let target_cred = u.credentials.clone();
         let request_user = if cred.parent_user != "" { &cred.parent_user } else { &cred.access_key };
         let is_self = ok && target_cred.parent_user != "" && *request_user == target_cred.parent_user;
@@ -94,32 +94,32 @@ impl AdminAPIHandlers {
             account_name: cred.access_key.clone(),
             groups: cred.groups.clone(),
             action: policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION.into(),
-            condition_values: get_condition_values(&self.app.iam, &c.head, "", &cred),
+            condition_values: get_condition_values(&self.app.iam, &call.head, "", &cred),
             is_owner: owner,
             claims: cred.claims.clone(),
             deny_only: is_self,
             ..Default::default()
         };
         if !is_allowed_service_account_action(&self.app.iam, &cred, args).await {
-            return Err(c.fail(ERR_ACCESS_DENIED));
+            return Err(call.fail(ERR_ACCESS_DENIED));
         }
         if !ok {
-            return Err(c.fail(ERR_ADMIN_NO_SUCH_ACCESS_KEY));
+            return Err(call.fail(ERR_ADMIN_NO_SUCH_ACCESS_KEY));
         }
-        let info_resp = self.access_key_info(&c, &access_key, &target_cred).await?;
-        c.ok_json(&info_resp)
+        let info_resp = self.access_key_info(&call, &access_key, &target_cred).await?;
+        call.ok_json(&info_resp)
     }
 
     /// What is known of the access key (a temporary credential or a service account): its policy, expiration and provider.
-    async fn access_key_info(&self, c: &AdminCall, access_key: &str, target_cred: &auth::Credentials) -> std::result::Result<admin_types::InfoAccessKeyResp, AdminErr> {
-        let (user_type, session_policy) = self.access_key_session(&c.ctx, access_key, target_cred).await.map_err(|err| c.fail_err(&err))?;
+    async fn access_key_info(&self, call: &AdminCall, access_key: &str, target_cred: &auth::Credentials) -> std::result::Result<admin_types::InfoAccessKeyResp, AdminErr> {
+        let (user_type, session_policy) = self.access_key_session(&call.ctx, access_key, target_cred).await.map_err(|error| call.fail_err(&error))?;
         // if session policy is nil or empty, then it is implied policy
         let implied_policy = session_policy.as_ref().is_none_or(|sp| sp.version == "" && sp.statements.len() == 0);
         let svc_account_policy = match session_policy.filter(|_| !implied_policy) {
             Some(sp) => sp,
-            None => self.parent_policy(c, target_cred).await?,
+            None => self.parent_policy(call, target_cred).await?,
         };
-        let policy_json = json_marshal_indent(&svc_account_policy, "", " ").map_err(fail_with(c))?;
+        let policy_json = json_marshal_indent(&svc_account_policy, "", " ").map_err(fail_with(call))?;
         let expiration = (!timestamp_is_zero(&target_cred.expiration) && target_cred.expiration != *TIME_SENTINEL).then(|| target_cred.expiration.clone());
         let user_provider = guess_user_provider(target_cred);
         let mut info_resp = admin_types::InfoAccessKeyResp {
@@ -143,10 +143,10 @@ impl AdminAPIHandlers {
     }
 
     /// The policy the access key inherits from its parent user and the groups of that.
-    async fn parent_policy(&self, c: &AdminCall, target_cred: &auth::Credentials) -> std::result::Result<policy::Policy, AdminErr> {
+    async fn parent_policy(&self, call: &AdminCall, target_cred: &auth::Credentials) -> std::result::Result<policy::Policy, AdminErr> {
         let iam = &self.app.iam.iam_sys;
-        let policies_names = iam.policy_db_get(&target_cred.parent_user, &target_cred.groups).await.map_err(|err| c.fail_err(&err))?;
-        iam.get_combined_policy(&policies_names).await.map_err(|err| c.fail_err(&err))
+        let policies_names = iam.policy_db_get(&target_cred.parent_user, &target_cred.groups).await.map_err(|error| call.fail_err(&error))?;
+        iam.get_combined_policy(&policies_names).await.map_err(|error| call.fail_err(&error))
     }
 
     /// The type of the access key and its session policy; any other kind of credential is no access key.
@@ -166,27 +166,27 @@ impl AdminAPIHandlers {
 }
 
 /// Whether the operation of the route attaches (`attach`) or detaches (`detach`) policies.
-pub fn is_attach_operation(c: &AdminCall) -> std::result::Result<bool, AdminErr> {
-    match c.var("operation").as_str() {
+pub fn is_attach_operation(call: &AdminCall) -> std::result::Result<bool, AdminErr> {
+    match call.var("operation").as_str() {
         "attach" => Ok(true),
         "detach" => Ok(false),
-        _ => Err(c.fail(ERR_ADMIN_INVALID_ARGUMENT)),
+        _ => Err(call.fail(ERR_ADMIN_INVALID_ARGUMENT)),
     }
 }
 
 /// The reply of a change of policy associations: the names that were attached or detached, and when.
 pub fn policy_association_resp(is_attach: bool, updated_at: Timestamp, names: Vec<String>) -> admin_types::PolicyAssociationResp {
-    let mut resp = admin_types::PolicyAssociationResp { updated_at: updated_at, ..Default::default() };
+    let mut response = admin_types::PolicyAssociationResp { updated_at: updated_at, ..Default::default() };
     if is_attach {
-        resp.policies_attached = names;
+        response.policies_attached = names;
     } else {
-        resp.policies_detached = names;
+        response.policies_detached = names;
     }
-    resp
+    response
 }
 
 /// The type of the tokens to revoke: the one of the request, or, for the tokens of an STS caller itself, the one its claims name.
-fn infer_token_revoke_type(c: &AdminCall, cred: &auth::Credentials, requested: String, self_revoke: (bool, bool)) -> std::result::Result<String, AdminErr> {
+fn infer_token_revoke_type(call: &AdminCall, cred: &auth::Credentials, requested: String, self_revoke: (bool, bool)) -> std::result::Result<String, AdminErr> {
     let (is_token_self_revoke, full_revoke) = self_revoke;
     if !is_token_self_revoke || !requested.is_empty() || full_revoke {
         return Ok(requested);
@@ -194,7 +194,7 @@ fn infer_token_revoke_type(c: &AdminCall, cred: &auth::Credentials, requested: S
     // Infer token revoke type from the request if requestor is STS.
     let inferred = cred.is_temp().then(|| cred.claims.get(TOKEN_REVOKE_TYPE_CLAIM).and_then(|v| v.as_str()).unwrap_or_default().to_string()).unwrap_or_default();
     if inferred.is_empty() {
-        return Err(c.fail(ERR_NO_TOKEN_REVOKE_TYPE));
+        return Err(call.fail(ERR_NO_TOKEN_REVOKE_TYPE));
     }
     Ok(inferred)
 }

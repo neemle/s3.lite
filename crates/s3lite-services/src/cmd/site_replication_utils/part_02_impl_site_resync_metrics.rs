@@ -5,9 +5,9 @@ use super::*;
 
 impl SiteResyncMetrics {
     // update resync metrics per object
-    pub(crate) fn update_metric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resync_id: &str) {
+    pub(crate) fn update_metric(&self, replication: &ReplState, r: &TargetReplicationResyncStatus, resync_id: &str) {
         let sm = self;
-        if !repl.site_replication_sys.is_enabled() {
+        if !replication.site_replication_sys.is_enabled() {
             return;
         }
         let mut g = sm.rw_mutex.write(); // defer sm.Unlock()
@@ -29,16 +29,16 @@ impl SiteResyncMetrics {
         let sm = self;
         let g = sm.rw_mutex.read(); // defer sm.RUnlock()
         if let Some(rst) = g.peer_resync_map.get(d_id)
-            && let Some(st) = g.resync_status.get(&rst.resync_id) {
-                return Ok(st.clone());
+            && let Some(state) = g.resync_status.get(&rst.resync_id) {
+                return Ok(state.clone());
             }
         Err(ERR_SR_NO_RESYNC.clone().into())
     }
 
     // Status returns latest resync status for this deployment
-    pub(crate) async fn site_status(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, d_id: &str) -> Result<SiteResyncStatus> {
+    pub(crate) async fn site_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, d_id: &str) -> Result<SiteResyncStatus> {
         let sm = self;
-        if !repl.site_replication_sys.is_enabled() {
+        if !replication.site_replication_sys.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
         // check in-memory status
@@ -48,11 +48,11 @@ impl SiteResyncMetrics {
         // check disk resync status
         match load_site_resync_metadata(obj_api, d_id).await {
             Ok(rs) => Ok(rs),
-            Err(err) => {
-                if err.to_string() == ConfigError::NotFound.to_string() {
+            Err(error) => {
+                if error.to_string() == ConfigError::NotFound.to_string() {
                     return Ok(SiteResyncStatus::default());
                 }
-                Err(err)
+                Err(error)
             }
         }
     }

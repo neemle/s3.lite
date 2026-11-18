@@ -102,13 +102,13 @@ pub fn new<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
 
 /// NewFromFunc allocates a new cached value instance and initializes it with an
 /// update function, making it ready for use.
-pub fn new_from_func<T: Clone + Send + Sync + 'static>(ttl: Duration, opts: Opts, update: UpdateFn<T>) -> Arc<Cache<T>> {
+pub fn new_from_func<T: Clone + Send + Sync + 'static>(ttl: Duration, options: Opts, update: UpdateFn<T>) -> Arc<Cache<T>> {
     Arc::new(Cache {
         cfg: parking_lot::RwLock::new(CacheCfg {
             update_fn: Some(update),
             async_update_fn: None,
             ttl,
-            opts,
+            opts: options,
         }),
         once: std::sync::Once::new(),
         val: ArcSwapOption::empty(),
@@ -122,22 +122,22 @@ pub fn new_from_func<T: Clone + Send + Sync + 'static>(ttl: Duration, opts: Opts
 impl<T: Clone + Send + Sync + 'static> Cache<T> {
     /// InitOnce initializes the cache with a TTL and an update function. It is
     /// guaranteed to be called only once.
-    pub fn init_once(&self, ttl: Duration, opts: Opts, update: UpdateFn<T>) {
+    pub fn init_once(&self, ttl: Duration, options: Opts, update: UpdateFn<T>) {
         self.once.call_once(|| {
-            let mut cfg = self.cfg.write();
-            cfg.ttl = ttl;
-            cfg.update_fn = Some(update);
-            cfg.opts = opts;
+            let mut config = self.cfg.write();
+            config.ttl = ttl;
+            config.update_fn = Some(update);
+            config.opts = options;
         });
     }
 
     /// InitOnceAsync is InitOnce with an async update function; read the cache with GetAsync.
-    pub fn init_once_async(&self, ttl: Duration, opts: Opts, update: AsyncUpdateFn<T>) {
+    pub fn init_once_async(&self, ttl: Duration, options: Opts, update: AsyncUpdateFn<T>) {
         self.once.call_once(|| {
-            let mut cfg = self.cfg.write();
-            cfg.ttl = ttl;
-            cfg.async_update_fn = Some(update);
-            cfg.opts = opts;
+            let mut config = self.cfg.write();
+            config.ttl = ttl;
+            config.async_update_fn = Some(update);
+            config.opts = options;
         });
     }
 
@@ -169,15 +169,15 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     /// refresh runs (NoWait, within 2x ttl) or a miss. Also returns the ttl in milliseconds.
     fn fast_read(&self) -> (FastRead<T>, i64) {
         let v = self.val.load_full();
-        let (ttl, opts) = {
-            let cfg = self.cfg.read();
-            (cfg.ttl, cfg.opts)
+        let (ttl, options) = {
+            let config = self.cfg.read();
+            (config.ttl, config.opts)
         };
         let ttl_ms = ttl.as_millis() as i64;
         let age = now_ms() - self.last_update_ms.load(Ordering::SeqCst);
         let fast = match v {
             Some(v) if age < ttl_ms => FastRead::Fresh((*v).clone()),
-            Some(v) if opts.no_wait && age < ttl_ms * 2 => FastRead::Stale((*v).clone()),
+            Some(v) if options.no_wait && age < ttl_ms * 2 => FastRead::Stale((*v).clone()),
             _ => FastRead::Miss,
         };
         (fast, ttl_ms)
@@ -229,21 +229,21 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     }
 
     async fn update_async(&self) -> Result<()> {
-        let (update_fn, opts) = {
-            let cfg = self.cfg.read();
-            (cfg.async_update_fn.clone(), cfg.opts)
+        let (update_fn, options) = {
+            let config = self.cfg.read();
+            (config.async_update_fn.clone(), config.opts)
         };
         let update_fn = update_fn.expect("cachevalue: asyncUpdateFn not set");
-        let val = match update_fn().await {
+        let value = match update_fn().await {
             Ok(v) => v,
-            Err(err) => {
-                if opts.return_last_good && self.val.load().is_some() {
+            Err(error) => {
+                if options.return_last_good && self.val.load().is_some() {
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
-        self.val.store(Some(Arc::new(val)));
+        self.val.store(Some(Arc::new(value)));
         self.last_update_ms.store(now_ms(), Ordering::SeqCst);
         Ok(())
     }
@@ -288,9 +288,9 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
 
     pub fn update(&self) -> Result<()> {
         let t = self;
-        let (update_fn, async_update_fn, opts) = {
-            let cfg = t.cfg.read();
-            (cfg.update_fn.clone(), cfg.async_update_fn.clone(), cfg.opts)
+        let (update_fn, async_update_fn, options) = {
+            let config = t.cfg.read();
+            (config.update_fn.clone(), config.async_update_fn.clone(), config.opts)
         };
         // A cache initialised with InitOnceAsync read through the sync API: drive the async update to completion.
         let updated = match (update_fn, async_update_fn) {
@@ -298,19 +298,19 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
             (None, Some(af)) => s3lite_rt::block_on(af()),
             (None, None) => panic!("cachevalue: updateFn not set"),
         };
-        let val = match updated {
+        let value = match updated {
             Ok(v) => v,
-            Err(err) => {
-                if opts.return_last_good && t.val.load().is_some() {
+            Err(error) => {
+                if options.return_last_good && t.val.load().is_some() {
                     // Keep last good value, so update
                     // does not return an error.
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
-        t.val.store(Some(Arc::new(val)));
+        t.val.store(Some(Arc::new(value)));
         t.last_update_ms.store(now_ms(), Ordering::SeqCst);
         Ok(())
     }

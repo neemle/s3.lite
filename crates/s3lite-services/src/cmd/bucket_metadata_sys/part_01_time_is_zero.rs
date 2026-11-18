@@ -110,10 +110,10 @@ impl BucketMetadataSys {
     // cannot be modified without causing a race condition,
     // so they should be replaced atomically and not appended to, etc.
     // Data is not persisted to disk.
-    pub fn set(&self, bucket: &str, meta: BucketMetadata) {
+    pub fn set(&self, bucket: &str, metadata: BucketMetadata) {
         if !self.sys.is_meta_bucket(bucket) {
             let mut sys = self.rw_mutex.write();
-            sys.metadata_map.insert(bucket.to_string(), meta);
+            sys.metadata_map.insert(bucket.to_string(), metadata);
             sys.clear_load_failure(bucket);
             drop(sys);
         }
@@ -133,8 +133,8 @@ pub struct BucketMetadataUpdate {
 
 impl BucketMetadataSys {
     pub(crate) async fn update_and_parse(&self, ctx: &Ctx, bucket: &str, config_file: &str, config_data: Vec<u8>, parse: bool, lifecycle_delete: bool) -> Result<Timestamp> {
-        let (result, err) = self.update_and_parse_metadata(ctx, bucket, config_file, config_data, parse, lifecycle_delete, None).await;
-        match err {
+        let (result, error) = self.update_and_parse_metadata(ctx, bucket, config_file, config_data, parse, lifecycle_delete, None).await;
+        match error {
             Some(e) => Err(e),
             None => Ok(result.updated_at),
         }
@@ -168,7 +168,7 @@ impl BucketMetadataSys {
 
         let err: Result<()> = async {
             let _unlock = scopeguard::guard(unlock, |u| u());
-            let mut meta = match load_bucket_metadata_parse(self.app, &ctx, &obj_api, bucket, parse).await {
+            let mut metadata = match load_bucket_metadata_parse(self.app, &ctx, &obj_api, bucket, parse).await {
                 Ok(m) => m,
                 Err(err) => {
                     if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
@@ -180,65 +180,65 @@ impl BucketMetadataSys {
                 }
             };
             if lifecycle_delete {
-                config_data = lifecycle_delete_config(&meta.lifecycle_config_xml)?;
+                config_data = lifecycle_delete_config(&metadata.lifecycle_config_xml)?;
             }
             let mut updated_at = utc_now();
             if is_replicated_bucket_config(config_file) {
-                if let Err(err) = ensure_bucket_metadata_created(&ctx, &obj_api, &mut meta).await {
+                if let Err(err) = ensure_bucket_metadata_created(&ctx, &obj_api, &mut metadata).await {
                     let mut at = Timestamp::default();
-                    if let Some(st) = source_time {
-                        at = st;
+                    if let Some(state) = source_time {
+                        at = state;
                     }
-                    log_bucket_config_replication(&ctx, bucket, config_file, "indeterminate", at, meta.created, &err.to_string());
+                    log_bucket_config_replication(&ctx, bucket, config_file, "indeterminate", at, metadata.created, &err.to_string());
                     return Err(err);
                 }
-                if let Some(st) = source_time
-                    && !timestamp_is_zero(&st)
+                if let Some(state) = source_time
+                    && !timestamp_is_zero(&state)
                 {
-                    updated_at = st;
+                    updated_at = state;
                 } else {
-                    updated_at = local_bucket_config_updated_at(&meta, config_file, updated_at);
-                    if let Some(st) = source_time {
-                        log_bucket_config_replication(&ctx, bucket, config_file, "legacy-zero", st, meta.created, "assigned local source time");
+                    updated_at = local_bucket_config_updated_at(&metadata, config_file, updated_at);
+                    if let Some(state) = source_time {
+                        log_bucket_config_replication(&ctx, bucket, config_file, "legacy-zero", state, metadata.created, "assigned local source time");
                     }
                 }
-                if updated_at < meta.created {
-                    log_bucket_config_replication(&ctx, bucket, config_file, "before-created", updated_at, meta.created, "peer event");
+                if updated_at < metadata.created {
+                    log_bucket_config_replication(&ctx, bucket, config_file, "before-created", updated_at, metadata.created, "peer event");
                     return Ok(());
                 }
-                let changed = apply_bucket_config(&mut meta, config_file, &config_data, updated_at)?;
+                let changed = apply_bucket_config(&mut metadata, config_file, &config_data, updated_at)?;
                 if !changed {
                     return Ok(());
                 }
             } else if config_file == BUCKET_NOTIFICATION_CONFIG {
-                meta.notification_config_xml = config_data.clone();
-                meta.notification_config_updated_at = updated_at;
+                metadata.notification_config_xml = config_data.clone();
+                metadata.notification_config_updated_at = updated_at;
             } else if config_file == BUCKET_LIFECYCLE_CONFIG {
-                meta.lifecycle_config_xml = config_data.clone();
-                meta.lifecycle_config_updated_at = updated_at;
+                metadata.lifecycle_config_xml = config_data.clone();
+                metadata.lifecycle_config_updated_at = updated_at;
             } else if config_file == BUCKET_REPLICATION_CONFIG {
-                meta.replication_config_xml = config_data.clone();
-                meta.replication_config_updated_at = updated_at;
+                metadata.replication_config_xml = config_data.clone();
+                metadata.replication_config_updated_at = updated_at;
             } else if config_file == BUCKET_TARGETS_FILE {
                 let mut kctx = kms::Context::default();
-                kctx.insert(bucket.to_string(), meta.name.clone());
+                kctx.insert(bucket.to_string(), metadata.name.clone());
                 kctx.insert(BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string());
-                match encrypt_bucket_metadata(self.app, &ctx, &meta.name, &config_data, kctx).await {
+                match encrypt_bucket_metadata(self.app, &ctx, &metadata.name, &config_data, kctx).await {
                     Ok((a, b)) => {
-                        meta.bucket_targets_config_json = a;
-                        meta.bucket_targets_config_meta_json = b;
+                        metadata.bucket_targets_config_json = a;
+                        metadata.bucket_targets_config_meta_json = b;
                     }
                     Err(err) => {
                         return Err(anyhow!("Error encrypting bucket target metadata {err}"));
                     }
                 }
-                meta.bucket_targets_config_updated_at = updated_at;
-                meta.bucket_targets_config_meta_updated_at = updated_at;
+                metadata.bucket_targets_config_updated_at = updated_at;
+                metadata.bucket_targets_config_meta_updated_at = updated_at;
             } else {
                 return Err(anyhow!("Unknown bucket {bucket} metadata update requested {config_file}"));
             }
-            self.save_metadata(&ctx, &obj_api, &mut meta).await?;
-            result = BucketMetadataUpdate { meta: meta, updated_at: updated_at, changed: true };
+            self.save_metadata(&ctx, &obj_api, &mut metadata).await?;
+            result = BucketMetadataUpdate { meta: metadata, updated_at: updated_at, changed: true };
             Ok(())
         }.await;
         if let Err(err) = err {
@@ -250,31 +250,31 @@ impl BucketMetadataSys {
         (result, None)
     }
 
-    pub async fn save(&self, ctx: &Ctx, mut meta: BucketMetadata) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx, mut metadata: BucketMetadata) -> Result<()> {
         let obj_api = self.app.infra.object_layer();
         if obj_api.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
         let obj_api = obj_api.unwrap();
 
-        if self.sys.is_meta_bucket(&meta.name) {
+        if self.sys.is_meta_bucket(&metadata.name) {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        self.save_metadata(ctx, &obj_api, &mut meta).await?;
+        self.save_metadata(ctx, &obj_api, &mut metadata).await?;
 
-        self.notify.notification_sys.load_bucket_metadata(&bg_context(ctx), &meta.name).await; // Do not use caller context here
+        self.notify.notification_sys.load_bucket_metadata(&bg_context(ctx), &metadata.name).await; // Do not use caller context here
         Ok(())
     }
 
     // saveMetadata persists and publishes metadata locally. Callers performing a
     // read-modify-write must hold metadata.lock and release it before peer fan-out.
-    pub async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, meta: &mut BucketMetadata) -> Result<()> {
+    pub async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
         // A writer may have queued for metadata.lock before DeleteBucket completed.
         // Recheck the physical bucket under that lock, before recreating metadata.
-        obj_api.get_bucket_info(ctx, &meta.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
-        meta.save(&self.app.cfg, ctx, obj_api).await?;
-        self.set(&meta.name, meta.clone());
+        obj_api.get_bucket_info(ctx, &metadata.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
+        metadata.save(&self.app.cfg, ctx, obj_api).await?;
+        self.set(&metadata.name, metadata.clone());
         Ok(())
     }
 }

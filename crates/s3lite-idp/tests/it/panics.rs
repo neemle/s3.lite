@@ -27,14 +27,14 @@ where
 async fn a_panicking_close_hook_of_the_authn_plugin_leaves_the_plugin_usable() {
     let _e = clean();
     let armed = Arc::new(AtomicBool::new(false));
-    let srv = HttpServer::start(|_, r| {
+    let server = HttpServer::start(|_, r| {
         if r.query("token").as_deref() == Some("boom") {
             Resp::text(500, "x")
         } else {
             Resp::json(200, &json!({"user": "u", "maxValiditySeconds": 3600, "claims": {}}))
         }
     });
-    let kv = cfg(&[&format!("identity_plugin url={}/p role_policy=rw", srv.base())]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone();
+    let kv = cfg(&[&format!("identity_plugin url={}/p role_policy=rw", server.base())]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone();
     let a2 = armed.clone();
     let hook: Arc<dyn Fn(reqwest::Response) + Send + Sync> = Arc::new(move |_r| {
         if a2.load(Ordering::SeqCst) {
@@ -47,11 +47,11 @@ async fn a_panicking_close_hook_of_the_authn_plugin_leaves_the_plugin_usable() {
     let plugin = authn::new(CancellationToken::new(), args).unwrap();
     armed.store(true, Ordering::SeqCst);
     let (p, a) = (plugin.clone(), arn.clone());
-    let msg = panics_with(async move {
+    let message = panics_with(async move {
         let _ = p.authenticate(a, "boom").await;
     })
     .await;
-    assert_eq!(msg.as_deref(), Some("close hook exploded"));
+    assert_eq!(message.as_deref(), Some("close hook exploded"));
     // the statistics lock is free and the next request works
     armed.store(false, Ordering::SeqCst);
     let _ = plugin.metrics();
@@ -65,11 +65,11 @@ async fn a_panicking_close_hook_of_the_openid_lookup_does_not_poison_the_next_lo
     let line = format!("identity_openid config_url={} client_id=cid client_secret=s", idp.config_url());
     let hook: openid::CloseRespFn = Arc::new(|| panic!("discovery hook exploded"));
     let mut c = cfg(&[&line]);
-    let msg = panics_with(async move {
+    let message = panics_with(async move {
         let _ = openid::lookup_config(&mut c, Some(client()), Some(hook), "").await;
     })
     .await;
-    assert_eq!(msg.as_deref(), Some("discovery hook exploded"));
+    assert_eq!(message.as_deref(), Some("discovery hook exploded"));
     let mut c = cfg(&[&line]);
     let o = openid::lookup_config(&mut c, Some(client()), None, "").await.unwrap();
     assert!(o.pub_keys.get("k1").is_some());

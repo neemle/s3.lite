@@ -19,9 +19,9 @@ fn fresh() -> &'static AppState {
 
 /// A state with an IAM system that has not loaded yet (the state of a server that has just started).
 fn fresh_iam() -> &'static AppState {
-    let st = fresh();
-    *st.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(st))));
-    st
+    let state = fresh();
+    *state.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(state))));
+    state
 }
 
 /// What a request got: status, headers and body text.
@@ -60,22 +60,22 @@ fn head(method: &str, uri: &str, ctype: Option<&str>, auth: Option<&str>) -> htt
     b
 }
 
-async fn send(st: &'static AppState, method: &str, uri: &str, ctype: Option<&str>, auth: Option<&str>, body: impl Into<Body>) -> Reply {
-    let (router, _) = sts_routes(st);
-    let resp = router.oneshot(head(method, uri, ctype, auth).body(body.into()).unwrap()).await.unwrap();
-    let (parts, body) = resp.into_parts();
+async fn send(state: &'static AppState, method: &str, uri: &str, ctype: Option<&str>, auth: Option<&str>, body: impl Into<Body>) -> Reply {
+    let (router, _) = sts_routes(state);
+    let response = router.oneshot(head(method, uri, ctype, auth).body(body.into()).unwrap()).await.unwrap();
+    let (parts, body) = response.into_parts();
     let body = axum::body::to_bytes(body, 1 << 20).await.unwrap();
     Reply { status: parts.status.as_u16(), headers: parts.headers, body: String::from_utf8_lossy(&body).into_owned() }
 }
 
 /// A form post without query.
-async fn form(st: &'static AppState, body: &str) -> Reply {
-    send(st, "POST", "/", Some(FORM), None, body.to_string()).await
+async fn form(state: &'static AppState, body: &str) -> Reply {
+    send(state, "POST", "/", Some(FORM), None, body.to_string()).await
 }
 
 /// A post with a query only.
-async fn query(st: &'static AppState, uri: &str) -> Reply {
-    send(st, "POST", uri, None, None, Body::empty()).await
+async fn query(state: &'static AppState, uri: &str) -> Reply {
+    send(state, "POST", uri, None, None, Body::empty()).await
 }
 
 fn claims(method: &str, uri: &str, ctype: Option<&str>, auth: Option<&str>) -> bool {
@@ -125,12 +125,12 @@ fn what_is_not_sts_is_not_claimed() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_path_the_routes_serve_for_other_methods_is_405_and_the_rest_404_in_json() {
-    let st = fresh();
-    let r = send(st, "GET", "/", Some(FORM), None, Body::empty()).await;
+    let state = fresh();
+    let r = send(state, "GET", "/", Some(FORM), None, Body::empty()).await;
     assert_eq!((r.status, r.header("content-type")), (405, "application/json"), "{}", r.body);
-    let r = query(st, "/?Action=AssumeRoleWithClientGrants&Version=2011-06-15").await;
+    let r = query(state, "/?Action=AssumeRoleWithClientGrants&Version=2011-06-15").await;
     assert_eq!((r.status, r.header("content-type")), (404, "application/json"), "no token: no route");
-    let r = send(st, "POST", "/other", Some(FORM), None, Body::empty()).await;
+    let r = send(state, "POST", "/other", Some(FORM), None, Body::empty()).await;
     assert_eq!(r.status, 404, "{}", r.body);
 }
 
@@ -140,45 +140,45 @@ async fn a_path_the_routes_serve_for_other_methods_is_405_and_the_rest_404_in_js
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sso_form_without_version_or_with_another_action_is_refused() {
-    let st = fresh();
-    form(st, "Action=AssumeRoleWithWebIdentity&WebIdentityToken=t").await.assert_sts_error(400, "MissingParameter", "Invalid STS API version , expecting 2011-06-15");
-    form(st, "Action=AssumeRoleWithWebIdentity&Version=2012-01-01").await.assert_sts_error(400, "MissingParameter", "Invalid STS API version 2012-01-01");
-    form(st, "Action=Nope&Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "Unsupported action Nope");
-    form(st, "Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "Unsupported action ");
+    let state = fresh();
+    form(state, "Action=AssumeRoleWithWebIdentity&WebIdentityToken=t").await.assert_sts_error(400, "MissingParameter", "Invalid STS API version , expecting 2011-06-15");
+    form(state, "Action=AssumeRoleWithWebIdentity&Version=2012-01-01").await.assert_sts_error(400, "MissingParameter", "Invalid STS API version 2012-01-01");
+    form(state, "Action=Nope&Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "Unsupported action Nope");
+    form(state, "Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "Unsupported action ");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_whose_iam_is_not_ready_answers_503_for_every_login() {
-    let st = fresh_iam();
+    let state = fresh_iam();
     let logins = [
         "Action=AssumeRoleWithWebIdentity&Version=2011-06-15&WebIdentityToken=t",
         "Action=AssumeRoleWithClientGrants&Version=2011-06-15&Token=t",
         "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=u&LDAPPassword=p",
     ];
     for body in logins {
-        form(st, body).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
-        query(st, &format!("/?{body}")).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
+        form(state, body).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
+        query(state, &format!("/?{body}")).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
     }
     for uri in ["/?Action=AssumeRoleWithCertificate&Version=2011-06-15", "/?Action=AssumeRoleWithCustomToken&Version=2011-06-15"] {
-        query(st, uri).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
+        query(state, uri).await.assert_sts_error(503, "STSIAMNotInitialized", "IAM sub-system is being initialized");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ldap_login_needs_a_user_and_a_password() {
-    let st = fresh_iam();
+    let state = fresh_iam();
     let base = "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15";
     for extra in ["", "&LDAPUsername=u", "&LDAPPassword=p", "&LDAPUsername=&LDAPPassword=p", "&LDAPUsername=u&LDAPPassword="] {
-        form(st, &format!("{base}{extra}")).await.assert_sts_error(400, "MissingParameter", "LDAPUsername and LDAPPassword cannot be empty");
+        form(state, &format!("{base}{extra}")).await.assert_sts_error(400, "MissingParameter", "LDAPUsername and LDAPPassword cannot be empty");
     }
     // a query that has both keys (with an empty password) reaches the handler as well
-    query(st, &format!("/?{base}&LDAPUsername=u&LDAPPassword=")).await.assert_sts_error(400, "MissingParameter", "LDAPUsername and LDAPPassword cannot be empty");
+    query(state, &format!("/?{base}&LDAPUsername=u&LDAPPassword=")).await.assert_sts_error(400, "MissingParameter", "LDAPUsername and LDAPPassword cannot be empty");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn assume_role_checks_the_version_and_the_action_before_it_reports_the_signature() {
-    let st = fresh();
-    let signed = |body: &'static str| send(st, "POST", "/", Some(FORM), Some(SIGNED), body);
+    let state = fresh();
+    let signed = |body: &'static str| send(state, "POST", "/", Some(FORM), Some(SIGNED), body);
     signed("Action=AssumeRole").await.assert_sts_error(400, "MissingParameter", "Invalid STS API version , expecting 2011-06-15");
     signed("Action=AssumeRoleWithWebIdentity&Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "Unsupported action AssumeRoleWithWebIdentity");
     // a valid STS request with a signature that does not verify
@@ -189,10 +189,10 @@ async fn assume_role_checks_the_version_and_the_action_before_it_reports_the_sig
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_form_that_cannot_be_read_is_an_invalid_parameter() {
-    let st = fresh();
-    form(st, "Action=%zz&Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "invalid URL escape");
+    let state = fresh();
+    form(state, "Action=%zz&Version=2011-06-15").await.assert_sts_error(400, "InvalidParameterValue", "invalid URL escape");
     let huge = format!("Action=AssumeRoleWithWebIdentity&Version=2011-06-15&WebIdentityToken={}", "a".repeat(10 * 1024 * 1024 + 1));
-    let r = send(st, "POST", "/", Some(FORM), None, huge).await;
+    let r = send(state, "POST", "/", Some(FORM), None, huge).await;
     r.assert_sts_error(400, "InvalidParameterValue", "http: POST too large");
 }
 
@@ -201,15 +201,15 @@ async fn a_form_that_cannot_be_read_is_an_invalid_parameter() {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A call as the route table would hand it to a handler.
-fn call(st: &'static AppState, method: &str, uri: &str, ctype: Option<&str>, body: &str) -> AdminCall {
-    let req = head(method, uri, ctype, None).body(Body::from(body.to_string())).unwrap();
-    AdminCall::new(st, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()))
+fn call(state: &'static AppState, method: &str, uri: &str, ctype: Option<&str>, body: &str) -> AdminCall {
+    let request = head(method, uri, ctype, None).body(Body::from(body.to_string())).unwrap();
+    AdminCall::new(state, "Test", RestReq::new(request), (s3lite_ctx::Ctx::background(), Default::default()))
 }
 
-async fn text(AdminErr(resp): AdminErr) -> (u16, String, String) {
-    let retry = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-    let status = resp.status().as_u16();
-    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+async fn text(AdminErr(response): AdminErr) -> (u16, String, String) {
+    let retry = response.headers().get("retry-after").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let status = response.status().as_u16();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, String::from_utf8_lossy(&body).into_owned(), retry)
 }
 
@@ -226,10 +226,10 @@ async fn only_the_body_of_a_form_post_is_read() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_ldap_handler_refuses_an_empty_password_without_the_iam() {
-    let st = fresh_iam();
-    let handlers = StsAPIHandlers::new(st);
+    let state = fresh_iam();
+    let handlers = StsAPIHandlers::new(state);
     let mut claims = StsClaims::default();
-    let c = call(st, "POST", "/", Some(FORM), "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=u");
+    let c = call(state, "POST", "/", Some(FORM), "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=u");
     let (status, body, _) = text(handlers.assume_role_with_ldap_identity(c, &mut claims).await.err().expect("an error reply")).await;
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("<Code>MissingParameter</Code>"), "{body}");
@@ -238,10 +238,10 @@ async fn the_ldap_handler_refuses_an_empty_password_without_the_iam() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_custom_token_handler_needs_a_ready_iam_first() {
-    let st = fresh_iam();
+    let state = fresh_iam();
     let mut claims = StsClaims::default();
-    let c = call(st, "POST", "/?Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t", None, "");
-    let (status, body, _) = text(StsAPIHandlers::new(st).assume_role_with_custom_token(c, &mut claims).await.err().expect("an error reply")).await;
+    let c = call(state, "POST", "/?Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t", None, "");
+    let (status, body, _) = text(StsAPIHandlers::new(state).assume_role_with_custom_token(c, &mut claims).await.err().expect("an error reply")).await;
     assert_eq!(status, 503, "{body}");
     assert!(body.contains("<Code>STSIAMNotInitialized</Code>"), "{body}");
 }
@@ -351,15 +351,15 @@ fn the_source_of_an_ldap_login_is_the_peer_unless_a_trusted_proxy_forwards_it() 
     assert_eq!(get_stsldap_login_canonical_ip("2001:db8::1"), "2001:db8::1");
     assert_eq!(get_stsldap_login_canonical_ip("not an ip"), "");
 
-    let st = fresh_iam();
+    let state = fresh_iam();
     let mut r = RestReq::new(head("POST", "/", Some(FORM), None).header("x-real-ip", "203.0.113.9").body(Body::empty()).unwrap());
     r.remote = "10.0.0.7:5555".to_string();
-    assert_eq!(get_stsldap_login_source_ip(&st.iam, &r), "10.0.0.7", "a header of a peer that is no trusted proxy is ignored");
-    assert_eq!(get_stsldap_trusted_proxy_source_ip(&st.iam, &r), "203.0.113.9", "the real IP the proxy sets");
+    assert_eq!(get_stsldap_login_source_ip(&state.iam, &r), "10.0.0.7", "a header of a peer that is no trusted proxy is ignored");
+    assert_eq!(get_stsldap_trusted_proxy_source_ip(&state.iam, &r), "203.0.113.9", "the real IP the proxy sets");
     let r = RestReq::new(head("POST", "/", None, None).header("x-forwarded-for", "198.51.100.1, 10.9.9.9, 203.0.113.9").body(Body::empty()).unwrap());
-    assert_eq!(get_stsldap_trusted_proxy_source_ip(&st.iam, &r), "203.0.113.9", "the chain is walked from the right");
+    assert_eq!(get_stsldap_trusted_proxy_source_ip(&state.iam, &r), "203.0.113.9", "the chain is walked from the right");
     let r = RestReq::new(head("POST", "/", None, None).body(Body::empty()).unwrap());
-    assert_eq!(get_stsldap_login_source_ip(&st.iam, &r), "", "no peer, no source");
+    assert_eq!(get_stsldap_login_source_ip(&state.iam, &r), "", "no peer, no source");
 }
 
 #[test]

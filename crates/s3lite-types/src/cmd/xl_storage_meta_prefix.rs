@@ -23,17 +23,17 @@ fn rekey_index_map<V>(m: &mut msgp::Nilable<IndexMap<String, V>>, to: MetaPrefix
 }
 
 /// Rewrites the internal keys of a metadata map to the prefix `to` (for metadata persisted outside xl.meta).
-pub fn rekey_metadata(m: &mut HashMap<String, String>, to: MetaPrefix) {
-    rekey_hash_map(m, to);
+pub fn rekey_metadata(map: &mut HashMap<String, String>, to: MetaPrefix) {
+    rekey_hash_map(map, to);
 }
 
-fn rekey_hash_map(m: &mut HashMap<String, String>, to: MetaPrefix) {
-    if !m.keys().any(|k| to.changes(k)) {
+fn rekey_hash_map(map: &mut HashMap<String, String>, to: MetaPrefix) {
+    if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(m);
+    let old = std::mem::take(map);
     for (k, v) in old {
-        m.insert(to.to_stored(&k).into_owned(), v);
+        map.insert(to.to_stored(&k).into_owned(), v);
     }
 }
 
@@ -48,8 +48,8 @@ impl XlMetaV2Version {
         if let Some(d) = self.delete_marker.as_mut() {
             rekey_index_map(&mut d.meta_sys, to);
         }
-        if let Some(meta) = self.object_v1.as_mut().and_then(|o| o.meta.as_mut()) {
-            rekey_hash_map(meta, to);
+        if let Some(metadata) = self.object_v1.as_mut().and_then(|o| o.meta.as_mut()) {
+            rekey_hash_map(metadata, to);
         }
     }
 
@@ -121,7 +121,7 @@ impl FileInfo {
 impl FileInfoVersions {
     /// Like [`FileInfo::for_wire`] for every version.
     pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.versions.iter_mut().for_each(|fi| fi.rekey(wire));
+        self.versions.iter_mut().for_each(|file_info| file_info.rekey(wire));
         self
     }
 

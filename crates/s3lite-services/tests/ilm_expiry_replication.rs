@@ -45,18 +45,18 @@ fn a_noncurrent_version_expiry_pending_purge_becomes_a_purge_task() {
 
 #[test]
 fn an_expiry_without_a_positive_replication_decision_queues_nothing() {
-    let mut oi = pending_marker();
-    oi.replication_status = replication::StatusType(String::new());
-    assert!(ilm_expiry_replication_task("b", "k", &oi).is_none());
-    oi.replication_status = replication::COMPLETED.clone();
-    assert!(ilm_expiry_replication_task("b", "k", &oi).is_none(), "an already replicated marker is not queued again");
+    let mut object_info = pending_marker();
+    object_info.replication_status = replication::StatusType(String::new());
+    assert!(ilm_expiry_replication_task("b", "k", &object_info).is_none());
+    object_info.replication_status = replication::COMPLETED.clone();
+    assert!(ilm_expiry_replication_task("b", "k", &object_info).is_none(), "an already replicated marker is not queued again");
 }
 
 #[test]
 fn the_expiry_options_carry_the_replication_evaluator_of_the_delete() {
-    let mut opts = ObjectOptions { versioned: true, ..Default::default() };
-    assert!(opts.eval_metadata_fn.is_none());
+    let mut options = ObjectOptions { versioned: true, ..Default::default() };
+    assert!(options.eval_metadata_fn.is_none());
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    with_ilm_expiry_replication(app, &Ctx::background(), &mut opts, "b", "k");
-    assert!(opts.eval_metadata_fn.is_some(), "DeleteObject decides the replication of the expiry under the object lock");
+    with_ilm_expiry_replication(app, &Ctx::background(), &mut options, "b", "k");
+    assert!(options.eval_metadata_fn.is_some(), "DeleteObject decides the replication of the expiry under the object lock");
 }

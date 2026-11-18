@@ -13,15 +13,15 @@ fn parts_of_a_malformed_multipart_etag_panics_with_the_parse_error() {
     raw.extend_from_slice(b"-x");
     let e = ETag(raw);
     assert!(e.is_multipart(), "the shape looks multipart, the suffix is not a number");
-    let msg = catch_panic(|| e.parts()).expect_err("documented: Parts may panic on invalid multipart etags");
-    assert!(msg.contains("invalid digit"), "{msg}");
+    let message = catch_panic(|| e.parts()).expect_err("documented: Parts may panic on invalid multipart etags");
+    assert!(message.contains("invalid digit"), "{message}");
 }
 
 #[test]
 fn matching_a_checksum_without_an_algorithm_panics_instead_of_passing() {
     let c = Checksum { type_: CHECKSUM_NONE, encoded: "AAAA".into(), ..Default::default() };
-    let msg = catch_panic(|| c.matches(b"x", 0).is_ok()).expect_err("no hasher for the type");
-    assert!(msg.contains("nil hasher"), "{msg}");
+    let message = catch_panic(|| c.matches(b"x", 0).is_ok()).expect_err("no hasher for the type");
+    assert!(message.contains("nil hasher"), "{message}");
 }
 
 struct PanicsOnce {
@@ -44,8 +44,8 @@ fn a_panicking_source_unwinds_to_the_caller_and_leaves_the_reader_usable() {
     let armed = Arc::new(AtomicBool::new(true));
     let source = PanicsOnce { armed: armed.clone(), data: std::io::Cursor::new(DIGITS.to_vec()) };
     let r = new_reader(&ctx(), Box::new(source), 9, "", "", 9).unwrap();
-    let msg = catch_panic(|| read_all(&mut &r)).expect_err("the source panicked");
-    assert!(msg.contains("source exploded"), "{msg}");
+    let message = catch_panic(|| read_all(&mut &r)).expect_err("the source panicked");
+    assert!(message.contains("source exploded"), "{message}");
     assert!(!armed.load(Ordering::SeqCst));
     assert_eq!(read_all(&mut &r).unwrap(), DIGITS, "no lock stayed poisoned or held");
     assert_eq!(r.e_tag().string(), DIGITS_MD5);

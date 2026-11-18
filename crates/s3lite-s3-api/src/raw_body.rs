@@ -27,17 +27,17 @@ pub(crate) fn wants<B>(req: &hyper::Request<B>) -> bool {
         && length(req.headers()).is_some_and(|n| n <= LIMIT)
 }
 
-fn length(h: &http::HeaderMap) -> Option<u64> {
-    h.get(http::header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+fn length(headers: &http::HeaderMap) -> Option<u64> {
+    headers.get(http::header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
 }
 
 /// Not aws-chunked: the bytes on the wire are the document.
-fn plain(h: &http::HeaderMap) -> bool {
-    let sha = h
+fn plain(headers: &http::HeaderMap) -> bool {
+    let sha = headers
         .get("x-amz-content-sha256")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let encoding = h
+    let encoding = headers
         .get(http::header::CONTENT_ENCODING)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");

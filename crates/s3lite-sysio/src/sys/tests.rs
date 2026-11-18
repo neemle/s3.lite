@@ -6,9 +6,9 @@ fn err_text(r: Result<impl std::fmt::Debug>) -> String {
 
 #[test]
 fn open_file_limit_is_a_sane_pair() {
-    let (cur, max) = get_max_open_file_limit().unwrap();
-    assert!(cur > 0, "a process always may open at least one descriptor");
-    assert!(cur <= max);
+    let (current, max) = get_max_open_file_limit().unwrap();
+    assert!(current > 0, "a process always may open at least one descriptor");
+    assert!(current <= max);
 }
 
 #[test]

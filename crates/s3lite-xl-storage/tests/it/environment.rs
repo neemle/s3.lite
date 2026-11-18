@@ -35,10 +35,10 @@ impl XlStorageHost for Named {
 }
 
 fn drive_of(host: Arc<dyn XlStorageHost>, tag: &str) -> Drive {
-    let dir = std::env::temp_dir().join(format!("s3lite-xl-it-host-{}-{}", tag, std::process::id()));
-    let xl = s3lite_xl_storage::cmd::new_xl_storage(endpoint(&dir, 0, 0, 0), false, host, sys()).expect("newXLStorage");
+    let directory = std::env::temp_dir().join(format!("s3lite-xl-it-host-{}-{}", tag, std::process::id()));
+    let xl = s3lite_xl_storage::cmd::new_xl_storage(endpoint(&directory, 0, 0, 0), false, host, sys()).expect("newXLStorage");
     let disk = s3lite_xl_storage::cmd::new_xl_storage_disk_id_check(xl.clone(), false);
-    Drive { dir, xl, disk }
+    Drive { dir: directory, xl, disk }
 }
 
 fn os_ops(h: &Named) -> u64 {
@@ -66,10 +66,10 @@ async fn every_drive_keeps_the_host_it_was_opened_with() {
 async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environment() {
     let env = TestEnv::new();
     let d = open_drive_on(&env, "trace");
-    let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(64);
+    let (sender, mut receiver) = mpsc::channel::<admin_types::TraceInfo>(64);
     let done = CancellationToken::new();
     env.bus
-        .subscribe(admin_types::TRACE_STORAGE, tx, done.clone(), None)
+        .subscribe(admin_types::TRACE_STORAGE, sender, done.clone(), None)
         .unwrap();
 
     // The bus belongs to this test alone: no other test's storage calls can fill the channel (a full channel drops events).
@@ -81,7 +81,7 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
 
     let mut funcs = Vec::new();
     while !(funcs.contains(&"storage.MakeVol".to_string()) && funcs.contains(&"storage.WriteAll".to_string())) {
-        let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await else {
+        let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), receiver.recv()).await else {
             break;
         };
         if !ev.path.contains("trace-vol") {
@@ -105,12 +105,12 @@ async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
         0,
         "nobody listens: no event is built"
     );
-    let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(4096);
+    let (sender, mut receiver) = mpsc::channel::<admin_types::TraceInfo>(4096);
     let done = CancellationToken::new();
-    env.bus.subscribe(admin_types::TRACE_OS, tx, done.clone(), None).unwrap();
+    env.bus.subscribe(admin_types::TRACE_OS, sender, done.clone(), None).unwrap();
     d.api().make_vol(&ctx(), "bucket-os".into()).await.unwrap();
     let mut mine = None;
-    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await {
+    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), receiver.recv()).await {
         if ev.path.contains("bucket-os") {
             mine = Some(ev);
             break;
@@ -159,18 +159,18 @@ async fn open_calls_the_format_and_cleanup_hooks_with_the_drive_path() {
 async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_released() {
     let env = TestEnv::new();
     let d = open_drive_on(&env, "scanhook");
-    let (tx, mut rx) = mpsc::channel(4);
-    let opts = NSScannerOpts {
-        updates: Some(tx),
+    let (sender, mut receiver) = mpsc::channel(4);
+    let options = NSScannerOpts {
+        updates: Some(sender),
         scan_mode: admin_types::HealScanMode::default(),
         should_sleep: Box::new(|| false),
     };
     d.api()
-        .ns_scanner(&ctx(), DataUsageCache::default(), opts)
+        .ns_scanner(&ctx(), DataUsageCache::default(), options)
         .await
         .unwrap();
     assert_eq!(env.scans.load(Ordering::SeqCst), 1, "this host's hook ran once");
-    assert!(rx.recv().await.is_none(), "the sender is dropped when the scan is over");
+    assert!(receiver.recv().await.is_none(), "the sender is dropped when the scan is over");
     assert_eq!(d.xl.scanning.load(Ordering::SeqCst), 0, "no scan is running any more");
 }
 
@@ -180,20 +180,20 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
     let d = open_drive_on(&env, "scancancel");
     let c = ctx().child();
     c.cancel();
-    let (tx, mut rx) = mpsc::channel(4);
-    let opts = NSScannerOpts {
-        updates: Some(tx),
+    let (sender, mut receiver) = mpsc::channel(4);
+    let options = NSScannerOpts {
+        updates: Some(sender),
         scan_mode: admin_types::HealScanMode::default(),
         should_sleep: Box::new(|| false),
     };
-    let err = d
+    let error = d
         .api()
-        .ns_scanner(&c, DataUsageCache::default(), opts)
+        .ns_scanner(&c, DataUsageCache::default(), options)
         .await
         .unwrap_err();
-    assert!(!err.to_string().is_empty());
+    assert!(!error.to_string().is_empty());
     assert_eq!(env.scans.load(Ordering::SeqCst), 0, "the hook was not called");
-    assert!(rx.recv().await.is_none());
+    assert!(receiver.recv().await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -210,15 +210,15 @@ async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
     .unwrap();
     d.disk.set_disk_id("disk-a");
     let mut sink = tokio::io::sink();
-    let mut opts = WalkDirOptions::default();
-    opts.bucket = "bucket-a".into();
-    opts.disk_id = "disk-a".into();
-    d.api().walk_dir(&ctx(), opts.clone(), &mut sink).await.unwrap();
+    let mut options = WalkDirOptions::default();
+    options.bucket = "bucket-a".into();
+    options.disk_id = "disk-a".into();
+    d.api().walk_dir(&ctx(), options.clone(), &mut sink).await.unwrap();
     assert_eq!(env.walks.load(Ordering::SeqCst), 1);
 
-    opts.disk_id = "some-other-disk".into();
-    let err = d.api().walk_dir(&ctx(), opts, &mut sink).await.unwrap_err();
-    assert!(err.to_string().contains("does not match"), "{err:#}");
+    options.disk_id = "some-other-disk".into();
+    let error = d.api().walk_dir(&ctx(), options, &mut sink).await.unwrap_err();
+    assert!(error.to_string().contains("does not match"), "{error:#}");
     assert_eq!(
         env.walks.load(Ordering::SeqCst),
         1,
@@ -231,26 +231,26 @@ async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
     // The test environment hands out a buffer whose first byte is stale (0xAB): the object must not pick it up.
     let d = open_drive("inline");
     d.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
-    let mut fi = new_file_info("small", 2, 2);
-    fi.volume = "bucket-a".into();
-    fi.name = "small".into();
-    fi.data_dir = uuid::Uuid::new_v4().to_string();
-    fi.size = 5;
-    fi.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
-    fi.erasure.index = 1;
-    fi.parts = vec![s3lite_types::cmd::ObjectPartInfo {
+    let mut file_info = new_file_info("small", 2, 2);
+    file_info.volume = "bucket-a".into();
+    file_info.name = "small".into();
+    file_info.data_dir = uuid::Uuid::new_v4().to_string();
+    file_info.size = 5;
+    file_info.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    file_info.erasure.index = 1;
+    file_info.parts = vec![s3lite_types::cmd::ObjectPartInfo {
         number: 1,
         size: 5,
         actual_size: 5,
         ..Default::default()
     }];
-    fi.set_inline_data();
-    fi.data = Some(vec![5, 4, 3, 2, 1]);
+    file_info.set_inline_data();
+    file_info.data = Some(vec![5, 4, 3, 2, 1]);
     let mv = s3lite_ports::ports::storage::RenameMove {
         src: StoragePath::new(".minio.sys/tmp", "stage-inline"),
         dst: StoragePath::new("bucket-a", "small"),
     };
-    d.api().rename_data(&ctx(), mv, fi, Default::default()).await.unwrap();
+    d.api().rename_data(&ctx(), mv, file_info, Default::default()).await.unwrap();
     let loc = s3lite_ports::ports::storage::VersionLoc {
         origvolume: String::new(),
         path: StoragePath::new("bucket-a", "small"),

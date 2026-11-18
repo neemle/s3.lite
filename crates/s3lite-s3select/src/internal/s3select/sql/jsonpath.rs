@@ -47,18 +47,18 @@ fn jsonpath_key_eval(key: &str, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> R
         };
     }
     let Some(kvs) = va.downcast_ref::<simdjson::Object>() else { return Err(err_key_lookup()) };
-    let Some(elem) = kvs.find_key(key, None) else {
+    let Some(element) = kvs.find_key(key, None) else {
         // Key not found - return nil result
         return Ok((Some(Arc::new(Missing {})), false));
     };
-    let val = iter_to_value(elem.iter)?;
+    let val = iter_to_value(element.iter)?;
     jsonpath_eval(rest, &val)
 }
 
-fn jsonpath_index_eval(idx: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
+fn jsonpath_index_eval(index: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
     let Some(arr) = va.downcast_ref::<Vec<Any>>() else { return Err(err_index_lookup()) };
-    match arr.get(idx) {
-        Some(elem) => jsonpath_eval(rest, elem),
+    match arr.get(index) {
+        Some(element) => jsonpath_eval(rest, element),
         None => Ok((None, false)),
     }
 }

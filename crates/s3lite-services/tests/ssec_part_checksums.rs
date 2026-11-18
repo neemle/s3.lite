@@ -28,12 +28,12 @@ fn ssec_object() -> Sealed {
     let combined: Vec<u8> = raw.concat();
     let typ = hash::CHECKSUM_CRC32 | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
     let blob = hash::new_checksum_from_data(typ, &combined).expect("checksum").append_to(Vec::new(), Some(&combined));
-    let mut fi = FileInfo { metadata: metadata, ..Default::default() };
+    let mut file_info = FileInfo { metadata: metadata, ..Default::default() };
     for n in 1..=2 {
-        fi.parts.push(ObjectPartInfo { number: n, size: 10, actual_size: 10, ..Default::default() });
+        file_info.parts.push(ObjectPartInfo { number: n, size: 10, actual_size: 10, ..Default::default() });
     }
-    fi.checksum = Some(metadata_encrypter(object_key)("object-checksum", &blob));
-    Sealed { fi, customer_key, raw }
+    file_info.checksum = Some(metadata_encrypter(object_key)("object-checksum", &blob));
+    Sealed { fi: file_info, customer_key, raw }
 }
 
 fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
@@ -44,10 +44,10 @@ fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
 fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
     let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.to_object_info(&app.cfg, BUCKET, OBJECT, false);
-    assert_eq!(part_crc(&oi, 0), None, "no customer key: nothing to show");
-    assert_eq!(part_crc(&oi, 1), None);
-    assert_eq!(oi.checksum, s.fi.checksum.clone().unwrap(), "the sealed checksum stays on the object");
+    let object_info = s.fi.to_object_info(&app.cfg, BUCKET, OBJECT, false);
+    assert_eq!(part_crc(&object_info, 0), None, "no customer key: nothing to show");
+    assert_eq!(part_crc(&object_info, 1), None);
+    assert_eq!(object_info.checksum, s.fi.checksum.clone().unwrap(), "the sealed checksum stays on the object");
 }
 
 fn target<'a>(app: &'a AppState, ssec_key: &'a [u8]) -> ObjectInfoTarget<'a> {
@@ -58,16 +58,16 @@ fn target<'a>(app: &'a AppState, ssec_key: &'a [u8]) -> ObjectInfoTarget<'a> {
 fn a_caller_with_the_customer_key_gets_the_part_checksums() {
     let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.to_object_info_for(&target(&app, &s.customer_key));
+    let object_info = s.fi.to_object_info_for(&target(&app, &s.customer_key));
     let b64 = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b);
-    assert_eq!(part_crc(&oi, 0), Some(b64(&s.raw[0])));
-    assert_eq!(part_crc(&oi, 1), Some(b64(&s.raw[1])));
+    assert_eq!(part_crc(&object_info, 0), Some(b64(&s.raw[0])));
+    assert_eq!(part_crc(&object_info, 1), Some(b64(&s.raw[1])));
 }
 
 #[test]
 fn a_wrong_customer_key_shows_nothing_and_does_not_panic() {
     let app = AppState::new();
     let s = ssec_object();
-    let oi = s.fi.to_object_info_for(&target(&app, &[0x13u8; 32]));
-    assert_eq!(part_crc(&oi, 0), None);
+    let object_info = s.fi.to_object_info_for(&target(&app, &[0x13u8; 32]));
+    assert_eq!(part_crc(&object_info, 0), None);
 }

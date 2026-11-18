@@ -339,27 +339,27 @@ fn fill_proc_identity(pid: i32, p: &mut ProcInfo) -> Res<()> {
 }
 
 fn fill_proc_resources(pid: i32, p: &mut ProcInfo) -> Res<()> {
-    let st = status_map(pid)?;
-    p.gi_ds = parse_ids(st.get("Gid"));
+    let state = status_map(pid)?;
+    p.gi_ds = parse_ids(state.get("Gid"));
     p.io_counters = io_counters(pid)?;
     p.is_running = std::path::Path::new(&proc_path(pid, "stat")).exists();
     p.mem_info = memory_info(pid)?;
     p.mem_maps = memory_maps(pid)?;
     p.mem_percent = memory_percent(pid)?;
-    p.name = st.get("Name").cloned().unwrap_or_default();
+    p.name = state.get("Name").cloned().unwrap_or_default();
     Ok(())
 }
 
 fn fill_proc_counters(pid: i32, p: &mut ProcInfo) -> Res<()> {
-    let st = status_map(pid)?;
+    let state = status_map(pid)?;
     let stat = proc_stat(pid)?;
     p.nice = stat_u64(&stat, 18) as i32;
     p.num_ctx_switches = NumCtxSwitchesStat {
-        voluntary: st.get("voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
-        involuntary: st.get("nonvoluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
+        voluntary: state.get("voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
+        involuntary: state.get("nonvoluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
     };
     p.num_f_ds = std::fs::read_dir(proc_path(pid, "fd")).map(|d| d.count() as i32).unwrap_or(0);
-    p.num_threads = st.get("Threads").and_then(|v| v.parse().ok()).unwrap_or(0);
+    p.num_threads = state.get("Threads").and_then(|v| v.parse().ok()).unwrap_or(0);
     p.page_faults = PageFaultsStat {
         minor_faults: stat_u64(&stat, 10),
         major_faults: stat_u64(&stat, 12),
@@ -367,29 +367,29 @@ fn fill_proc_counters(pid: i32, p: &mut ProcInfo) -> Res<()> {
         child_major_faults: stat_u64(&stat, 13),
     };
     p.ppid = stat_u64(&stat, 4) as i32;
-    p.status = status_name(st.get("State").map(std::string::String::as_str).unwrap_or(""));
-    p.tgid = st.get("Tgid").and_then(|v| v.parse().ok()).unwrap_or(0);
+    p.status = status_name(state.get("State").map(std::string::String::as_str).unwrap_or(""));
+    p.tgid = state.get("Tgid").and_then(|v| v.parse().ok()).unwrap_or(0);
     Ok(())
 }
 
 fn fill_proc_owner(pid: i32, p: &mut ProcInfo) -> Res<()> {
     p.times = proc_times(pid)?;
-    let st = status_map(pid)?;
-    p.ui_ds = parse_ids(st.get("Uid"));
+    let state = status_map(pid)?;
+    p.ui_ds = parse_ids(state.get("Uid"));
     // in some environments the user name cannot be found: not an error
     p.username = p.ui_ds.first().map(|u| user_name(*u)).unwrap_or_else(|| "<non-root>".to_string());
     Ok(())
 }
 
 /// GetProcInfo returns current s3.lite process information.
-pub async fn get_proc_info<C: ?Sized>(_ctx: &C, addr: &str) -> ProcInfo {
-    proc_info(addr)
+pub async fn get_proc_info<C: ?Sized>(_ctx: &C, address: &str) -> ProcInfo {
+    proc_info(address)
 }
 
-fn proc_info(addr: &str) -> ProcInfo {
+fn proc_info(address: &str) -> ProcInfo {
     let pid = std::process::id() as i32;
     let mut p = ProcInfo::default();
-    p.node_common.addr = addr.to_string();
+    p.node_common.addr = address.to_string();
     p.pid = pid;
     let steps: [fn(i32, &mut ProcInfo) -> Res<()>; 4] =
         [fill_proc_identity, fill_proc_resources, fill_proc_counters, fill_proc_owner];

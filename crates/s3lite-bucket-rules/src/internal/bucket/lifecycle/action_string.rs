@@ -26,12 +26,12 @@ pub(crate) const _ACTION_INDEX: [u8; 11] = [0, 10, 22, 41, 57, 80, 100, 127, 150
 impl Action {
     pub fn string(&self) -> String {
         let i = *self;
-        let idx = (i.0 - 0) as i64;
-        if i.0 < 0 || idx >= (_ACTION_INDEX.len() as i64) - 1 {
+        let index = (i.0 - 0) as i64;
+        if i.0 < 0 || index >= (_ACTION_INDEX.len() as i64) - 1 {
             return "Action(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        let idx = idx as usize;
-        _ACTION_NAME[_ACTION_INDEX[idx] as usize.._ACTION_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _ACTION_NAME[_ACTION_INDEX[index] as usize.._ACTION_INDEX[index + 1] as usize].to_string()
     }
 }
 

@@ -13,7 +13,7 @@ fn verdict(xml: &str) -> (bool, String, String) {
     match new_s3_select(&mut r) {
         Ok(_) => (true, String::new(), String::new()),
         Err(e) => match as_select_error(&e) {
-            Some((code, msg, _)) => (false, code, msg),
+            Some((code, message, _)) => (false, code, message),
             None => (false, "?".to_string(), e.to_string()),
         },
     }

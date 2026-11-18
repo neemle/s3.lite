@@ -149,9 +149,9 @@ impl RWLocker for DistLockInstance {
         {
             timeout.log_failure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(err) = new_ctx.err()
-                && err == s3lite_ctx::CtxError::Canceled {
-                    return Err(err.into());
+            if let Some(error) = new_ctx.err()
+                && error == s3lite_ctx::CtxError::Canceled {
+                    return Err(error.into());
                 }
             return Err(OperationTimedOut {}.into());
         }
@@ -160,9 +160,9 @@ impl RWLocker for DistLockInstance {
     }
 
     /// Unlock - block until write lock is released.
-    fn unlock_exclusive(&self, lc: LockContext) {
+    fn unlock_exclusive(&self, lock_context: LockContext) {
         let di = self;
-        if let Some(cancel) = &lc.cancel {
+        if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
         di.rw_mutex.unlock_exclusive(CancellationToken::new());
@@ -192,9 +192,9 @@ impl RWLocker for DistLockInstance {
         {
             timeout.log_failure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(err) = new_ctx.err()
-                && err == s3lite_ctx::CtxError::Canceled {
-                    return Err(err.into());
+            if let Some(error) = new_ctx.err()
+                && error == s3lite_ctx::CtxError::Canceled {
+                    return Err(error.into());
                 }
             return Err(OperationTimedOut {}.into());
         }
@@ -203,12 +203,12 @@ impl RWLocker for DistLockInstance {
     }
 
     /// RUnlock - block until read lock is released.
-    fn r_unlock(&self, lc: LockContext) {
+    fn r_unlock(&self, lock_context: LockContext) {
         let di = self;
-        if let Some(cancel) = &lc.cancel {
+        if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
-        di.rw_mutex.r_unlock(lc.ctx.into());
+        di.rw_mutex.r_unlock(lock_context.ctx.into());
     }
 }
 

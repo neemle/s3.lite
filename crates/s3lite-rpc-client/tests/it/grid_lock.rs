@@ -103,12 +103,12 @@ async fn a_lock_server_that_has_not_started_is_the_typed_not_initialized_error()
         .register_handler(&g.managers[1], answer(s3lite_dsync::RESP_LOCK_NOT_INITIALIZED, ""), &[])
         .unwrap();
 
-    let err = c.refresh(CancellationToken::new(), args()).await.unwrap_err();
+    let error = c.refresh(CancellationToken::new(), args()).await.unwrap_err();
 
     assert_eq!(
-        s3lite_errkit::find::<_, LockError>(&err),
+        s3lite_errkit::find::<_, LockError>(&error),
         Some(&LockError::NotInitialized),
-        "{err:?}"
+        "{error:?}"
     );
     g.cleanup();
 }
@@ -120,9 +120,9 @@ async fn any_other_code_carries_the_server_text_as_the_error() {
         .register_handler(&g.managers[1], answer(s3lite_dsync::RESP_ERR, "disk exploded"), &[])
         .unwrap();
 
-    let err = c.unlock_exclusive(CancellationToken::new(), args()).await.unwrap_err();
+    let error = c.unlock_exclusive(CancellationToken::new(), args()).await.unwrap_err();
 
-    assert_eq!(err.to_string(), "disk exploded");
+    assert_eq!(error.to_string(), "disk exploded");
     g.cleanup();
 }
 
@@ -130,9 +130,9 @@ async fn any_other_code_carries_the_server_text_as_the_error() {
 async fn a_peer_without_the_handler_fails_the_call() {
     let (g, c) = pair().await;
 
-    let err = c.force_unlock(CancellationToken::new(), args()).await.unwrap_err();
+    let error = c.force_unlock(CancellationToken::new(), args()).await.unwrap_err();
 
-    assert!(err.to_string().contains("Invalid Handler for type"), "{err}");
+    assert!(error.to_string().contains("Invalid Handler for type"), "{error}");
     g.cleanup();
 }
 

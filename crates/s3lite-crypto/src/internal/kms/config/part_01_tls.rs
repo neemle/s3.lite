@@ -154,14 +154,14 @@ pub struct ConnectionOptions {
 // It returns an error if connecting to the KMS implementation fails,
 // e.g. due to incomplete config, or when configurations for multiple
 // KMS implementations are present.
-pub async fn open_connection(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
+pub async fn open_connection(ctx: CancellationToken, options: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
     if !is_present()? {
         return Err(anyhow!("kms: no KMS configuration specified"));
     }
     if env_present(ENV_KMS_ENDPOINT) {
-        connect_min_kms(opts)
+        connect_min_kms(options)
     } else if env_present(ENV_KES_ENDPOINT) {
-        connect_kes(ctx, opts)
+        connect_kes(ctx, options)
     } else {
         connect_static_key()
     }
@@ -173,11 +173,11 @@ fn env_present(key: &str) -> bool {
 }
 
 // newKMS wraps a connection into a KMS with zeroed metrics.
-fn new_kms(kind: Type, default_key: String, conn: Box<dyn crate::internal::kms::conn::Conn>) -> Box<KMS> {
+fn new_kms(kind: Type, default_key: String, connection: Box<dyn crate::internal::kms::conn::Conn>) -> Box<KMS> {
     Box::new(KMS {
         type_: kind,
         default_key: default_key,
-        conn,
+        conn: connection,
         req_ok: AtomicU64::new(0),
         req_err: AtomicU64::new(0),
         req_fail: AtomicU64::new(0),
@@ -196,7 +196,7 @@ fn base_tls_config() -> tls::Config {
 }
 
 // connectMinKMS connects to the s3.lite KMS configured in the environment.
-fn connect_min_kms(opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
+fn connect_min_kms(options: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
     let raw_endpoint = env::get_value(ENV_KMS_ENDPOINT, "");
     if raw_endpoint == "" {
         return Err(anyhow!("kms: no KMS server endpoint provided"));
@@ -205,10 +205,10 @@ fn connect_min_kms(opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
 
     let key = mtls::parse_private_key(&env::get_value(ENV_KMSAPI_KEY, ""))?;
 
-    let root_c_as = if let Some(opts) = opts
-        && opts.ca_dir != ""
+    let root_c_as = if let Some(options) = options
+        && options.ca_dir != ""
     {
-        Some(certs::get_root_c_as(&opts.ca_dir)?)
+        Some(certs::get_root_c_as(&options.ca_dir)?)
     } else {
         None
     };
@@ -219,19 +219,19 @@ fn connect_min_kms(opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
         tls: Some(tls::Config { root_c_as: root_c_as, ..base_tls_config() }),
     })?;
 
-    let conn = KmsConn {
+    let connection = KmsConn {
         endpoints: Vec::new(),
         enclave: env::get_value(ENV_KMS_ENCLAVE, ""),
         default_key: env::get_value(ENV_KMS_DEFAULT_KEY, ""),
         client,
     };
-    Ok(new_kms(MIN_KMS, env::get_value(ENV_KMS_DEFAULT_KEY, ""), Box::new(conn)))
+    Ok(new_kms(MIN_KMS, env::get_value(ENV_KMS_DEFAULT_KEY, ""), Box::new(connection)))
 }
 
 type ClientCertificateGetter = Box<dyn Fn(&tls::CertificateRequestInfo) -> Result<tls::Certificate> + Send + Sync>;
 
 // connectKES connects to the KES server configured in the environment.
-fn connect_kes(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
+fn connect_kes(ctx: CancellationToken, options: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
     let raw_endpoint = env::get_value(ENV_KES_ENDPOINT, "");
     if raw_endpoint == "" {
         return Err(anyhow!("kms: no KES server endpoint provided"));
@@ -241,7 +241,7 @@ fn connect_kes(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Resu
     let mut conf = base_tls_config();
     conf.get_client_certificate = Some(kes_client_certificate_getter(&ctx)?);
 
-    let ca_dir = opts.map(|opts| opts.ca_dir.clone()).unwrap_or_default();
+    let ca_dir = options.map(|options| options.ca_dir.clone()).unwrap_or_default();
     conf.root_c_as = Some(certs::get_root_c_as(&env::get_value(ENV_KES_SERVER_CA, &ca_dir))?);
 
     let mut client = kes::new_client_with_config("", conf);
@@ -250,8 +250,8 @@ fn connect_kes(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -> Resu
 
     spawn_kes_default_key_refresh(ctx, client.clone());
 
-    let conn = KesConn { default_key_id: env::get_value(ENV_KES_DEFAULT_KEY, ""), client };
-    Ok(new_kms(MIN_KES, env::get_value(ENV_KES_DEFAULT_KEY, ""), Box::new(conn)))
+    let connection = KesConn { default_key_id: env::get_value(ENV_KES_DEFAULT_KEY, ""), client };
+    Ok(new_kms(MIN_KES, env::get_value(ENV_KES_DEFAULT_KEY, ""), Box::new(connection)))
 }
 
 // kesClientCertificateGetter returns the client certificate source for KES:
@@ -279,12 +279,12 @@ fn kes_client_certificate_getter(ctx: &CancellationToken) -> Result<ClientCertif
 // if so, decrypt it using the user-provided password.
 fn load_kes_key_pair(cert_file: &str, key_file: &str) -> Result<tls::Certificate> {
     let cert_bytes = std::fs::read(cert_file)
-        .map_err(|err| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err))?;
+        .map_err(|error| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", error))?;
     let key_bytes = std::fs::read(key_file)
-        .map_err(|err| anyhow!("Unable to load KES client private key as specified by the shell environment: {}", err))?;
+        .map_err(|error| anyhow!("Unable to load KES client private key as specified by the shell environment: {}", error))?;
     let key_bytes = decrypt_kes_key_if_encrypted(key_bytes)?;
     tls::x509_key_pair(&cert_bytes, &key_bytes)
-        .map_err(|err| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", err))
+        .map_err(|error| anyhow!("Unable to load KES client certificate as specified by the shell environment: {}", error))
 }
 
 // decryptKesKeyIfEncrypted returns the private key PEM, decrypted with the
@@ -305,7 +305,7 @@ fn decrypt_kes_key_if_encrypted(key_bytes: Vec<u8>) -> Result<Vec<u8>> {
     }
     let password = env::get_value(ENV_KES_CLIENT_PASSWORD, "");
     let decrypted = crate::internal::config::decrypt_legacy_pem(private_key_pem, password.as_bytes())
-        .map_err(|err| anyhow!("Unable to decrypt KES client private key as specified by the shell environment: {}", err))?;
+        .map_err(|error| anyhow!("Unable to decrypt KES client private key as specified by the shell environment: {}", error))?;
     // pem.EncodeToMemory(&pem.Block{Type: privateKeyPEM.Type, Bytes: keyBytes})
     Ok(pem::encode(&pem::Pem::new(private_key_pem.tag(), decrypted)).into_bytes())
 }
@@ -345,7 +345,7 @@ fn connect_static_key() -> Result<Box<KMS>> {
 fn read_static_key_file(name: &str) -> Result<String> {
     let b = match std::fs::read(name) {
         // Relative path where "/run/secrets" is the default docker path for secrets
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => std::fs::read(std::path::Path::new("/run/secrets").join(name))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::read(std::path::Path::new("/run/secrets").join(name))?,
         other => other?,
     };
     Ok(String::from_utf8_lossy(&b).to_string())

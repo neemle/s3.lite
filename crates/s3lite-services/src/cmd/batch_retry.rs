@@ -110,8 +110,8 @@ pub async fn validate_batch_job_admin_req(app: &'static AppState, ctx: &Ctx, hea
     if code != ERR_NONE {
         return Err(ERROR_CODES.to_api_err(code));
     }
-    if let Err(err) = authorize_batch_start(app, ctx, head, &cred, owner).await {
-        return Err(if is_batch_job_unavailable(&err) { batch_service_unavailable(&err) } else { ERROR_CODES.to_api_err_with_err(ERR_ACCESS_DENIED, Some(&err)) });
+    if let Err(error) = authorize_batch_start(app, ctx, head, &cred, owner).await {
+        return Err(if is_batch_job_unavailable(&error) { batch_service_unavailable(&error) } else { ERROR_CODES.to_api_err_with_err(ERR_ACCESS_DENIED, Some(&error)) });
     }
     Ok((api, cred))
 }
@@ -152,7 +152,7 @@ impl BatchJobPool {
             return false;
         };
         let same = match &o.req {
-            Some(req) => Arc::ptr_eq(req, job),
+            Some(request) => Arc::ptr_eq(request, job),
             None => false,
         };
         if !same || o.state != "queued" || job.ctx.err().is_some() || self.ctx.err().is_some() {
@@ -167,7 +167,7 @@ impl BatchJobPool {
         let discovery_done = st.discovery_done;
         let Some(o) = st.job_owners.get_mut(&job.id) else { return };
         let same = match &o.req {
-            Some(req) => Arc::ptr_eq(req, job),
+            Some(request) => Arc::ptr_eq(request, job),
             None => false,
         };
         if !same || o.state != "running" {

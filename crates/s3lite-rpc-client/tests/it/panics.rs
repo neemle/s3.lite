@@ -62,14 +62,14 @@ fn a_lock_client_without_a_connection_is_offline_and_every_call_is_an_error() {
         let ctx = tokio_util::sync::CancellationToken::new();
         block_on(async { lock.lock_exclusive(ctx, args).await.unwrap_err().to_string() })
     });
-    let err = r.expect("no panic");
-    assert!(!err.is_empty(), "a call without a connection reports why it failed");
+    let error = r.expect("no panic");
+    assert!(!error.is_empty(), "a call without a connection reports why it failed");
 }
 
 #[tokio::test]
 async fn a_panicking_token_function_unwinds_to_the_caller_and_leaves_the_client_usable() {
-    let srv = FakeServer::start(|_| Reply::ok(b"")).await;
-    let c = storage_client(&srv, "/data/disk1", false).await;
+    let server = FakeServer::start(|_| Reply::ok(b"")).await;
+    let c = storage_client(&server, "/data/disk1", false).await;
     let ctx = Ctx::background();
 
     PANIC_IN_TOKEN.with(|p| p.set(true));

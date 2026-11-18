@@ -10,9 +10,9 @@ async fn a_recursive_filter_returns_objects_up_to_the_limit() {
     env();
     let mut o = opts("b");
     o.limit = 2;
-    let (res, err) = reader(tree().await).filter(o);
+    let (res, error) = reader(tree().await).filter(o);
     assert_eq!(names(&res.o), ["x/a", "x/b"]);
-    assert!(err.is_none(), "more entries follow");
+    assert!(error.is_none(), "more entries follow");
 }
 
 #[tokio::test]
@@ -21,9 +21,9 @@ async fn a_recursive_filter_stops_at_the_end_of_the_prefix_with_eof() {
     let mut o = opts("b");
     o.prefix = "x/".to_string();
     o.limit = 10;
-    let (res, err) = reader(tree().await).filter(o);
+    let (res, error) = reader(tree().await).filter(o);
     assert_eq!(names(&res.o), ["x/a", "x/b"], "the delete marker and the directories are left out");
-    assert!(is_eof(&err.unwrap()));
+    assert!(is_eof(&error.unwrap()));
 }
 
 #[tokio::test]
@@ -53,13 +53,13 @@ async fn a_marker_or_prefix_past_the_last_entry_is_eof_with_nothing() {
     env();
     let mut o = opts("b");
     o.marker = "zzz".to_string();
-    let (res, err) = reader(tree().await).filter(o);
+    let (res, error) = reader(tree().await).filter(o);
     assert!(res.o.is_empty());
-    assert!(is_eof(&err.unwrap()));
+    assert!(is_eof(&error.unwrap()));
     let mut p = opts("b");
     p.prefix = "zzz".to_string();
-    let (res, err) = reader(tree().await).filter(p);
-    assert!(res.o.is_empty() && err.is_some());
+    let (res, error) = reader(tree().await).filter(p);
+    assert!(res.o.is_empty() && error.is_some());
 }
 
 #[tokio::test]
@@ -70,14 +70,14 @@ async fn a_delimited_listing_returns_the_entries_of_one_level() {
     o.separator = "/".to_string();
     o.include_directories = true;
     o.limit = 10;
-    let (res, err) = reader(tree().await).filter(o.clone());
+    let (res, error) = reader(tree().await).filter(o.clone());
     assert_eq!(names(&res.o), ["x/", "y/", "z"], "the top level: two common prefixes and one object");
-    assert!(is_eof(&err.unwrap()), "the stream ended");
+    assert!(is_eof(&error.unwrap()), "the stream ended");
 
     o.prefix = "x/".to_string();
-    let (res, err) = reader(tree().await).filter(o.clone());
+    let (res, error) = reader(tree().await).filter(o.clone());
     assert_eq!(names(&res.o), ["x/", "x/a", "x/b"], "below x/: the delete marker is hidden");
-    assert!(is_eof(&err.unwrap()), "y/ is past the prefix");
+    assert!(is_eof(&error.unwrap()), "y/ is past the prefix");
 
     o.include_directories = false;
     let (res, _) = reader(tree().await).filter(o);
@@ -92,9 +92,9 @@ async fn a_delimited_listing_stops_at_the_limit_without_eof() {
     o.separator = "/".to_string();
     o.include_directories = true;
     o.limit = 1;
-    let (res, err) = reader(tree().await).filter(o);
+    let (res, error) = reader(tree().await).filter(o);
     assert_eq!(names(&res.o), ["x/"]);
-    assert!(err.is_none(), "more entries exist, the caller resumes with a marker");
+    assert!(error.is_none(), "more entries exist, the caller resumes with a marker");
 }
 
 #[tokio::test]

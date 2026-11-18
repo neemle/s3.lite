@@ -16,15 +16,15 @@ fn legacy_switch_restores_the_bucket_slash_form() {
     // the environment variable is read once, at the first evaluation
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH", "on") };
-    let st = statement();
-    assert!(st.is_allowed(&bucket_level()), "with the variable set to on the historical match is active");
+    let state = statement();
+    assert!(state.is_allowed(&bucket_level()), "with the variable set to on the historical match is active");
     set_legacy_bucket_resource_match(false);
-    assert!(!st.is_allowed(&bucket_level()), "an object-only grant no longer covers the bucket write");
+    assert!(!state.is_allowed(&bucket_level()), "an object-only grant no longer covers the bucket write");
     set_legacy_bucket_resource_match(true);
-    assert!(st.is_allowed(&bucket_level()));
+    assert!(state.is_allowed(&bucket_level()));
     // object requests are not affected either way
     let object = Args { action: PUT_BUCKET_VERSIONING_ACTION, bucket_name: "b".into(), object_name: "o".into(), ..Default::default() };
-    assert!(st.is_allowed(&object));
+    assert!(state.is_allowed(&object));
     set_legacy_bucket_resource_match(false);
-    assert!(st.is_allowed(&object));
+    assert!(state.is_allowed(&object));
 }

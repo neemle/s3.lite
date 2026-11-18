@@ -12,54 +12,54 @@ use super::*;
 impl AdminAPIHandlers {
 
     // AccountInfoHandler returns usage, permissions and other bucket metadata for incoming us
-    pub(crate) async fn account_info_handler(&self, c: AdminCall) -> AdminResult {
-        let object_api = object_layer_of(&c)?;
-        let (cred, owner) = c.signed().await?;
+    pub(crate) async fn account_info_handler(&self, call: AdminCall) -> AdminResult {
+        let object_api = object_layer_of(&call)?;
+        let (credentials, owner) = call.signed().await?;
         // Check if we are asked to return prefix usage
-        let enable_prefix_usage = c.form("prefix-usage") == "true";
-        let buckets = self.account_buckets(&c, &object_api).await?;
+        let enable_prefix_usage = call.form("prefix-usage") == "true";
+        let buckets = self.account_buckets(&call, &object_api).await?;
         // For derived credentials, check the parent user's permissions.
-        let account_name = if cred.is_temp() || cred.is_service_account() { cred.parent_user.clone() } else { cred.access_key.clone() };
-        let effective_policy = self.effective_policy_of(&c, &cred, &account_name).await?;
-        let policy_json = json_marshal_indent(&effective_policy, "", " ").map_err(fail_with(&c))?;
+        let account_name = if credentials.is_temp() || credentials.is_service_account() { credentials.parent_user.clone() } else { credentials.access_key.clone() };
+        let effective_policy = self.effective_policy_of(&call, &credentials, &account_name).await?;
+        let policy_json = json_marshal_indent(&effective_policy, "", " ").map_err(fail_with(&call))?;
         let mut acct_info = admin_types::AccountInfo { account_name: account_name, server: object_api.backend_info(), policy: policy_json, ..Default::default() };
-        acct_info.buckets = self.accessible_buckets(&c, &object_api, (&cred, owner), (&buckets, enable_prefix_usage)).await;
-        c.ok_json(&acct_info)
+        acct_info.buckets = self.accessible_buckets(&call, &object_api, (&credentials, owner), (&buckets, enable_prefix_usage)).await;
+        call.ok_json(&acct_info)
     }
 
     /// The usage and access of the buckets that the caller may list, read or write.
-    async fn accessible_buckets(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<admin_types::BucketAccessInfo> {
+    async fn accessible_buckets(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<admin_types::BucketAccessInfo> {
         let (cred, owner) = caller;
-        let cond_values = account_cond_values(&self.app.iam, c, cred);
+        let cond_values = account_cond_values(&self.app.iam, call, cred);
         let mut infos = Vec::new();
         for bucket in buckets.0.iter() {
-            let (rd, wr) = self.bucket_access(cred, owner, &cond_values, &bucket.name).await;
-            if !(rd || wr) {
+            let (reader, wr) = self.bucket_access(cred, owner, &cond_values, &bucket.name).await;
+            if !(reader || wr) {
                 continue;
             }
             // Fetch the prefix usage of the current bucket
-            let prefix_usage = if buckets.1 { load_prefix_usage_from_backend(&c.ctx.to_token(), object_api.clone(), &bucket.name).await.unwrap_or_default() } else { HashMap::new() };
-            infos.push(self.bucket_access_info(c, bucket, (rd, wr), prefix_usage).await);
+            let prefix_usage = if buckets.1 { load_prefix_usage_from_backend(&call.ctx.to_token(), object_api.clone(), &bucket.name).await.unwrap_or_default() } else { HashMap::new() };
+            infos.push(self.bucket_access_info(call, bucket, (reader, wr), prefix_usage).await);
         }
         infos
     }
 
     /// The buckets the account listing covers: those of the DNS federation when it is configured, else of the object layer.
-    async fn account_buckets(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
+    async fn account_buckets(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
         // If etcd, dns federation configured list buckets from etcd.
         if let Some(dns_config) = self.app.cfg.dns_config.as_ref()
             && self.app.cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst)
         {
-            return federated_buckets(c, dns_config.as_ref()).await;
+            return federated_buckets(call, dns_config.as_ref()).await;
         }
         // Console refreshes this inventory immediately after bucket mutations.
         // A stale cached list can otherwise hide a creation or retain a deletion
         // indefinitely in the client's snapshot.
-        object_api.list_buckets(&c.ctx, BucketOptions::default()).await.map_err(|err| c.fail_err(&err))
+        object_api.list_buckets(&call.ctx, BucketOptions::default()).await.map_err(|error| call.fail_err(&error))
     }
 
     /// The effective policy of the account: `consoleAdmin` for the owner, the role, claim or attached policies otherwise.
-    async fn effective_policy_of(&self, c: &AdminCall, cred: &auth::Credentials, account_name: &str) -> std::result::Result<policy::Policy, AdminErr> {
+    async fn effective_policy_of(&self, call: &AdminCall, cred: &auth::Credentials, account_name: &str) -> std::result::Result<policy::Policy, AdminErr> {
         let iam = &self.app.iam;
         if account_name == iam.active_cred.read().access_key || iam.authz_plugin().is_some() {
             // For owner account and when plugin authZ is configured always set
@@ -72,17 +72,17 @@ impl AdminAPIHandlers {
         let role_arn = policy::Args { claims: cred.claims.clone(), ..Default::default() }.get_role_arn();
         let (policy_set_from_claims, has_policy_claim) = policy::get_policies_from_claims(&cred.claims, &iam.iam_sys.iam_policy_claim_name_open_id());
         let policies = if role_arn != "" {
-            let (_, role_policy) = iam.iam_sys.get_role_policy(&role_arn).map_err(|err| c.fail_err(&err))?;
+            let (_, role_policy) = iam.iam_sys.get_role_policy(&role_arn).map_err(|error| call.fail_err(&error))?;
             new_mapped_policy(&role_policy).to_slice()
         } else if has_policy_claim {
             policy_set_from_claims.to_slice()
         } else {
-            iam.iam_sys.policy_db_get(account_name, &cred.groups).await.map_err(|err| {
-                admin_log_if(&c.ctx, &err, &[]);
-                c.fail_err(&err)
+            iam.iam_sys.policy_db_get(account_name, &cred.groups).await.map_err(|error| {
+                admin_log_if(&call.ctx, &error, &[]);
+                call.fail_err(&error)
             })?
         };
-        iam.iam_sys.get_combined_policy(&policies).await.map_err(|err| c.fail_err(&err))
+        iam.iam_sys.get_combined_policy(&policies).await.map_err(|error| call.fail_err(&error))
     }
 
     /// Whether the caller may read and write the bucket (listing and location, put object).
@@ -100,14 +100,14 @@ impl AdminAPIHandlers {
                 ..Default::default()
             }).await
         };
-        let rd = allowed(policy::LIST_BUCKET_ACTION.into()).await || allowed(policy::GET_BUCKET_LOCATION_ACTION.into()).await;
-        (rd, allowed(policy::PUT_OBJECT_ACTION.into()).await)
+        let reader = allowed(policy::LIST_BUCKET_ACTION.into()).await || allowed(policy::GET_BUCKET_LOCATION_ACTION.into()).await;
+        (reader, allowed(policy::PUT_OBJECT_ACTION.into()).await)
     }
 
     /// The usage, configuration and access of one bucket of the account.
-    async fn bucket_access_info(&self, c: &AdminCall, bucket: &BucketInfo, access: (bool, bool), prefix_usage: HashMap<String, u64>) -> admin_types::BucketAccessInfo {
+    async fn bucket_access_info(&self, call: &AdminCall, bucket: &BucketInfo, access: (bool, bool), prefix_usage: HashMap<String, u64>) -> admin_types::BucketAccessInfo {
         // Fetch the data usage of the current bucket
-        let bui = self.app.buckets.bucket_quota_sys.get_bucket_usage_info(&c.ctx, &bucket.name).await;
+        let bui = self.app.buckets.bucket_quota_sys.get_bucket_usage_info(&call.ctx, &bucket.name).await;
         admin_types::BucketAccessInfo {
             name: bucket.name.clone(),
             created: bucket.created.clone(),
@@ -116,7 +116,7 @@ impl AdminAPIHandlers {
             object_sizes_histogram: bui.object_sizes_histogram.clone(),
             object_versions_histogram: bui.object_versions_histogram.clone(),
             prefix_usage: prefix_usage,
-            details: Some(self.bucket_details(&c.ctx, &bucket.name).await),
+            details: Some(self.bucket_details(&call.ctx, &bucket.name).await),
             access: admin_types::AccountAccess { read: access.0, write: access.1, ..Default::default() },
             ..Default::default()
         }
@@ -128,7 +128,7 @@ impl AdminAPIHandlers {
         let lcfg = buckets.bucket_object_lock_sys.get_value(bucket).await.ok();
         let quota = buckets.bucket_quota_sys.get_value(ctx, bucket).await.ok().flatten();
         let rcfg = buckets.bucket_metadata_sys.get_replication_config(ctx, bucket).await.ok();
-        let tcfg = buckets.bucket_metadata_sys.get_tagging_config(bucket).await.ok().map(|(cfg, _)| cfg);
+        let tcfg = buckets.bucket_metadata_sys.get_tagging_config(bucket).await.ok().map(|(config, _)| config);
         admin_types::BucketDetails {
             versioning: buckets.bucket_versioning_sys.enabled(bucket).await,
             versioning_suspended: buckets.bucket_versioning_sys.suspended(bucket).await,
@@ -143,65 +143,65 @@ impl AdminAPIHandlers {
     // InfoCannedPolicy - GET /api/v1/policies/{name}
     //
     // The reply is the policy JSON; with the query parameter `v=2` it carries the policy timestamps as well.
-    pub(crate) async fn info_canned_policy(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::GET_POLICY_ADMIN_ACTION).await?;
-        let name = c.var("name");
+    pub(crate) async fn info_canned_policy(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::GET_POLICY_ADMIN_ACTION).await?;
+        let name = call.var("name");
         if new_mapped_policy(&name).to_slice().len() != 1 {
-            return Err(c.fail_err(&anyhow::Error::new(IamError::TooManyPolicies)));
+            return Err(call.fail_err(&anyhow::Error::new(IamError::TooManyPolicies)));
         }
-        set_req_info_policy_name(&c.ctx, &name);
-        let policy_doc = self.app.iam.iam_sys.info_policy(&name).map_err(|err| c.fail_err(&err))?;
+        set_req_info_policy_name(&call.ctx, &name);
+        let policy_doc = self.app.iam.iam_sys.info_policy(&name).map_err(|err| call.fail_err(&err))?;
         // Is the new API version being requested?
-        match c.form("v").as_str() {
-            "2" => c.ok_bytes(json_marshal_indent(&policy_doc, "", " ").map_err(fail_with(&c))?),
+        match call.form("v").as_str() {
+            "2" => call.ok_bytes(json_marshal_indent(&policy_doc, "", " ").map_err(fail_with(&call))?),
             "" => {
                 // Return the older API response value of just the policy json.
                 // json.RawMessage is re-indented (not marshalled as a byte array)
                 let raw_policy: serde_json::Value = serde_json::from_slice(&policy_doc.policy).unwrap_or(serde_json::Value::Null);
-                c.ok_bytes(json_marshal_indent(&raw_policy, "", " ").map_err(fail_with(&c))?)
+                call.ok_bytes(json_marshal_indent(&raw_policy, "", " ").map_err(fail_with(&call))?)
             }
-            _ => Err(c.fail_err(&anyhow!("invalid version parameter 'v' supplied"))),
+            _ => Err(call.fail_err(&anyhow!("invalid version parameter 'v' supplied"))),
         }
     }
 
     // ListBucketPolicies - GET /api/v1/policies?bucket={bucket}
-    pub(crate) async fn list_bucket_policies(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::LIST_USER_POLICIES_ADMIN_ACTION).await?;
-        self.list_policies_reply(&c, &c.form("bucket")).await
+    pub(crate) async fn list_bucket_policies(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::LIST_USER_POLICIES_ADMIN_ACTION).await?;
+        self.list_policies_reply(&call, &call.form("bucket")).await
     }
 
     // ListCannedPolicies - GET /api/v1/policies
-    pub(crate) async fn list_canned_policies(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::LIST_USER_POLICIES_ADMIN_ACTION).await?;
-        self.list_policies_reply(&c, "").await
+    pub(crate) async fn list_canned_policies(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::LIST_USER_POLICIES_ADMIN_ACTION).await?;
+        self.list_policies_reply(&call, "").await
     }
 
     /// The policies (of the bucket, all when empty) as the JSON object `name -> policy` that clients read.
-    async fn list_policies_reply(&self, c: &AdminCall, bucket: &str) -> AdminResult {
-        let policies = self.app.iam.iam_sys.list_policies(&c.ctx, bucket).await.map_err(|err| c.fail_err(&err))?;
+    async fn list_policies_reply(&self, call: &AdminCall, bucket: &str) -> AdminResult {
+        let policies = self.app.iam.iam_sys.list_policies(&call.ctx, bucket).await.map_err(|err| call.fail_err(&err))?;
         let mut new_policies: HashMap<String, policy::Policy> = HashMap::new();
         for (name, p) in policies.iter() {
             if let Err(err) = serde_json::to_vec(p) {
-                admin_log_if(&c.ctx, &anyhow::Error::from(err), &[]);
+                admin_log_if(&call.ctx, &anyhow::Error::from(err), &[]);
                 continue;
             }
             new_policies.insert(name.clone(), p.clone());
         }
-        c.ok_bytes(encode_json_line(&new_policies).map_err(fail_with(c))?)
+        call.ok_bytes(encode_json_line(&new_policies).map_err(fail_with(call))?)
     }
 }
 
 /// The condition values of the policy checks of the account information (the request carries no listing prefix or delimiter).
-fn account_cond_values(iam: &IamState, c: &AdminCall, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    get_condition_values(iam, &c.head, "", cred)
+fn account_cond_values(iam: &IamState, call: &AdminCall, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+    get_condition_values(iam, &call.head, "", cred)
 }
 
 /// The buckets of the DNS federation, sorted by name.
-async fn federated_buckets(c: &AdminCall, dns_config: &dyn dns::Store) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
+async fn federated_buckets(call: &AdminCall, dns_config: &dyn dns::Store) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
     let dns_buckets = match dns_config.list_all().await {
         Ok(v) => v,
-        Err(err) if is_err_ignored(&err, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) => Default::default(),
-        Err(err) => return Err(c.fail_err(&err)),
+        Err(error) if is_err_ignored(&error, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) => Default::default(),
+        Err(error) => return Err(call.fail_err(&error)),
     };
     let mut buckets: Vec<BucketInfo> = dns_buckets.values().map(|rec| BucketInfo { name: rec[0].key.clone(), created: rec[0].creation_date.clone(), ..Default::default() }).collect();
     buckets.sort_by(|a, b| a.name.cmp(&b.name));

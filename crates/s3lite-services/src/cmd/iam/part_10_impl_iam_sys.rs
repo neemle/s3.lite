@@ -20,8 +20,8 @@ impl IAMSys {
         // Policies were found, evaluate all of them.
         let combined = match self.get_combined_policy(&[policy.to_string()]).await {
             Ok(c) => c,
-            Err(err) => {
-                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 return false;
             }
         };
@@ -32,12 +32,12 @@ impl IAMSys {
     pub async fn is_allowed(&self, args: policy::Args) -> bool {
         // If opa is configured, use OPA always.
         if let Some(authz) = self.auth.iam.authz_plugin() {
-            let (ok, err) = match authz.is_allowed(args.clone()).await {
+            let (ok, error) = match authz.is_allowed(args.clone()).await {
                 Ok(ok) => (ok, None),
                 Err(e) => (false, Some(e)),
             };
-            if let Some(err) = err {
-                auth_z_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            if let Some(error) = error {
+                auth_z_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
             }
             return ok;
         }
@@ -81,8 +81,8 @@ impl IAMSys {
         // Policies were found, evaluate all of them.
         let combined = match self.get_combined_policy(&policies).await {
             Ok(c) => c,
-            Err(err) => {
-                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 return false;
             }
         };

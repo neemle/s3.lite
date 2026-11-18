@@ -39,19 +39,19 @@ impl StorageRESTClient {
             .map_err(to_storage_err)
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_FILE_PATH, &path);
 
-        let reader: Vec<u8> = fi.marshal_msg(Vec::new())?; // msgp.Encode(&reader, &fi)
+        let reader: Vec<u8> = file_info.marshal_msg(Vec::new())?; // msgp.Encode(&reader, &fi)
 
-        let req = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(reader)), -1);
-        let resp_body = self.call(&ctx, STORAGE_REST_METHOD_VERIFY_FILE, req).await?;
+        let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(reader)), -1);
+        let resp_body = self.call(&ctx, STORAGE_REST_METHOD_VERIFY_FILE, request).await?;
 
         let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
-            Err(err) => return Err(to_storage_err(err)),
+            Err(error) => return Err(to_storage_err(error)),
             Ok(r) => r,
         };
 
@@ -59,7 +59,7 @@ impl StorageRESTClient {
 
         let verify_resp: CheckPartsResp = match msgp_decode(&mut dec) {
             // verifyResp.DecodeMsg(dec)
-            Err(err) => return Err(to_storage_err(err.into())),
+            Err(error) => return Err(to_storage_err(error.into())),
             Ok(v) => v,
         };
         read_msgp_reader_pool_put(Some(dec));
@@ -72,16 +72,16 @@ impl StorageRESTClient {
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
 
-        let req = DeleteBulkReq { paths: paths };
-        let body = req.marshal_msg(Vec::new())?; // req.MarshalMsg(nil)
+        let request = DeleteBulkReq { paths: paths };
+        let body = request.marshal_msg(Vec::new())?; // req.MarshalMsg(nil)
 
         let blen = body.len() as i64;
-        let req = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(body)), blen);
-        let resp_body = self.call(&ctx, STORAGE_REST_METHOD_DELETE_BULK, req).await?;
+        let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(body)), blen);
+        let resp_body = self.call(&ctx, STORAGE_REST_METHOD_DELETE_BULK, request).await?;
 
         match wait_for_http_response(Box::new(resp_body)).await {
             Ok(_) => Ok(()),
-            Err(err) => Err(to_storage_err(err)),
+            Err(error) => Err(to_storage_err(error)),
         }
     }
 
@@ -93,12 +93,12 @@ impl StorageRESTClient {
         values.set(STORAGE_REST_GLOB, &glob.to_string());
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_STAT_INFO_FILE, RestReq::query(values)).await?;
         let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
-            Err(err) => return Err(to_storage_err(err)),
+            Err(error) => return Err(to_storage_err(error)),
             Ok(r) => r,
         };
-        let mut rd = msgp_new_reader(&mut resp_reader).await?;
-        let stat = decode_stat_infos(&mut rd);
-        read_msgp_reader_pool_put(Some(rd));
+        let mut reader = msgp_new_reader(&mut resp_reader).await?;
+        let stat = decode_stat_infos(&mut reader);
+        read_msgp_reader_pool_put(Some(reader));
         stat.map_err(to_storage_err)
     }
 
@@ -112,7 +112,7 @@ impl StorageRESTClient {
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_CLEAN_ABANDONED, RestReq::query(values)).await?;
         match wait_for_http_response(Box::new(resp_body)).await {
             Ok(_) => Ok(()),
-            Err(err) => Err(to_storage_err(err)),
+            Err(error) => Err(to_storage_err(error)),
         }
     }
 
@@ -141,12 +141,12 @@ fn storage_health_check(
         let hc = health_client.clone();
         Box::pin(async move {
             let _cancel = cancel; // cancelled (dropped) when the probe ends
-            let (resp_body, err) = match hc.call(&ctx.to_token(), STORAGE_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
+            let (resp_body, error) = match hc.call(&ctx.to_token(), STORAGE_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
                 Ok(b) => (Some(b), None),
                 Err(e) => (None, Some(e)),
             };
             xhttp::drain_body(resp_body.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-            err.is_none_or(|e| to_storage_err(e).to_string() != StorageError::DiskNotFound.to_string())
+            error.is_none_or(|e| to_storage_err(e).to_string() != StorageError::DiskNotFound.to_string())
         })
     })
 }
@@ -178,11 +178,11 @@ pub fn new_storage_rest_client(endpoint: Endpoint, health_check: bool, gm: &grid
 }
 
 // The StatInfo objects of a body, one after the other until its end; an object that is cut off is an error.
-fn decode_stat_infos(rd: &mut MsgpReader) -> Result<Vec<StatInfo>> {
+fn decode_stat_infos(reader: &mut MsgpReader) -> Result<Vec<StatInfo>> {
     let mut stat = Vec::new();
     // io.EOF at the start of an object terminates the stream cleanly
-    while (rd.position() as usize) < rd.get_ref().len() {
-        stat.push(msgp_decode(rd)?); // st.DecodeMsg(rd)
+    while (reader.position() as usize) < reader.get_ref().len() {
+        stat.push(msgp_decode(reader)?); // st.DecodeMsg(rd)
     }
     Ok(stat)
 }
@@ -196,8 +196,8 @@ impl Values {
     pub fn new() -> Values {
         Values(HashMap::new())
     }
-    pub fn set(&mut self, k: &str, v: &str) {
-        self.0.insert(k.to_string(), vec![v.to_string()]);
+    pub fn set(&mut self, key: &str, v: &str) {
+        self.0.insert(key.to_string(), vec![v.to_string()]);
     }
 }
 
@@ -239,14 +239,14 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
         self.get_disk_loc()
     }
 
-    async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
-        self.walk_dir(ctx, opts, erase_writer_lifetime(wr)).await
+    async fn walk_dir(&self, ctx: &Ctx, options: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
+        self.walk_dir(ctx, options, erase_writer_lifetime(wr)).await
     }
-    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
-        self.disk_info(ctx, opts).await
+    async fn disk_info(&self, ctx: &Ctx, options: DiskInfoOptions) -> Result<DiskInfo> {
+        self.disk_info(ctx, options).await
     }
-    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache> {
-        self.ns_scanner(ctx, cache, opts).await
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
+        self.ns_scanner(ctx, cache, options).await
     }
     async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
         self.make_vol(ctx, volume).await
@@ -263,61 +263,61 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
     async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
         self.delete_vol(ctx, volume, force_delete).await
     }
-    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
-        self.delete_version(ctx, p, fi.for_wire(self.host.meta_prefix()), del).await
+    async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+        self.delete_version(ctx, path, file_info.for_wire(self.host.meta_prefix()), del).await
     }
-    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let wire = self.host.meta_prefix();
         let versions = versions.into_iter().map(|v| v.for_wire(wire)).collect();
-        self.delete_versions(ctx, volume, versions, opts).await
+        self.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         self.delete_bulk(ctx, volume, paths).await
     }
-    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
-        self.write_metadata(ctx, origvolume, p, fi.for_wire(self.host.meta_prefix())).await
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
+        self.write_metadata(ctx, origvolume, path, file_info.for_wire(self.host.meta_prefix())).await
     }
-    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        self.update_metadata(ctx, p, fi.for_wire(self.host.meta_prefix()), opts).await
+    async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+        self.update_metadata(ctx, path, file_info.for_wire(self.host.meta_prefix()), options).await
     }
-    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
-        self.read_version(ctx, loc, opts).await.map(FileInfo::from_wire)
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
+        self.read_version(ctx, loc, options).await.map(FileInfo::from_wire)
     }
     async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
         self.read_xl(ctx, volume, path, read_data).await
     }
-    async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
-        self.rename_data(ctx, mv, fi.for_wire(self.host.meta_prefix()), opts).await
+    async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, file_info: FileInfo, options: RenameOptions) -> Result<RenameDataResp> {
+        self.rename_data(ctx, mv, file_info.for_wire(self.host.meta_prefix()), options).await
     }
-    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.list_dir(ctx, origvolume, dir, count).await
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
+        self.list_dir(ctx, origvolume, directory, count).await
     }
-    async fn read_file(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        self.read_file(ctx, p, dst, verifier.map(|v| &*v)).await
+    async fn read_file(&self, ctx: &Ctx, path: StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+        self.read_file(ctx, path, destination, verifier.map(|v| &*v)).await
     }
-    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
-        self.append_file(ctx, volume, path, buf).await
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
+        self.append_file(ctx, volume, path, buffer).await
     }
-    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
-        self.create_file(ctx, origvolume, p, src).await
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
+        self.create_file(ctx, origvolume, path, source).await
     }
-    async fn read_file_stream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        self.read_file_stream(ctx, p, offset, length).await
+    async fn read_file_stream(&self, ctx: &Ctx, path: StoragePath, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+        self.read_file_stream(ctx, path, offset, length).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         self.rename_file(ctx, mv).await
     }
-    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()> {
-        self.rename_part(ctx, mv, meta, skip_parent).await
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
+        self.rename_part(ctx, mv, metadata, skip_parent).await
     }
-    async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.check_parts(ctx, volume, path, fi).await
+    async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.check_parts(ctx, volume, path, file_info).await
     }
-    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        self.delete(ctx, volume, path, opts).await
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        self.delete(ctx, volume, path, options).await
     }
-    async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.verify_file(ctx, volume, path, fi).await
+    async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.verify_file(ctx, volume, path, file_info).await
     }
     async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         self.stat_info_file(ctx, volume, path, glob).await
@@ -328,8 +328,8 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
     async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         self.clean_abandoned_data(ctx, volume, path).await
     }
-    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
-        self.write_all(ctx, volume, path, b).await
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+        self.write_all(ctx, volume, path, bytes).await
     }
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         self.read_all(ctx, volume, path).await

@@ -11,8 +11,8 @@ fn v1(n: usize) -> Vec<u8> {
 }
 
 fn fails_with(ct: &[u8], want: SioError) {
-    let err = open(ct).expect_err("tampered data must not decrypt");
-    assert_eq!(root(&err), want);
+    let error = open(ct).expect_err("tampered data must not decrypt");
+    assert_eq!(root(&error), want);
 }
 
 fn flipped(mut ct: Vec<u8>, at: usize, mask: u8) -> Vec<u8> {
@@ -52,8 +52,8 @@ fn a_wrong_key_is_not_authentic() {
     for ct in [v2(10), v1(10)] {
         let mut c = open_cfg();
         c.key[31] ^= 1;
-        let err = decrypt_buffer(Vec::new(), &ct, c).unwrap_err();
-        assert_eq!(root(&err), NOT_AUTHENTIC);
+        let error = decrypt_buffer(Vec::new(), &ct, c).unwrap_err();
+        assert_eq!(root(&error), NOT_AUTHENTIC);
     }
 }
 
@@ -62,8 +62,8 @@ fn the_version_range_of_the_config_is_enforced() {
     let (old, new) = (v1(10), v2(10));
     let only = |min: u8, max: u8| Config { key: key(), min_version: min, max_version: max, ..Default::default() };
     for (ct, c) in [(&old, only(V20, V20)), (&new, only(V10, V10))] {
-        let err = decrypt_buffer(Vec::new(), ct, c).unwrap_err();
-        assert_eq!(root(&err), ERR_UNSUPPORTED_VERSION);
+        let error = decrypt_buffer(Vec::new(), ct, c).unwrap_err();
+        assert_eq!(root(&error), ERR_UNSUPPORTED_VERSION);
     }
     assert_eq!(decrypt_buffer(Vec::new(), &old, only(V10, V10)).unwrap(), data(10));
     assert_eq!(decrypt_buffer(Vec::new(), &new, only(V20, V20)).unwrap(), data(10));
@@ -73,10 +73,10 @@ fn the_version_range_of_the_config_is_enforced() {
 fn a_different_first_sequence_number_is_not_authentic_for_v2_and_out_of_order_for_v1() {
     let mut c = open_cfg();
     c.sequence_number = 3;
-    let err = decrypt_buffer(Vec::new(), v2(10), c.clone()).unwrap_err();
-    assert_eq!(root(&err), NOT_AUTHENTIC);
-    let err = decrypt_buffer(Vec::new(), v1(10), c).unwrap_err();
-    assert_eq!(root(&err), ERR_PACKAGE_OUT_OF_ORDER);
+    let error = decrypt_buffer(Vec::new(), v2(10), c.clone()).unwrap_err();
+    assert_eq!(root(&error), NOT_AUTHENTIC);
+    let error = decrypt_buffer(Vec::new(), v1(10), c).unwrap_err();
+    assert_eq!(root(&error), ERR_PACKAGE_OUT_OF_ORDER);
 }
 
 #[test]
@@ -160,9 +160,9 @@ fn errors_are_sticky_for_readers() {
     use std::io::Read;
     let ct = flipped(v2(1000), 20, 1);
     let mut r: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
-    let mut buf = [0u8; 64];
+    let mut buffer = [0u8; 64];
     for _ in 0..3 {
-        let e = r.read(&mut buf).unwrap_err();
+        let e = r.read(&mut buffer).unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
         assert_eq!(io_root(&e), NOT_AUTHENTIC);
     }
@@ -177,7 +177,7 @@ fn nothing_of_a_failing_package_is_released() {
     ct[last] ^= 1;
     let mut r: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
     let mut got = Vec::new();
-    let err = r.read_to_end(&mut got).unwrap_err();
-    assert_eq!(io_root(&err), NOT_AUTHENTIC);
+    let error = r.read_to_end(&mut got).unwrap_err();
+    assert_eq!(io_root(&error), NOT_AUTHENTIC);
     assert_eq!(got, data(65536 * 2));
 }

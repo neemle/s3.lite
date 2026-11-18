@@ -96,8 +96,8 @@ pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, m: &mut
 
     let data_usage_info = match c.data_usage_info.get_value() {
         Ok(v) => v,
-        Err(err) => {
-            metrics_log_if(ctx, err, &[]);
+        Err(error) => {
+            metrics_log_if(ctx, error, &[]);
             return Ok(());
         }
     };

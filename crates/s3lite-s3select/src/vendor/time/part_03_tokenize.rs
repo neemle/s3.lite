@@ -55,20 +55,20 @@ fn name_token(rest: &str) -> Option<(Tok, usize)> {
 }
 
 /// A fractional second: `.000` / `,999` (not followed by another digit).
-fn frac_token(b: &[u8], i: usize) -> Option<(Tok, usize)> {
-    if !matches!(b[i], b'.' | b',') || i + 1 >= b.len() || !matches!(b[i + 1], b'0' | b'9') {
+fn frac_token(bytes: &[u8], i: usize) -> Option<(Tok, usize)> {
+    if !matches!(bytes[i], b'.' | b',') || i + 1 >= bytes.len() || !matches!(bytes[i + 1], b'0' | b'9') {
         return None;
     }
-    let ch = b[i + 1];
-    let j = (i + 1..b.len()).find(|&j| b[j] != ch).unwrap_or(b.len());
+    let ch = bytes[i + 1];
+    let j = (i + 1..bytes.len()).find(|&j| bytes[j] != ch).unwrap_or(bytes.len());
     // only a fraction if not followed by another digit
-    if is_digit_at(b, j) {
+    if is_digit_at(bytes, j) {
         return None;
     }
     let n = j - (i + 1);
-    let sep = b[i] as char;
-    let tok = if ch == b'0' { Tok::FracZero(n, sep) } else { Tok::FracNine(n, sep) };
-    Some((tok, j - i))
+    let sep = bytes[i] as char;
+    let token = if ch == b'0' { Tok::FracZero(n, sep) } else { Tok::FracNine(n, sep) };
+    Some((token, j - i))
 }
 
 /// The layout element that starts at byte `i` of the layout and its length.
@@ -97,9 +97,9 @@ pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
             flush_lit(&mut out, &mut lit);
             out.push(Tok::LongYear);
             i += 5;
-        } else if let Some((tok, n)) = match_token(layout, i) {
+        } else if let Some((token, n)) = match_token(layout, i) {
             flush_lit(&mut out, &mut lit);
-            out.push(tok);
+            out.push(token);
             i += n;
         } else {
             // literal char (may be multi-byte)
@@ -142,9 +142,9 @@ fn format_long_year(year: i32) -> String {
 }
 
 /// The month, day and year elements; None for any other element.
-fn format_date_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
+fn format_date_tok(token: &Tok, p: &FormatParts) -> Option<String> {
     let (month, day, yday) = (p.month, p.day, p.yday);
-    Some(match tok {
+    Some(match token {
         Tok::LongMonth => LONG_MONTHS[(month - 1) as usize].to_string(),
         Tok::Month => LONG_MONTHS[(month - 1) as usize][..3].to_string(),
         Tok::NumMonth => month.to_string(),
@@ -163,9 +163,9 @@ fn format_date_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
 }
 
 /// The hour, minute, second and AM/PM elements; None for any other element.
-fn format_time_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
+fn format_time_tok(token: &Tok, p: &FormatParts) -> Option<String> {
     let hour = p.hour;
-    Some(match tok {
+    Some(match token {
         Tok::Hour => pad(hour as i64, 2),
         Tok::Hour12 => hour12(hour).to_string(),
         Tok::ZeroHour12 => pad(hour12(hour) as i64, 2),
@@ -180,8 +180,8 @@ fn format_time_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
 }
 
 /// The zone elements (the time is always UTC); None for any other element.
-fn format_zone_tok(tok: &Tok) -> Option<&'static str> {
-    Some(match tok {
+fn format_zone_tok(token: &Tok) -> Option<&'static str> {
+    Some(match token {
         Tok::TZ => "UTC",
         Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ => "Z",
         Tok::NumTZ => "+0000",
@@ -205,32 +205,32 @@ fn format_frac_nine(n: usize, sep: char, nsec: u32) -> String {
     if digits.is_empty() { String::new() } else { format!("{sep}{digits}") }
 }
 
-fn format_tok(tok: &Tok, p: &FormatParts) -> String {
-    match tok {
+fn format_tok(token: &Tok, p: &FormatParts) -> String {
+    match token {
         Tok::Lit(s) => s.clone(),
         Tok::FracZero(n, sep) => format_frac_zero(*n, *sep, p.nsec),
         Tok::FracNine(n, sep) => format_frac_nine(*n, *sep, p.nsec),
-        _ => format_date_tok(tok, p)
-            .or_else(|| format_time_tok(tok, p))
-            .or_else(|| format_zone_tok(tok).map(str::to_string))
-            .unwrap_or_else(|| unreachable!("layout element without a formatter: {tok:?}")),
+        _ => format_date_tok(token, p)
+            .or_else(|| format_time_tok(token, p))
+            .or_else(|| format_zone_tok(token).map(str::to_string))
+            .unwrap_or_else(|| unreachable!("layout element without a formatter: {token:?}")),
     }
 }
 
-pub(super) fn format_time(t: &Time, layout: &str) -> String {
-    let t = &t.0;
+pub(super) fn format_time(timestamp: &Time, layout: &str) -> String {
+    let timestamp = &timestamp.0;
     let parts = FormatParts {
-        year: Datelike::year(t),
-        month: Datelike::month(t),
-        day: Datelike::day(t),
-        hour: Timelike::hour(t),
-        min: Timelike::minute(t),
-        sec: Timelike::second(t),
-        nsec: Timelike::nanosecond(t),
-        wd: t.weekday().num_days_from_sunday() as usize,
-        yday: t.ordinal(),
+        year: Datelike::year(timestamp),
+        month: Datelike::month(timestamp),
+        day: Datelike::day(timestamp),
+        hour: Timelike::hour(timestamp),
+        min: Timelike::minute(timestamp),
+        sec: Timelike::second(timestamp),
+        nsec: Timelike::nanosecond(timestamp),
+        wd: timestamp.weekday().num_days_from_sunday() as usize,
+        yday: timestamp.ordinal(),
     };
-    tokenize(layout).iter().map(|tok| format_tok(tok, &parts)).collect()
+    tokenize(layout).iter().map(|token| format_tok(token, &parts)).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -238,9 +238,9 @@ pub(super) fn format_time(t: &Time, layout: &str) -> String {
 // ---------------------------------------------------------------------------------------------
 
 // goTimeQuote - time.quote: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`
-pub(super) fn go_time_quote(s: &str) -> String {
+pub(super) fn go_time_quote(text: &str) -> String {
     let mut out = String::from("\"");
-    for c in s.chars() {
+    for c in text.chars() {
         if (c as u32) < 0x20 || (c as u32) >= 0x80 {
             let mut b = [0u8; 4];
             for byte in c.encode_utf8(&mut b).bytes() {
@@ -257,8 +257,8 @@ pub(super) fn go_time_quote(s: &str) -> String {
     out
 }
 
-pub(super) fn parse_err(layout: &str, value: &str, elem: &str, vrest: &str) -> Error {
-    anyhow!("parsing time {} as {}: cannot parse {} as {}", go_time_quote(value), go_time_quote(layout), go_time_quote(vrest), go_time_quote(elem))
+pub(super) fn parse_err(layout: &str, value: &str, element: &str, vrest: &str) -> Error {
+    anyhow!("parsing time {} as {}: cannot parse {} as {}", go_time_quote(value), go_time_quote(layout), go_time_quote(vrest), go_time_quote(element))
 }
 
 pub(super) fn take_digits(v: &str, min: usize, max: usize) -> Option<(i64, &str)> {
@@ -270,8 +270,8 @@ pub(super) fn take_digits(v: &str, min: usize, max: usize) -> Option<(i64, &str)
     if n < min {
         return None;
     }
-    let val: i64 = v[..n].parse().ok()?;
-    Some((val, &v[n..]))
+    let value: i64 = v[..n].parse().ok()?;
+    Some((value, &v[n..]))
 }
 
 pub(super) fn lookup_name<'a>(tab: &[&str], short: bool, v: &'a str) -> Option<(usize, &'a str)> {

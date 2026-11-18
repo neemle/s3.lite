@@ -67,9 +67,9 @@ pub const ERR_WRITE_ON_CLOSED: RbErr = RbErr::WriteOnClosed;
 pub const IO_EOF: RbErr = RbErr::EOF;
 
 /// copy(dst, src)
-pub(super) fn copy(dst: &mut [u8], src: &[u8]) -> usize {
-    let n = std::cmp::min(dst.len(), src.len());
-    dst[..n].copy_from_slice(&src[..n]);
+pub(super) fn copy(destination: &mut [u8], source: &[u8]) -> usize {
+    let n = std::cmp::min(destination.len(), source.len());
+    destination[..n].copy_from_slice(&source[..n]);
     n
 }
 
@@ -118,11 +118,11 @@ pub fn new(size: usize) -> Arc<RingBuffer> {
 }
 
 /// NewBuffer returns a new RingBuffer whose buffer is provided.
-pub fn new_buffer(b: Vec<u8>) -> Arc<RingBuffer> {
-    let size = b.len();
+pub fn new_buffer(bytes: Vec<u8>) -> Arc<RingBuffer> {
+    let size = bytes.len();
     Arc::new(RingBuffer {
         mu: Mutex::new(RbInner {
-            buf: b,
+            buf: bytes,
             size,
             r: 0,
             w: 0,
@@ -140,9 +140,9 @@ pub fn new_buffer(b: Vec<u8>) -> Arc<RingBuffer> {
 
 impl RbInner {
     pub(super) fn read_err(&self) -> Option<RbErr> {
-        let err = self.err.as_ref()?;
-        if *err != RbErr::EOF {
-            return Some(err.clone());
+        let error = self.err.as_ref()?;
+        if *error != RbErr::EOF {
+            return Some(error.clone());
         }
         if self.w == self.r && !self.is_full {
             return Some(RbErr::EOF);
@@ -190,10 +190,10 @@ impl RbInner {
             self.r - self.w
         };
 
-        let mut err = None;
+        let mut error = None;
         let mut p = p;
         if p.len() > avail {
-            err = Some(ERR_TOO_MUCH_DATA_TO_WRITE);
+            error = Some(ERR_TOO_MUCH_DATA_TO_WRITE);
             p = &p[..avail];
         }
         let n = p.len();
@@ -206,7 +206,7 @@ impl RbInner {
             self.is_full = true;
         }
 
-        (n, err)
+        (n, error)
     }
 
     /// copyIn - copies `p` (which must fit into the free space) at the write position, wrapping around the end.
@@ -229,8 +229,8 @@ impl RbInner {
 
     /// writeClosedErr - the error a write has to fail with once the buffer was closed (EOF reads as "closed").
     pub(super) fn write_closed_err(&self) -> Option<RbErr> {
-        let err = self.err.clone()?;
-        Some(if err == RbErr::EOF { ERR_WRITE_ON_CLOSED } else { err })
+        let error = self.err.clone()?;
+        Some(if error == RbErr::EOF { ERR_WRITE_ON_CLOSED } else { error })
     }
 
     /// readableLen - number of bytes available to read.
@@ -245,15 +245,15 @@ impl RbInner {
     }
 
     /// copyReadable - copies all readable bytes (`buf.len()` == readableLen()) without moving the read pointer.
-    pub(super) fn copy_readable(&self, buf: &mut [u8]) {
+    pub(super) fn copy_readable(&self, buffer: &mut [u8]) {
         if self.w > self.r {
-            copy(buf, &self.buf[self.r..self.w]);
+            copy(buffer, &self.buf[self.r..self.w]);
             return;
         }
         let c1 = self.size - self.r;
-        copy(buf, &self.buf[self.r..self.size]);
-        let c2 = buf.len() - c1;
-        copy(&mut buf[c1..], &self.buf[0..c2]);
+        copy(buffer, &self.buf[self.r..self.size]);
+        let c2 = buffer.len() - c1;
+        copy(&mut buffer[c1..], &self.buf[0..c2]);
     }
 
     pub(super) fn write_byte(&mut self, c: u8) -> Option<RbErr> {

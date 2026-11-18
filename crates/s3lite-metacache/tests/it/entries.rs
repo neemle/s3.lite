@@ -181,9 +181,9 @@ fn merging_with_an_empty_side_returns_the_other() {
 
 #[test]
 fn a_name_is_in_a_directory_when_no_separator_follows_the_directory() {
-    let t = |name: &str, dir: &str, want: bool| {
+    let t = |name: &str, directory: &str, want: bool| {
         let e = MetaCacheEntry { name: name.to_string(), ..Default::default() };
-        assert_eq!(e.is_in_dir(dir, "/"), want, "name {name:?} dir {dir:?}");
+        assert_eq!(e.is_in_dir(directory, "/"), want, "name {name:?} dir {directory:?}");
     };
     // root
     t("a", "", true);

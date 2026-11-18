@@ -47,8 +47,8 @@ fn is_kind(c: &(dyn std::error::Error + 'static), kind: ErrorKind) -> Option<boo
 
 /// Does the chain hold a truncated input: a [`Truncated`], any `UnexpectedEof` `io::Error`, or the wire text
 /// `unexpected EOF` (an error that came back from a peer as plain text)?
-pub fn is_unexpected_eof<E: ErrSource + ?Sized>(err: &E) -> bool {
-    has_where(err, |c| {
+pub fn is_unexpected_eof<E: ErrSource + ?Sized>(error: &E) -> bool {
+    has_where(error, |c| {
         is_kind(c, ErrorKind::UnexpectedEof).unwrap_or(false) || c.is::<Truncated>() || c.to_string() == UNEXPECTED_EOF_TEXT
     })
 }
@@ -66,6 +66,6 @@ pub fn is_stream_end<E: ErrSource + ?Sized>(err: &E) -> bool {
 }
 
 /// The end of a stream in whatever form it arrived: [`StreamEnd`] or a truncated input.
-pub fn is_end_or_truncated<E: ErrSource + ?Sized>(err: &E) -> bool {
-    is_stream_end(err) || is_unexpected_eof(err)
+pub fn is_end_or_truncated<E: ErrSource + ?Sized>(error: &E) -> bool {
+    is_stream_end(error) || is_unexpected_eof(error)
 }

@@ -25,8 +25,8 @@ pub fn hs_sum(alg: &str, key: &[u8], data: &[u8]) -> Vec<u8> {
 /// A compact JWS: `header.payload.signature` with the given header JSON, payload JSON and signing key.
 pub fn token_with_header(alg_for_mac: &str, header: &str, payload: &str, key: &[u8]) -> String {
     let signing = format!("{}.{}", b64(header.as_bytes()), b64(payload.as_bytes()));
-    let sig = hs_sum(alg_for_mac, key, signing.as_bytes());
-    format!("{}.{}", signing, b64(&sig))
+    let signal = hs_sum(alg_for_mac, key, signing.as_bytes());
+    format!("{}.{}", signing, b64(&signal))
 }
 
 /// A signed HMAC token whose header names `alg`.

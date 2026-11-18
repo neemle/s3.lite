@@ -43,18 +43,18 @@ pub(crate) fn storage_request_validate(iam: &IamState, authorization: &str, peer
     Ok(())
 }
 
-fn validate_headers(iam: &IamState, r: &RestReq) -> Result<()> {
-    storage_request_validate(iam, r.header("authorization"), r.header("x-minio-time"))
+fn validate_headers(iam: &IamState, rest_request: &RestReq) -> Result<()> {
+    storage_request_validate(iam, rest_request.header("authorization"), rest_request.header("x-minio-time"))
 }
 
 impl StorageRESTServer {
     /// Authenticates the request and checks that the disk-id it carries is the disk behind this endpoint; the storage.
-    fn valid(&self, r: &RestReq) -> std::result::Result<GuardedStorage, StorageErr> {
+    fn valid(&self, rest_request: &RestReq) -> std::result::Result<GuardedStorage, StorageErr> {
         let Some(storage) = self.get_storage() else {
             return Err(StorageError::DiskNotFound.into());
         };
-        validate_headers(&self.app.iam, r)?;
-        let disk_id = r.form(STORAGE_REST_DISK_ID);
+        validate_headers(&self.app.iam, rest_request)?;
+        let disk_id = rest_request.form(STORAGE_REST_DISK_ID);
         // An empty disk-id is allowed: the peer might be coming up and trying to read or create format.json.
         if !disk_id.is_empty() && disk_id != storage.get_disk_id()? {
             return Err(StorageError::DiskStale.into());
@@ -62,103 +62,103 @@ impl StorageRESTServer {
         Ok(storage)
     }
 
-    async fn health(self: Arc<Self>, r: RestReq) -> Reply {
-        self.valid(&r)?;
+    async fn health(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        self.valid(&rest_request)?;
         Ok(empty_reply())
     }
 
-    async fn append_file(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH));
-        let length = r.content_length();
+    async fn append_file(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
+        let length = rest_request.content_length();
         if length < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
         // The reservation follows the declared length only up to a bound (see maxAppendFilePrealloc): the declaration is
         // a header the caller writes.
         let mut body: Vec<u8> = Vec::with_capacity(length.min(MAX_APPEND_FILE_PREALLOC) as usize);
-        let n = r.body_reader().take(length as u64).read_to_end(&mut body).await?;
+        let n = rest_request.body_reader().take(length as u64).read_to_end(&mut body).await?;
         if n as i64 != length {
             return Err(anyhow!("unexpected EOF").into());
         }
-        storage.append_file(&r.ctx, volume, file_path, body).await?;
+        storage.append_file(&rest_request.ctx, volume, file_path, body).await?;
         Ok(empty_reply())
     }
 
-    async fn create_file(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path, origvolume) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH), r.form(STORAGE_REST_ORIG_VOLUME));
-        let file_size = r.form(STORAGE_REST_LENGTH).parse::<isize>()?;
+    async fn create_file(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path, origvolume) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), rest_request.form(STORAGE_REST_ORIG_VOLUME));
+        let file_size = rest_request.form(STORAGE_REST_LENGTH).parse::<isize>()?;
         let read = CancellationToken::new();
-        let mut body = CloseNotifier { rc: Box::new(r.body_reader()), done: Some(read.clone()) };
-        let ctx = r.ctx.clone();
+        let mut body = CloseNotifier { rc: Box::new(rest_request.body_reader()), done: Some(read.clone()) };
+        let ctx = rest_request.ctx.clone();
         let work = async move {
             let res = storage.create_file(&ctx, origvolume, volume, file_path, file_size as i64, &mut body).await;
             let _ = body.close();
             res.map(|_| Vec::new())
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), Some(read)).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), Some(read)).await)
     }
 
-    async fn read_version(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let healing = strconv_parse_bool(&r.form(STORAGE_REST_HEALING))?;
-        let incl_free_versions = strconv_parse_bool(&r.form(STORAGE_REST_INCL_FREE_VERSIONS))?;
-        let opts = ReadOptions { incl_free_versions: incl_free_versions, read_data: true, healing: healing, ..Default::default() };
-        let (orig, volume) = (r.form(STORAGE_REST_ORIG_VOLUME), r.form(STORAGE_REST_VOLUME));
-        let fi = storage.read_version(&r.ctx, orig, volume, r.form(STORAGE_REST_FILE_PATH), r.form(STORAGE_REST_VERSION_ID), opts).await?;
-        Ok(bytes_reply(msgp_marshal(&fi)?))
+    async fn read_version(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let healing = strconv_parse_bool(&rest_request.form(STORAGE_REST_HEALING))?;
+        let incl_free_versions = strconv_parse_bool(&rest_request.form(STORAGE_REST_INCL_FREE_VERSIONS))?;
+        let options = ReadOptions { incl_free_versions: incl_free_versions, read_data: true, healing: healing, ..Default::default() };
+        let (orig, volume) = (rest_request.form(STORAGE_REST_ORIG_VOLUME), rest_request.form(STORAGE_REST_VOLUME));
+        let file_info = storage.read_version(&rest_request.ctx, orig, volume, rest_request.form(STORAGE_REST_FILE_PATH), rest_request.form(STORAGE_REST_VERSION_ID), options).await?;
+        Ok(bytes_reply(msgp_marshal(&file_info)?))
     }
 
-    async fn read_xl(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let rf = storage.read_xl(&r.ctx, r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH), true).await?;
+    async fn read_xl(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let rf = storage.read_xl(&rest_request.ctx, rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), true).await?;
         Ok(bytes_reply(msgp_marshal(&rf)?))
     }
 
-    async fn read_parts(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let volume = r.form(STORAGE_REST_VOLUME);
-        let preq: ReadPartsReq = msgp_decode_bytes(&r.body_bytes(MAX_META_BODY).await?)?;
-        let ctx = r.ctx.clone();
+    async fn read_parts(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let volume = rest_request.form(STORAGE_REST_VOLUME);
+        let preq: ReadPartsReq = msgp_decode_bytes(&rest_request.body_bytes(MAX_META_BODY).await?)?;
+        let ctx = rest_request.ctx.clone();
         let work = async move {
             let infos = storage.read_parts(&ctx, volume, preq.paths).await?;
             msgp_marshal(&ReadPartsResp { infos: infos })
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn read_file(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH));
-        let offset = r.form(STORAGE_REST_OFFSET).parse::<isize>()?;
-        let length = r.form(STORAGE_REST_LENGTH).parse::<isize>()?;
+    async fn read_file(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
+        let offset = rest_request.form(STORAGE_REST_OFFSET).parse::<isize>()?;
+        let length = rest_request.form(STORAGE_REST_LENGTH).parse::<isize>()?;
         if offset < 0 || length < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
         let mut verifier = None;
-        if !r.form(STORAGE_REST_BITROT_ALGO).is_empty() {
-            let hash = hex::decode(r.form(STORAGE_REST_BITROT_HASH))?;
-            verifier = Some(new_bitrot_verifier(bitrot_algorithm_from_string(&r.form(STORAGE_REST_BITROT_ALGO)), hash));
+        if !rest_request.form(STORAGE_REST_BITROT_ALGO).is_empty() {
+            let hash = hex::decode(rest_request.form(STORAGE_REST_BITROT_HASH))?;
+            verifier = Some(new_bitrot_verifier(bitrot_algorithm_from_string(&rest_request.form(STORAGE_REST_BITROT_ALGO)), hash));
         }
         // The declared length arrives in a query argument: the buffer is reserved only for a range that exists in
         // the file and stays under the configurable ceiling (see storage_rest_read_plan.rs).
         let range = ReadRange { volume: volume.clone(), path: file_path.clone(), offset: offset as i64, length: length as i64 };
-        let mut buf = reserve_read_file_buffer(&storage, &r.ctx, &range).await?;
-        if let Err(err) = storage.read_file(&r.ctx, volume, file_path, offset as i64, &mut buf, verifier.as_mut()).await {
-            meta_data_pool_put(buf);
-            return Err(err.into());
+        let mut buffer = reserve_read_file_buffer(&storage, &rest_request.ctx, &range).await?;
+        if let Err(error) = storage.read_file(&rest_request.ctx, volume, file_path, offset as i64, &mut buffer, verifier.as_mut()).await {
+            meta_data_pool_put(buffer);
+            return Err(error.into());
         }
-        Ok(bytes_reply(buf))
+        Ok(bytes_reply(buffer))
     }
 
-    async fn read_file_stream(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH));
-        let offset = r.form(STORAGE_REST_OFFSET).parse::<i64>()?;
-        let length = r.form(STORAGE_REST_LENGTH).parse::<i64>()?;
-        let rc = storage.read_file_stream(&r.ctx, volume, file_path, offset, length).await?;
-        let ctx = r.ctx.clone();
+    async fn read_file_stream(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
+        let offset = rest_request.form(STORAGE_REST_OFFSET).parse::<i64>()?;
+        let length = rest_request.form(STORAGE_REST_LENGTH).parse::<i64>()?;
+        let rc = storage.read_file_stream(&rest_request.ctx, volume, file_path, offset, length).await?;
+        let ctx = rest_request.ctx.clone();
         let stream = tokio_util::io::ReaderStream::with_capacity(rc, 128 * 1024).inspect_err(move |e| {
             let err = anyhow::Error::new(std::io::Error::new(e.kind(), e.to_string()));
             // do not need to log disconnected clients
@@ -169,78 +169,78 @@ impl StorageRESTServer {
         Ok(Response::new(Body::from_stream(stream)))
     }
 
-    async fn delete_versions(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let volume = r.form(STORAGE_REST_VOLUME);
-        let total_versions = r.form(STORAGE_REST_TOTAL_VERSIONS).parse::<isize>()?;
+    async fn delete_versions(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let volume = rest_request.form(STORAGE_REST_VOLUME);
+        let total_versions = rest_request.form(STORAGE_REST_TOTAL_VERSIONS).parse::<isize>()?;
         if total_versions < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
         // Grow as the body decodes rather than trusting the declared count: it arrives in a query argument, so
         // pre-allocating from it lets a ~10 byte request reserve gigabytes.
         let mut versions: Vec<FileInfoVersions> = Vec::with_capacity(total_versions.min(1024) as usize);
-        let mut decoder = std::io::Cursor::new(r.body_bytes(MAX_META_BODY).await?.to_vec());
+        let mut decoder = std::io::Cursor::new(rest_request.body_bytes(MAX_META_BODY).await?.to_vec());
         for _ in 0..total_versions {
             versions.push(msgp_decode(&mut decoder)?);
         }
-        let ctx = r.ctx.clone();
+        let ctx = rest_request.ctx.clone();
         let work = async move {
             let errs = storage.delete_versions(&ctx, volume, versions.clone(), DeleteOptions::default()).await;
-            let mut resp = DeleteVersionsErrsResp { errs: vec![String::new(); versions.len()] };
-            for (slot, err) in resp.errs.iter_mut().zip(errs.iter()) {
-                if let Some(e) = err {
+            let mut response = DeleteVersionsErrsResp { errs: vec![String::new(); versions.len()] };
+            for (slot, error) in response.errs.iter_mut().zip(errs.iter()) {
+                if let Some(e) = error {
                     *slot = e.to_string();
                 }
             }
-            Ok(resp.marshal_msg(Vec::new()).unwrap_or_default())
+            Ok(response.marshal_msg(Vec::new()).unwrap_or_default())
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn verify_file(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH));
-        if r.content_length() < 0 {
+    async fn verify_file(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
+        if rest_request.content_length() < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
-        let fi: FileInfo = msgp_decode_bytes(&r.body_bytes(MAX_META_BODY).await?)?;
-        let ctx = r.ctx.clone();
+        let file_info: FileInfo = msgp_decode_bytes(&rest_request.body_bytes(MAX_META_BODY).await?)?;
+        let ctx = rest_request.ctx.clone();
         let work = async move {
-            let resp = storage.verify_file(&ctx, volume, file_path, fi).await?;
-            Ok(resp.marshal_msg(Vec::new()).unwrap_or_default())
+            let response = storage.verify_file(&ctx, volume, file_path, file_info).await?;
+            Ok(response.marshal_msg(Vec::new()).unwrap_or_default())
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn stat_info_file(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path, glob) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH), r.form(STORAGE_REST_GLOB) == "true");
-        let ctx = r.ctx.clone();
+    async fn stat_info_file(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path, glob) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), rest_request.form(STORAGE_REST_GLOB) == "true");
+        let ctx = rest_request.ctx.clone();
         let work = async move {
             let stats = storage.stat_info_file(&ctx, volume, file_path, glob).await?;
             Ok(stats.iter().filter_map(|si| si.marshal_msg(Vec::new()).ok()).flatten().collect())
         };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn clean_abandoned(self: Arc<Self>, r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let (volume, file_path) = (r.form(STORAGE_REST_VOLUME), r.form(STORAGE_REST_FILE_PATH));
+    async fn clean_abandoned(self: Arc<Self>, rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
         if volume.is_empty() || file_path.is_empty() {
             return Ok(empty_reply()); // Ignore
         }
-        let ctx = r.ctx.clone();
+        let ctx = rest_request.ctx.clone();
         let work = async move { storage.clean_abandoned_data(&ctx, volume, file_path).await.map(|_| Vec::new()) };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
-    async fn delete_bulk(self: Arc<Self>, mut r: RestReq) -> Reply {
-        let storage = self.valid(&r)?;
-        let req: DeleteBulkReq = msgp_decode_bytes(&r.body_bytes(MAX_META_BODY).await?)?;
-        let volume = r.form(STORAGE_REST_VOLUME);
-        let ctx = r.ctx.clone();
-        let work = async move { storage.delete_bulk(&ctx, volume, req.paths).await.map(|_| Vec::new()) };
-        Ok(keepalive_response(work.boxed(), r.ctx.clone(), None).await)
+    async fn delete_bulk(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+        let storage = self.valid(&rest_request)?;
+        let request: DeleteBulkReq = msgp_decode_bytes(&rest_request.body_bytes(MAX_META_BODY).await?)?;
+        let volume = rest_request.form(STORAGE_REST_VOLUME);
+        let ctx = rest_request.ctx.clone();
+        let work = async move { storage.delete_bulk(&ctx, volume, request.paths).await.map(|_| Vec::new()) };
+        Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 }
 

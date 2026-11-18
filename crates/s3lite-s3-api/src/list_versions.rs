@@ -17,10 +17,10 @@ struct Page {
 }
 
 pub(crate) async fn list_object_versions(
-    req: S3Request<ListObjectVersionsInput>,
+    request: S3Request<ListObjectVersionsInput>,
 ) -> S3Result<S3Response<ListObjectVersionsOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("ListObjectVersions", &req, &i.bucket, "")?;
+    let i = &request.input;
+    let context = Cx::of("ListObjectVersions", &request, &i.bucket, "")?;
     let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
     let page = Page {
         view,
@@ -36,12 +36,12 @@ pub(crate) async fn list_object_versions(
         delimiter: &page.view.delimiter,
         max_keys: page.view.max_keys,
     };
-    let mut info = cx.objects.list_object_versions(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
-    reveal_etags(&cx, &mut info.objects).await?;
-    Ok(S3Response::new(output(&cx, &i.bucket, &page, &info)))
+    let mut info = context.objects.list_object_versions(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
+    reveal_etags(&context, &mut info.objects).await?;
+    Ok(S3Response::new(output(&context, &i.bucket, &page, &info)))
 }
 
-fn output(cx: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
+fn output(context: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
     let view = &page.view;
     let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.objects).partition(|o| o.delete_marker);
     ListObjectVersionsOutput {
@@ -55,7 +55,7 @@ fn output(cx: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> 
         encoding_type: view.encoding_type(),
         max_keys: Some(view.max_keys),
         is_truncated: Some(info.is_truncated),
-        versions: Some(versions.into_iter().map(|o| version_of(cx, view, o)).collect()),
+        versions: Some(versions.into_iter().map(|o| version_of(context, view, o)).collect()),
         delete_markers: Some(markers.into_iter().map(|o| marker_of(view, o)).collect()),
         common_prefixes: view.common_prefixes(&info.prefixes),
         ..Default::default()
@@ -67,7 +67,7 @@ fn version_id(o: &ObjectInfo) -> Option<String> {
     Some(if o.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { o.version_id.clone() })
 }
 
-fn version_of(cx: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
+fn version_of(context: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
     ObjectVersion {
         key: Some(view.enc(&o.name)),
         version_id: version_id(o),
@@ -75,7 +75,7 @@ fn version_of(cx: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
         last_modified: Some(ts(&o.mod_time)),
         e_tag: etag(&o.e_tag),
         size: Some(o.size),
-        storage_class: Some(storage_class(cx, o).into()),
+        storage_class: Some(storage_class(context, o).into()),
         owner: Some(owner()),
         ..Default::default()
     }

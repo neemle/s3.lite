@@ -22,9 +22,9 @@ impl RWLocker for LocalLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
                     }
                 }
-                if let Some(err) = ctx.err()
-                    && err == s3lite_ctx::CtxError::Canceled {
-                        return Err(err.into());
+                if let Some(error) = ctx.err()
+                    && error == s3lite_ctx::CtxError::Canceled {
+                        return Err(error.into());
                     }
                 return Err(OperationTimedOut {}.into());
             }
@@ -35,9 +35,9 @@ impl RWLocker for LocalLockInstance {
     }
 
     /// Unlock - block until write lock is released.
-    fn unlock_exclusive(&self, lc: LockContext) {
+    fn unlock_exclusive(&self, lock_context: LockContext) {
         let li = self;
-        if let Some(cancel) = &lc.cancel {
+        if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
         const READ_LOCK: bool = false;
@@ -61,9 +61,9 @@ impl RWLocker for LocalLockInstance {
                         li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
                     }
                 }
-                if let Some(err) = ctx.err()
-                    && err == s3lite_ctx::CtxError::Canceled {
-                        return Err(err.into());
+                if let Some(error) = ctx.err()
+                    && error == s3lite_ctx::CtxError::Canceled {
+                        return Err(error.into());
                     }
                 return Err(OperationTimedOut {}.into());
             }
@@ -74,9 +74,9 @@ impl RWLocker for LocalLockInstance {
     }
 
     /// RUnlock - block until read lock is released.
-    fn r_unlock(&self, lc: LockContext) {
+    fn r_unlock(&self, lock_context: LockContext) {
         let li = self;
-        if let Some(cancel) = &lc.cancel {
+        if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
         const READ_LOCK: bool = true;

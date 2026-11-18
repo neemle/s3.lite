@@ -74,8 +74,8 @@ fn compress_rejects_bad_lists_and_flags() {
         ("mime_types", ",,", "cannot be empty"),
         ("mime_types", "/", "cannot be '/'"),
     ] {
-        let err = compress_with(&[("enable", "on"), (k, v)]).unwrap_err().to_string();
-        assert!(err.contains(want) && err.contains("Invalid S3LITE_COMPRESSION_"), "{k}={v}: {err}");
+        let error = compress_with(&[("enable", "on"), (k, v)]).unwrap_err().to_string();
+        assert!(error.contains(want) && error.contains("Invalid S3LITE_COMPRESSION_"), "{k}={v}: {error}");
     }
     assert!(compress_with(&[("enable", "maybe")]).is_err());
     assert!(compress_with(&[("enable", "on"), ("allow_encryption", "maybe")]).is_err());
@@ -87,8 +87,8 @@ fn compress_rejects_bad_lists_and_flags() {
         ("S3LITE_COMPRESS_MIME_TYPES", "S3LITE_COMPRESS_MIME_TYPES"),
     ] {
         let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), (var, "/")]);
-        let err = compress::lookup_config(&compress::DEFAULT_KVS).unwrap_err().to_string();
-        assert!(err.contains(want), "{var}: {err}");
+        let error = compress::lookup_config(&compress::DEFAULT_KVS).unwrap_err().to_string();
+        assert!(error.contains(want), "{var}: {error}");
     }
 }
 
@@ -184,8 +184,8 @@ fn heal_rejects_invalid_values() {
         ("drive_workers", "0", "zero or negative"),
         ("bogus", "1", "invalid keys"),
     ] {
-        let err = heal_with(&[(k, v)]).unwrap_err().to_string();
-        assert!(err.contains(want), "{k}={v}: {err}");
+        let error = heal_with(&[(k, v)]).unwrap_err().to_string();
+        assert!(error.contains(want), "{k}={v}: {error}");
     }
 }
 
@@ -264,8 +264,8 @@ fn scanner_speed_presets() {
         assert_eq!((c.delay, c.max_wait, c.cycle), (delay, wait, cycle), "{name}");
         assert_eq!((c.excess_versions, c.excess_folders, c.idle_mode), (100, 50000, 0));
     }
-    let err = scanner_with(&[("speed", "warp")]).unwrap_err().to_string();
-    assert!(err.contains("unknown 'warp' value"), "{err}");
+    let error = scanner_with(&[("speed", "warp")]).unwrap_err().to_string();
+    assert!(error.contains("unknown 'warp' value"), "{error}");
 }
 
 #[test]

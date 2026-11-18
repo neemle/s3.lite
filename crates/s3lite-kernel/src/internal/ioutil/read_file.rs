@@ -35,9 +35,9 @@ pub fn read_file_with_file_info(name: &str) -> Result<(Vec<u8>, std::fs::Metadat
     let mut f = os_open_file(name, READ_MODE, 0o666)?;
     // defer f.Close() -- closed on drop
 
-    let st = f.metadata()?;
-    let dst = read_open(&mut f, Some(st.len()))?;
-    Ok((dst, st))
+    let state = f.metadata()?;
+    let destination = read_open(&mut f, Some(state.len()))?;
+    Ok((destination, state))
 }
 
 // ReadFile reads the named file and returns the contents.
@@ -51,7 +51,7 @@ pub fn read_file(name: &str) -> Result<Vec<u8>> {
     // Don't use os.ReadFile, since it doesn't pass NO_ATIME when present.
     let mut f = os_open_file(name, READ_MODE, 0o666)?;
     // defer f.Close() -- closed on drop
-    let size = f.metadata().ok().map(|st| st.len());
+    let size = f.metadata().ok().map(|state| state.len());
     read_open(&mut f, size)
 }
 
@@ -59,9 +59,9 @@ pub fn read_file(name: &str) -> Result<Vec<u8>> {
 pub(crate) fn read_open(f: &mut impl Read, size: Option<u64>) -> Result<Vec<u8>> {
     match size {
         Some(n) => {
-            let mut dst = vec![0u8; n as usize];
-            f.read_exact(&mut dst)?;
-            Ok(dst)
+            let mut destination = vec![0u8; n as usize];
+            f.read_exact(&mut destination)?;
+            Ok(destination)
         }
         None => {
             let mut v = Vec::new();

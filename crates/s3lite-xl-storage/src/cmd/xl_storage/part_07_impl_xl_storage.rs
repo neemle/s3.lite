@@ -11,7 +11,7 @@ impl XlStorage {
     // ReadVersion - reads metadata and returns FileInfo at path `xl.meta`
     // for all objects less than `32KiB` this call returns data as well
     // along with metadata.
-    pub async fn read_version(&self, ctx: &Ctx, loc: &VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn read_version(&self, ctx: &Ctx, loc: &VersionLoc, options: ReadOptions) -> Result<FileInfo> {
         let s = self;
         let (volume, path, version_id) = (loc.path.volume.as_str(), loc.path.path.as_str(), loc.version_id.as_str());
         s.check_orig_volume(&loc.origvolume)?;
@@ -22,35 +22,35 @@ impl XlStorage {
         let file_path = path_join(&[&volume_dir, path]);
         check_path_length(&file_path)?;
 
-        let read_data = opts.read_data;
+        let read_data = options.read_data;
 
-        let buf = match s.read_raw(ctx, &VolumeFile { volume, volume_dir: &volume_dir, file_path: &file_path }, read_data) {
+        let buffer = match s.read_raw(ctx, &VolumeFile { volume, volume_dir: &volume_dir, file_path: &file_path }, read_data) {
             Ok((b, _)) => b,
-            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) && version_id != "" => {
+            Err(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) && version_id != "" => {
                 return Err(StorageError::FileVersionNotFound.into());
             }
-            Err(err) => return Err(err),
+            Err(error) => return Err(error),
         };
 
-        let mut fi = get_file_info(&buf, volume, path, version_id, FileInfoOpts {
-            data: opts.read_data,
-            incl_free_versions: opts.incl_free_versions,
+        let mut file_info = get_file_info(&buffer, volume, path, version_id, FileInfoOpts {
+            data: options.read_data,
+            incl_free_versions: options.incl_free_versions,
             ..Default::default()
         })?;
 
-        if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
+        if file_info.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
             // We did not read inline data, so we have no references.
-            meta_data_pool_put(buf); // defer
+            meta_data_pool_put(buffer); // defer
         }
 
         // Delete markers have no payload. In particular, do not manufacture an
         // inline-data metadata key when healing their zero-size FileInfo.
-        if read_data && !fi.deleted && !s.inline_data_settled(&mut fi, &volume_dir, path)
-            && let Some(data_path) = s.small_part_path(&fi, &volume_dir, path) {
-                fi.data = Some(s.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
+        if read_data && !file_info.deleted && !s.inline_data_settled(&mut file_info, &volume_dir, path)
+            && let Some(data_path) = s.small_part_path(&file_info, &volume_dir, path) {
+                file_info.data = Some(s.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
             }
 
-        Ok(fi)
+        Ok(file_info)
     }
 
     /// checkOrigVolume verifies the optional original volume of a request exists (empty means none was given).
@@ -68,55 +68,55 @@ impl XlStorage {
         if self.skip_access_checks(volume) {
             return Ok(());
         }
-        check_access(&*self.host, volume_dir).map_err(|err| convert_access_error(err, perm_err.into()))
+        check_access(&*self.host, volume_dir).map_err(|error| convert_access_error(error, perm_err.into()))
     }
 
     /// inlineDataSettled decides the inline-data state of an already read version; true means `fi` is final.
-    fn inline_data_settled(&self, fi: &mut FileInfo, volume_dir: &str, path: &str) -> bool {
-        if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.size != 0 {
+    fn inline_data_settled(&self, file_info: &mut FileInfo, volume_dir: &str, path: &str) -> bool {
+        if file_info.data.as_ref().map_or(0, std::vec::Vec::len) == 0 && file_info.size != 0 {
             return false;
         }
-        if fi.inline_data() {
+        if file_info.inline_data() {
             // If written with header we are fine.
             return true;
         }
-        if fi.size == 0 || (fi.version_id == "" || fi.version_id == NULL_VERSION_ID) {
+        if file_info.size == 0 || (file_info.version_id == "" || file_info.version_id == NULL_VERSION_ID) {
             // If versioned we have no conflicts.
-            fi.set_inline_data();
+            file_info.set_inline_data();
             return true;
         }
 
         // For overwritten objects without header we might have a
         // conflict with data written later. Check the data path
         // if there is a part with data.
-        let part_path = format!("part.{}", fi.parts[0].number);
-        let data_path = path_join(&[path, &fi.data_dir, &part_path]);
+        let part_path = format!("part.{}", file_info.parts[0].number);
+        let data_path = path_join(&[path, &file_info.data_dir, &part_path]);
         if lstat(&*self.host, &path_join(&[volume_dir, &data_path])).is_err() {
             // Set the inline header, our inlined data is fine.
-            fi.set_inline_data();
+            file_info.set_inline_data();
             return true;
         }
         // Data exists on disk, remove the version from metadata.
-        fi.data = None;
+        file_info.data = None;
         false
     }
 
     /// smallPartPath is the path of the only part of a small, not yet transitioned object whose data is read along.
-    fn small_part_path(&self, fi: &FileInfo, volume_dir: &str, path: &str) -> Option<String> {
+    fn small_part_path(&self, file_info: &FileInfo, volume_dir: &str, path: &str) -> Option<String> {
         // Reading data for small objects when
         // - object has not yet transitioned
         // - object has maximum of 1 parts
-        if !(fi.transition_status == "" && fi.data_dir != "" && fi.parts.len() == 1) {
+        if !(file_info.transition_status == "" && file_info.data_dir != "" && file_info.parts.len() == 1) {
             return None;
         }
         let mut inline_block = self.host.inline_block();
         if inline_block <= 0 {
             inline_block = 128 * units::KIB;
         }
-        if fi.shard_file_size(fi.parts[0].actual_size) > inline_block {
+        if file_info.shard_file_size(file_info.parts[0].actual_size) > inline_block {
             return None;
         }
-        Some(path_join(&[volume_dir, path, &fi.data_dir, &format!("part.{}", fi.parts[0].number)]))
+        Some(path_join(&[volume_dir, path, &file_info.data_dir, &format!("part.{}", file_info.parts[0].number)]))
     }
 
     pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<(Vec<u8>, Timestamp)> {
@@ -142,22 +142,22 @@ impl XlStorage {
         }
 
         // Read into appropriate buffer.
-        let sz = stat.len() as i64;
-        let mut buf: Vec<u8>;
-        if sz <= META_DATA_READ_DEFAULT as i64 {
-            buf = meta_data_pool_get();
-            buf.resize(sz as usize, 0);
+        let size = stat.len() as i64;
+        let mut buffer: Vec<u8>;
+        if size <= META_DATA_READ_DEFAULT as i64 {
+            buffer = meta_data_pool_get();
+            buffer.resize(size as usize, 0);
         } else {
-            buf = vec![0u8; sz as usize];
+            buffer = vec![0u8; size as usize];
         }
 
         // Read file...
-        let r = std::io::Read::read_exact(&mut f, &mut buf);
+        let r = std::io::Read::read_exact(&mut f, &mut buffer);
 
         if let Some(e) = os_err_to_file_err(r.err().map(Error::from)) {
             return Err(e);
         }
-        Ok((buf, mod_time(&stat)))
+        Ok((buffer, mod_time(&stat)))
     }
 
     /// readOpenError maps the error of opening a file for readAllDataWithDMTime to the storage error callers expect.
@@ -174,7 +174,7 @@ impl XlStorage {
             // Linux returns InvalidArg for directory O_DIRECT
             // we need to keep this fallback code to return correct
             // errors upwards.
-            let is_dir = lstat(&*self.host, file_path).is_ok_and(|st| st.is_dir());
+            let is_dir = lstat(&*self.host, file_path).is_ok_and(|state| state.is_dir());
             return if is_dir { StorageError::FileNotFound.into() } else { StorageError::UnsupportedDisk.into() };
         }
         common_open_error(err)
@@ -225,9 +225,9 @@ impl XlStorage {
     //
     // Additionally ReadFile also starts reading from an offset. ReadFile
     // semantics are same as io.ReadFull.
-    pub async fn read_file(&self, _ctx: &Ctx, p: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn read_file(&self, _ctx: &Ctx, p: &StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let s = self;
-        let (volume, path, offset, buffer) = (p.volume.as_str(), p.path.as_str(), dst.offset, dst.buf);
+        let (volume, path, offset, buffer) = (p.volume.as_str(), p.path.as_str(), destination.offset, destination.buf);
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -245,11 +245,11 @@ impl XlStorage {
         // Close the file descriptor: defer file.Close() -- closed on drop
         let file = open_file(&*s.host, &file_path, READ_MODE, FileMode(0o666)).map_err(read_file_open_error)?;
 
-        let st = file.metadata()?;
+        let state = file.metadata()?;
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
-        if !st.is_file() {
+        if !state.is_file() {
             return Err(StorageError::IsNotRegular.into());
         }
 
@@ -266,20 +266,20 @@ impl XlStorage {
     pub(crate) fn open_file_direct(&self, path: &str, mode: i32) -> Result<std::fs::File> {
         let s = self;
         match open_file_direct_io(&*s.host, path, mode, FileMode(0o666)) {
-            Err(err) => {
-                if is_sys_err_invalid_arg(&err) {
+            Err(error) => {
+                if is_sys_err_invalid_arg(&error) {
                     return Err(StorageError::UnsupportedDisk.into());
-                } else if os_is_permission(&err) {
+                } else if os_is_permission(&error) {
                     return Err(StorageError::DiskAccessDenied.into());
-                } else if is_sys_err_io(&err) {
+                } else if is_sys_err_io(&error) {
                     return Err(StorageError::FaultyDisk.into());
-                } else if is_sys_err_not_dir(&err) {
+                } else if is_sys_err_not_dir(&error) {
                     return Err(StorageError::DiskNotDir.into());
-                } else if os_is_not_exist(&err) {
+                } else if os_is_not_exist(&error) {
                     return Err(StorageError::DiskNotFound.into());
                 }
                 // Go falls through here returning (w, nil) with a nil file.
-                Err(err)
+                Err(error)
             }
             Ok(w) => Ok(w),
         }
@@ -298,20 +298,20 @@ impl XlStorage {
         }
         // Create top level directories if they don't exist, then open the file.
         match open_file_all(&*s.host, file_path, mode, false, &skip_parent) {
-            Err(err) => {
+            Err(error) => {
                 // File path cannot be verified since one of the parents is a file.
-                if is_sys_err_is_dir(&err) {
+                if is_sys_err_is_dir(&error) {
                     Err(StorageError::IsNotRegular.into())
-                } else if os_is_permission(&err) {
+                } else if os_is_permission(&error) {
                     Err(StorageError::FileAccessDenied.into())
-                } else if is_sys_err_not_dir(&err) {
+                } else if is_sys_err_not_dir(&error) {
                     Err(StorageError::FileAccessDenied.into())
-                } else if is_sys_err_io(&err) {
+                } else if is_sys_err_io(&error) {
                     Err(StorageError::FaultyDisk.into())
-                } else if is_sys_err_too_many_files(&err) {
+                } else if is_sys_err_too_many_files(&error) {
                     Err(StorageError::TooManyOpenFiles.into())
                 } else {
-                    Err(err)
+                    Err(error)
                 }
             }
             Ok(w) => Ok(w),

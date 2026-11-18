@@ -72,8 +72,8 @@ impl Serialize for TierType {
 }
 
 impl<'de> Deserialize<'de> for TierType {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         Ok(TierType::from_name(&s))
     }
 }
@@ -99,9 +99,9 @@ mod b64bytes {
     pub fn serialize<S: serde::Serializer>(v: &Vec<u8>, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
     }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<u8>, D::Error> {
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
         use serde::Deserialize;
-        let s: Option<String> = Option::deserialize(d)?;
+        let s: Option<String> = Option::deserialize(deserializer)?;
         match s {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),

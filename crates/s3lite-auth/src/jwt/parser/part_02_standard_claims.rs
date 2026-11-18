@@ -14,10 +14,10 @@ pub struct StandardClaims {
 impl StandardClaims {
     // UnmarshalJSON provides custom JSON unmarshal.
     // This is mainly implemented for speed.
-    pub fn unmarshal_json(&mut self, b: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, bytes: &[u8]) -> Result<()> {
         let c = self;
         jsonparser::object_each(
-            b,
+            bytes,
             |key: &[u8], value: &[u8], data_type: jsonparser::ValueType, _: usize| -> Result<()> {
                 c.set_claim(key, value, data_type)
             },
@@ -262,9 +262,9 @@ fn verify_standard_claims_token(
 pub fn parse_unverified_standard_claims(
     token: &[u8],
     claims: &mut StandardClaims,
-    buf: &mut [u8],
+    buffer: &mut [u8],
 ) -> Result<&'static SigningMethodHMAC> {
-    let (alg, payload) = decode_unverified_parts(token, buf)?;
+    let (alg, payload) = decode_unverified_parts(token, buffer)?;
     claims.unmarshal_json(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }

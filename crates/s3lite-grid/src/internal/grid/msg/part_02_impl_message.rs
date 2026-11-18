@@ -5,14 +5,14 @@ use super::*;
 
 impl Message {
     // parse an incoming message.
-    pub fn parse<'a>(&mut self, b: &'a [u8]) -> Result<(Option<SubHandlerID>, &'a [u8])> {
+    pub fn parse<'a>(&mut self, bytes: &'a [u8]) -> Result<(Option<SubHandlerID>, &'a [u8])> {
         let mut sub: Option<SubHandlerID> = None;
         if self.payload.is_none() {
             let mut p = get_byte_buffer();
             p.truncate(0);
             self.payload = Some(p);
         }
-        let mut h = self.unmarshal_msg(b).map_err(|err| anyhow!("read write: {err}"))?;
+        let mut h = self.unmarshal_msg(bytes).map_err(|error| anyhow!("read write: {error}"))?;
         if self.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.flags & FLAG_PAYLOAD_IS_ZERO == Flags(0) {
             if let Some(p) = self.payload.take() {
                 put_byte_buffer(p);
@@ -20,7 +20,7 @@ impl Message {
             self.payload = None;
         }
         if self.flags & FLAG_CR_CXXH3 != Flags(0) {
-            h = check_crc(b, h)?;
+            h = check_crc(bytes, h)?;
         }
         // Extract subroute if any.
         if self.flags & FLAG_SUBROUTE != Flags(0) {
@@ -44,13 +44,13 @@ impl Message {
 
 // msgp.Unmarshaler + Op()
 pub trait Receiver: Send + Sync {
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>;
     fn op(&self) -> Op;
 }
 
 // msgp.MarshalSizer + Op()
 pub trait Sender: Send + Sync {
-    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>;
     fn msgsize(&self) -> usize;
     fn op(&self) -> Op;
 }
@@ -149,12 +149,12 @@ impl Default for PingMsg {
 
 // Verifies the trailing checksum of the message bytes `b` and returns `h` without it.
 #[inline]
-fn check_crc<'a>(b: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
+fn check_crc<'a>(bytes: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
     const HASH_LEN: usize = 4;
     if h.len() < HASH_LEN {
         return Err(anyhow!("want crc len 4, got {}", h.len()));
     }
-    let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - HASH_LEN]) as u32;
+    let got = xxhash_rust::xxh3::xxh3_64(&bytes[..bytes.len() - HASH_LEN]) as u32;
     let want = u32::from_le_bytes(h[h.len() - HASH_LEN..].try_into().unwrap());
     if got != want {
         return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));

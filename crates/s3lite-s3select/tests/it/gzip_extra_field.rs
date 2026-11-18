@@ -38,8 +38,8 @@ fn a_maximal_extra_field_is_skipped_and_the_payload_decodes() {
 #[test]
 fn an_extra_field_longer_than_the_stream_is_an_unexpected_eof() {
     for xlen in [4u16, 4096, 5000, 65535] {
-        let err = open(header_with_xlen(xlen, &[1, 2, 3])).unwrap_err();
-        assert_eq!(err, CompErr::UnexpectedEof, "xlen {xlen}");
+        let error = open(header_with_xlen(xlen, &[1, 2, 3])).unwrap_err();
+        assert_eq!(error, CompErr::UnexpectedEof, "xlen {xlen}");
     }
 }
 

@@ -26,14 +26,14 @@ pub fn dial(host_port: &str, secure: bool, tls: Option<Arc<rustls::ClientConfig>
     let authority: http::uri::Authority = host_port.parse().with_context(|| format!("bad peer address {host_port}"))?;
     let name = rustls::pki_types::ServerName::try_from(authority.host().trim_matches(['[', ']']).to_string()).map_err(|e| anyhow!("bad peer name {host_port}: {e}"))?;
     let tls = match (secure, tls) {
-        (true, Some(cfg)) => Some(tokio_rustls::TlsConnector::from(with_h2(cfg))),
+        (true, Some(config)) => Some(tokio_rustls::TlsConnector::from(with_h2(config))),
         (true, None) => return Err(anyhow!("no TLS configuration for the https peer {host_port}")),
         (false, _) => None,
     };
-    let addr = format!("{}:{}", authority.host(), authority.port_u16().unwrap_or(if secure { 443 } else { 80 }));
+    let address = format!("{}:{}", authority.host(), authority.port_u16().unwrap_or(if secure { 443 } else { 80 }));
     let connector = tower::service_fn(move |_: http::Uri| {
-        let (addr, name, tls) = (addr.clone(), name.clone(), tls.clone());
-        async move { connect(&addr, name, tls).await.map(TokioIo::new) }
+        let (address, name, tls) = (address.clone(), name.clone(), tls.clone());
+        async move { connect(&address, name, tls).await.map(TokioIo::new) }
     });
     Ok(typed(endpoint(&format!("http://{host_port}"))?.connect_with_connector_lazy(connector), key, secret))
 }
@@ -56,17 +56,17 @@ fn typed(channel: Channel, key: &str, secret: &str) -> Rpc {
     SiteClient::new(Signed::new(channel, key, secret)).max_decoding_message_size(MAX_MESSAGE).max_encoding_message_size(MAX_MESSAGE)
 }
 
-fn with_h2(cfg: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
-    if cfg.alpn_protocols.iter().any(|p| p == b"h2") {
-        return cfg;
+fn with_h2(config: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
+    if config.alpn_protocols.iter().any(|p| p == b"h2") {
+        return config;
     }
-    let mut cfg = (*cfg).clone();
-    cfg.alpn_protocols = vec![b"h2".to_vec()];
-    Arc::new(cfg)
+    let mut config = (*config).clone();
+    config.alpn_protocols = vec![b"h2".to_vec()];
+    Arc::new(config)
 }
 
-async fn connect(addr: &str, name: rustls::pki_types::ServerName<'static>, tls: Option<tokio_rustls::TlsConnector>) -> std::io::Result<Box<dyn Stream>> {
-    let tcp = tokio::net::TcpStream::connect(addr).await?;
+async fn connect(address: &str, name: rustls::pki_types::ServerName<'static>, tls: Option<tokio_rustls::TlsConnector>) -> std::io::Result<Box<dyn Stream>> {
+    let tcp = tokio::net::TcpStream::connect(address).await?;
     tcp.set_nodelay(true)?;
     match tls {
         Some(tls) => Ok(Box::new(tls.connect(name, tcp).await?)),

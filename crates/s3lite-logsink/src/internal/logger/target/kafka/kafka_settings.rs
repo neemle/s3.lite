@@ -9,11 +9,11 @@ pub fn sasl_mechanism(setting: &str) -> SaslMechanism {
 
 /// The `version` setting is only validated (`major.minor.patch[.build]`): the producer negotiates the protocol versions
 /// with the broker.
-pub fn validate_kafka_version(s: &str) -> Result<()> {
-    let parts: Vec<&str> = s.split('.').collect();
+pub fn validate_kafka_version(text: &str) -> Result<()> {
+    let parts: Vec<&str> = text.split('.').collect();
     let digits = |p: &&str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
     if (parts.len() != 3 && parts.len() != 4) || !parts.iter().all(digits) {
-        return Err(anyhow!("invalid version `{s}`"));
+        return Err(anyhow!("invalid version `{text}`"));
     }
     Ok(())
 }

@@ -43,14 +43,14 @@ pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_typ
 // decryptData
 pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_path: &str) -> Result<Vec<u8>> {
     let sys = auth.rt.sys_dirs();
-    if let Some(err) = ctx.err() {
-        return Err(err.into());
+    if let Some(error) = ctx.err() {
+        return Err(error.into());
     }
     if std::str::from_utf8(data).is_ok() {
         return Ok(data.to_vec());
     }
 
-    let mut err = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
+    let mut error = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
         Ok(pdata) => return Ok(pdata),
         Err(e) => e,
     };
@@ -63,17 +63,17 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
             Err(_) => {}
         }
         // Cancellation must not trigger the legacy associated-data fallback.
-        if let Some(err) = ctx.err() {
-            return Err(err.into());
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
         }
         match config::decrypt_bytes(&gkms, data, &kms::Context::from([
             (sys.meta().to_string(), obj_path.to_string()),
         ])).await {
             Ok(pdata) => return Ok(pdata),
-            Err(e) => err = e,
+            Err(e) => error = e,
         }
     }
-    Err(err)
+    Err(error)
 }
 
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that
@@ -84,8 +84,8 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
 // The drives must not be asked about such a key: on an erasure set each one
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
-pub(crate) fn iam_config_name_unstorable(obj_path: &str, sys: &SysDirs) -> bool {
-    if check_bucket_and_object_names(&Ctx::background(), sys, sys.meta(), obj_path).is_err() {
+pub(crate) fn iam_config_name_unstorable(obj_path: &str, sys_dirs: &SysDirs) -> bool {
+    if check_bucket_and_object_names(&Ctx::background(), sys_dirs, sys_dirs.meta(), obj_path).is_err() {
         return false;
     }
     for component in obj_path.split(SLASH_SEPARATOR) { // strings.SplitSeq

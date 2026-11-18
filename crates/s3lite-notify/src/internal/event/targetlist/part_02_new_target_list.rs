@@ -8,7 +8,7 @@ use super::*;
 // NewTargetList - creates TargetList.
 pub fn new_target_list(ctx: &Ctx) -> Arc<TargetList> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let (tx, rx) = tokio::sync::mpsc::channel::<AsyncEvent>(MAX_CONCURRENT_ASYNC_SEND);
+    let (sender, receiver) = tokio::sync::mpsc::channel::<AsyncEvent>(MAX_CONCURRENT_ASYNC_SEND);
     
     Arc::new(TargetList {
         current_send_calls: AtomicI64::new(0),
@@ -16,8 +16,8 @@ pub fn new_target_list(ctx: &Ctx) -> Arc<TargetList> {
         events_skipped: AtomicI64::new(0),
         events_errors_total: AtomicI64::new(0),
         targets: PlRwLock::new(HashMap::new()),
-        queue: tx,
-        queue_rx: Arc::new(tokio::sync::Mutex::new(rx)),
+        queue: sender,
+        queue_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         ctx: ctx,
         stat_lock: PlRwLock::new(()),
         target_stats: PlRwLock::new(HashMap::new()),

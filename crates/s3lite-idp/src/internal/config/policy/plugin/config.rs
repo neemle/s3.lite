@@ -51,18 +51,18 @@ impl Args {
     // Validate - validate opa configuration params.
     pub async fn ensure_valid(&self) -> Result<()> {
         let client = self.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
-        let mut req = client
+        let mut request = client
             .post(self.url.as_ref().ok_or_else(|| anyhow!("nil url"))?.string())
             .body(Vec::<u8>::new());
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
         if self.auth_token != "" {
-            req = req.header("Authorization", self.auth_token.clone());
+            request = request.header("Authorization", self.auth_token.clone());
         }
 
-        let resp = req.send().await?;
+        let response = request.send().await?;
         if let Some(f) = &self.close_resp_fn {
-            f(resp);
+            f(response);
         }
 
         Ok(())
@@ -116,8 +116,8 @@ pub async fn lookup_config(s: &config::Config, close_resp_fn: Option<Arc<dyn Fn(
     let get_cfg = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (val, _, _) = s.resolve_config_param(config::POLICY_PLUGIN_SUB_SYS, config::DEFAULT, cfg_param, false);
-        val
+        let (value, _, _) = s.resolve_config_param(config::POLICY_PLUGIN_SUB_SYS, config::DEFAULT, cfg_param, false);
+        value
     };
 
     let plugin_url = get_cfg(URL);
@@ -179,25 +179,25 @@ impl AuthZPlugin {
 
         let input_bytes = serde_json::to_vec(&body)?;
 
-        let mut req = self
+        let mut request = self
             .client
             .post(self.args.url.as_ref().unwrap().string())
             .body(input_bytes);
 
-        req = req.header("Content-Type", "application/json");
+        request = request.header("Content-Type", "application/json");
         if self.args.auth_token != "" {
-            req = req.header("Authorization", self.args.auth_token.clone());
+            request = request.header("Authorization", self.args.auth_token.clone());
         }
 
-        let mut resp = req.send().await?;
+        let mut response = request.send().await?;
         // TODO(port): defer o.args.CloseRespFn(resp.Body)
 
-        let sc = resp.status().as_u16();
+        let sc = response.status().as_u16();
         if !(200..300).contains(&sc) {
             return Err(anyhow!("authorization plugin returned HTTP {}", sc));
         }
         // Bound input and reject trailing data as well as absent/null decisions.
-        decode_decision(&read_bounded(&mut resp).await?)
+        decode_decision(&read_bounded(&mut response).await?)
     }
 }
 

@@ -56,9 +56,9 @@ impl BatchJobRequest {
     // which a run needs as it is, is not changed.
     pub fn redacted(&self) -> Result<BatchJobRequest> {
         let j = self;
-        let buf = j.marshal_msg(Vec::new())?;
+        let buffer = j.marshal_msg(Vec::new())?;
         let mut c = BatchJobRequest::default();
-        c.unmarshal_msg(&buf)?;
+        c.unmarshal_msg(&buffer)?;
         let redact = |s: &mut String| {
             if !s.is_empty() {
                 *s = REDACTED_TEXT.to_string();
@@ -82,12 +82,12 @@ impl BatchJobRequest {
     }
 }
 
-pub(crate) async fn notify_endpoint(repl: &ReplState, ctx: &Ctx, ri: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub(crate) async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, ri: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint.is_empty() {
         return Ok(());
     }
 
-    let buf = batch_job_info_json(ri)?;
+    let buffer = batch_job_info_json(ri)?;
 
     let ctx = ctx.with_timeout(Duration::from_secs(10));
 
@@ -97,11 +97,11 @@ pub(crate) async fn notify_endpoint(repl: &ReplState, ctx: &Ctx, ri: &BatchJobIn
             req = req.header("Authorization", token);
         }
 
-        let clnt = repl.instance_transport().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
-        let resp = xhttp::round_trip_ctx(&*clnt, &ctx, req.body(Bytes::from(buf))?).await?;
+        let clnt = replication.instance_transport().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+        let response = xhttp::round_trip_ctx(&*clnt, &ctx, req.body(Bytes::from(buffer))?).await?;
 
-        if resp.status() != ::http::StatusCode::OK {
-            return Err(anyhow!("{}", resp.status()));
+        if response.status() != ::http::StatusCode::OK {
+            return Err(anyhow!("{}", response.status()));
         }
 
         Ok(())
@@ -113,8 +113,8 @@ pub(crate) async fn notify_endpoint(repl: &ReplState, ctx: &Ctx, ri: &BatchJobIn
 
 impl BatchJobReplicateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn notify(&self, repl: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
-        notify_endpoint(repl, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
+    pub async fn notify(&self, replication: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
+        notify_endpoint(replication, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
     }
 }
 
@@ -125,40 +125,40 @@ impl BatchJobReplicateV1 {
 // destination's clock. Outside a lock-enabled bucket the metadata has no
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
-pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
+pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<(bool, bool)> {
     let mut retention = false;
     let mut legal_hold = false;
-    let cfg = buckets.bucket_object_lock_sys.get_value(bucket).await?;
+    let config = buckets.bucket_object_lock_sys.get_value(bucket).await?;
     let mut h = ::http::HeaderMap::new();
-    let entries: Vec<(String, String)> = meta.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let entries: Vec<(String, String)> = metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in entries {
         for name in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD] {
             if k.to_lowercase() == name.to_lowercase() {
                 xhttp::hdr::set(&mut h, name, &v);
-                meta.remove(&k);
+                metadata.remove(&k);
             }
         }
     }
-    if !cfg.lock_enabled {
+    if !config.lock_enabled {
         return Ok((false, false));
     }
     if !xhttp::hdr::get(&h, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() || !xhttp::hdr::get(&h, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() {
         // A copied retention may have expired already.
         let (mode, until) = objectlock::parse_object_lock_retention_headers(&h, true)?;
-        meta.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), mode.to_string());
-        meta.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), amztime::iso8601_format(until.time.unwrap_or_default()));
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), mode.to_string());
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), amztime::iso8601_format(until.time.unwrap_or_default()));
         retention = true;
-    } else if cfg.validity > chrono::Duration::zero() {
+    } else if config.validity > chrono::Duration::zero() {
         let now = objectlock::utc_now_ntp()?;
-        meta.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), cfg.mode.to_string());
-        meta.insert(
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), config.mode.to_string());
+        metadata.insert(
             xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(),
-            amztime::iso8601_format(now + cfg.validity),
+            amztime::iso8601_format(now + config.validity),
         );
     }
     if h.contains_key(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD) {
         let hold = objectlock::parse_object_lock_legal_hold_headers(&h)?;
-        meta.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), hold.status.to_string());
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), hold.status.to_string());
         legal_hold = true;
     }
     Ok((retention, legal_hold))
@@ -171,20 +171,20 @@ pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str,
 // The pull does not encrypt what it writes, so it supplies no encryption
 // values, whatever the source reports; and it does not read the destination
 // version it may replace, so the tags of that version are unknown.
-pub(crate) fn pull_authz_requests(bucket: &str, object: &str, version_id: &str, keeps_version: bool, opts: &ObjectOptions, retention: bool, legal_hold: bool) -> Vec<BatchAuthzRequest> {
+pub(crate) fn pull_authz_requests(bucket: &str, object: &str, version_id: &str, keeps_version: bool, options: &ObjectOptions, retention: bool, legal_hold: bool) -> Vec<BatchAuthzRequest> {
     let mut values: HashMap<String, Vec<String>> = HashMap::new();
-    let meta = CaseInsensitiveMap(&opts.user_defined);
+    let metadata = CaseInsensitiveMap(&options.user_defined);
     if retention {
-        let mode = meta.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).0;
-        let until = meta.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).0;
+        let mode = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).0;
+        let until = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).0;
         values.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![mode]);
         values.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![until]);
     }
     if legal_hold {
-        let hold = meta.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).0;
+        let hold = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).0;
         values.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![hold]);
     }
-    let (tag_str, has_tags) = meta.lookup(xhttp::AMZ_OBJECT_TAGGING);
+    let (tag_str, has_tags) = metadata.lookup(xhttp::AMZ_OBJECT_TAGGING);
     if has_tags && !tag_str.is_empty()
         && let Ok(t) = tags::parse_object_tags(&tag_str) {
             let m = t.to_map();

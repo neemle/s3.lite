@@ -113,8 +113,8 @@ pub mod go_duration_ns {
         s.serialize_i64(*v)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<i64, D::Error> {
-        match Raw::deserialize(d)? {
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<i64, D::Error> {
+        match Raw::deserialize(deserializer)? {
             Raw::Int(i) => Ok(i),
             Raw::Float(f) => Ok(f as i64),
             Raw::Null(()) => Ok(0),
@@ -211,11 +211,11 @@ impl BatchJobSnowball {
             }
             .into());
         }
-        if let Err(err) = units::parse_bytes(self.smaller_than.as_ref().unwrap()) {
+        if let Err(error) = units::parse_bytes(self.smaller_than.as_ref().unwrap()) {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
-                msg: err.to_string(),
+                msg: error.to_string(),
             }
             .into());
         }
@@ -241,12 +241,12 @@ impl BatchJobSizeFilter {
     // - sf.LowerBound < sz, when sf.LowerBound alone is specified
     // - sz < sf.UpperBound, when sf.UpperBound alone is specified
     // - sf.LowerBound < sz < sf.UpperBound when both are specified,
-    pub fn in_range(&self, sz: i64) -> bool {
-        if self.upper_bound.0 > 0 && sz > self.upper_bound.0 {
+    pub fn in_range(&self, size: i64) -> bool {
+        if self.upper_bound.0 > 0 && size > self.upper_bound.0 {
             return false;
         }
 
-        if self.lower_bound.0 > 0 && sz < self.lower_bound.0 {
+        if self.lower_bound.0 > 0 && size < self.lower_bound.0 {
             return false;
         }
         true
@@ -272,14 +272,14 @@ pub(crate) struct BatchJobSize(pub i64);
 
 // serde glue for BatchJobSize (stands in for yaml.Unmarshaler / json int64)
 impl<'de> Deserialize<'de> for BatchJobSize {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Raw {
             S(String),
             I(i64),
         }
-        match Raw::deserialize(d)? {
+        match Raw::deserialize(deserializer)? {
             Raw::S(s) => units::parse_bytes(&s)
                 .map(|v| BatchJobSize(v as i64))
                 .map_err(serde::de::Error::custom),

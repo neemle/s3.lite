@@ -30,8 +30,8 @@ fn aes256_and_kms_documents_parse() {
 
 #[test]
 fn the_key_id_drops_the_server_arn_prefix() {
-    let cfg = parse(&rule("aws:kms", "arn:aws:kms:my-key")).unwrap();
-    assert_eq!(cfg.key_id(), "my-key");
+    let config = parse(&rule("aws:kms", "arn:aws:kms:my-key")).unwrap();
+    assert_eq!(config.key_id(), "my-key");
 }
 
 #[test]
@@ -44,15 +44,15 @@ fn invalid_documents_are_refused() {
         ("kms without key", rule("aws:kms", ""), "missing"),
     ];
     for (name, body, needle) in cases {
-        let err = parse(&body).expect_err(name);
-        assert!(err.to_string().contains(needle), "{name}: {err}");
+        let error = parse(&body).expect_err(name);
+        assert!(error.to_string().contains(needle), "{name}: {error}");
     }
 }
 
 #[test]
 fn serialization_keeps_the_on_disk_root_element() {
-    let cfg = parse(&rule("aws:kms", "k1")).unwrap();
-    let xml = quick_xml::se::to_string(&cfg).unwrap();
+    let config = parse(&rule("aws:kms", "k1")).unwrap();
+    let xml = quick_xml::se::to_string(&config).unwrap();
     assert!(xml.starts_with("<ServerSideEncryptionConfiguration"), "{xml}");
     assert!(
         xml.contains("<SSEAlgorithm>aws:kms</SSEAlgorithm>") && xml.contains("<KMSMasterKeyID>k1</KMSMasterKeyID>"),
@@ -62,16 +62,16 @@ fn serialization_keeps_the_on_disk_root_element() {
 }
 
 /// The first value of a header, "" when it is absent.
-fn get<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
-    h.get(k).map_or("", |v| v.to_str().unwrap())
+fn get<'a>(headers: &'a HeaderMap, key: &str) -> &'a str {
+    headers.get(key).map_or("", |v| v.to_str().unwrap())
 }
 
-fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) -> HeaderMap {
+fn apply(config: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) -> HeaderMap {
     let mut h = HeaderMap::new();
     for (k, v) in headers {
         h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
     }
-    BucketSSEConfig::apply(cfg, &mut h, ApplyOptions { auto_encrypt: auto });
+    BucketSSEConfig::apply(config, &mut h, ApplyOptions { auto_encrypt: auto });
     h
 }
 

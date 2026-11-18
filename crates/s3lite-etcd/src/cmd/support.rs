@@ -15,13 +15,13 @@ pub struct Options {
 }
 
 /// etcdLogIf - logs `err` under the subsystem "etcd" (Go `cmd/logging.go`).
-pub fn etcd_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, logger::Subsys::ETCD, err, err_kind);
+pub fn etcd_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::ETCD, error, err_kind);
 }
 
 /// etcdLogOnceIf - like `etcdLogIf`, once per (id, error) pair.
-pub fn etcd_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
-    logger::subsys_log_once_if(ctx, logger::Subsys::ETCD, err, id, err_kind);
+pub fn etcd_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::ETCD, error, id, err_kind);
 }
 
 // ConfigError - failures of the config store (object layer or etcd).

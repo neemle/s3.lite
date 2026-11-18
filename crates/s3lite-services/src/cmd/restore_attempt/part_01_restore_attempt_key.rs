@@ -21,11 +21,11 @@ impl RestoreAttemptGeneration for RestoreAttempt {
     // the only ongoing marker there: holding one of several is not enough.
     fn owns_generation(&self, r#gen: &RestoreGeneration, bucket: &str, object: &str) -> bool {
         let a = self;
-        let oi = r#gen.fi.to_object_info(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
+        let object_info = r#gen.fi.to_object_info(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
         if !r#gen.split {
-            return a.owns(&oi);
+            return a.owns(&object_info);
         }
-        a.targets(&oi) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.id).copied().unwrap_or(false)
+        a.targets(&object_info) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.id).copied().unwrap_or(false)
     }
 }
 
@@ -119,8 +119,8 @@ pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8)
         o.meta_sys.shift_remove(*k);
     }
     v.object_v2 = Some(Box::new(o));
-    let Ok(meta) = v.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
-    (version_revision(&XlMetaV2ShallowVersion { header: v.header(), meta }, XL_META_VERSION), true)
+    let Ok(metadata) = v.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
+    (version_revision(&XlMetaV2ShallowVersion { header: v.header(), meta: metadata }, XL_META_VERSION), true)
 }
 
 // local type revision struct { ver, metaV, count } of readRestoreGeneration

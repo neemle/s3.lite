@@ -5,10 +5,10 @@ use crate::prelude::*;
 use super::*;
 
 // replication metrics for each node - published to the cluster endpoint with nodename as label
-pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_replication_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     const ONLINE: i32 = 1;
@@ -112,12 +112,12 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
                 MetricV2 { description: get_cluster_repl_mrf_dropped_bytes_md(), value: qs.mrf_stats.total_dropped_bytes as f64, ..Default::default() },
             ];
         }
-        for (ep, health) in app.repl.bucket_target_sys.read().clone().unwrap().health_stats().iter() {
+        for (endpoint, health) in app.repl.bucket_target_sys.read().clone().unwrap().health_stats().iter() {
             // link latency current
             let mut m = MetricV2 {
                 description: get_cluster_rep_link_latency_curr_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -128,7 +128,7 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
             let mut m = MetricV2 {
                 description: get_cluster_rep_link_latency_avg_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -139,7 +139,7 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
             let mut m = MetricV2 {
                 description: get_cluster_rep_link_latency_max_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -149,7 +149,7 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
             let mut link_online_m = MetricV2 {
                 description: get_cluster_rep_link_online_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -162,7 +162,7 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
             let mut offline_duration = MetricV2 {
                 description: get_cluster_rep_link_curr_offline_duration_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -176,7 +176,7 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
             let mut downtime_duration = MetricV2 {
                 description: get_cluster_rep_link_total_offline_duration_md(),
                 variable_labels: HashMap::from([
-                    ("endpoint".to_string(), ep.clone()),
+                    ("endpoint".to_string(), endpoint.clone()),
                 ]),
                 ..Default::default()
             };
@@ -190,10 +190,10 @@ pub(crate) fn get_replication_node_metrics(app: &'static AppState, opts: Metrics
 }
 
 // replication metrics for site replication
-pub(crate) fn get_replication_site_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_replication_site_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
@@ -203,8 +203,8 @@ pub(crate) fn get_replication_site_metrics(app: &'static AppState, opts: Metrics
         if app.repl.site_replication_sys.is_enabled() {
             let m = match app.repl.site_replication_sys.get_site_metrics().await {
                 Ok(m) => m,
-                Err(err) => {
-                    metrics_log_if(&GLOBAL_CONTEXT, err, &[]);
+                Err(error) => {
+                    metrics_log_if(&GLOBAL_CONTEXT, error, &[]);
                     return ml;
                 }
             };

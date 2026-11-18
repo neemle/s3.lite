@@ -7,13 +7,13 @@
 
 /// Rewrite a quick-xml document into the byte form Go's encoding/xml produces: `<X/>` becomes `<X></X>` and character
 /// data and attribute values are escaped like `xml.EscapeText`. Idempotent; declarations, comments and CDATA stay.
-pub fn go_style(s: &str) -> String {
-    rewrite(s, false)
+pub fn go_style(text: &str) -> String {
+    rewrite(text, false)
 }
 
 /// [`go_style`] for the s3.lite xxml encoder (ListObjects responses): control characters are escaped differently.
-pub fn go_style_lenient(s: &str) -> String {
-    rewrite(s, true)
+pub fn go_style_lenient(text: &str) -> String {
+    rewrite(text, true)
 }
 
 /// Escape one character like `xml.EscapeText`. In lenient mode the control characters 0x00..0x07 become numeric
@@ -40,10 +40,10 @@ fn in_xml_range(c: char) -> bool {
 
 /// The bytes a Go string holds for a Rust String made by `msgp::GoStringFromBytes` (invalid bytes escaped as U+FDD0
 /// followed by U+F700+byte, a genuine U+FDD0 doubled).
-fn go_string_bytes(s: &str) -> Vec<u8> {
-    let mut out: Vec<u8> = Vec::with_capacity(s.len());
-    let mut it = s.chars().peekable();
-    let mut buf = [0u8; 4];
+fn go_string_bytes(text: &str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(text.len());
+    let mut it = text.chars().peekable();
+    let mut buffer = [0u8; 4];
     while let Some(c) = it.next() {
         match (c, it.peek().copied()) {
             ('\u{FDD0}', Some(n)) if (0xF780..=0xF7FF).contains(&(n as u32)) => {
@@ -52,9 +52,9 @@ fn go_string_bytes(s: &str) -> Vec<u8> {
             }
             ('\u{FDD0}', Some('\u{FDD0}')) => {
                 it.next();
-                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+                out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
             }
-            _ => out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes()),
+            _ => out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes()),
         }
     }
     out
@@ -120,33 +120,33 @@ fn escape_text(out: &mut String, raw: &str, lenient: bool) {
 }
 
 /// The end (exclusive) of the markup that starts at `i`: `needle` closes it, the end of input ends it too.
-fn end_after(s: &str, i: usize, needle: &str) -> usize {
-    s[i..].find(needle).map_or(s.len(), |p| i + p + needle.len())
+fn end_after(text: &str, i: usize, needle: &str) -> usize {
+    text[i..].find(needle).map_or(text.len(), |p| i + p + needle.len())
 }
 
 /// Declarations, processing instructions, comments and CDATA sections are copied through.
-fn copy_declaration(s: &str, i: usize, out: &mut String) -> usize {
-    let tail = &s[i..];
+fn copy_declaration(text: &str, i: usize, out: &mut String) -> usize {
+    let tail = &text[i..];
     let end = if tail.starts_with("<![CDATA[") {
-        end_after(s, i, "]]>")
+        end_after(text, i, "]]>")
     } else if tail.starts_with("<!--") {
-        end_after(s, i, "-->")
+        end_after(text, i, "-->")
     } else {
-        end_after(s, i, ">")
+        end_after(text, i, ">")
     };
-    out.push_str(&s[i..end]);
+    out.push_str(&text[i..end]);
     end
 }
 
 /// A start tag: the name, the attributes with escaped values, the optional self closing slash (written as a pair).
-fn rewrite_start_tag(s: &str, i: usize, out: &mut String, lenient: bool) -> usize {
-    let b = s.as_bytes();
+fn rewrite_start_tag(text: &str, i: usize, out: &mut String, lenient: bool) -> usize {
+    let b = text.as_bytes();
     let is_end = |c: u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n' | b'/' | b'>');
     let name_end = (i + 1..b.len()).find(|&j| is_end(b[j])).unwrap_or(b.len());
-    let name = &s[i + 1..name_end];
+    let name = &text[i + 1..name_end];
     out.push('<');
     out.push_str(name);
-    let (end, self_closing) = rewrite_attributes(s, name_end, out, lenient);
+    let (end, self_closing) = rewrite_attributes(text, name_end, out, lenient);
     out.push('>');
     if self_closing {
         out.push_str(&format!("</{}>", name));
@@ -155,15 +155,15 @@ fn rewrite_start_tag(s: &str, i: usize, out: &mut String, lenient: bool) -> usiz
 }
 
 /// The attributes up to the end of the tag; returns the position after it and whether it was `/>`.
-fn rewrite_attributes(s: &str, mut j: usize, out: &mut String, lenient: bool) -> (usize, bool) {
-    let b = s.as_bytes();
+fn rewrite_attributes(text: &str, mut j: usize, out: &mut String, lenient: bool) -> (usize, bool) {
+    let b = text.as_bytes();
     while j < b.len() {
         match b[j] {
             b'>' => return (j + 1, false),
             b'/' if b.get(j + 1) == Some(&b'>') => return (j + 2, true),
-            q @ (b'"' | b'\'') => j = rewrite_attr_value(s, j, q as char, out, lenient),
+            q @ (b'"' | b'\'') => j = rewrite_attr_value(text, j, q as char, out, lenient),
             _ => {
-                let ch = s[j..].chars().next().unwrap_or('>');
+                let ch = text[j..].chars().next().unwrap_or('>');
                 out.push(ch);
                 j += ch.len_utf8();
             }
@@ -172,31 +172,31 @@ fn rewrite_attributes(s: &str, mut j: usize, out: &mut String, lenient: bool) ->
     (j, false)
 }
 
-fn rewrite_attr_value(s: &str, j: usize, quote: char, out: &mut String, lenient: bool) -> usize {
-    let close = s[j + 1..].find(quote).map_or(s.len(), |p| j + 1 + p);
+fn rewrite_attr_value(text: &str, j: usize, quote: char, out: &mut String, lenient: bool) -> usize {
+    let close = text[j + 1..].find(quote).map_or(text.len(), |p| j + 1 + p);
     out.push('"');
-    escape_text(out, &s[j + 1..close], lenient);
+    escape_text(out, &text[j + 1..close], lenient);
     out.push('"');
-    (close + 1).min(s.len())
+    (close + 1).min(text.len())
 }
 
-fn rewrite(s: &str, lenient: bool) -> String {
-    let mut out = String::with_capacity(s.len() + s.len() / 8);
+fn rewrite(text: &str, lenient: bool) -> String {
+    let mut out = String::with_capacity(text.len() + text.len() / 8);
     let mut i = 0usize;
-    while i < s.len() {
-        let tail = &s[i..];
+    while i < text.len() {
+        let tail = &text[i..];
         i = if !tail.starts_with('<') {
-            let j = tail.find('<').map_or(s.len(), |p| i + p);
-            escape_text(&mut out, &s[i..j], lenient);
+            let j = tail.find('<').map_or(text.len(), |p| i + p);
+            escape_text(&mut out, &text[i..j], lenient);
             j
         } else if tail.starts_with("<?") || tail.starts_with("<!") {
-            copy_declaration(s, i, &mut out)
+            copy_declaration(text, i, &mut out)
         } else if tail.starts_with("</") {
-            let end = end_after(s, i, ">");
-            out.push_str(&s[i..end]);
+            let end = end_after(text, i, ">");
+            out.push_str(&text[i..end]);
             end
         } else {
-            rewrite_start_tag(s, i, &mut out, lenient)
+            rewrite_start_tag(text, i, &mut out, lenient)
         };
     }
     out

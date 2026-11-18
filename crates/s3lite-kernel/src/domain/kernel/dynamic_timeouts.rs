@@ -25,9 +25,9 @@ pub struct DynamicTimeoutOpts {
     pub retry_interval: Duration,
 }
 
-pub fn new_dynamic_timeout_with_opts(opts: DynamicTimeoutOpts) -> Arc<DynamicTimeout> {
-    let mut dt = new_dynamic_timeout(opts.timeout, opts.minimum);
-    Arc::get_mut(&mut dt).unwrap().retry_interval = opts.retry_interval;
+pub fn new_dynamic_timeout_with_opts(options: DynamicTimeoutOpts) -> Arc<DynamicTimeout> {
+    let mut dt = new_dynamic_timeout(options.timeout, options.minimum);
+    Arc::get_mut(&mut dt).unwrap().retry_interval = options.retry_interval;
     dt
 }
 

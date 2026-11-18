@@ -102,8 +102,8 @@ pub(crate) fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResync
 pub(crate) static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
 
 /// parse size from content-range header
-pub(crate) fn parse_size_from_content_range(h: &::http::HeaderMap) -> Result<i64> {
-    let cr = xhttp::hdr::get(h, xhttp::CONTENT_RANGE);
+pub(crate) fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Result<i64> {
+    let cr = xhttp::hdr::get(headers, xhttp::CONTENT_RANGE);
     if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
     }
@@ -121,11 +121,11 @@ pub(crate) fn parse_size_from_content_range(h: &::http::HeaderMap) -> Result<i64
 }
 
 pub fn extract_replicate_diff_opts(q: &url::Values) -> admin_types::ReplDiffOpts {
-    let mut opts = admin_types::ReplDiffOpts::default();
-    opts.verbose = q.get_value("verbose") == "true";
-    opts.arn = q.get_value("arn");
-    opts.prefix = q.get_value("prefix");
-    opts
+    let mut options = admin_types::ReplDiffOpts::default();
+    options.verbose = q.get_value("verbose") == "true";
+    options.arn = q.get_value("arn");
+    options.prefix = q.get_value("prefix");
+    options
 }
 
 pub(crate) static REPLICATION_MRF_DIR: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, REPLICATION_DIR, SLASH_SEPARATOR, "mrf"));

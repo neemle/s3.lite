@@ -35,9 +35,9 @@ pub(crate) async fn bucket_cors(Extension(call): Extension<SharedCall>, mut req:
         return next.run(req).await;
     };
     match rules_of(call.state, &call.bucket()) {
-        Rules::Bucket(cfg) => {
+        Rules::Bucket(config) => {
             req.extensions_mut().insert(BucketGoverned);
-            serve_with_rules(&cfg, &origin, req, next).await
+            serve_with_rules(&config, &origin, req, next).await
         }
         Rules::Global if is_preflight(&req) => next.run(req).await,
         Rules::Global => on_global_path(next.run(req).await),
@@ -53,8 +53,8 @@ fn is_preflight(req: &Request) -> bool {
     req.method() == Method::OPTIONS && req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD)
 }
 
-fn origin_of(h: &HeaderMap) -> Option<String> {
-    h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).filter(|o| !o.is_empty()).map(str::to_string)
+fn origin_of(headers: &HeaderMap) -> Option<String> {
+    headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).filter(|o| !o.is_empty()).map(str::to_string)
 }
 
 fn rules_of(state: &AppState, bucket: &str) -> Rules {
@@ -63,8 +63,8 @@ fn rules_of(state: &AppState, bucket: &str) -> Rules {
         return Rules::Global;
     }
     match sys.as_ref().map(|s| s.get_resident_cors_config(bucket)) {
-        Some(Ok((cfg, _))) => Rules::Bucket(cfg),
-        Some(Err(err)) if s3lite_errkit::has(&err, &ConfigError::NotFound) => Rules::Global,
+        Some(Ok((config, _))) => Rules::Bucket(config),
+        Some(Err(error)) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Rules::Global,
         _ => Rules::Unavailable,
     }
 }
@@ -127,31 +127,31 @@ fn preflight(cfg: &Config, origin: &str, method: &str, req_headers: &HeaderMap) 
 }
 
 /// `*` is answered as `*` without credentials, any other matching origin is echoed with credentials allowed.
-fn origin_headers(h: &mut HeaderMap, allowed: &str, origin: &str) {
+fn origin_headers(headers: &mut HeaderMap, allowed: &str, origin: &str) {
     if allowed == "*" {
-        set(h, header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-        h.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
+        set(headers, header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        headers.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
         return;
     }
-    set(h, header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
-    set(h, header::ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
+    set(headers, header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+    set(headers, header::ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
 }
 
-fn expose(h: &mut HeaderMap, names: &[String]) {
+fn expose(headers: &mut HeaderMap, names: &[String]) {
     if !names.is_empty() {
-        set(h, header::ACCESS_CONTROL_EXPOSE_HEADERS, &names.join(", "));
+        set(headers, header::ACCESS_CONTROL_EXPOSE_HEADERS, &names.join(", "));
     }
 }
 
-fn set(h: &mut HeaderMap, name: HeaderName, value: &str) {
+fn set(headers: &mut HeaderMap, name: HeaderName, value: &str) {
     if let Ok(v) = HeaderValue::from_str(value) {
-        h.insert(name, v);
+        headers.insert(name, v);
     }
 }
 
-fn vary(h: &mut HeaderMap, names: &[HeaderName]) {
+fn vary(headers: &mut HeaderMap, names: &[HeaderName]) {
     for name in names {
-        h.append(header::VARY, HeaderValue::from_str(name.as_str()).unwrap_or(HeaderValue::from_static("Origin")));
+        headers.append(header::VARY, HeaderValue::from_str(name.as_str()).unwrap_or(HeaderValue::from_static("Origin")));
     }
 }
 
@@ -182,8 +182,8 @@ fn strip_cors(mut resp: Response) -> Response {
 const CORS_VARY: [&str; 3] = ["origin", "access-control-request-method", "access-control-request-headers"];
 
 /// A comma-separated header list as trimmed, non-empty values.
-fn split_and_trim(s: &str) -> Vec<String> {
-    s.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
+fn split_and_trim(text: &str) -> Vec<String> {
+    text.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
 }
 
 /// The global policy (`api cors_allow_origin`, default `*`): the origins that match one of the patterns are echoed back

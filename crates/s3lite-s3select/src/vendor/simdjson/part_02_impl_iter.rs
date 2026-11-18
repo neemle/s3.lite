@@ -20,10 +20,10 @@ impl Iter {
 
     /// AdvanceIter will read the type of the next element and fill dst with the element.
     /// For a root iterator (ParsedJson.Iter) elements are Type::Root.
-    pub(crate) fn advance_iter(&mut self, dst: &mut Iter) -> Result<Type> {
+    pub(crate) fn advance_iter(&mut self, destination: &mut Iter) -> Result<Type> {
         if let Some(roots) = &self.roots {
             if self.idx < roots.len() {
-                *dst = Iter { node: Some(roots[self.idx].clone()), roots: None, idx: 0, is_root: true };
+                *destination = Iter { node: Some(roots[self.idx].clone()), roots: None, idx: 0, is_root: true };
                 self.idx += 1;
                 return Ok(Type::Root);
             }
@@ -33,17 +33,17 @@ impl Iter {
             Some(n) => match &*n {
                 Node::Array(a) => {
                     if self.idx < a.len() {
-                        *dst = Iter::of(a[self.idx].clone());
+                        *destination = Iter::of(a[self.idx].clone());
                         self.idx += 1;
-                        return Ok(dst.type_());
+                        return Ok(destination.type_());
                     }
                     Ok(Type::None)
                 }
                 Node::Object(o) => {
                     if self.idx < o.len() {
-                        *dst = Iter::of(o[self.idx].1.clone());
+                        *destination = Iter::of(o[self.idx].1.clone());
                         self.idx += 1;
-                        return Ok(dst.type_());
+                        return Ok(destination.type_());
                     }
                     Ok(Type::None)
                 }
@@ -54,13 +54,13 @@ impl Iter {
     }
 
     /// Root returns the type of the root element and an iterator for its content.
-    pub fn root(&self, dst: Option<&mut Iter>) -> Result<(Type, Option<Iter>)> {
+    pub fn root(&self, destination: Option<&mut Iter>) -> Result<(Type, Option<Iter>)> {
         if !self.is_root {
             return Err(anyhow!("value is not a root element"));
         }
         let inner = Iter { node: self.node.clone(), roots: None, idx: 0, is_root: false };
         let t = inner.type_();
-        if let Some(d) = dst {
+        if let Some(d) = destination {
             *d = inner.clone();
         }
         Ok((t, Some(inner)))
@@ -141,11 +141,11 @@ impl Iter {
     }
 
     /// Object will return the next element as an object.
-    pub fn object(&self, dst: Option<&mut Object>) -> Result<Object> {
+    pub fn object(&self, destination: Option<&mut Object>) -> Result<Object> {
         match &**self.n()? {
             Node::Object(_) => {
                 let o = Object { node: self.node.clone() };
-                if let Some(d) = dst {
+                if let Some(d) = destination {
                     *d = o.clone();
                 }
                 Ok(o)
@@ -155,11 +155,11 @@ impl Iter {
     }
 
     /// Array will return the next element as an array.
-    pub fn array(&self, dst: Option<&mut Array>) -> Result<Array> {
+    pub fn array(&self, destination: Option<&mut Array>) -> Result<Array> {
         match &**self.n()? {
             Node::Array(_) => {
                 let a = Array { node: self.node.clone() };
-                if let Some(d) = dst {
+                if let Some(d) = destination {
                     *d = a.clone();
                 }
                 Ok(a)
@@ -194,11 +194,11 @@ pub(super) fn node_to_any(n: &Arc<Node>) -> Result<crate::internal::s3select::sq
         Node::Float(f) => Some(Arc::new(*f)),
         Node::Str(s) => Some(Arc::new(s.clone())),
         Node::Array(a) => {
-            let mut dst: Vec<crate::internal::s3select::sql::Any> = Vec::with_capacity(a.len());
+            let mut destination: Vec<crate::internal::s3select::sql::Any> = Vec::with_capacity(a.len());
             for e in a.iter() {
-                dst.push(node_to_any(e)?);
+                destination.push(node_to_any(e)?);
             }
-            Some(Arc::new(dst))
+            Some(Arc::new(destination))
         }
         Node::Object(_) => Some(Arc::new(Object { node: Some(n.clone()) })),
     })
@@ -267,18 +267,18 @@ impl Object {
     }
 
     /// FindKey will return a single named element (the last one if a key is duplicated).
-    pub(crate) fn find_key(&self, key: &str, dst: Option<&mut Element>) -> Option<Element> {
+    pub(crate) fn find_key(&self, key: &str, destination: Option<&mut Element>) -> Option<Element> {
         let (k, v) = self.entries().iter().rev().find(|(k, _)| k == key)?;
         let e = Element { name: k.clone(), iter: Iter::of(v.clone()) };
-        if let Some(d) = dst {
+        if let Some(d) = destination {
             *d = e.clone();
         }
         Some(e)
     }
 
     /// Parse all elements of the object.
-    pub fn parse_text(&self, dst: Option<Elements>) -> Result<Elements> {
-        let mut out = dst.unwrap_or_default();
+    pub fn parse_text(&self, destination: Option<Elements>) -> Result<Elements> {
+        let mut out = destination.unwrap_or_default();
         out.elements.clear();
         out.index.clear();
         for (i, (k, v)) in self.entries().iter().enumerate() {

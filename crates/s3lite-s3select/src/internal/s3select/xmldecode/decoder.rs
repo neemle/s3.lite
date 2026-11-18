@@ -123,8 +123,8 @@ impl<'a> Decoder<'a> {
         self.depth
     }
 
-    pub(super) fn syntax_error(&self, msg: &str) -> XmlErr {
-        XmlErr::Syntax { msg: msg.to_string(), line: self.line }
+    pub(super) fn syntax_error(&self, message: &str) -> XmlErr {
+        XmlErr::Syntax { msg: message.to_string(), line: self.line }
     }
 
     fn eof_on_top(&self) -> bool {

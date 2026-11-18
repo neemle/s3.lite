@@ -39,18 +39,18 @@ pub(crate) fn verify_minisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Re
     let is_key_line = |l: &&str| !l.is_empty() && !l.starts_with("untrusted comment:");
     let line = pubkey.lines().map(str::trim).find(is_key_line).unwrap_or("");
     let key = minisign_verify::PublicKey::from_base64(line).map_err(|e| anyhow!("invalid minisign public key: {}", e))?;
-    let sig = std::str::from_utf8(signature).map_err(|_| anyhow!("invalid minisign signature file"))?;
-    let sig = minisign_verify::Signature::decode(sig).map_err(|e| anyhow!("invalid minisign signature: {}", e))?;
-    key.verify(data, &sig, true).map_err(|e| anyhow!("signature verification failed: {}", e))
+    let signal = std::str::from_utf8(signature).map_err(|_| anyhow!("invalid minisign signature file"))?;
+    let signal = minisign_verify::Signature::decode(signal).map_err(|e| anyhow!("invalid minisign signature: {}", e))?;
+    key.verify(data, &signal, true).map_err(|e| anyhow!("signature verification failed: {}", e))
 }
 
 /// Downloads the minisign signature file.
 pub(crate) async fn download_signature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
-    let resp = transport.get(url).send().await?;
-    if !resp.status().is_success() {
-        return Err(anyhow!("downloading the signature from {} returned {}", url, resp.status()));
+    let response = transport.get(url).send().await?;
+    if !response.status().is_success() {
+        return Err(anyhow!("downloading the signature from {} returned {}", url, response.status()));
     }
-    Ok(resp.bytes().await?.to_vec())
+    Ok(response.bytes().await?.to_vec())
 }
 
 /// Reads the new binary from `update`, verifies the checksum and the signature `(public key, signature file)` when
@@ -65,8 +65,8 @@ pub(crate) fn stage_binary(mut update: impl Read, sha256: &[u8], signature: Opti
             return Err(anyhow!("Updated file has wrong checksum. Expected: {}, got: {}", want, got));
         }
     }
-    if let Some((pubkey, sig)) = signature {
-        verify_minisign(pubkey, sig, &data)?;
+    if let Some((pubkey, signal)) = signature {
+        verify_minisign(pubkey, signal, &data)?;
     }
     let staged = staged_path(&current_exe_path()?);
     let mut fp = create_staged(&staged)?;
@@ -101,11 +101,11 @@ mod tests {
         let mut pk = b"Ed".to_vec();
         pk.extend_from_slice(&key_id);
         pk.extend_from_slice(sk.verifying_key().as_bytes());
-        let sig = if prehashed { sk.sign(blake2::Blake2b512::digest(data).as_slice()) } else { sk.sign(data) };
+        let signal = if prehashed { sk.sign(blake2::Blake2b512::digest(data).as_slice()) } else { sk.sign(data) };
         let mut blob = if prehashed { b"ED".to_vec() } else { b"Ed".to_vec() };
         blob.extend_from_slice(&key_id);
-        blob.extend_from_slice(&sig.to_bytes());
-        let mut g = sig.to_bytes().to_vec();
+        blob.extend_from_slice(&signal.to_bytes());
+        let mut g = signal.to_bytes().to_vec();
         g.extend_from_slice(trusted.as_bytes());
         let global = sk.sign(&g);
         let file = format!("untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {}\n{}\n", B64.encode(blob), trusted, B64.encode(global.to_bytes()));

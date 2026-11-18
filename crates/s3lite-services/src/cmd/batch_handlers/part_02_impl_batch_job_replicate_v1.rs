@@ -36,12 +36,12 @@ impl BatchJobReplicateV1 {
             if marker_version.is_empty() {
                 marker_version = NULL_VERSION_ID.to_string();
             }
-            for req in [
+            for request in [
                 BatchAuthzRequest { action: policy::DELETE_OBJECT_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
                 BatchAuthzRequest { action: policy::DELETE_OBJECT_VERSION_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
                 BatchAuthzRequest { action: policy::REPLICATE_DELETE_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
             ] {
-                p.authorize(req).await?;
+                p.authorize(request).await?;
             }
             api.delete_object(
                 ctx,
@@ -68,7 +68,7 @@ impl BatchJobReplicateV1 {
 
         let mut user_defined = clone_mss(&src_obj_info.user_defined);
         let (retention, legal_hold) = batch_pull_object_lock(&app.buckets, &tgt_bucket, &mut user_defined).await?;
-        let mut opts = ObjectOptions {
+        let mut options = ObjectOptions {
             version_id: version_id.clone(),
             versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&tgt_bucket, &tgt_object).await,
             version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&tgt_bucket, &tgt_object).await,
@@ -80,42 +80,42 @@ impl BatchJobReplicateV1 {
             ..Default::default()
         };
         if crypto::S3.is_encrypted(&src_obj_info.user_defined) {
-            opts.server_side_encryption = Some(encrypt::new_sse());
+            options.server_side_encryption = Some(encrypt::new_sse());
         }
         // The version the write replaces or creates: the source's version ID it
         // keeps, or the null version of a destination that does not version
         // the key. A versioned destination gives a write without an ID a new one.
         let mut write_version = version_id.clone();
-        if write_version.is_empty() && !opts.versioned {
+        if write_version.is_empty() && !options.versioned {
             write_version = NULL_VERSION_ID.to_string();
         }
-        for req in pull_authz_requests(&tgt_bucket, &tgt_object, &write_version, !version_id.is_empty(), &opts, retention, legal_hold) {
-            p.authorize(req).await?;
+        for request in pull_authz_requests(&tgt_bucket, &tgt_object, &write_version, !version_id.is_empty(), &options, retention, legal_hold) {
+            p.authorize(request).await?;
         }
         let slc: Vec<&str> = src_obj_info.e_tag.split('-').collect();
         if slc.len() == 2 {
             let parts_count: i64 = slc[1].parse::<i64>()?;
-            return r.copy_with_multipartfrom_source(ctx, api, core, src_obj_info, opts, parts_count).await;
+            return r.copy_with_multipartfrom_source(ctx, api, core, src_obj_info, options, parts_count).await;
         }
         let mut gopts = s3c::GetObjectOptions { version_id: src_obj_info.version_id.clone(), ..Default::default() };
         gopts.set_match_e_tag(&src_obj_info.e_tag)?;
-        let (rd, obj_info, _) = match core.get_object(ctx, &src_bucket, &src_object, gopts).await {
+        let (reader, obj_info, _) = match core.get_object(ctx, &src_bucket, &src_object, gopts).await {
             Ok(v) => v,
-            Err(err) => return Err(error_resp_to_object_error(err, &[&src_bucket, &src_object, &src_obj_info.version_id])),
+            Err(error) => return Err(error_resp_to_object_error(error, &[&src_bucket, &src_object, &src_obj_info.version_id])),
         };
 
         let res: Result<()> = async {
-            let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(rd.clone()))), obj_info.size, "", "", obj_info.size)?;
+            let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(reader.clone()))), obj_info.size, "", "", obj_info.size)?;
             let p_reader = new_put_obj_reader(Arc::new(hr));
-            api.put_object(ctx, ObjectRef::new(&tgt_bucket, &tgt_object), p_reader, opts).await?;
+            api.put_object(ctx, ObjectRef::new(&tgt_bucket, &tgt_object), p_reader, options).await?;
             Ok(())
         }
         .await;
-        let _ = rd.close(); // defer rd.Close()
+        let _ = reader.close(); // defer rd.Close()
         res
     }
 
-    pub(crate) async fn copy_with_multipartfrom_source(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, src_obj_info: ObjectInfo, mut opts: ObjectOptions, parts_count: i64) -> Result<()> {
+    pub(crate) async fn copy_with_multipartfrom_source(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, src_obj_info: ObjectInfo, mut options: ObjectOptions, parts_count: i64) -> Result<()> {
         let r = self;
         let src_bucket = r.source.bucket.clone();
         let tgt_bucket = r.target.bucket.clone();
@@ -125,10 +125,10 @@ impl BatchJobReplicateV1 {
             tgt_object = path_join(&[&r.target.prefix, &src_obj_info.name]);
         }
         if r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 {
-            opts.version_id = String::new();
+            options.version_id = String::new();
         }
         let mut uploaded_parts: Vec<CompletePart> = Vec::new();
-        let res = api.new_multipart_upload(&Ctx::background(), &tgt_bucket, &tgt_object, opts.clone()).await?;
+        let res = api.new_multipart_upload(&Ctx::background(), &tgt_bucket, &tgt_object, options.clone()).await?;
 
         // readers closed on return (defer rd.Close() inside the loop)
         let mut rds: Vec<Box<dyn io::ReadCloser>> = Vec::new();
@@ -140,28 +140,28 @@ impl BatchJobReplicateV1 {
             for i in 0..parts_count {
                 let mut gopts = s3c::GetObjectOptions { version_id: src_obj_info.version_id.clone(), part_number: (i + 1) as i32, ..Default::default() };
                 gopts.set_match_e_tag(&src_obj_info.e_tag)?;
-                let (rd, obj_info, _) = match c.get_object(ctx, &src_bucket, &src_object, gopts).await {
+                let (reader, obj_info, _) = match c.get_object(ctx, &src_bucket, &src_object, gopts).await {
                     Ok(v) => v,
                     Err(err) => return Err(error_resp_to_object_error(err, &[&src_bucket, &src_object, &src_obj_info.version_id])),
                 };
-                let limited = std::io::Read::take(rd.clone(), obj_info.size as u64);
+                let limited = std::io::Read::take(reader.clone(), obj_info.size as u64);
 
                 let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), obj_info.size, "", "", obj_info.size)?;
                 let p_reader = new_put_obj_reader(Arc::new(hr));
-                opts.preserve_e_tag = String::new();
-                p_info = api.put_object_part(ctx, PartRef { upload: UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), part_id: (i + 1) as i32 }, p_reader, opts.clone()).await?;
+                options.preserve_e_tag = String::new();
+                p_info = api.put_object_part(ctx, PartRef { upload: UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), part_id: (i + 1) as i32 }, p_reader, options.clone()).await?;
                 if p_info.size != obj_info.size {
                     return Err(anyhow!("Part size mismatch: got {}, want {}", p_info.size, obj_info.size));
                 }
                 uploaded_parts.push(CompletePart { part_number: p_info.part_number, e_tag: p_info.e_tag.clone(), ..Default::default() });
-                rds.push(Box::new(rd));
+                rds.push(Box::new(reader));
             }
-            api.complete_multipart_upload(ctx, UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), uploaded_parts.clone(), opts.clone()).await?;
+            api.complete_multipart_upload(ctx, UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), uploaded_parts.clone(), options.clone()).await?;
             Ok(())
         }
         .await;
-        for rd in rds.iter_mut() {
-            let _ = rd.close(); // Go ignores the returned error
+        for reader in rds.iter_mut() {
+            let _ = reader.close(); // Go ignores the returned error
         }
 
         // defer func() { if err != nil { ... } }()

@@ -80,10 +80,10 @@ impl<I: Clone + Send + 'static> Batch<I> {
     fn run_committer(self: Arc<Self>, quit_rx: std::sync::mpsc::Receiver<()>, commit_timeout: Duration, log: Option<Logger>) {
         // <-batch.quitCh ends the loop
         while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = quit_rx.recv_timeout(commit_timeout) {
-            if let Err(err) = self.commit_pending()
+            if let Err(error) = self.commit_pending()
                 && let Some(log) = &log
             {
-                log(&Ctx::background(), Some(&err), "", &[]);
+                log(&Ctx::background(), Some(&error), "", &[]);
             }
         }
     }

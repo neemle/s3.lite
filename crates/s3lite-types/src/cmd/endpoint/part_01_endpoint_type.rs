@@ -124,9 +124,9 @@ impl Endpoint {
     }
 
     // UpdateIsLocal - resolves the host and updates if it is local or not.
-    pub(crate) fn update_is_local(&mut self, srv: &EndpointCtx) -> Result<()> {
+    pub(crate) fn update_is_local(&mut self, server: &EndpointCtx) -> Result<()> {
         if self.url.host != "" {
-            self.is_local = is_local_host(&self.url.hostname(), &self.url.port(), &srv.srv_port)?;
+            self.is_local = is_local_host(&self.url.hostname(), &self.url.port(), &server.srv_port)?;
         }
         Ok(())
     }
@@ -177,9 +177,9 @@ fn validate_endpoint_port(port: &str) -> Result<()> {
 // endpointHostName - extracts the host name (without port and IPv6 zone) of a URL style endpoint.
 fn endpoint_host_name(url_host: &str) -> Result<String> {
     let mut host = match net::split_host_port(url_host) {
-        Err(err) => {
-            if !err.to_string().contains("missing port in address") {
-                return Err(anyhow!("invalid URL endpoint format: {}", err));
+        Err(error) => {
+            if !error.to_string().contains("missing port in address") {
+                return Err(anyhow!("invalid URL endpoint format: {}", error));
             }
             url_host.to_string()
         }
@@ -224,7 +224,7 @@ fn parse_path_style_endpoint(arg: &str) -> Result<url::URL> {
     if is_host_ip(arg) {
         return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
     }
-    let abs_arg = pathx::abs(arg).map_err(|err| anyhow!("absolute path failed {}", err))?;
+    let abs_arg = pathx::abs(arg).map_err(|error| anyhow!("absolute path failed {}", error))?;
     Ok(url::URL { path: pathx::clean(&abs_arg), ..Default::default() })
 }
 

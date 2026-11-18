@@ -120,7 +120,7 @@ impl BucketTargetSys {
 
     /// GetRemoteTargetClient returns S3 client for replication target instance
     pub fn get_remote_target_client(&self, bucket: &str, arn: &str) -> Option<Arc<TargetClient>> {
-        let (repl, buckets) = (self.repl, self.buckets);
+        let (replication, buckets) = (self.repl, self.buckets);
         let sys = self;
         let tgt: ArnTarget;
         {
@@ -144,9 +144,9 @@ impl BucketTargetSys {
             let (bucket, arn) = (bucket.to_string(), arn.to_string());
             tokio::spawn(async move {
                 if let Ok(tgts) = buckets.bucket_metadata_sys.get_bucket_targets_config(&bucket).await {
-                    repl.bucket_target_sys.update_all_targets(&bucket, Some(&*tgts));
+                    replication.bucket_target_sys.update_all_targets(&bucket, Some(&*tgts));
                 }
-                repl.bucket_target_sys.mark_refresh_done(&bucket, &arn);
+                replication.bucket_target_sys.mark_refresh_done(&bucket, &arn);
             });
         }
         sys.inc_target_err(bucket, arn);
@@ -257,26 +257,26 @@ impl BucketTargetSys {
     }
 
     /// create S3 clients for buckets having remote targets
-    pub fn set(&self, bucket: &str, meta: &BucketMetadata) {
+    pub fn set(&self, bucket: &str, metadata: &BucketMetadata) {
         let sys = self;
-        let cfg = match &meta.bucket_target_config {
+        let config = match &metadata.bucket_target_config {
             None => return,
             Some(c) if c.empty() => return,
             Some(c) => c,
         };
         let _g = sys.lock_exclusive();
-        for tgt in cfg.targets.iter() {
+        for tgt in config.targets.iter() {
             let tgt_client = match sys.build_remote_target_client(tgt) {
                 Ok(c) => c,
-                Err(err) => {
-                    repl_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+                Err(error) => {
+                    repl_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     continue;
                 }
             };
             sys.arn_remotes_map.lock().insert(tgt.arn.clone(), ArnTarget { client: Some(Arc::new(tgt_client)), ..Default::default() });
             sys.update_bandwidth_limit(bucket, &tgt.arn, tgt.bandwidth_limit);
         }
-        sys.targets_map.lock().insert(bucket.to_string(), cfg.targets.clone());
+        sys.targets_map.lock().insert(bucket.to_string(), config.targets.clone());
     }
 
     /// Returns a S3 client Client configured to access remote host described in replication target config.

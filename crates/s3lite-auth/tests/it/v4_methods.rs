@@ -117,11 +117,11 @@ impl SigningMethod for Constant {
 fn custom_methods_can_be_registered_and_used_by_the_parser() {
     jwt::register_signing_method("X-CONSTANT", Box::new(|| Arc::new(Constant) as Arc<dyn SigningMethod>));
     assert!(jwt::get_algorithms().contains(&"X-CONSTANT".to_string()));
-    let tok = jwt::new(&*method("X-CONSTANT")).signed_string(Vec::<u8>::new()).unwrap();
-    let (parsed, claims) = jwt::parse_text(&tok, |_| Ok(Vec::<u8>::new())).unwrap();
+    let token = jwt::new(&*method("X-CONSTANT")).signed_string(Vec::<u8>::new()).unwrap();
+    let (parsed, claims) = jwt::parse_text(&token, |_| Ok(Vec::<u8>::new())).unwrap();
     assert!(parsed.valid && claims.is_empty());
     assert_eq!(parsed.method.unwrap().alg(), "X-CONSTANT");
-    let forged = format!("{}.tampered", tok.rsplit_once('.').unwrap().0);
+    let forged = format!("{}.tampered", token.rsplit_once('.').unwrap().0);
     assert!(jwt::parse_text(&forged, |_| Ok(Vec::<u8>::new())).is_err());
 }
 
@@ -178,9 +178,9 @@ fn hmac_with_an_unsupported_hash_is_unavailable() {
             m.sign("a.b", &key).unwrap_err().to_string(),
             "the requested hash function is unavailable"
         );
-        let sig = b64(b"anything");
+        let signal = b64(b"anything");
         assert_eq!(
-            m.verify("a.b", &sig, &key).unwrap_err().to_string(),
+            m.verify("a.b", &signal, &key).unwrap_err().to_string(),
             "the requested hash function is unavailable"
         );
         assert_eq!(m.alg(), "HSX");

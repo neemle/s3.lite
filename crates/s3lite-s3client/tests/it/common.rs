@@ -18,8 +18,8 @@ pub fn client_with(fake: &Fake, tweak: impl FnOnce(&mut Options<()>)) -> Client 
 }
 
 /// A server that answers every request with the same canned response.
-pub async fn constant(resp: Resp) -> Fake {
-    Fake::start(move |_| resp.clone()).await
+pub async fn constant(response: Resp) -> Fake {
+    Fake::start(move |_| response.clone()).await
 }
 
 pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str) -> String {

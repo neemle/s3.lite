@@ -5,10 +5,10 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 fn read_all(rb: &RingBuffer, max: usize) -> (Vec<u8>, Option<RbErr>) {
-    let mut buf = vec![0u8; max];
-    let (n, e) = rb.read_into(&mut buf);
-    buf.truncate(n);
-    (buf, e)
+    let mut buffer = vec![0u8; max];
+    let (n, e) = rb.read_into(&mut buffer);
+    buffer.truncate(n);
+    (buffer, e)
 }
 
 #[test]
@@ -67,9 +67,9 @@ fn bytes_reuses_a_large_enough_destination_and_does_not_consume() {
     assert_eq!(rb.capacity(), 6);
     assert!(rb.bytes(Vec::new()).is_empty());
     rb.write_from(b"abcdef");
-    let dst = Vec::with_capacity(32);
-    let ptr = dst.as_ptr();
-    let out = rb.bytes(dst);
+    let destination = Vec::with_capacity(32);
+    let ptr = destination.as_ptr();
+    let out = rb.bytes(destination);
     assert_eq!(out, b"abcdef");
     assert_eq!(out.as_ptr(), ptr, "destination storage reused");
     assert_eq!(rb.length(), 6, "Bytes does not consume");
@@ -277,9 +277,9 @@ fn blocking_flush_waits_for_the_reader_and_reset_waits_for_active_readers() {
     };
     std::thread::sleep(Duration::from_millis(50));
     rb.reset();
-    let (data, err) = reader.join().unwrap();
+    let (data, error) = reader.join().unwrap();
     assert!(data.is_empty());
-    assert_eq!(err, Some(RbErr::Other("reset called".into())));
+    assert_eq!(error, Some(RbErr::Other("reset called".into())));
     assert!(rb.is_blank());
     assert_eq!(rb.write_from(b"z"), (1, None));
 }

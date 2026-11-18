@@ -39,20 +39,20 @@ impl LockRESTClient {
         let gctx = grid::Ctx::from(ctx);
         let r = h.call(gctx, self.connection.as_deref().map(|c| c as &dyn grid::Requester), args).await?;
         let ok = r.code == dsync::RESP_OK;
-        let mut err: Result<bool> = Ok(ok);
+        let mut error: Result<bool> = Ok(ok);
         match r.code {
             dsync::RESP_LOCK_CONFLICT | dsync::RESP_LOCK_NOT_FOUND | dsync::RESP_OK => {
                 // no error
             }
             dsync::RESP_LOCK_NOT_INITIALIZED => {
-                err = Err(LockError::NotInitialized.into());
+                error = Err(LockError::NotInitialized.into());
             }
             _ => {
-                err = Err(anyhow!("{}", r.err));
+                error = Err(anyhow!("{}", r.err));
             }
         }
         h.put_response(r);
-        err
+        error
     }
 
     // RLock calls read lock REST API.

@@ -37,7 +37,7 @@ struct V {
 fn versions(vs: &[V]) -> Vec<ObjectInfo> {
     let mut out: Vec<ObjectInfo> = Vec::new();
     for (i, v) in vs.iter().enumerate() {
-        let mut fi = FileInfo {
+        let mut file_info = FileInfo {
             volume: "bkt".into(),
             name: v.name.into(),
             version_id: v.id.into(),
@@ -49,19 +49,19 @@ fn versions(vs: &[V]) -> Vec<ObjectInfo> {
             ..Default::default()
         };
         if i > 0 {
-            fi.successor_mod_time = days_ago(vs[i - 1].age_days);
+            file_info.successor_mod_time = days_ago(vs[i - 1].age_days);
         }
         if v.tags != "" {
-            fi.metadata.insert("X-Amz-Tagging".into(), v.tags.into());
+            file_info.metadata.insert("X-Amz-Tagging".into(), v.tags.into());
         }
-        out.push(fi.to_object_info(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
+        out.push(file_info.to_object_info(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
     }
     out
 }
 
 fn eval(lc: &Lifecycle, objs: &[ObjectInfo]) -> Vec<Action> {
-    let opts: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::to_lifecycle_opts).collect();
-    new_evaluator(lc.clone()).evaluate(&opts).expect("eval").iter().map(|e| e.action).collect()
+    let options: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::to_lifecycle_opts).collect();
+    new_evaluator(lc.clone()).evaluate(&options).expect("eval").iter().map(|e| e.action).collect()
 }
 
 fn single(name: &'static str, age: i64) -> Vec<ObjectInfo> {

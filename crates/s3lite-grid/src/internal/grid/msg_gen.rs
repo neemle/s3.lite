@@ -47,44 +47,44 @@ mod vm {
         anyhow!("msgp: wanted array of size {wanted}; got {got}")
     }
 
-    pub fn append_uint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
-        rmp::encode::write_uint(&mut b, u).unwrap();
-        b
+    pub fn append_uint64(mut bytes: Vec<u8>, u: u64) -> Vec<u8> {
+        rmp::encode::write_uint(&mut bytes, u).unwrap();
+        bytes
     }
-    pub fn append_uint32(b: Vec<u8>, u: u32) -> Vec<u8> {
-        append_uint64(b, u as u64)
+    pub fn append_uint32(bytes: Vec<u8>, u: u32) -> Vec<u8> {
+        append_uint64(bytes, u as u64)
     }
-    pub fn append_uint8(b: Vec<u8>, u: u8) -> Vec<u8> {
-        append_uint64(b, u as u64)
+    pub fn append_uint8(bytes: Vec<u8>, u: u8) -> Vec<u8> {
+        append_uint64(bytes, u as u64)
     }
-    pub fn append_bool(mut b: Vec<u8>, v: bool) -> Vec<u8> {
-        b.push(if v { 0xc3 } else { 0xc2 });
-        b
+    pub fn append_bool(mut bytes: Vec<u8>, v: bool) -> Vec<u8> {
+        bytes.push(if v { 0xc3 } else { 0xc2 });
+        bytes
     }
-    pub fn append_nil(mut b: Vec<u8>) -> Vec<u8> {
-        b.push(0xc0);
-        b
+    pub fn append_nil(mut bytes: Vec<u8>) -> Vec<u8> {
+        bytes.push(0xc0);
+        bytes
     }
-    pub fn append_string(mut b: Vec<u8>, s: &str) -> Vec<u8> {
-        rmp::encode::write_str(&mut b, s).unwrap();
-        b
+    pub fn append_string(mut bytes: Vec<u8>, text: &str) -> Vec<u8> {
+        rmp::encode::write_str(&mut bytes, text).unwrap();
+        bytes
     }
-    pub fn append_bytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
-        rmp::encode::write_bin(&mut b, s).unwrap();
-        b
+    pub fn append_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
+        rmp::encode::write_bin(&mut bytes, s).unwrap();
+        bytes
     }
     // msgp.AppendTime: extension 5, i64 seconds + u32 nanoseconds (12 bytes). Go zero time is year 1, which the Rust
     // "unset" time (UNIX_EPOCH) stands for.
-    pub fn append_time(mut b: Vec<u8>, t: SystemTime) -> Vec<u8> {
-        let (secs, nanos) = if t == SystemTime::UNIX_EPOCH { (-62135596800i64, 0u32) } else { split_time(t) };
-        b.extend_from_slice(&[0xc7, 12, 5]);
-        b.extend_from_slice(&secs.to_be_bytes());
-        b.extend_from_slice(&nanos.to_be_bytes());
-        b
+    pub fn append_time(mut bytes: Vec<u8>, time: SystemTime) -> Vec<u8> {
+        let (secs, nanos) = if time == SystemTime::UNIX_EPOCH { (-62135596800i64, 0u32) } else { split_time(time) };
+        bytes.extend_from_slice(&[0xc7, 12, 5]);
+        bytes.extend_from_slice(&secs.to_be_bytes());
+        bytes.extend_from_slice(&nanos.to_be_bytes());
+        bytes
     }
 
-    fn split_time(t: SystemTime) -> (i64, u32) {
-        match t.duration_since(SystemTime::UNIX_EPOCH) {
+    fn split_time(time: SystemTime) -> (i64, u32) {
+        match time.duration_since(SystemTime::UNIX_EPOCH) {
             Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
             Err(e) => {
                 // before the epoch: seconds floor, nanoseconds positive (Go's Unix() / Nanosecond())
@@ -104,16 +104,16 @@ mod vm {
         anyhow!("msgp: too few bytes left to read object")
     }
 
-    pub fn is_nil(b: &[u8]) -> bool {
-        !b.is_empty() && b[0] == 0xc0
+    pub fn is_nil(bytes: &[u8]) -> bool {
+        !bytes.is_empty() && bytes[0] == 0xc0
     }
-    pub fn read_nil_bytes(b: &[u8]) -> Result<&[u8]> {
-        if is_nil(b) {
-            Ok(&b[1..])
-        } else if b.is_empty() {
+    pub fn read_nil_bytes(bytes: &[u8]) -> Result<&[u8]> {
+        if is_nil(bytes) {
+            Ok(&bytes[1..])
+        } else if bytes.is_empty() {
             Err(short())
         } else {
-            Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for nil", b[0]))
+            Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for nil", bytes[0]))
         }
     }
     // bounded: a count larger than the bytes that can back it is a short read (see msgp_BoundedCount).
@@ -123,91 +123,91 @@ mod vm {
         }
         Ok(n)
     }
-    pub fn read_map_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-        let mut rd = b;
-        let n = rmp::decode::read_map_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
-        Ok((bounded(n, 2, rd)?, rd))
+    pub fn read_map_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+        let mut reader = bytes;
+        let n = rmp::decode::read_map_len(&mut reader).map_err(|e| anyhow!("msgp: {e}"))?;
+        Ok((bounded(n, 2, reader)?, reader))
     }
-    pub fn read_array_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-        let mut rd = b;
-        let n = rmp::decode::read_array_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
-        Ok((bounded(n, 1, rd)?, rd))
+    pub fn read_array_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+        let mut reader = bytes;
+        let n = rmp::decode::read_array_len(&mut reader).map_err(|e| anyhow!("msgp: {e}"))?;
+        Ok((bounded(n, 1, reader)?, reader))
     }
     // ReadMapKeyZC: a map key (str, bin accepted like tinylib) without copying.
-    pub fn read_map_key_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
-        let mut rd = b;
-        let n = match rmp::decode::read_str_len(&mut rd) {
+    pub fn read_map_key_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+        let mut reader = bytes;
+        let n = match rmp::decode::read_str_len(&mut reader) {
             Ok(n) => n as usize,
             Err(_) => {
-                rd = b;
-                rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize
+                reader = bytes;
+                rmp::decode::read_bin_len(&mut reader).map_err(|e| anyhow!("msgp: {e}"))? as usize
             }
         };
-        if rd.len() < n {
+        if reader.len() < n {
             return Err(short());
         }
-        Ok((&rd[..n], &rd[n..]))
+        Ok((&reader[..n], &reader[n..]))
     }
-    pub fn unsafe_string(b: &[u8]) -> &str {
-        std::str::from_utf8(b).unwrap_or("")
+    pub fn unsafe_string(bytes: &[u8]) -> &str {
+        std::str::from_utf8(bytes).unwrap_or("")
     }
-    pub fn read_string_bytes(b: &[u8]) -> Result<(String, &[u8])> {
-        let mut rd = b;
-        let n = rmp::decode::read_str_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize;
-        if rd.len() < n {
+    pub fn read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
+        let mut reader = bytes;
+        let n = rmp::decode::read_str_len(&mut reader).map_err(|e| anyhow!("msgp: {e}"))? as usize;
+        if reader.len() < n {
             return Err(short());
         }
-        Ok((String::from_utf8_lossy(&rd[..n]).into_owned(), &rd[n..]))
+        Ok((String::from_utf8_lossy(&reader[..n]).into_owned(), &reader[n..]))
     }
-    pub fn read_bytes_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
-        let mut rd = b;
-        let n = rmp::decode::read_bin_len(&mut rd).map_err(|e| anyhow!("msgp: {e}"))? as usize;
-        if rd.len() < n {
+    pub fn read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+        let mut reader = bytes;
+        let n = rmp::decode::read_bin_len(&mut reader).map_err(|e| anyhow!("msgp: {e}"))? as usize;
+        if reader.len() < n {
             return Err(short());
         }
-        Ok((&rd[..n], &rd[n..]))
+        Ok((&reader[..n], &reader[n..]))
     }
-    pub fn read_exact_bytes<'a>(b: &'a [u8], into: &mut [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = read_bytes_zc(b)?;
+    pub fn read_exact_bytes<'a>(bytes: &'a [u8], into: &mut [u8]) -> Result<&'a [u8]> {
+        let (v, rest) = read_bytes_zc(bytes)?;
         if v.len() != into.len() {
             return Err(array_error(into.len() as u32, v.len() as u32));
         }
         into.copy_from_slice(v);
         Ok(rest)
     }
-    pub fn read_bool_bytes(b: &[u8]) -> Result<(bool, &[u8])> {
-        match b.first() {
+    pub fn read_bool_bytes(bytes: &[u8]) -> Result<(bool, &[u8])> {
+        match bytes.first() {
             None => Err(short()),
-            Some(0xc3) => Ok((true, &b[1..])),
-            Some(0xc2) => Ok((false, &b[1..])),
+            Some(0xc3) => Ok((true, &bytes[1..])),
+            Some(0xc2) => Ok((false, &bytes[1..])),
             Some(o) => Err(anyhow!("msgp: attempted to decode type 0x{o:02x} with method for bool")),
         }
     }
-    fn read_uint<T: TryFrom<u64>>(b: &[u8]) -> Result<(T, &[u8])> {
-        let mut rd = b;
-        let v: u64 = rmp::decode::read_int(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
+    fn read_uint<T: TryFrom<u64>>(bytes: &[u8]) -> Result<(T, &[u8])> {
+        let mut reader = bytes;
+        let v: u64 = rmp::decode::read_int(&mut reader).map_err(|e| anyhow!("msgp: {e}"))?;
         let t = T::try_from(v).map_err(|_| anyhow!("msgp: {v} overflows the destination integer"))?;
-        Ok((t, rd))
+        Ok((t, reader))
     }
-    pub fn read_uint64_bytes(b: &[u8]) -> Result<(u64, &[u8])> {
-        read_uint::<u64>(b)
+    pub fn read_uint64_bytes(bytes: &[u8]) -> Result<(u64, &[u8])> {
+        read_uint::<u64>(bytes)
     }
-    pub fn read_uint32_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
-        read_uint::<u32>(b)
+    pub fn read_uint32_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
+        read_uint::<u32>(bytes)
     }
-    pub fn read_uint8_bytes(b: &[u8]) -> Result<(u8, &[u8])> {
-        read_uint::<u8>(b)
+    pub fn read_uint8_bytes(bytes: &[u8]) -> Result<(u8, &[u8])> {
+        read_uint::<u8>(bytes)
     }
     // msgp.ReadTimeBytes: extension 5 with 12 bytes.
-    pub fn read_time_bytes(b: &[u8]) -> Result<(SystemTime, &[u8])> {
-        if b.len() < 15 {
+    pub fn read_time_bytes(bytes: &[u8]) -> Result<(SystemTime, &[u8])> {
+        if bytes.len() < 15 {
             return Err(short());
         }
-        if b[0] != 0xc7 || b[1] != 12 || b[2] != 5 {
-            return Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for time", b[0]));
+        if bytes[0] != 0xc7 || bytes[1] != 12 || bytes[2] != 5 {
+            return Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for time", bytes[0]));
         }
-        let secs = i64::from_be_bytes(b[3..11].try_into().unwrap());
-        let nanos = u32::from_be_bytes(b[11..15].try_into().unwrap());
+        let secs = i64::from_be_bytes(bytes[3..11].try_into().unwrap());
+        let nanos = u32::from_be_bytes(bytes[11..15].try_into().unwrap());
         let t = if secs == -62135596800 && nanos == 0 {
             SystemTime::UNIX_EPOCH // Go zero time
         } else if secs >= 0 {
@@ -216,13 +216,13 @@ mod vm {
             let before = Duration::new(secs.unsigned_abs(), 0).saturating_sub(Duration::from_nanos(nanos as u64));
             SystemTime::UNIX_EPOCH.checked_sub(before).unwrap_or(SystemTime::UNIX_EPOCH)
         };
-        Ok((t, &b[15..]))
+        Ok((t, &bytes[15..]))
     }
     // msgp.Skip: skip the next object (any type).
-    pub fn skip(b: &[u8]) -> Result<&[u8]> {
-        let mut rd = b;
-        rmpv::decode::read_value(&mut rd).map_err(|e| anyhow!("msgp: {e}"))?;
-        Ok(rd)
+    pub fn skip(bytes: &[u8]) -> Result<&[u8]> {
+        let mut reader = bytes;
+        rmpv::decode::read_value(&mut reader).map_err(|e| anyhow!("msgp: {e}"))?;
+        Ok(reader)
     }
 }
 // ---------------------------------------------------------------------------
@@ -233,13 +233,13 @@ macro_rules! uint8_newtype_codec {
     ($($t:ident),*) => {$(
         impl $t {
             /// MarshalMsg implements msgp.Marshaler
-            pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-                Ok(vm::append_uint8(b, self.0))
+            pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+                Ok(vm::append_uint8(bytes, self.0))
             }
 
             /// UnmarshalMsg implements msgp.Unmarshaler
-            pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-                let (v, rest) = vm::wrap(vm::read_uint8_bytes(bts), &[])?;
+            pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+                let (v, rest) = vm::wrap(vm::read_uint8_bytes(bytes), &[])?;
                 self.0 = v;
                 Ok(rest)
             }
@@ -260,8 +260,8 @@ uint8_newtype_codec!(Flags, HandlerID, Op);
 
 impl ConnectReq {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // map header, size 4
         // string "ID"
@@ -280,37 +280,37 @@ impl ConnectReq {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut zb0001, mut bts) = vm::wrap(vm::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut zb0001, mut bytes) = vm::wrap(vm::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = vm::wrap(vm::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = vm::wrap(vm::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match vm::unsafe_string(field) {
                 "ID" => {
-                    bts = vm::wrap(vm::read_exact_bytes(bts, &mut self.id[..]), &["ID"])?;
+                    bytes = vm::wrap(vm::read_exact_bytes(bytes, &mut self.id[..]), &["ID"])?;
                 }
                 "Host" => {
-                    let (v, r) = vm::wrap(vm::read_string_bytes(bts), &["Host"])?;
+                    let (v, r) = vm::wrap(vm::read_string_bytes(bytes), &["Host"])?;
                     self.host = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "Time" => {
-                    let (v, r) = vm::wrap(vm::read_time_bytes(bts), &["Time"])?;
+                    let (v, r) = vm::wrap(vm::read_time_bytes(bytes), &["Time"])?;
                     self.time = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "Token" => {
-                    let (v, r) = vm::wrap(vm::read_string_bytes(bts), &["Token"])?;
+                    let (v, r) = vm::wrap(vm::read_string_bytes(bytes), &["Token"])?;
                     self.token = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = vm::wrap(vm::skip(bts), &[])?;
+                    bytes = vm::wrap(vm::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
@@ -325,8 +325,8 @@ impl ConnectReq {
 
 impl ConnectResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // map header, size 3
         // string "ID"
@@ -342,32 +342,32 @@ impl ConnectResp {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut zb0001, mut bts) = vm::wrap(vm::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut zb0001, mut bytes) = vm::wrap(vm::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = vm::wrap(vm::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = vm::wrap(vm::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match vm::unsafe_string(field) {
                 "ID" => {
-                    bts = vm::wrap(vm::read_exact_bytes(bts, &mut self.id[..]), &["ID"])?;
+                    bytes = vm::wrap(vm::read_exact_bytes(bytes, &mut self.id[..]), &["ID"])?;
                 }
                 "Accepted" => {
-                    let (v, r) = vm::wrap(vm::read_bool_bytes(bts), &["Accepted"])?;
+                    let (v, r) = vm::wrap(vm::read_bool_bytes(bytes), &["Accepted"])?;
                     self.accepted = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "RejectedReason" => {
-                    let (v, r) = vm::wrap(vm::read_string_bytes(bts), &["RejectedReason"])?;
+                    let (v, r) = vm::wrap(vm::read_string_bytes(bytes), &["RejectedReason"])?;
                     self.rejected_reason = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = vm::wrap(vm::skip(bts), &[])?;
+                    bytes = vm::wrap(vm::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
@@ -382,8 +382,8 @@ impl ConnectResp {
 
 impl Message {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // array header, size 7
         o.push(0x97);
@@ -398,30 +398,30 @@ impl Message {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (zb0001, bts) = vm::wrap(vm::read_array_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (zb0001, bytes) = vm::wrap(vm::read_array_header_bytes(bytes), &[])?;
         if zb0001 != 7 {
             return Err(vm::array_error(7, zb0001));
         }
-        let (v, bts) = vm::wrap(vm::read_uint64_bytes(bts), &["MuxID"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint64_bytes(bytes), &["MuxID"])?;
         self.mux_id = v;
-        let (v, bts) = vm::wrap(vm::read_uint32_bytes(bts), &["Seq"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint32_bytes(bytes), &["Seq"])?;
         self.seq = v;
-        let (v, bts) = vm::wrap(vm::read_uint32_bytes(bts), &["DeadlineMS"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint32_bytes(bytes), &["DeadlineMS"])?;
         self.deadline_ms = v;
-        let (v, bts) = vm::wrap(vm::read_uint8_bytes(bts), &["Handler"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint8_bytes(bytes), &["Handler"])?;
         self.handler = HandlerID(v);
-        let (v, bts) = vm::wrap(vm::read_uint8_bytes(bts), &["Op"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint8_bytes(bytes), &["Op"])?;
         self.op = Op(v);
-        let (v, bts) = vm::wrap(vm::read_uint8_bytes(bts), &["Flags"])?;
+        let (v, bytes) = vm::wrap(vm::read_uint8_bytes(bytes), &["Flags"])?;
         self.flags = Flags(v);
         // msgp.ReadBytesBytes(bts, z.Payload): the existing payload buffer is reused.
-        let (zc, bts) = vm::wrap(vm::read_bytes_zc(bts), &["Payload"])?;
+        let (zc, bytes) = vm::wrap(vm::read_bytes_zc(bytes), &["Payload"])?;
         let mut p = self.payload.take().unwrap_or_default();
         p.clear();
         p.extend_from_slice(zc);
         self.payload = Some(p);
-        Ok(bts)
+        Ok(bytes)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
@@ -436,8 +436,8 @@ impl Message {
 
 impl MuxConnectError {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // map header, size 1
         // string "Error"
@@ -447,24 +447,24 @@ impl MuxConnectError {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut zb0001, mut bts) = vm::wrap(vm::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut zb0001, mut bytes) = vm::wrap(vm::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = vm::wrap(vm::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = vm::wrap(vm::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match vm::unsafe_string(field) {
                 "Error" => {
-                    let (v, r) = vm::wrap(vm::read_string_bytes(bts), &["Error"])?;
+                    let (v, r) = vm::wrap(vm::read_string_bytes(bytes), &["Error"])?;
                     self.error = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = vm::wrap(vm::skip(bts), &[])?;
+                    bytes = vm::wrap(vm::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
@@ -479,8 +479,8 @@ impl MuxConnectError {
 
 impl PingMsg {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // map header, size 1
         // string "t"
@@ -490,24 +490,24 @@ impl PingMsg {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut zb0001, mut bts) = vm::wrap(vm::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut zb0001, mut bytes) = vm::wrap(vm::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = vm::wrap(vm::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = vm::wrap(vm::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match vm::unsafe_string(field) {
                 "t" => {
-                    let (v, r) = vm::wrap(vm::read_time_bytes(bts), &["T"])?;
+                    let (v, r) = vm::wrap(vm::read_time_bytes(bytes), &["T"])?;
                     self.t = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = vm::wrap(vm::skip(bts), &[])?;
+                    bytes = vm::wrap(vm::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     /// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
@@ -522,8 +522,8 @@ impl PingMsg {
 
 impl PongMsg {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut o = bytes;
         o.reserve(self.msgsize());
         // map header, size 3
         // string "nf"
@@ -542,42 +542,42 @@ impl PongMsg {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut zb0001, mut bts) = vm::wrap(vm::read_map_header_bytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut zb0001, mut bytes) = vm::wrap(vm::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = vm::wrap(vm::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = vm::wrap(vm::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match vm::unsafe_string(field) {
                 "nf" => {
-                    let (v, r) = vm::wrap(vm::read_bool_bytes(bts), &["NotFound"])?;
+                    let (v, r) = vm::wrap(vm::read_bool_bytes(bytes), &["NotFound"])?;
                     self.not_found = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "e" => {
-                    bts = self.unmarshal_err(bts)?;
+                    bytes = self.unmarshal_err(bytes)?;
                 }
                 "t" => {
-                    let (v, r) = vm::wrap(vm::read_time_bytes(bts), &["T"])?;
+                    let (v, r) = vm::wrap(vm::read_time_bytes(bytes), &["T"])?;
                     self.t = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = vm::wrap(vm::skip(bts), &[])?;
+                    bytes = vm::wrap(vm::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 
     // The optional "e" field: nil clears the error.
-    fn unmarshal_err<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        if vm::is_nil(bts) {
-            let rest = vm::read_nil_bytes(bts)?;
+    fn unmarshal_err<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        if vm::is_nil(bytes) {
+            let rest = vm::read_nil_bytes(bytes)?;
             self.err = None;
             return Ok(rest);
         }
-        let (v, r) = vm::wrap(vm::read_string_bytes(bts), &["Err"])?;
+        let (v, r) = vm::wrap(vm::read_string_bytes(bytes), &["Err"])?;
         self.err = Some(v);
         Ok(r)
     }

@@ -33,14 +33,14 @@ impl serde_json::ser::Formatter for HtmlSafe {
 
 /// `json.Marshal`: compact JSON with Go's HTML escaping.
 pub fn to_vec<T: Serialize + ?Sized>(v: &T) -> serde_json::Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    to_writer(&mut buf, v)?;
-    Ok(buf)
+    let mut buffer = Vec::new();
+    to_writer(&mut buffer, v)?;
+    Ok(buffer)
 }
 
 /// Like [`to_vec`] into any writer.
-pub fn to_writer<W: std::io::Write, T: Serialize + ?Sized>(w: W, v: &T) -> serde_json::Result<()> {
-    let mut ser = serde_json::Serializer::with_formatter(w, HtmlSafe);
+pub fn to_writer<W: std::io::Write, T: Serialize + ?Sized>(writer: W, v: &T) -> serde_json::Result<()> {
+    let mut ser = serde_json::Serializer::with_formatter(writer, HtmlSafe);
     v.serialize(&mut ser)
 }
 

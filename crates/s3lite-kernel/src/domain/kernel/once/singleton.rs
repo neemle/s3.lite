@@ -12,15 +12,15 @@ pub struct Singleton<T> {
 
 // NewSingleton creates a new unset singleton.
 pub fn new_singleton<T>() -> Singleton<T> {
-    let (tx, _rx) = tokio::sync::watch::channel(false);
-    Singleton { set: tx, v: parking_lot::Mutex::new(None) }
+    let (sender, _rx) = tokio::sync::watch::channel(false);
+    Singleton { set: sender, v: parking_lot::Mutex::new(None) }
 }
 
 impl<T> Singleton<T> {
     // Get will return the singleton value.
     pub async fn get_value(&self) -> Option<Arc<T>> {
-        let mut rx = self.set.subscribe();
-        let _ = rx.wait_for(|b| *b).await; // <-s.set
+        let mut receiver = self.set.subscribe();
+        let _ = receiver.wait_for(|b| *b).await; // <-s.set
         self.v.lock().clone()
     }
 

@@ -46,24 +46,24 @@ pub fn to_entry(
 }
 
 // The first value of a header ("" when it is absent): Go's `Header.Get`.
-fn first_value(h: &http::HeaderMap, name: &str) -> String {
-    h.get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
+fn first_value(headers: &http::HeaderMap, name: &str) -> String {
+    headers.get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // The headers by their canonical names, repeated ones joined with a comma.
-fn header_map(h: &http::HeaderMap) -> HashMap<String, String> {
-    h.keys()
+fn header_map(headers: &http::HeaderMap) -> HashMap<String, String> {
+    headers.keys()
         .map(|name| {
             let values: Vec<String> =
-                h.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect();
+                headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect();
             (canonical_mime_key(name.as_str()), values.join(","))
         })
         .collect()
 }
 
 // The response headers; the server writes ETag under its exact spelling and the entry shows it without the quotes.
-fn response_header_map(h: &http::HeaderMap) -> HashMap<String, String> {
-    let mut resp_header = header_map(h);
+fn response_header_map(headers: &http::HeaderMap) -> HashMap<String, String> {
+    let mut resp_header = header_map(headers);
     if let Some(etag) = resp_header.remove(&canonical_mime_key(E_TAG)) {
         resp_header.insert(E_TAG.to_string(), etag.trim_matches('"').to_string());
     }

@@ -10,22 +10,22 @@ use crate::prelude::*;
 // ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
 
 // PORTED(msgp): scanStatus is a Go uint8 type, an alias of u8 here: free functions.
-pub fn scan_status_marshal_msg(z: &ScanStatus, b: Vec<u8>) -> Result<Vec<u8>> {
-    Ok(msgp::append_uint8(b, *z))
+pub fn scan_status_marshal_msg(scan_status: &ScanStatus, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(msgp::append_uint8(bytes, *scan_status))
 }
 
-pub fn scan_status_unmarshal_msg<'a>(z: &mut ScanStatus, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &[])?;
-    *z = v;
+pub fn scan_status_unmarshal_msg<'a>(scan_status: &mut ScanStatus, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &[])?;
+    *scan_status = v;
     Ok(r)
 }
 
 // PORTED(msgp): metacache (Go: map of 13, -unexported; short keys). The Rust type lives in the module of the same
 // name, so the impl is addressed by its full path.
 impl crate::cmd::metacache::Metacache {
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 13);
         o = msgp::append_string(o, "end");
         o = msgp::append_go_time(o, z.ended);
@@ -56,31 +56,31 @@ impl crate::cmd::metacache::Metacache {
         Ok(o)
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
-                "end" => (z.ended, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ended"])?,
-                "st" => (z.started, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["started"])?,
-                "lh" => (z.last_handout, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["lastHandout"])?,
-                "u" => (z.last_update, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["lastUpdate"])?,
-                "b" => (z.bucket, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["bucket"])?,
-                "flt" => (z.filter, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["filter"])?,
-                "id" => (z.id, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["id"])?,
-                "err" => (z.error, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["error"])?,
-                "root" => (z.root, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["root"])?,
-                "fnf" => (z.file_not_found, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["fileNotFound"])?,
-                "stat" => (z.status, bts) = msgp::wrap(msgp::read_uint8_bytes(bts), &["status"])?,
-                "rec" => (z.recursive, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["recursive"])?,
-                "v" => (z.data_version, bts) = msgp::wrap(msgp::read_uint8_bytes(bts), &["dataVersion"])?,
-                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
+                "end" => (z.ended, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ended"])?,
+                "st" => (z.started, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["started"])?,
+                "lh" => (z.last_handout, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["lastHandout"])?,
+                "u" => (z.last_update, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["lastUpdate"])?,
+                "b" => (z.bucket, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["bucket"])?,
+                "flt" => (z.filter, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["filter"])?,
+                "id" => (z.id, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["id"])?,
+                "err" => (z.error, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["error"])?,
+                "root" => (z.root, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["root"])?,
+                "fnf" => (z.file_not_found, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["fileNotFound"])?,
+                "stat" => (z.status, bytes) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["status"])?,
+                "rec" => (z.recursive, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["recursive"])?,
+                "v" => (z.data_version, bytes) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["dataVersion"])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

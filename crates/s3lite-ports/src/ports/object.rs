@@ -188,10 +188,10 @@ pub trait ObjectLayer: Send + Sync {
     async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo;
 
     // Bucket operations.
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()>;
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo>;
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>>;
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()>;
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo>;
     async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info>;
     async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo>;
@@ -201,7 +201,7 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         scope: BucketPrefix<'_>,
         results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
-        opts: WalkOptions,
+        options: WalkOptions,
     ) -> Result<()>;
 
     // Object operations.
@@ -215,42 +215,42 @@ pub trait ObjectLayer: Send + Sync {
     async fn get_object_n_info(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
-        req: ReadRequest,
-        opts: ObjectOptions,
+        object: ObjectRef<'_>,
+        request: ReadRequest,
+        options: ObjectOptions,
     ) -> Result<GetObjectReader>;
-    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions)
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions)
         -> Result<ObjectInfo>;
     async fn put_object(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
+        object: ObjectRef<'_>,
         data: PutObjReader,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo>;
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo>;
-    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo>;
     async fn delete_objects(
         &self,
         ctx: &Ctx,
         bucket: &str,
         objects: Vec<ObjectToDelete>,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> (Vec<DeletedObject>, Vec<Option<Error>>);
-    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()>;
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()>;
     async fn restore_transitioned_object(
         &self,
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<()>;
     // restoreRequest records a POST restore on a version, see erasureServerPools.
     async fn restore_request(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
-        opts: ObjectOptions,
+        object: ObjectRef<'_>,
+        options: ObjectOptions,
         target: ObjectInfo,
     ) -> Result<RestoreRequestStatus>;
 
@@ -261,7 +261,7 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<NewMultipartUploadResult>;
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo>;
     async fn put_object_part(
@@ -269,28 +269,28 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         part: PartRef<'_>,
         data: PutObjReader,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<PartInfo>;
     async fn get_multipart_info(
         &self,
         ctx: &Ctx,
         upload: UploadRef<'_>,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<MultipartInfo>;
     async fn list_object_parts(
         &self,
         ctx: &Ctx,
         upload: UploadRef<'_>,
         page: PartsPage,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ListPartsInfo>;
-    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()>;
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()>;
     async fn complete_multipart_upload(
         &self,
         ctx: &Ctx,
         upload: UploadRef<'_>,
         uploaded_parts: Vec<CompletePart>,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo>;
 
     // return the disks belonging to pool and set.
@@ -299,19 +299,19 @@ pub trait ObjectLayer: Send + Sync {
 
     // Healing operations.
     async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem>;
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
     async fn heal_object(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
+        object: ObjectRef<'_>,
         version_id: &str,
-        opts: admin_types::HealOpts,
+        options: admin_types::HealOpts,
     ) -> (admin_types::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
     async fn heal_objects(
         &self,
         ctx: &Ctx,
         scope: BucketPrefix<'_>,
-        opts: admin_types::HealOpts,
+        options: admin_types::HealOpts,
         f: HealObjectFn,
     ) -> Result<()>;
     async fn check_abandoned_parts(
@@ -319,11 +319,11 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: admin_types::HealOpts,
+        options: admin_types::HealOpts,
     ) -> Result<()>;
 
     // Returns health of the backend
-    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult;
+    async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult;
 
     // Metadata operations
     async fn put_object_metadata(
@@ -331,36 +331,36 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo>;
     async fn decom_tiered_object(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
-        fi: FileInfo,
-        opts: ObjectOptions,
+        object: ObjectRef<'_>,
+        file_info: FileInfo,
+        options: ObjectOptions,
     ) -> Result<()>;
 
     // ObjectTagging operations
     async fn put_object_tags(
         &self,
         ctx: &Ctx,
-        obj: ObjectRef<'_>,
+        object: ObjectRef<'_>,
         tags: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo>;
     async fn get_object_tags(
         &self,
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<Option<tags::Tags>>;
     async fn delete_object_tags(
         &self,
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo>;
 }

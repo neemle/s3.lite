@@ -85,8 +85,8 @@ async fn health_check_marks_the_client_offline_and_recovers() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
-    let addr = format!("127.0.0.1:{port}");
-    let c = s3lite_s3client::new(&addr, Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() }).unwrap();
+    let address = format!("127.0.0.1:{port}");
+    let c = s3lite_s3client::new(&address, Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() }).unwrap();
     assert!(c.is_online() && !c.is_offline(), "unknown health counts as online");
     assert!(c.health_check(Duration::from_millis(500)).is_err());
     let stop = c.health_check(Duration::from_secs(1)).unwrap();
@@ -96,7 +96,7 @@ async fn health_check_marks_the_client_offline_and_recovers() {
     assert!(c.bucket_exists(&(), "bucket").await.is_err());
     assert!(c.is_offline(), "a refused connection marks the client offline");
     // the endpoint comes back: the probe flips the client online again
-    let _fake = Fake::start_on(&addr, |_| Resp::ok()).await;
+    let _fake = Fake::start_on(&address, |_| Resp::ok()).await;
     let mut online = false;
     for _ in 0..40 {
         if c.is_online() {

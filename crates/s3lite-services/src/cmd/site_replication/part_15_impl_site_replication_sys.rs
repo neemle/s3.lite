@@ -10,7 +10,7 @@ use super::*;
 impl SiteReplicationSys {
 
     /// EditPeerCluster - edits replication configuration and updates peer endpoint.
-    pub async fn edit_peer_cluster(&self, repl: &ReplState, peer: admin_types::PeerInfo, opts: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
+    pub async fn edit_peer_cluster(&self, replication: &ReplState, peer: admin_types::PeerInfo, options: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
         let deps = self.deps();
         let sites = match self.get_cluster_info().await {
             Ok(s) => s,
@@ -57,7 +57,7 @@ impl SiteReplicationSys {
 
         // if disable/enable ILM expiry replication, deployment id not needed.
         // check for below error only if other options being updated (e.g. endpoint, sync, bandwidth)
-        if !opts.disable_ilm_expiry_replication && !opts.enable_ilm_expiry_replication && !found {
+        if !options.disable_ilm_expiry_replication && !options.enable_ilm_expiry_replication && !found {
             return Err(err_sr_invalid_request(anyhow!("{} not found in existing replicated sites", peer.deployment_id)));
         }
         let mut success_msg = "Cluster replication configuration updated successfully with:".to_string();
@@ -97,7 +97,7 @@ impl SiteReplicationSys {
         }
 
         // If ILM expiry replications enabled/disabled, set accordingly
-        if opts.disable_ilm_expiry_replication {
+        if options.disable_ilm_expiry_replication {
             for pi in state.peers.values_mut() {
                 if !pi.replicate_ilm_expiry {
                     return Ok(admin_types::ReplicateEditStatus {
@@ -110,7 +110,7 @@ impl SiteReplicationSys {
             }
             success_msg = format!("{success_msg}\n- replicate-ilm-expiry: false");
         }
-        if opts.enable_ilm_expiry_replication {
+        if options.enable_ilm_expiry_replication {
             for pi in state.peers.values_mut() {
                 if pi.replicate_ilm_expiry {
                     return Ok(admin_types::ReplicateEditStatus {
@@ -179,7 +179,7 @@ impl SiteReplicationSys {
         }
 
         if !peer.deployment_id.is_empty()
-            && let Err(err) = self.update_target_endpoints(repl, &prev_peer_info, &pi).await {
+            && let Err(err) = self.update_target_endpoints(replication, &prev_peer_info, &pi).await {
                 return Ok(admin_types::ReplicateEditStatus {
                     status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
                     err_detail: format!("unable to update peer targets on local: {err}"),
@@ -199,7 +199,7 @@ impl SiteReplicationSys {
         Ok(result)
     }
 
-    pub(crate) async fn update_target_endpoints(&self, repl: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub(crate) async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
         let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
@@ -208,7 +208,7 @@ impl SiteReplicationSys {
             let bucket = bucket_info.name.clone();
             let ep = url::Url::parse(&peer.endpoint).unwrap();
             let prev_ep = url::Url::parse(&prev_info.endpoint).unwrap();
-            let Ok(targets) = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) else { continue };
+            let Ok(targets) = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) else { continue };
             for target in targets.targets.iter() {
                 if target.source_bucket == bucket
                     && target.target_bucket == bucket
@@ -225,13 +225,13 @@ impl SiteReplicationSys {
                     if !peer.sync_state.empty() {
                         bucket_target.replication_sync = peer.sync_state == admin_types::SYNC_ENABLED;
                     }
-                    if let Err(err) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, &bucket, &bucket_target, true).await {
+                    if let Err(err) = replication.bucket_target_sys.set_target(&GLOBAL_CONTEXT, &bucket, &bucket_target, true).await {
                         if let Err(e) = self.annotate_peer_err(&peer.name, "Bucket target creation error", Err(err)) {
                             repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                         }
                         continue;
                     }
-                    let targets = match repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) {
+                    let targets = match replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) {
                         Ok(t) => t,
                         Err(err) => {
                             repl_log_if(&GLOBAL_CONTEXT, err, &[]);
@@ -285,8 +285,8 @@ impl SiteReplicationSys {
                 our_name = p.name;
             }
         }
-        if let Err(err) = self.save_to_disk(state).await {
-            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {err}")));
+        if let Err(error) = self.save_to_disk(state).await {
+            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {error}")));
         }
         Ok(())
     }
@@ -304,8 +304,8 @@ impl SiteReplicationSys {
             }
             state.updated_at = arg.updated_at;
             let name = state.name.clone();
-            if let Err(err) = self.save_to_disk(state).await {
-                return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")));
+            if let Err(error) = self.save_to_disk(state).await {
+                return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {name}: {error}")));
             }
         }
         Ok(())

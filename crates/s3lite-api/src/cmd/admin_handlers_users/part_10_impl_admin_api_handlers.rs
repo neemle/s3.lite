@@ -11,20 +11,20 @@ use super::*;
 
 impl AdminAPIHandlers {
     // ExportIAM - GET /api/v1/iam/export: all IAM info as a zipped file
-    pub async fn export_iam(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::EXPORT_IAM_ACTION).await?;
+    pub async fn export_iam(&self, call: AdminCall) -> AdminResult {
+        call.auth(policy::EXPORT_IAM_ACTION).await?;
         // The zip of the IAM documents, written whole: a failing file gives an error reply, not a broken zip.
         let mut zip_writer = ZipBuf::new();
         for f in IAM_EXPORT_FILES.iter() {
             let iam_file = path_join(&[IAM_ASSETS_DIR, f]);
-            let data = self.iam_export_data(&c.ctx, f).await.map_err(|err| c.fail_api(export_error(&c.ctx, &err, &iam_file, "")))?;
-            if let Err(err) = zip_writer.add(&iam_file, 0o600, Timestamp::now(), &data) {
-                admin_log_if(&c.ctx, &err, &[]);
+            let data = self.iam_export_data(&call.ctx, f).await.map_err(|error| call.fail_api(export_error(&call.ctx, &error, &iam_file, "")))?;
+            if let Err(error) = zip_writer.add(&iam_file, 0o600, Timestamp::now(), &data) {
+                admin_log_if(&call.ctx, &error, &[]);
             }
         }
         match zip_writer.into_reply() {
-            Ok(resp) => Ok(resp),
-            Err(err) => Err(c.fail_api(export_error(&c.ctx, &err, IAM_ASSETS_DIR, ""))),
+            Ok(response) => Ok(response),
+            Err(error) => Err(call.fail_api(export_error(&call.ctx, &error, IAM_ASSETS_DIR, ""))),
         }
     }
 
@@ -32,7 +32,7 @@ impl AdminAPIHandlers {
     async fn iam_export_data(&self, ctx: &Ctx, file: &str) -> Result<Vec<u8>> {
         let iam = &self.app.iam.iam_sys;
         let data = match file {
-            ALL_POLICIES_FILE => serde_json::to_vec(&iam.list_policies(ctx, "").await.inspect_err(|err| admin_log_if(ctx, err, &[]))?)?,
+            ALL_POLICIES_FILE => serde_json::to_vec(&iam.list_policies(ctx, "").await.inspect_err(|error| admin_log_if(ctx, error, &[]))?)?,
             ALL_USERS_FILE => serde_json::to_vec(&self.exported_users(ctx).await?)?,
             ALL_GROUPS_FILE => {
                 let mut groups: HashMap<String, GroupInfo> = HashMap::new();

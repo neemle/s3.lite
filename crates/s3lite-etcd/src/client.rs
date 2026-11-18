@@ -77,8 +77,8 @@ pub struct EtcdClient {
 
 impl EtcdClient {
     /// Connects to the cluster; every key the client touches lives below `path_prefix`.
-    pub async fn connect(cfg: &EtcdConfig, path_prefix: &str) -> Result<EtcdClient> {
-        Ok(EtcdClient::with_backend(Arc::new(crate::grpc::GrpcBackend::connect(cfg).await?), path_prefix))
+    pub async fn connect(config: &EtcdConfig, path_prefix: &str) -> Result<EtcdClient> {
+        Ok(EtcdClient::with_backend(Arc::new(crate::grpc::GrpcBackend::connect(config).await?), path_prefix))
     }
 
     /// A client over any backend (tests use an in-memory one).

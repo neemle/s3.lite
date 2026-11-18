@@ -9,21 +9,21 @@ impl XlMetaInlineData {
     // Returns true if any key was found.
     pub fn remove(&mut self, keys: &[&str]) -> bool {
         let x = self;
-        let cur = x.clone();
-        let in_ = cur.after_version();
-        let (sz, mut buf) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
-        let mut new_keys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let mut new_vals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let remove_key = remove_key_matcher(keys, sz);
+        let current = x.clone();
+        let in_ = current.after_version();
+        let (size, mut buffer) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
+        let mut new_keys: Vec<&[u8]> = Vec::with_capacity(size as usize);
+        let mut new_vals: Vec<&[u8]> = Vec::with_capacity(size as usize);
+        let remove_key = remove_key_matcher(keys, size);
 
         // Version plus header...
         let mut pl_size: isize = (1 + msgp::MAP_HEADER_SIZE) as isize;
         let mut found = false;
-        for _ in 0..sz {
-            let Some((found_key, found_val, rest)) = read_entry(buf) else {
+        for _ in 0..size {
+            let Some((found_key, found_val, rest)) = read_entry(buffer) else {
                 break;
             };
-            buf = rest;
+            buffer = rest;
             if !remove_key(found_key) {
                 pl_size += (msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE + found_key.len() + found_val.len()) as isize;
                 new_keys.push(found_key);
@@ -43,9 +43,9 @@ impl XlMetaInlineData {
 }
 
 /// The predicate telling whether an entry key is one of `keys`; a hash set pays off for many keys and entries.
-fn remove_key_matcher(keys: &[&str], sz: u32) -> Box<dyn Fn(&[u8]) -> bool> {
+fn remove_key_matcher(keys: &[&str], size: u32) -> Box<dyn Fn(&[u8]) -> bool> {
     // Copy if big number of compares...
-    if keys.len() > 5 && sz > 5 {
+    if keys.len() > 5 && size > 5 {
         let m_keys: HashSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
         return Box::new(move |s: &[u8]| -> bool { m_keys.contains(&*String::from_utf8_lossy(s)) });
     }

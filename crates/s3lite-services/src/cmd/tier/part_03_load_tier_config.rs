@@ -21,14 +21,14 @@ pub(crate) async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api:
         _ => return Err(anyhow!("tierConfigInit: unknown format: {format}")),
     }
 
-    let cfg = new_tier_config_mgr(app);
+    let config = new_tier_config_mgr(app);
     let version = u16::from_le_bytes([data[2], data[3]]);
     match version {
         TIER_CONFIG_V1 | TIER_CONFIG_VERSION => {
-            cfg.unmarshal_msg(&data[4..])?;
+            config.unmarshal_msg(&data[4..])?;
         }
         _ => return Err(anyhow!("tierConfigInit: unknown version: {version}")),
     }
 
-    Ok(cfg)
+    Ok(config)
 }

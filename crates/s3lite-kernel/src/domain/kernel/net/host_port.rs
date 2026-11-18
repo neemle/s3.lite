@@ -50,40 +50,40 @@ impl fmt::Display for HostPortError {
 impl std::error::Error for HostPortError {}
 
 /// Locates the host of a `[host]:port` address: its text and the offsets before which no `[` and `]` may appear.
-fn bracketed_host(addr: &str, last_colon: usize) -> Result<(&str, usize, usize), HostPortProblem> {
-    let close = addr.find(']').ok_or(HostPortProblem::MissingBracket)?;
-    if close + 1 == addr.len() {
+fn bracketed_host(address: &str, last_colon: usize) -> Result<(&str, usize, usize), HostPortProblem> {
+    let close = address.find(']').ok_or(HostPortProblem::MissingBracket)?;
+    if close + 1 == address.len() {
         return Err(HostPortProblem::MissingPort);
     }
     if close + 1 != last_colon {
         // either no colon follows the ']' or the colon after it is not the last one
-        let again = addr.as_bytes()[close + 1] == b':';
+        let again = address.as_bytes()[close + 1] == b':';
         return Err(if again { HostPortProblem::TooManyColons } else { HostPortProblem::MissingPort });
     }
-    Ok((&addr[1..close], 1, close + 1))
+    Ok((&address[1..close], 1, close + 1))
 }
 
 /// Splits `host:port`, `host%zone:port`, `[host]:port` and `[host%zone]:port` into host (without brackets) and port.
 /// Neither part is validated beyond the bracket and colon structure: `":80"` yields an empty host.
-pub fn split_host_port(addr: &str) -> Result<(&str, &str), HostPortError> {
-    let fail = |problem| HostPortError { addr: addr.to_string(), problem };
-    let last_colon = addr.rfind(':').ok_or_else(|| fail(HostPortProblem::MissingPort))?;
-    let (host, open_from, close_from) = if addr.starts_with('[') {
-        bracketed_host(addr, last_colon).map_err(fail)?
+pub fn split_host_port(address: &str) -> Result<(&str, &str), HostPortError> {
+    let fail = |problem| HostPortError { addr: address.to_string(), problem };
+    let last_colon = address.rfind(':').ok_or_else(|| fail(HostPortProblem::MissingPort))?;
+    let (host, open_from, close_from) = if address.starts_with('[') {
+        bracketed_host(address, last_colon).map_err(fail)?
     } else {
-        let host = &addr[..last_colon];
+        let host = &address[..last_colon];
         if host.contains(':') {
             return Err(fail(HostPortProblem::TooManyColons));
         }
         (host, 0, 0)
     };
-    if addr[open_from..].contains('[') {
+    if address[open_from..].contains('[') {
         return Err(fail(HostPortProblem::UnexpectedOpenBracket));
     }
-    if addr[close_from..].contains(']') {
+    if address[close_from..].contains(']') {
         return Err(fail(HostPortProblem::UnexpectedCloseBracket));
     }
-    Ok((host, &addr[last_colon + 1..]))
+    Ok((host, &address[last_colon + 1..]))
 }
 
 /// Joins host and port into `host:port`; a host that contains a colon (an IPv6 literal) is put in brackets.

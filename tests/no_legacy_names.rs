@@ -82,8 +82,8 @@ fn ignore_patterns(root: &Path) -> Vec<String> {
     text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
 }
 
-fn glob(p: &str) -> Regex {
-    Regex::new(&format!("^{}$", regex::escape(p).replace(r"\*", "[^/]*"))).unwrap()
+fn glob(path: &str) -> Regex {
+    Regex::new(&format!("^{}$", regex::escape(path).replace(r"\*", "[^/]*"))).unwrap()
 }
 
 fn ignored(rel: &str, pats: &[String]) -> bool {
@@ -102,8 +102,8 @@ fn ignored(rel: &str, pats: &[String]) -> bool {
     })
 }
 
-fn walk(root: &Path, dir: &Path, pats: &[String], out: &mut Vec<String>) {
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
+fn walk(root: &Path, directory: &Path, pats: &[String], out: &mut Vec<String>) {
+    for e in std::fs::read_dir(directory).unwrap().flatten() {
         let p = e.path();
         let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
         let name = e.file_name().to_string_lossy().into_owned();

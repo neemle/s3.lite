@@ -96,9 +96,9 @@ impl Sample {
     }
 }
 
-fn valid_name(s: &str, colon: bool) -> bool {
+fn valid_name(text: &str, colon: bool) -> bool {
     let ok = |c: char| c.is_ascii_alphanumeric() || c == '_' || (colon && c == ':');
-    s.chars().next().is_some_and(|c| !c.is_ascii_digit()) && s.chars().all(ok)
+    text.chars().next().is_some_and(|c| !c.is_ascii_digit()) && text.chars().all(ok)
 }
 
 fn label_pair(name: &str, value: &str) -> LabelPair {

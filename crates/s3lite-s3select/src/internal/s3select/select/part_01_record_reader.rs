@@ -34,14 +34,14 @@ use super::*;
 pub trait RecordReader: Send {
     // Read a record.
     // dst is optional but will be used if valid.
-    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>>;
+    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>>;
     fn close(&mut self) -> Result<()>;
 }
 
 // recordReader adapters for the format packages (their Read/Close are inherent methods).
 impl RecordReader for csv::Reader {
-    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        csv::Reader::read_into(self, dst)
+    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        csv::Reader::read_into(self, destination)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -50,8 +50,8 @@ impl RecordReader for csv::Reader {
 }
 
 impl RecordReader for json::Reader {
-    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::Reader::read_into(self, dst)
+    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        json::Reader::read_into(self, destination)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -60,8 +60,8 @@ impl RecordReader for json::Reader {
 }
 
 impl RecordReader for json::PReader {
-    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::PReader::read_into(self, dst)
+    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        json::PReader::read_into(self, destination)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -71,8 +71,8 @@ impl RecordReader for json::PReader {
 
 #[cfg(feature = "parquet")]
 impl RecordReader for parquet::Reader {
-    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        parquet::Reader::read_into(self, dst)
+    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        parquet::Reader::read_into(self, destination)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -134,8 +134,8 @@ impl BufioWriter {
         self.buf.clear();
     }
 
-    pub fn flush_pending(&mut self, dst: &mut BytesBuffer) -> Result<()> {
-        dst.write_all(&self.buf)?;
+    pub fn flush_pending(&mut self, destination: &mut BytesBuffer) -> Result<()> {
+        destination.write_all(&self.buf)?;
         self.buf.clear();
         Ok(())
     }
@@ -173,9 +173,9 @@ pub(super) fn stash_s3_error(err: Error) -> String {
 }
 
 impl CompressionType {
-    pub(super) fn from_string(s: &str) -> Result<CompressionType> {
-        let upper = s.to_uppercase();
-        Ok(if s == "" || upper == "NONE" {
+    pub(super) fn from_string(text: &str) -> Result<CompressionType> {
+        let upper = text.to_uppercase();
+        Ok(if text == "" || upper == "NONE" {
             NONE_TYPE
         } else if upper == GZIP_TYPE.0 {
             GZIP_TYPE
@@ -190,7 +190,7 @@ impl CompressionType {
         } else if upper == LZ4_TYPE.0 {
             LZ4_TYPE
         } else {
-            return Err(err_invalid_compression_format(Some(anyhow!("invalid compression format '{s}'"))).into());
+            return Err(err_invalid_compression_format(Some(anyhow!("invalid compression format '{text}'"))).into());
         })
     }
 }

@@ -14,36 +14,36 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_object_lock_configuration(
-    req: S3Request<PutObjectLockConfigurationInput>,
+    request: S3Request<PutObjectLockConfigurationInput>,
 ) -> S3Result<S3Response<PutObjectLockConfigurationOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("PutBucketObjectLockConfig", &req, &bucket, "")?;
-    let dto = req
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("PutBucketObjectLockConfig", &request, &bucket, "")?;
+    let dto = request
         .input
         .object_lock_configuration
         .as_ref()
         .ok_or_else(|| malformed("empty body"))?;
     let config = parsed(dto)?;
-    if let Some(info) = logger::get_req_info(&cx.ctx) {
+    if let Some(info) = logger::get_req_info(&context.ctx) {
         info.set_tags("retention", &config.to_string()); // audit log tags
     }
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
+    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
     // No configuration on a bucket that was not created with object lock.
-    if let Err(err) = sys.get_object_lock_config(&bucket).await {
-        let missing = s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&err).is_some();
+    if let Err(error) = sys.get_object_lock_config(&bucket).await {
+        let missing = s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&error).is_some();
         return Err(if missing {
-            cx.deny(ERR_OBJECT_LOCK_CONFIGURATION_NOT_ALLOWED)
+            context.deny(ERR_OBJECT_LOCK_CONFIGURATION_NOT_ALLOWED)
         } else {
-            cx.fail(&err)
+            context.fail(&error)
         });
     }
     let updated_at = sys
-        .update(&cx.ctx, &bucket, OBJECT_LOCK_CONFIG, data.clone())
+        .update(&context.ctx, &bucket, OBJECT_LOCK_CONFIG, data.clone())
         .await
-        .map_err(|e| cx.fail(&e))?;
-    let meta = new_sr_bucket_object_lock_meta(&bucket, Some(b64(&data)), updated_at);
-    crate::cfg_common::site_hook(&cx, meta).await;
+        .map_err(|e| context.fail(&e))?;
+    let metadata = new_sr_bucket_object_lock_meta(&bucket, Some(b64(&data)), updated_at);
+    crate::cfg_common::site_hook(&context, metadata).await;
     Ok(S3Response::new(PutObjectLockConfigurationOutput::default()))
 }
 
@@ -54,13 +54,13 @@ fn parsed(dto: &ObjectLockConfiguration) -> S3Result<Config> {
 }
 
 pub(crate) async fn get_object_lock_configuration(
-    req: S3Request<GetObjectLockConfigurationInput>,
+    request: S3Request<GetObjectLockConfigurationInput>,
 ) -> S3Result<S3Response<GetObjectLockConfigurationOutput>> {
-    let bucket = req.input.bucket.clone();
-    let cx = Cx::of("GetBucketObjectLockConfig", &req, &bucket, "")?;
-    let sys = &cx.state.buckets.bucket_metadata_sys;
-    let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|e| cx.fail(&e))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
+    let bucket = request.input.bucket.clone();
+    let context = Cx::of("GetBucketObjectLockConfig", &request, &bucket, "")?;
+    let sys = &context.state.buckets.bucket_metadata_sys;
+    let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|e| context.fail(&e))?;
+    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| context.fail(&e))?;
     let dto: ObjectLockConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetObjectLockConfigurationOutput {
         object_lock_configuration: Some(dto),

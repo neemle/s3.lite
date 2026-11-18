@@ -25,8 +25,8 @@ impl BatchJobType {
         self.0
     }
 
-    fn intern(s: &str) -> BatchJobType {
-        match s {
+    fn intern(text: &str) -> BatchJobType {
+        match text {
             "replicate" => BATCH_JOB_REPLICATE,
             "keyrotate" => BATCH_JOB_KEY_ROTATE,
             "expire" => BATCH_JOB_EXPIRE,
@@ -44,20 +44,20 @@ impl std::fmt::Display for BatchJobType {
 }
 
 impl From<&str> for BatchJobType {
-    fn from(s: &str) -> Self {
-        BatchJobType::intern(s)
+    fn from(text: &str) -> Self {
+        BatchJobType::intern(text)
     }
 }
 
 impl From<&String> for BatchJobType {
-    fn from(s: &String) -> Self {
-        BatchJobType::intern(s)
+    fn from(text: &String) -> Self {
+        BatchJobType::intern(text)
     }
 }
 
 impl From<String> for BatchJobType {
-    fn from(s: String) -> Self {
-        BatchJobType::intern(&s)
+    fn from(text: String) -> Self {
+        BatchJobType::intern(&text)
     }
 }
 
@@ -86,8 +86,8 @@ impl Serialize for BatchJobType {
 }
 
 impl<'de> Deserialize<'de> for BatchJobType {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         Ok(BatchJobType::intern(&s))
     }
 }

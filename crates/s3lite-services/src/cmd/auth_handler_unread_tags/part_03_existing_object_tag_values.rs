@@ -15,11 +15,11 @@ pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condi
             candidates.push(HashMap::new());
         }
         // The functions keep their values unexported; JSON exposes them.
-        let buf = match serde_json::to_vec(tests) {
+        let buffer = match serde_json::to_vec(tests) {
             Ok(b) => b,
             Err(_err) => return candidates.clone(),
         };
-        let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(&buf) {
+        let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(&buffer) {
             Ok(b) => b,
             Err(_err) => return candidates.clone(),
         };

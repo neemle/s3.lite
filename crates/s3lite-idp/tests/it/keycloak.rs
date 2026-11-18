@@ -72,7 +72,7 @@ async fn a_rejected_token_is_refreshed_once_and_the_lookup_retried() {
 #[tokio::test]
 async fn the_provider_needs_an_admin_url_a_token_endpoint_and_defaults_the_realm() {
     let _e = clean();
-    let e = |opts: Vec<provider::Option_>| provider::key_cloak(opts).err().unwrap().to_string();
+    let e = |options: Vec<provider::Option_>| provider::key_cloak(options).err().unwrap().to_string();
     assert_eq!(e(vec![]), "Admin URL cannot be empty");
     assert!(e(vec![provider::with_admin_url("::bad".into())]).contains("Unable to parse the adminURL"));
     assert_eq!(e(vec![provider::with_admin_url("http://127.0.0.1:1".into())]), "missing OpenID token endpoint");

@@ -17,9 +17,9 @@ use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStorage>, ctx: &Ctx, req: NsScanRequest) -> Result<DataUsageCache> {
+pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
     let svc = ScannerService::of(app);
-    let NsScanRequest { cache, updates, scan_mode, we_sleep } = req;
+    let NsScanRequest { cache, updates, scan_mode, we_sleep } = request;
     let mut cache = cache;
 
     let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanBucketDrive, &[&s.drive_path, &cache.info.name]);
@@ -108,13 +108,13 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
         });
 
         let done_sz = svc.scanner.scanner_metrics.time_size(ScannerMetricReadMetadata);
-        let rd = s3lite_rt::block_on(s.read_metadata(ctx, &item.path));
-        let (buf, rerr) = match rd {
+        let reader = s3lite_rt::block_on(s.read_metadata(ctx, &item.path));
+        let (buffer, rerr) = match reader {
             Ok(b) => (b, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        done_sz(buf.len() as i32);
-        res.borrow_mut().insert("metasize".to_string(), (buf.len() as i64).to_string());
+        done_sz(buffer.len() as i32);
+        res.borrow_mut().insert("metasize".to_string(), (buffer.len() as i64).to_string());
         if let Some(err) = rerr {
             res.borrow_mut().insert("err".to_string(), err.to_string());
             return Err(StorageError::SkipFile.into());
@@ -123,8 +123,8 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
         // Remove filename which is the meta file.
         item.transform_meta_dir();
 
-        let fivs = get_file_info_versions(&buf, &item.bucket, &item.object_path(), false);
-        meta_data_pool_put(buf);
+        let fivs = get_file_info_versions(&buffer, &item.bucket, &item.object_path(), false);
+        meta_data_pool_put(buffer);
         let fivs = match fivs {
             Ok(f) => f,
             Err(err) => {
@@ -135,8 +135,8 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
 
         let versioned = vcfg.as_ref().is_some_and(|v| v.versioned(&item.object_path()));
         let mut obj_infos: Vec<ObjectInfo> = Vec::with_capacity(fivs.versions.len());
-        for (_i, fi) in fivs.versions.iter().enumerate() {
-            obj_infos.push(fi.to_object_info(&svc.app.cfg, &item.bucket, &item.object_path(), versioned));
+        for (_i, file_info) in fivs.versions.iter().enumerate() {
+            obj_infos.push(file_info.to_object_info(&svc.app.cfg, &item.bucket, &item.object_path(), versioned));
         }
         let mut size_s = SizeSummary::default();
         for tier in app.tiers.tier_config_mgr.list_tiers() {
@@ -154,15 +154,15 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
 
         let obj_present = Arc::new(AtomicBool::new(false));
         let obj_present_c = obj_present.clone();
-        s3lite_rt::block_on(item.apply_actions(svc, ctx, obj_api, obj_infos, lr.clone(), &mut size_s, Some(Arc::new(move |oi: ObjectInfo, sz: i64, actual_sz: i64, size_s: &mut SizeSummary| {
+        s3lite_rt::block_on(item.apply_actions(svc, ctx, obj_api, obj_infos, lr.clone(), &mut size_s, Some(Arc::new(move |oi: ObjectInfo, size: i64, actual_sz: i64, size_s: &mut SizeSummary| {
             obj_present_c.store(true, Ordering::SeqCst);
             if oi.delete_marker {
                 size_s.delete_markers += 1;
             }
-            if !oi.version_id.is_empty() && sz == actual_sz {
+            if !oi.version_id.is_empty() && size == actual_sz {
                 size_s.versions += 1;
             }
-            size_s.total_size += sz;
+            size_s.total_size += size;
 
             // Skip tier accounting if object version is a delete-marker or a free-version
             // tracking deleted transitioned objects
@@ -177,8 +177,8 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
                 tier = oi.transitioned_object.tier.clone();
             }
             if !size_s.tiers.is_empty()
-                && let Some(st) = size_s.tiers.get(&tier).cloned() {
-                    size_s.tiers.insert(tier, st.add(oi.tier_stats()));
+                && let Some(state) = size_s.tiers.get(&tier).cloned() {
+                    size_s.tiers.insert(tier, state.add(oi.tier_stats()));
                 }
         }))));
 
@@ -213,14 +213,14 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
             if size_s.pending_count > 0 {
                 res.insert("repl-pending".to_string(), format!("{} versions, {} bytes", size_s.pending_count, size_s.pending_size));
             }
-            for (tgt, st) in size_s.repl_target_stats.iter() {
-                res.insert(format!("repl-size-{tgt}"), st.replicated_size.to_string());
-                res.insert(format!("repl-count-{tgt}"), st.replicated_count.to_string());
-                if st.failed_count > 0 {
-                    res.insert(format!("repl-failed-{tgt}"), format!("{} versions, {} bytes", st.failed_count, st.failed_size));
+            for (tgt, state) in size_s.repl_target_stats.iter() {
+                res.insert(format!("repl-size-{tgt}"), state.replicated_size.to_string());
+                res.insert(format!("repl-count-{tgt}"), state.replicated_count.to_string());
+                if state.failed_count > 0 {
+                    res.insert(format!("repl-failed-{tgt}"), format!("{} versions, {} bytes", state.failed_count, state.failed_size));
                 }
-                if st.pending_count > 0 {
-                    res.insert(format!("repl-pending-{tgt}"), format!("{} versions, {} bytes", st.pending_count, st.pending_size));
+                if state.pending_count > 0 {
+                    res.insert(format!("repl-pending-{tgt}"), format!("{} versions, {} bytes", state.pending_count, state.pending_size));
                 }
             }
         }

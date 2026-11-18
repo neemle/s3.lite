@@ -4,10 +4,10 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
@@ -16,8 +16,8 @@ pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, opts: MetricsGrou
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
         let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer.unwrap()).await {
             Ok(v) => v,
-            Err(err) => {
-                metrics_log_if(&ctx, err, &[]);
+            Err(error) => {
+                metrics_log_if(&ctx, error, &[]);
                 return metrics;
             }
         };
@@ -276,10 +276,10 @@ pub(crate) fn get_cluster_transitioned_versions_md() -> MetricDescription {
 
 
 
-pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
-        metrics_group_opts: opts,
+        metrics_group_opts: options,
         ..Default::default()
     };
     mg.register_read(app, move |ctx: Ctx| async move {
@@ -292,8 +292,8 @@ pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, opts: MetricsGrou
 
         let dui = match load_data_usage_from_backend(&ctx.to_token(), obj_layer.unwrap()).await {
             Ok(v) => v,
-            Err(err) => {
-                metrics_log_if(&ctx, err, &[]);
+            Err(error) => {
+                metrics_log_if(&ctx, error, &[]);
                 return metrics;
             }
         };

@@ -81,10 +81,10 @@ impl AppRunner {
         let new_object = new_object_layer(app).await;
         set_node_names_hex(app);
         wait_for_quorum(app, &new_object).await;
-        let err = init_server_config(app, &new_object, &warnings).await;
+        let error = init_server_config(app, &new_object, &warnings).await;
         warn_default_credentials(app, &warnings);
         spawn_iam(app, new_object.clone(), env_bootstrap);
-        spawn_background_init(app, new_object.clone(), warnings, err);
+        spawn_background_init(app, new_object.clone(), warnings, error);
         init_server_client(app).await;
         spawn_supervised("resource metrics collection", GLOBAL_CONTEXT.to_token(), move || async move {
             bootstrap_trace(app, "startResourceMetricsCollection", async { start_resource_metrics_collection(app).await }).await
@@ -157,9 +157,9 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
 
         // Set node name, only set for distributed setup.
         app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
-        if let Err(err) = &output {
+        if let Err(error) = &output {
             // We can only log here since we need globalConsoleSys initialized
-            logger::log_fatal(err, "invalid --logrorate-dir option", &[]);
+            logger::log_fatal(error, "invalid --logrorate-dir option", &[]);
         }
     }).await;
 }
@@ -175,8 +175,8 @@ async fn handle_env_and_args(app: App, ctx: &StartArgs) {
 
     // Handle all server command args and build the disks layout
     bootstrap_trace(app, "serverHandleCmdArgs", async {
-        let err = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
-        logger::fatal_if(err.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
+        let error = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
+        logger::fatal_if(error.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
 
         server_handle_cmd_args(app, app.rt.server_ctxt.read().clone());
     }).await;
@@ -201,27 +201,27 @@ async fn run_self_tests(app: App) {
 /// S7: the root credentials from the environment (or generated), and the internode token derived from them.
 async fn init_root_credentials(app: App) {
     bootstrap_trace(app, "rootCredentials", async {
-        let mut cred = load_root_credentials(app);
-        if !cred.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
+        let mut credentials = load_root_credentials(app);
+        if !credentials.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
             // Generate KMS based credentials if root access is disabled
             // and no ENV is set.
-            cred = auto_generate_root_credentials(app).await;
+            credentials = auto_generate_root_credentials(app).await;
         }
 
-        if !cred.is_valid() {
-            cred = auth::default_credentials();
+        if !credentials.is_valid() {
+            credentials = auth::default_credentials();
         }
 
-        match authenticate_node(&cred.access_key, &cred.secret_key) {
-            Ok(tok) => {
-                *app.iam.node_auth_token.write() = tok;
+        match authenticate_node(&credentials.access_key, &credentials.secret_key) {
+            Ok(token) => {
+                *app.iam.node_auth_token.write() = token;
             }
-            Err(err) => {
-                logger::log_fatal(&err, "Unable to generate internode credentials", &[]);
+            Err(error) => {
+                logger::log_fatal(&error, "Unable to generate internode credentials", &[]);
             }
         }
 
-        *app.iam.active_cred.write() = cred;
+        *app.iam.active_cred.write() = credentials;
     }).await;
 }
 
@@ -315,9 +315,9 @@ async fn configure_server(app: App, get_cert: Option<certs::GetCertificateFunc>)
 }
 
 /// The listener of the management APIs (admin, KMS) when they have an address of their own: no S3 on it.
-fn new_admin_server(app: App, addr: String, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
+fn new_admin_server(app: App, address: String, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
     let mut server = new_http_server(app, surfaces, get_cert, false);
-    server.addrs = vec![addr];
+    server.addrs = vec![address];
     server
 }
 
@@ -339,7 +339,7 @@ fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<cer
         .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
         .use_tcp_options(app.rt.tcp_options.read().clone());
 
-    http_server.tcp_options.trace = Some(Arc::new(move |msg: &str| bootstrap_trace_msg(app, msg)));
+    http_server.tcp_options.trace = Some(Arc::new(move |message: &str| bootstrap_trace_msg(app, message)));
     if s3 {
         install_s3s_front(app, &mut http_server);
     }
@@ -374,8 +374,8 @@ async fn verify_system_config(app: App) {
         return;
     }
     bootstrap_trace(app, "verifying system configuration", async {
-        if let Err(err) = verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), app.infra.grid.load_full().as_ref().unwrap()).await {
-            logger::log_fatal(&err, "Unable to start the server", &[]);
+        if let Err(error) = verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), app.infra.grid.load_full().as_ref().unwrap()).await {
+            logger::log_fatal(&error, "Unable to start the server", &[]);
         }
     }).await;
 }
@@ -394,8 +394,8 @@ async fn new_object_layer(app: App) -> Obj {
     bootstrap_trace(app, "newObjectLayer", async {
         match create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await {
             Ok(o) => o,
-            Err(err) => {
-                log_fatal_errs(&err, &Endpoint::default(), true);
+            Err(error) => {
+                log_fatal_errs(&error, &Endpoint::default(), true);
                 unreachable!()
             }
         }
@@ -467,9 +467,9 @@ fn config_init_failure(e: Error) -> Error {
 
 fn warn_default_credentials(app: App, warnings: &Warnings) {
     if app.iam.active_cred.read().equal(&auth::default_credentials()) {
-        let msg = format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
+        let message = format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
             app.iam.active_cred.read());
-        warnings.lock().push(color::yellow_bold(&msg));
+        warnings.lock().push(color::yellow_bold(&message));
     }
 }
 
@@ -565,8 +565,8 @@ fn spawn_tier_config_init(app: App, new_object: Obj) {
     tokio::spawn(async move {
         bootstrap_trace(app, "globalTierConfigMgr.Init", async {
             let mgr = app.tiers.tier_config_mgr.read().clone().unwrap();
-            if let Err(err) = mgr.initialize(&GLOBAL_CONTEXT, new_object.clone()).await {
-                boot_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            if let Err(error) = mgr.initialize(&GLOBAL_CONTEXT, new_object.clone()).await {
+                boot_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
             }
         }).await;
     });
@@ -589,13 +589,13 @@ async fn list_bucket_names(new_object: &Obj) -> Vec<String> {
     loop {
         let buckets_list = match new_object.list_buckets(&GLOBAL_CONTEXT, BucketOptions { no_metadata: true, ..Default::default() }).await {
             Ok(b) => b,
-            Err(err) => {
-                if config_retriable_errors(Some(&err)) {
-                    logger::info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&err]);
+            Err(error) => {
+                if config_retriable_errors(Some(&error)) {
+                    logger::info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&error]);
                     tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>())).await;
                     continue;
                 }
-                boot_log_if(&GLOBAL_CONTEXT, Some(&err.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
+                boot_log_if(&GLOBAL_CONTEXT, Some(&error.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
                 Vec::new()
             }
         };

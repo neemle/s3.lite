@@ -178,9 +178,9 @@ fn spawn_handler(
         ack.wait().await;
         // defer xioutil.SafeClose(send): the handler gets a clone and this task keeps the original until the
         // handler's error is stored, so the response sender (which wakes up when `send` closes) sees it.
-        let err = m.handle_requests(msg, io.send.clone(), handler, io.input).await;
-        if let Some(err) = err {
-            *stored.lock() = Some(err);
+        let error = m.handle_requests(msg, io.send.clone(), handler, io.input).await;
+        if let Some(error) = error {
+            *stored.lock() = Some(error);
         }
         drop(io.send);
     });

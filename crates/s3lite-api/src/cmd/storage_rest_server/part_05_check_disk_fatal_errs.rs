@@ -128,9 +128,9 @@ where
     F: Fn(Box<Req>) -> BoxFuture<'static, (R, Option<grid::RemoteErr>)> + Send + Sync + 'static,
 {
     Arc::new(move |p: &mut Req| {
-        let req = Box::new(std::mem::take(p));
-        let (resp, err) = s3lite_rt::block_on(f(req));
-        (resp.into_grid_resp(), err)
+        let request = Box::new(std::mem::take(p));
+        let (response, error) = s3lite_rt::block_on(f(request));
+        (response.into_grid_resp(), error)
     })
 }
 
@@ -143,11 +143,11 @@ where
     F: Fn(grid::Ctx, Box<Payload>, mpsc::Sender<Box<Resp>>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync + 'static,
 {
     Arc::new(move |ctx: grid::Ctx, p: Payload, out: mpsc::Sender<Resp>| {
-        let (tx, mut rx) = mpsc::channel::<Box<Resp>>(1);
-        let fut = f(ctx, Box::new(p), tx);
+        let (sender, mut receiver) = mpsc::channel::<Box<Resp>>(1);
+        let fut = f(ctx, Box::new(p), sender);
         Box::pin(async move {
             let fwd = tokio::spawn(async move {
-                while let Some(b) = rx.recv().await {
+                while let Some(b) = receiver.recv().await {
                     if out.send(*b).await.is_err() {
                         break;
                     }
@@ -250,13 +250,13 @@ pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_se
                 "unable to register handler", &[],
             );
 
-            async fn create_storage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys: SysDirs) -> bool {
-                let xl = new_xl_storage(endpoint.clone(), false, Arc::new(host), sys);
-                if let Err(err) = &xl {
+            async fn create_storage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys_dirs: SysDirs) -> bool {
+                let xl = new_xl_storage(endpoint.clone(), false, Arc::new(host), sys_dirs);
+                if let Err(error) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.
                     // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
-                    log_fatal_errs(err, &endpoint, false);
+                    log_fatal_errs(error, &endpoint, false);
                     return false;
                 }
                 let xl = xl.unwrap();

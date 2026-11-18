@@ -12,16 +12,16 @@ use std::sync::Once;
 use super::*;
 
 // loadFormatErasure - loads format.json from disk.
-pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys: &SysDirs) -> Result<FormatErasureV3> {
-    let data = match disk.read_all(&Ctx::background(), sys.meta().to_string(), FORMAT_CONFIG_FILE.to_string()).await {
+pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
+    let data = match disk.read_all(&Ctx::background(), sys_dirs.meta().to_string(), FORMAT_CONFIG_FILE.to_string()).await {
         Ok(d) => d,
-        Err(err) => {
+        Err(error) => {
             // 'file not found' and 'volume not found' as
             // same. 'volume not found' usually means its a fresh disk.
-            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+            if s3lite_errkit::has(&error, &StorageError::FileNotFound) || s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
                 return Err(StorageError::UnformattedDisk.into());
             }
-            return Err(err);
+            return Err(error);
         }
     };
 
@@ -31,7 +31,7 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys: &S
     if heal {
         let info = match disk.disk_info(&Ctx::background(), DiskInfoOptions { no_op: heal, ..Default::default() }).await {
             Ok(i) => i,
-            Err(err) => return Err(err),
+            Err(error) => return Err(error),
         };
         format.info = info;
     }
@@ -150,14 +150,14 @@ pub fn format_erasure_v3_check(reference: &FormatErasureV3, format: &FormatErasu
 }
 
 // saveFormatErasureAll - populates `format.json` on disks in its order.
-pub(crate) async fn save_format_erasure_all(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], formats: &[Option<FormatErasureV3>], sys: &SysDirs) -> Result<()> {
+pub(crate) async fn save_format_erasure_all(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], formats: &[Option<FormatErasureV3>], sys_dirs: &SysDirs) -> Result<()> {
     // Write `format.json` to all disks.
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storage_disks.len()).map(|index| async move {
         if formats[index].is_none() {
             return Some(Error::from(StorageError::DiskNotFound));
         }
-        write_format_erasure(storage_disks[index].as_ref(), formats[index].as_ref(), sys).await.err()
+        write_format_erasure(storage_disks[index].as_ref(), formats[index].as_ref(), sys_dirs).await.err()
     });
     let mut errs = futures::future::join_all(futs).await;
 
@@ -187,14 +187,14 @@ pub fn close_storage_disks(storage_disks: &[Option<Arc<dyn StorageAPI>>]) {
 
 // Initialize storage disks for each endpoint.
 // Errors are returned for each endpoint with matching index.
-pub async fn init_storage_disks_with_errors(endpoints: &Endpoints, opts: StorageOpts, host: &dyn EngineHost) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<Option<Error>>) {
+pub async fn init_storage_disks_with_errors(endpoints: &Endpoints, options: StorageOpts, host: &dyn EngineHost) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<Option<Error>>) {
     // Bootstrap disks.
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..endpoints.len()).map(|index| {
-        let ep = endpoints[index].clone();
-        let opts = opts.clone();
+        let endpoint = endpoints[index].clone();
+        let options = options.clone();
         async move {
-            match host.new_storage_api(ep, opts) {
+            match host.new_storage_api(endpoint, options) {
                 Ok(d) => (Some(d), None),
                 Err(e) => (None, Some(e)),
             }
@@ -261,7 +261,7 @@ async fn fix_format_this(storage_disks: &[Option<Arc<dyn StorageAPI>>], endpoint
 }
 
 // initFormatErasure - save Erasure format configuration on all disks.
-pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], set_count: usize, set_drive_count: usize, deployment_id: &str, _s_errs: &[Option<Error>], sys: &SysDirs) -> Result<FormatErasureV3> {
+pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], set_count: usize, set_drive_count: usize, deployment_id: &str, _s_errs: &[Option<Error>], sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
     let format = new_format_erasure_v3(set_count, set_drive_count);
     let mut formats: Vec<Option<FormatErasureV3>> = vec![None; storage_disks.len()];
     let want_at_most = ec_drives_no_config(set_drive_count)?;
@@ -274,7 +274,7 @@ pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Stor
     }
 
     // Save formats `format.json` across all disks.
-    save_format_erasure_all(ctx, storage_disks, &formats, sys).await?;
+    save_format_erasure_all(ctx, storage_disks, &formats, sys_dirs).await?;
 
     get_format_erasure_in_quorum(&formats)
 }

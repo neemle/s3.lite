@@ -114,8 +114,8 @@ impl TierConfigMgr {
         let _g = self.rw_mutex.read();
 
         let tiers = self.tiers.read();
-        let Some(cfg) = tiers.get(name) else { return "internal".to_string() };
-        cfg.type_.string()
+        let Some(config) = tiers.get(name) else { return "internal".to_string() };
+        config.type_.string()
     }
 
     // ListTiers lists remote tiers configured in this deployment.
@@ -144,48 +144,48 @@ impl TierConfigMgr {
             return Err(Error::new(ERR_TIER_NOT_FOUND.clone()));
         }
 
-        let mut cfg = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
+        let mut config = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
         if tier_type == admin_types::S3 {
             if creds.aws_role {
-                cfg.s3.as_mut().unwrap().aws_role = true;
+                config.s3.as_mut().unwrap().aws_role = true;
             }
             if !creds.aws_role_web_identity_token_file.is_empty() && !creds.aws_role_arn.is_empty() {
-                cfg.s3.as_mut().unwrap().aws_role_arn = creds.aws_role_arn.clone();
-                cfg.s3.as_mut().unwrap().aws_role_web_identity_token_file = creds.aws_role_web_identity_token_file.clone();
+                config.s3.as_mut().unwrap().aws_role_arn = creds.aws_role_arn.clone();
+                config.s3.as_mut().unwrap().aws_role_web_identity_token_file = creds.aws_role_web_identity_token_file.clone();
             }
             if !creds.access_key.is_empty() && !creds.secret_key.is_empty() {
-                cfg.s3.as_mut().unwrap().access_key = creds.access_key.clone();
-                cfg.s3.as_mut().unwrap().secret_key = creds.secret_key.clone();
+                config.s3.as_mut().unwrap().access_key = creds.access_key.clone();
+                config.s3.as_mut().unwrap().secret_key = creds.secret_key.clone();
             }
         } else if tier_type == admin_types::AZURE {
             if !creds.secret_key.is_empty() {
-                cfg.azure.as_mut().unwrap().account_key = creds.secret_key.clone();
+                config.azure.as_mut().unwrap().account_key = creds.secret_key.clone();
             }
             if !creds.az_sp.tenant_id.is_empty() {
-                cfg.azure.as_mut().unwrap().sp_auth.tenant_id = creds.az_sp.tenant_id.clone();
+                config.azure.as_mut().unwrap().sp_auth.tenant_id = creds.az_sp.tenant_id.clone();
             }
             if !creds.az_sp.client_id.is_empty() {
-                cfg.azure.as_mut().unwrap().sp_auth.client_id = creds.az_sp.client_id.clone();
+                config.azure.as_mut().unwrap().sp_auth.client_id = creds.az_sp.client_id.clone();
             }
             if !creds.az_sp.client_secret.is_empty() {
-                cfg.azure.as_mut().unwrap().sp_auth.client_secret = creds.az_sp.client_secret.clone();
+                config.azure.as_mut().unwrap().sp_auth.client_secret = creds.az_sp.client_secret.clone();
             }
         } else if tier_type == admin_types::GCS {
             if creds.creds_json.is_empty() {
                 // creds.CredsJSON == nil
                 return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
             }
-            cfg.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
+            config.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
         } else if tier_type == admin_types::SRV {
             if creds.access_key.is_empty() || creds.secret_key.is_empty() {
                 return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
             }
-            cfg.srv.as_mut().unwrap().access_key = creds.access_key.clone();
-            cfg.srv.as_mut().unwrap().secret_key = creds.secret_key.clone();
+            config.srv.as_mut().unwrap().access_key = creds.access_key.clone();
+            config.srv.as_mut().unwrap().secret_key = creds.secret_key.clone();
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, cfg.clone(), true).await?);
-        self.tiers.write().insert(tier_name.to_string(), cfg);
+        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, config.clone(), true).await?);
+        self.tiers.write().insert(tier_name.to_string(), config);
         self.drivercache.write().insert(tier_name.to_string(), d);
         Ok(())
     }
@@ -233,7 +233,7 @@ impl TierConfigMgr {
     // using a PutObject API. PutObjReader encrypts json encoded tier configurations
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
-    pub async fn config_reader(&self, ctx: &Ctx, sys: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
+    pub async fn config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
         let b = self.bytes()?;
 
         let payload_size = b.len() as i64;
@@ -249,7 +249,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (enc_br, oek) = new_encrypt_reader(&self.app.cfg, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &TIER_CONFIG_PATH, &mut metadata, kms::Context::default()).await?;
+        let (enc_br, oek) = new_encrypt_reader(&self.app.cfg, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys_dirs.meta(), &TIER_CONFIG_PATH, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
             size: payload_size,
@@ -260,14 +260,14 @@ impl TierConfigMgr {
 
         let mut p_reader = new_put_obj_reader(hr);
         p_reader.with_encryption(enc_hr, &oek)?;
-        let opts = ObjectOptions {
+        let options = ObjectOptions {
             user_defined: metadata,
             m_time: utc_now(),
             max_parity: true,
             ..Default::default()
         };
 
-        Ok((p_reader, opts))
+        Ok((p_reader, options))
     }
 
     // Reload updates config by reloading remote tier config from config store.
@@ -278,15 +278,15 @@ impl TierConfigMgr {
 
         let new_config = match new_config {
             Ok(c) => c,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+            Err(error) => {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     // nothing to reload
                     // To maintain the invariance that lastRefreshedAt records the
                     // timestamp of last successful refresh
                     *self.last_refreshed_at.write() = utc_now();
                     return Ok(());
                 }
-                return Err(err);
+                return Err(error);
             }
         };
 
@@ -306,9 +306,9 @@ impl TierConfigMgr {
     pub async fn save(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<()> {
         // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
-        let (pr, opts) = self.config_reader(ctx, obj_api.sys_dirs()).await?;
+        let (pr, options) = self.config_reader(ctx, obj_api.sys_dirs()).await?;
 
-        obj_api.put_object(ctx, ObjectRef::new(obj_api.sys_dirs().meta(), &TIER_CONFIG_PATH), pr, opts).await?;
+        obj_api.put_object(ctx, ObjectRef::new(obj_api.sys_dirs().meta(), &TIER_CONFIG_PATH), pr, options).await?;
         Ok(())
     }
 
@@ -327,9 +327,9 @@ impl TierConfigMgr {
                     return;
                 }
                 _ = &mut t => {
-                    let err = self.reload(ctx, obj_api).await;
-                    if let Err(err) = err {
-                        tier_log_if(ctx, Some(&err), &[]);
+                    let error = self.reload(ctx, obj_api).await;
+                    if let Err(error) = error {
+                        tier_log_if(ctx, Some(&error), &[]);
                     }
                 }
             }
@@ -339,11 +339,11 @@ impl TierConfigMgr {
 
     // Init initializes tier configuration reading from objAPI
     pub async fn initialize(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
-        let err = self.reload(ctx, &*obj_api).await;
+        let error = self.reload(ctx, &*obj_api).await;
         if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             self.spawn_refresh(ctx, obj_api);
         }
-        err
+        error
     }
 
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.

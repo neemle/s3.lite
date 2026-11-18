@@ -17,24 +17,24 @@ fn invalid_request() -> Error {
 pub async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
     let auth = AuthCtx::of(app);
     let head = ReqHead::new(&::http::Method::POST, &::http::Uri::from_static("/"), &::http::HeaderMap::new(), "", false);
-    let (cred, owner, err) = sigv4_verify::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
-    if err != ERR_NONE {
+    let (credentials, owner, error) = sigv4_verify::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
+    if error != ERR_NONE {
         return None;
     }
     let allowed = auth
         .iam
         .iam_sys
         .is_allowed(policy::Args {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
+            account_name: credentials.access_key.clone(),
+            groups: credentials.groups.clone(),
             action: policy::Action::from(action),
-            condition_values: get_condition_values(auth.iam, &head, "", &cred),
+            condition_values: get_condition_values(auth.iam, &head, "", &credentials),
             is_owner: owner,
-            claims: cred.claims.clone(),
+            claims: credentials.claims.clone(),
             ..Default::default()
         })
         .await;
-    allowed.then_some(cred.secret_key)
+    allowed.then_some(credentials.secret_key)
 }
 
 /// The IAM revision protocol of a peer's call: applies the batch (a JSON `iamRevisionBatch`, none for a status request) and
@@ -48,8 +48,8 @@ pub async fn peer_iam_revisions(app: &'static AppState, ctx: &Ctx, batch_json: &
         }
         for (i, item) in batch.items.into_iter().enumerate() {
             let ty = item.type_.clone();
-            if let Err(err) = apply_iam_replication_item(&AuthCtx::of(app), ctx, item).await {
-                failures.push(format!("item {i} ({ty}): {err}"));
+            if let Err(error) = apply_iam_replication_item(&AuthCtx::of(app), ctx, item).await {
+                failures.push(format!("item {i} ({ty}): {error}"));
             }
         }
     }
@@ -122,18 +122,18 @@ impl SiteReplicationSys {
     }
 
     /// A bucket operation a peer asks for: make with versioning, configure replication, delete, purge.
-    pub async fn peer_bucket_op(&self, object_api: &Arc<dyn ObjectLayer>, req: &pb::BucketOpRequest) -> Result<()> {
-        let bucket = req.bucket.as_str();
-        let op = admin_types::BktOp::from(req.operation.clone());
+    pub async fn peer_bucket_op(&self, object_api: &Arc<dyn ObjectLayer>, request: &pb::BucketOpRequest) -> Result<()> {
+        let bucket = request.bucket.as_str();
+        let op = admin_types::BktOp::from(request.operation.clone());
         if op == admin_types::MAKE_WITH_VERSIONING_BKT_OP {
-            let created = req.created_at.clone().map_or_else(|| TIME_SENTINEL.clone(), |t| time_from_pb(Some(t)));
-            let opts = MakeBucketOptions { lock_enabled: req.lock_enabled, versioning_enabled: req.versioning_enabled, force_create: req.force_create, created_at: created, ..Default::default() };
-            self.peer_bucket_make_with_versioning_handler(bucket, opts).await
+            let created = request.created_at.clone().map_or_else(|| TIME_SENTINEL.clone(), |t| time_from_pb(Some(t)));
+            let options = MakeBucketOptions { lock_enabled: request.lock_enabled, versioning_enabled: request.versioning_enabled, force_create: request.force_create, created_at: created, ..Default::default() };
+            self.peer_bucket_make_with_versioning_handler(bucket, options).await
         } else if op == admin_types::CONFIGURE_REPL_BKT_OP {
             self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await
         } else if op == admin_types::DELETE_BUCKET_BKT_OP || op == admin_types::FORCE_DELETE_BUCKET_BKT_OP {
-            let opts = DeleteBucketOptions { force: op == admin_types::FORCE_DELETE_BUCKET_BKT_OP, sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
-            self.peer_bucket_delete_handler(bucket, opts).await
+            let options = DeleteBucketOptions { force: op == admin_types::FORCE_DELETE_BUCKET_BKT_OP, sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
+            self.peer_bucket_delete_handler(bucket, options).await
         } else if op == admin_types::PURGE_DELETED_BUCKET_OP {
             self.purge_deleted_bucket(object_api, bucket).await;
             Ok(())

@@ -141,13 +141,13 @@ pub struct BatchJobExpireFilter {
 
 impl BatchJobExpireFilter {
     // Matches returns true if obj matches the filter conditions specified in ef.
-    pub fn matches(&self, obj: &ObjectInfo, now: Timestamp) -> bool {
+    pub fn matches(&self, object: &ObjectInfo, now: Timestamp) -> bool {
         if self.type_ == BATCH_JOB_EXPIRE_OBJECT {
-            if obj.delete_marker {
+            if object.delete_marker {
                 return false;
             }
         } else if self.type_ == BATCH_JOB_EXPIRE_DELETED {
-            if !obj.delete_marker {
+            if !object.delete_marker {
                 return false;
             }
         } else {
@@ -156,23 +156,23 @@ impl BatchJobExpireFilter {
             return false;
         }
 
-        if !self.name.is_empty() && !wildcard::match_(&self.name, &obj.name) {
+        if !self.name.is_empty() && !wildcard::match_(&self.name, &object.name) {
             return false;
         }
-        if self.older_than.d() > Duration::ZERO && now.signed_duration_since(*obj.mod_time) <= chrono::Duration::from_std(self.older_than.d()).unwrap() {
+        if self.older_than.d() > Duration::ZERO && now.signed_duration_since(*object.mod_time) <= chrono::Duration::from_std(self.older_than.d()).unwrap() {
             return false;
         }
 
         if let Some(created_before) = self.created_before.as_ref()
-            && !(obj.mod_time < *created_before) {
+            && !(object.mod_time < *created_before) {
                 return false;
             }
 
-        if !self.tags.is_empty() && !obj.delete_marker {
+        if !self.tags.is_empty() && !object.delete_marker {
             // Only parse object tags if tags filter is specified.
             let mut tag_map: HashMap<String, String> = HashMap::new();
-            if !obj.user_tags.is_empty() {
-                let t = match tags::parse_object_tags(&obj.user_tags) {
+            if !object.user_tags.is_empty() {
+                let t = match tags::parse_object_tags(&object.user_tags) {
                     Ok(t) => t,
                     Err(_err) => return false,
                 };
@@ -194,13 +194,13 @@ impl BatchJobExpireFilter {
             }
         }
 
-        if !self.metadata.is_empty() && !obj.delete_marker {
+        if !self.metadata.is_empty() && !object.delete_marker {
             for kv in self.metadata.iter() {
                 // Object (version) must match all x-amz-meta and
                 // standard metadata headers
                 // specified in the filter
                 let mut matched = false;
-                for (k, v) in obj.user_defined.iter() {
+                for (k, v) in object.user_defined.iter() {
                     if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
                         continue;
                     }
@@ -215,7 +215,7 @@ impl BatchJobExpireFilter {
             }
         }
 
-        self.size.in_range(obj.size)
+        self.size.in_range(object.size)
     }
 
     // Validate returns nil if ef has valid fields, validation error otherwise.
@@ -287,7 +287,7 @@ pub struct BatchJobExpire {
 
 impl BatchJobExpire {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn notify(&self, repl: &ReplState, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
+    pub async fn notify(&self, replication: &ReplState, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
         if self.notification_cfg.endpoint.is_empty() {
             return Ok(());
         }
@@ -299,13 +299,13 @@ impl BatchJobExpire {
                 req = req.header("Authorization", self.notification_cfg.token.as_str());
             }
 
-            let Some(clnt) = repl.instance_transport() else {
+            let Some(clnt) = replication.instance_transport() else {
                 return Err(anyhow!("remote instance transport is not initialized"));
             };
-            let resp = clnt.round_trip(req.body(Bytes::from(body))?).await?;
+            let response = clnt.round_trip(req.body(Bytes::from(body))?).await?;
 
-            if resp.status() != ::http::StatusCode::OK {
-                return Err(anyhow!("{}", resp.status()));
+            if response.status() != ::http::StatusCode::OK {
+                return Err(anyhow!("{}", response.status()));
             }
 
             Ok(())

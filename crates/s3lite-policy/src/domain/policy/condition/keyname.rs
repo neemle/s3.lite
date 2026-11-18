@@ -8,13 +8,13 @@ use super::*;
 pub struct KeyName(pub Cow<'static, str>);
 
 impl From<&str> for KeyName {
-    fn from(s: &str) -> KeyName {
-        KeyName(Cow::Owned(s.to_string()))
+    fn from(text: &str) -> KeyName {
+        KeyName(Cow::Owned(text.to_string()))
     }
 }
 impl From<String> for KeyName {
-    fn from(s: String) -> KeyName {
-        KeyName(Cow::Owned(s))
+    fn from(text: String) -> KeyName {
+        KeyName(Cow::Owned(text))
     }
 }
 impl fmt::Display for KeyName {

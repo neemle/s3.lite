@@ -23,8 +23,8 @@ fn parse_storage_class_accepts_ec_scheme() {
         ("", "Too few sections"),
     ];
     for (input, want) in cases {
-        let err = sc::parse_storage_class(input).unwrap_err().to_string();
-        assert!(err.contains(want), "{input:?}: {err}");
+        let error = sc::parse_storage_class(input).unwrap_err().to_string();
+        assert!(error.contains(want), "{input:?}: {error}");
     }
 }
 
@@ -107,9 +107,9 @@ fn lookup_config_rejects_bad_values() {
         (vec![("nokey", "1")], 8, "invalid keys"),
     ];
     for (pairs, drives, want) in cases {
-        let err = sc::lookup_config(&with(&pairs), drives).err().map(|e| e.to_string());
-        let err = err.unwrap_or_else(|| panic!("{pairs:?} should fail"));
-        assert!(err.contains(want), "{pairs:?}: {err}");
+        let error = sc::lookup_config(&with(&pairs), drives).err().map(|e| e.to_string());
+        let error = error.unwrap_or_else(|| panic!("{pairs:?} should fail"));
+        assert!(error.contains(want), "{pairs:?}: {error}");
     }
 }
 

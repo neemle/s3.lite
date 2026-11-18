@@ -131,7 +131,7 @@ impl IAMStoreSys {
 pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
-        Err(err) => return (IamRevisionStatus::default(), Err(err)),
+        Err(error) => return (IamRevisionStatus::default(), Err(error)),
     };
     let status = IamRevisionStatus { version: reply.version, node: reply.node, instance: reply.instance, digest: reply.digest };
     if status.version != IAM_REVISION_PROTOCOL || status.node.is_empty() || status.instance.is_empty() || status.digest.is_empty() {

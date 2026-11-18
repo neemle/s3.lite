@@ -130,32 +130,32 @@ pub fn dial_context_with_lookup_host(lookup_host: Option<LookupHost>, base_dial_
                 keep_alive: Duration::from_secs(30),
                 control: None,
             };
-            Arc::new(move |ctx: CancellationToken, network: String, addr: String| {
+            Arc::new(move |ctx: CancellationToken, network: String, address: String| {
                 let d = d.clone();
-                async move { d.dial_context(ctx, &network, &addr).await }.boxed()
+                async move { d.dial_context(ctx, &network, &address).await }.boxed()
             })
         }
     };
 
-    Arc::new(move |ctx: CancellationToken, _network: String, addr: String| {
+    Arc::new(move |ctx: CancellationToken, _network: String, address: String| {
         let lookup_host = lookup_host.clone();
         let base_dial_ctx = base_dial_ctx.clone();
         async move {
-            let (host, port) = net_split_host_port(&addr)?;
+            let (host, port) = net_split_host_port(&address)?;
 
             if host.parse::<std::net::IpAddr>().is_ok() {
                 // For IP only setups there is no need for DNS lookups.
-                return base_dial_ctx(ctx, "tcp".to_string(), addr).await;
+                return base_dial_ctx(ctx, "tcp".to_string(), address).await;
             }
 
             let ips = lookup_host(ctx.clone(), host).await?;
 
-            let mut conn: Option<Conn> = None;
+            let mut connection: Option<Conn> = None;
             let mut err: Option<Error> = None;
             for ip in ips {
                 match base_dial_ctx(ctx.clone(), "tcp".to_string(), net_join_host_port(&ip, &port)).await {
                     Ok(c) => {
-                        conn = Some(c);
+                        connection = Some(c);
                         err = None;
                         break;
                     }
@@ -163,7 +163,7 @@ pub fn dial_context_with_lookup_host(lookup_host: Option<LookupHost>, base_dial_
                 }
             }
 
-            match (conn, err) {
+            match (connection, err) {
                 (Some(c), _) => Ok(c),
                 (None, Some(e)) => Err(e),
                 (None, None) => Err(anyhow!("no addresses to dial")),

@@ -10,8 +10,8 @@ impl AdminCall {
     /// Authenticates the request (SigV4) for one action without asking for the object layer: the credentials of the caller
     /// when the action is allowed, the JSON error of the denial otherwise.
     pub(crate) async fn auth_cred(&self, action: policy::AdminAction) -> std::result::Result<auth::Credentials, AdminErr> {
-        let (cred, err) = check_admin_request_auth_with(&self.auth_ctx(), &self.ctx, &self.head, action, "").await;
-        if err == ERR_NONE { Ok(cred) } else { Err(self.fail(err)) }
+        let (cred, error) = check_admin_request_auth_with(&self.auth_ctx(), &self.ctx, &self.head, action, "").await;
+        if error == ERR_NONE { Ok(cred) } else { Err(self.fail(error)) }
     }
 }
 
@@ -19,16 +19,16 @@ impl AdminCall {
     /// Authenticates the request (SigV4) and authorizes the S3 action on the bucket (the IAM check the S3 handlers made), then
     /// asks for the object layer: an unsigned or unauthorized call is answered before the readiness of the server shows.
     pub(crate) async fn auth_bucket(&self, action: policy::Action, bucket: &str) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-        let (_, _, err) = validate_admin_signature_with(&self.auth_ctx(), &self.ctx, &self.head, "").await;
-        if err != ERR_NONE {
-            return Err(self.fail(err));
+        let (_, _, error) = validate_admin_signature_with(&self.auth_ctx(), &self.ctx, &self.head, "").await;
+        if error != ERR_NONE {
+            return Err(self.fail(error));
         }
         if let Some(info) = logger::get_req_info(&self.ctx) {
             info.set_bucket_name(bucket.to_string());
         }
-        let err = authorize_head_with(&self.auth_ctx(), &self.ctx, &self.head, action).await;
-        if err != ERR_NONE {
-            return Err(self.fail(err));
+        let error = authorize_head_with(&self.auth_ctx(), &self.ctx, &self.head, action).await;
+        if error != ERR_NONE {
+            return Err(self.fail(error));
         }
         self.app.infra.object_layer().filter(|_| self.app.notify.notification_sys.is_some()).ok_or_else(|| self.fail(ERR_SERVER_NOT_INITIALIZED))
     }

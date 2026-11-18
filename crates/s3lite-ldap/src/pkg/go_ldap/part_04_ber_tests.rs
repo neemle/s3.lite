@@ -1,8 +1,8 @@
 // Unit tests of the BER helpers (child module of part_04_ber.rs: they reach its private items).
 use super::*;
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{:02x}", x)).collect()
 }
 
 #[test]

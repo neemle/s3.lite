@@ -69,9 +69,9 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 }
 
 /// quote - time.quote: ASCII printable bytes as is, everything else as \xNN.
-fn quote(s: &str) -> String {
+fn quote(text: &str) -> String {
     let mut out = String::from("\"");
-    for b in s.bytes() {
+    for b in text.bytes() {
         if !(b' '..0x80).contains(&b) {
             out.push_str(&format!("\\x{:02x}", b));
         } else {
@@ -100,8 +100,8 @@ fn out_of_range(avalue: &str, what: &str) -> String {
 }
 
 /// getnum - time.getnum: one or two digits (two when fixed); the value and the rest.
-fn getnum(s: &str, fixed: bool) -> Option<(i64, &str)> {
-    let b = s.as_bytes();
+fn getnum(text: &str, fixed: bool) -> Option<(i64, &str)> {
+    let b = text.as_bytes();
     if b.is_empty() || !b[0].is_ascii_digit() {
         return None;
     }
@@ -109,14 +109,14 @@ fn getnum(s: &str, fixed: bool) -> Option<(i64, &str)> {
         if fixed {
             return None;
         }
-        return Some(((b[0] - b'0') as i64, &s[1..]));
+        return Some(((b[0] - b'0') as i64, &text[1..]));
     }
-    Some((((b[0] - b'0') as i64) * 10 + (b[1] - b'0') as i64, &s[2..]))
+    Some((((b[0] - b'0') as i64) * 10 + (b[1] - b'0') as i64, &text[2..]))
 }
 
 impl<'a> P<'a> {
-    fn bad(&self, hold: &str, elem: &str) -> String {
-        cannot_parse(self.avalue, hold, elem)
+    fn bad(&self, hold: &str, element: &str) -> String {
+        cannot_parse(self.avalue, hold, element)
     }
 
     /// literal - skip(value, prefix).
@@ -128,14 +128,14 @@ impl<'a> P<'a> {
         Ok(())
     }
 
-    fn num(&mut self, fixed: bool, elem: &str) -> std::result::Result<i64, String> {
+    fn num(&mut self, fixed: bool, element: &str) -> std::result::Result<i64, String> {
         let hold = self.value;
         match getnum(self.value, fixed) {
             Some((n, rest)) => {
                 self.value = rest;
                 Ok(n)
             }
-            None => Err(self.bad(hold, elem)),
+            None => Err(self.bad(hold, element)),
         }
     }
 
@@ -207,8 +207,8 @@ impl<'a> P<'a> {
 
 impl<'a> P<'a> {
     /// ranged - a two digit element that has to be within `lo..=hi` (reported as "<what> out of range").
-    fn ranged(&mut self, elem: &str, what: &str, fixed: bool, hi: i64) -> std::result::Result<i64, String> {
-        let n = self.num(fixed, elem)?;
+    fn ranged(&mut self, element: &str, what: &str, fixed: bool, hi: i64) -> std::result::Result<i64, String> {
+        let n = self.num(fixed, element)?;
         if n < 0 || n > hi {
             return Err(out_of_range(self.avalue, what));
         }
@@ -242,16 +242,16 @@ impl<'a> P<'a> {
 }
 
 /// parse_rfc3339 - time.Parse(time.RFC3339, s) or the Go error message.
-pub fn parse_rfc3339(s: &str) -> std::result::Result<Rfc3339Time, String> {
-    let mut p = P { avalue: s, value: s };
+pub fn parse_rfc3339(text: &str) -> std::result::Result<Rfc3339Time, String> {
+    let mut p = P { avalue: text, value: text };
     let (year, month, day) = p.date()?;
     let (secs_of_day, nanos) = p.clock()?;
     let offset = p.zone()?;
     if !p.value.is_empty() {
-        return Err(format!("parsing time {}: extra text: {}", quote(s), quote(p.value)));
+        return Err(format!("parsing time {}: extra text: {}", quote(text), quote(p.value)));
     }
     if day < 1 || day > days_in(month, year) {
-        return Err(format!("parsing time {}: day out of range", quote(s)));
+        return Err(format!("parsing time {}: day out of range", quote(text)));
     }
     let local = days_from_civil(year, month, day) * 86400 + secs_of_day;
     Ok(Rfc3339Time { secs: local - offset as i64, nanos, offset })

@@ -17,8 +17,8 @@ fn malformed_values_and_unknown_checksum_headers_are_invalid() {
     let unknown = headers(&[("x-amz-checksum-md5", "AAAA")]);
     let algo_only = headers(&[("x-amz-checksum-algorithm", "FOO")]);
     for h in [wrong_len, not_b64, unknown, algo_only] {
-        let err = get_content_checksum(&h).unwrap_err();
-        assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some(), "{err}");
+        let error = get_content_checksum(&h).unwrap_err();
+        assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&error).is_some(), "{error}");
     }
 }
 

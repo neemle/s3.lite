@@ -64,13 +64,13 @@ impl Config {
 
         let client = self.transport.clone();
 
-        let resp = client.get(p_cfg.jwks.url.as_ref().unwrap().string()).send().await?;
+        let response = client.get(p_cfg.jwks.url.as_ref().unwrap().string()).send().await?;
         // defer r.closeRespFn(resp.Body)
-        if resp.status() != reqwest::StatusCode::OK {
-            return Err(anyhow!("{}", resp.status()));
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(anyhow!("{}", response.status()));
         }
 
-        let body = resp.bytes().await?;
+        let body = response.bytes().await?;
         let res = self.pub_keys.parse_and_add(&body[..]);
         if let Some(f) = &self.close_resp_fn {
             f();
@@ -269,14 +269,14 @@ pub(crate) async fn parse_discovery_doc(u: &xnet::URL, transport: Option<reqwest
     let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.string())?);
     // http.Client{Transport: transport}; nil transport => http.DefaultTransport
     let clnt = transport.unwrap_or_default();
-    let resp = clnt.execute(req).await?;
+    let response = clnt.execute(req).await?;
     // defer closeRespFn(resp.Body)
-    if resp.status() != reqwest::StatusCode::OK {
-        let status = resp.status();
+    if response.status() != reqwest::StatusCode::OK {
+        let status = response.status();
         if let Some(f) = &close_resp_fn { f(); }
         return Err(anyhow!("unexpected error returned by {} : status({})", u.string(), status));
     }
-    let body = resp.bytes().await?;
+    let body = response.bytes().await?;
     if let Some(f) = &close_resp_fn { f(); }
     Ok(serde_json::from_slice(&body)?)
 }

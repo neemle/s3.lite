@@ -28,16 +28,16 @@ fn grid_tls_config(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> 
 struct GridSyncConn(std::sync::Mutex<xhttp::Conn>);
 
 impl tokio::io::AsyncRead for GridSyncConn {
-    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **g), cx, buf)
+        tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **g), cx, buffer)
     }
 }
 
 impl tokio::io::AsyncWrite for GridSyncConn {
-    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **g), cx, buf)
+        tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **g), cx, buffer)
     }
     fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
         let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -64,11 +64,11 @@ fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
         Some(grid_lookup_host()),
         Some(xhttp::new_internode_dial_context(rest::DEFAULT_TIMEOUT, app.rt.tcp_options.read().for_websocket())),
     );
-    grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, addr: String| {
+    grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, address: String| {
         let dc = dc.clone();
         Box::pin(async move {
-            let conn = dc(ctx.to_token().clone(), network, addr).await?;
-            let nc: grid::NetConn = Box::new(GridSyncConn(std::sync::Mutex::new(conn)));
+            let connection = dc(ctx.to_token().clone(), network, address).await?;
+            let nc: grid::NetConn = Box::new(GridSyncConn(std::sync::Mutex::new(connection)));
             Ok(nc)
         }) as BoxFuture<'static, Result<grid::NetConn>>
     }))
@@ -76,13 +76,13 @@ fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
 
 // A channel-closed style gate: the receiver turns true once `start` is cancelled.
 fn grid_block_connect(start: &tokio_util::sync::CancellationToken) -> tokio::sync::watch::Receiver<bool> {
-    let (tx, rx) = tokio::sync::watch::channel(start.is_cancelled());
+    let (sender, receiver) = tokio::sync::watch::channel(start.is_cancelled());
     let start = start.clone();
     tokio::spawn(async move {
         start.cancelled().await;
-        let _ = tx.send(true);
+        let _ = sender.send(true);
     });
-    rx
+    receiver
 }
 
 pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {

@@ -26,13 +26,13 @@ impl StorageRespBody {
 }
 
 impl AsyncRead for StorageRespBody {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         // TODO(compile): blocking read inside poll_read (rest client bodies are sync io::Read)
-        let n = match std::io::Read::read(&mut self.0, buf.initialize_unfilled()) {
+        let n = match std::io::Read::read(&mut self.0, buffer.initialize_unfilled()) {
             Ok(n) => n,
             Err(e) => return std::task::Poll::Ready(Err(e)),
         };
-        buf.advance(n);
+        buffer.advance(n);
         std::task::Poll::Ready(Ok(()))
     }
 }
@@ -41,10 +41,10 @@ impl AsyncRead for StorageRespBody {
 pub(crate) struct SyncReqBody(pub Box<dyn AsyncRead + Unpin + Send>);
 
 impl std::io::Read for SyncReqBody {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         // TODO(compile): blocks on the runtime; requires a multi-thread tokio runtime.
         let r = &mut self.0;
-        s3lite_rt::block_on(r.read(buf))
+        s3lite_rt::block_on(r.read(buffer))
     }
 }
 
@@ -124,34 +124,34 @@ pub fn to_storage_err(err: anyhow::Error) -> anyhow::Error {
 }
 
 // The sentinels of other layers that a storage peer answers with (still text identical on both sides).
-fn restore_foreign_sentinel(s: &str) -> Option<anyhow::Error> {
-    PeerError::from_wire(s).map(anyhow::Error::from).or_else(|| AuthTokenError::from_wire(s).map(anyhow::Error::from))
+fn restore_foreign_sentinel(text: &str) -> Option<anyhow::Error> {
+    PeerError::from_wire(text).map(anyhow::Error::from).or_else(|| AuthTokenError::from_wire(text).map(anyhow::Error::from))
 }
 
 // io.EOF / io.ErrUnexpectedEOF and the grid transport errors of a drive that went away. The mapping covers every
 // text the grid layer itself answers with (`MuxProtoError`, `GridCtxError`, `StreamError`, the "Invalid Handler" answer
 // of a peer that has no handler for the call) and the end-of-stream texts of the Rust readers; the wire texts are
 // untouched, only the typed form on the receiving side is new.
-fn restore_transport(s: &str) -> Option<anyhow::Error> {
-    if matches!(s, "EOF" | "unexpected EOF" | "unexpected end of file" | "failed to fill whole buffer") {
+fn restore_transport(text: &str) -> Option<anyhow::Error> {
+    if matches!(text, "EOF" | "unexpected EOF" | "unexpected end of file" | "failed to fill whole buffer") {
         return Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
     }
     // a peer that does not serve this handler (whole connection or a drive's sub-route) is an inconsistent drive
-    if s == grid::MuxProtoError::UnknownHandler.to_string() || s.starts_with(INVALID_HANDLER) {
+    if text == grid::MuxProtoError::UnknownHandler.to_string() || text.starts_with(INVALID_HANDLER) {
         return Some(StorageError::InconsistentDisk.into());
     }
-    if s == grid::ERR_DISCONNECTED.to_string() {
+    if text == grid::ERR_DISCONNECTED.to_string() {
         return Some(StorageError::DiskNotFound.into());
     }
-    restore_grid_sentinel(s)
+    restore_grid_sentinel(text)
 }
 
 // The grid answers a peer does not turn into a drive state keep their typed form.
-fn restore_grid_sentinel(s: &str) -> Option<anyhow::Error> {
-    grid::MuxProtoError::from_wire(s)
+fn restore_grid_sentinel(text: &str) -> Option<anyhow::Error> {
+    grid::MuxProtoError::from_wire(text)
         .map(anyhow::Error::from)
-        .or_else(|| grid::GridCtxError::from_wire(s).map(anyhow::Error::from))
-        .or_else(|| grid::StreamError::from_wire(s).map(anyhow::Error::from))
+        .or_else(|| grid::GridCtxError::from_wire(text).map(anyhow::Error::from))
+        .or_else(|| grid::StreamError::from_wire(text).map(anyhow::Error::from))
 }
 
 // Prefix of the answer of a grid server that has no handler for the request ("Invalid Handler for type: <id>").
@@ -177,11 +177,11 @@ pub async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>
     let mut reader = BufReader::new(resp_body);
     loop {
         let b = match reader.read_u8().await {
-            Err(err) => {
-                if err.kind() == std::io::ErrorKind::UnexpectedEof {
+            Err(error) => {
+                if error.kind() == std::io::ErrorKind::UnexpectedEof {
                     return Err(anyhow::anyhow!("EOF")); // io.EOF
                 }
-                return Err(err.into());
+                return Err(error.into());
             }
             Ok(b) => b,
         };

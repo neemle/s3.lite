@@ -61,18 +61,18 @@ pub fn unzstd(data: &[u8]) -> Vec<u8> {
     zstd::stream::decode_all(data).expect("zstd")
 }
 
-fn octal(b: &[u8]) -> u64 {
-    let s: String = b.iter().take_while(|c| **c != 0 && **c != b' ').map(|c| *c as char).collect();
+fn octal(bytes: &[u8]) -> u64 {
+    let s: String = bytes.iter().take_while(|c| **c != 0 && **c != b' ').map(|c| *c as char).collect();
     u64::from_str_radix(s.trim(), 8).unwrap_or(0)
 }
 
-fn cstr(b: &[u8]) -> String {
-    String::from_utf8_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]).into_owned()
+fn cstr(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(&bytes[..bytes.iter().position(|c| *c == 0).unwrap_or(bytes.len())]).into_owned()
 }
 
 /// untar extracts a ustar/GNU/pax tar stream into dir. Returns the extracted regular files
 /// (relative paths, '/' separated). Entries that would escape dir are refused.
-pub fn untar(tar: &[u8], dir: &Path) -> Vec<String> {
+pub fn untar(tar: &[u8], directory: &Path) -> Vec<String> {
     let mut files = Vec::new();
     let mut off = 0usize;
     let mut long_name: Option<String> = None;
@@ -113,7 +113,7 @@ pub fn untar(tar: &[u8], dir: &Path) -> Vec<String> {
         if name.is_empty() || name.contains("..") || name.starts_with('/') {
             continue;
         }
-        let dest = dir.join(&name);
+        let dest = directory.join(&name);
         match typ {
             b'5' => {
                 std::fs::create_dir_all(&dest).unwrap();
@@ -174,9 +174,9 @@ pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
 }
 
 /// walk lists every regular file under dir (relative '/' paths, sorted).
-pub fn walk(dir: &Path) -> Vec<String> {
-    fn rec(base: &Path, cur: &Path, out: &mut Vec<String>) {
-        let mut ents: Vec<_> = std::fs::read_dir(cur).unwrap().map(|e| e.unwrap()).collect();
+pub fn walk(directory: &Path) -> Vec<String> {
+    fn rec(base: &Path, current: &Path, out: &mut Vec<String>) {
+        let mut ents: Vec<_> = std::fs::read_dir(current).unwrap().map(|e| e.unwrap()).collect();
         ents.sort_by_key(std::fs::DirEntry::file_name);
         for e in ents {
             let p = e.path();
@@ -188,6 +188,6 @@ pub fn walk(dir: &Path) -> Vec<String> {
         }
     }
     let mut out = Vec::new();
-    rec(dir, dir, &mut out);
+    rec(directory, directory, &mut out);
     out
 }

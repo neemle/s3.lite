@@ -28,8 +28,8 @@ async fn the_first_console_target_becomes_the_console_target() {
     let c2 = MemSink::new("second-console", TARGET_CONSOLE);
     logger::add_system_target(&ctx(), dynarc(&c1)).await.unwrap();
     logger::add_system_target(&ctx(), dynarc(&c2)).await.unwrap();
-    let cur = logger::CONSOLE_TGT.read().clone().unwrap();
-    assert_eq!(cur.string(), "console", "the first one stays");
+    let current = logger::CONSOLE_TGT.read().clone().unwrap();
+    assert_eq!(current.string(), "console", "the first one stays");
     assert_eq!(logger::system_targets().len(), 2);
 }
 
@@ -38,8 +38,8 @@ async fn a_target_that_fails_to_initialize_is_not_registered() {
     let _e = env();
     let t = MemSink::http("h1");
     t.init_fails.store(true, Ordering::SeqCst);
-    let err = logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap_err();
-    assert!(err.to_string().contains("cannot connect"));
+    let error = logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap_err();
+    assert!(error.to_string().contains("cannot connect"));
     assert!(logger::system_targets().is_empty());
     t.init_fails.store(false, Ordering::SeqCst);
     logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap();

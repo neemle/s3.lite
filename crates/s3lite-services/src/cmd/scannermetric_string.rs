@@ -15,12 +15,12 @@ pub(crate) const _SCANNER_METRIC_INDEX: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 7
 impl ScannerMetric {
     pub fn string(&self) -> String {
         let i = (*self as u8) as i64;
-        let idx = i as i64 - 0;
-        if i < 0 || idx >= (_SCANNER_METRIC_INDEX.len() as i64) - 1 {
+        let index = i as i64 - 0;
+        if i < 0 || index >= (_SCANNER_METRIC_INDEX.len() as i64) - 1 {
             return "scannerMetric(".to_string() + &i.to_string() + ")";
         }
-        let idx = idx as usize;
-        _SCANNER_METRIC_NAME[_SCANNER_METRIC_INDEX[idx] as usize.._SCANNER_METRIC_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _SCANNER_METRIC_NAME[_SCANNER_METRIC_INDEX[index] as usize.._SCANNER_METRIC_INDEX[index + 1] as usize].to_string()
     }
 }
 

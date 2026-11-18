@@ -141,17 +141,17 @@ fn truncated_udp_answers_are_repeated_over_tcp() {
     assert_eq!(addrs, vec![SRV { target: "ldap1.example.com.".into(), port: 389, priority: 1, weight: 1 }]);
     // the TCP side is gone: the connection error is reported
     let udp = udp_socket_without_tcp();
-    let addr = udp.local_addr().unwrap().to_string();
+    let address = udp.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
-        let mut buf = [0u8; 512];
-        while let Ok((n, from)) = udp.recv_from(&mut buf) {
-            let mut r = answer(&buf[..n], &[], 0);
+        let mut buffer = [0u8; 512];
+        while let Ok((n, from)) = udp.recv_from(&mut buffer) {
+            let mut r = answer(&buffer[..n], &[], 0);
             r[2] |= 0x02;
             let _ = udp.send_to(&r, from);
         }
     });
-    let e = lookup(&conf(addr.clone())).unwrap_err();
-    assert_eq!(e.to_string(), format!("lookup _ldap._tcp.example.com on {}: connection refused", addr));
+    let e = lookup(&conf(address.clone())).unwrap_err();
+    assert_eq!(e.to_string(), format!("lookup _ldap._tcp.example.com on {}: connection refused", address));
 }
 
 #[test]
@@ -263,10 +263,10 @@ fn replies_with_bad_names_are_rejected() {
         let mut rr = vec![];
         rr.extend(encode_name("bad name."));
         rr.extend_from_slice(&[0, 33, 0, 1, 0, 0, 0, 60]);
-        let mut rd = vec![0, 1, 0, 1, 1, 133];
-        rd.extend(encode_name("ok.example.com."));
-        rr.extend_from_slice(&(rd.len() as u16).to_be_bytes());
-        rr.extend(rd);
+        let mut reader = vec![0, 1, 0, 1, 1, 133];
+        reader.extend(encode_name("ok.example.com."));
+        rr.extend_from_slice(&(reader.len() as u16).to_be_bytes());
+        rr.extend(reader);
         Some(reply(q, 0, &[rr]))
     });
     let e = lookup(&conf(s)).unwrap_err();

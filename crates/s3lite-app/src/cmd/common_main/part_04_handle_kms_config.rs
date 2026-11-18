@@ -11,8 +11,8 @@ use s3lite_api::pkg::certs;
 pub(crate) async fn handle_kms_config(app: App) {
     let present = match kms::is_present() {
         Ok(p) => p,
-        Err(err) => {
-            logger::log_fatal(&err, "Invalid KMS configuration specified", &[]);
+        Err(error) => {
+            logger::log_fatal(&error, "Invalid KMS configuration specified", &[]);
             unreachable!()
         }
     };
@@ -25,8 +25,8 @@ pub(crate) async fn handle_kms_config(app: App) {
         ..Default::default()
     })).await {
         Ok(k) => k,
-        Err(err) => {
-            logger::log_fatal(&err, "Failed to connect to KMS", &[]);
+        Err(error) => {
+            logger::log_fatal(&error, "Failed to connect to KMS", &[]);
             unreachable!()
         }
     };
@@ -37,12 +37,12 @@ pub(crate) async fn handle_kms_config(app: App) {
 
 /// Checks that the KMS can generate keys and creates its default key when it does not exist yet.
 async fn ensure_kms_default_key(kms: &kms::KMS) {
-    let mut err = kms.generate_key(&mut kms::GenerateKeyRequest::default()).await.err();
-    if let Some(e) = &err
+    let mut error = kms.generate_key(&mut kms::GenerateKeyRequest::default()).await.err();
+    if let Some(e) = &error
         && s3lite_errkit::has(e, &kms::ERR_KEY_NOT_FOUND) {
-            err = kms.create_key(&kms::CreateKeyRequest { name: kms.default_key.clone(), ..Default::default() }).await.err();
+            error = kms.create_key(&kms::CreateKeyRequest { name: kms.default_key.clone(), ..Default::default() }).await.err();
         }
-    if let Some(e) = &err
+    if let Some(e) = &error
         && !s3lite_errkit::has(e, &kms::ERR_KEY_EXISTS) && !s3lite_errkit::has(e, &kms::ERR_PERMISSION) {
             logger::log_fatal(e, "Failed to connect to KMS", &[]);
         }
@@ -116,9 +116,9 @@ fn add_cert_directory(manager: &certs::Manager, root_name: &str, fname: &str) {
     if !is_file(&cert_file) || !is_file(&key_file) {
         return;
     }
-    if let Err(err) = manager.add_certificate(&cert_file, &key_file) {
-        let err = anyhow!("Unable to load TLS certificate '{cert_file},{key_file}': {err}");
-        boot_log_if(&GLOBAL_CONTEXT, Some(&err), &[logger::ERROR_KIND]);
+    if let Err(error) = manager.add_certificate(&cert_file, &key_file) {
+        let error = anyhow!("Unable to load TLS certificate '{cert_file},{key_file}': {error}");
+        boot_log_if(&GLOBAL_CONTEXT, Some(&error), &[logger::ERROR_KIND]);
     }
 }
 

@@ -16,13 +16,13 @@ pub fn new_key(name: KeyName, variable: &str) -> Key {
 
 /// parseKey - parses a key string such as `s3:prefix` or `s3:ExistingObjectTag/foo`: the part before the first '/'
 /// has to be exactly one of AllSupportedKeys, the variable is not checked.
-pub fn parse_key(s: &str) -> std::result::Result<Key, String> {
-    let (name, variable) = s.find('/').map_or((s, ""), |i| (&s[..i], &s[i + 1..]));
+pub fn parse_key(text: &str) -> std::result::Result<Key, String> {
+    let (name, variable) = text.find('/').map_or((text, ""), |i| (&text[..i], &text[i + 1..]));
     let key = new_key(KeyName::from(name), variable);
     if key.is_valid() {
         return Ok(key);
     }
-    Err(format!("invalid condition key '{}'", s))
+    Err(format!("invalid condition key '{}'", text))
 }
 
 impl Key {

@@ -19,10 +19,10 @@ impl Serialize for Ev {
         if self.msg == "poison" {
             return Err(serde::ser::Error::custom("cannot serialize"));
         }
-        let mut st = s.serialize_struct("Ev", 2)?;
-        st.serialize_field("kind", &self.kind)?;
-        st.serialize_field("msg", &self.msg)?;
-        st.end()
+        let mut state = s.serialize_struct("Ev", 2)?;
+        state.serialize_field("kind", &self.kind)?;
+        state.serialize_field("msg", &self.msg)?;
+        state.end()
     }
 }
 
@@ -32,8 +32,8 @@ impl Maskable for Ev {
     }
 }
 
-fn ev(kind: u64, msg: &str) -> Ev {
-    Ev { kind, msg: msg.to_string() }
+fn ev(kind: u64, message: &str) -> Ev {
+    Ev { kind, msg: message.to_string() }
 }
 
 async fn eventually(what: &str, mut cond: impl FnMut() -> bool) {
@@ -107,25 +107,25 @@ async fn publish_reaches_only_matching_subscribers() {
 #[tokio::test]
 async fn filters_are_applied_per_subscriber() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, mut rx) = mpsc::channel(8);
+    let (sender, mut receiver) = mpsc::channel(8);
     let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg.starts_with("keep")));
-    ps.subscribe(MASK_ALL, tx, CancellationToken::new(), filter).unwrap();
+    ps.subscribe(MASK_ALL, sender, CancellationToken::new(), filter).unwrap();
     ps.publish(ev(1, "drop me"));
     ps.publish(ev(1, "keep me"));
-    assert_eq!(rx.recv().await.unwrap().msg, "keep me");
-    assert!(rx.try_recv().is_err());
+    assert_eq!(receiver.recv().await.unwrap().msg, "keep me");
+    assert!(receiver.try_recv().is_err());
 }
 
 #[tokio::test]
 async fn a_full_subscriber_channel_drops_instead_of_blocking_the_publisher() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, mut rx) = mpsc::channel(1);
-    ps.subscribe(MASK_ALL, tx, CancellationToken::new(), None).unwrap();
+    let (sender, mut receiver) = mpsc::channel(1);
+    ps.subscribe(MASK_ALL, sender, CancellationToken::new(), None).unwrap();
     for i in 0..5 {
         ps.publish(ev(1, &format!("m{i}")));
     }
-    assert_eq!(rx.recv().await.unwrap().msg, "m0");
-    assert!(rx.try_recv().is_err(), "the rest was dropped");
+    assert_eq!(receiver.recv().await.unwrap().msg, "m0");
+    assert!(receiver.try_recv().is_err(), "the rest was dropped");
 }
 
 #[tokio::test]
@@ -150,14 +150,14 @@ async fn the_subscriber_limit_is_enforced_and_released() {
     let (tx1, _rx1) = mpsc::channel(1);
     ps.subscribe(MASK_ALL, tx1, done.clone(), None).unwrap();
     let (tx2, _rx2) = mpsc::channel(1);
-    let err = ps.subscribe(MASK_ALL, tx2, CancellationToken::new(), None).unwrap_err();
-    assert_eq!(err.to_string(), "the limit of `1` subscribers is reached");
+    let error = ps.subscribe(MASK_ALL, tx2, CancellationToken::new(), None).unwrap_err();
+    assert_eq!(error.to_string(), "the limit of `1` subscribers is reached");
     assert_eq!(ps.subscribers(), 1, "a refused subscription does not leak a slot");
     let (txj, _rxj) = mpsc::channel(1);
-    let err = ps
+    let error = ps
         .subscribe_json(MASK_ALL, txj, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: None, byte_buffer: None })
         .unwrap_err();
-    assert!(err.to_string().contains("limit"));
+    assert!(error.to_string().contains("limit"));
     done.cancel();
     eventually("slot freed", || ps.subscribers() == 0).await;
     let (tx3, _rx3) = mpsc::channel(1);
@@ -167,16 +167,16 @@ async fn the_subscriber_limit_is_enforced_and_released() {
 #[tokio::test]
 async fn subscribe_json_pumps_newline_terminated_json_and_releases_the_tracker() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, mut rx) = mpsc::channel(8);
+    let (sender, mut receiver) = mpsc::channel(8);
     let done = CancellationToken::new();
     let tracker = TaskTracker::new();
     let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg != "skip"));
-    ps.subscribe_json(Mask(1), tx, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()), byte_buffer: None }).unwrap();
+    ps.subscribe_json(Mask(1), sender, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()), byte_buffer: None }).unwrap();
     assert_eq!(ps.subscribers(), 1);
     ps.publish(ev(1, "skip"));
     ps.publish(ev(2, "other type"));
     ps.publish(ev(1, "hello"));
-    let line = rx.recv().await.unwrap();
+    let line = receiver.recv().await.unwrap();
     assert_eq!(String::from_utf8(line).unwrap(), "{\"kind\":1,\"msg\":\"hello\"}\n");
     done.cancel();
     eventually("pump stopped", || ps.subscribers() == 0).await;
@@ -189,12 +189,12 @@ async fn subscribe_json_pumps_newline_terminated_json_and_releases_the_tracker()
 #[tokio::test]
 async fn subscribe_json_uses_the_configurable_buffer_source() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, mut rx) = mpsc::channel(8);
+    let (sender, mut receiver) = mpsc::channel(8);
     let done = CancellationToken::new();
     let big: fn() -> Vec<u8> = || Vec::with_capacity(16 * 1024);
-    ps.subscribe_json(MASK_ALL, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byte_buffer: Some(big) }).unwrap();
+    ps.subscribe_json(MASK_ALL, sender, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byte_buffer: Some(big) }).unwrap();
     ps.publish(ev(1, "x"));
-    let line = rx.recv().await.unwrap();
+    let line = receiver.recv().await.unwrap();
     assert!(line.capacity() >= 16 * 1024);
     assert_eq!(line, b"{\"kind\":1,\"msg\":\"x\"}\n");
     done.cancel();
@@ -203,12 +203,12 @@ async fn subscribe_json_uses_the_configurable_buffer_source() {
 #[tokio::test]
 async fn subscribe_json_stops_when_an_item_cannot_be_serialized() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, mut rx) = mpsc::channel(8);
+    let (sender, mut receiver) = mpsc::channel(8);
     let tracker = TaskTracker::new();
-    ps.subscribe_json(MASK_ALL, tx, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: Some(tracker.clone()), byte_buffer: None }).unwrap();
+    ps.subscribe_json(MASK_ALL, sender, CancellationToken::new(), SubscribeJSONOpts { filter: None, tracker: Some(tracker.clone()), byte_buffer: None }).unwrap();
     ps.publish(ev(1, "poison"));
     eventually("pump gave up", || ps.subscribers() == 0).await;
-    assert!(rx.try_recv().is_err());
+    assert!(receiver.try_recv().is_err());
     tracker.close();
     tracker.wait().await;
     assert!(tracker.is_empty());
@@ -217,9 +217,9 @@ async fn subscribe_json_stops_when_an_item_cannot_be_serialized() {
 #[tokio::test]
 async fn subscribe_json_stops_when_done_fires_while_the_output_is_blocked() {
     let ps = new::<Ev, Mask>(0);
-    let (tx, _rx_kept_full) = mpsc::channel(1);
+    let (sender, _rx_kept_full) = mpsc::channel(1);
     let done = CancellationToken::new();
-    ps.subscribe_json(MASK_ALL, tx, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byte_buffer: None }).unwrap();
+    ps.subscribe_json(MASK_ALL, sender, done.clone(), SubscribeJSONOpts { filter: None, tracker: None, byte_buffer: None }).unwrap();
     // the first line fills the one-slot output, the second one blocks inside send
     ps.publish(ev(1, "a"));
     ps.publish(ev(1, "b"));

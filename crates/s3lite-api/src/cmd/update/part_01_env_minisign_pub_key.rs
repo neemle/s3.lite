@@ -53,18 +53,18 @@ pub fn get_mod_time(path: &str) -> Result<Timestamp> {
     // Convert to absolute path
     let abs_path = match std::path::absolute(path) {
         Ok(p) => p.to_string_lossy().to_string(),
-        Err(err) => return Err(anyhow!("Unable to get absolute path of {}. {}", path, err)),
+        Err(error) => return Err(anyhow!("Unable to get absolute path of {}. {}", path, error)),
     };
 
     // Version is s3.lite non-standard, we will use s3.lite binary's
     // ModTime as release time.
-    let fi = match fetch_stat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &abs_path) {
-        Ok(fi) => fi,
-        Err(err) => return Err(anyhow!("Unable to get ModTime of {}. {}", abs_path, err)),
+    let file_info = match fetch_stat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &abs_path) {
+        Ok(file_info) => file_info,
+        Err(error) => return Err(anyhow!("Unable to get ModTime of {}. {}", abs_path, error)),
     };
 
     // Return the ModTime
-    Ok(fi.modified().map(Timestamp::from).unwrap_or_default())
+    Ok(file_info.modified().map(Timestamp::from).unwrap_or_default())
 }
 
 // GetCurrentReleaseTime - returns this process's release time.  If it

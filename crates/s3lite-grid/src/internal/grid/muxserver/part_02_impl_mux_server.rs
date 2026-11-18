@@ -146,12 +146,12 @@ impl MuxServer {
 
     // checkSeq will check if sequence number is correct and increment it by 1.
     pub(crate) fn check_seq(&self, seq: u32) -> bool {
-        let cur = *self.recv_seq.lock();
-        if seq != cur {
+        let current = *self.recv_seq.lock();
+        if seq != current {
             if DEBUG_PRINT {
-                println!("expected sequence {cur}, got {seq}");
+                println!("expected sequence {current}, got {seq}");
             }
-            self.disconnect(&format!("receive sequence number mismatch. want {cur}, got {seq}"), false);
+            self.disconnect(&format!("receive sequence number mismatch. want {current}, got {seq}"), false);
             return false;
         }
         *self.recv_seq.lock() += 1;
@@ -207,7 +207,7 @@ impl MuxServer {
     // Hands the payload to the handler without blocking; None when the inbound channel is closed.
     fn forward_inbound(&self, msg: &Message) -> Option<std::result::Result<(), mpsc::error::TrySendError<Vec<u8>>>> {
         let inb = self.inbound.lock();
-        inb.as_ref().map(|tx| tx.try_send(msg.payload.clone().unwrap_or_default()))
+        inb.as_ref().map(|sender| sender.try_send(msg.payload.clone().unwrap_or_default()))
     }
 
     pub(crate) fn unblock_send(&self, seq: u32) {
@@ -220,8 +220,8 @@ impl MuxServer {
             None => {
                 // Closed
             }
-            Some(tx) => {
-                if tx.try_send(()).is_err() {
+            Some(sender) => {
+                if sender.try_send(()).is_err() {
                     grid_log_if(&self.ctx.clone(), anyhow!("output unblocked overflow"));
                 }
             }
@@ -230,13 +230,13 @@ impl MuxServer {
 
     pub fn ping(&self, seq: u32) -> PongMsg {
         if !self.check_seq(seq) {
-            let msg = format!("receive sequence number mismatch. want {}, got {}", *self.recv_seq.lock(), seq);
-            return PongMsg { err: Some(msg), ..Default::default() };
+            let message = format!("receive sequence number mismatch. want {}, got {}", *self.recv_seq.lock(), seq);
+            return PongMsg { err: Some(message), ..Default::default() };
         }
         if self.ctx.is_cancelled() {
             // TODO(port): context.Cause(m.ctx).Error()
-            let err = "context canceled".to_string();
-            return PongMsg { err: Some(err), ..Default::default() };
+            let error = "context canceled".to_string();
+            return PongMsg { err: Some(error), ..Default::default() };
         }
         self.last_ping.store(Timestamp::now().timestamp(), Ordering::SeqCst);
         PongMsg::default()
@@ -262,10 +262,10 @@ impl MuxServer {
     }
 
     // Rust helper for disconnect(msg, true): unlock, call deleteMux, relock.
-    pub(super) fn disconnect_locked<'a>(&'a self, msg: &str, guard: &mut Option<parking_lot::MutexGuard<'a, ()>>) {
+    pub(super) fn disconnect_locked<'a>(&'a self, message: &str, guard: &mut Option<parking_lot::MutexGuard<'a, ()>>) {
         // Unlock
         *guard = None;
-        self.disconnect(msg, false);
+        self.disconnect(message, false);
         // defer m.recvMu.Lock()
         *guard = Some(self.recv_mu.lock());
     }

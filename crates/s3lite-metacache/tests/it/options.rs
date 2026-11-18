@@ -181,12 +181,12 @@ async fn bucket_metadata_comes_from_the_env_once_per_call() {
 
 async fn gather(o: &ListPathOptions, entries: Vec<MetaCacheEntry>) -> (MetaCacheEntriesSorted, Option<anyhow::Error>) {
     env();
-    let (tx, rx) = tokio::sync::mpsc::channel(64);
-    let f = o.gather_results(&ctx(), rx);
+    let (sender, receiver) = tokio::sync::mpsc::channel(64);
+    let f = o.gather_results(&ctx(), receiver);
     for e in entries {
-        tx.send(e).await.unwrap();
+        sender.send(e).await.unwrap();
     }
-    drop(tx);
+    drop(sender);
     f().await
 }
 
@@ -194,98 +194,98 @@ async fn gather(o: &ListPathOptions, entries: Vec<MetaCacheEntry>) -> (MetaCache
 async fn gather_returns_every_kept_entry_and_eof_when_the_input_ends_before_the_limit() {
     let mut o = opts("b");
     o.limit = 10;
-    let (res, err) = gather(&o, vec![live("a"), deleted("b"), live("c")]).await;
+    let (res, error) = gather(&o, vec![live("a"), deleted("b"), live("c")]).await;
     assert_eq!(names(&res.o), ["a", "c"], "the delete marker is filtered");
-    assert!(is_eof(&err.expect("EOF marks that the listing is complete")));
+    assert!(is_eof(&error.expect("EOF marks that the listing is complete")));
 }
 
 #[tokio::test]
 async fn gather_stops_at_the_limit_without_eof_when_more_entries_follow() {
     let mut o = opts("b");
     o.limit = 2;
-    let (res, err) = gather(&o, vec![live("a"), live("b"), live("c"), live("d")]).await;
+    let (res, error) = gather(&o, vec![live("a"), live("b"), live("c"), live("d")]).await;
     assert_eq!(names(&res.o), ["a", "b"]);
-    assert!(err.is_none(), "more results exist: not EOF");
+    assert!(error.is_none(), "more results exist: not EOF");
 }
 
 #[tokio::test]
 async fn gather_with_exactly_the_limit_still_reports_eof() {
     let mut o = opts("b");
     o.limit = 2;
-    let (res, err) = gather(&o, vec![live("a"), live("b")]).await;
+    let (res, error) = gather(&o, vec![live("a"), live("b")]).await;
     assert_eq!(names(&res.o), ["a", "b"]);
-    assert!(is_eof(&err.unwrap()), "nothing follows the limit");
+    assert!(is_eof(&error.unwrap()), "nothing follows the limit");
 }
 
 #[tokio::test]
 async fn gather_with_a_canceled_context_returns_the_cancellation() {
     env();
     let o = opts("b");
-    let cx = Ctx::background().child();
-    let (tx, rx) = tokio::sync::mpsc::channel(4);
-    let f = o.gather_results(&cx, rx);
-    cx.cancel();
-    let (res, err) = f().await;
+    let context = Ctx::background().child();
+    let (sender, receiver) = tokio::sync::mpsc::channel(4);
+    let f = o.gather_results(&context, receiver);
+    context.cancel();
+    let (res, error) = f().await;
     assert!(res.o.is_empty());
-    assert!(err.is_some(), "a canceled listing reports the context error");
-    drop(tx);
+    assert!(error.is_some(), "a canceled listing reports the context error");
+    drop(sender);
 }
 
 fn block_fi(blocks: &[(&str, &str, bool)]) -> FileInfo {
-    let mut fi = FileInfo::default();
+    let mut file_info = FileInfo::default();
     for (i, (first, last, eos)) in blocks.iter().enumerate() {
         let b = MetacacheBlock { n: i as i32, first: first.to_string(), last: last.to_string(), eos: *eos, ..Default::default() };
-        fi.metadata.extend(b.header_kv().unwrap());
+        file_info.metadata.extend(b.header_kv().unwrap());
     }
-    fi
+    file_info
 }
 
 #[test]
 fn the_first_part_is_the_block_whose_range_reaches_the_marker() {
-    let fi = block_fi(&[("a", "f", false), ("g", "m", false), ("n", "z", true)]);
+    let file_info = block_fi(&[("a", "f", false), ("g", "m", false), ("n", "z", true)]);
     let mut o = opts("b");
-    assert_eq!(o.find_first_part(&fi).0, 0, "no marker or prefix: start at block 0");
+    assert_eq!(o.find_first_part(&file_info).0, 0, "no marker or prefix: start at block 0");
     o.marker = "h".to_string();
-    let (n, err) = o.find_first_part(&fi);
-    assert_eq!((n, err.is_none()), (1, true), "block 1 spans g..m");
+    let (n, error) = o.find_first_part(&file_info);
+    assert_eq!((n, error.is_none()), (1, true), "block 1 spans g..m");
     o.marker = "g".to_string();
-    assert_eq!(o.find_first_part(&fi).0, 1);
+    assert_eq!(o.find_first_part(&file_info).0, 1);
     o.marker = String::new();
     o.prefix = "n".to_string();
-    assert_eq!(o.find_first_part(&fi).0, 2, "without a marker the prefix is searched");
+    assert_eq!(o.find_first_part(&file_info).0, 2, "without a marker the prefix is searched");
 }
 
 #[test]
 fn a_marker_beyond_the_last_block_is_eof_and_a_missing_block_is_unexpected_eof() {
-    let fi = block_fi(&[("a", "f", false), ("g", "m", true)]);
+    let file_info = block_fi(&[("a", "f", false), ("g", "m", true)]);
     let mut o = opts("b");
     o.marker = "zz".to_string();
-    let (_, err) = o.find_first_part(&fi);
-    assert!(is_eof(&err.unwrap()), "past the end of the stream");
+    let (_, error) = o.find_first_part(&file_info);
+    assert!(is_eof(&error.unwrap()), "past the end of the stream");
 
     // the block that would hold the marker has not been written yet
     let partial = block_fi(&[("a", "f", false)]);
-    let (n, err) = o.find_first_part(&partial);
+    let (n, error) = o.find_first_part(&partial);
     assert_eq!(n, -1);
-    assert!(format!("{:#}", err.unwrap()).contains("unexpected EOF"));
+    assert!(format!("{:#}", error.unwrap()).contains("unexpected EOF"));
 }
 
 #[test]
 fn an_empty_end_of_stream_block_means_the_listing_found_nothing() {
-    let fi = block_fi(&[("", "", true)]);
+    let file_info = block_fi(&[("", "", true)]);
     let mut o = opts("b");
     o.marker = "a".to_string();
-    let (n, err) = o.find_first_part(&fi);
+    let (n, error) = o.find_first_part(&file_info);
     assert_eq!(n, 0);
-    assert!(err.is_some(), "file not found");
+    assert!(error.is_some(), "file not found");
 }
 
 #[test]
 fn block_info_is_read_back_from_the_metadata_key_of_its_number() {
-    let fi = block_fi(&[("a", "f", false), ("g", "m", true)]);
-    let b = get_metacache_block_info(&fi, 1).unwrap();
+    let file_info = block_fi(&[("a", "f", false), ("g", "m", true)]);
+    let b = get_metacache_block_info(&file_info, 1).unwrap();
     assert_eq!((b.first.as_str(), b.last.as_str(), b.eos), ("g", "m", true));
-    let missing = get_metacache_block_info(&fi, 2);
+    let missing = get_metacache_block_info(&file_info, 2);
     assert!(format!("{:#}", missing.err().unwrap()).contains("unexpected EOF"));
     let mut bad = FileInfo::default();
     bad.metadata.insert("x-s3lite-internal--metacache-part-0".to_string(), "not json".to_string());

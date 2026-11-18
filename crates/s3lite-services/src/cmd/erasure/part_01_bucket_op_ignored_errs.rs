@@ -218,9 +218,9 @@ pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoi
                 return di;
             }
             let disk = disk.unwrap();
-            let (info, err) = match disk.disk_info(&Ctx::background(), DiskInfoOptions { metrics: metrics, ..Default::default() }).await {
+            let (info, error) = match disk.disk_info(&Ctx::background(), DiskInfoOptions { metrics: metrics, ..Default::default() }).await {
                 Ok(info) => (info, None),
-                Err(err) => (DiskInfo::default(), Some(err)),
+                Err(error) => (DiskInfo::default(), Some(error)),
             };
             di.drive_path = info.mount_path.clone();
             di.total_space = info.total;
@@ -232,7 +232,7 @@ pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoi
             di.root_disk = info.root_disk;
             di.healing = info.healing;
             di.scanning = info.scanning;
-            di.state = disk_err_to_drive_state(err.as_ref());
+            di.state = disk_err_to_drive_state(error.as_ref());
             di.free_inodes = info.free_inodes;
             di.used_inodes = info.used_inodes;
             if let Some(hi) = disk.healing() {

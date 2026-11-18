@@ -159,12 +159,12 @@ async fn scenario() -> Outcome {
 
 /// Runs `scenario` on a fresh two-worker runtime in its own thread and waits for it at most `WATCHDOG`.
 fn run_under_watchdog() -> Option<Outcome> {
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).enable_all().build().expect("runtime");
-        let _ = tx.send(rt.block_on(scenario()));
+        let _ = sender.send(rt.block_on(scenario()));
     });
-    rx.recv_timeout(WATCHDOG).ok()
+    receiver.recv_timeout(WATCHDOG).ok()
 }
 
 #[test]

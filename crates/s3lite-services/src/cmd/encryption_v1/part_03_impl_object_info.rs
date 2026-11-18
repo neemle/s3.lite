@@ -47,7 +47,7 @@ pub fn decrypt_e_tag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<Str
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag
 // if ETag was previously encrypted.
-pub async fn get_decrypted_e_tag(cfg: &ConfigState, headers: &::http::HeaderMap, obj_info: &ObjectInfo, copy_source: bool) -> String {
+pub async fn get_decrypted_e_tag(config: &ConfigState, headers: &::http::HeaderMap, obj_info: &ObjectInfo, copy_source: bool) -> String {
     let mut key: [u8; 32] = [0u8; 32];
     // If ETag is contentMD5Sum return it as is.
     if obj_info.e_tag.len() == 32 {
@@ -74,7 +74,7 @@ pub async fn get_decrypted_e_tag(cfg: &ConfigState, headers: &::http::HeaderMap,
     }
 
     let Ok(object_encryption_key) =
-        decrypt_object_meta_with(cfg, &key[..], &obj_info.bucket, &obj_info.name, &obj_info.user_defined).await
+        decrypt_object_meta_with(config, &key[..], &obj_info.bucket, &obj_info.name, &obj_info.user_defined).await
     else {
         return obj_info.e_tag.clone();
     };
@@ -230,17 +230,17 @@ impl ObjectInfoEncRange for ObjectInfo {
     // except for zero size objects.
     fn encrypted_size(&self) -> i64 {
         let o = self;
-        let (size, err) = match sio::encrypted_size(o.size as u64) {
+        let (size, error) = match sio::encrypted_size(o.size as u64) {
             Ok(s) => (s, None),
             Err(e) => (0u64, Some(e)),
         };
-        if let Some(err) = err {
+        if let Some(error) = error {
             // This cannot happen since AWS S3 allows parts to be 5GB at most
             // sio max. size is 256 TB
             let req_info = logger::ReqInfo::default();
             req_info.append_tags("size", &size.to_string());
             let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-            logger::critical_if(&ctx, Some(err), &[]);
+            logger::critical_if(&ctx, Some(error), &[]);
         }
         size as i64
     }
@@ -254,7 +254,7 @@ impl ObjectInfoEncRange for ObjectInfo {
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
 pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, r: Option<&ReqHead>) -> (bool, Option<Error>) {
-    let (cfg, ctx) = env;
+    let (config, ctx) = env;
     // Directories are never encrypted.
     if info.is_dir {
         return (false, None);
@@ -301,7 +301,7 @@ pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInf
 
         let (_, ok) = crypto::is_encrypted(&info.user_defined);
         if ok && !crypto::is_multi_part(&info.user_defined) {
-            info.e_tag = get_decrypted_e_tag(cfg, headers, &info.clone(), false).await;
+            info.e_tag = get_decrypted_e_tag(config, headers, &info.clone(), false).await;
         }
     }
 

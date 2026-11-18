@@ -95,25 +95,25 @@ pub fn mkdir_all_ignore_perm(path: &str) -> Result<()> {
         use std::os::unix::fs::DirBuilderExt;
         b.mode(0o700);
     }
-    let mut err: Result<()> = b.create(path).map_err(std::convert::Into::into);
-    if let Err(e) = &err {
+    let mut error: Result<()> = b.create(path).map_err(std::convert::Into::into);
+    if let Err(e) = &error {
         // It is possible in kubernetes like deployments this directory
         // is already mounted and is not writable, ignore any write errors.
         if os_is_permission(e) {
-            err = Ok(());
+            error = Ok(());
         }
     }
-    err
+    error
 }
 
-pub(crate) fn get_config_file(rt: &RuntimeState) -> String {
-    filepath_join(&rt.config_dir.read().get_value(), SYS_CONFIG_FILE)
+pub(crate) fn get_config_file(runtime: &RuntimeState) -> String {
+    filepath_join(&runtime.config_dir.read().get_value(), SYS_CONFIG_FILE)
 }
 
-pub fn get_public_cert_file(rt: &RuntimeState) -> String {
-    filepath_join(&rt.certs_dir.read().get_value(), PUBLIC_CERT_FILE)
+pub fn get_public_cert_file(runtime: &RuntimeState) -> String {
+    filepath_join(&runtime.certs_dir.read().get_value(), PUBLIC_CERT_FILE)
 }
 
-pub fn get_private_key_file(rt: &RuntimeState) -> String {
-    filepath_join(&rt.certs_dir.read().get_value(), PRIVATE_KEY_FILE)
+pub fn get_private_key_file(runtime: &RuntimeState) -> String {
+    filepath_join(&runtime.certs_dir.read().get_value(), PRIVATE_KEY_FILE)
 }

@@ -53,9 +53,9 @@ fn run(app: App, app_name: &str, args: &[String]) -> Result<()> {
     let parsed = match cli::parse(app_name, args) {
         Ok(Some(parsed)) => parsed,
         Ok(None) => return Ok(()),
-        Err(err) => {
-            let _ = err.print();
-            return Err(err.into());
+        Err(error) => {
+            let _ = error.print();
+            return Err(error.into());
         }
     };
     if parsed.version {
@@ -133,8 +133,8 @@ pub(crate) fn main(app: App, args: Vec<String>) {
                 std::process::exit(1);
             }
         }));
-        if let Err(err) = res {
-            println!("panic: {:?}", err.downcast_ref::<String>());
+        if let Err(error) = res {
+            println!("panic: {:?}", error.downcast_ref::<String>());
             println!("");
             println!("{}", std::backtrace::Backtrace::force_capture()); // string(debug.Stack())
         }

@@ -17,13 +17,13 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 
-pub(crate) async fn list_parts(req: S3Request<ListPartsInput>) -> S3Result<S3Response<ListPartsOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("ListObjectParts", &req, &i.bucket, &i.key)?;
+pub(crate) async fn list_parts(request: S3Request<ListPartsInput>) -> S3Result<S3Response<ListPartsOutput>> {
+    let i = &request.input;
+    let context = Cx::of("ListObjectParts", &request, &i.bucket, &i.key)?;
     let page = parts_page(i)?;
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
-    let mut info = cx.objects.list_object_parts(&cx.ctx, upload, page, ObjectOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    reveal_parts(&cx, &mut info).await?;
+    let mut info = context.objects.list_object_parts(&context.ctx, upload, page, ObjectOptions::default()).await.map_err(|e| context.fail(&e))?;
+    reveal_parts(&context, &mut info).await?;
     Ok(S3Response::new(parts_output(&info)))
 }
 
@@ -41,11 +41,11 @@ fn parts_page(i: &ListPartsInput) -> S3Result<PartsPage> {
 
 /// Encrypted parts are a little larger than the data and carry the sealed ETag; compressed parts are smaller. The client
 /// sees the sizes and (for SSE-S3) the content MD5 of the data it sent.
-async fn reveal_parts(cx: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
+async fn reveal_parts(context: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
     let (kind, encrypted) = crypto::is_encrypted(&info.user_defined);
     if encrypted {
         let sse_s3 = kind == crypto::S3;
-        let key = if sse_s3 { object_key(cx, info).await? } else { Vec::new() };
+        let key = if sse_s3 { object_key(context, info).await? } else { Vec::new() };
         for p in info.parts.iter_mut() {
             p.e_tag = try_decrypt_e_tag(&key, &p.e_tag, sse_s3);
             p.size = p.actual_size;
@@ -56,8 +56,8 @@ async fn reveal_parts(cx: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
     Ok(())
 }
 
-async fn object_key(cx: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
-    decrypt_object_meta_with(&cx.state.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|e| cx.fail(&e))
+async fn object_key(context: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
+    decrypt_object_meta_with(&context.state.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|e| context.fail(&e))
 }
 
 fn owner() -> Owner {
@@ -104,10 +104,10 @@ fn part_of(p: &PartInfo) -> Part {
 }
 
 pub(crate) async fn list_multipart_uploads(
-    req: S3Request<ListMultipartUploadsInput>,
+    request: S3Request<ListMultipartUploadsInput>,
 ) -> S3Result<S3Response<ListMultipartUploadsOutput>> {
-    let i = &req.input;
-    let cx = Cx::of("ListMultipartUploads", &req, &i.bucket, "")?;
+    let i = &request.input;
+    let context = Cx::of("ListMultipartUploads", &request, &i.bucket, "")?;
     let max = i.max_uploads.unwrap_or(MAX_UPLOADS_LIST as i32);
     if max < 0 {
         return Err(from_code(ERR_INVALID_MAX_UPLOADS));
@@ -123,7 +123,7 @@ pub(crate) async fn list_multipart_uploads(
         delimiter: &delimiter,
         max_uploads: max,
     };
-    let info = cx.objects.list_multipart_uploads(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
+    let info = context.objects.list_multipart_uploads(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
     let encoding = i.encoding_type.as_ref().map(|e| e.as_str().to_string()).unwrap_or_default();
     Ok(S3Response::new(uploads_output(&i.bucket, &info, &encoding)))
 }

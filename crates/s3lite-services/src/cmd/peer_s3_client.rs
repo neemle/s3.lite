@@ -39,48 +39,48 @@ impl LocalPeerS3Client {
         l.pools.lock().clone()
     }
 
-    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         let l = self;
-        list_buckets_local(&l.drives, ctx, opts, &l.sys).await
+        list_buckets_local(&l.drives, ctx, options, &l.sys).await
     }
 
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let l = self;
-        heal_bucket_local(&l.drives, ctx, bucket, opts, &l.sys).await
+        heal_bucket_local(&l.drives, ctx, bucket, options, &l.sys).await
     }
 
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let l = self;
-        get_bucket_info_local(&l.drives, ctx, bucket, opts, &l.sys).await
+        get_bucket_info_local(&l.drives, ctx, bucket, options, &l.sys).await
     }
 
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let l = self;
-        make_bucket_local(&l.drives, ctx, bucket, opts).await
+        make_bucket_local(&l.drives, ctx, bucket, options).await
     }
 
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let l = self;
-        delete_bucket_local(&l.drives, ctx, bucket, opts).await
+        delete_bucket_local(&l.drives, ctx, bucket, options).await
     }
 }
 
 #[async_trait]
 impl PeerS3Client for LocalPeerS3Client {
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        LocalPeerS3Client::list_buckets(self, ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        LocalPeerS3Client::list_buckets(self, ctx, options).await
     }
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        LocalPeerS3Client::heal_bucket(self, ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        LocalPeerS3Client::heal_bucket(self, ctx, bucket, options).await
     }
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        LocalPeerS3Client::get_bucket_info(self, ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        LocalPeerS3Client::get_bucket_info(self, ctx, bucket, options).await
     }
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        LocalPeerS3Client::make_bucket(self, ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        LocalPeerS3Client::make_bucket(self, ctx, bucket, options).await
     }
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        LocalPeerS3Client::delete_bucket(self, ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        LocalPeerS3Client::delete_bucket(self, ctx, bucket, options).await
     }
     fn get_host(&self) -> String {
         LocalPeerS3Client::get_host(self)
@@ -112,12 +112,12 @@ pub(crate) fn new_s3_peer_sys(endpoints: &EndpointServerPools, deps: &ObjectLaye
 
 impl S3PeerSys {
     // HealBucket - heals buckets at node level
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, mut opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, mut options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::with_n_errs(sys.peer_clients.len());
 
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
@@ -125,7 +125,7 @@ impl S3PeerSys {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
                 client.get_bucket_info(&ctx, &bucket, BucketOptions::default()).await?;
                 Ok(())
-            }, idx);
+            }, index);
         }
 
         let mut errs = g.wait().await;
@@ -142,28 +142,28 @@ impl S3PeerSys {
             pool_errs.push(reduce_write_quorum_errs(ctx, &mut per_pool_errs, &ignored, quorum as i64));
         }
 
-        if !opts.recreate {
+        if !options.recreate {
             // when there is no force recreate look for pool
             // errors to recreate the bucket on all pools.
-            opts.remove = is_all_buckets_not_found(&pool_errs);
-            opts.recreate = !opts.remove;
+            options.remove = is_all_buckets_not_found(&pool_errs);
+            options.recreate = !options.remove;
         }
 
         let g = errgroup::with_n_errs(sys.peer_clients.len());
         let heal_bucket_results: Arc<parking_lot::Mutex<Vec<admin_types::HealResultItem>>> =
             Arc::new(parking_lot::Mutex::new(vec![admin_types::HealResultItem::default(); sys.peer_clients.len()]));
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             let heal_bucket_results = heal_bucket_results.clone();
             g.go(async move {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
-                let res = client.heal_bucket(&ctx, &bucket, opts).await?;
-                heal_bucket_results.lock()[idx] = res;
+                let res = client.heal_bucket(&ctx, &bucket, options).await?;
+                heal_bucket_results.lock()[index] = res;
                 Ok(())
-            }, idx);
+            }, index);
         }
 
         let mut errs = g.wait().await;
@@ -207,7 +207,7 @@ impl S3PeerSys {
     // ListBuckets lists buckets across all nodes and returns a consistent view:
     //   - Return an error when a pool cannot return N/2+1 valid bucket information
     //   - For each pool, check if the bucket exists in N/2+1 nodes before including it in the final result
-    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::with_n_errs(sys.peer_clients.len());
@@ -215,17 +215,17 @@ impl S3PeerSys {
         let node_buckets: Arc<parking_lot::Mutex<Vec<Option<Vec<BucketInfo>>>>> =
             Arc::new(parking_lot::Mutex::new(vec![None; sys.peer_clients.len()]));
 
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
-            let opts = opts.clone();
+            let options = options.clone();
             let node_buckets = node_buckets.clone();
             g.go(async move {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
-                let local_buckets = client.list_buckets(&ctx, opts).await?;
-                node_buckets.lock()[idx] = Some(local_buckets);
+                let local_buckets = client.list_buckets(&ctx, options).await?;
+                node_buckets.lock()[index] = Some(local_buckets);
                 Ok(())
-            }, idx);
+            }, index);
         }
 
         let mut errs = g.wait().await;
@@ -247,12 +247,12 @@ impl S3PeerSys {
             }
 
             let mut buckets_map: HashMap<String, usize> = HashMap::new();
-            for (idx, buckets) in node_buckets.iter().enumerate() {
+            for (index, buckets) in node_buckets.iter().enumerate() {
                 let buckets = match buckets {
                     None => continue,
                     Some(b) => b,
                 };
-                if !sys.peer_clients[idx].as_ref().unwrap().get_pools().contains(&(pool_idx as i64)) {
+                if !sys.peer_clients[index].as_ref().unwrap().get_pools().contains(&(pool_idx as i64)) {
                     continue;
                 }
                 for bi in buckets.iter() {
@@ -297,25 +297,25 @@ impl S3PeerSys {
     }
 
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::with_n_errs(sys.peer_clients.len());
 
         let bucket_infos: Arc<parking_lot::Mutex<Vec<BucketInfo>>> =
             Arc::new(parking_lot::Mutex::new(vec![BucketInfo::default(); sys.peer_clients.len()]));
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             let bucket_infos = bucket_infos.clone();
             g.go(async move {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
-                let bucket_info = client.get_bucket_info(&ctx, &bucket, opts).await?;
-                bucket_infos.lock()[idx] = bucket_info;
+                let bucket_info = client.get_bucket_info(&ctx, &bucket, options).await?;
+                bucket_infos.lock()[index] = bucket_info;
                 Ok(())
-            }, idx);
+            }, index);
         }
 
         let mut errs = g.wait().await;
@@ -346,19 +346,19 @@ impl S3PeerSys {
 
 impl S3PeerSys {
     // MakeBucket creates bucket across all peers
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::with_n_errs(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             g.go(async move {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
-                client.make_bucket(&ctx, &bucket, opts).await
-            }, idx);
+                client.make_bucket(&ctx, &bucket, options).await
+            }, index);
         }
         let mut errs = g.wait().await;
 
@@ -378,19 +378,19 @@ impl S3PeerSys {
     }
 
     // DeleteBucket deletes bucket across all peers
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::with_n_errs(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            let opts = opts.clone();
+            let options = options.clone();
             g.go(async move {
                 let client = client.ok_or_else(|| anyhow::Error::new(PeerOfflineError::PeerOffline))?;
-                client.delete_bucket(&ctx, &bucket, opts).await
-            }, idx);
+                client.delete_bucket(&ctx, &bucket, options).await
+            }, index);
         }
         let mut errs = g.wait().await;
 
@@ -405,7 +405,7 @@ impl S3PeerSys {
             let pool_err = reduce_write_quorum_errs(ctx, &mut per_pool_errs, &ignored, quorum);
             if let Some(pool_err) = pool_err
                 && !s3lite_errkit::has(&pool_err, &StorageError::VolumeNotFound) {
-                    if !opts.no_recreate {
+                    if !options.no_recreate {
                         // re-create successful deletes, since we are return an error.
                         let _ = sys.make_bucket(ctx, bucket, MakeBucketOptions::default()).await;
                     }

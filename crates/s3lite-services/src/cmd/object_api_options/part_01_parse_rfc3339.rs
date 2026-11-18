@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use super::*;
 
 // helper for Go's time.Parse(time.RFC3339[Nano], s)
-pub(super) fn parse_rfc3339(s: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
+pub(super) fn parse_rfc3339(text: &str) -> Result<Timestamp> {
+    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
 pub(crate) fn get_default_opts(header: &::http::HeaderMap, copy_source: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
@@ -19,54 +19,54 @@ pub(crate) fn get_default_opts(header: &::http::HeaderMap, copy_source: bool, me
     let sse: encrypt::ServerSide;
     let err: Option<Error> = None;
 
-    let mut opts = ObjectOptions { user_defined: metadata.clone().unwrap_or_default(), ..Default::default() };
+    let mut options = ObjectOptions { user_defined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
     let v = xhttp::hdr::values(header, xhttp::SRV_SOURCE_PROXY_REQUEST);
     if !v.is_empty() {
-        opts.proxy_header_set = true;
-        opts.proxy_request = v.join("") == "true";
+        options.proxy_header_set = true;
+        options.proxy_request = v.join("") == "true";
     }
-    opts.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA).is_empty();
+    options.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA).is_empty();
 
     if copy_source {
         if crypto::SSE_COPY.is_requested(header) {
             client_key = match crypto::SSE_COPY.parse_http(header) {
                 Ok(k) => k,
-                Err(e) => return (opts, Some(e)),
+                Err(e) => return (options, Some(e)),
             };
             sse = match encrypt::new_ssec(&client_key[..]) {
                 Ok(s) => s,
-                Err(e) => return (opts, Some(e)),
+                Err(e) => return (options, Some(e)),
             };
-            opts.server_side_encryption = Some(encrypt::sse_copy(sse));
-            return (opts, err);
+            options.server_side_encryption = Some(encrypt::sse_copy(sse));
+            return (options, err);
         }
-        return (opts, err);
+        return (options, err);
     }
 
     if crypto::SSEC.is_requested(header) {
         client_key = match crypto::SSEC.parse_http(header) {
             Ok(k) => k,
-            Err(e) => return (opts, Some(e)),
+            Err(e) => return (options, Some(e)),
         };
         sse = match encrypt::new_ssec(&client_key[..]) {
             Ok(s) => s,
-            Err(e) => return (opts, Some(e)),
+            Err(e) => return (options, Some(e)),
         };
-        opts.server_side_encryption = Some(sse);
-        return (opts, err);
+        options.server_side_encryption = Some(sse);
+        return (options, err);
     }
     if crypto::S3.is_requested(header) || metadata.as_ref().is_some_and(|m| crypto::S3.is_encrypted(m)) {
-        opts.server_side_encryption = Some(encrypt::new_sse());
+        options.server_side_encryption = Some(encrypt::new_sse());
     }
 
-    (opts, err)
+    (options, err)
 }
 
 // get ObjectOptions for GET calls from encryption headers
-pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut part_number: i32 = 0;
-    let pn = r.form().get_value(xhttp::PART_NUMBER);
+    let pn = request_head.form().get_value(xhttp::PART_NUMBER);
     if !pn.is_empty() {
         part_number = pn.parse::<i32>()?;
         if is_max_part_id(part_number) {
@@ -77,7 +77,7 @@ pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &s
         }
     }
 
-    let vid = r.form().get_value(xhttp::VERSION_ID).trim().to_string();
+    let vid = request_head.form().get_value(xhttp::VERSION_ID).trim().to_string();
     if !vid.is_empty() && vid != NULL_VERSION_ID
         && let Err(_) = uuid::Uuid::parse_str(&vid) {
             return Err(InvalidVersionID {
@@ -89,33 +89,33 @@ pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &s
         }
 
     // default case of passing encryption headers to backend
-    let (mut opts, err) = get_default_opts(&r.headers, false, None);
+    let (mut options, err) = get_default_opts(&request_head.headers, false, None);
     if let Some(err) = err {
         return Err(err);
     }
-    opts.part_number = part_number;
-    opts.version_id = vid.clone();
-    opts.replication_request = is_trusted_replication(ctx);
+    options.part_number = part_number;
+    options.version_id = vid.clone();
+    options.replication_request = is_trusted_replication(ctx);
 
-    if opts.replication_request {
-        let del_marker = parse_bool_header(bucket, object, &r.headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
-        opts.delete_marker = del_marker;
+    if options.replication_request {
+        let del_marker = parse_bool_header(bucket, object, &request_head.headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
+        options.delete_marker = del_marker;
     }
 
-    let repl_ready_check = parse_bool_header(bucket, object, &r.headers, xhttp::SRV_CHECK_DM_REPLICATION_READY)?;
-    opts.check_dm_replication_ready = repl_ready_check;
+    let repl_ready_check = parse_bool_header(bucket, object, &request_head.headers, xhttp::SRV_CHECK_DM_REPLICATION_READY)?;
+    options.check_dm_replication_ready = repl_ready_check;
 
-    opts.tagging = xhttp::hdr::get(&r.headers, xhttp::AMZ_TAG_DIRECTIVE) == ACCESS_DIRECTIVE;
-    opts.versioned = buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await;
-    opts.version_suspended = buckets.bucket_versioning_sys.prefix_suspended(bucket, object).await;
-    Ok(opts)
+    options.tagging = xhttp::hdr::get(&request_head.headers, xhttp::AMZ_TAG_DIRECTIVE) == ACCESS_DIRECTIVE;
+    options.versioned = buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await;
+    options.version_suspended = buckets.bucket_versioning_sys.prefix_suspended(bucket, object).await;
+    Ok(options)
 }
 
 
 
 
-pub(crate) fn parse_bool_header(bucket: &str, object: &str, h: &::http::HeaderMap, header_name: &str) -> Result<bool> {
-    let value = xhttp::hdr::get(h, header_name).trim().to_string();
+pub(crate) fn parse_bool_header(bucket: &str, object: &str, headers: &::http::HeaderMap, header_name: &str) -> Result<bool> {
+    let value = xhttp::hdr::get(headers, header_name).trim().to_string();
     if !value.is_empty() {
         match value.as_str() {
             "true" => return Ok(true),
@@ -133,59 +133,59 @@ pub(crate) fn parse_bool_header(bucket: &str, object: &str, h: &::http::HeaderMa
     Ok(false)
 }
 
-pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let mut opts = get_opts(buckets, ctx, r, bucket, object).await?;
+pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+    let mut options = get_opts(buckets, ctx, request_head, bucket, object).await?;
 
     let mut delete_prefix = false;
-    let d = xhttp::hdr::get(&r.headers, xhttp::SRV_FORCE_DELETE);
+    let d = xhttp::hdr::get(&request_head.headers, xhttp::SRV_FORCE_DELETE);
     if !d.is_empty() {
         match crate::domain::kernel::parse::parse_bool(&d) {
             Ok(b) => delete_prefix = b,
-            Err(err) => return Err(err.into()),
+            Err(error) => return Err(error.into()),
         }
     }
 
     let (vc, _) = check_bucket_delete_metadata(buckets, bucket).await?;
     let vc = vc.unwrap_or_default(); // TODO(port): Go *Versioning pointer, nil-handling
 
-    opts.delete_prefix = delete_prefix;
-    opts.versioned = vc.prefix_enabled(object);
+    options.delete_prefix = delete_prefix;
+    options.versioned = vc.prefix_enabled(object);
     // Objects matching prefixes should not leave delete markers,
     // dramatically reduces namespace pollution while keeping the
     // benefits of replication, make sure to apply version suspension
     // only at bucket level instead.
-    opts.version_suspended = vc.suspended();
+    options.version_suspended = vc.suspended();
     // For directory objects, delete `null` version permanently.
-    if is_dir_object(object) && opts.version_id.is_empty() {
-        opts.version_id = NULL_VERSION_ID.to_string();
+    if is_dir_object(object) && options.version_id.is_empty() {
+        options.version_id = NULL_VERSION_ID.to_string();
     }
 
     if is_trusted_replication(ctx) {
-        let del_marker = parse_bool_header(bucket, object, &r.headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
-        opts.delete_marker = del_marker;
+        let del_marker = parse_bool_header(bucket, object, &request_head.headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
+        options.delete_marker = del_marker;
 
-        let mtime = xhttp::hdr::get(&r.headers, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
+        let mtime = xhttp::hdr::get(&request_head.headers, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
         if !mtime.is_empty() {
             match parse_rfc3339(&mtime) {
-                Ok(t) => opts.m_time = t,
-                Err(err) => {
+                Ok(t) => options.m_time = t,
+                Err(error) => {
                     return Err(InvalidArgument {
                         bucket: bucket.to_string(),
                         object: object.to_string(),
-                        err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, err).into()), ..Default::default()
+                        err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, error).into()), ..Default::default()
                     }
                     .into());
                 }
             }
         }
     }
-    Ok(opts)
+    Ok(options)
 }
 
 // get ObjectOptions for PUT calls from encryption headers and metadata
-pub async fn put_opts_from_req(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+pub async fn put_opts_from_req(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     let ObjRef { bucket, object } = obj;
-    put_opts(buckets, ctx, bucket, object, &r.form().get_value(xhttp::VERSION_ID), &r.headers, metadata, is_trusted_replication(ctx)).await
+    put_opts(buckets, ctx, bucket, object, &request_head.form().get_value(xhttp::VERSION_ID), &request_head.headers, metadata, is_trusted_replication(ctx)).await
 }
 
 pub(crate) async fn put_opts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
@@ -216,7 +216,7 @@ pub(crate) async fn put_opts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, ob
             .into());
         }
     }
-    let mut opts = match put_opts_from_headers(ctx, hdrs, metadata, trusted_replication) {
+    let mut options = match put_opts_from_headers(ctx, hdrs, metadata, trusted_replication) {
         Ok(o) => o,
         Err(err) => {
             return Err(InvalidArgument {
@@ -228,14 +228,14 @@ pub(crate) async fn put_opts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, ob
         }
     };
 
-    opts.version_id = vid.clone();
-    opts.versioned = versioned;
-    opts.version_suspended = version_suspended;
+    options.version_id = vid.clone();
+    options.versioned = versioned;
+    options.version_suspended = version_suspended;
 
     // For directory objects skip creating new versions.
     if is_dir_object(object) && vid.is_empty() {
-        opts.version_id = NULL_VERSION_ID.to_string();
+        options.version_id = NULL_VERSION_ID.to_string();
     }
 
-    Ok(opts)
+    Ok(options)
 }

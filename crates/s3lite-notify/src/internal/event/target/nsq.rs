@@ -99,8 +99,8 @@ pub struct NSQProducer {
 #[cfg(feature = "nsq")]
 impl NSQProducer {
     // nsq.NewProducer(addr, config)
-    pub fn new_producer(addr: &str, config: &NSQConfig) -> Result<NSQProducer> {
-        Ok(NSQProducer { addr: addr.to_string(), config: config.clone(), conn: std::sync::Mutex::new(None) })
+    pub fn new_producer(address: &str, config: &NSQConfig) -> Result<NSQProducer> {
+        Ok(NSQProducer { addr: address.to_string(), config: config.clone(), conn: std::sync::Mutex::new(None) })
     }
 
     fn connect(&self, g: &mut Option<std::net::TcpStream>) -> Result<()> {
@@ -135,11 +135,11 @@ impl NSQProducer {
         self.connect(&mut g)?;
         let r = (|| -> std::io::Result<Result<()>> {
             let c = g.as_mut().unwrap();
-            let mut buf: Vec<u8> = Vec::new();
-            buf.extend_from_slice(format!("PUB {topic}\n").as_bytes());
-            buf.extend_from_slice(&(body.len() as u32).to_be_bytes());
-            buf.extend_from_slice(body);
-            c.write_all(&buf)?;
+            let mut buffer: Vec<u8> = Vec::new();
+            buffer.extend_from_slice(format!("PUB {topic}\n").as_bytes());
+            buffer.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            buffer.extend_from_slice(body);
+            c.write_all(&buffer)?;
             // response frame: size(4) frameType(4) data
             let mut hdr = [0u8; 8];
             c.read_exact(&mut hdr)?;
@@ -217,20 +217,20 @@ impl NSQTarget {
         let producer = pg.clone().unwrap();
         drop(pg);
 
-        if let Err(err) = producer.ping() {
+        if let Err(error) = producer.ping() {
             // To treat "connection refused" errors as errNotConnected.
-            if xnet::is_conn_refused_err(&err) {
+            if xnet::is_conn_refused_err(&error) {
                 return Err(store::StoreError::NotConnected.into());
             }
-            return Err(err);
+            return Err(error);
         }
         Ok(true)
     }
 
     // Save - saves the events to the store which will be replayed when the nsq connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
-        if let Some(st) = &self.store {
-            st.put(event_data)?;
+        if let Some(state) = &self.store {
+            state.put(event_data)?;
             return Ok(());
         }
 
@@ -301,20 +301,20 @@ impl NSQTarget {
 
         let producer = match NSQProducer::new_producer(&args.nsqd_address.string(), &config) {
             Ok(p) => Arc::new(p),
-            Err(err) => {
-                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
-                return Err(err);
+            Err(error) => {
+                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                return Err(error);
             }
         };
         *self.producer.lock().unwrap() = Some(producer.clone());
 
-        if let Err(err) = producer.ping() {
+        if let Err(error) = producer.ping() {
             // To treat "connection refused" errors as errNotConnected.
-            if !xnet::is_conn_refused_err(&err) && !xnet::is_conn_reset_err(&err) {
-                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
+            if !xnet::is_conn_refused_err(&error) && !xnet::is_conn_reset_err(&error) {
+                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
             }
             producer.stop();
-            return Err(err);
+            return Err(error);
         }
 
         let yes = self.check_active()?;
@@ -333,8 +333,8 @@ pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> 
     if args.queue_dir != "" {
         let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-nsq-", id));
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
-        if let Err(err) = qs.open() {
-            return Err(anyhow!("unable to initialize the queue store of NSQ `{id}`: {err}"));
+        if let Err(error) = qs.open() {
+            return Err(anyhow!("unable to initialize the queue store of NSQ `{id}`: {error}"));
         }
         queue_store = Some(Arc::new(qs));
     }

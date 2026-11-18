@@ -102,10 +102,10 @@ impl MemLocker {
         self.remove(uid, None);
     }
 
-    fn purge(&self, m: &mut HashMap<String, Vec<Holder>>) {
+    fn purge(&self, map: &mut HashMap<String, Vec<Holder>>) {
         let Some(ttl) = self.ttl else { return };
         let now = Instant::now();
-        for hs in m.values_mut() {
+        for hs in map.values_mut() {
             hs.retain(|h| now.duration_since(h.at) <= ttl);
         }
     }

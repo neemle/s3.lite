@@ -13,21 +13,21 @@ use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
 type HmacSha256 = Hmac<Sha256>;
 
 // Go's path.Join + path.Clean (not provided by the Rust std lib).
-pub fn path_join(elem: &[&str]) -> String {
-    let joined: Vec<&str> = elem.iter().copied().filter(|e| !e.is_empty()).collect();
+pub fn path_join(element: &[&str]) -> String {
+    let joined: Vec<&str> = element.iter().copied().filter(|e| !e.is_empty()).collect();
     if joined.is_empty() {
         return String::new();
     }
     path_clean(&joined.join("/"))
 }
 
-pub fn path_clean(p: &str) -> String {
-    if p == "" {
+pub fn path_clean(path: &str) -> String {
+    if path == "" {
         return ".".to_string();
     }
-    let rooted = p.starts_with('/');
+    let rooted = path.starts_with('/');
     let mut stack: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
+    for seg in path.split('/') {
         match seg {
             "" | "." => {}
             ".." => {
@@ -136,8 +136,8 @@ impl ObjectKey {
         mac.update(SEAL_ALGORITHM.as_bytes());
         mac.update(path_join(&[bucket, object]).as_bytes()); // use path.Join for canonical 'bucket/object'
         sealing_key.copy_from_slice(&mac.finalize().into_bytes());
-        let mut src = std::io::Cursor::new(self.0.to_vec());
-        match sio::encrypt(&mut encrypted_key, &mut src, sio::Config { key: sealing_key.to_vec(), ..Default::default() }) {
+        let mut source = std::io::Cursor::new(self.0.to_vec());
+        match sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() }) {
             Ok(n) if n == 64 => {}
             _ => {
                 logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to generate sealed key"), &[]);
@@ -212,8 +212,8 @@ impl ObjectKey {
         let mut buffer: Vec<u8> = Vec::new();
         let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
         mac.update(b"SSE-etag");
-        let mut src = std::io::Cursor::new(etag.to_vec());
-        if sio::encrypt(&mut buffer, &mut src, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).is_err() {
+        let mut source = std::io::Cursor::new(etag.to_vec());
+        if sio::encrypt(&mut buffer, &mut source, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).is_err() {
             logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to encrypt ETag using object key"), &[]);
         }
         buffer

@@ -9,8 +9,8 @@ use super::*;
 
 impl ErasureObjects {
     // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
-    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        let mut opts = opts;
+    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        let mut options = options;
         let mut version_id = version_id.to_string();
         // Create context that also contains information about the object and bucket.
         // The top level handler might not have this information.
@@ -22,7 +22,7 @@ impl ErasureObjects {
             new_req_info = logger::new_req_info("", "", &self.deps.rt.deployment_id(), "", "Heal", bucket, object);
         }
         let mut heal_ctx = logger::set_req_info(&GLOBAL_CONTEXT, new_req_info.clone());
-        if opts.no_lock {
+        if options.no_lock {
             // The caller owns the namespace lock. Stop if that lock's context is
             // canceled instead of continuing metadata writes after losing it.
             heal_ctx = logger::set_req_info(ctx, new_req_info.clone());
@@ -30,7 +30,7 @@ impl ErasureObjects {
 
         // Healing directories handle it separately.
         if has_suffix(object, SLASH_SEPARATOR) {
-            let (hr, err) = self.heal_object_dir(&heal_ctx, bucket, object, opts.dry_run, opts.remove).await;
+            let (hr, err) = self.heal_object_dir(&heal_ctx, bucket, object, options.dry_run, options.remove).await;
             return (hr, err.map(|e| to_object_err(e, &[bucket, object])));
         }
 
@@ -56,12 +56,12 @@ impl ErasureObjects {
         }
 
         // Heal the object.
-        let (mut hr, mut err) = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, opts.clone()).await;
-        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.scan_mode != admin_types::HEAL_DEEP_SCAN {
+        let (mut hr, mut err) = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, options.clone()).await;
+        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && options.scan_mode != admin_types::HEAL_DEEP_SCAN {
             // Instead of returning an error when a bitrot error is detected
             // during a normal heal scan, heal again with bitrot flag enabled.
-            opts.scan_mode = admin_types::HEAL_DEEP_SCAN;
-            let r = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, opts.clone()).await;
+            options.scan_mode = admin_types::HEAL_DEEP_SCAN;
+            let r = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, options.clone()).await;
             hr = r.0;
             err = r.1;
         }
@@ -70,7 +70,7 @@ impl ErasureObjects {
 }
 
 // healTrace sends healing results to trace output.
-pub(crate) fn heal_trace(deps: &ObjectLayerDeps, func_name: HealingMetric, start_time: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
+pub(crate) fn heal_trace(deps: &ObjectLayerDeps, func_name: HealingMetric, start_time: Timestamp, bucket: &str, object: &str, options: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
     let mut tr = admin_types::TraceInfo {
         trace_type: admin_types::TRACE_HEALING,
         time: start_time,
@@ -80,11 +80,11 @@ pub(crate) fn heal_trace(deps: &ObjectLayerDeps, func_name: HealingMetric, start
         path: path_join(&[bucket, &decode_dir_object(object)]),
         ..Default::default()
     };
-    if let Some(opts) = opts {
+    if let Some(options) = options {
         let mut custom: HashMap<String, String> = HashMap::new();
-        custom.insert("dry".to_string(), format!("{}", opts.dry_run));
-        custom.insert("remove".to_string(), format!("{}", opts.remove));
-        custom.insert("mode".to_string(), format!("{}", opts.scan_mode));
+        custom.insert("dry".to_string(), format!("{}", options.dry_run));
+        custom.insert("remove".to_string(), format!("{}", options.remove));
+        custom.insert("mode".to_string(), format!("{}", options.scan_mode));
         tr.custom = custom;
         if let Some(result) = result {
             tr.custom.insert("version-id".to_string(), result.version_id.clone());

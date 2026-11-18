@@ -176,13 +176,13 @@ pub fn get_hosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> 
             Ok(l) => l,
             Err(_err) => match std::net::TcpListener::bind("[::1]:0") {
                 Ok(l) => l,
-                Err(err) => {
-                    return Err(anyhow!("httptest: failed to listen on a port: {err}"));
+                Err(error) => {
+                    return Err(anyhow!("httptest: failed to listen on a port: {error}"));
                 }
             },
         };
-        let addr = l.local_addr()?;
-        hosts.push(format!("{}{}", "http://", addr));
+        let address = l.local_addr()?;
+        hosts.push(format!("{}{}", "http://", address));
         listeners.push(l);
     }
     Ok((hosts, listeners))
@@ -207,9 +207,9 @@ async fn accept_connections(listener: std::net::TcpListener, routes: Routes) {
         let Ok((stream, remote)) = listener.accept().await else { return };
         let routes = routes.clone();
         tokio::spawn(async move {
-            let svc = service_fn(move |req| serve_request(routes.clone(), remote, req));
-            let conn = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
-            let _ = conn.with_upgrades().await;
+            let svc = service_fn(move |request| serve_request(routes.clone(), remote, request));
+            let connection = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
+            let _ = connection.with_upgrades().await;
         });
     }
 }

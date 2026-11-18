@@ -121,11 +121,11 @@ fn proto_name(v: ::http::Version) -> &'static str {
 }
 
 impl Call {
-    fn begin(cfg: TraceCfg, req: &Request) -> Call {
-        let traced = cfg.app.tele.trace.num_subscribers(admin_types::TRACE_INTERNAL) > 0;
+    fn begin(config: TraceCfg, req: &Request) -> Call {
+        let traced = config.app.tele.trace.num_subscribers(admin_types::TRACE_INTERNAL) > 0;
         let uri = req.uri();
         Call {
-            cfg,
+            cfg: config,
             start: Timestamp::now(),
             clock: Instant::now(),
             method: req.method().to_string(),
@@ -202,17 +202,17 @@ fn response_info(o: &Outcome) -> admin_types::TraceResponseInfo {
 }
 
 /// The layer: `Router::layer(axum::middleware::from_fn_with_state(cfg, trace_layer))`.
-pub async fn trace_layer(State(cfg): State<TraceCfg>, req: Request, next: Next) -> Response {
-    traced(cfg, req, |req| next.run(req)).await
+pub async fn trace_layer(State(config): State<TraceCfg>, req: Request, next: Next) -> Response {
+    traced(config, req, |req| next.run(req)).await
 }
 
 /// Runs `serve` on the request with the byte counters and the trace event of the layer.
-pub async fn traced<F, Fut>(cfg: TraceCfg, req: Request, serve: F) -> Response
+pub async fn traced<F, Fut>(config: TraceCfg, req: Request, serve: F) -> Response
 where
     F: FnOnce(Request) -> Fut,
     Fut: std::future::Future<Output = Response>,
 {
-    let call = Call::begin(cfg, &req);
+    let call = Call::begin(config, &req);
     let in_bytes = Arc::new(AtomicU64::new(0));
     let (parts, body) = req.into_parts();
     let req = Request::from_parts(parts, CountBody::wrap(body, in_bytes.clone(), None));

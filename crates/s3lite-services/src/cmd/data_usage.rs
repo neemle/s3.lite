@@ -106,19 +106,19 @@ pub async fn load_prefix_usage_from_backend(ctx: &CancellationToken, obj_api: Ar
 
 pub async fn load_data_usage_from_backend(ctx: &CancellationToken, obj_api: Arc<dyn ObjectLayer>) -> Result<DataUsageInfo> {
     let cctx = Ctx::from(ctx);
-    let mut buf = read_config(&cctx, &obj_api, DATA_USAGE_OBJ_NAME_PATH).await;
-    if buf.is_err() {
-        buf = read_config(&cctx, &obj_api, &format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp")).await;
-        if let Err(err) = &buf {
-            if s3lite_errkit::has(err, &ConfigError::NotFound) {
+    let mut buffer = read_config(&cctx, &obj_api, DATA_USAGE_OBJ_NAME_PATH).await;
+    if buffer.is_err() {
+        buffer = read_config(&cctx, &obj_api, &format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp")).await;
+        if let Err(error) = &buffer {
+            if s3lite_errkit::has(error, &ConfigError::NotFound) {
                 return Ok(DataUsageInfo::default());
             }
-            return Err(to_object_err(buf.unwrap_err(), &[obj_api.sys_dirs().meta(), DATA_USAGE_OBJ_NAME_PATH]));
+            return Err(to_object_err(buffer.unwrap_err(), &[obj_api.sys_dirs().meta(), DATA_USAGE_OBJ_NAME_PATH]));
         }
     }
-    let buf = buf.unwrap();
+    let buffer = buffer.unwrap();
 
-    let mut data_usage_info: DataUsageInfo = serde_json::from_slice(&buf)?;
+    let mut data_usage_info: DataUsageInfo = serde_json::from_slice(&buffer)?;
     // For forward compatibility reasons, we need to add this code.
     if data_usage_info.buckets_usage.is_empty() {
         data_usage_info.buckets_usage = HashMap::with_capacity(data_usage_info.bucket_sizes.len());
@@ -140,11 +140,11 @@ pub async fn load_data_usage_from_backend(ctx: &CancellationToken, obj_api: Arc<
         if bui.replicated_size_v1 > 0 || bui.replication_failed_count_v1 > 0 || bui.replication_failed_size_v1 > 0 || bui.replication_pending_count_v1 > 0 {
             // The stored metadata is the source of the role ARN: this legacy fix-up reads old cache files and needs no live system.
             let (stored, _) = read_bucket_metadata(&GLOBAL_CONTEXT, &obj_api, bucket).await;
-            let cfg = if stored.replication_config_xml.is_empty() { None } else { crate::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(&stored.replication_config_xml)).ok() };
-            if let Some(cfg) = cfg
-                && !cfg.role_arn.is_empty() {
+            let config = if stored.replication_config_xml.is_empty() { None } else { crate::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(&stored.replication_config_xml)).ok() };
+            if let Some(config) = config
+                && !config.role_arn.is_empty() {
                     data_usage_info.replication_info.insert(
-                        cfg.role_arn.clone(),
+                        config.role_arn.clone(),
                         BucketTargetUsageInfo {
                             replication_failed_size: bui.replication_failed_size_v1,
                             replication_failed_count: bui.replication_failed_count_v1,

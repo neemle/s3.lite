@@ -35,9 +35,9 @@ struct LocalityResolver<'a, 'e> {
 }
 
 impl<'a, 'e> LocalityResolver<'a, 'e> {
-    fn new(srv: &'a EndpointCtx<'e>, tick_period: Duration) -> Self {
+    fn new(server: &'a EndpointCtx<'e>, tick_period: Duration) -> Self {
         Self {
-            srv,
+            srv: server,
             start_time: Timestamp::now(),
             tick_period,
             next_tick: std::time::Instant::now() + tick_period,
@@ -141,7 +141,7 @@ pub(crate) fn new_endpoints(args: &[String]) -> Result<Endpoints> {
     for (i, arg) in args.iter().enumerate() {
         let endpoint = match new_endpoint(arg) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("'{}': {}", arg, err.to_string())),
+            Err(error) => return Err(anyhow!("'{}': {}", arg, error.to_string())),
         };
 
         // All endpoints have to be same type and scheme if applicable.
@@ -196,7 +196,7 @@ impl DerefMut for PoolEndpointList {
 
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
-    pub(crate) fn update_is_local(&mut self, srv: &EndpointCtx) -> Result<()> {
+    pub(crate) fn update_is_local(&mut self, server: &EndpointCtx) -> Result<()> {
         let ep_count: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
         // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
@@ -204,7 +204,7 @@ impl PoolEndpointList {
         let mut resolved_list: HashSet<(usize, usize)> = HashSet::new();
 
         // keepAliveTicker := time.NewTicker(1 * time.Second)
-        let mut resolver = LocalityResolver::new(srv, Duration::from_secs(1));
+        let mut resolver = LocalityResolver::new(server, Duration::from_secs(1));
         while !resolver.found_local && (resolver.eps_resolved != ep_count) {
             // Break if the local endpoint is found already Or all the endpoints are resolved.
             resolver.fail_if_interrupted()?;
@@ -263,8 +263,8 @@ fn wrap_unable_to_resolve_dns(endpoint: &Endpoint, err: Error) -> Error {
 
 // isAssumedLocalPoolEndpoint - endpoints without a host (paths) and the explicitly configured
 // local server of an orchestrated deployment are local without any DNS lookup.
-fn is_assumed_local_pool_endpoint(srv: &EndpointCtx, endpoint: &Endpoint) -> bool {
-    endpoint.url.host == "" || (srv.orchestrated && env::get_value("_S3LITE_SERVER_LOCAL", "") == endpoint.url.host)
+fn is_assumed_local_pool_endpoint(server: &EndpointCtx, endpoint: &Endpoint) -> bool {
+    endpoint.url.host == "" || (server.orchestrated && env::get_value("_S3LITE_SERVER_LOCAL", "") == endpoint.url.host)
 }
 
 pub(crate) fn is_empty_layout(pools_layout: &[PoolDisksLayout]) -> bool {

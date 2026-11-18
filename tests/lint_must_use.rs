@@ -4,8 +4,8 @@
 //! allow must re-enable that one lint on the same line (a later attribute wins), and nobody may allow it explicitly.
 use std::path::{Path, PathBuf};
 
-fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for e in std::fs::read_dir(dir).unwrap() {
+fn rs_files(directory: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(directory).unwrap() {
         let p = e.unwrap().path();
         if p.is_dir() {
             rs_files(&p, out);
@@ -22,9 +22,9 @@ fn unused_must_use_stays_enabled() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     rs_files(&root.join("src"), &mut files);
     for e in std::fs::read_dir(root.join("crates")).unwrap() {
-        let src = e.unwrap().path().join("src");
-        if src.is_dir() {
-            rs_files(&src, &mut files);
+        let source = e.unwrap().path().join("src");
+        if source.is_dir() {
+            rs_files(&source, &mut files);
         }
     }
     assert!(files.len() > 1500, "src walk found only {} files", files.len());

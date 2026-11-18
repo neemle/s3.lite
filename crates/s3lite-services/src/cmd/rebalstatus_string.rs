@@ -15,12 +15,12 @@ pub(crate) const _REBAL_STATUS_INDEX: [u8; 6] = [0, 4, 11, 20, 27, 33];
 impl RebalStatus {
     pub fn string(&self) -> String {
         let i = self.0 as i64;
-        let idx = i as i64 - 0;
-        if i < 0 || idx >= (_REBAL_STATUS_INDEX.len() as i64) - 1 {
+        let index = i as i64 - 0;
+        if i < 0 || index >= (_REBAL_STATUS_INDEX.len() as i64) - 1 {
             return "rebalStatus(".to_string() + &i.to_string() + ")";
         }
-        let idx = idx as usize;
-        _REBAL_STATUS_NAME[_REBAL_STATUS_INDEX[idx] as usize.._REBAL_STATUS_INDEX[idx + 1] as usize].to_string()
+        let index = index as usize;
+        _REBAL_STATUS_NAME[_REBAL_STATUS_INDEX[index] as usize.._REBAL_STATUS_INDEX[index + 1] as usize].to_string()
     }
 }
 

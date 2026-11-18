@@ -30,13 +30,13 @@ impl std::fmt::Display for BucketPolicy {
 }
 
 impl From<&str> for BucketPolicy {
-    fn from(s: &str) -> Self {
-        BucketPolicy(Cow::Owned(s.to_string()))
+    fn from(text: &str) -> Self {
+        BucketPolicy(Cow::Owned(text.to_string()))
     }
 }
 impl From<String> for BucketPolicy {
-    fn from(s: String) -> Self {
-        BucketPolicy(Cow::Owned(s))
+    fn from(text: String) -> Self {
+        BucketPolicy(Cow::Owned(text))
     }
 }
 

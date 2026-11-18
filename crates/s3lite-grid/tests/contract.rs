@@ -29,24 +29,24 @@ struct MsgpPayload {
 }
 
 impl MsgpPayload {
-    fn marshal_msg(&self, mut b: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-        b.push(0x81); // fixmap(1)
-        b.push(0xa4); // fixstr(4)
-        b.extend_from_slice(b"flag");
-        b.push(if self.flag { 0xc3 } else { 0xc2 });
-        Ok(b)
+    fn marshal_msg(&self, mut bytes: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        bytes.push(0x81); // fixmap(1)
+        bytes.push(0xa4); // fixstr(4)
+        bytes.extend_from_slice(b"flag");
+        bytes.push(if self.flag { 0xc3 } else { 0xc2 });
+        Ok(bytes)
     }
 
-    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> anyhow::Result<&'a [u8]> {
-        if b.len() < 7 || b[0] != 0x81 || b[1] != 0xa4 || &b[2..6] != b"flag" {
+    fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> anyhow::Result<&'a [u8]> {
+        if bytes.len() < 7 || bytes[0] != 0x81 || bytes[1] != 0xa4 || &bytes[2..6] != b"flag" {
             anyhow::bail!("bad MsgpPayload header");
         }
-        self.flag = match b[6] {
+        self.flag = match bytes[6] {
             0xc2 => false,
             0xc3 => true,
             x => anyhow::bail!("bad bool marker {x:#x}"),
         };
-        Ok(&b[7..])
+        Ok(&bytes[7..])
     }
 }
 s3lite_grid::impl_round_tripper_msgp!(MsgpPayload);
@@ -64,9 +64,9 @@ async fn typed_handlers_carry_payloads_registered_with_the_exported_macros() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
     serde_handler()
-        .register_handler(&remote, Arc::new(|req: &mut SerdePayload| (SerdePayload { name: format!("{}!", req.name), n: req.n + 1 }, None)), &[])
+        .register_handler(&remote, Arc::new(|request: &mut SerdePayload| (SerdePayload { name: format!("{}!", request.name), n: request.n + 1 }, None)), &[])
         .unwrap();
-    msgp_handler().register_handler(&remote, Arc::new(|req: &mut MsgpPayload| (MsgpPayload { flag: !req.flag }, None)), &[]).unwrap();
+    msgp_handler().register_handler(&remote, Arc::new(|request: &mut MsgpPayload| (MsgpPayload { flag: !request.flag }, None)), &[]).unwrap();
 
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
@@ -84,11 +84,11 @@ async fn a_handler_error_reaches_the_caller_with_its_text() {
     serde_handler().register_handler(&remote, Arc::new(|_req: &mut SerdePayload| (SerdePayload::default(), Some(RemoteErr("disk offline".into())))), &[]).unwrap();
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
-    let err = serde_handler().call(Ctx::background(), Some(&*conn), SerdePayload::default()).await.unwrap_err();
-    assert_eq!(err.to_string(), "disk offline");
+    let error = serde_handler().call(Ctx::background(), Some(&*conn), SerdePayload::default()).await.unwrap_err();
+    assert_eq!(error.to_string(), "disk offline");
     // the connection is fine: a second call answers the same way
-    let err = serde_handler().call(Ctx::background(), Some(&*conn), SerdePayload::default()).await.unwrap_err();
-    assert_eq!(err.to_string(), "disk offline");
+    let error = serde_handler().call(Ctx::background(), Some(&*conn), SerdePayload::default()).await.unwrap_err();
+    assert_eq!(error.to_string(), "disk offline");
     grid.cleanup();
 }
 
@@ -100,9 +100,9 @@ async fn a_corrupt_request_payload_is_a_remote_error_and_the_node_keeps_serving(
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
     for junk in [&b""[..], &b"\xc1"[..], &b"\x81\xa4flag\x01"[..], &b"\xdd\xff\xff\xff\xff"[..]] {
-        let err = conn.request(Ctx::background(), HANDLER_TEST2, junk).await.unwrap_err();
-        assert!(err.to_string().contains("MsgpPayload") || !err.to_string().is_empty(), "{}", err);
-        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "decode failures come back as RemoteErr: {err:?}");
+        let error = conn.request(Ctx::background(), HANDLER_TEST2, junk).await.unwrap_err();
+        assert!(error.to_string().contains("MsgpPayload") || !error.to_string().is_empty(), "{}", error);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&error).is_some(), "decode failures come back as RemoteErr: {error:?}");
     }
     let ok = msgp_handler().call(Ctx::background(), Some(&*conn), MsgpPayload { flag: true }).await.unwrap();
     assert!(ok.flag);
@@ -162,21 +162,21 @@ async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_sub
 
     // invalid ids
     for id in [HANDLER_INVALID, HANDLER_LAST, HandlerID(255)] {
-        let err = m.register_single_handler(id, echo.clone(), &[]).unwrap_err();
-        assert!(err.to_string().contains("unknown mux handler"), "{}", err);
+        let error = m.register_single_handler(id, echo.clone(), &[]).unwrap_err();
+        assert!(error.to_string().contains("unknown mux handler"), "{}", error);
     }
 
     // a real id registers once
     m.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap();
-    let err = m.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap_err();
-    assert!(err.to_string().contains("mux handler already exists"), "{}", err);
-    assert!(err.to_string().contains("StatVol"), "{}", err);
+    let error = m.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap_err();
+    assert!(error.to_string().contains("mux handler already exists"), "{}", error);
+    assert!(error.to_string().contains("StatVol"), "{}", error);
 
     // the same id on sub-routes: distinct sub-routes coexist, the same one twice is a duplicate
     m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap();
     m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set2"]).unwrap();
-    let err = m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap_err();
-    assert!(err.to_string().contains("mux handler already exists") && err.to_string().contains("pool0/set1"), "{}", err);
+    let error = m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap_err();
+    assert!(error.to_string().contains("mux handler already exists") && error.to_string().contains("pool0/set1"), "{}", error);
 
     // test handlers may be re-registered (the grid tests rely on it)
     m.register_single_handler(HANDLER_TEST, echo.clone(), &[]).unwrap();
@@ -190,10 +190,10 @@ async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_sub
         in_capacity: 1,
     };
     m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
-    let err = m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap_err();
-    assert!(err.to_string().contains("mux handler already exists"), "{}", err);
-    let err = m.register_streaming_handler(HANDLER_LAST, stream()).unwrap_err();
-    assert!(err.to_string().contains("unknown mux handler"), "{}", err);
+    let error = m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap_err();
+    assert!(error.to_string().contains("mux handler already exists"), "{}", error);
+    let error = m.register_streaming_handler(HANDLER_LAST, stream()).unwrap_err();
+    assert!(error.to_string().contains("unknown mux handler"), "{}", error);
     grid.cleanup();
 }
 
@@ -206,9 +206,9 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
     // nobody registered StatVol on the remote: it answers with Go's text (the id's stringer name is part of it)
-    let err = conn.request(Ctx::background(), HANDLER_STAT_VOL, b"x").await.unwrap_err();
-    assert_eq!(err.to_string(), "Invalid Handler for type: StatVol");
-    assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "{err:?}");
+    let error = conn.request(Ctx::background(), HANDLER_STAT_VOL, b"x").await.unwrap_err();
+    assert_eq!(error.to_string(), "Invalid Handler for type: StatVol");
+    assert!(s3lite_errkit::find::<_, RemoteErr>(&error).is_some(), "{error:?}");
 
     // a stream needs the handler on the caller too (it takes its channel capacities from its own manager): refused
     // locally as an unknown handler, and (registered locally only) by the remote at connect or on the first response
@@ -324,8 +324,8 @@ fn lock_payloads_of_dsync_are_registered_as_named_maps() {
     assert_eq!(back.resources, vec!["bucket/obj".to_string()]);
     assert_eq!(back.quorum, Some(3));
 
-    let resp = LockResp { code: 1, err: "boom".into() };
-    let b = RoundTripper::marshal_msg(&resp, Vec::new()).unwrap();
+    let response = LockResp { code: 1, err: "boom".into() };
+    let b = RoundTripper::marshal_msg(&response, Vec::new()).unwrap();
     assert_eq!(b[0], 0x82, "{b:02x?}");
     let mut back = LockResp::default();
     assert!(RoundTripper::unmarshal_msg(&mut back, &b).unwrap().is_empty());

@@ -10,8 +10,8 @@ use crate::prelude::*;
 const MAX_TARGET_BODY_SIZE: usize = 1 << 20;
 
 /// The query of the request as values (the update operations of a remote target are query keys).
-pub fn query_values(c: &AdminCall) -> s3lite_urlkit::Values {
-    s3lite_urlkit::parse_query_partial(c.r.uri.query().unwrap_or("")).0
+pub fn query_values(call: &AdminCall) -> s3lite_urlkit::Values {
+    s3lite_urlkit::parse_query_partial(call.r.uri.query().unwrap_or("")).0
 }
 
 /// Overlays the operation `op` of an update of a remote target on the stored target `stored`.
@@ -35,135 +35,135 @@ pub fn apply_target_update(stored: &mut admin_types::BucketTarget, update: &admi
 
 impl AdminAPIHandlers {
     /// Fails with the error of the object layer when the bucket does not exist.
-    pub(super) async fn existing_bucket(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> std::result::Result<(), AdminErr> {
-        match object_api.get_bucket_info(&c.ctx, bucket, BucketOptions::default()).await {
+    pub(super) async fn existing_bucket(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> std::result::Result<(), AdminErr> {
+        match object_api.get_bucket_info(&call.ctx, bucket, BucketOptions::default()).await {
             Ok(_) => Ok(()),
-            Err(err) => Err(c.fail_api(to_api_error(&c.ctx, err))),
+            Err(error) => Err(call.fail_api(to_api_error(&call.ctx, error))),
         }
     }
 
     // PutBucketQuotaConfigHandler - PUT /api/v1/buckets/{bucket}/quota
     // Places a quota configuration on the bucket: the quota is applied by default to enforce the total quota of the bucket.
-    pub(crate) async fn put_bucket_quota_config_handler(&self, mut c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::SET_BUCKET_QUOTA_ADMIN_ACTION).await?;
-        let bucket = path_clean(&c.form("bucket"));
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        let data = c.body(MAX_TARGET_BODY_SIZE).await?.to_vec();
-        parse_bucket_quota(&bucket, &data).map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
-        let updated_at = self.app.buckets.bucket_metadata_sys.update(&c.ctx, &bucket, BUCKET_QUOTA_CONFIG_FILE, data.clone()).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
+    pub(crate) async fn put_bucket_quota_config_handler(&self, mut call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::SET_BUCKET_QUOTA_ADMIN_ACTION).await?;
+        let bucket = path_clean(&call.form("bucket"));
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        let data = call.body(MAX_TARGET_BODY_SIZE).await?.to_vec();
+        parse_bucket_quota(&bucket, &data).map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
+        let updated_at = self.app.buckets.bucket_metadata_sys.update(&call.ctx, &bucket, BUCKET_QUOTA_CONFIG_FILE, data.clone()).await.map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
         let bucket_meta = admin_types::SRBucketMeta { type_: admin_types::SR_BUCKET_META_TYPE_QUOTA_CONFIG.into(), bucket: bucket, quota: data, updated_at: updated_at, ..Default::default() };
-        repl_log_if(&c.ctx, self.app.repl.site_replication_sys.bucket_meta_hook(bucket_meta).await.err(), &[]);
-        c.ok()
+        repl_log_if(&call.ctx, self.app.repl.site_replication_sys.bucket_meta_hook(bucket_meta).await.err(), &[]);
+        call.ok()
     }
 
     // GetBucketQuotaConfigHandler - GET /api/v1/buckets/{bucket}/quota
-    pub async fn get_bucket_quota_config_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::GET_BUCKET_QUOTA_ADMIN_ACTION).await?;
-        let bucket = path_clean(&c.form("bucket"));
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        let (config, _) = self.app.buckets.bucket_metadata_sys.get_quota_config(&c.ctx, &bucket).await.map_err(|err| c.fail_err(&err))?;
-        c.ok_json(&config)
+    pub async fn get_bucket_quota_config_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::GET_BUCKET_QUOTA_ADMIN_ACTION).await?;
+        let bucket = path_clean(&call.form("bucket"));
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        let (config, _) = self.app.buckets.bucket_metadata_sys.get_quota_config(&call.ctx, &bucket).await.map_err(|error| call.fail_err(&error))?;
+        call.ok_json(&config)
     }
 
     // SetRemoteTargetHandler - PUT /api/v1/buckets/{bucket}/replication-targets: sets (or with `update=true` updates) a
     // remote target of the bucket and answers its ARN.
-    pub(crate) async fn set_remote_target_handler(&self, mut c: AdminCall) -> AdminResult {
-        let bucket = path_clean(&c.form("bucket"));
-        let update = c.form("update") == "true";
-        let (object_api, _) = c.auth(policy::SET_BUCKET_TARGET_ACTION).await?;
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        let mut target = self.parse_remote_target(&mut c, &bucket).await?;
+    pub(crate) async fn set_remote_target_handler(&self, mut call: AdminCall) -> AdminResult {
+        let bucket = path_clean(&call.form("bucket"));
+        let update = call.form("update") == "true";
+        let (object_api, _) = call.auth(policy::SET_BUCKET_TARGET_ACTION).await?;
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        let mut target = self.parse_remote_target(&mut call, &bucket).await?;
         if !update {
             let exists: bool; // true if the ARN exists already
             (target.arn, exists) = self.app.repl.bucket_target_sys.get_remote_arn(&bucket, Some(&target), "");
             if exists && !target.arn.is_empty() {
-                return c.ok_json(&serde_json::json!({ "arn": target.arn })); // the pre-existing ARN
+                return call.ok_json(&serde_json::json!({ "arn": target.arn })); // the pre-existing ARN
             }
         }
         if target.arn.is_empty() {
-            return Err(c.fail(ERR_ADMIN_CONFIG_BAD_JSON));
+            return Err(call.fail(ERR_ADMIN_CONFIG_BAD_JSON));
         }
         if self.app.repl.site_replication_sys.is_enabled() && !update {
-            return Err(c.fail(ERR_REMOTE_TARGET_DENY_ADD_ERROR));
+            return Err(call.fail(ERR_REMOTE_TARGET_DENY_ADD_ERROR));
         }
         if update {
-            target = self.updated_remote_target(&c, &bucket, &target)?;
+            target = self.updated_remote_target(&call, &bucket, &target)?;
         }
-        self.store_remote_target(&c, &bucket, update, target).await
+        self.store_remote_target(&call, &bucket, update, target).await
     }
 
     /// The remote target of the request body, for the bucket.
-    async fn parse_remote_target(&self, c: &mut AdminCall, bucket: &str) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
-        let body = c.body(MAX_TARGET_BODY_SIZE).await?;
-        let mut target: admin_types::BucketTarget = serde_json::from_slice(&body).map_err(|err| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
+    async fn parse_remote_target(&self, call: &mut AdminCall, bucket: &str) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
+        let body = call.body(MAX_TARGET_BODY_SIZE).await?;
+        let mut target: admin_types::BucketTarget = serde_json::from_slice(&body).map_err(|err| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
         let same_target = is_local_host(&target.url().hostname(), &target.url().port(), &self.app.rt.srv_port.read()).unwrap_or(false);
         if same_target && bucket == target.target_bucket {
-            return Err(c.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
+            return Err(call.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
         }
         target.source_bucket = bucket.to_string();
         Ok(target)
     }
 
     /// The stored remote target with the updates of the request (the operations named in the query) overlaid.
-    fn updated_remote_target(&self, c: &AdminCall, bucket: &str, update: &admin_types::BucketTarget) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
-        let mut stored = self.app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(&c.ctx, bucket, &update.arn);
+    fn updated_remote_target(&self, call: &AdminCall, bucket: &str, update: &admin_types::BucketTarget) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
+        let mut stored = self.app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(&call.ctx, bucket, &update.arn);
         if stored.empty() {
-            return Err(c.fail(ERR_REMOTE_TARGET_NOT_FOUND_ERROR));
+            return Err(call.fail(ERR_REMOTE_TARGET_NOT_FOUND_ERROR));
         }
         let site_replication = self.app.repl.site_replication_sys.is_enabled();
-        for op in admin_types::get_target_update_ops(&query_values(c)) {
+        for op in admin_types::get_target_update_ops(&query_values(call)) {
             apply_target_update(&mut stored, update, op, site_replication);
         }
         Ok(stored)
     }
 
     /// Sets the target, saves the targets of the bucket and answers the ARN.
-    async fn store_remote_target(&self, c: &AdminCall, bucket: &str, update: bool, target: admin_types::BucketTarget) -> AdminResult {
+    async fn store_remote_target(&self, call: &AdminCall, bucket: &str, update: bool, target: admin_types::BucketTarget) -> AdminResult {
         // enforce minimum bandwidth limit as 100MBps
         if target.bandwidth_limit > 0 && target.bandwidth_limit < 100 * 1000 * 1000 {
-            return Err(c.fail(ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR));
+            return Err(call.fail(ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR));
         }
-        if let Err(err) = self.app.repl.bucket_target_sys.set_target(&c.ctx, bucket, &target, update).await {
-            let api_err = if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
-                ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, Some(&err))
+        if let Err(error) = self.app.repl.bucket_target_sys.set_target(&call.ctx, bucket, &target, update).await {
+            let api_err = if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&error).is_some() {
+                ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, Some(&error))
             } else {
-                to_api_error(&c.ctx, err)
+                to_api_error(&call.ctx, error)
             };
-            return Err(c.fail_api(api_err));
+            return Err(call.fail_api(api_err));
         }
-        self.save_bucket_targets(c, bucket).await?;
-        c.ok_json(&serde_json::json!({ "arn": target.arn }))
+        self.save_bucket_targets(call, bucket).await?;
+        call.ok_json(&serde_json::json!({ "arn": target.arn }))
     }
 
     /// Saves the targets of the bucket in its metadata.
-    pub(super) async fn save_bucket_targets(&self, c: &AdminCall, bucket: &str) -> std::result::Result<(), AdminErr> {
-        let targets = self.app.repl.bucket_target_sys.list_bucket_targets(&c.ctx, bucket).map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
-        let tgt_bytes = serde_json::to_vec(&targets).map_err(|err| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
-        self.app.buckets.bucket_metadata_sys.update(&c.ctx, bucket, BUCKET_TARGETS_FILE, tgt_bytes).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
+    pub(super) async fn save_bucket_targets(&self, call: &AdminCall, bucket: &str) -> std::result::Result<(), AdminErr> {
+        let targets = self.app.repl.bucket_target_sys.list_bucket_targets(&call.ctx, bucket).map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
+        let tgt_bytes = serde_json::to_vec(&targets).map_err(|err| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
+        self.app.buckets.bucket_metadata_sys.update(&call.ctx, bucket, BUCKET_TARGETS_FILE, tgt_bytes).await.map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
         Ok(())
     }
 
     // ListRemoteTargetsHandler - GET /api/v1/buckets/{bucket}/replication-targets: the remote targets of the bucket, or with
     // `type` only those of that ARN type.
-    pub(crate) async fn list_remote_targets_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::GET_BUCKET_TARGET_ACTION).await?;
-        let bucket = path_clean(&c.form("bucket"));
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        self.app.buckets.bucket_metadata_sys.get_bucket_targets_config(&bucket).await.map_err(|err| c.fail_err(&err))?;
-        let targets = self.app.repl.bucket_target_sys.list_targets(&c.ctx, &bucket, &c.form("type"));
+    pub(crate) async fn list_remote_targets_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::GET_BUCKET_TARGET_ACTION).await?;
+        let bucket = path_clean(&call.form("bucket"));
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        self.app.buckets.bucket_metadata_sys.get_bucket_targets_config(&bucket).await.map_err(|error| call.fail_err(&error))?;
+        let targets = self.app.repl.bucket_target_sys.list_targets(&call.ctx, &bucket, &call.form("type"));
         if targets.is_empty() {
-            return c.ok_bytes(b"null".to_vec()); // no targets: null, as before
+            return call.ok_bytes(b"null".to_vec()); // no targets: null, as before
         }
-        c.ok_json(&targets)
+        call.ok_json(&targets)
     }
 
     // RemoveRemoteTargetHandler - DELETE /api/v1/buckets/{bucket}/replication-targets?arn=: removes the target with the ARN.
-    pub(crate) async fn remove_remote_target_handler(&self, c: AdminCall) -> AdminResult {
-        let (object_api, _) = c.auth(policy::SET_BUCKET_TARGET_ACTION).await?;
-        let bucket = path_clean(&c.form("bucket"));
-        self.existing_bucket(&c, &object_api, &bucket).await?;
-        self.app.repl.bucket_target_sys.remove_target(&c.ctx, &bucket, &c.form("arn")).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
-        self.save_bucket_targets(&c, &bucket).await?;
-        c.ok()
+    pub(crate) async fn remove_remote_target_handler(&self, call: AdminCall) -> AdminResult {
+        let (object_api, _) = call.auth(policy::SET_BUCKET_TARGET_ACTION).await?;
+        let bucket = path_clean(&call.form("bucket"));
+        self.existing_bucket(&call, &object_api, &bucket).await?;
+        self.app.repl.bucket_target_sys.remove_target(&call.ctx, &bucket, &call.form("arn")).await.map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
+        self.save_bucket_targets(&call, &bucket).await?;
+        call.ok()
     }
 }

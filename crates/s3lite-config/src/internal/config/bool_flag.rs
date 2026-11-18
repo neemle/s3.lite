@@ -49,8 +49,8 @@ impl Serialize for BoolFlag {
 }
 
 impl<'de> Deserialize<'de> for BoolFlag {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
         if s == "" {
             // Empty string is treated as valid.
             return Ok(BoolFlag(true));
@@ -87,7 +87,7 @@ pub fn parse_bool(str: &str) -> Result<bool> {
 }
 
 /// ParseBoolFlag - parses string into BoolFlag.
-pub fn parse_bool_flag(s: &str) -> Result<BoolFlag> {
-    let b = parse_bool(s)?;
+pub fn parse_bool_flag(text: &str) -> Result<BoolFlag> {
+    let b = parse_bool(text)?;
     Ok(BoolFlag(b))
 }

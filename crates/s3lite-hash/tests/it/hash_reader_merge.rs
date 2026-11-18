@@ -17,21 +17,21 @@ fn nesting_keeps_one_reader_and_both_references_are_checked() {
 
 #[test]
 fn conflicting_md5_references_are_refused() {
-    let err = new_reader(&ctx(), inner(DIGITS, 9, DIGITS_MD5, ""), 9, HELLO_MD5, "", 9).map(|_| ()).unwrap_err();
-    let bad = s3lite_errkit::find::<_, BadDigest>(&err).expect("BadDigest");
+    let error = new_reader(&ctx(), inner(DIGITS, 9, DIGITS_MD5, ""), 9, HELLO_MD5, "", 9).map(|_| ()).unwrap_err();
+    let bad = s3lite_errkit::find::<_, BadDigest>(&error).expect("BadDigest");
     assert_eq!((bad.expected_md5.as_str(), bad.calculated_md5.as_str()), (DIGITS_MD5, HELLO_MD5));
 }
 
 #[test]
 fn conflicting_sha256_references_are_refused() {
-    let err = new_reader(&ctx(), inner(b"abc", 3, "", ABC_SHA256), 3, "", EMPTY_SHA256, 3).map(|_| ()).unwrap_err();
-    assert!(s3lite_errkit::find::<_, SHA256Mismatch>(&err).is_some());
+    let error = new_reader(&ctx(), inner(b"abc", 3, "", ABC_SHA256), 3, "", EMPTY_SHA256, 3).map(|_| ()).unwrap_err();
+    assert!(s3lite_errkit::find::<_, SHA256Mismatch>(&error).is_some());
 }
 
 #[test]
 fn conflicting_sizes_are_refused() {
-    let err = new_reader(&ctx(), inner(DIGITS, 9, "", ""), 8, "", "", 8).map(|_| ()).unwrap_err();
-    let m = s3lite_errkit::find::<_, SizeMismatch>(&err).expect("SizeMismatch");
+    let error = new_reader(&ctx(), inner(DIGITS, 9, "", ""), 8, "", "", 8).map(|_| ()).unwrap_err();
+    let m = s3lite_errkit::find::<_, SizeMismatch>(&error).expect("SizeMismatch");
     assert_eq!((m.want, m.got), (9, 8));
 }
 
@@ -54,16 +54,16 @@ fn a_reader_that_was_already_read_cannot_be_wrapped() {
     let mut first = new_reader(&ctx(), src(DIGITS), 9, "", "", 9).unwrap();
     let mut one = [0u8; 1];
     assert_eq!(first.read(&mut one).unwrap(), 1);
-    let err = new_reader(&ctx(), Box::new(first), 9, "", "", 9).map(|_| ()).unwrap_err();
-    assert!(err.to_string().contains("already read"), "{err}");
+    let error = new_reader(&ctx(), Box::new(first), 9, "", "", 9).map(|_| ()).unwrap_err();
+    assert!(error.to_string().contains("already read"), "{error}");
 }
 
 #[test]
 fn a_nil_reader_pointer_is_a_panic_with_a_clear_message() {
     use std::sync::Arc;
     let none: Option<Arc<Reader>> = None;
-    let msg = s3lite_testkit::catch_panic(|| none.size()).expect_err("nil hash.Reader");
-    assert!(msg.contains("nil hash.Reader"), "{msg}");
+    let message = s3lite_testkit::catch_panic(|| none.size()).expect_err("nil hash.Reader");
+    assert!(message.contains("nil hash.Reader"), "{message}");
     let some = Some(Arc::new(new_reader(&ctx(), src(DIGITS), 9, "", "", 7).unwrap()));
     assert_eq!((some.size(), some.actual_size()), (9, 7));
     let mut shared = some.clone_reader();

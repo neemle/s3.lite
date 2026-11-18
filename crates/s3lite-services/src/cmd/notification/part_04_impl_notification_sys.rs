@@ -46,7 +46,7 @@ impl NotificationSys {
     pub async fn load_bucket_metadata(&self, ctx: &Ctx, bucket_name: &str) {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -55,7 +55,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx, bucket_name) = (c.clone(), ctx2.clone(), bucket_name2.clone());
                 Box::pin(async move { client.load_bucket_metadata(&ctx, &bucket_name).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -77,7 +77,7 @@ impl NotificationSys {
         self.app.infra.metacache().delete_bucket_cache(bucket_name).await;
 
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -86,7 +86,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx, bucket_name) = (c.clone(), ctx2.clone(), bucket_name2.clone());
                 Box::pin(async move { client.delete_bucket_metadata(&ctx, &bucket_name).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -168,11 +168,11 @@ impl NotificationSys {
             }
         }
         let mut bucket_stats = std::mem::take(&mut *bucket_stats.lock().unwrap());
-        if let Some(st) = self.app.repl.replication_stats.load_full() {
+        if let Some(state) = self.app.repl.replication_stats.load_full() {
             bucket_stats.push(BucketStats {
-                replication_stats: st.get_value(bucket_name),
-                queue_stats: ReplicationQueueStats { nodes: vec![st.get_node_queue_stats(bucket_name)], ..Default::default() },
-                proxy_stats: st.get_proxy_stats(bucket_name),
+                replication_stats: state.get_value(bucket_name),
+                queue_stats: ReplicationQueueStats { nodes: vec![state.get_node_queue_stats(bucket_name)], ..Default::default() },
+                proxy_stats: state.get_proxy_stats(bucket_name),
                 ..Default::default()
             });
         }
@@ -214,7 +214,7 @@ impl NotificationSys {
     pub async fn reload_pool_meta(&self, ctx: &Ctx) {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -223,7 +223,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
                 Box::pin(async move { client.reload_pool_meta(&ctx).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -238,7 +238,7 @@ impl NotificationSys {
     pub async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -247,7 +247,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx, upload_id) = (c.clone(), ctx2.clone(), upload_id2.clone());
                 Box::pin(async move { client.delete_upload_id(&ctx, &upload_id).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -268,7 +268,7 @@ impl NotificationSys {
         };
 
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -277,7 +277,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
                 Box::pin(async move { client.stop_rebalance(&ctx).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -298,7 +298,7 @@ impl NotificationSys {
     pub async fn load_rebalance_meta(&self, ctx: &Ctx, start_rebalance: bool) {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -307,7 +307,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
                 Box::pin(async move { client.load_rebalance_meta(&ctx, start_rebalance).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -322,7 +322,7 @@ impl NotificationSys {
     pub async fn load_transition_tier_config(&self, ctx: &Ctx) {
         let sys = self;
         let ng = with_n_peers(sys.peer_clients.len());
-        for (idx, client) in sys.peer_clients.iter().enumerate() {
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -331,7 +331,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
                 Box::pin(async move { client.load_transition_tier_config(&ctx).await })
-            }, idx, client.host.clone()).await;
+            }, index, client.host.clone()).await;
         }
         for n_err in ng.wait().await.iter() {
             let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
@@ -359,9 +359,9 @@ impl NotificationSys {
             }, index);
         }
 
-        for (index, err) in g.wait().await.iter().enumerate() {
-            if let Some(err) = err {
-                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
+        for (index, error) in g.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), error);
             }
         }
         

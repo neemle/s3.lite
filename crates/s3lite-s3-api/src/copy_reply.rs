@@ -32,9 +32,9 @@ impl Job {
         sse_headers(&self, &oi, &mut sink);
         announce(w, event::OBJECT_CREATED_COPY, "CopyObject", &oi, &mut sink).await;
         self.after_write(&oi, stored_etag, sweeper);
-        let mut resp = S3Response::new(output(&oi, &checksums, &self.src_opts.version_id));
-        sink.apply(&mut resp);
-        Ok(resp)
+        let mut response = S3Response::new(output(&oi, &checksums, &self.src_opts.version_id));
+        sink.apply(&mut response);
+        Ok(response)
     }
 
     /// Schedules the new version for transition when it is eligible and drops the tiered copy of the one it replaces.
@@ -52,12 +52,12 @@ impl Job {
 }
 
 /// The request headers without the key of the copy source: they decrypt the checksums of the destination.
-fn destination_headers(h: &HeaderMap) -> HeaderMap {
-    let mut dst = h.clone();
-    dst.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM);
-    dst.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY);
-    dst.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5);
-    dst
+fn destination_headers(headers: &HeaderMap) -> HeaderMap {
+    let mut destination = headers.clone();
+    destination.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM);
+    destination.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY);
+    destination.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5);
+    destination
 }
 
 /// ETag, version id, lifecycle prediction headers and the stored checksums of the destination.

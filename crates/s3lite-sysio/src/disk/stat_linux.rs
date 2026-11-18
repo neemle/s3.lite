@@ -41,8 +41,8 @@ pub(super) fn statfs_info(path: &str) -> Result<Info> {
     let mut info = info_from_statfs(&s);
 
     use std::os::unix::fs::MetadataExt;
-    let st = std::fs::metadata(path)?;
-    let dev_id = st.dev(); // Needed to support multiple GOARCHs
+    let state = std::fs::metadata(path)?;
+    let dev_id = state.dev(); // Needed to support multiple GOARCHs
     info.major = libc::major(dev_id);
     info.minor = libc::minor(dev_id);
 

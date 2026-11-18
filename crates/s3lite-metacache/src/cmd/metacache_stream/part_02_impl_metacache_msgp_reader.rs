@@ -21,25 +21,25 @@ impl MetacacheMsgpReader {
     }
 
     pub fn read_string(&mut self) -> Result<String> {
-        let sz = self.read_string_header()?;
-        let mut tmp = Vec::new();
-        self.r_read_full_capped(&mut tmp, sz as usize)?;
-        Ok(String::from_utf8_lossy(&tmp).to_string())
+        let size = self.read_string_header()?;
+        let mut temporary = Vec::new();
+        self.r_read_full_capped(&mut temporary, size as usize)?;
+        Ok(String::from_utf8_lossy(&temporary).to_string())
     }
 
     // R_ReadFullCapped reads exactly `sz` bytes into `buf` (replacing its content) without trusting the declared size
     // for the allocation: a corrupt or hostile header ("a 4 GiB string") on a short stream fails with an unexpected EOF at
     // the end of the data instead of reserving the declared size up front.
-    pub(crate) fn r_read_full_capped(&mut self, buf: &mut Vec<u8>, sz: usize) -> Result<()> {
+    pub(crate) fn r_read_full_capped(&mut self, buffer: &mut Vec<u8>, size: usize) -> Result<()> {
         const STEP: usize = 1 << 20;
-        buf.clear();
-        let mut left = sz;
+        buffer.clear();
+        let mut left = size;
         while left > 0 {
             let step = left.min(STEP);
-            let start = buf.len();
-            buf.resize(start + step, 0);
-            if let Err(e) = self.r.read_exact(&mut buf[start..]) {
-                buf.clear();
+            let start = buffer.len();
+            buffer.resize(start + step, 0);
+            if let Err(e) = self.r.read_exact(&mut buffer[start..]) {
+                buffer.clear();
                 return Err(mcs_io_err(&e));
             }
             left -= step;
@@ -55,11 +55,11 @@ impl MetacacheMsgpReader {
     pub fn read_bytes(&mut self, scratch: Vec<u8>) -> (Vec<u8>, Option<Error>) {
         let mut scratch = scratch;
         scratch.clear();
-        let sz = match rmp::decode::read_bin_len(&mut self.r) {
-            Ok(sz) => sz,
+        let size = match rmp::decode::read_bin_len(&mut self.r) {
+            Ok(size) => size,
             Err(e) => return (scratch, Some(mcs_vre(e))),
         };
-        if let Err(e) = self.r_read_full_capped(&mut scratch, sz as usize) {
+        if let Err(e) = self.r_read_full_capped(&mut scratch, size as usize) {
             return (scratch, Some(e));
         }
         (scratch, None)
@@ -76,8 +76,8 @@ impl MetacacheMsgpReader {
 
     // r.mr.R.Skip
     pub(crate) fn r_skip(&mut self, n: usize) -> Result<()> {
-        let mut tmp = Vec::new();
-        self.r_read_full_capped(&mut tmp, n)
+        let mut temporary = Vec::new();
+        self.r_read_full_capped(&mut temporary, n)
     }
 }
 

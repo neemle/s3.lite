@@ -14,10 +14,10 @@ use tower::ServiceExt;
 
 /// A state of its own, as the heal and lock routes exist only on erasure setups.
 fn fresh(erasure: bool) -> &'static AppState {
-    let st: &'static AppState = Box::leak(Box::new(AppState::new()));
-    st.rt.is_erasure.store(erasure, Ordering::SeqCst);
-    st.rt.is_dist_erasure.store(erasure, Ordering::SeqCst);
-    st
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    state.rt.is_erasure.store(erasure, Ordering::SeqCst);
+    state.rt.is_dist_erasure.store(erasure, Ordering::SeqCst);
+    state
 }
 
 async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::Response {
@@ -73,66 +73,66 @@ fn checks_credentials_first(uri: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_of_the_family_is_served() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, path) in ROUTES {
-        let s = status(st, m, &format!("{A}{path}")).await;
+        let s = status(state, m, &format!("{A}{path}")).await;
         assert!(s != 404 && s != 405, "{m} {path}: {s}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn other_methods_are_not_allowed() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (_, path) in ROUTES {
-        assert_eq!(status(st, "PATCH", &format!("{A}{path}")).await, 405, "PATCH {path}");
+        assert_eq!(status(state, "PATCH", &format!("{A}{path}")).await, 405, "PATCH {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_route_serves_exactly_the_methods_it_was_registered_for() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, path) in [("GET", "/service/restart"), ("DELETE", "/service/restart"), ("POST", "/info"), ("POST", "/storage"), ("GET", "/heal"), ("POST", "/heal-status"), ("POST", "/trace"), ("GET", "/speedtest/net"), ("PUT", "/locks"), ("DELETE", "/profiling")] {
-        assert_eq!(status(st, m, &format!("{A}{path}")).await, 405, "{m} {path}");
+        assert_eq!(status(state, m, &format!("{A}{path}")).await, 405, "{m} {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn routes_with_query_patterns_need_their_query() {
-    let st = fresh(true);
+    let state = fresh(true);
     // the path has routes for other methods too, so the call that matches none of them is answered as a wrong method
     for (m, path) in [("POST", "/profiling"), ("DELETE", "/locks")] {
-        let s = status(st, m, &format!("{A}{path}")).await;
+        let s = status(state, m, &format!("{A}{path}")).await;
         assert!(s == 404 || s == 405, "{m} {path} without its query: {s}");
     }
-    assert!(status(st, "GET", &format!("{A}/profiling")).await != 404, "the download needs no query");
-    assert!(status(st, "POST", &format!("{A}/update")).await != 404, "the update URL is optional");
+    assert!(status(state, "GET", &format!("{A}/profiling")).await != 404, "the download needs no query");
+    assert!(status(state, "POST", &format!("{A}/update")).await != 404, "the update URL is optional");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn heal_and_lock_routes_exist_only_on_erasure_setups() {
-    let st = fresh(false);
+    let state = fresh(false);
     for (m, path) in [("POST", "/heal"), ("POST", "/heal/bucket"), ("GET", "/heal-status"), ("GET", "/locks"), ("DELETE", "/locks?paths=x")] {
-        assert_eq!(status(st, m, &format!("{A}{path}")).await, 404, "{m} {path}");
+        assert_eq!(status(state, m, &format!("{A}{path}")).await, 404, "{m} {path}");
     }
-    assert!(status(st, "GET", &format!("{A}/storage")).await != 404);
+    assert!(status(state, "GET", &format!("{A}/storage")).await != 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lock_routes_need_a_distributed_setup() {
-    let st = fresh(true);
-    st.rt.is_dist_erasure.store(false, Ordering::SeqCst);
+    let state = fresh(true);
+    state.rt.is_dist_erasure.store(false, Ordering::SeqCst);
     // heal is served by an erasure setup alone; the locks only by the distributed one
-    assert!(status(st, "POST", &format!("{A}/heal")).await != 404);
-    assert_eq!(status(st, "GET", &format!("{A}/locks")).await, 404);
+    assert!(status(state, "POST", &format!("{A}/heal")).await != 404);
+    assert_eq!(status(state, "GET", &format!("{A}/locks")).await, 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| !checks_credentials_first(path)) {
-        let resp = send(admin_routes(st), m, &format!("{A}{path}")).await;
-        assert!(resp.headers().contains_key("x-amz-request-id"), "{path}: standard headers");
-        let (code, content_type, body) = json_of(resp).await;
+        let response = send(admin_routes(state), m, &format!("{A}{path}")).await;
+        assert!(response.headers().contains_key("x-amz-request-id"), "{path}: standard headers");
+        let (code, content_type, body) = json_of(response).await;
         assert_eq!(code, 503, "{m} {path}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{path}");
         assert!(body["error"].as_str().is_some_and(|e| e.contains("Server not initialized")), "{path}: {body}");
@@ -141,9 +141,9 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn calls_without_credentials_answer_a_json_error() {
-    let st = fresh(true);
+    let state = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| checks_credentials_first(path)) {
-        let (code, content_type, body) = json_of(send(admin_routes(st), m, &format!("{A}{path}")).await).await;
+        let (code, content_type, body) = json_of(send(admin_routes(state), m, &format!("{A}{path}")).await).await;
         assert!((400..500).contains(&code), "{m} {path}: {code}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{path}");
         assert!(body["error"].as_str().is_some_and(|e| !e.contains("Server not initialized")), "{path}: {body}");
@@ -153,7 +153,7 @@ async fn calls_without_credentials_answer_a_json_error() {
 /// The routes of the admin_types protocol and the aliases of the family are gone.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
-    let st = fresh(true);
+    let state = fresh(true);
     let old = [
         ("GET", "/info"), ("GET", "/storageinfo"), ("GET", "/datausageinfo"), ("GET", "/metrics"), ("GET", "/healthinfo"),
         ("GET", "/obdinfo"), ("POST", "/service?action=restart&type=2"), ("POST", "/service?action=restart"),
@@ -166,7 +166,7 @@ async fn the_old_routes_are_gone() {
         ("POST", "/kms/status"), ("POST", "/kms/key/create?key-id=k"), ("GET", "/kms/key/status"),
     ];
     for (m, path) in old {
-        assert_eq!(status(st, m, &format!("/minio/admin/v3{path}")).await, 404, "{m} {path}");
+        assert_eq!(status(state, m, &format!("/minio/admin/v3{path}")).await, 404, "{m} {path}");
     }
 }
 
@@ -241,10 +241,10 @@ async fn info_and_profiling_ask_for_credentials_without_the_object_layer() {
 #[test]
 fn service_actions_map_to_their_signals_and_admin_actions() {
     use s3lite_api::pkg::policy;
-    let (act, sig, allowed) = service_action_signal("restart").unwrap();
-    assert!(act == admin_types::SERVICE_ACTION_RESTART && sig == ServiceRestart && allowed == policy::SERVICE_RESTART_ADMIN_ACTION);
-    let (_, sig, allowed) = service_action_signal("stop").unwrap();
-    assert!(sig == ServiceStop && allowed == policy::SERVICE_STOP_ADMIN_ACTION);
+    let (act, signal, allowed) = service_action_signal("restart").unwrap();
+    assert!(act == admin_types::SERVICE_ACTION_RESTART && signal == ServiceRestart && allowed == policy::SERVICE_RESTART_ADMIN_ACTION);
+    let (_, signal, allowed) = service_action_signal("stop").unwrap();
+    assert!(signal == ServiceStop && allowed == policy::SERVICE_STOP_ADMIN_ACTION);
     let (_, freeze, a) = service_action_signal("freeze").unwrap();
     let (_, unfreeze, b) = service_action_signal("unfreeze").unwrap();
     assert!(freeze == ServiceFreeze && unfreeze == ServiceUnFreeze, "freeze and unfreeze are two signals");
@@ -252,8 +252,8 @@ fn service_actions_map_to_their_signals_and_admin_actions() {
     assert!(service_action_signal("").is_none() && service_action_signal("reboot").is_none());
 }
 
-fn peer(err: Option<&str>) -> NotificationPeerErr {
-    NotificationPeerErr { host: s3lite_api::pkg::net::parse_host("node1:9000").unwrap(), err: err.map(|e| anyhow::anyhow!("{e}")) }
+fn peer(error: Option<&str>) -> NotificationPeerErr {
+    NotificationPeerErr { host: s3lite_api::pkg::net::parse_host("node1:9000").unwrap(), err: error.map(|e| anyhow::anyhow!("{e}")) }
 }
 
 #[test]
@@ -333,8 +333,8 @@ fn lock(name: &str, uid: &str, writer: bool, quorum: i64) -> LockRequesterInfo {
     LockRequesterInfo { name: name.to_string(), uid: uid.to_string(), writer: writer, quorum: quorum, ..Default::default() }
 }
 
-fn peer_locks(addr: &str, locks: Vec<LockRequesterInfo>) -> Option<PeerLocks> {
-    Some(PeerLocks { addr: addr.to_string(), locks: HashMap::from([("bucket/object".to_string(), locks)]) })
+fn peer_locks(address: &str, locks: Vec<LockRequesterInfo>) -> Option<PeerLocks> {
+    Some(PeerLocks { addr: address.to_string(), locks: HashMap::from([("bucket/object".to_string(), locks)]) })
 }
 
 #[test]
@@ -373,11 +373,11 @@ fn profilers_are_a_comma_separated_list() {
 #[test]
 fn profiling_zip_buffer_hands_over_what_was_written() {
     use std::io::Write;
-    let mut buf = SharedBuf::default();
-    buf.write_all(b"PK").unwrap();
-    buf.write_all(b"zip").unwrap();
-    assert_eq!(buf.take(), b"PKzip");
-    assert!(buf.take().is_empty(), "taken once");
+    let mut buffer = SharedBuf::default();
+    buffer.write_all(b"PK").unwrap();
+    buffer.write_all(b"zip").unwrap();
+    assert_eq!(buffer.take(), b"PKzip");
+    assert!(buffer.take().is_empty(), "taken once");
 }
 
 fn heal_params(uri: &str, vars: &[(&str, &str)], body: &str) -> Result<HealInitParams, APIErrorCode> {
@@ -455,8 +455,8 @@ fn net_perf_duration_is_rounded_and_has_a_floor() {
 
 #[test]
 fn trace_and_log_parameters() {
-    let (opts, res) = extract_trace_options(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
-    assert!(res.is_ok() && opts.s3 && opts.internal && opts.storage && opts.os && opts.only_errors);
+    let (options, res) = extract_trace_options(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
+    assert!(res.is_ok() && options.s3 && options.internal && options.storage && options.os && options.only_errors);
     assert!(extract_trace_options(form(&[("threshold", "nonsense")])).1.is_err(), "a bad threshold is a bad request");
     assert_eq!(console_log_kind(""), admin_types::LOG_MASK_ALL);
     assert_eq!(console_log_kind("junk"), admin_types::LOG_MASK_ALL);
@@ -469,8 +469,8 @@ fn admin_call() -> AdminCall {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn event_streams_have_the_event_headers() {
-    let resp = stream_reply(&admin_call(), StreamKind::Event, |_out, _ctx| async {});
-    let header = |name: &str| resp.headers().get(name).map(|v| v.to_str().unwrap().to_string());
+    let response = stream_reply(&admin_call(), StreamKind::Event, |_out, _ctx| async {});
+    let header = |name: &str| response.headers().get(name).map(|v| v.to_str().unwrap().to_string());
     assert_eq!(header("content-type").as_deref(), Some("text/event-stream"));
     assert_eq!(header("cache-control").as_deref(), Some("no-cache"));
     assert_eq!(header("x-accel-buffering").as_deref(), Some("no"));

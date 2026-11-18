@@ -116,9 +116,9 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
             return Ok(Payload::default());
         }
         let mut pl_t = self.new_payload();
-        let err = pl_t.unmarshal_msg(&payload).map(|_| ());
+        let error = pl_t.unmarshal_msg(&payload).map(|_| ());
         put_byte_buffer(payload);
-        err.map(|_| pl_t).map_err(|err| RemoteErr(err.to_string()))
+        error.map(|_| pl_t).map_err(|error| RemoteErr(error.to_string()))
     }
 
     // Decodes the input stream of the handler in a task; None when the handler takes no input.
@@ -162,8 +162,8 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
 
     fn decode_request(&self, ctx: &Ctx, v: Vec<u8>) -> Req {
         let mut input = self.new_request();
-        if let Err(err) = input.unmarshal_msg(&v) {
-            grid_log_once_if(ctx, &err, &err.to_string());
+        if let Err(error) = input.unmarshal_msg(&v) {
+            grid_log_once_if(ctx, &error, &error.to_string());
         }
         put_byte_buffer(v);
         input
@@ -184,12 +184,12 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
             if drop_output {
                 continue;
             }
-            let dst = self.encode_response(&ctx, v);
+            let destination = self.encode_response(&ctx, v);
             tokio::select! {
                 _ = ctx.cancelled() => {
                     drop_output = true;
                 }
-                r = out.send(dst) => {
+                r = out.send(destination) => {
                     let _ = r;
                 }
             }
@@ -197,17 +197,17 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     }
 
     fn encode_response(&self, ctx: &Ctx, v: Resp) -> Vec<u8> {
-        let dst = match v.marshal_msg(get_byte_buffer_cap(v.msgsize())) {
+        let destination = match v.marshal_msg(get_byte_buffer_cap(v.msgsize())) {
             Ok(d) => d,
-            Err(err) => {
-                grid_log_once_if(ctx, &err, &err.to_string());
+            Err(error) => {
+                grid_log_once_if(ctx, &error, &error.to_string());
                 Vec::new()
             }
         };
         if !self.shared_response {
             self.put_response(v);
         }
-        dst
+        destination
     }
 }
 
@@ -234,9 +234,9 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
         let new_resp = self.new_resp.clone();
         self.responses
             .results(move |b: Vec<u8>| -> Result<()> {
-                let mut resp = new_resp();
-                resp.unmarshal_msg(&b)?;
-                next(resp)
+                let mut response = new_resp();
+                response.unmarshal_msg(&b)?;
+                next(response)
             })
             .await
     }
@@ -246,9 +246,9 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
         let new_resp = self.new_resp.clone();
         self.responses
             .results_async(move |b: Vec<u8>| {
-                let mut resp = new_resp();
-                let un = resp.unmarshal_msg(&b).map(|_| ());
-                let fut = un.is_ok().then(|| next(resp));
+                let mut response = new_resp();
+                let un = response.unmarshal_msg(&b).map(|_| ());
+                let fut = un.is_ok().then(|| next(response));
                 async move {
                     un?;
                     match fut {
@@ -306,15 +306,15 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
 
     async fn encode_requests(&self, ctx: Ctx, mut req_rx: mpsc::Receiver<Req>, sreq: mpsc::Sender<Vec<u8>>) {
         // defer xioutil.SafeClose(stream.Requests) => sreq dropped on exit
-        while let Some(req) = req_rx.recv().await {
-            let b = match req.marshal_msg(get_byte_buffer_cap(req.msgsize())) {
+        while let Some(request) = req_rx.recv().await {
+            let b = match request.marshal_msg(get_byte_buffer_cap(request.msgsize())) {
                 Ok(b) => b,
-                Err(err) => {
-                    grid_log_once_if(&ctx, &err, &err.to_string());
+                Err(error) => {
+                    grid_log_once_if(&ctx, &error, &error.to_string());
                     Vec::new()
                 }
             };
-            self.put_request(req);
+            self.put_request(request);
             if sreq.send(b).await.is_err() {
                 break;
             }

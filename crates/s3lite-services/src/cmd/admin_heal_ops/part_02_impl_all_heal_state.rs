@@ -12,12 +12,12 @@ impl AllHealState {
     // getLocalHealingDisks returns local healing disks indexed by endpoint.
     pub(crate) fn get_local_healing_disks(&self) -> HashMap<String, admin_types::HealingDisk> {
         let ahs = self.rw_mutex.read();
-        let mut dst: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.heal_status.len());
+        let mut destination: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.heal_status.len());
         for (_, v) in ahs.heal_status.iter() {
-            dst.insert(v.endpoint.clone(), v.to_healing_disk());
+            destination.insert(v.endpoint.clone(), v.to_healing_disk());
         }
 
-        dst
+        destination
     }
 
     // getHealLocalDiskEndpoints() returns the list of disks that need
@@ -26,9 +26,9 @@ impl AllHealState {
         let ahs = self.rw_mutex.read();
 
         let mut endpoints: Endpoints = Default::default();
-        for (ep, healing) in ahs.heal_local_disks.iter() {
+        for (endpoint, healing) in ahs.heal_local_disks.iter() {
             if !*healing {
-                endpoints.push(ep.clone());
+                endpoints.push(endpoint.clone());
             }
         }
         endpoints
@@ -102,7 +102,7 @@ impl AllHealState {
         (h, exists)
     }
 
-    pub async fn stop_heal_sequence(&self, rt: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
+    pub async fn stop_heal_sequence(&self, runtime: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
         let hsp: admin_types::HealStopSuccess;
         let (he, exists) = self.get_heal_sequence(path);
         if !exists {
@@ -114,8 +114,8 @@ impl AllHealState {
         } else {
             let he = he.unwrap();
             let mut client_token = he.client_token.clone();
-            if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                client_token = format!("{}{}{}", he.client_token, get_key_separator(), get_proxy_endpoint_local_index(&rt.proxy_endpoints.read()));
+            if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+                client_token = format!("{}{}{}", he.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
             }
 
             hsp = admin_types::HealStopSuccess {
@@ -153,14 +153,14 @@ impl AllHealState {
     // `keepHealSeqStateDuration`. This function also launches a
     // background routine to clean up heal results after the
     // aforementioned duration.
-    pub async fn launch_new_heal_sequence(&self, rt: &RuntimeState, h: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> (
+    pub async fn launch_new_heal_sequence(&self, runtime: &RuntimeState, h: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> (
         Vec<u8>, APIError, String,
     ) {
         let resp_bytes: Vec<u8> = Vec::new();
         let api_err: APIError;
         let err_msg: String;
         if h.force_started {
-            let (_, e) = self.stop_heal_sequence(rt, &path_join(&[&h.bucket, &h.object])).await;
+            let (_, e) = self.stop_heal_sequence(runtime, &path_join(&[&h.bucket, &h.object])).await;
             api_err = e;
             if !api_err.code.is_empty() {
                 return (resp_bytes, api_err, "".to_string());
@@ -193,8 +193,8 @@ impl AllHealState {
         ahs.heal_seq_map.insert(hpath, h.clone());
 
         let mut client_token = h.client_token.clone();
-        if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            client_token = format!("{}{}{}", h.client_token, get_key_separator(), get_proxy_endpoint_local_index(&rt.proxy_endpoints.read()));
+        if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            client_token = format!("{}{}{}", h.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
         }
 
         if h.client_token == BG_HEALING_UUID {

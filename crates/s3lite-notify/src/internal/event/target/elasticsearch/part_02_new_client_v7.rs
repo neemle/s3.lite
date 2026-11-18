@@ -38,13 +38,13 @@ impl EsClientV7 {
     }
 
     pub fn get_server_support_status(&self, ctx: Ctx) -> Result<(ESSupportStatus, String)> {
-        let Ok(resp) = es_block(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
+        let Ok(response) = es_block(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
             return Err(store::StoreError::NotConnected.into());
         };
 
-        let m: HashMap<String, serde_json::Value> = match es_block(resp.json()) {
+        let m: HashMap<String, serde_json::Value> = match es_block(response.json()) {
             Ok(m) => m,
-            Err(err) => return Err(anyhow!("unable to get ES Server version - json parse error: {err}")),
+            Err(error) => return Err(anyhow!("unable to get ES Server version - json parse error: {error}")),
         };
 
         if let Some(v) = m.get("version").and_then(|v| v.as_object())
@@ -67,7 +67,7 @@ impl EsClient for EsClientV7 {
 
         let v: HashMap<String, serde_json::Value> = match es_block(res.json()) {
             Ok(v) => v,
-            Err(err) => return Err(anyhow!("Error parsing response body: {err}")),
+            Err(error) => return Err(anyhow!("Error parsing response body: {error}")),
         };
 
         let found = v.get("indices").and_then(|v| v.as_array()).is_some_and(|indices| {
@@ -79,18 +79,18 @@ impl EsClient for EsClientV7 {
             return Ok(());
         }
 
-        let resp = es_block(async { self.req(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).send().await })?;
-        if !resp.status().is_success() {
+        let response = es_block(async { self.req(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).send().await })?;
+        if !response.status().is_success() {
             return Err(anyhow!("Create index err: {v:?}"));
         }
         Ok(())
     }
 
     fn ping(&self, ctx: Ctx, _args: &ElasticsearchArgs) -> Result<bool> {
-        let Ok(resp) = es_block(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) else {
+        let Ok(response) = es_block(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) else {
             return Err(store::StoreError::NotConnected.into());
         };
-        Ok(!(resp.status().as_u16() >= 400))
+        Ok(!(response.status().as_u16() >= 400))
     }
 
     fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool> {
@@ -109,7 +109,7 @@ impl EsClient for EsClientV7 {
                 Ok(())
             }
             Ok(false) => Ok(()),
-            Err(err) => Err(err),
+            Err(error) => Err(error),
         }
     }
 
@@ -117,12 +117,12 @@ impl EsClient for EsClientV7 {
         let doc = serde_json::json!({
             "Records": vec![event_data],
         });
-        let mut buf = serde_json::to_vec(&doc)?;
-        buf.push(b'\n'); // json.Encoder.Encode appends a newline
+        let mut buffer = serde_json::to_vec(&doc)?;
+        buffer.push(b'\n'); // json.Encoder.Encode appends a newline
         let res = es_block(async {
             self.req(reqwest::Method::PUT, &format!("/{index}/_doc/{key}"), ctx)
                 .header("Content-Type", "application/json")
-                .body(buf)
+                .body(buffer)
                 .send()
                 .await
         })?;
@@ -137,12 +137,12 @@ impl EsClient for EsClientV7 {
         let doc = serde_json::json!({
             "Records": vec![event_data],
         });
-        let mut buf = serde_json::to_vec(&doc)?;
-        buf.push(b'\n'); // json.Encoder.Encode appends a newline
+        let mut buffer = serde_json::to_vec(&doc)?;
+        buffer.push(b'\n'); // json.Encoder.Encode appends a newline
         let res = es_block(async {
             self.req(reqwest::Method::POST, &format!("/{index}/_doc"), ctx)
                 .header("Content-Type", "application/json")
-                .body(buf)
+                .body(buffer)
                 .send()
                 .await
         })?;

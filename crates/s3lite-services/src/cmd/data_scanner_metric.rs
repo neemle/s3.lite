@@ -134,12 +134,12 @@ impl ScannerMetrics {
     pub(crate) fn time_size<'a>(&'a self, s: ScannerMetric) -> Box<dyn FnOnce(i32) + Send + 'a> {
         let p = self;
         let start_instant = std::time::Instant::now();
-        Box::new(move |sz: i32| {
+        Box::new(move |size: i32| {
             let duration = start_instant.elapsed();
 
             p.operations[s as usize].fetch_add(1, Ordering::SeqCst);
             if s < ScannerMetricLastRealtime {
-                p.latency[s as usize].add_size(duration, sz as i64);
+                p.latency[s as usize].add_size(duration, size as i64);
             }
         })
     }
@@ -199,13 +199,13 @@ impl ScannerMetrics {
     }
 
     /// getCurrentPaths returns the paths currently being processed.
-    pub(crate) fn get_current_paths(&self, rt: &RuntimeState) -> Vec<String> {
+    pub(crate) fn get_current_paths(&self, runtime: &RuntimeState) -> Vec<String> {
         let p = self;
         let mut res: Vec<String> = Vec::new();
-        let prefix = format!("{}/", rt.local_node_name.read());
-        for (name, obj) in p.current_paths.lock().iter() {
+        let prefix = format!("{}/", runtime.local_node_name.read());
+        for (name, object) in p.current_paths.lock().iter() {
             // We are a bit paranoid, but better miss an entry than crash.
-            let strptr = obj.name.load_full();
+            let strptr = object.name.load_full();
             res.push(path_join(&[&prefix, name, &strptr]));
         }
         res
@@ -279,7 +279,7 @@ impl ScannerMetrics {
         (*p.cycle_info.lock()).as_ref().map(|ci| ci.clone())
     }
 
-    pub fn report(&self, rt: &RuntimeState) -> admin_types::ScannerMetrics {
+    pub fn report(&self, runtime: &RuntimeState) -> admin_types::ScannerMetrics {
         let p = self;
         let mut m = admin_types::ScannerMetrics::default();
         let cycle = p.get_cycle();
@@ -289,7 +289,7 @@ impl ScannerMetrics {
             m.current_started = cycle.started;
         }
         m.collected_at = Timestamp::now();
-        m.active_paths = p.get_current_paths(rt);
+        m.active_paths = p.get_current_paths(runtime);
         m.life_time_ops = HashMap::with_capacity(ScannerMetricLast as usize);
         for i in 0..(ScannerMetricLast as u8) {
             let i = ScannerMetric::from_u8(i);

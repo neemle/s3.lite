@@ -69,13 +69,13 @@ impl BatchJobReplicateV1 {
             reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_TAGGING_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
             reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_VERSION_TAGGING_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
         }
-        let meta = CaseInsensitiveMap(&oi.user_defined);
-        let mode = meta.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).1;
-        let until = meta.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).1;
+        let metadata = CaseInsensitiveMap(&oi.user_defined);
+        let mode = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).1;
+        let until = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).1;
         if mode || until {
             reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_RETENTION_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
         }
-        if meta.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).1 {
+        if metadata.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).1 {
             reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_LEGAL_HOLD_ACTION, bucket: bucket, object: object, version_id: version_id, tags: oi.user_tags.clone(), ..Default::default() });
         }
         reqs
@@ -93,11 +93,11 @@ impl BatchJobReplicateV1 {
 
         let p = sub.principal(AuthCtx::of(app), ctx).await?;
         if src_obj_info.delete_marker || !src_obj_info.version_purge_status.empty() {
-            for req in r.push_authz_requests(&src_obj_info) {
-                p.authorize(req).await?;
+            for request in r.push_authz_requests(&src_obj_info) {
+                p.authorize(request).await?;
             }
             if retry && !s3_type
-                && let Err(err) = c
+                && let Err(error) = c
                     .stat_object(
                         ctx,
                         &tgt_bucket,
@@ -109,7 +109,7 @@ impl BatchJobReplicateV1 {
                         },
                     )
                     .await
-                    && is_err_method_not_allowed(&object_err_view(&err, &[&tgt_bucket, &path_join(&[&tgt_prefix, &src_object])])) {
+                    && is_err_method_not_allowed(&object_err_view(&error, &[&tgt_bucket, &path_join(&[&tgt_prefix, &src_object])])) {
                         return Ok(());
                     }
 
@@ -154,16 +154,16 @@ impl BatchJobReplicateV1 {
         let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&src_bucket, &src_object).await;
         let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&src_bucket, &src_object).await;
 
-        let opts = ObjectOptions {
+        let options = ObjectOptions {
             version_id: src_obj_info.version_id.clone(),
             versioned: versioned,
             version_suspended: version_suspended,
             ..Default::default()
         };
-        let mut rd = api.get_object_n_info(ctx, ObjectRef::new(&src_bucket, &src_object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, opts).await?;
+        let mut reader = api.get_object_n_info(ctx, ObjectRef::new(&src_bucket, &src_object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, options).await?;
         // defer rd.Close()
         let res: Result<()> = async {
-            let obj_info = rd.obj_info.clone();
+            let obj_info = reader.obj_info.clone();
             // Authorize the version as it is read, with the metadata of all its
             // copies.
             let logical = batch_authoritative_read(&app.infra, ctx, api, ObjRef { bucket: &src_bucket, object: &src_object }, obj_info.clone()).await?;
@@ -171,8 +171,8 @@ impl BatchJobReplicateV1 {
             // all copies describe it must be authorized.
             let mut reqs = r.push_authz_requests(&obj_info);
             reqs.extend(r.push_authz_requests(&logical));
-            for req in reqs {
-                p.authorize(req).await?;
+            for request in reqs {
+                p.authorize(request).await?;
             }
 
             let size = obj_info.get_actual_size()?;
@@ -182,14 +182,14 @@ impl BatchJobReplicateV1 {
                 put_opts.internal = s3c::AdvancedPutOptions::default();
             }
             if is_mp {
-                replicate_object_with_multipart(&app.cfg, ctx, c, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut rd, &obj_info, put_opts).await?;
+                replicate_object_with_multipart(&app.cfg, ctx, c, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut reader, &obj_info, put_opts).await?;
             } else {
-                c.put_object(ctx, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut rd, size, "", "", put_opts).await?;
+                c.put_object(ctx, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut reader, size, "", "", put_opts).await?;
             }
             Ok(())
         }
         .await;
-        let _ = rd.close();
+        let _ = reader.close();
         res
     }
 }

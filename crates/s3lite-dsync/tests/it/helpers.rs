@@ -80,33 +80,33 @@ fn tracing_writes_only_when_enabled() {
 
 #[test]
 fn the_locked_source_is_deterministic_per_seed() {
-    let src = LockedRandSource::new(7);
-    let first: Vec<i64> = (0..4).map(|_| src.int63()).collect();
+    let source = LockedRandSource::new(7);
+    let first: Vec<i64> = (0..4).map(|_| source.int63()).collect();
     assert!(first.iter().all(|v| *v >= 0), "Int63 is non-negative");
-    src.seed(7);
-    let again: Vec<i64> = (0..4).map(|_| src.int63()).collect();
+    source.seed(7);
+    let again: Vec<i64> = (0..4).map(|_| source.int63()).collect();
     assert_eq!(first, again, "reseeding restarts the sequence");
     let fresh = LockedRandSource::new(7);
     assert_eq!(first, (0..4).map(|_| fresh.int63()).collect::<Vec<_>>(), "same seed, same stream");
-    src.seed(8);
-    assert_ne!(src.int63(), first[0], "a different seed gives a different stream");
+    source.seed(8);
+    assert_ne!(source.int63(), first[0], "a different seed gives a different stream");
 }
 
 #[test]
 fn the_locked_source_implements_rngcore_over_the_same_stream() {
-    let src = LockedRandSource::new(9);
+    let source = LockedRandSource::new(9);
     let mut reference = StdRng::seed_from_u64(9);
     let x = reference.next_u64();
-    let mut r = &src;
+    let mut r = &source;
     assert_eq!(r.next_u64(), x);
-    src.seed(9);
-    assert_eq!(src.int63(), (x >> 1) as i64);
-    src.seed(9);
+    source.seed(9);
+    assert_eq!(source.int63(), (x >> 1) as i64);
+    source.seed(9);
     assert_eq!(r.next_u32(), (((x >> 1) as i64) >> 31) as u32);
     let (mut a, mut b) = ([0u8; 8], [0u8; 8]);
-    src.seed(9);
+    source.seed(9);
     r.fill_bytes(&mut a);
-    src.seed(9);
+    source.seed(9);
     r.fill_bytes(&mut b);
     assert_eq!(a, b);
     assert_eq!(u64::from_le_bytes(a), x, "fill_bytes consumes the same stream");

@@ -90,8 +90,8 @@ fn new_with_claims_embeds_the_claims_json() {
     assert!(!t.valid && t.raw.is_empty() && t.signature.is_empty());
     assert_eq!(t.header["alg"], "HS256");
     assert_eq!(t.header["typ"], "JWT");
-    let tok = t.signed_string(KEY).unwrap();
-    assert_eq!(tok, hs_token("HS256", r#"{"mode":"ok","sub":"me"}"#, KEY));
+    let token = t.signed_string(KEY).unwrap();
+    assert_eq!(token, hs_token("HS256", r#"{"mode":"ok","sub":"me"}"#, KEY));
 }
 
 struct Broken(Vec<u8>);
@@ -150,25 +150,25 @@ fn signing_needs_a_method_and_a_matching_key() {
 
 #[test]
 fn token_debug_shows_raw_and_valid() {
-    let tok = signed(r#"{"sub":"x"}"#);
-    let t = parse(&tok).unwrap();
+    let token = signed(r#"{"sub":"x"}"#);
+    let t = parse(&token).unwrap();
     let dbg = format!("{t:?}");
     assert!(
-        dbg.contains("Raw") && dbg.contains(&tok) && dbg.contains("Valid: true"),
+        dbg.contains("Raw") && dbg.contains(&token) && dbg.contains("Valid: true"),
         "{dbg}"
     );
 }
 
 #[test]
 fn a_valid_token_is_parsed_verified_and_marked() {
-    let tok = signed(&format!(r#"{{"sub":"me","exp":{}}}"#, now() + 60));
-    let (r, claims) = parse_with(&Parser::default(), &tok, key_fn());
+    let token = signed(&format!(r#"{{"sub":"me","exp":{}}}"#, now() + 60));
+    let (r, claims) = parse_with(&Parser::default(), &token, key_fn());
     let t = r.unwrap();
     assert!(t.valid);
-    assert_eq!((t.raw.as_str(), claims.sub.as_str()), (tok.as_str(), "me"));
+    assert_eq!((t.raw.as_str(), claims.sub.as_str()), (token.as_str(), "me"));
     assert_eq!(t.header["alg"], "HS256");
     assert_eq!(t.claims["sub"], "me");
-    assert_eq!(t.signature, tok.rsplit_once('.').unwrap().1);
+    assert_eq!(t.signature, token.rsplit_once('.').unwrap().1);
     assert_eq!(t.method.unwrap().alg(), "HS256");
 }
 
@@ -189,15 +189,15 @@ fn parse_returns_map_claims() {
 
 #[test]
 fn signature_failures_carry_the_flag_and_the_inner_error() {
-    let tok = signed("{}");
-    let e = parse_with(&Parser::default(), &tok, Box::new(|_| Ok(b"other".to_vec())))
+    let token = signed("{}");
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"other".to_vec())))
         .0
         .unwrap_err();
     assert_eq!(flags(&e), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
     assert_eq!(e.to_string(), "signature is invalid");
-    let empty_key = parse_with(&Parser::default(), &tok, Box::new(|_| Ok(Vec::new()))).0;
+    let empty_key = parse_with(&Parser::default(), &token, Box::new(|_| Ok(Vec::new()))).0;
     assert_eq!(empty_key.unwrap_err().to_string(), "signature is invalid");
-    let e = jwt::parse_text(&tok, |_| Ok(5u8)).unwrap_err();
+    let e = jwt::parse_text(&token, |_| Ok(5u8)).unwrap_err();
     assert_eq!(
         (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_SIGNATURE_INVALID, "key is of invalid type")
@@ -206,13 +206,13 @@ fn signature_failures_carry_the_flag_and_the_inner_error() {
 
 #[test]
 fn claim_validation_errors_are_collected_with_signature_errors() {
-    let tok = signed(r#"{"mode":"validation"}"#);
-    let e = parse(&tok).unwrap_err();
+    let token = signed(r#"{"mode":"validation"}"#);
+    let e = parse(&token).unwrap_err();
     assert_eq!(
         (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_ISSUER, "custom validation")
     );
-    let e = parse_with(&Parser::default(), &tok, Box::new(|_| Ok(b"bad".to_vec())))
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"bad".to_vec())))
         .0
         .unwrap_err();
     assert_eq!(
@@ -233,8 +233,8 @@ fn a_plain_claims_error_is_flagged_as_claims_invalid() {
 
 #[test]
 fn key_function_errors_are_unverifiable_unless_already_validation_errors() {
-    let tok = signed("{}");
-    let e = parse_with(&Parser::default(), &tok, Box::new(|_| anyhow::bail!("no such key")))
+    let token = signed("{}");
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| anyhow::bail!("no such key")))
         .0
         .unwrap_err();
     assert_eq!(
@@ -242,7 +242,7 @@ fn key_function_errors_are_unverifiable_unless_already_validation_errors() {
         (jwt::VALIDATION_ERROR_UNVERIFIABLE, "no such key")
     );
     let own = || anyhow::Error::new(jwt::new_validation_error("mine", jwt::VALIDATION_ERROR_AUDIENCE));
-    let e = parse_with(&Parser::default(), &tok, Box::new(move |_| Err(own())))
+    let e = parse_with(&Parser::default(), &token, Box::new(move |_| Err(own())))
         .0
         .unwrap_err();
     assert_eq!(
@@ -268,21 +268,21 @@ fn the_key_function_sees_the_unverified_token() {
 #[test]
 fn malformed_tokens_are_flagged() {
     let good = signed("{}");
-    let sig = good.rsplit_once('.').unwrap().1;
+    let signal = good.rsplit_once('.').unwrap().1;
     let h = b64(br#"{"alg":"HS256"}"#);
     let cases: Vec<String> = vec![
         String::new(),
         "a.b".into(),
         "a.b.c.d".into(),
-        format!("!!!.{}.{sig}", b64(b"{}")),
-        format!("{}.{}.{sig}", b64(b"junk"), b64(b"{}")),
-        format!("{h}.!!!.{sig}"),
-        format!("{h}.{}.{sig}", b64(b"junk")),
-        format!("{h}.{}.{sig}", b64(b"[1]")),
+        format!("!!!.{}.{signal}", b64(b"{}")),
+        format!("{}.{}.{signal}", b64(b"junk"), b64(b"{}")),
+        format!("{h}.!!!.{signal}"),
+        format!("{h}.{}.{signal}", b64(b"junk")),
+        format!("{h}.{}.{signal}", b64(b"[1]")),
     ];
-    for tok in cases {
-        let e = parse(&tok).unwrap_err();
-        assert_eq!(flags(&e), jwt::VALIDATION_ERROR_MALFORMED, "{tok}: {e}");
+    for token in cases {
+        let e = parse(&token).unwrap_err();
+        assert_eq!(flags(&e), jwt::VALIDATION_ERROR_MALFORMED, "{token}: {e}");
     }
     let e = parse("a.b").unwrap_err();
     assert_eq!(e.to_string(), "token contains an invalid number of segments");
@@ -312,8 +312,8 @@ fn the_algorithm_header_must_name_a_registered_method() {
         (r#"{"alg":"nope"}"#, "signing method (alg) is unavailable."),
         (r#"{"alg":"none"}"#, "signing method (alg) is unavailable."),
     ] {
-        let tok = token_with_header("HS256", header, "{}", KEY);
-        let e = parse(&tok).unwrap_err();
+        let token = token_with_header("HS256", header, "{}", KEY);
+        let e = parse(&token).unwrap_err();
         assert_eq!(
             (flags(&e), e.to_string().as_str()),
             (jwt::VALIDATION_ERROR_UNVERIFIABLE, text),
@@ -324,11 +324,11 @@ fn the_algorithm_header_must_name_a_registered_method() {
 
 #[test]
 fn unverified_parsing_returns_the_segments_without_checking_anything() {
-    let tok = hs_token("HS512", r#"{"sub":"z"}"#, b"some other key");
+    let token = hs_token("HS512", r#"{"sub":"z"}"#, b"some other key");
     let mut c = TestClaims::default();
-    let (t, parts) = Parser::default().parse_unverified(&tok, &mut c).unwrap();
+    let (t, parts) = Parser::default().parse_unverified(&token, &mut c).unwrap();
     assert_eq!(c.sub, "z");
-    assert_eq!(parts.join("."), tok);
+    assert_eq!(parts.join("."), token);
     assert!(!t.valid && t.signature.is_empty());
     assert_eq!(t.method.unwrap().alg(), "HS512");
     let mut m = MapClaims::new();
@@ -340,13 +340,13 @@ fn unverified_parsing_returns_the_segments_without_checking_anything() {
 
 #[test]
 fn registered_claims_parse_through_the_generic_entry_point() {
-    let tok = hs_token(
+    let token = hs_token(
         "HS256",
         &format!(r#"{{"iss":"me","aud":"you","exp":{}}}"#, now() + 60),
         KEY,
     );
     let mut c = jwt::RegisteredClaims::default();
-    let t = jwt::parse_with_claims(&tok, &mut c, |_| Ok(KEY.to_vec())).unwrap();
+    let t = jwt::parse_with_claims(&token, &mut c, |_| Ok(KEY.to_vec())).unwrap();
     assert!(t.valid);
     assert_eq!(
         (c.issuer.as_str(), c.audience.0.as_slice()),
@@ -360,23 +360,23 @@ fn registered_claims_parse_through_the_generic_entry_point() {
 #[test]
 fn asymmetric_tokens_round_trip_through_the_parser() {
     let rsa = crate::keys::rsa_a();
-    let tok = jwt::new(&*jwt::get_signing_method("RS256").unwrap())
+    let token = jwt::new(&*jwt::get_signing_method("RS256").unwrap())
         .signed_string(rsa.clone())
         .unwrap();
     let public = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(rsa));
-    let (t, _) = jwt::parse_text(&tok, |_| Ok(public.clone())).unwrap();
+    let (t, _) = jwt::parse_text(&token, |_| Ok(public.clone())).unwrap();
     assert!(t.valid);
     let other = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(crate::keys::rsa_b()));
-    let e = jwt::parse_text(&tok, |_| Ok(other.clone())).unwrap_err();
+    let e = jwt::parse_text(&token, |_| Ok(other.clone())).unwrap_err();
     assert_eq!(flags(&e), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
 }
 
 #[test]
 fn a_panicking_key_function_unwinds_without_poisoning_the_registry() {
-    let tok = signed("{}");
-    let r = s3lite_testkit::catch_panic(|| jwt::parse_text(&tok, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
+    let token = signed("{}");
+    let r = s3lite_testkit::catch_panic(|| jwt::parse_text(&token, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
     assert_eq!(r.unwrap_err(), "kms down");
-    assert!(parse(&tok).is_ok());
+    assert!(parse(&token).is_ok());
     assert!(jwt::get_signing_method("HS256").is_some());
 }
 

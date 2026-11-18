@@ -10,12 +10,12 @@ use crate::prelude::*;
 
 // "s3client/pkg/tags"
 // TODO(port): S3 client tags.ParseObjectTags - approximated with url form decoding below.
-fn tags_parse_object_tags(s: &str) -> Result<HashMap<String, String>> {
+fn tags_parse_object_tags(text: &str) -> Result<HashMap<String, String>> {
     let mut m = HashMap::new();
-    if s == "" {
+    if text == "" {
         return Ok(m);
     }
-    for (k, v) in url::form_urlencoded::parse(s.as_bytes()) {
+    for (k, v) in url::form_urlencoded::parse(text.as_bytes()) {
         m.insert(k.into_owned(), v.into_owned());
     }
     Ok(m)
@@ -137,9 +137,9 @@ impl Filter {
 }
 
 fn decode_size(d: &mut XmlDecoder, se: &XmlStartElement) -> Result<i64> {
-    let mut sz: i64 = 0;
-    d.decode_element(&mut sz, se)?;
-    Ok(sz)
+    let mut size: i64 = 0;
+    d.decode_element(&mut size, se)?;
+    Ok(size)
 }
 
 impl Filter {
@@ -230,16 +230,16 @@ impl Filter {
 
     /// BySize returns true if sz satisfies one of ObjectSizeGreaterThan,
     /// ObjectSizeLessThan predicates or a combination of them via And.
-    pub(crate) fn by_size(&self, sz: i64) -> bool {
+    pub(crate) fn by_size(&self, size: i64) -> bool {
         let f = self;
-        if f.object_size_greater_than > 0 && sz <= f.object_size_greater_than {
+        if f.object_size_greater_than > 0 && size <= f.object_size_greater_than {
             return false;
         }
-        if f.object_size_less_than > 0 && sz >= f.object_size_less_than {
+        if f.object_size_less_than > 0 && size >= f.object_size_less_than {
             return false;
         }
         if !f.and.is_empty() {
-            return f.and.by_size(sz);
+            return f.and.by_size(size);
         }
         true
     }

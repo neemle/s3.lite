@@ -32,10 +32,10 @@ pub struct SelectStatement {
 // ParseSelectStatement - parses a select query from the given string
 // and analyzes it.
 // (Go returns (stmt, err) - here the stmt is only returned on success.)
-pub fn parse_select_statement(s: &str) -> Result<SelectStatement> {
+pub fn parse_select_statement(text: &str) -> Result<SelectStatement> {
     let mut stmt = SelectStatement::default();
     let mut select_ast = Select::default();
-    if let Err(err) = SQL_PARSER.parse_string(s, &mut select_ast) {
+    if let Err(err) = SQL_PARSER.parse_string(text, &mut select_ast) {
         return Err(err_query_parse_failure(err).into());
     }
 
@@ -153,9 +153,9 @@ pub(crate) fn parse_limit(v: Option<&LitValue>) -> Result<i64> {
 // recordsFromArray makes one record per array element.
 fn records_from_array(input: &dyn Record, arr: &[Any]) -> Result<Vec<Box<dyn Record>>> {
     let mut recs: Vec<Box<dyn Record>> = Vec::with_capacity(arr.len());
-    for val in arr.iter() {
+    for value in arr.iter() {
         let mut tmp_rec = input.duplicate(None);
-        tmp_rec.replace(val.clone())?;
+        tmp_rec.replace(value.clone())?;
         recs.push(tmp_rec);
     }
     Ok(recs)

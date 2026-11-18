@@ -122,15 +122,15 @@ pub(crate) struct FileReader {
 
 /// NewFileReaderFromBytes decodes the whole file. The decoder of the `parquet` crate indexes into pages it has not
 /// validated, so a damaged file can panic it: that is reported as an error of the request, not a panic of the caller.
-pub(crate) fn new_file_reader_from_bytes(buf: Vec<u8>) -> Result<FileReader> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| load_file(buf))) {
+pub(crate) fn new_file_reader_from_bytes(buffer: Vec<u8>) -> Result<FileReader> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| load_file(buffer))) {
         Ok(r) => r,
         Err(_) => Err(anyhow!("parquet: damaged file (a page could not be decoded)")),
     }
 }
 
-fn load_file(buf: Vec<u8>) -> Result<FileReader> {
-    let reader = SerializedFileReader::new(Bytes::from(buf))?;
+fn load_file(buffer: Vec<u8>) -> Result<FileReader> {
+    let reader = SerializedFileReader::new(Bytes::from(buffer))?;
     let md = reader.metadata();
     let descr = md.file_metadata().schema_descr();
     let columns = descr.columns().iter().map(column_of).collect();

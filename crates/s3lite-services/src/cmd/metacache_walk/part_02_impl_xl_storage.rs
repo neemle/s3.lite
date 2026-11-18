@@ -11,7 +11,7 @@ use super::*;
 //
 // `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageHost::walk_dir`
 // (`RootXlStorageHost`); this function is the walker the engine provides.
-pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
+pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, options: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
     let legacy_fs = s.fs_type != XFS && s.fs_type != EXT4;
 
     let legacy = {
@@ -20,9 +20,9 @@ pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, opts: WalkDirO
     };
 
     // Verify if volume is valid and it exists.
-    let volume_dir = s.get_vol_dir(&opts.bucket)?;
+    let volume_dir = s.get_vol_dir(&options.bucket)?;
 
-    if !s.skip_access_checks(&opts.bucket) {
+    if !s.skip_access_checks(&options.bucket) {
         // Stat a volume entry.
         if let Err(err) = check_access(&*s.host, &volume_dir) {
             return Err(convert_access_error(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));
@@ -43,13 +43,13 @@ pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, opts: WalkDirO
     // defer xioutil.SafeClose(out) -- out is closed when dropped.
     let objs_returned: usize = 0;
 
-    let mut st = WalkDirState {
+    let mut state = WalkDirState {
         s,
         ctx,
-        opts: &opts,
+        opts: &options,
         out,
         objs_returned,
-        prefix: opts.filter_prefix.clone(),
+        prefix: options.filter_prefix.clone(),
         legacy,
         legacy_fs,
         volume_dir: volume_dir.clone(),
@@ -58,22 +58,22 @@ pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, opts: WalkDirO
     let ret: Result<()> = async {
         // Fast exit track to check if we are listing an object with
         // a trailing slash, this will avoid to list the object content.
-        if has_suffix(&opts.base_dir, SLASH_SEPARATOR) {
-            let res = s.read_metadata(ctx, &path_join(&[&volume_dir, &(opts.base_dir[..opts.base_dir.len() - 1].to_string() + GLOBAL_DIR_SUFFIX), XL_STORAGE_FORMAT_FILE])).await;
+        if has_suffix(&options.base_dir, SLASH_SEPARATOR) {
+            let res = s.read_metadata(ctx, &path_join(&[&volume_dir, &(options.base_dir[..options.base_dir.len() - 1].to_string() + GLOBAL_DIR_SUFFIX), XL_STORAGE_FORMAT_FILE])).await;
             disk_health_check_ok(ctx, res.as_ref().err());
             match res {
                 Ok(metadata) => {
                     // if baseDir is already a directory object, consider it
                     // as part of the list call, this is AWS S3 specific
                     // behavior.
-                    st.send(MetaCacheEntry {
-                        name: opts.base_dir.clone(),
+                    state.send(MetaCacheEntry {
+                        name: options.base_dir.clone(),
                         metadata,
                         ..Default::default()
                     }).await?;
                 }
                 Err(_) => {
-                    let sterr = lstat(&*s.host, &path_join(&[&volume_dir, &opts.base_dir, XL_STORAGE_FORMAT_FILE]));
+                    let sterr = lstat(&*s.host, &path_join(&[&volume_dir, &options.base_dir, XL_STORAGE_FORMAT_FILE]));
                     if let Ok(stt) = sterr
                         && stt.is_file() {
                             return Err(anyhow::Error::new(StorageError::FileNotFound));
@@ -83,10 +83,10 @@ pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, opts: WalkDirO
         }
 
         // Stream output.
-        st.scan_dir(opts.base_dir.clone()).await
+        state.scan_dir(options.base_dir.clone()).await
     }.await;
 
-    drop(st);
+    drop(state);
     let _ = w.close().await;
     ret
 }

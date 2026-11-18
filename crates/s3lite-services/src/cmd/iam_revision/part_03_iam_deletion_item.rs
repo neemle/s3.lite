@@ -293,9 +293,9 @@ impl IAMStoreSys {
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub(crate) async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
-    if let Err(err) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
-        && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-            return Err(err);
+    if let Err(error) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
+        && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
+            return Err(error);
         }
     store.delete_iam_config(ctx, path).await
 }
@@ -322,10 +322,10 @@ pub(crate) async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, st
     // Failure leaves the expired record and its existing version intact.
     // Stop optional reclamation for this load, while still loading healthy
     // users. Healthy cleanup has no per-scan quota that could build a backlog.
-    if let Err(err) = save_iam_revision(auth, &ctx, store, IamRevisionTarget { path, opts: vec![] }, &mut IamExpireIdentity {}).await {
+    if let Err(error) = save_iam_revision(auth, &ctx, store, IamRevisionTarget { path, opts: vec![] }, &mut IamExpireIdentity {}).await {
         if let Some(state) = &state {
             state.failed.store(true, Ordering::SeqCst);
         }
-        iam_log_if(&ctx, err, &[]);
+        iam_log_if(&ctx, error, &[]);
     }
 }

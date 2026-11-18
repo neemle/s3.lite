@@ -8,8 +8,8 @@ use super::*;
 impl ErasureServerPools {
     pub fn is_decommission_running(&self) -> bool {
         // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
-        let meta = self.pool_meta.read();
-        for pool in &meta.pools {
+        let metadata = self.pool_meta.read();
+        for pool in &metadata.pools {
             if pool.decommission.is_some() &&
                 !pool.decommission.as_ref().unwrap().complete &&
                 !pool.decommission.as_ref().unwrap().failed &&
@@ -24,7 +24,7 @@ impl ErasureServerPools {
     pub(crate) async fn decommission_object(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
         let obj_info = gr.obj_info.clone();
 
-        let err: Result<()> = async {
+        let error: Result<()> = async {
             let actual_size = obj_info.get_actual_size()?;
 
             if obj_info.is_multipart() {
@@ -42,8 +42,8 @@ impl ErasureServerPools {
                     ..Default::default()
                 }).await {
                     Ok(res) => res,
-                    Err(err) => {
-                        return Err(wrap_err(format!("decommissionObject: NewMultipartUpload() {err}"), err));
+                    Err(error) => {
+                        return Err(wrap_err(format!("decommissionObject: NewMultipartUpload() {error}"), error));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, objInfo.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
@@ -52,8 +52,8 @@ impl ErasureServerPools {
                     for (i, part) in obj_info.parts.iter().enumerate() {
                         let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), part.size, "", "", part.actual_size) {
                             Ok(hr) => Arc::new(hr),
-                            Err(err) => {
-                                return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
+                            Err(error) => {
+                                return Err(anyhow!("decommissionObject: hash.NewReader() {error}"));
                             }
                         };
                         let part_index = part.index.clone();
@@ -69,8 +69,8 @@ impl ErasureServerPools {
                                 ..Default::default()
                             }).await {
                             Ok(pi) => pi,
-                            Err(err) => {
-                                return Err(wrap_err(format!("decommissionObject: PutObjectPart() {err}"), err));
+                            Err(error) => {
+                                return Err(wrap_err(format!("decommissionObject: PutObjectPart() {error}"), error));
                             }
                         };
                         parts[i] = CompletePart {
@@ -92,7 +92,7 @@ impl ErasureServerPools {
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(wrap_err(format!("decommissionObject: CompleteMultipartUpload() {err}"), err)),
+                        Err(error) => Err(wrap_err(format!("decommissionObject: CompleteMultipartUpload() {error}"), error)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
@@ -102,8 +102,8 @@ impl ErasureServerPools {
 
             let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), obj_info.size, "", "", actual_size) {
                 Ok(hr) => Arc::new(hr),
-                Err(err) => {
-                    return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
+                Err(error) => {
+                    return Err(anyhow!("decommissionObject: hash.NewReader() {error}"));
                 }
             };
 
@@ -126,15 +126,15 @@ impl ErasureServerPools {
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(wrap_err(format!("decommissionObject: PutObject() {err}"), err)),
+                Err(error) => Err(wrap_err(format!("decommissionObject: PutObject() {error}"), error)),
                 Ok(_) => Ok(()),
             }
         }.await;
 
         // defer func() { gr.Close(); auditLogDecom(...) }()
         let _ = gr.close(); // Go ignores the returned error
-        audit_log_decom(&self.deps.rt, ctx, "DecomCopyData", &obj_info.bucket, &obj_info.name, &obj_info.version_id, err.as_ref().err()).await;
-        err
+        audit_log_decom(&self.deps.rt, ctx, "DecomCopyData", &obj_info.bucket, &obj_info.name, &obj_info.version_id, error.as_ref().err()).await;
+        error
     }
 }
 
@@ -152,8 +152,8 @@ impl<'a> VersionsSorter<'a> {
 
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
 // (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
-fn wrap_err(msg: String, err: Error) -> Error {
-    err.context(msg)
+fn wrap_err(message: String, err: Error) -> Error {
+    err.context(message)
 }
 
 impl ErasureObjects {
@@ -213,17 +213,17 @@ impl ErasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub(crate) async fn decommission_pool(&self, ctx: &Ctx, idx: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<()> {
+    pub(crate) async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<()> {
         loop {
-            if let Some(err) = context_error(ctx) {
-                return Err(err);
+            if let Some(error) = context_error(ctx) {
+                return Err(error);
             }
-            let r = self.decommission_pool_walk(ctx, idx, pool, bi).await;
-            if let Some(err) = context_error(ctx) {
-                return Err(err);
+            let r = self.decommission_pool_walk(ctx, index, pool, bi).await;
+            if let Some(error) = context_error(ctx) {
+                return Err(error);
             }
             match r {
-                Err(err) => return Err(err),
+                Err(error) => return Err(error),
                 Ok(removed) => {
                     if removed == 0 {
                         return Ok(());

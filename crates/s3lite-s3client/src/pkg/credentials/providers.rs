@@ -84,9 +84,9 @@ pub(crate) fn blocking_http(method: &str, url: &str, headers: Vec<(String, Strin
             if !body.is_empty() || method == "POST" || method == "PUT" {
                 rb = rb.body(body);
             }
-            let resp = rb.send().await?;
-            let status = resp.status().as_u16();
-            let body = resp.bytes().await?.to_vec();
+            let response = rb.send().await?;
+            let status = response.status().as_u16();
+            let body = response.bytes().await?.to_vec();
             Ok(HttpResp { status, body })
         })
     }))
@@ -183,15 +183,15 @@ fn assume_role_pairs(o: &STSAssumeRoleOptions) -> Vec<(&'static str, String)> {
 /// The AssumeRole POST of `u`, signed with signature V4 for the `sts` service.
 fn signed_assume_role(u: &url::Url, o: &STSAssumeRoleOptions, payload: &str) -> SignRequest {
     let region = if o.location != "" { o.location.clone() } else { "us-east-1".to_string() };
-    let mut req = SignRequest {
+    let mut request = SignRequest {
         method: "POST".into(),
         host: host_header(u),
         path: if u.path().is_empty() { "/".into() } else { u.path().to_string() },
         query: Vec::new(),
         headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), ("X-Amz-Content-Sha256".into(), payload.to_string())],
     };
-    signer::sign_v4_with(&mut req, &signer::SignParams::new(&o.access_key, &o.secret_key, "", &region), "sts", payload, Timestamp::now());
-    req
+    signer::sign_v4_with(&mut request, &signer::SignParams::new(&o.access_key, &o.secret_key, "", &region), "sts", payload, Timestamp::now());
+    request
 }
 
 impl Provider for STSAssumeRole {
@@ -199,12 +199,12 @@ impl Provider for STSAssumeRole {
         let o = &self.options;
         let body = url_encode(&assume_role_pairs(o)).into_bytes();
         let u = url::Url::parse(&self.sts_endpoint)?;
-        let req = signed_assume_role(&u, o, &hex::encode(signer::sum256(&body)));
-        let resp = blocking_http("POST", &self.sts_endpoint, req.headers, body, Duration::from_secs(30))?;
-        if resp.status != 200 {
-            return Err(sts_error(resp.status, &resp.body));
+        let request = signed_assume_role(&u, o, &hex::encode(signer::sum256(&body)));
+        let response = blocking_http("POST", &self.sts_endpoint, request.headers, body, Duration::from_secs(30))?;
+        if response.status != 200 {
+            return Err(sts_error(response.status, &response.body));
         }
-        let (v, exp) = parse_sts_credentials(&resp.body)?;
+        let (v, exp) = parse_sts_credentials(&response.body)?;
         self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
@@ -268,11 +268,11 @@ fn sts_token_request(endpoint: &str, pairs: Vec<(&str, String)>, secret_in_body:
         let sep = if endpoint.contains('?') { '&' } else { '?' };
         (format!("{endpoint}{sep}{enc}"), Vec::new(), Vec::new())
     };
-    let resp = blocking_http("POST", &url, headers, body, Duration::from_secs(30))?;
-    if resp.status != 200 {
-        return Err(sts_error(resp.status, &resp.body));
+    let response = blocking_http("POST", &url, headers, body, Duration::from_secs(30))?;
+    if response.status != 200 {
+        return Err(sts_error(response.status, &response.body));
     }
-    parse_sts_credentials(&resp.body)
+    parse_sts_credentials(&response.body)
 }
 
 impl Provider for STSWebIdentity {
@@ -493,19 +493,19 @@ impl<C: Send + Sync> IAM<C> {
         let full = if c.credentials_full_uri != "" { c.credentials_full_uri.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default() };
         let url = if rel != "" { format!("http://169.254.170.2{rel}") } else { full };
         let mut headers = Vec::new();
-        let mut tok = if c.authorization_token != "" { c.authorization_token.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default() };
+        let mut token = if c.authorization_token != "" { c.authorization_token.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default() };
         let tok_file = if c.authorization_token_file != "" { c.authorization_token_file.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE").unwrap_or_default() };
-        if tok == "" && tok_file != "" {
-            tok = std::fs::read_to_string(&tok_file)?.trim().to_string();
+        if token == "" && tok_file != "" {
+            token = std::fs::read_to_string(&tok_file)?.trim().to_string();
         }
-        if tok != "" {
-            headers.push(("Authorization".to_string(), tok));
+        if token != "" {
+            headers.push(("Authorization".to_string(), token));
         }
-        let resp = blocking_http("GET", &url, headers, Vec::new(), Duration::from_secs(10))?;
-        if resp.status != 200 {
-            return Err(sts_error(resp.status, &resp.body));
+        let response = blocking_http("GET", &url, headers, Vec::new(), Duration::from_secs(10))?;
+        if response.status != 200 {
+            return Err(sts_error(response.status, &response.body));
         }
-        json_credentials(&resp.body)
+        json_credentials(&response.body)
     }
 
     fn retrieve_ec2(&self) -> Result<(Value, Timestamp)> {
@@ -524,11 +524,11 @@ impl<C: Send + Sync> IAM<C> {
         if role == "" {
             return Err(anyhow!("No IAM roles attached to this EC2 service"));
         }
-        let resp = blocking_http("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
-        if resp.status != 200 {
-            return Err(sts_error(resp.status, &resp.body));
+        let response = blocking_http("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
+        if response.status != 200 {
+            return Err(sts_error(response.status, &response.body));
         }
-        json_credentials(&resp.body)
+        json_credentials(&response.body)
     }
 }
 

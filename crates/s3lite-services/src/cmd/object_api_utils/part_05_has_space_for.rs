@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.
-pub(crate) fn has_space_for(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
+pub(crate) fn has_space_for(runtime: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
     // We multiply the size by 2 to account for erasure coding.
     size *= 2;
     if size < 0 {
@@ -63,7 +63,7 @@ pub(crate) fn has_space_for(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size
             Some(d) if d.total != 0 => d,
             _ => continue,
         };
-        if !rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.free_inodes < DISK_MIN_INODES as u64 && disk.used_inodes > 0 {
+        if !runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.free_inodes < DISK_MIN_INODES as u64 && disk.used_inodes > 0 {
             // We have an inode count, but not enough inodes.
             return Ok(false);
         }

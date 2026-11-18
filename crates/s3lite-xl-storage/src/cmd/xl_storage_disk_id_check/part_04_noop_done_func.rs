@@ -55,18 +55,18 @@ impl XlStorageDiskIDCheck {
     fn tracked_done<'a>(&'a self, si: DoneFunc<'a>) -> DoneFunc<'a> {
         let p = self;
         let once = std::sync::Once::new();
-        Box::new(move |sz: i64, err: Option<&Error>| {
+        Box::new(move |size: i64, err: Option<&Error>| {
             p.health.waiting.fetch_sub(1, Ordering::SeqCst);
-            once.call_once(|| p.finish_tracked(&si, sz, err));
+            once.call_once(|| p.finish_tracked(&si, size, err));
         })
     }
 
     /// finishTracked records the outcome of a tracked call: a success (or a stream end) keeps the drive healthy.
-    fn finish_tracked(&self, si: &DoneFunc<'_>, sz: i64, err: Option<&Error>) {
+    fn finish_tracked(&self, si: &DoneFunc<'_>, size: i64, err: Option<&Error>) {
         if err.is_none_or(s3lite_errkit::is_stream_end) {
             self.health.log_success();
         }
-        si(sz, err);
+        si(size, err);
     }
 }
 
@@ -390,14 +390,14 @@ impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
         Some(self)
     }
 
-    async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
-        self.walk_dir(ctx, opts, erase_writer_lifetime(wr)).await
+    async fn walk_dir(&self, ctx: &Ctx, options: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
+        self.walk_dir(ctx, options, erase_writer_lifetime(wr)).await
     }
-    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
-        self.disk_info(ctx, opts).await
+    async fn disk_info(&self, ctx: &Ctx, options: DiskInfoOptions) -> Result<DiskInfo> {
+        self.disk_info(ctx, options).await
     }
-    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache> {
-        self.ns_scanner(ctx, cache, opts).await
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
+        self.ns_scanner(ctx, cache, options).await
     }
     async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
         self.make_vol(ctx, &volume).await
@@ -414,59 +414,59 @@ impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
     async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
         self.delete_vol(ctx, &volume, force_delete).await
     }
-    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
-        self.delete_version(ctx, p, fi, del).await
+    async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+        self.delete_version(ctx, path, file_info, del).await
     }
-    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
-        self.delete_versions(ctx, &volume, versions, opts).await
+    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+        self.delete_versions(ctx, &volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         self.delete_bulk(ctx, &volume, &paths).await
     }
-    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
-        self.write_metadata(ctx, &origvolume, p, fi).await
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
+        self.write_metadata(ctx, &origvolume, path, file_info).await
     }
-    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        self.update_metadata(ctx, p, fi, opts).await
+    async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+        self.update_metadata(ctx, path, file_info, options).await
     }
-    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
-        self.read_version(ctx, loc, opts).await
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
+        self.read_version(ctx, loc, options).await
     }
     async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
         self.read_xl(ctx, &volume, &path, read_data).await
     }
-    async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
-        self.rename_data(ctx, mv, fi, opts).await
+    async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, file_info: FileInfo, options: RenameOptions) -> Result<RenameDataResp> {
+        self.rename_data(ctx, mv, file_info, options).await
     }
-    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.list_dir(ctx, &origvolume, &dir, count).await
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
+        self.list_dir(ctx, &origvolume, &directory, count).await
     }
-    async fn read_file(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        self.read_file(ctx, &p, dst, verifier).await
+    async fn read_file(&self, ctx: &Ctx, path: StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+        self.read_file(ctx, &path, destination, verifier).await
     }
-    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
-        self.append_file(ctx, &volume, &path, &buf).await
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
+        self.append_file(ctx, &volume, &path, &buffer).await
     }
-    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
-        self.create_file(ctx, &origvolume, &p, src).await
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
+        self.create_file(ctx, &origvolume, &path, source).await
     }
-    async fn read_file_stream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.read_file_stream(ctx, &p, offset, length).await
+    async fn read_file_stream(&self, ctx: &Ctx, path: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.read_file_stream(ctx, &path, offset, length).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         self.rename_file(ctx, mv).await
     }
-    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()> {
-        self.rename_part(ctx, mv, meta, &skip_parent).await
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
+        self.rename_part(ctx, mv, metadata, &skip_parent).await
     }
-    async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.check_parts(ctx, &volume, &path, fi).await
+    async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.check_parts(ctx, &volume, &path, file_info).await
     }
-    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        self.delete(ctx, &volume, &path, opts).await
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        self.delete(ctx, &volume, &path, options).await
     }
-    async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.verify_file(ctx, &volume, &path, fi).await
+    async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.verify_file(ctx, &volume, &path, file_info).await
     }
     async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         self.stat_info_file(ctx, &volume, &path, glob).await
@@ -477,8 +477,8 @@ impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
     async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         self.clean_abandoned_data(ctx, &volume, &path).await
     }
-    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
-        self.write_all(ctx, &volume, &path, &b).await
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+        self.write_all(ctx, &volume, &path, &bytes).await
     }
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         self.read_all(ctx, &volume, &path).await

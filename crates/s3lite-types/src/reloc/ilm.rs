@@ -108,10 +108,10 @@ impl std::fmt::Debug for SelectParameters {
 impl Serialize for SelectParameters {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut st = serializer.serialize_struct("SelectParameters", 2)?;
-        st.serialize_field("Expression", &self.s3_select.expression)?;
-        st.serialize_field("ExpressionType", &self.s3_select.expression_type)?;
-        st.end()
+        let mut state = serializer.serialize_struct("SelectParameters", 2)?;
+        state.serialize_field("Expression", &self.s3_select.expression)?;
+        state.serialize_field("ExpressionType", &self.s3_select.expression_type)?;
+        state.end()
     }
 }
 
@@ -278,9 +278,9 @@ fn parse_completed_restore(tokens: &[&str]) -> Result<RestoreObjStatus> {
 // isRestoredObjectOnDisk returns true if the restored object is on disk. Note
 // this function must be called only if object version's transition status is
 // complete.
-pub fn is_restored_object_on_disk(meta: &HashMap<String, String>) -> bool {
+pub fn is_restored_object_on_disk(metadata: &HashMap<String, String>) -> bool {
     let on_disk = false;
-    if let Some(restore_hdr) = meta.get(xhttp::AMZ_RESTORE)
+    if let Some(restore_hdr) = metadata.get(xhttp::AMZ_RESTORE)
         && let Ok(restore_status) = parse_restore_obj_status(restore_hdr) {
             return restore_status.on_disk();
         }
@@ -398,10 +398,10 @@ pub static _LC_EVENT_SRC_INDEX: [u8; 12] = [0, 4, 8, 15, 20, 25, 37, 48, 61, 72,
 impl LcEventSrc {
     pub fn string(&self) -> String {
         let i = self.0 as i64;
-        let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _LC_EVENT_SRC_INDEX.len() - 1 {
+        let index = (i - 0) as i64;
+        if i < 0 || index as usize >= _LC_EVENT_SRC_INDEX.len() - 1 {
             return format!("{}{}{}", "lcEventSrc(", i, ")");
         }
-        _LC_EVENT_SRC_NAME[_LC_EVENT_SRC_INDEX[idx as usize] as usize.._LC_EVENT_SRC_INDEX[idx as usize + 1] as usize].to_string()
+        _LC_EVENT_SRC_NAME[_LC_EVENT_SRC_INDEX[index as usize] as usize.._LC_EVENT_SRC_INDEX[index as usize + 1] as usize].to_string()
     }
 }

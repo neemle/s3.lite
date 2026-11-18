@@ -8,10 +8,10 @@ use super::*;
 
 impl Config {
     /// SetKVS - set specific key values per sub-system.
-    pub fn set_kvs(&mut self, s: &str, default_kvs: &HashMap<String, KVS>) -> Result<bool> {
-        let (sub_sys, inputs, tgt, err) = get_sub_sys(s);
-        if let Some(err) = err {
-            return Err(err);
+    pub fn set_kvs(&mut self, text: &str, default_kvs: &HashMap<String, KVS>) -> Result<bool> {
+        let (sub_sys, inputs, tgt, error) = get_sub_sys(text);
+        if let Some(error) = error {
+            return Err(error);
         }
         if inputs.len() < 2 {
             return Err(errorf(format!("sub-system '{}' must have key", sub_sys)).into());
@@ -49,8 +49,8 @@ impl Config {
         // Make a list of valid keys for the subsystem including the `comment`
         // key.
         let mut valid_keys: Vec<String> = Vec::with_capacity(def_kvs.len() + 1);
-        for param in def_kvs.iter() {
-            valid_keys.push(param.key.clone());
+        for parameter in def_kvs.iter() {
+            valid_keys.push(parameter.key.clone());
         }
         valid_keys.push(COMMENT.to_string());
 
@@ -115,8 +115,8 @@ impl Config {
 fn env_target_prefixes(sub_sys: &str, def_kvs: &KVS) -> HashMap<String, String> {
     // env:prefix
     let mut filter_map: HashMap<String, String> = HashMap::new();
-    for param in def_kvs.iter() {
-        let env_var_prefix = format!("{}{}", get_env_var_name(sub_sys, DEFAULT, &param.key), DEFAULT);
+    for parameter in def_kvs.iter() {
+        let env_var_prefix = format!("{}{}", get_env_var_name(sub_sys, DEFAULT, &parameter.key), DEFAULT);
         for k in env::list_all(&env_var_prefix).iter() {
             let tgt_name = k.strip_prefix(&env_var_prefix).unwrap_or(k);
             if tgt_name != "" && filter_map.get(k).is_none_or(|v| env_var_prefix.starts_with(v)) {
@@ -136,15 +136,15 @@ fn check_unknown_env_vars(sub_sys: &str, valid_keys: &[String]) -> Result<()> {
 
     // Remove all default target env vars from the candidates set (as they
     // are valid).
-    for param in valid_keys.iter() {
-        candidates.remove_entries(&get_env_var_name(sub_sys, DEFAULT, param));
+    for parameter in valid_keys.iter() {
+        candidates.remove_entries(&get_env_var_name(sub_sys, DEFAULT, parameter));
     }
 
     if !SUB_SYSTEMS_SINGLE_TARGETS.includes(sub_sys) {
         // Validate other env vars for all targets: an env var with a non-empty target is valid.
         for env_var in candidates.to_slice().iter() {
-            let has_target = |param: &String| {
-                let p_env_name = format!("{}{}", get_env_var_name(sub_sys, DEFAULT, param), DEFAULT);
+            let has_target = |parameter: &String| {
+                let p_env_name = format!("{}{}", get_env_var_name(sub_sys, DEFAULT, parameter), DEFAULT);
                 env_var.len() > p_env_name.len() && env_var.starts_with(&p_env_name)
             };
             if valid_keys.iter().any(has_target) {
@@ -215,12 +215,12 @@ fn check_required_keys(sub_sys: &str, curr_kvs: &KVS, enable_required: bool) -> 
     Ok(())
 }
 
-pub fn get_env_var_name(sub_sys: &str, target: &str, param: &str) -> String {
+pub fn get_env_var_name(sub_sys: &str, target: &str, parameter: &str) -> String {
     if target == DEFAULT {
-        return format!("{}{}{}{}", ENV_PREFIX, sub_sys.to_uppercase(), DEFAULT, param.to_uppercase());
+        return format!("{}{}{}{}", ENV_PREFIX, sub_sys.to_uppercase(), DEFAULT, parameter.to_uppercase());
     }
 
-    format!("{}{}{}{}{}{}", ENV_PREFIX, sub_sys.to_uppercase(), DEFAULT, param.to_uppercase(),
+    format!("{}{}{}{}{}{}", ENV_PREFIX, sub_sys.to_uppercase(), DEFAULT, parameter.to_uppercase(),
         DEFAULT, target)
 }
 

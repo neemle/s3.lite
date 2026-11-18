@@ -42,68 +42,68 @@ pub fn is_terminal() -> bool {
 
 /// Mirrors `color.New(attrs...).SprintFunc()` when IsTerminal() was true at init
 /// (the closure still honours color.NoColor at call time), else plain fmt.Sprint.
-fn paint(attrs: &[u8], s: &str) -> String {
-    paint_if(*INITIAL_IS_TERMINAL && !NO_COLOR.load(Ordering::SeqCst), attrs, s)
+fn paint(attributes: &[u8], text: &str) -> String {
+    paint_if(*INITIAL_IS_TERMINAL && !NO_COLOR.load(Ordering::SeqCst), attributes, text)
 }
 
 // paintIf wraps `s` in the SGR escape sequences for `attrs` when `enabled`, else returns it unchanged.
-fn paint_if(enabled: bool, attrs: &[u8], s: &str) -> String {
+fn paint_if(enabled: bool, attributes: &[u8], text: &str) -> String {
     if !enabled {
-        return s.to_string();
+        return text.to_string();
     }
-    let codes: Vec<String> = attrs.iter().map(std::string::ToString::to_string).collect();
-    format!("\x1b[{}m{}\x1b[0m", codes.join(";"), s)
+    let codes: Vec<String> = attributes.iter().map(std::string::ToString::to_string).collect();
+    format!("\x1b[{}m{}\x1b[0m", codes.join(";"), text)
 }
 
 // Go's `func(format string, a ...any) string` vars take the already formatted string here
 // (use `format!(...)` at the call site).
 
-pub fn bold(s: &str) -> String {
-    paint(&[BOLD_], s)
+pub fn bold(text: &str) -> String {
+    paint(&[BOLD_], text)
 }
 
-pub fn red_bold(s: &str) -> String {
-    paint(&[FG_RED_, BOLD_], s)
+pub fn red_bold(text: &str) -> String {
+    paint(&[FG_RED_, BOLD_], text)
 }
 
-pub fn red(s: &str) -> String {
-    paint(&[FG_RED_], s)
+pub fn red(text: &str) -> String {
+    paint(&[FG_RED_], text)
 }
 
-pub fn blue(s: &str) -> String {
-    paint(&[FG_BLUE], s)
+pub fn blue(text: &str) -> String {
+    paint(&[FG_BLUE], text)
 }
 
-pub fn yellow(s: &str) -> String {
-    paint(&[FG_YELLOW], s)
+pub fn yellow(text: &str) -> String {
+    paint(&[FG_YELLOW], text)
 }
 
-pub fn green(s: &str) -> String {
-    paint(&[FG_GREEN], s)
+pub fn green(text: &str) -> String {
+    paint(&[FG_GREEN], text)
 }
 
-pub fn yellow_bold(s: &str) -> String {
-    paint(&[FG_YELLOW, BOLD_], s)
+pub fn yellow_bold(text: &str) -> String {
+    paint(&[FG_YELLOW, BOLD_], text)
 }
 
-pub fn bg_yellow(s: &str) -> String {
-    paint(&[BG_YELLOW_], s)
+pub fn bg_yellow(text: &str) -> String {
+    paint(&[BG_YELLOW_], text)
 }
 
-pub fn black(s: &str) -> String {
-    paint(&[FG_BLACK], s)
+pub fn black(text: &str) -> String {
+    paint(&[FG_BLACK], text)
 }
 
-pub fn fg_red(s: &str) -> String {
-    paint(&[FG_RED_], s)
+pub fn fg_red(text: &str) -> String {
+    paint(&[FG_RED_], text)
 }
 
-pub fn bg_red(s: &str) -> String {
-    paint(&[BG_RED_], s)
+pub fn bg_red(text: &str) -> String {
+    paint(&[BG_RED_], text)
 }
 
-pub fn fg_white(s: &str) -> String {
-    paint(&[FG_WHITE_], s)
+pub fn fg_white(text: &str) -> String {
+    paint(&[FG_WHITE_], text)
 }
 
 pub fn turn_off() {

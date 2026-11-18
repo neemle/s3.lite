@@ -80,14 +80,14 @@ pub(crate) fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
 
 impl BatchJobKeyRotateEncryption {
     // Validate validates input key rotation encryption options.
-    pub async fn ensure_valid(&self, cfg: &ConfigState) -> Result<()> {
-        self.validate(cfg).await?;
+    pub async fn ensure_valid(&self, config: &ConfigState) -> Result<()> {
+        self.validate(config).await?;
         Ok(())
     }
 
     // validate also returns a fresh context for the actual rotation. Validation's
     // probe entry is added to a separate map, never to the object's context.
-    pub async fn validate(&self, cfg: &ConfigState) -> Result<kms::Context> {
+    pub async fn validate(&self, config: &ConfigState) -> Result<kms::Context> {
         let e = self;
         if e.type_ != SSES3 && e.type_ != SSEKMS {
             return Err(RequestError::InvalidArgument.into());
@@ -100,10 +100,10 @@ impl BatchJobKeyRotateEncryption {
             return Ok(kms::Context::default());
         }
         let ctx = batch_key_rotate_context(&e.context)?;
-        if cfg.kms.is_some() {
+        if config.kms.is_some() {
             let mut probe = ctx.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
-            cfg.kms
+            config.kms
                 .as_ref()
                 .unwrap()
                 .generate_key(&mut kms::GenerateKeyRequest { name: e.key.clone(), associated_data: kms::Context(probe), ..Default::default() })
@@ -182,8 +182,8 @@ pub(super) fn batch_rotate_is_zero(t: &Timestamp) -> bool {
 
 impl BatchJobKeyRotateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn notify(&self, repl: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
-        notify_endpoint(repl, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
+    pub async fn notify(&self, replication: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
+        notify_endpoint(replication, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
     }
 }
 

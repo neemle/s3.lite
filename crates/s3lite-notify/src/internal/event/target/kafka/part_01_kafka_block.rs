@@ -52,10 +52,10 @@ pub const ENV_KAFKA_PRODUCER_COMPRESSION_CODEC: &str = "S3LITE_NOTIFY_KAFKA_PROD
 pub const ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
 
 // The Kafka version setting is only validated: the producer negotiates the protocol versions with the broker.
-pub fn parse_kafka_version(s: &str) -> Result<()> {
-    let parts: Vec<&str> = s.split('.').collect();
+pub fn parse_kafka_version(text: &str) -> Result<()> {
+    let parts: Vec<&str> = text.split('.').collect();
     if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
-        return Err(anyhow!("invalid version `{s}`"));
+        return Err(anyhow!("invalid version `{text}`"));
     }
     Ok(())
 }

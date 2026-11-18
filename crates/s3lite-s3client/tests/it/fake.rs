@@ -71,13 +71,13 @@ impl Resp {
         Resp::new(status).header("Content-Type", "application/xml").body(body.as_bytes())
     }
 
-    pub fn body(mut self, b: &[u8]) -> Resp {
-        self.body = b.to_vec();
+    pub fn body(mut self, bytes: &[u8]) -> Resp {
+        self.body = bytes.to_vec();
         self
     }
 
-    pub fn header(mut self, k: &str, v: &str) -> Resp {
-        self.headers.push((k.to_string(), v.to_string()));
+    pub fn header(mut self, key: &str, v: &str) -> Resp {
+        self.headers.push((key.to_string(), v.to_string()));
         self
     }
 
@@ -116,9 +116,9 @@ impl Fake {
     }
 
     /// Like [`Fake::start`] on a chosen address (to bring an endpoint back at a known port).
-    pub async fn start_on(addr: &str, handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
-        let listener = TcpListener::bind(addr).await.expect("bind");
-        let addr = listener.local_addr().expect("addr");
+    pub async fn start_on(address: &str, handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
+        let listener = TcpListener::bind(address).await.expect("bind");
+        let address = listener.local_addr().expect("addr");
         let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
         let handler: Arc<Handler> = Arc::new(handler);
         let log2 = log.clone();
@@ -131,39 +131,39 @@ impl Fake {
                 });
             }
         });
-        Fake { addr, log, task }
+        Fake { addr: address, log, task }
     }
 
     /// Answers as soon as the request head is in, without reading the body (an early rejection of a big upload).
-    pub async fn start_early(resp: Resp) -> Fake {
+    pub async fn start_early(response: Resp) -> Fake {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let addr = listener.local_addr().expect("addr");
+        let address = listener.local_addr().expect("addr");
         let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
         let task = tokio::spawn(async move {
             loop {
                 let Ok((mut sock, _)) = listener.accept().await else { return };
-                let resp = resp.clone();
+                let response = response.clone();
                 tokio::spawn(async move {
-                    let mut buf: Vec<u8> = Vec::new();
-                    let mut tmp = [0u8; 4096];
-                    while find(&buf, b"\r\n\r\n").is_none() {
-                        match sock.read(&mut tmp).await {
+                    let mut buffer: Vec<u8> = Vec::new();
+                    let mut temporary = [0u8; 4096];
+                    while find(&buffer, b"\r\n\r\n").is_none() {
+                        match sock.read(&mut temporary).await {
                             Ok(0) | Err(_) => return,
-                            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                            Ok(n) => buffer.extend_from_slice(&temporary[..n]),
                         }
                     }
-                    let mut out = format!("HTTP/1.1 {} Status\r\n", resp.status);
-                    for (k, v) in &resp.headers {
+                    let mut out = format!("HTTP/1.1 {} Status\r\n", response.status);
+                    for (k, v) in &response.headers {
                         out.push_str(&format!("{k}: {v}\r\n"));
                     }
-                    out.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", resp.body.len()));
+                    out.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", response.body.len()));
                     let _ = sock.write_all(out.as_bytes()).await;
-                    let _ = sock.write_all(&resp.body).await;
+                    let _ = sock.write_all(&response.body).await;
                     let _ = sock.shutdown().await;
                 });
             }
         });
-        Fake { addr, log, task }
+        Fake { addr: address, log, task }
     }
 
     /// An https endpoint with the test certificate (`tests/fixtures/leaf.crt` and `leaf.p8` (a throw-away test key), signed by `ca.crt`).
@@ -173,10 +173,10 @@ impl Fake {
         let key = PrivateKeyDer::from_pem_file(fixtures.join("leaf.p8")).unwrap();
         // rustls cannot choose a process level provider when both backends are linked (the server installs aws-lc-rs at startup)
         let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let cfg = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();
-        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
+        let config = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let addr = listener.local_addr().expect("addr");
+        let address = listener.local_addr().expect("addr");
         let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
         let handler: Arc<Handler> = Arc::new(handler);
         let log2 = log.clone();
@@ -191,7 +191,7 @@ impl Fake {
                 });
             }
         });
-        Fake { addr, log, task }
+        Fake { addr: address, log, task }
     }
 
     /// `host:port` as the client endpoint.
@@ -216,13 +216,13 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-fn pct_decode(s: &str) -> String {
-    let b = s.as_bytes();
+fn pct_decode(text: &str) -> String {
+    let b = text.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -234,19 +234,19 @@ fn pct_decode(s: &str) -> String {
 }
 
 async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock: S, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>) -> std::io::Result<()> {
-    let mut buf: Vec<u8> = Vec::new();
-    let mut tmp = [0u8; 16 * 1024];
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut temporary = [0u8; 16 * 1024];
     let head_end = loop {
-        if let Some(p) = find(&buf, b"\r\n\r\n") {
+        if let Some(p) = find(&buffer, b"\r\n\r\n") {
             break p;
         }
-        let n = sock.read(&mut tmp).await?;
+        let n = sock.read(&mut temporary).await?;
         if n == 0 {
             return Ok(());
         }
-        buf.extend_from_slice(&tmp[..n]);
+        buffer.extend_from_slice(&temporary[..n]);
     };
-    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+    let head = String::from_utf8_lossy(&buffer[..head_end]).to_string();
     let mut lines = head.split("\r\n");
     let mut first = lines.next().unwrap_or("").split(' ');
     let method = first.next().unwrap_or("").to_string();
@@ -258,13 +258,13 @@ async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock
         }
     }
     let len: usize = headers.iter().find(|(k, _)| k == "content-length").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-    let mut body = buf[head_end + 4..].to_vec();
+    let mut body = buffer[head_end + 4..].to_vec();
     while body.len() < len {
-        let n = sock.read(&mut tmp).await?;
+        let n = sock.read(&mut temporary).await?;
         if n == 0 {
             break;
         }
-        body.extend_from_slice(&tmp[..n]);
+        body.extend_from_slice(&temporary[..n]);
     }
     let (path, rawq) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), q.to_string()),
@@ -278,38 +278,38 @@ async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock
             None => (pct_decode(kv), String::new()),
         })
         .collect();
-    let req = Req { method: method.clone(), target, path, query, headers, body };
-    log.lock().unwrap().push(req.clone());
-    let resp = h(&req);
-    if resp.hang_up {
+    let request = Req { method: method.clone(), target, path, query, headers, body };
+    log.lock().unwrap().push(request.clone());
+    let response = h(&request);
+    if response.hang_up {
         return Ok(());
     }
-    if resp.stall {
+    if response.stall {
         tokio::time::sleep(std::time::Duration::from_hours(1)).await;
         return Ok(());
     }
-    let reason = match resp.status {
+    let reason = match response.status {
         200 => "OK",
         204 => "No Content",
         206 => "Partial Content",
         _ => "Status",
     };
-    let advertised = if resp.truncate { resp.body.len() + 100 } else { resp.body.len() };
-    let mut out = format!("HTTP/1.1 {} {}\r\n", resp.status, reason);
+    let advertised = if response.truncate { response.body.len() + 100 } else { response.body.len() };
+    let mut out = format!("HTTP/1.1 {} {}\r\n", response.status, reason);
     let mut has_cl = false;
-    for (k, v) in &resp.headers {
+    for (k, v) in &response.headers {
         if k.eq_ignore_ascii_case("content-length") {
             has_cl = true;
         }
         out.push_str(&format!("{k}: {v}\r\n"));
     }
-    if !has_cl && !resp.no_length {
+    if !has_cl && !response.no_length {
         out.push_str(&format!("Content-Length: {advertised}\r\n"));
     }
     out.push_str("Connection: close\r\n\r\n");
     sock.write_all(out.as_bytes()).await?;
     if method != "HEAD" {
-        sock.write_all(&resp.body).await?;
+        sock.write_all(&response.body).await?;
     }
     sock.flush().await?;
     let _ = sock.shutdown().await;

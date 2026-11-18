@@ -56,11 +56,11 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
-        return self.load_policy_doc(ctx, policy, m).await;
+    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
+        return self.load_policy_doc(ctx, policy, map).await;
     }
 
-    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let data = match self.load_iam_config_bytes(ctx, &get_policy_doc_path(policy)).await {
             Ok(d) => d,
             Err(err) => {
@@ -77,11 +77,11 @@ impl IAMEtcdStore {
         if p.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.insert(policy.to_string(), p);
+        map.insert(policy.to_string(), p);
         Ok(())
     }
 
-    pub(crate) async fn get_policy_doc_kv(&self, ctx: &Ctx, kvs: &KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn get_policy_doc_kv(&self, ctx: &Ctx, kvs: &KeyValue, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = kvs.key.clone();
         let data = match decrypt_data_with(&self.auth, ctx, &kvs.value, &key).await {
             Ok(d) => d,
@@ -101,11 +101,11 @@ impl IAMEtcdStore {
         if p.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.insert(policy, p);
+        map.insert(policy, p);
         Ok(())
     }
 
-    pub async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         // Bound the etcd read without shortening the caller's decryption budget.
         let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| cctx.cancel());
@@ -115,18 +115,18 @@ impl IAMEtcdStore {
 
         // Parse all values to construct the policies data model.
         for kvs in r.iter() {
-            if let Some(err) = ctx.err() {
-                return Err(err.into());
+            if let Some(error) = ctx.err() {
+                return Err(error.into());
             }
-            if let Err(err) = self.get_policy_doc_kv(ctx, kvs, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return Err(err);
+            if let Err(error) = self.get_policy_doc_kv(ctx, kvs, map).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
+                    return Err(error);
                 }
         }
         ctx.err().map_or(Ok(()), |e| Err(e.into()))
     }
 
-    pub(crate) async fn get_user_kv(&self, ctx: &Ctx, userkv: &KeyValue, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>, base_prefix: &str) -> Result<()> {
+    pub(crate) async fn get_user_kv(&self, ctx: &Ctx, userkv: &KeyValue, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>, base_prefix: &str) -> Result<()> {
         let mut u = UserIdentity::default();
         let key = userkv.key.clone();
         if let Err(err) = self.decode_iam_config(ctx, &mut u, &userkv.value, &key).await {
@@ -136,7 +136,7 @@ impl IAMEtcdStore {
             return Err(err);
         }
         let user = extract_path_prefix_and_suffix(&key, base_prefix, &pathx::base(&key));
-        return self.add_user(ctx, &user, user_type, u, m).await;
+        return self.add_user(ctx, &user, user_type, u, map).await;
     }
 
     pub(crate) async fn add_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
@@ -188,7 +188,7 @@ impl IAMEtcdStore {
         Ok(u.credentials.secret_key.clone())
     }
 
-    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let mut u = UserIdentity::default();
         if let Err(err) = self.load_iam_config(ctx, &mut u, &get_user_identity_path(user, user_type)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -196,10 +196,10 @@ impl IAMEtcdStore {
             }
             return Err(err);
         }
-        return self.add_user(ctx, user, user_type, u, m).await;
+        return self.add_user(ctx, user, user_type, u, map).await;
     }
 
-    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         let base_prefix: &str;
         if user_type == SVC_USER {
@@ -219,15 +219,15 @@ impl IAMEtcdStore {
 
         // Parse all users values to create the proper data model
         for user_kv in r.iter() {
-            if let Err(err) = self.get_user_kv(&ctx, user_kv, user_type, m, base_prefix).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
-                    return Err(err);
+            if let Err(error) = self.get_user_kv(&ctx, user_kv, user_type, map, base_prefix).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+                    return Err(error);
                 }
         }
         Ok(())
     }
 
-    pub async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let mut gi = GroupInfo::default();
         if let Err(err) = self.load_iam_config(ctx, &mut gi, &get_group_info_path(group)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -238,11 +238,11 @@ impl IAMEtcdStore {
         if gi.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
-        m.insert(group.to_string(), gi);
+        map.insert(group.to_string(), gi);
         Ok(())
     }
 
-    pub async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| cctx.cancel());
 
@@ -252,9 +252,9 @@ impl IAMEtcdStore {
 
         // Reload config for all groups.
         for group in groups.to_slice() {
-            if let Err(err) = self.load_group(ctx, &group, m).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
-                    return Err(err);
+            if let Err(error) = self.load_group(ctx, &group, map).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
+                    return Err(error);
                 }
         }
         Ok(())
@@ -315,9 +315,9 @@ impl IAMEtcdStore {
 
         // Parse all policies mapping to create the proper data model
         for kv in r.iter() {
-            if let Err(err) = self.get_mapped_policy(ctx, kv, m, base_prefix).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return Err(err);
+            if let Err(error) = self.get_mapped_policy(ctx, kv, m, base_prefix).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
+                    return Err(error);
                 }
         }
         Ok(())

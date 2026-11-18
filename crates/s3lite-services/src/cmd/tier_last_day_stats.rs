@@ -65,7 +65,7 @@ impl LastDayTierStats {
             return;
         }
 
-        let (idx, mut last_idx) = (t.hour() as usize, self.updated_at.hour() as usize);
+        let (index, mut last_idx) = (t.hour() as usize, self.updated_at.hour() as usize);
 
         self.updated_at = t; // update to the latest time index
 
@@ -74,7 +74,7 @@ impl LastDayTierStats {
             return;
         }
 
-        while last_idx != idx {
+        while last_idx != index {
             last_idx = (last_idx + 1) % 24;
             self.bins[last_idx] = TierStats::default();
         }
@@ -129,20 +129,20 @@ impl std::ops::DerefMut for DailyAllTierStats {
 
 impl DailyAllTierStats {
     pub fn merge(&mut self, m: &DailyAllTierStats) {
-        for (tier, st) in m.0.iter() {
-            let cur = self.0.get(tier).cloned().unwrap_or_default();
-            self.0.insert(tier.clone(), cur.merge(st.clone()));
+        for (tier, state) in m.0.iter() {
+            let current = self.0.get(tier).cloned().unwrap_or_default();
+            self.0.insert(tier.clone(), current.merge(state.clone()));
         }
     }
 
     pub fn add_to_tier_info(&self, mut tier_infos: Vec<admin_types::TierInfo>) -> Vec<admin_types::TierInfo> {
         for i in 0..tier_infos.len() {
             let Some(lst) = self.0.get(&tier_infos[i].name) else { continue };
-            for (hr, st) in lst.bins.iter().enumerate() {
+            for (hr, state) in lst.bins.iter().enumerate() {
                 tier_infos[i].daily_stats.bins[hr] = admin_types::TierStats {
-                    total_size: st.total_size,
-                    num_versions: st.num_versions,
-                    num_objects: st.num_objects,
+                    total_size: state.total_size,
+                    num_versions: state.num_versions,
+                    num_objects: state.num_objects,
                 };
             }
             tier_infos[i].daily_stats.updated_at = lst.updated_at;

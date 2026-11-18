@@ -36,10 +36,10 @@ impl ExpiryState {
         }
 
         while workers.len() < n as usize {
-            let (tx, rx) = mpsc::channel::<ExpiryOpMsg>(10000);
-            workers.push(tx);
-            let (es, rx) = (self.clone(), Arc::new(tokio::sync::Mutex::new(rx)));
-            spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || es.clone().worker(rx.clone()));
+            let (sender, receiver) = mpsc::channel::<ExpiryOpMsg>(10000);
+            workers.push(sender);
+            let (es, receiver) = (self.clone(), Arc::new(tokio::sync::Mutex::new(receiver)));
+            spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || es.clone().worker(receiver.clone()));
             self.stats.workers.fetch_add(1, Ordering::SeqCst);
         }
 
@@ -182,11 +182,11 @@ pub struct TransitionState {
 }
 
 impl TransitionState {
-    pub(crate) fn queue_transition_task(&self, oi: ObjectInfo, event: lifecycle::Event, src: LcEventSrc) {
-        let task = TransitionTask { obj_info: oi, event: event, src: src };
+    pub(crate) fn queue_transition_task(&self, oi: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+        let task = TransitionTask { obj_info: oi, event: event, src: source };
         if self.ctx.is_cancelled() {
         } else if self.transition_ch.try_send(task).is_err()
-            && (src == LC_EVENT_SRC_S3_PUT_OBJECT || src == LC_EVENT_SRC_S3_COPY_OBJECT || src == LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD) {
+            && (source == LC_EVENT_SRC_S3_PUT_OBJECT || source == LC_EVENT_SRC_S3_COPY_OBJECT || source == LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD) {
                 // Update missed immediate tasks only for incoming requests.
                 self.missed_immediate_tasks.fetch_add(1, Ordering::SeqCst);
             }
@@ -197,11 +197,11 @@ impl TransitionState {
 // newTransitionState returns a transitionState object ready to be initialized
 // via its Init method.
 pub fn new_transition_state(ctx: Ctx, app: &'static AppState) -> Arc<TransitionState> {
-    let (tx, rx) = mpsc::channel::<TransitionTask>(100000);
+    let (sender, receiver) = mpsc::channel::<TransitionTask>(100000);
     let (ktx, krx) = mpsc::unbounded_channel::<()>();
     Arc::new(TransitionState {
-        transition_ch: tx,
-        transition_ch_rx: Arc::new(tokio::sync::Mutex::new(rx)),
+        transition_ch: sender,
+        transition_ch_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         ctx: ctx,
         obj_api: parking_lot::RwLock::new(None),
         mu: parking_lot::Mutex::new(()),
@@ -303,8 +303,8 @@ impl TransitionState {
 
         let stats = self.last_day_stats.lock();
         let mut res: DailyAllTierStats = DailyAllTierStats(HashMap::with_capacity(stats.len()));
-        for (tier, st) in stats.iter() {
-            res.insert(tier.clone(), st.clone());
+        for (tier, state) in stats.iter() {
+            res.insert(tier.clone(), state.clone());
         }
         res
     }

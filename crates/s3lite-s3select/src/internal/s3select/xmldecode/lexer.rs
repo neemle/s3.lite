@@ -41,8 +41,8 @@ impl<'a> Decoder<'a> {
     }
 
     /// ungetc unreads the byte that was just read.
-    pub(super) fn ungetc(&mut self, b: u8) {
-        if b == b'\n' {
+    pub(super) fn ungetc(&mut self, byte: u8) {
+        if byte == b'\n' {
             self.line -= 1;
         }
         self.pos -= 1;
@@ -83,8 +83,8 @@ impl<'a> Decoder<'a> {
             return None;
         }
         if !is_name(&self.buf) {
-            let msg = format!("invalid XML name: {}", String::from_utf8_lossy(&self.buf));
-            self.err = Some(self.syntax_error(&msg));
+            let message = format!("invalid XML name: {}", String::from_utf8_lossy(&self.buf));
+            self.err = Some(self.syntax_error(&message));
             return None;
         }
         Some(String::from_utf8_lossy(&self.buf).into_owned())
@@ -138,17 +138,17 @@ impl<'a> Decoder<'a> {
         Some(data)
     }
 
-    fn text_byte(&mut self, b: u8, prev: (u8, u8), quote: i32, cdata: bool) -> Step {
-        let (b0, b1) = prev;
+    fn text_byte(&mut self, byte: u8, previous: (u8, u8), quote: i32, cdata: bool) -> Step {
+        let (b0, b1) = previous;
         // <![CDATA[ section ends with ]]>; it is an error in ordinary text but allowed in quoted strings
-        if quote < 0 && b0 == b']' && b1 == b']' && b == b'>' {
+        if quote < 0 && b0 == b']' && b1 == b']' && byte == b'>' {
             if cdata {
                 return Step::DoneTrunc;
             }
             self.err = Some(self.syntax_error("unescaped ]]> not in CDATA section"));
             return Step::Fail;
         }
-        if b == b'<' && !cdata {
+        if byte == b'<' && !cdata {
             if quote >= 0 {
                 self.err = Some(self.syntax_error("unescaped < inside quoted string"));
                 return Step::Fail;
@@ -156,17 +156,17 @@ impl<'a> Decoder<'a> {
             self.ungetc(b'<');
             return Step::Done;
         }
-        if quote >= 0 && b as i32 == quote {
+        if quote >= 0 && byte as i32 == quote {
             return Step::Done;
         }
-        if b == b'&' && !cdata {
+        if byte == b'&' && !cdata {
             return if self.entity() { Step::Reset } else { Step::Fail };
         }
         // unescaped \r and \r\n are rewritten into \n
-        if b == b'\r' {
+        if byte == b'\r' {
             self.buf.push(b'\n');
-        } else if !(b1 == b'\r' && b == b'\n') {
-            self.buf.push(b);
+        } else if !(b1 == b'\r' && byte == b'\n') {
+            self.buf.push(byte);
         }
         Step::Next
     }
@@ -276,15 +276,15 @@ fn rune_string(n: u32) -> String {
 }
 
 /// utf8.DecodeRune: (RuneError, 1) for an invalid sequence.
-fn decode_rune(b: &[u8]) -> (u32, usize) {
-    let n = match b[0] {
+fn decode_rune(bytes: &[u8]) -> (u32, usize) {
+    let n = match bytes[0] {
         0..=0x7F => 1,
         0xC2..=0xDF => 2,
         0xE0..=0xEF => 3,
         0xF0..=0xF4 => 4,
         _ => return (0xFFFD, 1),
     };
-    match b.get(..n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
+    match bytes.get(..n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
         Some(c) => (c as u32, n),
         None => (0xFFFD, 1),
     }

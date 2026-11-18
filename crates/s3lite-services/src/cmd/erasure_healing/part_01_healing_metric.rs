@@ -124,7 +124,7 @@ impl ErasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys_dirs: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storage_disks.len());
     for index in 0..storage_disks.len() {
@@ -139,7 +139,7 @@ pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn 
                 // StorageAPI can send volume names which are
                 // incompatible with buckets - these are
                 // skipped, like the meta-bucket.
-                if is_reserved_or_invalid_bucket(&vol_info.name, false, sys) {
+                if is_reserved_or_invalid_bucket(&vol_info.name, false, sys_dirs) {
                     continue;
                 }
 
@@ -166,21 +166,21 @@ pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn 
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 // The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
-pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], meta: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
+pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], metadata: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
     if let Some(e) = er_err
         && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
             return (true, true, None);
         }
     if er_err.is_none() {
-        if meta.xlv1 {
+        if metadata.xlv1 {
             // Legacy means heal always
             // always check first.
             return (true, true, Some(anyhow::Error::new(HealMetaError::LegacyXLMeta)));
         }
-        if !latest_meta.equals(meta) {
+        if !latest_meta.equals(metadata) {
             return (true, true, Some(anyhow::Error::new(HealMetaError::OutdatedXLMeta)));
         }
-        if !meta.deleted && !meta.is_remote() {
+        if !metadata.deleted && !metadata.is_remote() {
             // If xl.meta was read fine but there may be problem with the part.N files.
             for part_err in parts_errs {
                 if *part_err == CHECK_PART_FILE_NOT_FOUND {
@@ -204,7 +204,7 @@ impl ErasureObjects {
             return;
         }
 
-        let mut opts = AuditLogOptions {
+        let mut options = AuditLogOptions {
             event: "HealObject".to_string(),
             bucket: bucket.to_string(),
             object: decode_dir_object(object),
@@ -212,27 +212,27 @@ impl ErasureObjects {
             ..Default::default()
         };
         if let Some(err) = err {
-            opts.error = err.to_string();
+            options.error = err.to_string();
         }
 
         let (b, a) = result.get_corrupted_counts();
         if b > 0 && b == a {
-            opts.error = format!("unable to heal {b} corrupted blocks on drives");
+            options.error = format!("unable to heal {b} corrupted blocks on drives");
         }
 
         let (b, a) = result.get_missing_counts();
         if b > 0 && b == a {
-            opts.error = format!("unable to heal {b} missing blocks on drives");
+            options.error = format!("unable to heal {b} missing blocks on drives");
         }
 
-        opts.tags = HashMap::new();
-        opts.tags.insert("healObject".to_string(), AuditObjectOp {
-            name: opts.object.clone(),
+        options.tags = HashMap::new();
+        options.tags.insert("healObject".to_string(), AuditObjectOp {
+            name: options.object.clone(),
             pool: (self.pool_index + 1) as i32,
             set: (self.set_index + 1) as i32,
         }.string());
 
-        audit_log_internal(&self.deps.rt, ctx, opts);
+        audit_log_internal(&self.deps.rt, ctx, options);
     }
 }
 

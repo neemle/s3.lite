@@ -70,15 +70,15 @@ impl BootstrapEnv {
 }
 
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure aborts the startup.
-pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) {
+pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) {
     if env.federated {
-        let msg = anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)");
-        fatal_start(&msg);
+        let message = anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)");
+        fatal_start(&message);
     }
-    let ports = ServerPorts::new(obj, iam, env.notify);
+    let ports = ServerPorts::new(object, iam, env.notify);
     match apply(spec, &env.root_access_key, &ports).await {
         Ok(report) => report.iter().for_each(log_item),
-        Err(err) => fatal_start(&err),
+        Err(error) => fatal_start(&error),
     }
 }
 
@@ -104,9 +104,9 @@ pub(crate) struct ServerPorts {
 }
 
 impl ServerPorts {
-    pub fn new(obj: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, notify: &'static Svc<NotificationSys>) -> ServerPorts {
+    pub fn new(object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, notify: &'static Svc<NotificationSys>) -> ServerPorts {
         ServerPorts {
-            obj,
+            obj: object,
             iam,
             notify,
             held: Mutex::new(None),
@@ -131,12 +131,12 @@ impl BootstrapPorts for ServerPorts {
     }
 
     async fn make_bucket(&self, b: &BucketSpec) -> Result<BucketOutcome> {
-        let opts = MakeBucketOptions {
+        let options = MakeBucketOptions {
             lock_enabled: b.object_lock,
             versioning_enabled: b.versioning,
             ..Default::default()
         };
-        match self.obj.make_bucket(&GLOBAL_CONTEXT, &b.name, opts).await {
+        match self.obj.make_bucket(&GLOBAL_CONTEXT, &b.name, options).await {
             Ok(()) => {
                 self.notify.load_bucket_metadata(&GLOBAL_CONTEXT, &b.name).await;
                 Ok(BucketOutcome::Created)
@@ -162,7 +162,7 @@ impl BootstrapPorts for ServerPorts {
     }
 
     async fn create_key(&self, key: &AccessKeySpec, parent: &str) -> Result<()> {
-        let opts = NewServiceAccountOpts {
+        let options = NewServiceAccountOpts {
             access_key: key.access_key.clone(),
             secret_key: key.secret_key.expose().to_string(),
             name: KEY_NAME.to_string(),
@@ -170,7 +170,7 @@ impl BootstrapPorts for ServerPorts {
             ..Default::default()
         };
         self.iam
-            .new_service_account(&GLOBAL_CONTEXT, parent, Vec::new(), opts)
+            .new_service_account(&GLOBAL_CONTEXT, parent, Vec::new(), options)
             .await
             .map(|_| ())
     }

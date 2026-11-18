@@ -27,9 +27,9 @@ fn generate_key_from_the_system_source_is_unique() {
 
 #[test]
 fn generate_iv_reads_exactly_32_bytes_from_the_source() {
-    let mut src = Cursor::new((0u8..40).collect::<Vec<u8>>());
-    assert_eq!(generate_iv(Some(&mut src)).to_vec(), (0u8..32).collect::<Vec<u8>>());
-    assert_eq!(src.position(), 32);
+    let mut source = Cursor::new((0u8..40).collect::<Vec<u8>>());
+    assert_eq!(generate_iv(Some(&mut source)).to_vec(), (0u8..32).collect::<Vec<u8>>());
+    assert_eq!(source.position(), 32);
 }
 
 #[test]
@@ -52,8 +52,8 @@ fn sealing_is_bound_to_key_domain_and_path() {
         (&EXT_KEY, "SSE-C", "bucket", "other"),
     ];
     for (key, domain, bucket, object) in cases {
-        let err = ObjectKey::default().unseal(key, &sealed, domain, bucket, object).err_of();
-        assert!(text(&err).contains("secret key does not match"), "{domain}/{bucket}/{object}: {}", text(&err));
+        let error = ObjectKey::default().unseal(key, &sealed, domain, bucket, object).err_of();
+        assert!(text(&error).contains("secret key does not match"), "{domain}/{bucket}/{object}: {}", text(&error));
     }
 }
 
@@ -83,8 +83,8 @@ fn flipping_any_sealed_byte_is_detected() {
 fn an_unknown_seal_algorithm_is_refused() {
     let mut sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", "b", "o");
     sealed.algorithm = "ROT13".into();
-    let err = ObjectKey::default().unseal(&EXT_KEY, &sealed, "SSE-C", "b", "o").err_of();
-    assert!(text(&err).contains("'ROT13' is not supported"), "{}", text(&err));
+    let error = ObjectKey::default().unseal(&EXT_KEY, &sealed, "SSE-C", "b", "o").err_of();
+    assert!(text(&error).contains("'ROT13' is not supported"), "{}", text(&error));
 }
 
 #[test]

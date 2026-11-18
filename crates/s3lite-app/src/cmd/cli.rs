@@ -14,8 +14,8 @@ const DEFAULT_ADDRESS: &str = ":9000";
 /// The names of the sub-commands (what a mistyped command is compared with).
 pub(crate) const COMMAND_NAMES: [&str; 3] = ["server", "fmt-gen", "healthcheck"];
 
-fn go_duration(s: &str) -> Result<Duration, String> {
-    s3lite_time::parse_duration(s).map_err(|e| e.to_string())
+fn go_duration(text: &str) -> Result<Duration, String> {
+    s3lite_time::parse_duration(text).map_err(|e| e.to_string())
 }
 
 /// The flags every command accepts, before or after the command name.
@@ -347,23 +347,23 @@ pub(crate) fn command_help(name: &str, command_name: &str) -> String {
 mod tests {
     use super::*;
 
-    fn args(s: &str) -> Vec<String> {
-        std::iter::once("s3lite").chain(s.split_whitespace()).map(String::from).collect()
+    fn args(text: &str) -> Vec<String> {
+        std::iter::once("s3lite").chain(text.split_whitespace()).map(String::from).collect()
     }
 
     // The environment is process wide: every parse sees the variables the environment test sets.
-    fn locked_parse(s: &str) -> Result<Option<Cli>, clap::Error> {
+    fn locked_parse(text: &str) -> Result<Option<Cli>, clap::Error> {
         let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        parse("s3lite", &args(s))
+        parse("s3lite", &args(text))
     }
 
-    fn parsed(s: &str) -> Cli {
-        locked_parse(s).expect("parses").expect("not a help text")
+    fn parsed(text: &str) -> Cli {
+        locked_parse(text).expect("parses").expect("not a help text")
     }
 
-    fn server(s: &str) -> ServerArgs {
-        match parsed(s).command {
-            Some(Commands::Server(s)) => s,
+    fn server(text: &str) -> ServerArgs {
+        match parsed(text).command {
+            Some(Commands::Server(text)) => text,
             other => panic!("not the server command: {other:?}"),
         }
     }

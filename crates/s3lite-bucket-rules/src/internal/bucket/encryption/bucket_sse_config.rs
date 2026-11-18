@@ -34,8 +34,8 @@ impl Algorithm {
 
 /// UnmarshalXML - Unmarshals XML tag to valid SSE algorithm
 impl<'de> Deserialize<'de> for Algorithm {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
 
         match s.as_str() {
             AES256 => Ok(Algorithm(AES256.to_string())),
@@ -86,9 +86,9 @@ pub struct BucketSSEConfig {
 }
 
 /// ParseBucketSSEConfig - Decodes given XML to a valid default bucket encryption config
-pub fn parse_bucket_sse_config<R: Read>(mut r: R) -> Result<BucketSSEConfig> {
+pub fn parse_bucket_sse_config<R: Read>(mut reader: R) -> Result<BucketSSEConfig> {
     let mut s = String::new();
-    r.read_to_string(&mut s)?;
+    reader.read_to_string(&mut s)?;
     let mut config: BucketSSEConfig = quick_xml::de::from_str(&s)?;
 
     // Validates server-side encryption config rules
@@ -131,9 +131,9 @@ pub struct ApplyOptions {
     pub auto_encrypt: bool,
 }
 
-fn header_set(headers: &mut http::HeaderMap, k: &str, v: &str) {
-    if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.as_bytes()), http::HeaderValue::from_str(v)) {
-        headers.insert(k, v);
+fn header_set(headers: &mut http::HeaderMap, key: &str, v: &str) {
+    if let (Ok(key), Ok(v)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(v)) {
+        headers.insert(key, v);
     }
 }
 
@@ -145,12 +145,12 @@ impl BucketSSEConfig {
     /// set minimal SSE-KMS headers if autoEncrypt is true and the BucketSSEConfig
     /// is nil.
     // Go receiver may be nil; Rust: `b` is Option<&Self>.
-    pub fn apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, opts: ApplyOptions) {
+    pub fn apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, options: ApplyOptions) {
         if crypto::requested(headers) {
             return;
         }
         let Some(b) = b else {
-            if opts.auto_encrypt {
+            if options.auto_encrypt {
                 header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_KMS);
             }
             return;

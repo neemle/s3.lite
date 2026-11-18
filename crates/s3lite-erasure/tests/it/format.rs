@@ -206,9 +206,9 @@ fn an_empty_this_is_detected_only_for_single_set_layouts() {
     );
 }
 
-fn write_format(dir: &std::path::Path, json: &str) {
-    std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
-    std::fs::write(dir.join(".minio.sys/format.json"), json).unwrap();
+fn write_format(directory: &std::path::Path, json: &str) {
+    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::write(directory.join(".minio.sys/format.json"), json).unwrap();
 }
 
 fn tmpdir(tag: &str) -> std::path::PathBuf {
@@ -225,61 +225,61 @@ fn tmpdir(tag: &str) -> std::path::PathBuf {
 
 #[test]
 fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area() {
-    let dir = tmpdir("v1");
+    let directory = tmpdir("v1");
     write_format(
-        &dir,
+        &directory,
         r#"{"version":"1","format":"xl","xl":{"version":"1","drive":"d-1","jbod":["d-1","d-2","d-3","d-4"]}}"#,
     );
-    std::fs::create_dir_all(dir.join(".minio.sys/multipart/abc")).unwrap();
-    std::fs::write(dir.join(".minio.sys/multipart/abc/xl.meta"), b"old").unwrap();
+    std::fs::create_dir_all(directory.join(".minio.sys/multipart/abc")).unwrap();
+    std::fs::write(directory.join(".minio.sys/multipart/abc/xl.meta"), b"old").unwrap();
 
-    let (data, fi) = format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
+    let (data, file_info) = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap();
     let f: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&data).unwrap();
     assert_eq!(f.erasure.version, "3");
     assert_eq!(f.erasure.this, "d-1");
     assert_eq!(f.erasure.sets, vec![vec!["d-1", "d-2", "d-3", "d-4"]]);
     assert_eq!(f.erasure.distribution_algo, "CRCMOD", "the legacy distribution is kept");
-    assert!(fi.len() > 0);
+    assert!(file_info.len() > 0);
     assert_eq!(
-        std::fs::read(dir.join(".minio.sys/format.json")).unwrap(),
+        std::fs::read(directory.join(".minio.sys/format.json")).unwrap(),
         data,
         "the file on disk was rewritten"
     );
     assert!(
-        !dir.join(".minio.sys/multipart/abc").exists(),
+        !directory.join(".minio.sys/multipart/abc").exists(),
         "the V2 multipart tree was moved aside"
     );
-    let trash = std::fs::read_dir(dir.join(".minio.sys/tmp/.trash")).unwrap().count();
+    let trash = std::fs::read_dir(directory.join(".minio.sys/tmp/.trash")).unwrap().count();
     assert_eq!(trash, 1, "into the deleted area");
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn the_current_version_is_returned_untouched() {
-    let dir = tmpdir("v3");
+    let directory = tmpdir("v3");
     let mut f = new_format_erasure_v3(1, 2);
     f.erasure.this = f.erasure.sets[0][0].clone();
     let json = serde_json::to_string(&f).unwrap();
-    write_format(&dir, &json);
-    let before = std::fs::metadata(dir.join(".minio.sys/format.json"))
+    write_format(&directory, &json);
+    let before = std::fs::metadata(directory.join(".minio.sys/format.json"))
         .unwrap()
         .modified()
         .unwrap();
-    let (data, _) = format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
+    let (data, _) = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap();
     assert_eq!(data, json.as_bytes());
     assert_eq!(
-        std::fs::metadata(dir.join(".minio.sys/format.json"))
+        std::fs::metadata(directory.join(".minio.sys/format.json"))
             .unwrap()
             .modified()
             .unwrap(),
         before
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn hostile_format_files_are_errors_not_panics() {
-    let dir = tmpdir("bad");
+    let directory = tmpdir("bad");
     let cases: Vec<&str> = vec![
         "",
         "null",
@@ -292,18 +292,18 @@ fn hostile_format_files_are_errors_not_panics() {
         r#"{"version":"1","format":"xl","xl":{"version":"3","this":"a","sets":[[]],"distributionAlgo":"SIPMOD"}}"#,
     ];
     for c in cases {
-        write_format(&dir, c);
-        let r = catch_panic(|| format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).is_err());
+        write_format(&directory, c);
+        let r = catch_panic(|| format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).is_err());
         assert!(r.is_ok(), "format.json {c:?} must not panic: {r:?}");
         let g = catch_panic(|| format_get_backend_erasure_version(c.as_bytes()).is_err());
         assert!(g.is_ok(), "version probe of {c:?}: {g:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn migrating_a_missing_format_is_an_error() {
-    let dir = tmpdir("none");
-    assert!(format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).is_err());
-    let _ = std::fs::remove_dir_all(&dir);
+    let directory = tmpdir("none");
+    assert!(format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).is_err());
+    let _ = std::fs::remove_dir_all(&directory);
 }

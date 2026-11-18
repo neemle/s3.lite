@@ -32,8 +32,8 @@ impl PeerRESTServer {
     }
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
-    pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
-        let mask = match params.get_value(PEER_REST_LOG_MASK).parse::<isize>() {
+    pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+        let mask = match parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>() {
             Ok(v) => v,
             Err(_) => admin_types::LOG_MASK_ALL.0 as i64 as isize,
         };
@@ -42,7 +42,7 @@ impl PeerRESTServer {
         if let Err(err) = err {
             return grid::new_remote_err(Some(&err));
         }
-        let mut buf: Vec<u8> = Vec::new();
+        let mut buffer: Vec<u8> = Vec::new();
         loop {
             tokio::select! {
                 entry = ch.recv() => {
@@ -53,13 +53,13 @@ impl PeerRESTServer {
                     if !entry.send_log("", admin_types::LogMask(mask as _)) {
                         continue;
                     }
-                    buf.clear();
+                    buffer.clear();
                     // enc.Encode appends a trailing newline
-                    if let Err(err) = serde_json::to_writer(&mut buf, &entry) {
+                    if let Err(err) = serde_json::to_writer(&mut buffer, &entry) {
                         return grid::new_remote_err(Some(&Error::from(err)));
                     }
-                    buf.push(b'\n');
-                    if out.send(grid::new_bytes_with_copy_of(Some(&buf))).await.is_err() {
+                    buffer.push(b'\n');
+                    if out.send(grid::new_bytes_with_copy_of(Some(&buffer))).await.is_err() {
                         return None;
                     }
                 }
@@ -71,8 +71,8 @@ impl PeerRESTServer {
     }
 
     // GetBandwidth gets the bandwidth for the buckets requested.
-    pub async fn get_bandwidth(&self, params: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
-        let buckets = params.get_all_values().get_value("buckets");
+    pub async fn get_bandwidth(&self, parameters: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
+        let buckets = parameters.get_all_values().get_value("buckets");
         let select_buckets = bandwidth::select_buckets(vec![buckets]);
         (self.app.repl.bucket_monitor.get_report(&select_buckets), None)
     }
@@ -146,11 +146,11 @@ impl PeerRESTServer {
         (ADMIN_TYPES_HEAL_RESULT_ITEM.new_json_with(Box::new(res)), None)
     }
 
-    pub(crate) async fn list_buckets_handler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), opts.clone(), &self.app.rt.sys_dirs()).await {
+    pub(crate) async fn list_buckets_handler(&self, options: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
+        let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), options.clone(), &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
-            Err(err) => {
-                return (AO_BUCKET_INFO.new(), grid::new_remote_err(Some(&err)));
+            Err(error) => {
+                return (AO_BUCKET_INFO.new(), grid::new_remote_err(Some(&error)));
             }
         };
         let mut res = AO_BUCKET_INFO.new();

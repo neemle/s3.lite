@@ -59,10 +59,10 @@ pub struct MrfState {
 }
 
 pub(crate) fn new_mrf_state() -> MrfState {
-    let (tx, rx) = tokio::sync::mpsc::channel(MRF_OPS_QUEUE_SIZE);
+    let (sender, receiver) = tokio::sync::mpsc::channel(MRF_OPS_QUEUE_SIZE);
     MrfState {
-        op_ch: tx,
-        op_ch_rx: tokio::sync::Mutex::new(rx),
+        op_ch: sender,
+        op_ch_rx: tokio::sync::Mutex::new(receiver),
         closed: AtomicI32::new(0),
         closing: AtomicI32::new(0),
         wg: AtomicI64::new(0),
@@ -102,7 +102,7 @@ impl MrfState {
 
     /// Do not accept new MRF operations anymore and start to save
     /// the current heal status in one available disk
-    pub async fn shutdown(&self, drives: &LocalDrives, sys: &SysDirs) {
+    pub async fn shutdown(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
         self.closing.store(1, Ordering::SeqCst);
         // m.wg.Wait()
         while self.wg.load(Ordering::SeqCst) > 0 {
@@ -120,20 +120,20 @@ impl MrfState {
         // newReader: Go streams through an io.Pipe fed by a goroutine; here the whole
         // stream is serialised into memory and handed over as a reader.
         let new_reader = || async {
-            let mut buf: Vec<u8> = Vec::new();
+            let mut buffer: Vec<u8> = Vec::new();
             // Initialize MRF meta header.
             let mut data = [0u8; 4];
             data[0..2].copy_from_slice(&HEAL_MRF_META_FORMAT.to_le_bytes());
             data[2..4].copy_from_slice(&HEAL_MRF_META_VERSION_V1.to_le_bytes());
-            buf.extend_from_slice(&data);
-            let mut rx = self.op_ch_rx.lock().await;
-            while let Ok(item) = rx.try_recv() {
-                match item.marshal_msg(std::mem::take(&mut buf)) {
-                    Ok(b) => buf = b,
+            buffer.extend_from_slice(&data);
+            let mut receiver = self.op_ch_rx.lock().await;
+            while let Ok(item) = receiver.try_recv() {
+                match item.marshal_msg(std::mem::take(&mut buffer)) {
+                    Ok(b) => buffer = b,
                     Err(_) => break,
                 }
             }
-            std::io::Cursor::new(buf)
+            std::io::Cursor::new(buffer)
         };
 
         let local_drives = drives.snapshot();
@@ -141,16 +141,16 @@ impl MrfState {
         for local_drive in local_drives {
             let Some(local_drive) = local_drive else { continue };
             let mut r = new_reader().await;
-            let err = local_drive
-                .create_file(&Ctx::background(), "".to_string(), StoragePath::new(sys.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]).clone()), FileSource { size: -1, reader: &mut r })
+            let error = local_drive
+                .create_file(&Ctx::background(), "".to_string(), StoragePath::new(sys_dirs.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]).clone()), FileSource { size: -1, reader: &mut r })
                 .await;
-            if err.is_ok() {
+            if error.is_ok() {
                 break;
             }
         }
     }
 
-    pub(crate) async fn start_mrf_persistence(&self, drives: &LocalDrives, sys: &SysDirs) {
+    pub(crate) async fn start_mrf_persistence(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
         let load_mrf = |mut rc: Box<dyn std::io::Read + Send>, op_ch: tokio::sync::mpsc::Sender<PartialOperation>| async move {
             let mut data = [0u8; 4];
             let n = rc.read(&mut data)?;
@@ -169,11 +169,11 @@ impl MrfState {
 
             let mut rest = Vec::new();
             rc.read_to_end(&mut rest)?;
-            let mut bts: &[u8] = &rest;
-            while !bts.is_empty() {
+            let mut bytes: &[u8] = &rest;
+            while !bytes.is_empty() {
                 let mut op = PartialOperation::default();
-                match op.unmarshal_msg(bts) {
-                    Ok(r) => bts = r,
+                match op.unmarshal_msg(bytes) {
+                    Ok(r) => bytes = r,
                     Err(_) => break,
                 }
                 let _ = op_ch.send(op).await;
@@ -186,7 +186,7 @@ impl MrfState {
 
         for local_drive in local_drives {
             let Some(local_drive) = local_drive else { continue };
-            let path = StoragePath::new(sys.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]));
+            let path = StoragePath::new(sys_dirs.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]));
             let Ok(mut rc) = local_drive.read_file_stream(&Ctx::background(), path, 0, -1).await else {
                 continue;
             };
@@ -198,7 +198,7 @@ impl MrfState {
                 continue;
             }
             // finally delete the file after processing mrf entries
-            let _ = local_drive.delete(&GLOBAL_CONTEXT, sys.meta().to_string(), (path_join(&[&HEAL_MRF_DIR, "list.bin"])).clone(), DeleteOptions::default()).await;
+            let _ = local_drive.delete(&GLOBAL_CONTEXT, sys_dirs.meta().to_string(), (path_join(&[&HEAL_MRF_DIR, "list.bin"])).clone(), DeleteOptions::default()).await;
             break;
         }
     }
@@ -210,8 +210,8 @@ impl MrfState {
     /// healRoutine listens to new disks reconnection events and
     /// issues healing requests for queued objects belonging to the
     /// corresponding erasure set
-    pub(crate) async fn heal_routine(&self, z: &ErasureServerPools) {
-        let bg_heal = z.deps.heal.background_heal_state.clone();
+    pub(crate) async fn heal_routine(&self, erasure_server_pools: &ErasureServerPools) {
+        let bg_heal = erasure_server_pools.deps.heal.background_heal_state.clone();
         loop {
             let u = tokio::select! {
                 _ = GLOBAL_CONTEXT.cancelled() => {
@@ -231,7 +231,7 @@ impl MrfState {
             // We might land at .metacache, .trash, .multipart
             // no need to heal them skip, only when bucket
             // is '.minio.sys'
-            if u.bucket == z.sys().meta() {
+            if u.bucket == erasure_server_pools.sys().meta() {
                 // No MRF needed for temporary objects
                 if wildcard::match_("buckets/*/.metacache/*", &u.object) {
                     continue;

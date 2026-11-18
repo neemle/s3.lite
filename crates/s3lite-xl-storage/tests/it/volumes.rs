@@ -49,16 +49,16 @@ async fn make_stat_list_and_delete_a_volume() {
 
     api.delete_vol(&ctx(), "bucket-a".to_string(), false).await.unwrap();
     assert!(!d.path("bucket-a").exists());
-    let err = api.stat_vol(&ctx(), "bucket-a".to_string()).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::VolumeNotFound), "{err:#}");
+    let error = api.stat_vol(&ctx(), "bucket-a".to_string()).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::VolumeNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn creating_a_volume_twice_reports_volume_exists() {
     let d = open_drive("volexists");
     d.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
-    let err = d.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::VolumeExists), "{err:#}");
+    let error = d.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::VolumeExists), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -79,8 +79,8 @@ async fn deleting_a_non_empty_volume_needs_force() {
     api.write_all(&ctx(), "bucket-a".into(), "obj/xl.meta".into(), b"x".to_vec())
         .await
         .unwrap();
-    let err = api.delete_vol(&ctx(), "bucket-a".to_string(), false).await.unwrap_err();
-    assert!(is_storage_err(&err, &SE::VolumeNotEmpty), "{err:#}");
+    let error = api.delete_vol(&ctx(), "bucket-a".to_string(), false).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::VolumeNotEmpty), "{error:#}");
     assert!(
         d.path("bucket-a/obj/xl.meta").exists(),
         "a refused delete keeps the content"
@@ -97,8 +97,8 @@ async fn volume_names_cannot_leave_the_drive() {
     let d = open_drive("voltrav");
     let api = d.api();
     for bad in ["..", ".", "", "../escape", "a/../../escape", "bucket-a/.."] {
-        let err = api.stat_vol(&ctx(), bad.to_string()).await.expect_err(bad);
-        assert!(is_storage_err(&err, &SE::VolumeNotFound), "{bad:?}: {err:#}");
+        let error = api.stat_vol(&ctx(), bad.to_string()).await.expect_err(bad);
+        assert!(is_storage_err(&error, &SE::VolumeNotFound), "{bad:?}: {error:#}");
     }
     let outside = d.dir.parent().unwrap().join("escape");
     let _ = api.make_vol(&ctx(), "../escape".to_string()).await;
@@ -111,7 +111,7 @@ async fn volume_names_cannot_leave_the_drive() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn too_short_volume_names_are_rejected() {
     let d = open_drive("volshort");
-    let err = d.api().make_vol(&ctx(), "ab".to_string()).await.unwrap_err();
-    assert!(!is_storage_err(&err, &SE::VolumeExists), "{err:#}");
+    let error = d.api().make_vol(&ctx(), "ab".to_string()).await.unwrap_err();
+    assert!(!is_storage_err(&error, &SE::VolumeExists), "{error:#}");
     assert!(!d.path("ab").exists());
 }

@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl RemotePeerS3Client {
-    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         let client = self;
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
@@ -17,13 +17,13 @@ impl RemotePeerS3Client {
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 grid_conn.as_deref().map(|c| c as &dyn grid::Requester),
-                opts,
+                options,
             )
             .await;
         let mut bi = match bi {
-            Err(err) => {
+            Err(error) => {
                 ctx.cancel();
-                return Err(to_storage_err(err));
+                return Err(to_storage_err(error));
             }
             Ok(bi) => bi,
         };
@@ -37,42 +37,42 @@ impl RemotePeerS3Client {
         Ok(buckets)
     }
 
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let client = self;
-        let conn = (client.grid_conn)();
-        if conn.is_none() {
+        let connection = (client.grid_conn)();
+        if connection.is_none() {
             return Ok(admin_types::HealResultItem::default());
         }
 
-        let mss = heal_bucket_peer_mss(bucket, &opts);
+        let mss = heal_bucket_peer_mss(bucket, &options);
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let resp = HEAL_BUCKET_RPC
+        let response = HEAL_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                conn.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
-        match resp {
-            Ok(resp) => Ok(resp.value_or_zero()),
-            Err(err) => Err(to_storage_err(err)),
+        match response {
+            Ok(response) => Ok(response.value_or_zero()),
+            Err(error) => Err(to_storage_err(error)),
         }
     }
 
     // GetBucketInfo returns bucket stat info from a peer
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let client = self;
-        let conn = (client.grid_conn)();
-        if conn.is_none() {
+        let connection = (client.grid_conn)();
+        if connection.is_none() {
             return Ok(BucketInfo::default());
         }
 
         let mss = grid::new_mss_with(HashMap::from([
             (PEER_S3_BUCKET.to_string(), bucket.to_string()),
-            (PEER_S3_BUCKET_DELETED.to_string(), opts.deleted.to_string()),
+            (PEER_S3_BUCKET_DELETED.to_string(), options.deleted.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
@@ -80,13 +80,13 @@ impl RemotePeerS3Client {
         let vol_info = HEAD_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                conn.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
         let vol_info = match vol_info {
-            Err(err) => return Err(to_storage_err(err)),
+            Err(error) => return Err(to_storage_err(error)),
             Ok(v) => v,
         };
 
@@ -99,16 +99,16 @@ impl RemotePeerS3Client {
     }
 
     // MakeBucket creates a bucket on a peer
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let client = self;
-        let conn = (client.grid_conn)();
-        if conn.is_none() {
+        let connection = (client.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
 
         let mss = grid::new_mss_with(HashMap::from([
             (PEER_S3_BUCKET.to_string(), bucket.to_string()),
-            (PEER_S3_BUCKET_FORCE_CREATE.to_string(), opts.force_create.to_string()),
+            (PEER_S3_BUCKET_FORCE_CREATE.to_string(), options.force_create.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
@@ -116,28 +116,28 @@ impl RemotePeerS3Client {
         let r = MAKE_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                conn.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
         match r {
             Ok(_) => Ok(()),
-            Err(err) => Err(to_storage_err(err)),
+            Err(error) => Err(to_storage_err(error)),
         }
     }
 
     // DeleteBucket deletes bucket on a peer
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let client = self;
-        let conn = (client.grid_conn)();
-        if conn.is_none() {
+        let connection = (client.grid_conn)();
+        if connection.is_none() {
             return Ok(());
         }
 
         let mss = grid::new_mss_with(HashMap::from([
             (PEER_S3_BUCKET.to_string(), bucket.to_string()),
-            (PEER_S3_BUCKET_FORCE_DELETE.to_string(), opts.force.to_string()),
+            (PEER_S3_BUCKET_FORCE_DELETE.to_string(), options.force.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
@@ -145,14 +145,14 @@ impl RemotePeerS3Client {
         let r = DELETE_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                conn.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
         match r {
             Ok(_) => Ok(()),
-            Err(err) => Err(to_storage_err(err)),
+            Err(error) => Err(to_storage_err(error)),
         }
     }
 
@@ -176,20 +176,20 @@ impl RemotePeerS3Client {
 
 #[async_trait]
 impl PeerS3Client for RemotePeerS3Client {
-    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        RemotePeerS3Client::list_buckets(self, ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        RemotePeerS3Client::list_buckets(self, ctx, options).await
     }
-    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        RemotePeerS3Client::heal_bucket(self, ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        RemotePeerS3Client::heal_bucket(self, ctx, bucket, options).await
     }
-    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        RemotePeerS3Client::get_bucket_info(self, ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        RemotePeerS3Client::get_bucket_info(self, ctx, bucket, options).await
     }
-    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        RemotePeerS3Client::make_bucket(self, ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        RemotePeerS3Client::make_bucket(self, ctx, bucket, options).await
     }
-    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        RemotePeerS3Client::delete_bucket(self, ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        RemotePeerS3Client::delete_bucket(self, ctx, bucket, options).await
     }
     fn get_host(&self) -> String {
         RemotePeerS3Client::get_host(self)
@@ -204,11 +204,11 @@ impl PeerS3Client for RemotePeerS3Client {
 
 // healBucketPeerMSS encodes the bucket heal options a peer applies to its
 // local drives. Peers that predate the dry-run key ignore it.
-pub(crate) fn heal_bucket_peer_mss(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
+pub(crate) fn heal_bucket_peer_mss(bucket: &str, options: &admin_types::HealOpts) -> grid::MSS {
     grid::new_mss_with(HashMap::from([
         (PEER_S3_BUCKET.to_string(), bucket.to_string()),
-        (PEER_S3_BUCKET_DELETED.to_string(), opts.remove.to_string()),
-        (PEER_S3_BUCKET_DRY_RUN.to_string(), opts.dry_run.to_string()),
+        (PEER_S3_BUCKET_DELETED.to_string(), options.remove.to_string()),
+        (PEER_S3_BUCKET_DRY_RUN.to_string(), options.dry_run.to_string()),
     ]))
 }
 

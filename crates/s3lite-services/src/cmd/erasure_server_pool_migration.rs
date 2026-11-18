@@ -158,8 +158,8 @@ impl ErasureServerPools {
     // countAbsentMigrationVersions checks ignored walk entries without authorizing
     // their deletion. A concurrent client delete may have uncovered child keys.
     pub(crate) async fn count_absent_migration_versions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo]) -> Result<usize> {
-        if let Some(err) = context_error(ctx) {
-            return Err(err);
+        if let Some(error) = context_error(ctx) {
+            return Err(error);
         }
         if versions.is_empty() {
             return Ok(0);
@@ -168,11 +168,11 @@ impl ErasureServerPools {
         let lk = self.new_ns_lock(bucket, &object);
         let lkctx = match lk.get_lock(ctx, &self.deps.operation_timeout).await {
             Ok(lkctx) => lkctx,
-            Err(err) => {
+            Err(error) => {
                 if let Some(cerr) = context_error(ctx) {
                     return Err(cerr);
                 }
-                return Err(err);
+                return Err(error);
             }
         };
         let res = self.server_pools[source].get_hashed_set(&object).count_absent_migration_versions(&lkctx.context(), bucket, &object, versions).await;

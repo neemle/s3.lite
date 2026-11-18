@@ -175,8 +175,8 @@ struct QueueXML {
 }
 
 impl<'de> Deserialize<'de> for Queue {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let q = QueueXML::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let q = QueueXML::deserialize(deserializer)?;
         Ok(Queue { common: Common { id: q.id, filter: q.filter, events: q.events }, arn: q.arn })
     }
 }
@@ -365,9 +365,9 @@ impl Config {
 pub fn parse_config<R: std::io::Read, L: TargetLookup + ?Sized>(mut reader: R, region: &str, target_list: &L) -> Result<Config> {
     let mut config: Config = Config::default();
 
-    let mut buf = String::new();
-    reader.read_to_string(&mut buf)?;
-    config.unmarshal_xml(&buf)?;
+    let mut buffer = String::new();
+    reader.read_to_string(&mut buffer)?;
+    config.unmarshal_xml(&buffer)?;
 
     config.ensure_valid(region, target_list)?;
 

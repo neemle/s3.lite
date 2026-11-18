@@ -69,9 +69,9 @@ fn put_replication_state_reads_the_reserved_status_header_only() {
     assert_eq!(o.put_replication_state().replication_status_internal, "");
     let key = format!("{}replication-status", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER);
     o.user_defined.insert(key, format!("{ARN}=COMPLETED;"));
-    let st = o.put_replication_state();
-    assert_eq!(st.replication_status_internal, format!("{ARN}=COMPLETED;"));
-    assert!(st.targets.contains_key(ARN));
+    let state = o.put_replication_state();
+    assert_eq!(state.replication_status_internal, format!("{ARN}=COMPLETED;"));
+    assert!(state.targets.contains_key(ARN));
 }
 
 #[test]
@@ -192,16 +192,16 @@ fn transition_options_are_zero_only_when_every_field_is() {
 
 #[tokio::test]
 async fn a_synchronous_metadata_evaluation_becomes_an_async_callback() {
-    let f = eval_metadata_fn_sync(|oi, err| {
+    let f = eval_metadata_fn_sync(|oi, error| {
         oi.size += 1;
-        (ReplicateDecision::default(), err)
+        (ReplicateDecision::default(), error)
     });
-    let (oi, dsc, err) = f(ObjectInfo { size: 41, ..Default::default() }, None).await;
+    let (oi, dsc, error) = f(ObjectInfo { size: 41, ..Default::default() }, None).await;
     assert_eq!(oi.size, 42, "the evaluation may update the object info, which is handed back");
     assert!(!dsc.replicate_any());
-    assert!(err.is_none());
-    let (_, _, err) = f(ObjectInfo::default(), Some(anyhow::anyhow!("boom"))).await;
-    assert_eq!(err.unwrap().to_string(), "boom");
+    assert!(error.is_none());
+    let (_, _, error) = f(ObjectInfo::default(), Some(anyhow::anyhow!("boom"))).await;
+    assert_eq!(error.unwrap().to_string(), "boom");
     let mut o = ObjectOptions::default();
     assert!(o.eval_metadata_fn.is_none());
     o.set_eval_metadata_fn(f);
@@ -237,8 +237,8 @@ fn site_replication_bucket_delete_ops() {
     assert_eq!(serde_json::to_string(&MARK_DELETE).unwrap(), "\"MarkDelete\"");
     let back: SRBucketDeleteOp = serde_json::from_str("\"Purge\"").unwrap();
     assert_eq!(back, PURGE);
-    let opts = DeleteBucketOptions { sr_delete_op: MARK_DELETE, force: true, ..Default::default() };
-    assert!(opts.force && !opts.sr_delete_op.empty());
+    let options = DeleteBucketOptions { sr_delete_op: MARK_DELETE, force: true, ..Default::default() };
+    assert!(options.force && !options.sr_delete_op.empty());
 }
 
 #[test]

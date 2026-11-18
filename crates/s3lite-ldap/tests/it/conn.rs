@@ -90,8 +90,8 @@ fn empty_password_is_rejected_locally_and_unauthenticated_bind_is_explicit() {
 
 #[test]
 fn search_errors_carry_the_result_code() {
-    let dir = testdir::standard().fail_search(PEOPLE, 2, 32).fail_search(BASE, 2, 53);
-    let srv = Server::dir(dir);
+    let directory = testdir::standard().fail_search(PEOPLE, 2, 32).fail_search(BASE, 2, 53);
+    let srv = Server::dir(directory);
     let mut c = dial(&srv);
     let e = c.search_entries(&search_all(PEOPLE, "(uid=*)", &[])).unwrap_err();
     assert!(g::is_error_with_code(&e, g::LDAP_RESULT_NO_SUCH_OBJECT), "{}", e);
@@ -117,8 +117,8 @@ fn controls_are_sent_and_response_controls_are_returned() {
         Box::new(Opaque),
         Box::new(g::ControlString { control_type: "1.2.3.5".into(), criticality: false, control_value: String::new() }),
     ];
-    let req = g::SearchRequest { base_dn: BASE.into(), scope: 2, filter: "(a=b)".into(), controls: ctl, ..Default::default() };
-    let res = c.search_entries(&req).unwrap();
+    let request = g::SearchRequest { base_dn: BASE.into(), scope: 2, filter: "(a=b)".into(), controls: ctl, ..Default::default() };
+    let res = c.search_entries(&request).unwrap();
     let sent = &srv.requests()[0].controls;
     assert_eq!(sent.len(), 2, "the opaque control between them is not sent");
     assert_eq!((sent[0].oid.as_str(), sent[0].critical, sent[0].value.as_slice()), ("1.2.3.4", true, &b"payload"[..]));
@@ -157,8 +157,8 @@ fn response_controls_are_decoded_leniently() {
 fn paging_walks_every_page() {
     let srv = Server::dir(testdir::standard());
     let mut c = dial(&srv);
-    let req = search_all(PEOPLE, "(objectClass=inetOrgPerson)", &["uid"]);
-    let res = c.search_with_paging(&req, 2).unwrap();
+    let request = search_all(PEOPLE, "(objectClass=inetOrgPerson)", &["uid"]);
+    let res = c.search_with_paging(&request, 2).unwrap();
     let uids: Vec<String> = res.entries.iter().map(|e| e.get_attribute_value("uid")).collect();
     assert_eq!(uids, vec!["alice", "bob", "carol", "dave", "erin"]);
 
@@ -245,8 +245,8 @@ fn an_empty_diagnostic_message_falls_back_to_the_code_name() {
 // ------------------------------------------------------------------------------------------------
 
 fn bind_error_for(frame: Vec<u8>) -> anyhow::Error {
-    let srv = scripted(vec![frame]);
-    dial(&srv).bind("cn=x", "pw").unwrap_err()
+    let server = scripted(vec![frame]);
+    dial(&server).bind("cn=x", "pw").unwrap_err()
 }
 
 fn assert_protocol_error(e: &anyhow::Error, code: u16, text: &str) {

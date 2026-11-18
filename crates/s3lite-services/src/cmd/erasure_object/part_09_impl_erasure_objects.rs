@@ -24,9 +24,9 @@ impl ErasureObjects {
         });
     }
 
-    pub async fn put_object_metadata(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_metadata(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<ObjectInfo> {
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Lock the object before updating metadata.
             let lk = self.new_ns_lock(bucket, object);
             let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
@@ -39,8 +39,8 @@ impl ErasureObjects {
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if !opts.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &opts.version_id, false, false).await;
+            if !options.version_id.is_empty() {
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &options.version_id, false, false).await;
                 meta_arr = m;
                 errs = e;
             } else {
@@ -53,9 +53,9 @@ impl ErasureObjects {
                 Ok(v) => v,
                 Err(mut err) => {
                     if should_check_for_dangling(&err, &errs, bucket, self.sys()) {
-                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &opts).await;
+                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &options).await;
                         if derr.is_ok() {
-                            if !opts.version_id.is_empty() {
+                            if !options.version_id.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
@@ -71,39 +71,39 @@ impl ErasureObjects {
             let (mut online_disks, mod_time, etag) = list_online_disks(&disks, &meta_arr, &errs, read_quorum);
 
             // Pick latest valid metadata.
-            let mut fi = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(fi) => fi,
+            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
+                Ok(file_info) => file_info,
                 Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
 
-            if fi.deleted {
+            if file_info.deleted {
                 return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
 
-            filter_online_disks_inplace(&fi, &meta_arr, &mut online_disks);
+            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
 
             // if version-id is not specified retention is supposed to be set on the latest object.
-            if opts.version_id.is_empty() {
-                opts.version_id = fi.version_id.clone();
+            if options.version_id.is_empty() {
+                options.version_id = file_info.version_id.clone();
             }
 
-            let mut obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
-            if let Some(f) = &opts.eval_metadata_fn {
+            let mut obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
+            if let Some(f) = &options.eval_metadata_fn {
                 let (updated, _, eval_err) = f(std::mem::take(&mut obj_info), None).await;
                 obj_info = updated;
                 if let Some(e) = eval_err {
                     return Err(e);
                 }
             }
-            fi.metadata.extend(obj_info.user_defined.clone());
-            fi.mod_time = opts.m_time;
-            fi.version_id = opts.version_id.clone();
+            file_info.metadata.extend(obj_info.user_defined.clone());
+            file_info.mod_time = options.m_time;
+            file_info.version_id = options.version_id.clone();
 
-            if let Err(err) = self.update_object_meta(bucket, object, &fi, &online_disks).await {
+            if let Err(err) = self.update_object_meta(bucket, object, &file_info, &online_disks).await {
                 return Err(to_object_err(err, &[bucket, object]));
             }
 
-            Ok(fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended))
+            Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.unlock_exclusive(lkctx);
@@ -112,9 +112,9 @@ impl ErasureObjects {
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn put_object_tags(&self, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_tags(&self, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Lock the object before updating tags.
             let lk = self.new_ns_lock(bucket, object);
             let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
@@ -127,8 +127,8 @@ impl ErasureObjects {
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if !opts.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &opts.version_id, false, false).await;
+            if !options.version_id.is_empty() {
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &options.version_id, false, false).await;
                 meta_arr = m;
                 errs = e;
             } else {
@@ -141,9 +141,9 @@ impl ErasureObjects {
                 Ok(v) => v,
                 Err(mut err) => {
                     if should_check_for_dangling(&err, &errs, bucket, self.sys()) {
-                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &opts).await;
+                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &options).await;
                         if derr.is_ok() {
-                            if !opts.version_id.is_empty() {
+                            if !options.version_id.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
@@ -159,33 +159,33 @@ impl ErasureObjects {
             let (mut online_disks, mod_time, etag) = list_online_disks(&disks, &meta_arr, &errs, read_quorum);
 
             // Pick latest valid metadata.
-            let mut fi = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(fi) => fi,
+            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
+                Ok(file_info) => file_info,
                 Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
-            if fi.deleted {
-                if opts.version_id.is_empty() {
+            if file_info.deleted {
+                if options.version_id.is_empty() {
                     return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
 
-            filter_online_disks_inplace(&fi, &meta_arr, &mut online_disks);
+            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
 
-            fi.metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.to_string());
-            fi.replication_state = opts.put_replication_state();
+            file_info.metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.to_string());
+            file_info.replication_state = options.put_replication_state();
             let ts_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
-            let stamp = monotonic_metadata_timestamp(&opts.user_defined.get(&ts_key).cloned().unwrap_or_default(), &fi.metadata.get(&ts_key).cloned().unwrap_or_default());
-            fi.metadata.extend(opts.user_defined.clone());
+            let stamp = monotonic_metadata_timestamp(&options.user_defined.get(&ts_key).cloned().unwrap_or_default(), &file_info.metadata.get(&ts_key).cloned().unwrap_or_default());
+            file_info.metadata.extend(options.user_defined.clone());
             if !stamp.is_empty() {
-                fi.metadata.insert(ts_key, stamp);
+                file_info.metadata.insert(ts_key, stamp);
             }
 
-            if let Err(err) = self.update_object_meta(bucket, object, &fi, &online_disks).await {
+            if let Err(err) = self.update_object_meta(bucket, object, &file_info, &online_disks).await {
                 return Err(to_object_err(err, &[bucket, object]));
             }
 
-            Ok(fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended))
+            Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
         }.await;
         if let Some((lk, lkctx)) = held {
             lk.unlock_exclusive(lkctx);
@@ -193,8 +193,8 @@ impl ErasureObjects {
         res
     }
 
-    pub(crate) async fn update_object_meta_with_opts(&self, bucket: &str, object: &str, fi: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, opts: UpdateMetadataOpts) -> Result<()> {
-        if fi.metadata.is_empty() {
+    pub(crate) async fn update_object_meta_with_opts(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {
+        if file_info.metadata.is_empty() {
             return Ok(());
         }
 
@@ -203,75 +203,75 @@ impl ErasureObjects {
         // Start writing `xl.meta` to all disks in parallel.
         for index in 0..online_disks.len() {
             let disk = online_disks[index].clone();
-            let (bucket, object, fi, opts) = (bucket.to_string(), object.to_string(), fi.clone(), opts.clone());
+            let (bucket, object, file_info, options) = (bucket.to_string(), object.to_string(), file_info.clone(), options.clone());
             g.go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                disk.update_metadata(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), fi, opts).await
+                disk.update_metadata(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), file_info, options).await
             }, index);
         }
 
         // Wait for all the routines.
         let mut m_errs = g.wait().await;
 
-        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut m_errs, &g14_ignored_targets(), fi.write_quorum(self.default_w_quorum() as isize) as i64) {
+        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut m_errs, &g14_ignored_targets(), file_info.write_quorum(self.default_w_quorum() as isize) as i64) {
             Some(e) => Err(e),
             None => Ok(()),
         }
     }
 
     // updateObjectMeta will update the metadata of a file.
-    pub(crate) async fn update_object_meta(&self, bucket: &str, object: &str, fi: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
-        self.update_object_meta_with_opts(bucket, object, fi, online_disks, UpdateMetadataOpts::default()).await
+    pub(crate) async fn update_object_meta(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+        self.update_object_meta_with_opts(bucket, object, file_info, online_disks, UpdateMetadataOpts::default()).await
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn delete_object_tags(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.put_object_tags(bucket, object, "", opts).await
+    pub async fn delete_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        self.put_object_tags(bucket, object, "", options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn get_object_tags(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn get_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         // GetObjectInfo will return tag value as well
-        let oi = self.get_object_info(bucket, object, opts).await?;
+        let object_info = self.get_object_info(bucket, object, options).await?;
 
-        tags::parse_object_tags(&oi.user_tags)
+        tags::parse_object_tags(&object_info.user_tags)
     }
 
     // TransitionObject - transition object content to target tier.
-    pub async fn transition_object(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        let tgt_client = self.deps.tiers.tier_config_mgr.get_driver(&GLOBAL_CONTEXT, &opts.transition.tier).await?;
+    pub async fn transition_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        let tgt_client = self.deps.tiers.tier_config_mgr.get_driver(&GLOBAL_CONTEXT, &options.transition.tier).await?;
 
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.no_lock {
+        if !options.no_lock {
             // Acquire write lock before starting to transition the object.
             let lk = self.new_ns_lock(bucket, object);
             let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.delete_operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<()> = async {
-            let (mut fi, mut meta_arr, mut online_disks) = match self.get_object_file_info(bucket, object, &opts, true).await {
+            let (mut file_info, mut meta_arr, mut online_disks) = match self.get_object_file_info(bucket, object, &options, true).await {
                 Ok(v) => v,
                 Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
-            if fi.deleted {
-                if opts.version_id.is_empty() {
+            if file_info.deleted {
+                if options.version_id.is_empty() {
                     return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
                 // Make sure to return object info to provide extra information.
                 return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
             }
             // verify that the object queued for transition is identical to that on disk.
-            if opts.m_time != fi.mod_time || !opts.transition.e_tag.eq_ignore_ascii_case(&extract_e_tag(&fi.metadata)) {
+            if options.m_time != file_info.mod_time || !options.transition.e_tag.eq_ignore_ascii_case(&extract_e_tag(&file_info.metadata)) {
                 return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
             }
             // if object already transitioned, return
-            if fi.transition_status == lifecycle::TRANSITION_COMPLETE {
+            if file_info.transition_status == lifecycle::TRANSITION_COMPLETE {
                 return Ok(());
             }
 
-            if fi.xlv1 {
+            if file_info.xlv1 {
                 let (_, heal_err) = self.heal_object(&GLOBAL_CONTEXT, bucket, object, "", admin_types::HealOpts { no_lock: true, ..Default::default() }).await;
                 if let Some(e) = heal_err {
                     return Err(e);
@@ -279,16 +279,16 @@ impl ErasureObjects {
                 // Fetch FileInfo again. HealObject migrates object the latest
                 // format. Among other things this changes fi.DataDir and
                 // possibly fi.Data (if data is inlined).
-                match self.get_object_file_info(bucket, object, &opts, true).await {
+                match self.get_object_file_info(bucket, object, &options, true).await {
                     Ok(v) => {
-                        fi = v.0;
+                        file_info = v.0;
                         meta_arr = v.1;
                         online_disks = v.2;
                     }
                     Err(err) => return Err(to_object_err(err, &[bucket, object])),
                 }
             }
-            let trace_fn = self.deps.ilm.lifecycle_sys.trace(fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended));
+            let trace_fn = self.deps.ilm.lifecycle_sys.trace(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended));
 
             let dest_obj = match gen_transition_obj_name(&self.deps.rt.deployment_id(), bucket) {
                 Ok(d) => d,
@@ -304,15 +304,15 @@ impl ErasureObjects {
             let writer = {
                 let er = self.clone();
                 let (bucket, object) = (bucket.to_string(), object.to_string());
-                let (fi, meta_arr, online_disks) = (fi.clone(), meta_arr.clone(), online_disks.clone());
+                let (file_info, meta_arr, online_disks) = (file_info.clone(), meta_arr.clone(), online_disks.clone());
                 tokio::spawn(async move {
-                    let err = er.get_object_with_file_info(&bucket, &object, 0, fi.size, &mut pw, &fi, meta_arr, online_disks).await;
+                    let err = er.get_object_with_file_info(&bucket, &object, 0, file_info.size, &mut pw, &file_info, meta_arr, online_disks).await;
                     drop(pw);
                     err
                 })
             };
 
-            let rvres = tgt_client.put_with_meta(&dest_obj, Box::new(pr), fi.size, HashMap::from([
+            let rvres = tgt_client.put_with_meta(&dest_obj, Box::new(pr), file_info.size, HashMap::from([
                 ("name".to_string(), object.to_string()), // preserve the original name of the object on the remote tier object metadata.
                 // this is just for future reverse lookup() purposes (applies only for new objects)
                 // does not apply retro-actively on already transitioned objects.
@@ -337,15 +337,15 @@ impl ErasureObjects {
                     return Err(err);
                 }
             };
-            fi.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();
-            fi.transitioned_obj_name = dest_obj.clone();
-            fi.transition_tier = opts.transition.tier.clone();
-            fi.transition_version_id = rv.to_string();
+            file_info.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();
+            file_info.transitioned_obj_name = dest_obj.clone();
+            file_info.transition_tier = options.transition.tier.clone();
+            file_info.transition_version_id = rv.to_string();
             let mut event_name = event::OBJECT_TRANSITION_COMPLETE;
 
             let storage_disks = self.get_disks();
 
-            let err = self.delete_object_version(bucket, object, &fi, false, false).await;
+            let err = self.delete_object_version(bucket, object, &file_info, false, false).await;
             if err.is_err() {
                 event_name = event::OBJECT_TRANSITION_FAILED;
             }
@@ -355,11 +355,11 @@ impl ErasureObjects {
                     && d.is_online() {
                         continue;
                     }
-                self.add_partial(bucket, object, &opts.version_id);
+                self.add_partial(bucket, object, &options.version_id);
                 break;
             }
 
-            let obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+            let obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
             send_event_to(self.deps.app, EventArgs {
                 event_name: event_name,
                 bucket_name: bucket.to_string(),
@@ -368,7 +368,7 @@ impl ErasureObjects {
                 host: self.deps.rt.local_node_name.read().clone(),
                 ..Default::default()
             });
-            let ltags = opts.lifecycle_audit_event.tags();
+            let ltags = options.lifecycle_audit_event.tags();
             audit_log_lifecycle(&self.deps.rt, &GLOBAL_CONTEXT, obj_info, (ILM_TRANSITION, ltags), Arc::from(trace_fn));
             err
         }.await;

@@ -165,8 +165,8 @@ impl BucketHTTPStats {
 
         let http_stats = self.http_stats.read();
 
-        if let Some(val) = http_stats.get(bucket) {
-            return val.clone();
+        if let Some(value) = http_stats.get(bucket) {
+            return value.clone();
         }
 
         BucketHTTPAPIStats {
@@ -296,9 +296,9 @@ impl HTTPAPIStats {
     pub fn dec(&self, api: &str) {
         // if stats == nil { return }
         let mut api_stats = self.api_stats.write();
-        if let Some(val) = api_stats.get_mut(api)
-            && *val > 0 {
-                *val -= 1;
+        if let Some(value) = api_stats.get_mut(api)
+            && *value > 0 {
+                *value -= 1;
             }
     }
 
@@ -308,8 +308,8 @@ impl HTTPAPIStats {
 
         let api_stats = self.api_stats.read();
 
-        if let Some(val) = api_stats.get(api) {
-            return *val;
+        if let Some(value) = api_stats.get(api) {
+            return *value;
         }
 
         0

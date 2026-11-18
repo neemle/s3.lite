@@ -19,12 +19,12 @@ impl Manager {
     }
 
     /// ReloadOnSignal reloads all the certificates whenever the signal sig is received.
-    pub fn reload_on_signal(&self, sig: i32) {
+    pub fn reload_on_signal(&self, signal: i32) {
         let i = self.inner.clone();
         spawn_reloader(
             self.inner.ctx.clone(),
             None,
-            Some(sig),
+            Some(signal),
             Arc::new(move || {
                 for c in i.certs.read().iter() {
                     let _ = c.reload();

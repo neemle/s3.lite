@@ -8,8 +8,8 @@ struct Node<T: ?Sized> {
 }
 
 impl<T: ?Sized> Node<T> {
-    const fn new(val: Option<Arc<T>>) -> Self {
-        Node { val, next: OnceLock::new() }
+    const fn new(value: Option<Arc<T>>) -> Self {
+        Node { val: value, next: OnceLock::new() }
     }
 }
 
@@ -98,10 +98,10 @@ impl<T: ?Sized> Svc<T> {
         self.read().clone().ok_or_else(NotInitialized::of::<T>)
     }
 
-    fn svc_append(&self, val: Option<Arc<T>>) {
+    fn svc_append(&self, value: Option<Arc<T>>) {
         let tail = self.tail();
         // writers hold `writers`, so the tail cannot gain a successor in between; losing the race would only drop `val`
-        let _ = tail.next.set(Box::new(Node::new(val)));
+        let _ = tail.next.set(Box::new(Node::new(value)));
     }
 }
 

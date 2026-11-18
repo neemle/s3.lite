@@ -114,9 +114,9 @@ pub static REGION_HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
 
 /// DefaultHelpPostfix - Helper function to add (default: $value) messages in config help
 pub fn default_help_postfix(subsystem: &KVS, key: &str) -> String {
-    let (val, found) = subsystem.lookup(key);
-    if !found || val == "" {
+    let (value, found) = subsystem.lookup(key);
+    if !found || value == "" {
         return String::new();
     }
-    format!(" (default: '{}')", val)
+    format!(" (default: '{}')", value)
 }

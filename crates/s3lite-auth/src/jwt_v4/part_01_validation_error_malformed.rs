@@ -373,14 +373,14 @@ impl SigningMethod for SigningMethodHMAC {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
         // Decode signature, for comparison
-        let sig = decode_segment(signature)?;
+        let signal = decode_segment(signature)?;
         // Can we use the specified hashing method?
         if !self.hash.available() {
             return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         }
         let expected = hmac_sum(self.hash, key_bytes, signing_string.as_bytes())?;
         use subtle::ConstantTimeEq;
-        if sig.len() == expected.len() && bool::from(sig.ct_eq(&expected)) {
+        if signal.len() == expected.len() && bool::from(signal.ct_eq(&expected)) {
             Ok(())
         } else {
             Err(anyhow::Error::new(ERR_SIGNATURE_INVALID))

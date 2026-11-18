@@ -8,8 +8,8 @@ fn endpoint() -> Option<String> {
 }
 
 async fn client(prefix: &str) -> Option<EtcdClient> {
-    let cfg = EtcdConfig { endpoints: vec![endpoint()?], dial_timeout: Duration::from_secs(5), ..Default::default() };
-    Some(EtcdClient::connect(&cfg, prefix).await.expect("connect to the etcd of S3LITE_TEST_ETCD"))
+    let config = EtcdConfig { endpoints: vec![endpoint()?], dial_timeout: Duration::from_secs(5), ..Default::default() };
+    Some(EtcdClient::connect(&config, prefix).await.expect("connect to the etcd of S3LITE_TEST_ETCD"))
 }
 
 #[tokio::test]
@@ -62,6 +62,6 @@ async fn a_cluster_nobody_answers_for_is_an_error() {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let dead = format!("http://{}", l.local_addr().unwrap());
     drop(l);
-    let cfg = EtcdConfig { endpoints: vec![dead], dial_timeout: Duration::from_secs(2), ..Default::default() };
-    assert!(EtcdClient::connect(&cfg, "").await.is_err());
+    let config = EtcdConfig { endpoints: vec![dead], dial_timeout: Duration::from_secs(2), ..Default::default() };
+    assert!(EtcdClient::connect(&config, "").await.is_err());
 }

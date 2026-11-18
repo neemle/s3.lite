@@ -53,9 +53,9 @@ fn go_signed_tokens_same_verdict_as_go() {
         let keys = key_map(&e["jwks"]);
         for c in e["cases"].as_array().unwrap() {
             let name = c["name"].as_str().unwrap();
-            let tok = c["token"].as_str().unwrap();
+            let token = c["token"].as_str().unwrap();
             // the server path (ValidMethods of Validate)
-            let got = verify(tok, &keys, &VALID_METHODS);
+            let got = verify(token, &keys, &VALID_METHODS);
             let want_ok = c["go_ok"].as_bool().unwrap();
             assert_eq!(got.is_ok(), want_ok, "{alg}/{name}: rust={got:?} go_error={}", c["go_error"]);
             if !want_ok {
@@ -65,7 +65,7 @@ fn go_signed_tokens_same_verdict_as_go() {
                 good += 1;
             }
             // the library without a method list (EdDSA verifies here)
-            let got = verify(tok, &keys, &[]);
+            let got = verify(token, &keys, &[]);
             let want_ok = c["go_lib_ok"].as_bool().unwrap();
             assert_eq!(got.is_ok(), want_ok, "{alg}/{name} (no ValidMethods): rust={got:?} go_error={}", c["go_lib_error"]);
             if !want_ok {

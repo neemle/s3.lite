@@ -40,8 +40,8 @@ async fn data_keys_round_trip_and_bind_the_context() {
     let d = dek(&k, c.clone()).await;
     assert_eq!((d.key_id.as_str(), d.plaintext.len(), d.version), ("my-key", 32, 0));
     assert_eq!(decrypt(&k, &d.ciphertext, c).await.unwrap(), d.plaintext);
-    let err = decrypt(&k, &d.ciphertext, ctx(&[("bucket", "other")])).await.unwrap_err();
-    assert_eq!(kms_err(&err), kms::ERR_DECRYPT);
+    let error = decrypt(&k, &d.ciphertext, ctx(&[("bucket", "other")])).await.unwrap_err();
+    assert_eq!(kms_err(&error), kms::ERR_DECRYPT);
     assert_ne!(dek(&k, Context::default()).await.plaintext, d.plaintext, "every data key is fresh");
 }
 
@@ -61,18 +61,18 @@ async fn a_tampered_or_truncated_ciphertext_is_refused() {
 async fn a_ciphertext_shorter_than_its_trailer_is_a_decrypt_error_not_a_panic() {
     let k = builtin();
     for len in [0usize, 1, 27] {
-        let err = decrypt(&k, &vec![0u8; len], Context::default()).await.unwrap_err();
-        assert_eq!(kms_err(&err), kms::ERR_DECRYPT, "len {len}");
+        let error = decrypt(&k, &vec![0u8; len], Context::default()).await.unwrap_err();
+        assert_eq!(kms_err(&error), kms::ERR_DECRYPT, "len {len}");
     }
 }
 
 #[tokio::test]
 async fn unknown_key_names_are_not_found() {
     let k = builtin();
-    let err = k.generate_key(&mut GenerateKeyRequest { name: "nope".into(), ..Default::default() }).await.unwrap_err();
-    assert_eq!(kms_err(&err), kms::ERR_KEY_NOT_FOUND);
-    let req = DecryptRequest { name: "nope".into(), ..Default::default() };
-    assert_eq!(kms_err(&k.decrypt(&req).await.unwrap_err()), kms::ERR_KEY_NOT_FOUND);
+    let error = k.generate_key(&mut GenerateKeyRequest { name: "nope".into(), ..Default::default() }).await.unwrap_err();
+    assert_eq!(kms_err(&error), kms::ERR_KEY_NOT_FOUND);
+    let request = DecryptRequest { name: "nope".into(), ..Default::default() };
+    assert_eq!(kms_err(&k.decrypt(&request).await.unwrap_err()), kms::ERR_KEY_NOT_FOUND);
 }
 
 fn legacy_json(algorithm: &str, iv: &[u8], nonce: &[u8], bytes: &[u8]) -> Vec<u8> {
@@ -109,8 +109,8 @@ async fn malformed_legacy_json_is_a_decrypt_error() {
     let bad_alg = legacy_json("DES", &[0u8; 16], &[0u8; 12], b"x");
     let short_iv = legacy_json("ChaCha20Poly1305", &[0u8; 8], &[0u8; 12], b"x");
     for ciphertext in [bad_alg, short_iv, b"{not json}".to_vec(), b"{}".to_vec()] {
-        let err = decrypt(&k, &ciphertext, Context::default()).await.unwrap_err();
-        assert_eq!(kms_err(&err), kms::ERR_DECRYPT, "{}", String::from_utf8_lossy(&ciphertext));
+        let error = decrypt(&k, &ciphertext, Context::default()).await.unwrap_err();
+        assert_eq!(kms_err(&error), kms::ERR_DECRYPT, "{}", String::from_utf8_lossy(&ciphertext));
     }
 }
 
@@ -146,9 +146,9 @@ async fn list_keys_filters_by_prefix_and_resolves_the_wildcard() {
 
 #[tokio::test]
 async fn status_reports_the_builtin_endpoint_online() {
-    let st = builtin().status().await.unwrap();
-    assert_eq!((st.name.as_str(), st.default_key_id.as_str()), ("s3.lite builtin", "my-key"));
-    assert_eq!(st.endpoints.get("127.0.0.1"), Some(&s3lite_admin_types::ITEM_ONLINE));
+    let state = builtin().status().await.unwrap();
+    assert_eq!((state.name.as_str(), state.default_key_id.as_str()), ("s3.lite builtin", "my-key"));
+    assert_eq!(state.endpoints.get("127.0.0.1"), Some(&s3lite_admin_types::ITEM_ONLINE));
 }
 
 #[tokio::test]

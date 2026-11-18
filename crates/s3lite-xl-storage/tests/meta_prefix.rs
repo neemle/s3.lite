@@ -45,28 +45,28 @@ impl XlStorageHost for PrefixHost {
     }
 }
 
-fn open(dir: &Path, prefix: MetaPrefix) -> Arc<XlStorageDiskIDCheck> {
-    let mut ep = new_endpoint(dir.to_str().unwrap()).unwrap();
-    (ep.pool_idx, ep.set_idx, ep.disk_idx) = (0, 0, 0);
+fn open(directory: &Path, prefix: MetaPrefix) -> Arc<XlStorageDiskIDCheck> {
+    let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
     let host: Arc<dyn XlStorageHost> = Arc::new(PrefixHost(DefaultXlStorageHost::new(), prefix));
-    let xl = new_xl_storage(ep, false, host, SysDirs::standard()).unwrap();
+    let xl = new_xl_storage(endpoint, false, host, SysDirs::standard()).unwrap();
     new_xl_storage_disk_id_check(xl, false)
 }
 
 fn version(object: &str, secs: i64) -> FileInfo {
-    let mut fi = new_file_info(object, 2, 2);
-    fi.volume = BUCKET.to_string();
-    fi.name = object.to_string();
-    fi.version_id = uuid::Uuid::new_v4().to_string();
-    fi.data_dir = uuid::Uuid::new_v4().to_string();
-    fi.size = 1000;
-    fi.mod_time = Timestamp::from_secs_nanos(secs, 0);
-    fi.erasure.index = 1;
-    fi.parts = vec![ObjectPartInfo { number: 1, size: 1000, actual_size: 1000, e_tag: "etag".into(), ..Default::default() }];
-    fi.metadata.insert("etag".to_string(), "0123456789abcdef".to_string());
-    fi.metadata.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "klauspost/compress/s2".to_string());
-    fi.metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size"), "1000".to_string());
-    fi
+    let mut file_info = new_file_info(object, 2, 2);
+    file_info.volume = BUCKET.to_string();
+    file_info.name = object.to_string();
+    file_info.version_id = uuid::Uuid::new_v4().to_string();
+    file_info.data_dir = uuid::Uuid::new_v4().to_string();
+    file_info.size = 1000;
+    file_info.mod_time = Timestamp::from_secs_nanos(secs, 0);
+    file_info.erasure.index = 1;
+    file_info.parts = vec![ObjectPartInfo { number: 1, size: 1000, actual_size: 1000, e_tag: "etag".into(), ..Default::default() }];
+    file_info.metadata.insert("etag".to_string(), "0123456789abcdef".to_string());
+    file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "klauspost/compress/s2".to_string());
+    file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size"), "1000".to_string());
+    file_info
 }
 
 /// The drive through the storage port (the inherent methods of the wrapper have another shape).
@@ -78,9 +78,9 @@ async fn make_bucket(d: &XlStorageDiskIDCheck) {
     api(d).make_vol(&Ctx::background(), BUCKET.to_string()).await.unwrap();
 }
 
-async fn write(d: &XlStorageDiskIDCheck, fi: FileInfo) {
-    let path = StoragePath::new(BUCKET, fi.name.clone());
-    api(d).write_metadata(&Ctx::background(), String::new(), path, fi).await.unwrap();
+async fn write(d: &XlStorageDiskIDCheck, file_info: FileInfo) {
+    let path = StoragePath::new(BUCKET, file_info.name.clone());
+    api(d).write_metadata(&Ctx::background(), String::new(), path, file_info).await.unwrap();
 }
 
 async fn read(d: &XlStorageDiskIDCheck, object: &str, version_id: &str) -> FileInfo {
@@ -88,31 +88,31 @@ async fn read(d: &XlStorageDiskIDCheck, object: &str, version_id: &str) -> FileI
     api(d).read_version(&Ctx::background(), loc, ReadOptions::default()).await.unwrap()
 }
 
-fn raw_xl_meta(dir: &Path, object: &str) -> Vec<u8> {
-    std::fs::read(dir.join(BUCKET).join(object).join("xl.meta")).unwrap()
+fn raw_xl_meta(directory: &Path, object: &str) -> Vec<u8> {
+    std::fs::read(directory.join(BUCKET).join(object).join("xl.meta")).unwrap()
 }
 
-fn contains(buf: &[u8], needle: &str) -> bool {
-    buf.windows(needle.len()).any(|w| w == needle.as_bytes())
+fn contains(buffer: &[u8], needle: &str) -> bool {
+    buffer.windows(needle.len()).any(|w| w == needle.as_bytes())
 }
 
-fn assert_logical(fi: &FileInfo) {
-    assert_eq!(fi.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).map(String::as_str), Some("klauspost/compress/s2"));
-    assert_eq!(fi.metadata.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size")).map(String::as_str), Some("1000"));
-    assert!(fi.metadata.keys().all(|k| !k.to_ascii_lowercase().starts_with("x-minio-internal-")), "{:?}", fi.metadata.keys());
+fn assert_logical(file_info: &FileInfo) {
+    assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).map(String::as_str), Some("klauspost/compress/s2"));
+    assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size")).map(String::as_str), Some("1000"));
+    assert!(file_info.metadata.keys().all(|k| !k.to_ascii_lowercase().starts_with("x-minio-internal-")), "{:?}", file_info.metadata.keys());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical_one() {
     for p in [MetaPrefix::S3lite, MetaPrefix::Upstream] {
-        let dir = drive_dir(&format!("roundtrip-{p:?}"));
-        let d = open(&dir.0, p);
+        let directory = drive_dir(&format!("roundtrip-{p:?}"));
+        let d = open(&directory.0, p);
         make_bucket(&d).await;
-        let fi = version("photos/cat.jpg", 1_700_000_000);
-        let vid = fi.version_id.clone();
-        write(&d, fi).await;
+        let file_info = version("photos/cat.jpg", 1_700_000_000);
+        let vid = file_info.version_id.clone();
+        write(&d, file_info).await;
 
-        let raw = raw_xl_meta(&dir.0, "photos/cat.jpg");
+        let raw = raw_xl_meta(&directory.0, "photos/cat.jpg");
         let other = if p == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
         assert!(contains(&raw, &format!("{}compression", p.canonical())), "{p:?}: stored under the configured prefix");
         assert!(!contains(&raw, other.canonical()) && !contains(&raw, other.lower()), "{p:?}: no trace of the other prefix");
@@ -122,32 +122,32 @@ async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_mixed_volume_serves_objects_of_both_prefixes() {
-    let dir = drive_dir("mixed");
-    let up = open(&dir.0, MetaPrefix::Upstream);
+    let directory = drive_dir("mixed");
+    let up = open(&directory.0, MetaPrefix::Upstream);
     make_bucket(&up).await;
     let old = version("old-object", 1_700_000_000);
     let old_id = old.version_id.clone();
     write(&up, old).await;
-    assert!(contains(&raw_xl_meta(&dir.0, "old-object"), MetaPrefix::Upstream.canonical()));
+    assert!(contains(&raw_xl_meta(&directory.0, "old-object"), MetaPrefix::Upstream.canonical()));
     drop(up);
 
     // The same drive, now served with the default prefix: the old object reads correctly, a new one is written with the
     // configured prefix.
-    let own = open(&dir.0, MetaPrefix::S3lite);
+    let own = open(&directory.0, MetaPrefix::S3lite);
     let new = version("new-object", 1_700_000_100);
     let new_id = new.version_id.clone();
     write(&own, new).await;
-    assert!(contains(&raw_xl_meta(&dir.0, "new-object"), MetaPrefix::S3lite.canonical()));
-    assert!(!contains(&raw_xl_meta(&dir.0, "new-object"), MetaPrefix::Upstream.canonical()));
+    assert!(contains(&raw_xl_meta(&directory.0, "new-object"), MetaPrefix::S3lite.canonical()));
+    assert!(!contains(&raw_xl_meta(&directory.0, "new-object"), MetaPrefix::Upstream.canonical()));
     assert_logical(&read(&own, "old-object", &old_id).await);
     assert_logical(&read(&own, "new-object", &new_id).await);
 
     // Rewriting the old object's metadata moves it to the configured prefix; nothing is lost.
-    let mut fi = read(&own, "old-object", &old_id).await;
-    fi.metadata.insert("x-amz-meta-note".to_string(), "n".to_string());
+    let mut file_info = read(&own, "old-object", &old_id).await;
+    file_info.metadata.insert("x-amz-meta-note".to_string(), "n".to_string());
     let path = StoragePath::new(BUCKET, "old-object");
-    api(&own).update_metadata(&Ctx::background(), path, fi, UpdateMetadataOpts::default()).await.unwrap();
-    let raw = raw_xl_meta(&dir.0, "old-object");
+    api(&own).update_metadata(&Ctx::background(), path, file_info, UpdateMetadataOpts::default()).await.unwrap();
+    let raw = raw_xl_meta(&directory.0, "old-object");
     assert!(contains(&raw, MetaPrefix::S3lite.canonical()) && !contains(&raw, MetaPrefix::Upstream.canonical()));
     let back = read(&own, "old-object", &old_id).await;
     assert_logical(&back);
@@ -155,6 +155,6 @@ async fn a_mixed_volume_serves_objects_of_both_prefixes() {
     drop(own);
 
     // And served with the upstream prefix again, the object written under the default one still reads.
-    let up = open(&dir.0, MetaPrefix::Upstream);
+    let up = open(&directory.0, MetaPrefix::Upstream);
     assert_logical(&read(&up, "new-object", &new_id).await);
 }

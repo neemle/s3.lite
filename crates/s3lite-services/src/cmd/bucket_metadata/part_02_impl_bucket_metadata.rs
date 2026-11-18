@@ -143,18 +143,18 @@ impl BucketMetadata {
 
             let (config_data, info) = match read_config_with_metadata(ctx, object_api, &config_file, ObjectOptions::default()).await {
                 Ok(v) => v,
-                Err(err) => {
-                    if s3lite_errkit::find::<_, ObjectExistsAsDirectory>(&err).is_some() {
+                Err(error) => {
+                    if s3lite_errkit::find::<_, ObjectExistsAsDirectory>(&error).is_some() {
                         // in FS mode it possible that we have actual
                         // files in this folder with `.minio.sys/buckets/bucket/configFile`
                         continue;
                     }
-                    if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+                    if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                         // legacy file config not found, proceed to look for new metadata.
                         continue;
                     }
 
-                    return Err(err);
+                    return Err(error);
                 }
             };
             configs.insert(legacy_file.to_string(), config_data);
@@ -199,17 +199,17 @@ impl BucketMetadata {
         b.default_timestamps();
     }
 
-    pub(crate) async fn convert_legacy_configs(&mut self, cfg: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub(crate) async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         let b = self;
         b.apply_legacy_configs(configs);
 
-        b.save(cfg, ctx, object_api).await?;
+        b.save(config, ctx, object_api).await?;
 
         for legacy_file in configs.keys() {
             let config_file = pathx::join(&[BUCKET_META_PREFIX, &b.name, legacy_file]);
-            if let Err(err) = delete_config(ctx, object_api, &config_file).await
-                && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+            if let Err(error) = delete_config(ctx, object_api, &config_file).await
+                && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
+                    internal_log_if(ctx, error, &[logger::WARNING_KIND]);
                 }
         }
 
@@ -265,9 +265,9 @@ impl BucketMetadata {
     }
 
     // Save config to supplied ObjectLayer api.
-    pub async fn save(&mut self, cfg: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn save(&mut self, config: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
-        b.parse_all_configs(cfg, ctx, api).await?;
+        b.parse_all_configs(config, ctx, api).await?;
         if let Some(e) = &b.cors_config_err {
             return Err(e.error());
         }
@@ -306,36 +306,36 @@ impl BucketMetadata {
 }
 
 // encrypt bucket metadata if kms is configured.
-pub(crate) async fn encrypt_bucket_metadata(st: &AppState, _ctx: &Ctx, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    if st.cfg.kms.is_none() {
+pub(crate) async fn encrypt_bucket_metadata(state: &AppState, _ctx: &Ctx, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+    if state.cfg.kms.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));
     }
 
     let metadata: HashMap<String, String> = HashMap::new();
     let mut gen_req = kms::GenerateKeyRequest { associated_data: kms_context, ..Default::default() };
-    let key = st.cfg.kms.as_ref().unwrap().generate_key(&mut gen_req).await?;
+    let key = state.cfg.kms.as_ref().unwrap().generate_key(&mut gen_req).await?;
 
     let mut outbuf: Vec<u8> = Vec::new();
     let object_key = crypto::generate_key(&key.plaintext, None);
     let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, "");
     let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
-    rekey_metadata(&mut metadata, st.rt.meta_prefix());
+    rekey_metadata(&mut metadata, state.rt.meta_prefix());
     sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
     let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))
 }
 
 // decrypt bucket metadata if kms is configured.
-pub async fn decrypt_bucket_metadata(cfg: &ConfigState, input: &[u8], bucket: &str, meta: &HashMap<String, String>, kms_context: kms::Context) -> Result<Vec<u8>> {
+pub async fn decrypt_bucket_metadata(cfg: &ConfigState, input: &[u8], bucket: &str, metadata: &HashMap<String, String>, kms_context: kms::Context) -> Result<Vec<u8>> {
     if cfg.kms.is_none() {
         return Err(EncryptionError::KMSNotConfigured.into());
     }
     // the map was persisted with whichever prefix of internal keys its writer used
-    let mut meta = meta.clone();
-    rekey_metadata(&mut meta, MetaPrefix::S3lite);
-    let (key_id, kms_key, sealed_key) = crypto::S3.parse_metadata(&meta)?;
+    let mut metadata = metadata.clone();
+    rekey_metadata(&mut metadata, MetaPrefix::S3lite);
+    let (key_id, kms_key, sealed_key) = crypto::S3.parse_metadata(&metadata)?;
     let ext_key = cfg.kms.as_ref().unwrap().decrypt(&kms::DecryptRequest {
         name: key_id,
         ciphertext: kms_key,

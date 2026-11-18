@@ -33,15 +33,15 @@ impl DecoderCore {
         }
 
         // skip allocating map if it will not be emitted
-        let mut obj = (self.depth > self.emit_depth).then(|| KVS(Vec::new()));
+        let mut object = (self.depth > self.emit_depth).then(|| KVS(Vec::new()));
         let err = self.object_members(|k, v| {
-            if let Some(obj) = obj.as_mut() {
-                obj.0.push(KV { key: k, value: v });
+            if let Some(object) = object.as_mut() {
+                object.0.push(KV { key: k, value: v });
             }
         });
 
         self.depth -= 1;
-        (obj, err)
+        (object, err)
     }
 
     // the key:value pairs of an object up to the closing `}`, each handed to `insert`;
@@ -100,14 +100,14 @@ impl DecoderCore {
     }
 
     // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
-    fn emit_key_value(&mut self, k: &str) -> Result<serde_json::Value> {
+    fn emit_key_value(&mut self, key: &str) -> Result<serde_json::Value> {
         let (v, t, e) = self.any();
         if let Some(e) = e {
             return Err(e);
         }
         if self.will_emit() {
             let _ = self.meta_ch.send(Box::new(MetaValue {
-                value: serde_json::json!({"key": k, "value": v.clone()}), // KV{k, v}
+                value: serde_json::json!({"key": key, "value": v.clone()}), // KV{k, v}
                 value_type: t,
             }));
         }

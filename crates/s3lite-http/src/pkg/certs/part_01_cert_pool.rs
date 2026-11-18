@@ -138,8 +138,8 @@ pub fn get_root_c_as(certs_c_as_dir: &str) -> Result<CertPool> {
 
     // Otherwise iterate over the files in the directory and add each on to the root CAs.
     let fis = read_dir(certs_c_as_dir)?;
-    for fi in fis {
-        let ca_cert = match std::fs::read(std::path::Path::new(certs_c_as_dir).join(&fi)) {
+    for file_info in fis {
+        let ca_cert = match std::fs::read(std::path::Path::new(certs_c_as_dir).join(&file_info)) {
             Ok(b) => b,
             Err(_) => {
                 // ignore files which are not readable.
@@ -196,8 +196,8 @@ pub fn sighup_reloads_certs() -> bool {
 }
 
 // markSighupReload - remembers that a listener for SIGHUP (signal 1) is installed.
-fn mark_sighup_reload(sig: Option<i32>, installed: bool) {
-    if sig == Some(1) && installed {
+fn mark_sighup_reload(signal: Option<i32>, installed: bool) {
+    if signal == Some(1) && installed {
         SIGHUP_RELOADS.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
@@ -302,14 +302,14 @@ impl<T: Send + Sync + 'static> Certificate<T> {
 
     /// Watch reloads the certificate every `interval` and on each of the given signal.
     /// It stops once ctx is done.
-    pub fn watch(&self, ctx: &Ctx, interval: Duration, sig: i32) {
+    pub fn watch(&self, ctx: &Ctx, interval: Duration, signal: i32) {
         let token = ctx.clone().to_token().clone();
         let inner = self.inner.clone();
         let reload: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
             // errors are ignored, the previously loaded certificate stays in use
             let _ = inner.reload();
         });
-        spawn_reloader(token, Some(Arc::new(move || interval)), Some(sig), reload);
+        spawn_reloader(token, Some(Arc::new(move || interval)), Some(signal), reload);
     }
 
     /// GetArc returns the current certificate.

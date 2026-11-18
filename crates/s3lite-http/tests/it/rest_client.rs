@@ -30,21 +30,21 @@ struct Fake {
 
 #[async_trait::async_trait]
 impl RoundTripper for Fake {
-    async fn round_trip(&self, mut req: HttpRequest) -> Result<HttpResponse> {
+    async fn round_trip(&self, mut request: HttpRequest) -> Result<HttpResponse> {
         let mut body = Vec::new();
-        if let Some(b) = req.body.as_mut() {
+        if let Some(b) = request.body.as_mut() {
             b.read_to_end(&mut body)?;
         }
-        let hdr = |k: &str| req.header.get(k).map(|v| v.to_str().unwrap().to_string());
+        let hdr = |k: &str| request.header.get(k).map(|v| v.to_str().unwrap().to_string());
         let n = {
             let mut seen = self.seen.lock();
             seen.push(Seen {
-                method: req.method.clone(),
-                url: req.url.to_string(),
+                method: request.method.clone(),
+                url: request.url.to_string(),
                 auth: hdr("Authorization"),
                 stamp: hdr("X-Minio-Time"),
                 body,
-                content_length: req.content_length,
+                content_length: request.content_length,
             });
             seen.len()
         };
@@ -305,14 +305,14 @@ fn rest_error_is_a_timeout_with_its_text() {
 
 #[tokio::test]
 async fn the_reqwest_adapter_round_trips_through_a_real_server() {
-    let h = app(|req| async move {
-        let line = format!("{} {} {}", req.method(), req.uri().path(), header_of(&req, "authorization"));
+    let h = app(|request| async move {
+        let line = format!("{} {} {}", request.method(), request.uri().path(), header_of(&request, "authorization"));
         reply(200, &line)
     });
-    let (_srv, addr) = serve(h).await;
+    let (_srv, address) = serve(h).await;
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "t".to_string());
     let tr: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
-    let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{addr}")).unwrap(), tr, Some(auth)));
+    let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), tr, Some(auth)));
     let out = c.call(&CancellationToken::new(), "v1/echo", &no_values(), Some(RequestBody::Buffer(bytes::Bytes::from_static(b"b"))), -1).await.unwrap();
     assert_eq!(read_all(out), "POST /v1/echo Bearer t");
 }

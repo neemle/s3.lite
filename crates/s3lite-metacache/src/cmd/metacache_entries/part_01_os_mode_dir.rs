@@ -48,8 +48,8 @@ impl MetaCacheEntry {
     }
 
     // hasPrefix returns whether an entry has a specific prefix
-    pub fn has_prefix(&self, s: &str) -> bool {
-        self.name.starts_with(s)
+    pub fn has_prefix(&self, text: &str) -> bool {
+        self.name.starts_with(text)
     }
 
     // matches returns if the entries have the same versions.
@@ -83,17 +83,17 @@ impl MetaCacheEntry {
     }}
 
     // isInDir returns whether the entry is in the dir when considering the separator.
-    pub fn is_in_dir(&self, dir: &str, separator: &str) -> bool {
-        if dir.is_empty() {
+    pub fn is_in_dir(&self, directory: &str, separator: &str) -> bool {
+        if directory.is_empty() {
             // Root
-            let idx = self.name.find(separator).map(|v| v as isize).unwrap_or(-1);
-            return idx == -1 || idx == self.name.len() as isize - separator.len() as isize;
+            let index = self.name.find(separator).map(|v| v as isize).unwrap_or(-1);
+            return index == -1 || index == self.name.len() as isize - separator.len() as isize;
         }
-        let ext = self.name.strip_prefix(dir).unwrap_or(&self.name);
+        let ext = self.name.strip_prefix(directory).unwrap_or(&self.name);
         if ext.len() != self.name.len() {
-            let idx = ext.find(separator).map(|v| v as isize).unwrap_or(-1);
+            let index = ext.find(separator).map(|v| v as isize).unwrap_or(-1);
             // If separator is not found or is last entry, ok.
-            return idx == -1 || idx == ext.len() as isize - separator.len() as isize;
+            return index == -1 || index == ext.len() as isize - separator.len() as isize;
         }
         false
     }
@@ -177,8 +177,8 @@ impl MetaCacheEntry {
                     ..Default::default()
                 });
             }
-            let req = FileInfoRequest { volume: bucket, path: &self.name, version_id: "", incl_free_vers: false, all_parts: true };
-            return cached.to_file_info_for(&req);
+            let request = FileInfoRequest { volume: bucket, path: &self.name, version_id: "", incl_free_vers: false, all_parts: true };
+            return cached.to_file_info_for(&request);
         }
         get_file_info(&self.metadata, bucket, &self.name, "", FileInfoOpts::default())
     }
@@ -342,8 +342,8 @@ impl MetaCacheEntries {
     // shallowClone will create a shallow clone of the array objects,
     // but object metadata will not be cloned.
     pub fn shallow_clone(&self) -> MetaCacheEntries {
-        let dst = self.0.clone();
-        MetaCacheEntries(dst)
+        let destination = self.0.clone();
+        MetaCacheEntries(destination)
     }
 }
 

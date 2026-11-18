@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 impl PartialOperation {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = b;
+        let mut o = bytes;
         o = msgp::append_map_header(o, 8);
         o = msgp::append_string(o, "Bucket");
         o = msgp::append_string(o, &z.bucket);
@@ -30,60 +30,60 @@ impl PartialOperation {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
+            bytes = rest;
             match msgp::unsafe_string(field) {
                 "Bucket" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
                     z.bucket = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Object" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
                     z.object = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "VersionID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["VersionID"])?;
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["VersionID"])?;
                     z.version_id = v.into();
-                    bts = r;
+                    bytes = r;
                 }
                 "Versions" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Versions"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["Versions"])?;
                     z.versions = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "SetIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["SetIndex"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["SetIndex"])?;
                     z.set_index = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "PoolIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["PoolIndex"])?;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["PoolIndex"])?;
                     z.pool_index = v as _;
-                    bts = r;
+                    bytes = r;
                 }
                 "Queued" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Queued"])?;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Queued"])?;
                     z.queued = v;
-                    bts = r;
+                    bytes = r;
                 }
                 "BitrotScan" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["BitrotScan"])?;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["BitrotScan"])?;
                     z.bitrot_scan = v;
-                    bts = r;
+                    bytes = r;
                 }
                 _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
+                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
                 }
             }
         }
-        Ok(bts)
+        Ok(bytes)
     }
 }
 

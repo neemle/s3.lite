@@ -114,24 +114,24 @@ async fn reading_an_object_streams_the_whole_body() {
     let data = sample(300_000);
     s3.put("bucket/big.bin", &data);
     let c = client(&s3.fake);
-    let mut obj = c.get_object(&(), "bucket", "big.bin", GetObjectOptions::default()).await.unwrap();
+    let mut object = c.get_object(&(), "bucket", "big.bin", GetObjectOptions::default()).await.unwrap();
     assert_eq!(s3.fake.count(), 0, "GetObject is lazy");
     let mut got = Vec::new();
-    obj.read_to_end(&mut got).await.unwrap();
+    object.read_to_end(&mut got).await.unwrap();
     assert_eq!(got, data);
-    let stat = obj.fetch_stat().await.unwrap();
+    let stat = object.fetch_stat().await.unwrap();
     assert_eq!(stat.size, 300_000);
     assert_eq!(s3.fake.requests().iter().filter(|r| r.method == "GET").count(), 1, "one GET serves the whole read");
     // reading again at EOF yields nothing
-    let mut buf = [0u8; 8];
-    assert_eq!(obj.read_into(&mut buf).await.unwrap(), 0);
-    obj.close().unwrap();
-    assert!(obj.close().is_err());
-    assert!(obj.read_into(&mut buf).await.is_err());
-    assert!(obj.fetch_stat().await.is_err());
-    assert!(obj.read_at_offset(&mut buf, 0).await.is_err());
-    assert!(obj.seek(0, 0).await.is_err());
-    assert_eq!(format!("{obj:?}"), "Object{..}");
+    let mut buffer = [0u8; 8];
+    assert_eq!(object.read_into(&mut buffer).await.unwrap(), 0);
+    object.close().unwrap();
+    assert!(object.close().is_err());
+    assert!(object.read_into(&mut buffer).await.is_err());
+    assert!(object.fetch_stat().await.is_err());
+    assert!(object.read_at_offset(&mut buffer, 0).await.is_err());
+    assert!(object.seek(0, 0).await.is_err());
+    assert_eq!(format!("{object:?}"), "Object{..}");
 }
 
 #[tokio::test]
@@ -140,45 +140,45 @@ async fn seek_and_read_at_use_range_requests() {
     let data = sample(1000);
     s3.put("bucket/o", &data);
     let c = client(&s3.fake);
-    let mut obj = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
+    let mut object = c.get_object(&(), "bucket", "o", GetObjectOptions::default()).await.unwrap();
     // whence 2 needs the size: one HEAD
-    assert_eq!(obj.seek(-100, 2).await.unwrap(), 900);
+    assert_eq!(object.seek(-100, 2).await.unwrap(), 900);
     assert_eq!(s3.fake.last().method, "HEAD");
     let mut tail = Vec::new();
-    obj.read_to_end(&mut tail).await.unwrap();
+    object.read_to_end(&mut tail).await.unwrap();
     assert_eq!(tail, &data[900..]);
     assert_eq!(s3.fake.last().header("range"), Some("bytes=900-"));
     // relative and absolute seeks
-    assert_eq!(obj.seek(10, 0).await.unwrap(), 10);
-    assert_eq!(obj.seek(5, 1).await.unwrap(), 15);
-    assert_eq!(obj.seek(15, 0).await.unwrap(), 15, "seeking to the current offset keeps the stream");
+    assert_eq!(object.seek(10, 0).await.unwrap(), 10);
+    assert_eq!(object.seek(5, 1).await.unwrap(), 15);
+    assert_eq!(object.seek(15, 0).await.unwrap(), 15, "seeking to the current offset keeps the stream");
     let mut four = [0u8; 4];
-    assert_eq!(obj.read_into(&mut four).await.unwrap(), 4);
+    assert_eq!(object.read_into(&mut four).await.unwrap(), 4);
     assert_eq!(&four, &data[15..19]);
     // errors
-    assert!(obj.seek(-1, 0).await.unwrap_err().to_string().contains("negative offset"));
-    assert!(obj.seek(5000, 0).await.unwrap_err().to_string().contains("beyond the end"));
-    assert!(obj.seek(0, 9).await.unwrap_err().to_string().contains("invalid whence"));
+    assert!(object.seek(-1, 0).await.unwrap_err().to_string().contains("negative offset"));
+    assert!(object.seek(5000, 0).await.unwrap_err().to_string().contains("beyond the end"));
+    assert!(object.seek(0, 9).await.unwrap_err().to_string().contains("invalid whence"));
     // positional reads do not move the cursor
     let mut mid = [0u8; 10];
-    assert_eq!(obj.read_at_offset(&mut mid, 100).await.unwrap(), 10);
+    assert_eq!(object.read_at_offset(&mut mid, 100).await.unwrap(), 10);
     assert_eq!(&mid, &data[100..110]);
     assert_eq!(s3.fake.last().header("range"), Some("bytes=100-109"));
-    assert_eq!(obj.read_at_offset(&mut [], 0).await.unwrap(), 0);
-    assert!(obj.read_at_offset(&mut mid, -1).await.is_err());
-    assert_eq!(obj.read_at_offset(&mut mid, 995).await.unwrap(), 5, "short read at the end");
-    assert_eq!(obj.read_at_offset(&mut mid, 5000).await.unwrap(), 0, "InvalidRange reads as EOF");
+    assert_eq!(object.read_at_offset(&mut [], 0).await.unwrap(), 0);
+    assert!(object.read_at_offset(&mut mid, -1).await.is_err());
+    assert_eq!(object.read_at_offset(&mut mid, 995).await.unwrap(), 5, "short read at the end");
+    assert_eq!(object.read_at_offset(&mut mid, 5000).await.unwrap(), 0, "InvalidRange reads as EOF");
 }
 
 #[tokio::test]
 async fn lazy_read_errors_surface_as_io_errors() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
-    let mut obj = c.get_object(&(), "bucket", "missing", GetObjectOptions::default()).await.unwrap();
-    let mut buf = [0u8; 4];
-    let e = obj.read_into(&mut buf).await.unwrap_err();
+    let mut object = c.get_object(&(), "bucket", "missing", GetObjectOptions::default()).await.unwrap();
+    let mut buffer = [0u8; 4];
+    let e = object.read_into(&mut buffer).await.unwrap_err();
     assert!(e.to_string().contains("The specified key does not exist"), "{}", e);
-    assert!(obj.fetch_stat().await.is_err());
+    assert!(object.fetch_stat().await.is_err());
     assert!(c.get_object(&(), "x", "o", GetObjectOptions::default()).await.is_err());
     assert!(c.get_object(&(), "bucket", "", GetObjectOptions::default()).await.is_err());
     // an object returned by the low level client cannot seek and has no positional read
@@ -190,7 +190,7 @@ async fn lazy_read_errors_surface_as_io_errors() {
     assert_eq!(body.fetch_stat().await.unwrap().size, 11);
     assert!(body.seek(3, 0).await.unwrap_err().to_string().contains("not seekable"));
     assert_eq!(body.seek(0, 0).await.unwrap(), 0);
-    assert!(body.read_at_offset(&mut buf, 0).await.is_err());
+    assert!(body.read_at_offset(&mut buffer, 0).await.is_err());
     let mut all = String::new();
     body.read_to_string(&mut all).await.unwrap();
     assert_eq!(all, "hello world");
@@ -206,17 +206,17 @@ fn blocking_reads_need_a_multi_thread_runtime() {
     s3.put("bucket/o", b"blocking");
     let c = client(&s3.fake);
     // no runtime at all
-    let mut obj = fake_rt.block_on(c.get_object(&(), "bucket", "o", GetObjectOptions::default())).unwrap();
-    let mut buf = [0u8; 16];
-    let e = std::io::Read::read(&mut obj, &mut buf).unwrap_err();
+    let mut object = fake_rt.block_on(c.get_object(&(), "bucket", "o", GetObjectOptions::default())).unwrap();
+    let mut buffer = [0u8; 16];
+    let e = std::io::Read::read(&mut object, &mut buffer).unwrap_err();
     assert!(e.to_string().contains("needs a tokio runtime"), "{}", e);
     // current-thread runtime
     let ct = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let e = ct.block_on(async { std::io::Read::read(&mut obj, &mut buf).unwrap_err() });
+    let e = ct.block_on(async { std::io::Read::read(&mut object, &mut buffer).unwrap_err() });
     assert!(e.to_string().contains("multi-thread runtime"), "{}", e);
     // multi-thread runtime
-    let n = fake_rt.block_on(async { std::io::Read::read(&mut obj, &mut buf).unwrap() });
-    assert_eq!(&buf[..n], b"blocking");
+    let n = fake_rt.block_on(async { std::io::Read::read(&mut object, &mut buffer).unwrap() });
+    assert_eq!(&buffer[..n], b"blocking");
 }
 
 #[tokio::test]
@@ -224,22 +224,22 @@ async fn copy_object_server_side() {
     let s3 = MemS3::start().await;
     s3.put("src/a b.txt", b"payload");
     let c = core(&s3.fake);
-    let mut meta = std::collections::HashMap::new();
-    meta.insert("x-amz-metadata-directive".to_string(), "REPLACE".to_string());
-    let mut dst = PutObjectOptions::default();
-    dst.user_tags.insert("t".into(), "1".into());
-    dst.server_side_encryption = Some(encrypt::new_sse());
-    dst.internal.source_e_tag = "src-etag".into();
-    dst.internal.replication_request = true;
-    dst.internal.replication_validity_check = true;
-    dst.internal.replication_status = s3lite_s3client::REPLICATION_STATUS_REPLICA;
+    let mut metadata = std::collections::HashMap::new();
+    metadata.insert("x-amz-metadata-directive".to_string(), "REPLACE".to_string());
+    let mut destination = PutObjectOptions::default();
+    destination.user_tags.insert("t".into(), "1".into());
+    destination.server_side_encryption = Some(encrypt::new_sse());
+    destination.internal.source_e_tag = "src-etag".into();
+    destination.internal.replication_request = true;
+    destination.internal.replication_validity_check = true;
+    destination.internal.replication_status = s3lite_s3client::REPLICATION_STATUS_REPLICA;
     let t = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
-    dst.internal.source_m_time = t;
-    dst.internal.legalhold_timestamp = t;
-    dst.internal.retention_timestamp = t;
-    dst.internal.tagging_timestamp = t;
-    dst.internal.source_version_id = "sv".into();
-    let src = CopySrcOptions {
+    destination.internal.source_m_time = t;
+    destination.internal.legalhold_timestamp = t;
+    destination.internal.retention_timestamp = t;
+    destination.internal.tagging_timestamp = t;
+    destination.internal.source_version_id = "sv".into();
+    let source = CopySrcOptions {
         version_id: "sv".into(),
         match_e_tag: "m".into(),
         no_match_e_tag: "n".into(),
@@ -251,7 +251,7 @@ async fn copy_object_server_side() {
         encryption: Some(encrypt::sse_copy(encrypt::new_ssec(&[4u8; 32]).unwrap())),
         ..Default::default()
     };
-    let info = c.copy_object(&(), "src", "a b.txt", "dst", "copy.txt", meta, src, dst).await.unwrap();
+    let info = c.copy_object(&(), "src", "a b.txt", "dst", "copy.txt", metadata, source, destination).await.unwrap();
     assert_eq!(info.key, "copy.txt");
     assert_eq!(info.e_tag, crate::memstore::md5_hex(b"payload"));
     assert_eq!(info.version_id, "v-copy");
@@ -378,8 +378,8 @@ async fn retention_and_legal_hold() {
     c.put_object_retention(&(), "bucket", "o", ObjectRetention { version_id: "", mode: None, retain_until: None, governance_bypass: false }).await.unwrap();
     assert!(!fake.last().body_str().contains("<Mode>"));
     assert!(!fake.last().has_query("versionId"));
-    let st = c.get_object_legal_hold(&(), "bucket", "o", "ver").await.unwrap();
-    assert_eq!(st, Some(LegalHoldStatus::from("ON")));
+    let state = c.get_object_legal_hold(&(), "bucket", "o", "ver").await.unwrap();
+    assert_eq!(state, Some(LegalHoldStatus::from("ON")));
     c.put_object_legal_hold(&(), ObjectRef::new("bucket", "o"), "ver", &"OFF".into()).await.unwrap();
     assert!(fake.last().body_str().contains("<Status>OFF</Status>"));
     c.put_object_legal_hold(&(), ObjectRef::new("bucket", "o"), "", &"ON".into()).await.unwrap();

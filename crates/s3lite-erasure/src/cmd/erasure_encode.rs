@@ -57,8 +57,8 @@ impl MultiWriter {
         let write_err = reduce_write_quorum_errs(ctx, &mut self.errs, &OBJECT_OP_IGNORED_ERRS, self.write_quorum);
         // fmt.Errorf("%w (offline-disks=%d/%d)", writeErr, ...): the quorum error stays reachable (errors.Is), which is
         // what makes the start-up retry loop (configRetriableErrors) treat it as retriable.
-        let msg = format!("{} (offline-disks={}/{})", write_err.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), count_errs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
-        anyhow::Error::new(WrappedErr { msg, err: write_err })
+        let message = format!("{} (offline-disks={}/{})", write_err.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), count_errs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
+        anyhow::Error::new(WrappedErr { msg: message, err: write_err })
     }
 }
 
@@ -87,32 +87,32 @@ impl std::error::Error for WrappedErr {
 
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn encode_value(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn encode_value(&self, ctx: &Ctx, source: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buffer: &mut [u8], quorum: i64) -> Result<i64> {
         let nw = writers.len();
         let mut writer = MultiWriter {
             writers: std::mem::take(writers),
             write_quorum: quorum,
             errs: (0..nw).map(|_| None).collect(),
         };
-        let res = self.encode_blocks(ctx, src, &mut writer, buf).await;
+        let res = self.encode_blocks(ctx, source, &mut writer, buffer).await;
         *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
         res
     }
 
     // The block loop of Encode: returns the number of bytes read from `src`.
-    async fn encode_blocks(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writer: &mut MultiWriter, buf: &mut [u8]) -> Result<i64> {
+    async fn encode_blocks(&self, ctx: &Ctx, source: &mut (dyn AsyncRead + Send + Unpin), writer: &mut MultiWriter, buffer: &mut [u8]) -> Result<i64> {
         let mut total_: i64 = 0;
         loop {
             // a block that is not full means the source ended inside it
-            let n = s3lite_rt::io::read_full_or_end(&mut *src, buf).await?;
-            let eof = n < buf.len();
+            let n = s3lite_rt::io::read_full_or_end(&mut *source, buffer).await?;
+            let eof = n < buffer.len();
             if n == 0 && total_ != 0 {
                 // Reached EOF, nothing more to be done.
                 break;
             }
 
             // We take care of the situation where if n == 0 and total_ == 0 by creating empty data and parity files.
-            let blocks = self.encode_data(ctx, &buf[..n])?;
+            let blocks = self.encode_data(ctx, &buffer[..n])?;
             writer.write_from(ctx, &blocks).await?;
 
             total_ += n as i64;

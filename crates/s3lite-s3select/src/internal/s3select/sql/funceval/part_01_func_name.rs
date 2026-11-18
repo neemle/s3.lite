@@ -153,8 +153,8 @@ pub(crate) fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value
 pub(crate) fn charlen(v: &mut Value) -> Result<Box<Value>> {
     infer_type_as_string(v);
     let Some(s) = v.to_string() else {
-        let err = anyhow!("{SQL_FN_CHAR_LENGTH}/{SQL_FN_CHARACTER_LENGTH} expects a string argument");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("{SQL_FN_CHAR_LENGTH}/{SQL_FN_CHARACTER_LENGTH} expects a string argument");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
     Ok(from_int(s.chars().count() as i64))
 }
@@ -162,8 +162,8 @@ pub(crate) fn charlen(v: &mut Value) -> Result<Box<Value>> {
 pub(crate) fn lower_case(v: &mut Value) -> Result<Box<Value>> {
     infer_type_as_string(v);
     let Some(s) = v.to_string() else {
-        let err = anyhow!("{SQL_FN_LOWER} expects a string argument");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("{SQL_FN_LOWER} expects a string argument");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
     Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_lowercase()))
 }
@@ -171,8 +171,8 @@ pub(crate) fn lower_case(v: &mut Value) -> Result<Box<Value>> {
 pub(crate) fn upper_case(v: &mut Value) -> Result<Box<Value>> {
     infer_type_as_string(v);
     let Some(s) = v.to_string() else {
-        let err = anyhow!("{SQL_FN_UPPER} expects a string argument");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("{SQL_FN_UPPER} expects a string argument");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
     Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_uppercase()))
 }
@@ -219,8 +219,8 @@ pub(crate) fn handle_sql_substring(r: Option<&dyn Record>, e: &SubstringFunc, ta
     let mut v1 = e.expr.as_ref().unwrap().eval_node(r, table_alias)?;
     infer_type_as_string(&mut v1);
     let Some(s) = v1.to_string() else {
-        let err = anyhow!("Incorrect argument type passed to {SQL_FN_SUBSTRING}");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("Incorrect argument type passed to {SQL_FN_SUBSTRING}");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
 
     // Assemble other arguments
@@ -234,8 +234,8 @@ pub(crate) fn handle_sql_substring(r: Option<&dyn Record>, e: &SubstringFunc, ta
     let mut v2 = arg2.unwrap().eval_node(r, table_alias)?;
     let _ = infer_type_for_arith_op(&mut v2); // Go ignores the returned error
     let Some(start_idx) = v2.to_int() else {
-        let err = anyhow!("Incorrect type for start index argument in {SQL_FN_SUBSTRING}");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("Incorrect type for start index argument in {SQL_FN_SUBSTRING}");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
 
     let length = match arg3 {
@@ -252,12 +252,12 @@ fn eval_substring_length(r: Option<&dyn Record>, arg3: &Operand, table_alias: &s
     let mut v3 = arg3.eval_node(r, table_alias)?;
     let _ = infer_type_for_arith_op(&mut v3); // Go ignores the returned error
     let Some(length) = v3.to_int() else {
-        let err = anyhow!("Incorrect type for length argument in {SQL_FN_SUBSTRING}");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("Incorrect type for length argument in {SQL_FN_SUBSTRING}");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     };
     if length < 0 {
-        let err = anyhow!("Negative length argument in {SQL_FN_SUBSTRING}");
-        return Err(err_incorrect_sql_function_argument_type(err).into());
+        let error = anyhow!("Negative length argument in {SQL_FN_SUBSTRING}");
+        return Err(err_incorrect_sql_function_argument_type(error).into());
     }
     Ok(length)
 }
@@ -295,8 +295,8 @@ pub(crate) fn err_unsupported_cast(from_type: &str, to_type: &str) -> Error {
     anyhow!("Cannot cast from {from_type} to {to_type}")
 }
 
-pub(crate) fn err_cast_failure(msg: &str) -> Error {
-    anyhow!("Error casting: {msg}")
+pub(crate) fn err_cast_failure(message: &str) -> Error {
+    anyhow!("Error casting: {message}")
 }
 
 // Allowed cast types

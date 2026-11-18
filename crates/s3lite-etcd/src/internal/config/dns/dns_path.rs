@@ -5,13 +5,13 @@ use super::*;
 // ---- helpers standing in for Go stdlib / github.com/miekg/dns (not present in Cargo.toml) ----
 
 // Go path.Clean (lexical).
-fn path_clean(p: &str) -> String {
-    if p == "" {
+fn path_clean(path: &str) -> String {
+    if path == "" {
         return ".".to_string();
     }
-    let rooted = p.starts_with('/');
+    let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
+    for seg in path.split('/') {
         match seg {
             "" | "." => {}
             ".." => {
@@ -47,8 +47,8 @@ fn path_join(elems: &[String]) -> String {
 }
 
 // miekg/dns IsFqdn
-fn dns_is_fqdn(s: &str) -> bool {
-    let b = s.as_bytes();
+fn dns_is_fqdn(text: &str) -> bool {
+    let b = text.as_bytes();
     if b.is_empty() || b[b.len() - 1] != b'.' {
         return false;
     }
@@ -62,19 +62,19 @@ fn dns_is_fqdn(s: &str) -> bool {
 }
 
 // miekg/dns Fqdn
-fn dns_fqdn(s: &str) -> String {
-    if dns_is_fqdn(s) {
-        return s.to_string();
+fn dns_fqdn(text: &str) -> String {
+    if dns_is_fqdn(text) {
+        return text.to_string();
     }
-    format!("{s}.")
+    format!("{text}.")
 }
 
 // miekg/dns SplitDomainName
-fn dns_split_domain_name(s: &str) -> Vec<String> {
-    if s.is_empty() {
+fn dns_split_domain_name(text: &str) -> Vec<String> {
+    if text.is_empty() {
         return Vec::new();
     }
-    let body: &str = if dns_is_fqdn(s) { &s[..s.len() - 1] } else { s };
+    let body: &str = if dns_is_fqdn(text) { &text[..text.len() - 1] } else { text };
     if body.is_empty() {
         return Vec::new();
     }
@@ -99,8 +99,8 @@ fn dns_split_domain_name(s: &str) -> Vec<String> {
 
 // msgPath converts a domainname to an etcd path. If s looks like service.staging.skydns.local.,
 // the resulting key will be /skydns/local/skydns/staging/service .
-pub fn msg_path(s: &str, prefix: &str) -> String {
-    let mut l = dns_split_domain_name(s);
+pub fn msg_path(text: &str, prefix: &str) -> String {
+    let mut l = dns_split_domain_name(text);
     l.reverse();
     let mut elems: Vec<String> = vec![ETCD_PATH_SEPARATOR.to_string() + prefix + ETCD_PATH_SEPARATOR];
     elems.extend(l);
@@ -121,8 +121,8 @@ pub fn dns_join(labels: &[&str]) -> String {
 }
 
 // msgUnPath converts a etcd path to domainName.
-pub fn msg_un_path(s: &str) -> String {
-    let mut ks: Vec<&str> = s.trim_matches(|c| ETCD_PATH_SEPARATOR.contains(c)).split(ETCD_PATH_SEPARATOR).collect();
+pub fn msg_un_path(text: &str) -> String {
+    let mut ks: Vec<&str> = text.trim_matches(|c| ETCD_PATH_SEPARATOR.contains(c)).split(ETCD_PATH_SEPARATOR).collect();
     ks.reverse();
     ks.join(".")
 }

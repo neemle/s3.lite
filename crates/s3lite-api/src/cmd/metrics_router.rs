@@ -38,11 +38,11 @@ struct MetricsState {
 type Metrics = State<Arc<MetricsState>>;
 
 impl MetricsState {
-    async fn authorize(&self, r: &RestReq) -> Option<Response> {
+    async fn authorize(&self, rest_request: &RestReq) -> Option<Response> {
         if !self.auth {
             return None;
         }
-        metrics_authorize(&AuthCtx::of(self.app), &r.ctx, &r.head()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
+        metrics_authorize(&AuthCtx::of(self.app), &rest_request.ctx, &rest_request.head()).await.err().map(|error| json_error(&rest_request.ctx, error, rest_request.uri.path()))
     }
 }
 
@@ -60,7 +60,7 @@ async fn scrape(state: &MetricsState, req: Request, source: ScrapeSource) -> Res
     }
     match source.scrape().await {
         Ok(body) => exposition(body, source.func_name),
-        Err(err) => named(source.func_name, json_error(&r.ctx, err, r.uri.path())),
+        Err(error) => named(source.func_name, json_error(&r.ctx, error, r.uri.path())),
     }
 }
 
@@ -71,7 +71,7 @@ async fn legacy(State(state): Metrics, req: Request) -> Response {
     }
     match metrics_legacy_scrape() {
         Ok(body) => exposition(body, "handler.MetricsLegacy"),
-        Err(err) => named("handler.MetricsLegacy", (::http::StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()),
+        Err(error) => named("handler.MetricsLegacy", (::http::StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
     }
 }
 

@@ -7,8 +7,8 @@ use crate::prelude::*;
 pub struct Error(pub String);
 
 impl Error {
-    pub fn new(msg: &str) -> Error {
-        Error(msg.to_string())
+    pub fn new(message: &str) -> Error {
+        Error(message.to_string())
     }
 }
 
@@ -29,18 +29,18 @@ pub const DISABLED: &str = "Disabled";
 pub struct MetricName(pub String);
 
 impl From<String> for MetricName {
-    fn from(s: String) -> Self {
-        MetricName(s)
+    fn from(text: String) -> Self {
+        MetricName(text)
     }
 }
 impl From<&str> for MetricName {
-    fn from(s: &str) -> Self {
-        MetricName(s.to_string())
+    fn from(text: &str) -> Self {
+        MetricName(text.to_string())
     }
 }
 impl From<&String> for MetricName {
-    fn from(s: &String) -> Self {
-        MetricName(s.clone())
+    fn from(text: &String) -> Self {
+        MetricName(text.clone())
     }
 }
 impl std::fmt::Display for MetricName {
@@ -221,16 +221,16 @@ pub fn new_config() -> Config {
 
 // ruleStatusOf maps Options.RuleStatus (S3 client: "enable" | "disable") to the status of the rule; an already spelled out
 // Enabled / Disabled is kept, an empty value means Enabled.
-fn rule_status_of(s: &str) -> Result<String> {
-    match s {
+fn rule_status_of(text: &str) -> Result<String> {
+    match text {
         "" | "enable" | "Enabled" => Ok(ENABLED.to_string()),
         "disable" | "Disabled" => Ok(DISABLED.to_string()),
         _ => Err(Error::new("rule state should be either [enable|disable]").into()),
     }
 }
 
-fn priority_of(s: &str) -> Result<i32> {
-    Ok(s.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
+fn priority_of(text: &str) -> Result<i32> {
+    Ok(text.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
 }
 
 /// The destination (bucket, optional storage class) and the ID of a new rule; a new rule without ID gets a UUID.

@@ -136,9 +136,9 @@ impl Value {
         let int_v = self.to_int();
         let int_a = a.to_int();
         if let (Some(int_v), Some(int_a)) = (int_v, int_a) {
-            let (res, err) = int_arith_op(op, int_v, int_a);
+            let (res, error) = int_arith_op(op, int_v, int_a);
             self.set_int(res);
-            match err {
+            match error {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
@@ -146,9 +146,9 @@ impl Value {
             // Convert arguments to float
             let fl_v = self.to_float().unwrap_or(0.0);
             let fl_a = a.to_float().unwrap_or(0.0);
-            let (res, err) = float_arith_op(op, fl_v, fl_a);
+            let (res, error) = float_arith_op(op, fl_v, fl_a);
             self.set_float(res);
-            match err {
+            match error {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
@@ -176,8 +176,8 @@ pub(crate) fn infer_type_for_arith_op(a: &mut Value) -> Result<()> {
     } else {
         s = format!("{:?}", a.value);
     }
-    let err = anyhow!("Could not convert {s:?} to a number");
-    Err(err_invalid_data_type(err).into())
+    let error = anyhow!("Could not convert {s:?} to a number");
+    Err(err_invalid_data_type(error).into())
 }
 
 // All the bytesTo* functions defined below assume the value is a byte-slice.

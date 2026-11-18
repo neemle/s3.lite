@@ -133,10 +133,10 @@ fn tier_sections_round_trip_through_msgp() {
     assert!(back.unmarshal_msg(&gcs.marshal_msg(Vec::new()).unwrap()).unwrap().is_empty());
     assert_eq!(back, gcs);
 
-    let srv = TierSrv { endpoint: "e".into(), access_key: "a".into(), secret_key: "s".into(), bucket: "b".into(), prefix: "p".into(), region: "r".into(), ..Default::default() };
+    let server = TierSrv { endpoint: "e".into(), access_key: "a".into(), secret_key: "s".into(), bucket: "b".into(), prefix: "p".into(), region: "r".into(), ..Default::default() };
     let mut back = TierSrv::default();
-    assert!(back.unmarshal_msg(&srv.marshal_msg(Vec::new()).unwrap()).unwrap().is_empty());
-    assert_eq!(back, srv);
+    assert!(back.unmarshal_msg(&server.marshal_msg(Vec::new()).unwrap()).unwrap().is_empty());
+    assert_eq!(back, server);
 }
 
 #[test]

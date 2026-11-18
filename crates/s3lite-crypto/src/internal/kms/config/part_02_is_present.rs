@@ -44,8 +44,8 @@ fn drop_implicit_static_key_env() {
     let filename = envname::var(ENV_KMS_SECRET_KEY_FILE).unwrap_or_default();
     if filename == "" {
         envname::remove_var(ENV_KMS_SECRET_KEY_FILE);
-    } else if let Err(err) = std::fs::metadata(&filename)
-        && err.kind() == std::io::ErrorKind::NotFound
+    } else if let Err(error) = std::fs::metadata(&filename)
+        && error.kind() == std::io::ErrorKind::NotFound
     {
         envname::remove_var(ENV_KMS_SECRET_KEY_FILE);
     }
@@ -147,9 +147,9 @@ pub fn is_present() -> Result<bool> {
     Ok(kms_present || static_key_present || kes_present)
 }
 
-pub fn expand_endpoints(s: &str) -> Result<Vec<String>> {
+pub fn expand_endpoints(text: &str) -> Result<Vec<String>> {
     let mut endpoints: Vec<String> = Vec::new();
-    for endpoint in s.split(',') {
+    for endpoint in text.split(',') {
         let endpoint = endpoint.trim();
         if endpoint == "" {
             continue;
@@ -161,7 +161,7 @@ pub fn expand_endpoints(s: &str) -> Result<Vec<String>> {
 
         let pattern = match ellipses::find_ellipses_patterns(endpoint) {
             Ok(p) => p,
-            Err(err) => return Err(anyhow!("kms: invalid endpoint '{}': {}", endpoint, err)),
+            Err(error) => return Err(anyhow!("kms: invalid endpoint '{}': {}", endpoint, error)),
         };
         for p in pattern.expand() {
             endpoints.push(p.join(""));

@@ -28,12 +28,12 @@ pub(crate) fn read_from_secret(sp: &str) -> Result<String> {
     }
     let cred_buf = match std::fs::read(&sp) {
         Ok(b) => b,
-        Err(err) => {
-            if err.kind() == std::io::ErrorKind::NotFound {
+        Err(error) => {
+            if error.kind() == std::io::ErrorKind::NotFound {
                 // ignore if file doesn't exist.
                 return Ok(String::new());
             }
-            return Err(err.into());
+            return Err(error.into());
         }
     };
     Ok(String::from_utf8_lossy(&cred_buf).trim().to_string())
@@ -83,9 +83,9 @@ fn load_env_var_from_secret_file(file_env: &str, value_env: &str) {
 fn load_config_env_file(env_config_file: &str) -> Vec<String> {
     let ekvs = match srv_environ_from_file(env_config_file) {
         Ok(e) => e,
-        Err(err) => {
-            if !os_is_not_exist(&err) {
-                logger::log_fatal(&err, "Unable to read the config environment file", &[]);
+        Err(error) => {
+            if !os_is_not_exist(&error) {
+                logger::log_fatal(&error, "Unable to read the config environment file", &[]);
             }
             Vec::new()
         }
@@ -151,8 +151,8 @@ pub(crate) async fn server_handle_env_vars(app: App) {
     // configured through S3LITE_CONFIG_ENV_FILE. Refuse to start on a malformed
     // allow-list rather than resolve aws:SourceIp and every audit client address
     // by a rule the operator did not write.
-    if let Err(err) = handlers::configure_source_ip_trust() {
-        logger::log_fatal(&err, "Invalid %s value in environment variable", &[&handlers::ENV_TRUSTED_PROXIES]);
+    if let Err(error) = handlers::configure_source_ip_trust() {
+        logger::log_fatal(&error, "Invalid %s value in environment variable", &[&handlers::ENV_TRUSTED_PROXIES]);
     }
 
     handle_server_url_env(app);
@@ -168,11 +168,11 @@ pub(crate) async fn server_handle_env_vars(app: App) {
 }
 
 /// The value of `res`; an error stops the server with `msg`.
-fn fatal_if_err<T>(res: Result<T>, msg: &str) -> T {
+fn fatal_if_err<T>(res: Result<T>, message: &str) -> T {
     match res {
         Ok(v) => v,
-        Err(err) => {
-            logger::log_fatal(&err, msg, &[]);
+        Err(error) => {
+            logger::log_fatal(&error, message, &[]);
             unreachable!()
         }
     }
@@ -186,8 +186,8 @@ fn handle_server_url_env(app: App) {
     let mut u = fatal_if_err(xnet::parse_httpurl(&server_url), "Invalid S3LITE_SERVER_URL value in environment variable");
     // Look for if URL has invalid values and return error.
     if !is_valid_xnet_url_endpoint(&u) {
-        let err = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.string());
-        logger::log_fatal(&err, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
+        let error = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.string());
+        logger::log_fatal(&error, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
     }
     u.path = String::new(); // remove any path component such as `/`
     *app.rt.srv_endpoint.write() = u.string();
@@ -213,8 +213,8 @@ fn handle_root_disk_threshold_env(app: App) {
     }
     match units::parse_bytes(&root_disk_size) {
         Ok(size) => app.rt.root_disk_threshold.store(size, Ordering::SeqCst),
-        Err(err) => {
-            logger::log_fatal(&err, &format!("Invalid {root_disk_size} value in root drive threshold environment variable"), &[]);
+        Err(error) => {
+            logger::log_fatal(&error, &format!("Invalid {root_disk_size} value in root drive threshold environment variable"), &[]);
         }
     }
 }
@@ -249,7 +249,7 @@ async fn handle_public_i_ps_env(app: App) {
         for endpoint in public_i_ps.split(config::VALUE_SEPARATOR) {
             add_public_ip(&mut domain_i_ps, endpoint).await;
         }
-        s3lite_services::envs::types_env::with_endpoint_ctx(app, |srv| update_domain_i_ps(domain_i_ps, srv));
+        s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| update_domain_i_ps(domain_i_ps, server));
     } else {
         // Add found interfaces IP address to global domain IPS,
         // loopback addresses will be naturally dropped.
@@ -257,7 +257,7 @@ async fn handle_public_i_ps_env(app: App) {
         for host in app.rt.endpoints.read().hostnames() {
             domain_i_ps.add_entry(&host);
         }
-        s3lite_services::envs::types_env::with_endpoint_ctx(app, |srv| update_domain_i_ps(domain_i_ps, srv));
+        s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| update_domain_i_ps(domain_i_ps, server));
     }
 }
 
@@ -267,12 +267,12 @@ async fn add_public_ip(domain_i_ps: &mut set::StringSet, endpoint: &str) {
         // Checking if the IP is a DNS entry.
         match GLOBAL_DNS_CACHE.lookup_host(endpoint).await {
             Ok(addrs) => {
-                for addr in addrs.iter() {
-                    domain_i_ps.add_entry(addr);
+                for address in addrs.iter() {
+                    domain_i_ps.add_entry(address);
                 }
             }
-            Err(err) => {
-                logger::fatal_if(Some(&err), "Unable to initialize s3.lite server with [%s] invalid entry found in S3LITE_PUBLIC_IPS", &[&endpoint]);
+            Err(error) => {
+                logger::fatal_if(Some(&error), "Unable to initialize s3.lite server with [%s] invalid entry found in S3LITE_PUBLIC_IPS", &[&endpoint]);
             }
         }
     }
@@ -339,10 +339,10 @@ pub(crate) fn load_root_credentials(app: App) -> auth::Credentials {
         }
     };
     if env::is_set(config::ENV_ACCESS_KEY) && env::is_set(config::ENV_SECRET_KEY) {
-        let msg = format!("WARNING: {} and {} are deprecated.\n         Please use {} and {}",
+        let message = format!("WARNING: {} and {} are deprecated.\n         Please use {} and {}",
             config::ENV_ACCESS_KEY, config::ENV_SECRET_KEY,
             config::ENV_ROOT_USER, config::ENV_ROOT_PASSWORD);
-        logger::info(&color::red_bold(&msg), &[]);
+        logger::info(&color::red_bold(&message), &[]);
     }
     app.iam.cred_via_env.store(true, Ordering::SeqCst);
     cred
@@ -371,12 +371,12 @@ pub(crate) async fn auto_generate_root_credentials(app: App) -> auth::Credential
 
     let a_key = match kms_inst.mac(&mut kms::MACRequest { message: b"root access key".to_vec(), ..Default::default() }).await {
         Ok(k) => k,
-        Err(err) => {
-            if is_err_ignored(&err, &[&kes::ERR_NOT_ALLOWED, &kms::ERR_NOT_SUPPORTED, &kms::ERR_PERMISSION]) {
+        Err(error) => {
+            if is_err_ignored(&error, &[&kes::ERR_NOT_ALLOWED, &kms::ERR_NOT_SUPPORTED, &kms::ERR_PERMISSION]) {
                 // If we don't have permission to compute the HMAC, don't change the cred.
                 return app.iam.active_cred.read().clone();
             }
-            logger::log_fatal(&err, "Unable to generate root access key using KMS", &[]);
+            logger::log_fatal(&error, "Unable to generate root access key using KMS", &[]);
             unreachable!()
         }
     };

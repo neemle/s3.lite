@@ -49,7 +49,7 @@ struct JSONPump<T: Maskable, M: Maskable> {
 impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'static> JSONPump<T, M> {
     // Read from the subscriber channel and write to the output channel until cancelled or closed.
     async fn run(mut self) {
-        let mut buf: Vec<u8> = Vec::new();
+        let mut buffer: Vec<u8> = Vec::new();
         loop {
             let next = tokio::select! {
                 _ = self.done.cancelled() => None,
@@ -58,24 +58,24 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
             let Some(v) = next else {
                 return self.cleanup();
             };
-            if !self.forward(&mut buf, &v).await {
+            if !self.forward(&mut buffer, &v).await {
                 return self.cleanup();
             }
         }
     }
 
     // forward - encodes one item and sends it; false when the pump has to stop.
-    async fn forward(&self, buf: &mut Vec<u8>, v: &T) -> bool {
-        buf.clear();
+    async fn forward(&self, buffer: &mut Vec<u8>, v: &T) -> bool {
+        buffer.clear();
         // enc.Encode(v) writes the JSON followed by a newline
-        if serde_json::to_writer(&mut *buf, v).is_err() {
+        if serde_json::to_writer(&mut *buffer, v).is_err() {
             return false;
         }
-        buf.push(b'\n');
+        buffer.push(b'\n');
 
         let mut out = (self.byte_buffer)();
         out.clear();
-        out.extend_from_slice(buf);
+        out.extend_from_slice(buffer);
         tokio::select! {
             _ = self.out.send(out) => true,
             _ = self.done.cancelled() => false,
@@ -138,21 +138,21 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
         mask: M,
         sub_ch: mpsc::Sender<Vec<u8>>,
         done_ch: CancellationToken,
-        opts: SubscribeJSONOpts<T>,
+        options: SubscribeJSONOpts<T>,
     ) -> Result<()>
     where
         T: Serialize,
     {
         let (sub_ch_tx, sub_ch_t) = mpsc::channel::<T>(10000);
-        let sub = self.add_sub(&mask, sub_ch_tx, opts.filter)?;
-        let tracked = opts.tracker.as_ref().map(TaskTracker::token);
+        let sub = self.add_sub(&mask, sub_ch_tx, options.filter)?;
+        let tracked = options.tracker.as_ref().map(TaskTracker::token);
         let pump = JSONPump {
             ps: self.clone(),
             sub,
             rx: sub_ch_t,
             out: sub_ch,
             done: done_ch,
-            byte_buffer: opts.byte_buffer.unwrap_or(default_byte_buffer),
+            byte_buffer: options.byte_buffer.unwrap_or(default_byte_buffer),
             _tracked: tracked,
         };
         tokio::spawn(pump.run());

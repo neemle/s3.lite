@@ -91,12 +91,12 @@ pub use s3lite_types::reloc::iam::IamRevision;
 
 pub(crate) async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<IamRevision> {
     let mut r = IamRevision::default();
-    let mut err = store.load_iam_config(ctx, &mut r, path).await;
-    if let Err(e) = &err
+    let mut error = store.load_iam_config(ctx, &mut r, path).await;
+    if let Err(e) = &error
         && s3lite_errkit::has(e, &ConfigError::NotFound) {
-            err = Ok(());
+            error = Ok(());
         }
-    err.map(|_| r)
+    error.map(|_| r)
 }
 
 impl IAMStoreSys {

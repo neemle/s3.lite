@@ -11,11 +11,11 @@ use http::Method;
 pub const UNAVAILABLE: &str = "offline";
 
 /// The reply of a probe that failed with an API error: HEAD carries the status only.
-fn failed(r: &RestReq, err: APIError) -> Response {
-    if r.method == Method::HEAD {
-        return status_reply(err.http_status_code as u16);
+fn failed(rest_request: &RestReq, error: APIError) -> Response {
+    if rest_request.method == Method::HEAD {
+        return status_reply(error.http_status_code as u16);
     }
-    json_error(&r.ctx, err, r.uri.path())
+    json_error(&rest_request.ctx, error, rest_request.uri.path())
 }
 
 /// The object layer, once the server, the bucket metadata and IAM are initialized; else the 503 that says what is
@@ -39,8 +39,8 @@ pub fn check_health(app: &AppState) -> std::result::Result<Arc<dyn ObjectLayer>,
     Ok(obj_layer)
 }
 
-fn health_options(r: &RestReq) -> HealthOptions {
-    HealthOptions { maintenance: r.form("maintenance") == "true", deployment_type: r.form("deployment-type"), ..Default::default() }
+fn health_options(rest_request: &RestReq) -> HealthOptions {
+    HealthOptions { maintenance: rest_request.form("maintenance") == "true", deployment_type: rest_request.form("deployment-type"), ..Default::default() }
 }
 
 /// The answer of a cluster probe: 200 when healthy; else 503, or 412 when the probe is a maintenance check (the
@@ -63,38 +63,38 @@ fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_
 }
 
 // ClusterCheckHandler returns if the server is ready for requests.
-pub(crate) async fn cluster_check_handler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let obj_layer = match check_health(app) {
         Ok(o) => o,
         Err(resp) => return named("health.Cluster", resp),
     };
-    let ctx = r.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
-    let opts = health_options(&r);
-    let result = obj_layer.health(&ctx, opts.clone()).await;
+    let ctx = rest_request.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
+    let options = health_options(&rest_request);
+    let result = obj_layer.health(&ctx, options.clone()).await;
     ctx.cancel();
-    let mut resp = cluster_answer(result.healthy, opts.maintenance);
+    let mut resp = cluster_answer(result.healthy, options.maintenance);
     cluster_headers(&mut resp, xhttp::SRV_WRITE_QUORUM, result.write_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.Cluster", resp)
 }
 
 // ClusterReadCheckHandler returns if the server is ready for read requests.
-pub(crate) async fn cluster_read_check_handler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let obj_layer = match check_health(app) {
         Ok(o) => o,
         Err(resp) => return named("health.ClusterRead", resp),
     };
-    let ctx = r.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
-    let opts = health_options(&r);
-    let result = obj_layer.health(&ctx, opts.clone()).await;
+    let ctx = rest_request.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
+    let options = health_options(&rest_request);
+    let result = obj_layer.health(&ctx, options.clone()).await;
     ctx.cancel();
-    let mut resp = cluster_answer(result.healthy_read, opts.maintenance);
+    let mut resp = cluster_answer(result.healthy_read, options.maintenance);
     cluster_headers(&mut resp, xhttp::SRV_READ_QUORUM, result.read_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.ClusterRead", resp)
 }
 
 /// 503 when the request queue is over capacity.
-fn busy(app: &AppState, r: &RestReq) -> Option<Response> {
-    ((app.tele.http_stats.load_requests_in_queue() as isize) > app.cfg.api_config.get_requests_pool_capacity()).then(|| failed(r, get_api_error(ERR_BUSY)))
+fn busy(app: &AppState, rest_request: &RestReq) -> Option<Response> {
+    ((app.tele.http_stats.load_requests_in_queue() as isize) > app.cfg.api_config.get_requests_pool_capacity()).then(|| failed(rest_request, get_api_error(ERR_BUSY)))
 }
 
 /// A reply that says the server is not initialized yet (the probes still answer).
@@ -106,25 +106,25 @@ fn flag_offline(app: &AppState, mut resp: Response) -> Response {
 }
 
 /// Whether the dependencies the server is configured with answer: KMS and etcd.
-async fn dependencies_ready(app: &AppState, r: &RestReq) -> std::result::Result<(), Response> {
+async fn dependencies_ready(app: &AppState, rest_request: &RestReq) -> std::result::Result<(), Response> {
     let gkms = app.cfg.kms.read().clone();
     if let Some(gkms) = gkms {
-        let ctx = r.ctx.with_timeout(Duration::from_secs(60));
+        let ctx = rest_request.ctx.with_timeout(Duration::from_secs(60));
         let request = &mut kms::GenerateKeyRequest { associated_data: kms::Context::from([("healthcheck".to_string(), String::new())]), ..Default::default() };
         let res = gkms.generate_key(request).await;
         ctx.cancel();
-        if let Err(err) = res {
-            return Err(failed(r, to_api_error(&r.ctx, &err)));
+        if let Err(error) = res {
+            return Err(failed(rest_request, to_api_error(&rest_request.ctx, &error)));
         }
     }
     let etcd_client = app.cfg.etcd_client.read().clone();
     if let Some(etcd_client) = etcd_client {
         // Borrowed from https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
-        let ctx = r.ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let ctx = rest_request.ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let res = etcd_client.get("health").await;
         ctx.cancel();
-        if let Err(err) = res {
-            return Err(failed(r, to_api_error(&r.ctx, &err)));
+        if let Err(error) = res {
+            return Err(failed(rest_request, to_api_error(&rest_request.ctx, &error)));
         }
     }
     Ok(())
@@ -132,20 +132,20 @@ async fn dependencies_ready(app: &AppState, r: &RestReq) -> std::result::Result<
 
 // ReadinessCheckHandler checks whether s3.lite is up and ready to serve requests.
 // It also checks whether the KMS is available and whether etcd is reachable, if configured.
-pub(crate) async fn readiness_check_handler(app: &AppState, r: RestReq) -> Response {
-    let resp = if r.header(xhttp::SRV_PEER_CALL) != "" {
+pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
-    } else if let Some(resp) = busy(app, &r) {
+    } else if let Some(resp) = busy(app, &rest_request) {
         resp
     } else {
-        dependencies_ready(app, &r).await.map_or_else(|resp| resp, |()| status_reply(200))
+        dependencies_ready(app, &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
     named("health.Readiness", flag_offline(app, resp))
 }
 
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
-pub(crate) async fn liveness_check_handler(app: &AppState, r: RestReq) -> Response {
-    let resp = if r.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(app, &r).unwrap_or_else(|| status_reply(200)) };
+pub(crate) async fn liveness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(app, &rest_request).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flag_offline(app, resp))
 }

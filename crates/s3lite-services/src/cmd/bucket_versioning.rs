@@ -18,8 +18,8 @@ impl BucketVersioningSys {
         let sys = self;
         let vc = match sys.get_value(bucket).await {
             Ok(vc) => vc,
-            Err(err) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 // Go would nil-deref here if CriticalIf returned
                 unreachable!()
             }
@@ -34,8 +34,8 @@ impl BucketVersioningSys {
         let sys = self;
         let vc = match sys.get_value(bucket).await {
             Ok(vc) => vc,
-            Err(err) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 unreachable!()
             }
         };
@@ -47,8 +47,8 @@ impl BucketVersioningSys {
         let sys = self;
         let vc = match sys.get_value(bucket).await {
             Ok(vc) => vc,
-            Err(err) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 unreachable!()
             }
         };
@@ -61,8 +61,8 @@ impl BucketVersioningSys {
         let sys = self;
         let vc = match sys.get_value(bucket).await {
             Ok(vc) => vc,
-            Err(err) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&err), &[]);
+            Err(error) => {
+                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                 unreachable!()
             }
         };
@@ -86,7 +86,7 @@ impl BucketVersioningSys {
 }
 
 /// NewBucketVersioningSys - creates new versioning system.
-pub fn new_bucket_versioning_sys_over(meta: BucketMetaSlot, rt: &'static RuntimeState) -> BucketVersioningSys {
-    BucketVersioningSys { meta, rt }
+pub fn new_bucket_versioning_sys_over(metadata: BucketMetaSlot, runtime: &'static RuntimeState) -> BucketVersioningSys {
+    BucketVersioningSys { meta: metadata, rt: runtime }
 }
 

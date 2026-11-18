@@ -12,8 +12,8 @@ pub enum SaslMechanism {
 
 impl SaslMechanism {
     /// `sha256` / `sha512` select SCRAM, everything else is PLAIN.
-    pub fn from_setting(s: &str) -> SaslMechanism {
-        match s.to_lowercase().as_str() {
+    pub fn from_setting(text: &str) -> SaslMechanism {
+        match text.to_lowercase().as_str() {
             "sha512" => SaslMechanism::ScramSha512,
             "sha256" => SaslMechanism::ScramSha256,
             _ => SaslMechanism::Plain,
@@ -40,8 +40,8 @@ pub enum Compression {
 }
 
 impl Compression {
-    pub fn from_setting(s: &str) -> Option<Compression> {
-        Some(match s.to_lowercase().as_str() {
+    pub fn from_setting(text: &str) -> Option<Compression> {
+        Some(match text.to_lowercase().as_str() {
             "none" => Compression::None,
             "gzip" => Compression::Gzip,
             "snappy" => Compression::Snappy,

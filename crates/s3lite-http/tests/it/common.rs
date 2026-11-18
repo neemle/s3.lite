@@ -12,12 +12,12 @@ pub async fn serve(app: axum::Router) -> (Arc<xhttp::Server>, SocketAddr) {
     let mut srv = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
     srv.use_fallback(app);
     let srv = Arc::new(srv);
-    let run = srv.initialize(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
+    let run = srv.initialize(&Ctx::background(), |address: &str, err: &anyhow::Error| panic!("listen {address}: {err}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
-    (srv, addr)
+    let address = srv.listener.lock().as_ref().unwrap().addrs()[0];
+    (srv, address)
 }
 
 /// A parsed HTTP/1.1 answer.
@@ -73,31 +73,31 @@ fn dechunk(mut rest: &[u8]) -> Vec<u8> {
 }
 
 /// One request on its own connection (`Connection: close`); the whole answer up to EOF.
-pub async fn get_raw(addr: SocketAddr, path: &str) -> Vec<u8> {
-    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+pub async fn get_raw(address: SocketAddr, path: &str) -> Vec<u8> {
+    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
     s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut out = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
     out
 }
 
-pub async fn get(addr: SocketAddr, path: &str) -> Reply {
-    parse_reply(&get_raw(addr, path).await)
+pub async fn get(address: SocketAddr, path: &str) -> Reply {
+    parse_reply(&get_raw(address, path).await)
 }
 
 /// Reads from `s` until the buffer holds a whole reply with a Content-Length body (keep-alive connections).
 pub async fn read_reply(s: &mut tokio::net::TcpStream) -> Reply {
-    let mut buf = Vec::new();
-    let mut tmp = [0u8; 4096];
+    let mut buffer = Vec::new();
+    let mut temporary = [0u8; 4096];
     loop {
-        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut tmp)).await.expect("reply timed out").unwrap();
-        assert!(n > 0, "connection closed before a whole reply: {:?}", String::from_utf8_lossy(&buf));
-        buf.extend_from_slice(&tmp[..n]);
-        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            let r = parse_reply(&buf[..end + 4]);
+        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut temporary)).await.expect("reply timed out").unwrap();
+        assert!(n > 0, "connection closed before a whole reply: {:?}", String::from_utf8_lossy(&buffer));
+        buffer.extend_from_slice(&temporary[..n]);
+        if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            let r = parse_reply(&buffer[..end + 4]);
             let want: usize = r.header("content-length").map(|v| v.parse().unwrap()).unwrap_or(0);
-            if buf.len() >= end + 4 + want {
-                return parse_reply(&buf[..end + 4 + want]);
+            if buffer.len() >= end + 4 + want {
+                return parse_reply(&buffer[..end + 4 + want]);
             }
         }
     }

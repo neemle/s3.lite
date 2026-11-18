@@ -34,12 +34,12 @@ struct RealtimeMetricsOut<'a> {
 // encoding/json writes map keys sorted.
 type SerResult<S> = std::result::Result<<S as serde::Serializer>::Ok, <S as serde::Serializer>::Error>;
 
-fn sorted_ref<S: serde::Serializer, V: Serialize>(m: &&HashMap<String, V>, s: S) -> SerResult<S> {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_ref<S: serde::Serializer, V: Serialize>(map: &&HashMap<String, V>, s: S) -> SerResult<S> {
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
-fn sorted_jobs<S: serde::Serializer, V: Serialize>(m: &HashMap<String, V>, s: S) -> SerResult<S> {
-    s.collect_map(m.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_jobs<S: serde::Serializer, V: Serialize>(map: &HashMap<String, V>, s: S) -> SerResult<S> {
+    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Go decodes `null` into a nil slice / map, so every member is optional here.
@@ -75,8 +75,8 @@ impl Serialize for RealtimeMetrics {
 }
 
 impl<'de> Deserialize<'de> for RealtimeMetrics {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let w = RealtimeMetricsIn::deserialize(d)?;
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let w = RealtimeMetricsIn::deserialize(deserializer)?;
         Ok(RealtimeMetrics {
             realtime_metrics: admin_types::RealtimeMetrics {
                 errors: w.errors.unwrap_or_default(),
@@ -126,7 +126,7 @@ impl RealtimeMetrics {
                 jobs.collected_at = other_jobs.collected_at;
             }
             for (id, job) in other_jobs.jobs.iter() {
-                let replace = jobs.jobs.get(id).is_none_or(|cur| job.job_metric.last_update >= cur.job_metric.last_update);
+                let replace = jobs.jobs.get(id).is_none_or(|current| job.job_metric.last_update >= current.job_metric.last_update);
                 if replace {
                     jobs.jobs.insert(id.clone(), job.clone());
                 }

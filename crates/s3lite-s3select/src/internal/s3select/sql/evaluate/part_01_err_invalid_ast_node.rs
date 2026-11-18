@@ -136,8 +136,8 @@ impl Like {
         infer_type_as_string(arg);
 
         let Some(s) = arg.to_string() else {
-            let err = err_like_non_str_arg();
-            return Err(err_like_invalid_inputs(err).into());
+            let error = err_like_non_str_arg();
+            return Err(err_like_invalid_inputs(error).into());
         };
 
         let mut pattern = self.pattern.as_ref().unwrap().eval_node(r, table_alias)?;
@@ -146,8 +146,8 @@ impl Like {
         infer_type_as_string(&mut pattern);
 
         let Some(pattern_str) = pattern.to_string() else {
-            let err = err_like_non_str_arg();
-            return Err(err_like_invalid_inputs(err).into());
+            let error = err_like_non_str_arg();
+            return Err(err_like_invalid_inputs(error).into());
         };
 
         let escape = RUNE_ZERO;
@@ -157,13 +157,13 @@ impl Like {
             infer_type_as_string(&mut escape_val);
 
             let Some(escape_str) = escape_val.to_string() else {
-                let err = err_like_non_str_arg();
-                return Err(err_like_invalid_inputs(err).into());
+                let error = err_like_non_str_arg();
+                return Err(err_like_invalid_inputs(error).into());
             };
 
             if escape_str.chars().count() > 1 {
-                let err = err_like_invalid_escape();
-                return Err(err_like_invalid_inputs(err).into());
+                let error = err_like_invalid_escape();
+                return Err(err_like_invalid_inputs(error).into());
             }
         }
 

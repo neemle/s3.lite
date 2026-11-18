@@ -73,7 +73,7 @@ impl Config {
         };
         match prov.lookup_user(userid).await {
             Ok(user) => return Ok(user),
-            Err(err) if !provider::is_err_access_token_expired(&err) => return Err(err),
+            Err(error) if !provider::is_err_access_token_expired(&error) => return Err(error),
             Err(_) => {}
         }
         // err == provider.ErrAccessTokenExpired

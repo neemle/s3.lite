@@ -101,9 +101,9 @@ impl ConnMeta {
         if self.h2 {
             return Err(anyhow!("http: HTTP/2 connections cannot be upgraded"));
         }
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        *self.upgrade.lock() = Some(tx);
-        Ok(rx)
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        *self.upgrade.lock() = Some(sender);
+        Ok(receiver)
     }
 }
 

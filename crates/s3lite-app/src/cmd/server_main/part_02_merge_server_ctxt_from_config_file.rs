@@ -15,9 +15,9 @@ use s3lite_api::pkg::env;
 use super::*;
 
 pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut ServerCtxt) -> Result<()> {
-    let rd = xioutil::read_file(config_file)?;
+    let reader = xioutil::read_file(config_file)?;
 
-    let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&rd)?;
+    let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&reader)?;
 
     match cv.version.as_str() {
         "v1" | "v2" => {}
@@ -26,7 +26,7 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
         }
     }
 
-    let cf_common: config::ServerConfigCommon = serde_yaml_ng::from_slice(&rd)?;
+    let cf_common: config::ServerConfigCommon = serde_yaml_ng::from_slice(&reader)?;
 
     config_common_to_srv_ctx(cf_common, ctxt);
 
@@ -34,8 +34,8 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
     let set_drive_count = v as u64;
 
     let pools = match cv.version.as_str() {
-        "v1" => pools_of_config_v1(&rd, set_drive_count)?,
-        "v2" => pools_of_config_v2(&rd, set_drive_count)?,
+        "v1" => pools_of_config_v1(&reader, set_drive_count)?,
+        "v2" => pools_of_config_v2(&reader, set_drive_count)?,
         _ => Vec::new(),
     };
     ctxt.layout = build_disks_layout_from_conf_file(&pools)?;
@@ -43,8 +43,8 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
 }
 
 /// The pools of a version 1 config file: the list of arguments of each pool.
-fn pools_of_config_v1(rd: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
-    let cf_v1: config::ServerConfigV1 = serde_yaml_ng::from_slice(rd)?;
+fn pools_of_config_v1(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
+    let cf_v1: config::ServerConfigV1 = serde_yaml_ng::from_slice(reader)?;
 
     let mut pools = Vec::with_capacity(cf_v1.pools.len());
     for list in cf_v1.pools.iter() {
@@ -57,8 +57,8 @@ fn pools_of_config_v1(rd: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> 
 }
 
 /// The pools of a version 2 config file: the arguments and the set drive count of each pool (the environment wins).
-fn pools_of_config_v2(rd: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
-    let cf: config::ServerConfig = serde_yaml_ng::from_slice(rd)?;
+fn pools_of_config_v2(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
+    let cf: config::ServerConfig = serde_yaml_ng::from_slice(reader)?;
 
     let mut pools = Vec::with_capacity(cf.pools.len());
     for list in cf.pools.iter() {
@@ -118,16 +118,16 @@ fn load_tls_and_root_c_as(app: App) {
             *app.rt.tls_certs.write() = tls_certs.map(Arc::new);
             app.rt.is_tls.store(is_tls, Ordering::SeqCst);
         }
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Unable to load the TLS configuration", &[]);
+        Err(error) => {
+            logger::fatal_if(Some(&error), "Unable to load the TLS configuration", &[]);
         }
     }
 
     // Check and load Root CAs.
     let mut root_c_as = match certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()) {
         Ok(r) => r,
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Failed to read root CAs (%v)", &[&err]);
+        Err(error) => {
+            logger::fatal_if(Some(&error), "Failed to read root CAs (%v)", &[&error]);
             unreachable!()
         }
     };
@@ -145,10 +145,10 @@ fn load_tls_and_root_c_as(app: App) {
 /// Create the endpoints of the layout and record the setup type they make.
 fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) {
     let setup_type: SetupType;
-    match s3lite_services::envs::types_env::with_endpoint_ctx(app, |srv| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, srv)) {
-        Ok((endpoints, st)) => {
+    match s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server)) {
+        Ok((endpoints, state)) => {
             *app.rt.endpoints.write() = endpoints;
-            setup_type = st;
+            setup_type = state;
         }
         Err(err) => {
             logger::fatal_if(Some(&err), "Invalid command line arguments", &[]);
@@ -213,8 +213,8 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
 
         // Upon success migrating the config, initialize all sub-systems
         // if all sub-systems initialized successfully return right away
-        let err = init_config_subsystem(app, ctx.clone(), new_object.clone()).await;
-        let err = match err {
+        let error = init_config_subsystem(app, ctx.clone(), new_object.clone()).await;
+        let error = match error {
             Ok(()) => {
                 // All successful return.
                 if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
@@ -226,14 +226,14 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
             Err(e) => e,
         };
 
-        if config_retriable_errors(Some(&err)) {
-            logger::info("Waiting for all s3.lite subsystems to initialize; possible cause: %v", &[&err]);
+        if config_retriable_errors(Some(&error)) {
+            logger::info("Waiting for all s3.lite subsystems to initialize; possible cause: %v", &[&error]);
             tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>() * 5.0)).await;
             continue;
         }
 
         // Any other unhandled return right here.
-        return Err(anyhow!("Unable to initialize sub-systems: {err}"));
+        return Err(anyhow!("Unable to initialize sub-systems: {error}"));
     }
 }
 
@@ -246,16 +246,16 @@ pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dy
 
     // Initialize config system.
     let cfg_sys = app.cfg.config_sys.read().clone().unwrap();
-    if let Err(err) = cfg_sys.initialize(Some(&*new_object)).await {
+    if let Err(error) = cfg_sys.initialize(Some(&*new_object)).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.
-        let is_migration_err = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&err).is_some();
-        if config_retriable_errors(Some(&err)) || is_migration_err {
-            return Err(err.context("Unable to initialize config system"));
+        let is_migration_err = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&error).is_some();
+        if config_retriable_errors(Some(&error)) || is_migration_err {
+            return Err(error.context("Unable to initialize config system"));
         }
 
         // Any other config errors we simply print a message and proceed forward.
-        config_log_if(&ctx, Some(&err.context("Unable to initialize config, some features may be missing")), &[]);
+        config_log_if(&ctx, Some(&error.context("Unable to initialize config, some features may be missing")), &[]);
     }
 
     Ok(())

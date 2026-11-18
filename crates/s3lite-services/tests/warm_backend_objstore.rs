@@ -72,11 +72,11 @@ async fn remove_and_in_use() {
 #[tokio::test]
 async fn a_missing_object_is_object_not_found() {
     let (t, _) = tier("");
-    let err = match t.get("nope", 0, 0).await {
+    let error = match t.get("nope", 0, 0).await {
         Ok(_) => panic!("expected an error"),
         Err(e) => e,
     };
-    assert!(s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some(), "{err:#}");
+    assert!(s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some(), "{error:#}");
 }
 
 #[test]
