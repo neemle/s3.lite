@@ -57,18 +57,11 @@ impl ErasureObjects {
         &self.deps.sys
     }
 
-    // The getXxx fields are Go func fields; call sites use `er.getDisks()` as well as `(er.getDisks)()`.
     pub fn get_disks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         (self.get_disks)()
     }
-    pub fn get_lockers(&self) -> (Vec<Arc<dyn dsync::NetLocker>>, String) {
-        (self.get_lockers)()
-    }
     pub fn get_endpoints(&self) -> Vec<Endpoint> {
         (self.get_endpoints)()
-    }
-    pub fn get_endpoint_strings(&self) -> Vec<String> {
-        (self.get_endpoint_strings)()
     }
 
     // NewNSLock - initialize a new namespace RWLocker instance.

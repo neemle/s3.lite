@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
-use rand::seq::SliceRandom;
 use tokio::sync::mpsc;
 use super::*;
 use super::namespace_scan::{NamespaceScan, ScanCycle};
@@ -23,15 +22,7 @@ impl ErasureObjects {
         let disks = (er.get_disks)();
         let endpoints = (er.get_endpoints)();
 
-        let mut local_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
-        let mut local_endpoints: Vec<Endpoint> = vec![];
-
-        for (i, endpoint) in endpoints.iter().enumerate() {
-            if endpoint.is_local {
-                local_disks.push(disks[i].clone());
-                local_endpoints.push(endpoint.clone());
-            }
-        }
+        let (local_disks, local_endpoints): (Vec<Option<Arc<dyn StorageAPI>>>, Vec<Endpoint>) = disks.into_iter().zip(endpoints).filter(|(_, endpoint)| endpoint.is_local).unzip();
 
         get_storage_info(&local_disks, &local_endpoints, metrics).await
     }
@@ -41,7 +32,7 @@ impl ErasureObjects {
     // - Non-scanning disks
     // - Non-healing disks
     // - Healing disks (if inclHealing is true)
-    pub(crate) async fn get_online_disks_with_healing_and_info(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
+    pub async fn get_online_disks_with_healing_and_info(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
         let disks = (self.get_disks)();
         let infos = Self::probe_disk_infos(&disks).await;
         let mut tiers = DiskTiers::default();
@@ -52,22 +43,7 @@ impl ErasureObjects {
     }
 
     async fn probe_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<DiskInfo> {
-        let mut order: Vec<usize> = (0..disks.len()).collect();
-        order.shuffle(&mut rand::rng());
-        let probes: Vec<_> = order
-            .into_iter()
-            .map(|index| {
-                let disk = disks[index].clone();
-                tokio::spawn(async move { (index, Self::probe_disk(disk).await) })
-            })
-            .collect();
-        let mut infos: Vec<DiskInfo> = vec![DiskInfo::default(); disks.len()];
-        for probe in probes {
-            if let Ok((index, info)) = probe.await {
-                infos[index] = info;
-            }
-        }
-        infos
+        futures::future::join_all(disks.iter().cloned().map(Self::probe_disk)).await
     }
 
     /// The info of one disk; a disk that is missing or unreachable (unformatted or not accessible) carries the reason in `error`.
@@ -78,7 +54,7 @@ impl ErasureObjects {
         disk.disk_info(&Ctx::background(), DiskInfoOptions::default()).await.unwrap_or_else(|err| DiskInfo { error: err.to_string(), ..Default::default() })
     }
 
-    pub(crate) async fn get_online_disks_with_healing(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
+    pub async fn get_online_disks_with_healing(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
         let er = self;
         let (new_disks, _, healing) = er.get_online_disks_with_healing_and_info(incl_healing).await;
         (new_disks, healing > 0)
@@ -164,7 +140,7 @@ impl DiskTiers {
         // Check if one of the drives in the set is being healed.
         // this information is used by scanner to skip healing
         // this erasure set while it calculates the usage.
-        if !info.error.is_empty() || disk.is_none() {
+        if !info.error.is_empty() {
             return;
         }
         let (is_healing, is_scanning) = (info.healing, info.scanning);

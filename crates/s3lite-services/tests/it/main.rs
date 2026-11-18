@@ -8,6 +8,7 @@ mod erasure_set;
 mod faulty_drive;
 mod healing;
 mod multipart;
+mod multipart_listing;
 mod prelude;
 mod remote_s3;
 mod replication;

@@ -14,6 +14,7 @@ pub struct DriveSet {
     pub set: Arc<ErasureObjects>,
     pub drives: Vec<Arc<FaultyDrive>>,
     directories: Vec<PathBuf>,
+    slots: Arc<parking_lot::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>>,
 }
 
 impl DriveSet {
@@ -26,10 +27,25 @@ impl DriveSet {
         let real = (base.get_disks)();
         let directories = real.iter().map(|disk| PathBuf::from(disk.as_ref().expect("an online drive").endpoint().path.clone())).collect();
         let drives: Vec<Arc<FaultyDrive>> = real.into_iter().map(|disk| FaultyDrive::over(disk.expect("an online drive"))).collect();
-        let handles: Vec<Option<Arc<dyn StorageAPI>>> = drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect();
+        let slots: Arc<parking_lot::Mutex<Vec<Option<Arc<dyn StorageAPI>>>>> = Arc::new(parking_lot::Mutex::new(drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect()));
         let mut set = (*base).clone();
-        set.get_disks = Arc::new(move || handles.clone());
-        DriveSet { server, set: Arc::new(set), drives, directories }
+        let reading = slots.clone();
+        set.get_disks = Arc::new(move || reading.lock().clone());
+        DriveSet { server, set: Arc::new(set), drives, directories, slots }
+    }
+
+    /// The drive is gone from the set altogether: its slot is empty.
+    pub fn vanish(&self, drive: usize) {
+        self.slots.lock()[drive] = None;
+    }
+
+    /// The set again over the same drives, with the namespace locks of a distributed deployment: taken at one locker.
+    pub fn with_distributed_locks(&self) -> Arc<ErasureObjects> {
+        let locker: Arc<dyn s3lite_services::internal::dsync::NetLocker> = Arc::new(LocalLocker::new(self.server.app));
+        let mut set = (*self.set).clone();
+        set.ns_mutex = new_ns_lock(true);
+        set.get_lockers = Arc::new(move || (vec![locker.clone()], "owner".to_string()));
+        Arc::new(set)
     }
 
     /// Stores an object in the set.
