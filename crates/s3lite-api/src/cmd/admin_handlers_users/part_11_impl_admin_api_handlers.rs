@@ -114,8 +114,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn import_iamv2(&self, mut call: AdminCall) -> AdminResult {
         // Validate signature, permissions and get current object layer instance.
         call.auth(policy::IMPORT_IAM_ACTION).await?;
-        let data = call.body(MAX_IAM_IMPORT_SIZE).await.map_err(|_| call.fail(ERR_INVALID_REQUEST))?;
-        let mut zr = ZipIn::new(data.to_vec()).map_err(|_| call.fail(ERR_INVALID_REQUEST))?;
+        let mut zr = call.body(MAX_IAM_IMPORT_SIZE).await.and_then(|data| ZipIn::new(data.to_vec()).map_err(|_| call.fail(ERR_INVALID_REQUEST)))?;
         let mut res = IamImport::default();
 
         self.import_policies(&call, &mut zr, &mut res).await?;

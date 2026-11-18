@@ -146,7 +146,7 @@ impl AdminAPIHandlers {
     async fn parent_policy(&self, call: &AdminCall, target_cred: &auth::Credentials) -> std::result::Result<policy::Policy, AdminErr> {
         let iam = &self.app.iam.iam_sys;
         let policies_names = iam.policy_db_get(&target_cred.parent_user, &target_cred.groups).await.map_err(|error| call.fail_err(&error))?;
-        iam.get_combined_policy(&policies_names).await.map_err(|error| call.fail_err(&error))
+        call.or_fail(iam.get_combined_policy(&policies_names).await)
     }
 
     /// The type of the access key and its session policy; any other kind of credential is no access key.

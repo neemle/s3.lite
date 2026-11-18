@@ -35,7 +35,9 @@ impl AdminAPIHandlers {
         let access_key = call.var("accessKey");
         let iam = &self.app.iam.iam_sys;
         // Neither temporary credentials nor service accounts: this API removes internal users only.
-        if call.or_fail(iam.is_temp_user(&access_key))?.0 || call.or_fail(iam.is_service_account(&access_key))?.0 {
+        // (the user is known by now: the lookup of its kind cannot fail)
+        let is_temp = call.or_fail(iam.is_temp_user(&access_key))?.0;
+        if is_temp || iam.is_service_account(&access_key).is_ok_and(|(is_service_account, _)| is_service_account) {
             return Err(call.not_allowed());
         }
         // Nobody removes themselves (the root user is no user of the IAM, the check above refuses it).

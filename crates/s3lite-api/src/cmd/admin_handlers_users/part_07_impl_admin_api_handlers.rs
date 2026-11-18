@@ -82,7 +82,7 @@ impl AdminAPIHandlers {
                 call.fail_err(&error)
             })?
         };
-        iam.iam_sys.get_combined_policy(&policies).await.map_err(|error| call.fail_err(&error))
+        call.or_fail(iam.iam_sys.get_combined_policy(&policies).await)
     }
 
     /// Whether the caller may read and write the bucket (listing and location, put object).
