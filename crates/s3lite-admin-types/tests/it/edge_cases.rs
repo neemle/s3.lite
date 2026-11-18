@@ -51,6 +51,14 @@ fn the_average_of_a_timed_action_is_its_time_over_its_count() {
 }
 
 #[test]
+fn a_static_name_is_read_from_text_only() {
+    assert!(serde_json::from_str::<BackendTypeName>("5").is_err());
+    assert!(serde_json::from_str::<ItemState>("[]").is_err());
+    assert!(serde_json::from_str::<ProfilerType>("null").is_err());
+    assert_eq!(serde_json::from_str::<ItemState>("\"online\"").unwrap().0, "online");
+}
+
+#[test]
 fn a_static_name_prints_compares_and_converts() {
     assert_eq!(ERASURE_TYPE.as_str(), "Erasure");
     assert_eq!(format!("{ERASURE_TYPE}"), "Erasure");

@@ -65,6 +65,8 @@ fn cpufreq_errors() {
     fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_cur_freq");
     assert_eq!(get_cpu_freq_stats().unwrap()[0].cpuinfo_current_frequency, None); // optional counters may be missing
     fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
+    assert!(get_cpu_freq_stats().unwrap_err().starts_with("open /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"), "a text file is required");
+    fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
     assert!(get_cpu_freq_stats().unwrap_err().contains("scaling_driver")); // required ones may not
 }
 

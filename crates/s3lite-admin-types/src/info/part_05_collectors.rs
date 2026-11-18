@@ -78,21 +78,37 @@ fn sys_read(path: &str) -> Res<String> {
 }
 
 fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
-    let read_uint = |f: &str| read_uint_opt(&format!("{directory}/{f}"));
-    let read_string = |f: &str| sys_read(&format!("{directory}/{f}"));
+    let uints: Vec<Option<u64>> = [
+        "cpuinfo_cur_freq",
+        "cpuinfo_max_freq",
+        "cpuinfo_min_freq",
+        "cpuinfo_transition_latency",
+        "scaling_cur_freq",
+        "scaling_max_freq",
+        "scaling_min_freq",
+    ]
+    .iter()
+    .map(|file| read_uint_opt(&format!("{directory}/{file}")))
+    .collect::<Res<_>>()?;
+    let mut strings: Vec<String> = ["scaling_available_governors", "scaling_driver", "scaling_governor", "related_cpus", "scaling_setspeed"]
+        .iter()
+        .map(|file| sys_read(&format!("{directory}/{file}")))
+        .collect::<Res<_>>()?;
+    strings.reverse();
+    let mut next_string = || strings.pop().unwrap_or_default();
     Ok(CPUFreqStats {
-        cpuinfo_current_frequency: read_uint("cpuinfo_cur_freq")?,
-        cpuinfo_maximum_frequency: read_uint("cpuinfo_max_freq")?,
-        cpuinfo_minimum_frequency: read_uint("cpuinfo_min_freq")?,
-        cpuinfo_transition_latency: read_uint("cpuinfo_transition_latency")?,
-        scaling_current_frequency: read_uint("scaling_cur_freq")?,
-        scaling_maximum_frequency: read_uint("scaling_max_freq")?,
-        scaling_minimum_frequency: read_uint("scaling_min_freq")?,
-        available_governors: read_string("scaling_available_governors")?,
-        driver: read_string("scaling_driver")?,
-        governor: read_string("scaling_governor")?,
-        related_cpus: read_string("related_cpus")?,
-        set_speed: read_string("scaling_setspeed")?,
+        cpuinfo_current_frequency: uints[0],
+        cpuinfo_maximum_frequency: uints[1],
+        cpuinfo_minimum_frequency: uints[2],
+        cpuinfo_transition_latency: uints[3],
+        scaling_current_frequency: uints[4],
+        scaling_maximum_frequency: uints[5],
+        scaling_minimum_frequency: uints[6],
+        available_governors: next_string(),
+        driver: next_string(),
+        governor: next_string(),
+        related_cpus: next_string(),
+        set_speed: next_string(),
         ..Default::default()
     })
 }
