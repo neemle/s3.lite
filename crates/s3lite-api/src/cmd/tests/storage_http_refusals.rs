@@ -1,5 +1,6 @@
 //! What the HTTP half of the storage REST server refuses: a call without a token, a call for a drive that has not come up,
 //! arguments that do not parse, bodies that are not what the call reads, and a read that fails in the middle.
+use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
 use crate::cmd::*;
 use crate::prelude::*;
@@ -265,6 +266,24 @@ async fn the_keep_alive_calls_say_why_they_failed() {
     let answer = calls.send("POST", STORAGE_REST_METHOD_READ_PARTS, &[(STORAGE_REST_VOLUME, "novolume")], parts.marshal_msg(Vec::new()).unwrap()).await;
     assert!(answer.failure().is_none(), "the call itself worked");
     assert!(answer.body.windows(8).any(|window| window == b"novolume"), "the volume that is missing is named for the part: {:?}", answer.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_stream_that_breaks_off_ends_the_reply_with_the_failure() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    *app.iam.active_cred.write() = crate::internal::auth::Credentials { access_key: "rootaccesskey".into(), secret_key: "rootsecretkey1234".into(), ..Default::default() };
+    let drive = ScriptedDrive::with_resetting_streams("/mnt/resetting");
+    let endpoint = drive.endpoint();
+    app.infra.drives.replace_map(HashMap::from([(endpoint.string(), std::sync::Arc::new(drive) as std::sync::Arc<dyn StorageAPI>)]));
+    let key = path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]);
+    let storage = StorageRESTServer { endpoint, drives: app.infra.drives.clone(), meta: app.rt.meta_prefix(), app };
+    let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), std::sync::Arc::new(storage))]) });
+    let token = authenticate_node("rootaccesskey", "rootsecretkey1234").expect("a token");
+    let uri = format!("{key}/{STORAGE_REST_VERSION}{STORAGE_REST_METHOD_READ_FILE_STREAM}?{STORAGE_REST_VOLUME}=vol&{STORAGE_REST_FILE_PATH}=file&{STORAGE_REST_OFFSET}=0&{STORAGE_REST_LENGTH}=100");
+    let request = http::Request::builder().method("GET").uri(uri).header("authorization", format!("Bearer {token}")).header("x-minio-time", now_nanos()).body(Body::empty()).unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), 200, "the reply starts before the read breaks off");
+    assert!(axum::body::to_bytes(response.into_body(), 1 << 20).await.is_err(), "the body ends with the failure of the read");
 }
 
 #[tokio::test(flavor = "multi_thread")]

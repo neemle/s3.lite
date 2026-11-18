@@ -9,19 +9,41 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+/// Gives a few bytes, then fails as a connection that the other end reset does.
+struct ResettingReader {
+    sent: bool,
+}
+
+impl AsyncRead for ResettingReader {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        if self.sent {
+            return std::task::Poll::Ready(Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)));
+        }
+        self.sent = true;
+        buffer.put_slice(b"some bytes");
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
 pub struct ScriptedDrive {
     name: String,
     faulty: bool,
     waiting: u32,
+    stream_resets: bool,
 }
 
 impl ScriptedDrive {
     pub fn faulty(name: &str, waiting: u32) -> ScriptedDrive {
-        ScriptedDrive { name: name.to_string(), faulty: true, waiting }
+        ScriptedDrive { name: name.to_string(), faulty: true, waiting, stream_resets: false }
     }
 
     pub fn healthy(name: &str, waiting: u32) -> ScriptedDrive {
-        ScriptedDrive { name: name.to_string(), faulty: false, waiting }
+        ScriptedDrive { name: name.to_string(), faulty: false, waiting, stream_resets: false }
+    }
+
+    /// A healthy drive whose read streams give some bytes and then fail as a connection that was reset does.
+    pub fn with_resetting_streams(name: &str) -> ScriptedDrive {
+        ScriptedDrive { stream_resets: true, ..ScriptedDrive::healthy(name, 0) }
     }
 }
 
@@ -77,7 +99,8 @@ impl StorageAPI for ScriptedDrive {
         unreachable!("the test does not ask for create_file")
     }
     async fn read_file_stream(&self, _ctx: &Ctx, _path: StoragePath, _offset: i64, _length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        unreachable!("the test does not ask for read_file_stream")
+        assert!(self.stream_resets, "the test does not ask for read_file_stream");
+        Ok(Box::new(ResettingReader { sent: false }))
     }
     async fn delete_versions(&self, _ctx: &Ctx, _volume: String, _versions: Vec<FileInfoVersions>, _options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         unreachable!("the test does not ask for delete_versions")

@@ -131,6 +131,13 @@ async fn a_peer_follows_the_trace_and_the_console_log_of_the_node() {
     assert!(next_containing(&mut traces, "s3.GetObject").await, "the trace event arrives");
     assert!(next_containing(&mut lines, "disk failed").await, "the log line arrives");
     peer_ctx.cancel();
+    for _ in 0..200 {
+        if rig.node.app.tele.trace.subscribers() == 0 && console.pubsub.subscribers() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -48,3 +48,23 @@ fn a_node_that_waits_says_how_many_peers_it_needs_and_what_it_found() {
     findings.offline_endpoints.clear();
     assert_eq!(waiting_messages(2, &findings).len(), 2, "only the mismatch is added");
 }
+
+#[test]
+fn a_report_that_is_cut_short_is_refused_wherever_it_is_cut() {
+    for (cut, what) in [
+        (&b"\x81"[..], "a field without its name"),
+        (&b"\x81\xa7Unknown"[..], "an unknown field without its value"),
+        (&b"\x81\xa8CmdLines\x91\x01"[..], "a command line that is no string"),
+        (&b"\x81\xa8MinioEnv\x01"[..], "an environment that is no map"),
+        (&b"\x81\xa8MinioEnv\x81\x01"[..], "an environment name that is no string"),
+    ] {
+        assert!(ServerSystemConfig::default().unmarshal_msg(cut).is_err(), "{what}");
+    }
+}
+
+#[test]
+fn the_environment_names_two_reports_share_are_compared_by_value() {
+    let report = |entries: &[(&str, &str)]| ServerSystemConfig { srv_env: entries.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect(), checksum: "abc".to_string(), ..Default::default() };
+    let refused = report(&[("S3LITE_A", "h1"), ("S3LITE_B", "h2")]).diff(&report(&[("S3LITE_A", "h1"), ("S3LITE_B", "other")])).expect_err("a value differs");
+    assert_eq!(refused.to_string(), "Expected environment names and values across all servers to be same: Mismatching environment values: [S3LITE_B].");
+}
