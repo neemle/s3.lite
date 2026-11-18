@@ -13,13 +13,7 @@ pub(crate) const BG_HEALING_UUID: &str = "0000-0000-0000-0000";
 // operation which scans all objects and heal them.
 pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
     let req_info = logger::ReqInfo { api: "BackgroundHeal".to_string(), ..Default::default() };
-    let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child(); let cancel_ctx = ctx.clone();
-
-    let hs = admin_types::HealOpts {
-        // Remove objects that do not have read-quorum
-        remove: HEAL_DELETE_DANGLING,
-        ..Default::default()
-    };
+    let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child();
 
     let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
 
@@ -28,83 +22,71 @@ pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> 
         client_address: String::new(),
         force_started: false,
         traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
-        mutex: parking_lot::RwLock::new(HealSequenceState {
-            end_time: None,
-            settings: hs.clone(),
-            current_status: HealSequenceStatus {
-                summary: HEAL_NOT_STARTED_STATUS.to_string(),
-                heal_settings: hs,
-                ..Default::default()
-            },
-            last_sent_result_index: 0,
-            scanned_items_map: HashMap::<admin_types::HealItemType, i64>::new(),
-            healed_items_map: HashMap::<admin_types::HealItemType, i64>::new(),
-            heal_failed_items_map: HashMap::<admin_types::HealItemType, i64>::new(),
-            last_heal_activity: None,
-        }),
+        mutex: parking_lot::RwLock::new(background_heal_state()),
         start_time: utc_now(),
         client_token: BG_HEALING_UUID.to_string(),
         // run-background heal with reserved bucket
         bucket: SYS_RESERVED_BUCKET.to_string(),
-        cancel_ctx: cancel_ctx,
-        ctx: ctx,
+        cancel_ctx: ctx.clone(),
+        ctx,
         report_progress: false,
         heal: &app.heal,
         app,
     })
 }
 
+// The state of a background healing sequence that has not started.
+fn background_heal_state() -> HealSequenceState {
+    let settings = admin_types::HealOpts {
+        // Remove objects that do not have read-quorum
+        remove: HEAL_DELETE_DANGLING,
+        ..Default::default()
+    };
+
+    HealSequenceState {
+        end_time: None,
+        settings: settings.clone(),
+        current_status: HealSequenceStatus {
+            summary: HEAL_NOT_STARTED_STATUS.to_string(),
+            heal_settings: settings,
+            ..Default::default()
+        },
+        last_sent_result_index: 0,
+        scanned_items_map: HashMap::new(),
+        healed_items_map: HashMap::new(),
+        heal_failed_items_map: HashMap::new(),
+        last_heal_activity: None,
+    }
+}
+
 // getLocalBackgroundHealStatus will return the heal status of the local node
-pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDrives, runtime: &RuntimeState, ctx: &Ctx, object_layer: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
-    let Some(bg_seq) = heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
+pub async fn get_local_background_heal_status(heal: &HealState, ctx: &Ctx, object_layer: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
+    let Some(sequence) = heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
         return (admin_types::BgHealState::default(), false);
     };
 
     let mut status = admin_types::BgHealState {
-        scanned_items_count: bg_seq.get_scanned_items_count(),
+        scanned_items_count: sequence.get_scanned_items_count(),
         ..Default::default()
     };
 
-    let mut heal_disks_map: HashSet<String> = HashSet::new();
-    for ep in get_local_disks_to_heal(drives, runtime).await.iter() {
-        heal_disks_map.insert(ep.string());
-    }
-
-    if object_layer.is_none() {
+    let Some(object_layer) = object_layer else {
         let healing = heal.background_heal_state.get_local_healing_disks();
-        for disk in healing.values() {
-            status.heal_disks.push(disk.endpoint.clone());
-        }
-
+        status.heal_disks.extend(healing.values().map(|disk| disk.endpoint.clone()));
         return (status, true);
+    };
+
+    let storage_info = object_layer.local_storage_info(ctx, true).await;
+
+    let mut disks_by_set: HashMap<String, Vec<admin_types::Disk>> = HashMap::new();
+    for disk in &storage_info.disks {
+        let set_id = format!("{}-{}", disk.pool_index, disk.set_index);
+        disks_by_set.entry(set_id).or_default().push(disk.clone());
     }
-    let object_layer = object_layer.unwrap();
 
-    let si = object_layer.local_storage_info(ctx, true).await;
-
-    let mut indexed: HashMap<String, Vec<admin_types::Disk>> = HashMap::new();
-    for disk in &si.disks {
-        let set_idx = format!("{}-{}", disk.pool_index, disk.set_index);
-        indexed.entry(set_idx).or_default().push(disk.clone());
-    }
-
-    for (id, disks) in &indexed {
-        let mut ss = admin_types::SetStatus {
-            id: id.clone(),
-            set_index: disks[0].set_index,
-            pool_index: disks[0].pool_index,
-            ..Default::default()
-        };
-        for disk in disks {
-            ss.disks.push(disk.clone());
-            if disk.healing {
-                ss.heal_status = "Healing".to_string();
-                ss.heal_priority = "high".to_string();
-                status.heal_disks.push(disk.endpoint.clone());
-            }
-        }
-        sort_disks(&mut ss.disks);
-        status.sets.push(ss);
+    for (set_id, disks) in &disks_by_set {
+        status.heal_disks.extend(disks.iter().filter(|disk| disk.healing).map(|disk| disk.endpoint.clone()));
+        status.sets.push(set_status(set_id, disks));
     }
     status.sets.sort_by(|left, right| left.id.cmp(&right.id));
 
@@ -116,6 +98,25 @@ pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDr
     (status, true)
 }
 
+// The status of one erasure set from its drives, which are never empty.
+fn set_status(set_id: &str, disks: &[admin_types::Disk]) -> admin_types::SetStatus {
+    let mut status = admin_types::SetStatus {
+        id: set_id.to_string(),
+        set_index: disks[0].set_index,
+        pool_index: disks[0].pool_index,
+        ..Default::default()
+    };
+    for disk in disks {
+        status.disks.push(disk.clone());
+        if disk.healing {
+            status.heal_status = "Healing".to_string();
+            status.heal_priority = "high".to_string();
+        }
+    }
+    sort_disks(&mut status.disks);
+    status
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct HealEntryResult {
     pub bytes: u64,
@@ -123,4 +124,23 @@ pub(crate) struct HealEntryResult {
     pub skipped: bool,
     pub entry_done: bool,
     pub name: String,
+}
+
+impl HealEntryResult {
+    // The healing of an entry is over.
+    pub(crate) fn done(name: String) -> Self {
+        HealEntryResult { entry_done: true, name, ..Default::default() }
+    }
+
+    pub(crate) fn success(bytes: u64) -> Self {
+        HealEntryResult { bytes, success: true, ..Default::default() }
+    }
+
+    pub(crate) fn failure(bytes: u64) -> Self {
+        HealEntryResult { bytes, ..Default::default() }
+    }
+
+    pub(crate) fn skipped(bytes: u64) -> Self {
+        HealEntryResult { bytes, skipped: true, ..Default::default() }
+    }
 }

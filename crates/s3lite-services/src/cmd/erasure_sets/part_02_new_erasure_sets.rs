@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use crate::pkg::set;
 use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
@@ -21,160 +20,134 @@ pub(crate) struct ErasureSetsInit {
     pub pool_index: usize,
 }
 
-// Initialize new set of erasure coded sets.
-pub(crate) async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
-    let ErasureSetsInit { endpoints, storage_disks, format, default_parity_count, pool_index: pool_idx } = init;
-    let set_count = format.erasure.sets.len();
-    let set_drive_count = format.erasure.sets[0].len();
-
-    let mut endpoint_strings: Vec<String> = vec![String::new(); endpoints.endpoints.len()];
-    for (i, endpoint) in endpoints.endpoints.iter().enumerate() {
-        endpoint_strings[i] = endpoint.string();
+impl ErasureSetsInit {
+    fn set_count(&self) -> usize {
+        self.format.erasure.sets.len()
     }
 
-    let mut erasure_disks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![vec![]; set_count];
-    let mut erasure_lockers: SetsDsyncLockers = vec![vec![]; set_count];
-
-    let mutex = new_ns_lock(deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
-
-    for i in 0..set_count {
-        erasure_disks[i] = vec![None; set_drive_count];
+    fn set_drive_count(&self) -> usize {
+        self.format.erasure.sets[0].len()
     }
 
-    let mut erasure_lockers_map: HashMap<String, Arc<dyn dsync::NetLocker>> = HashMap::new();
-    for endpoint in endpoints.endpoints.iter() {
-        if !erasure_lockers_map.contains_key(&endpoint.host) {
-            erasure_lockers_map.insert(endpoint.host.clone(), new_lock_api(deps.app, endpoint.clone(), deps.rpc.as_ref(), deps.lock_server));
+    // One locker per endpoint host and per erasure set.
+    fn lockers(&self, deps: &ObjectLayerDeps) -> SetsDsyncLockers {
+        let mut lockers_by_host: HashMap<String, Arc<dyn dsync::NetLocker>> = HashMap::new();
+        for endpoint in self.endpoints.endpoints.iter() {
+            lockers_by_host.entry(endpoint.host.clone())
+                .or_insert_with(|| new_lock_api(deps.app, endpoint.clone(), deps.rpc.as_ref(), deps.lock_server));
         }
+
+        let set_drive_count = self.set_drive_count();
+        (0..self.set_count()).map(|set_index| {
+            let mut hosts = HashSet::new();
+            self.endpoints.endpoints[set_index * set_drive_count..(set_index + 1) * set_drive_count].iter()
+                .filter(|endpoint| hosts.insert(&endpoint.host))
+                .map(|endpoint| lockers_by_host[&endpoint.host].clone())
+                .collect()
+        }).collect()
     }
 
-    // (goroutines + lk in Go; deterministic sequential here)
-    for i in 0..set_count {
-        let mut locker_ep_set = set::new_string_set();
-        for j in 0..set_drive_count {
-            let endpoint = &endpoints.endpoints[i * set_drive_count + j];
-            // Only add lockers only one per endpoint and per erasure set.
-            if let Some(locker) = erasure_lockers_map.get(&endpoint.host)
-                && !locker_ep_set.includes(&endpoint.host) {
-                    locker_ep_set.add_entry(&endpoint.host);
-                    erasure_lockers[i].push(locker.clone());
-                }
+    // The drive of a position, or, in a distributed setup, the local drive that is registered for it.
+    fn drive_at(&self, set_index: usize, drive_index: usize, deps: &ObjectLayerDeps) -> Option<Arc<dyn StorageAPI>> {
+        let disk = self.storage_disks[set_index * self.set_drive_count() + drive_index].clone()?;
+        if disk.is_local() && deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            let local_disk = deps.drives.at(DrivePos { pool: self.pool_index, set: set_index, drive: drive_index })?;
+            let _ = disk.close(); // Go ignores the returned error
+            return Some(local_disk);
         }
+        Some(disk)
     }
 
-    // TODO(port): Go runs one goroutine per set and one per disk; done with join_all here
-    for i in 0..set_count {
-        let mut inner_futs = vec![];
-        for j in 0..set_drive_count {
-            let mut disk = storage_disks[i * set_drive_count + j].clone();
-            if disk.is_none() {
-                continue;
-            }
-
-            if disk.as_ref().unwrap().is_local() && deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                let ldisk = deps.drives.at(DrivePos { pool: pool_idx, set: i, drive: j });
-                if ldisk.is_none() {
-                    continue;
-                }
-                let _ = disk.as_ref().unwrap().close(); // Go ignores the returned error
-                disk = ldisk;
-            }
-
-            let disk = disk.unwrap();
-            let ctx = ctx.clone();
-            inner_futs.push(async move {
-                let disk_id = match disk.get_disk_id() {
-                    Ok(id) => id,
-                    Err(error) => {
-                        if !s3lite_errkit::has(&error, &StorageError::UnformattedDisk) {
-                            boot_log_if(&ctx, &error, &[]);
-                        }
-                        return None;
-                    }
-                };
-                if disk_id.is_empty() {
-                    return None;
-                }
-                Some((j, disk))
-            });
-        }
-
-        for (j, disk) in futures::future::join_all(inner_futs).await.into_iter().flatten() {
-            erasure_disks[i][j] = Some(disk);
-        }
+    // The drives that are formatted, at their positions.
+    fn formatted_drives(&self, ctx: &Ctx, deps: &ObjectLayerDeps) -> Vec<Vec<Option<Arc<dyn StorageAPI>>>> {
+        (0..self.set_count()).map(|set_index| {
+            (0..self.set_drive_count())
+                .map(|drive_index| self.drive_at(set_index, drive_index, deps).filter(|disk| is_formatted(ctx, disk.as_ref())))
+                .collect()
+        }).collect()
     }
 
-    let _sets_out = Arc::new(parking_lot::Mutex::new(Vec::<Arc<ErasureObjects>>::new()));
-    let deployment_id = *uuid::Uuid::parse_str(&format.format_meta_v1.id).expect("uuid.MustParse").as_bytes();
+    // The erasure objects of a set read the drives, lockers and endpoints of the sets (which own them) through weak references.
+    fn erasure_objects(&self, set_index: usize, sets: &std::sync::Weak<ErasureSets>, ns_mutex: &Arc<NsLockMap>, deps: &Arc<ObjectLayerDeps>) -> Arc<ErasureObjects> {
+        let (for_disks, for_lockers, for_endpoints, for_endpoint_strings) = (sets.clone(), sets.clone(), sets.clone(), sets.clone());
+        Arc::new(ErasureObjects {
+            set_index,
+            pool_index: self.pool_index,
+            set_drive_count: self.set_drive_count(),
+            default_parity_count: self.default_parity_count,
+            get_disks: Arc::new(move || for_disks.upgrade().unwrap().get_disks(set_index)()),
+            get_lockers: Arc::new(move || for_lockers.upgrade().unwrap().get_lockers(set_index)()),
+            get_endpoints: Arc::new(move || for_endpoints.upgrade().unwrap().get_endpoints(set_index)()),
+            get_endpoint_strings: Arc::new(move || for_endpoint_strings.upgrade().unwrap().get_endpoint_strings(set_index)()),
+            ns_mutex: ns_mutex.clone(),
+            deps: deps.clone(),
+        })
+    }
 
-    let erasure_sets = Arc::new_cyclic(|weak: &std::sync::Weak<ErasureSets>| {
-        // Initialize erasure objects for each set (getters upgrade the weak self reference).
-        let mut sets: Vec<Arc<ErasureObjects>> = Vec::with_capacity(set_count);
-        for i in 0..set_count {
-            let w1 = weak.clone();
-            let w2 = weak.clone();
-            let w3 = weak.clone();
-            let w4 = weak.clone();
-            sets.push(Arc::new(ErasureObjects {
-                set_index: i,
-                pool_index: pool_idx,
-                set_drive_count: set_drive_count,
-                default_parity_count: default_parity_count,
-                get_disks: Arc::new(move || w1.upgrade().unwrap().get_disks(i)()),
-                get_lockers: Arc::new(move || w2.upgrade().unwrap().get_lockers(i)()),
-                get_endpoints: Arc::new(move || w3.upgrade().unwrap().get_endpoints(i)()),
-                get_endpoint_strings: Arc::new(move || w4.upgrade().unwrap().get_endpoint_strings(i)()),
-                ns_mutex: mutex.clone(),
-                deps: deps.clone(),
-            }));
-        }
-        // Initialize the erasure sets instance.
-        ErasureSets {
-            sets: sets,
+    fn into_erasure_sets(self, ctx: &Ctx, deps: &Arc<ObjectLayerDeps>) -> Arc<ErasureSets> {
+        let erasure_disks = self.formatted_drives(ctx, deps);
+        let erasure_lockers = self.lockers(deps);
+        let ns_mutex = new_ns_lock(deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
+        let deployment_id = *uuid::Uuid::parse_str(&self.format.format_meta_v1.id).expect("uuid.MustParse").as_bytes();
+
+        Arc::new_cyclic(|weak| ErasureSets {
+            // Initialize erasure objects for each set (getters upgrade the weak self reference).
+            sets: (0..self.set_count()).map(|set_index| self.erasure_objects(set_index, weak, &ns_mutex, deps)).collect(),
             erasure_disks_mu: RWMutex::new(()),
             erasure_disks: RWMutex::new(erasure_disks),
-            erasure_lockers: erasure_lockers,
+            erasure_lockers,
             erasure_lock_owner: deps.rt.local_node_name.read().clone(),
-            endpoints: endpoints,
-            endpoint_strings: endpoint_strings,
-            set_count: set_count,
-            set_drive_count: set_drive_count,
-            default_parity_count: default_parity_count,
-            distribution_algo: format.erasure.distribution_algo.clone(),
-            deployment_id: deployment_id,
-            pool_index: pool_idx,
-            format: format,
+            endpoint_strings: self.endpoints.endpoints.iter().map(|endpoint| endpoint.string()).collect(),
+            set_count: self.set_count(),
+            set_drive_count: self.set_drive_count(),
+            default_parity_count: self.default_parity_count,
+            distribution_algo: self.format.erasure.distribution_algo.clone(),
+            deployment_id,
+            pool_index: self.pool_index,
+            endpoints: self.endpoints,
+            format: self.format,
             last_connect_disks_op_time: parking_lot::Mutex::new(None),
             deps: deps.clone(),
+        })
+    }
+}
+
+// Whether the drive has an id, that is a format: an unformatted drive is not an error.
+fn is_formatted(ctx: &Ctx, disk: &dyn StorageAPI) -> bool {
+    match disk.get_disk_id() {
+        Ok(disk_id) => !disk_id.is_empty(),
+        Err(error) => {
+            if !s3lite_errkit::has(&error, &StorageError::UnformattedDisk) {
+                boot_log_if(ctx, &error, &[]);
+            }
+            false
         }
-    });
+    }
+}
+
+// Initialize new set of erasure coded sets.
+pub(crate) async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
+    let erasure_sets = init.into_erasure_sets(ctx, &deps);
 
     // start cleanup stale uploads go-routine.
-    {
-        let erasure_sets = erasure_sets.clone();
-        let ctx = ctx.clone();
-        spawn_supervised("stale uploads cleanup", ctx.to_token(), move || {
-            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
-            async move { erasure_sets.cleanup_stale_uploads(&ctx).await }
-        });
-    }
+    let stale_uploads = (erasure_sets.clone(), ctx.clone());
+    spawn_supervised("stale uploads cleanup", ctx.to_token(), move || {
+        let (erasure_sets, ctx) = stale_uploads.clone();
+        async move { erasure_sets.cleanup_stale_uploads(&ctx).await }
+    });
 
     // start cleanup of deleted objects.
-    {
-        let erasure_sets = erasure_sets.clone();
-        let ctx = ctx.clone();
-        spawn_supervised("deleted objects cleanup", ctx.to_token(), move || {
-            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
-            async move { erasure_sets.cleanup_deleted_objects(&ctx).await }
-        });
-    }
+    let deleted_objects = (erasure_sets.clone(), ctx.clone());
+    spawn_supervised("deleted objects cleanup", ctx.to_token(), move || {
+        let (erasure_sets, ctx) = deleted_objects.clone();
+        async move { erasure_sets.cleanup_deleted_objects(&ctx).await }
+    });
 
     // Start the disk monitoring and connect routine.
     if !deps.rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
-        let erasure_sets = erasure_sets.clone();
-        let ctx = ctx.clone();
+        let monitor = (erasure_sets.clone(), ctx.clone());
         spawn_supervised("monitor and connect endpoints", ctx.to_token(), move || {
-            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
+            let (erasure_sets, ctx) = monitor.clone();
             erasure_sets.monitor_and_connect_endpoints(ctx, DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL)
         });
     }

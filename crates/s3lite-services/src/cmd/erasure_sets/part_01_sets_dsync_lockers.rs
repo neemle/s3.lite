@@ -83,26 +83,15 @@ impl ErasureSets {
     }
 
     pub(crate) fn get_disk_map(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
-        let mut disk_map: HashMap<Endpoint, Arc<dyn StorageAPI>> = HashMap::new();
-
-        let _g = self.erasure_disks_mu.read();
+        let _guard = self.erasure_disks_mu.read();
         let erasure_disks = self.erasure_disks.read();
 
-        for i in 0..self.set_count {
-            let mut j = 0;
-            while j < self.set_drive_count {
-                let disk = erasure_disks[i][j].clone();
-                j += 1;
-                let Some(disk) = disk else {
-                    continue; // disk == OfflineDisk
-                };
-                if !disk.is_online() {
-                    continue;
-                }
-                disk_map.insert(disk.endpoint(), disk);
-            }
-        }
-        disk_map
+        erasure_disks.iter().take(self.set_count)
+            .flat_map(|set| set.iter().take(self.set_drive_count))
+            .flatten() // a missing drive is an offline drive
+            .filter(|disk| disk.is_online())
+            .map(|disk| (disk.endpoint(), disk.clone()))
+            .collect()
     }
 }
 
@@ -136,10 +125,17 @@ pub(crate) async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) 
     Ok((disk, format))
 }
 
-// findDiskIndex - returns the i,j'th position of the input `diskID` against the reference
-// format, after successful validation.
+// The i,j'th position of the drive `disk_id` in the reference format:
 //   - i'th position is the set index
 //   - j'th position is the disk index in the current set
+fn position_of_disk(ref_format: &FormatErasureV3, disk_id: &str) -> Option<(i32, i32)> {
+    ref_format.erasure.sets.iter().enumerate().find_map(|(set_index, set)| {
+        set.iter().position(|id| id == disk_id).map(|disk_index| (set_index as i32, disk_index as i32))
+    })
+}
+
+// findDiskIndex - returns the i,j'th position of the input `diskID` against the reference
+// format, after successful validation.
 pub fn find_disk_index_by_disk_id(ref_format: &FormatErasureV3, disk_id: &str) -> Result<(i32, i32)> {
     if disk_id.is_empty() {
         return Err(StorageError::DiskNotFound.into());
@@ -147,47 +143,110 @@ pub fn find_disk_index_by_disk_id(ref_format: &FormatErasureV3, disk_id: &str) -
     if disk_id == OFFLINE_DISK_UUID {
         return Err(anyhow!("DriveID: {disk_id} is offline"));
     }
-    for i in 0..ref_format.erasure.sets.len() {
-        let mut j = 0;
-        while j < ref_format.erasure.sets[0].len() {
-            if ref_format.erasure.sets[i][j] == disk_id {
-                return Ok((i as i32, j as i32));
-            }
-            j += 1;
-        }
-    }
-
-    Err(anyhow!("DriveID: {disk_id} not found"))
+    position_of_disk(ref_format, disk_id).ok_or_else(|| anyhow!("DriveID: {disk_id} not found"))
 }
 
 // findDiskIndex - returns the i,j'th position of the input `format` against the reference
 // format, after successful validation.
-//   - i'th position is the set index
-//   - j'th position is the disk index in the current set
 pub fn find_disk_index(ref_format: &FormatErasureV3, format: &FormatErasureV3) -> Result<(i32, i32)> {
     format_erasure_v3_check(ref_format, format)?;
 
-    if format.erasure.this == OFFLINE_DISK_UUID {
-        return Err(anyhow!("DriveID: {} is offline", format.erasure.this));
+    let disk_id = &format.erasure.this;
+    if *disk_id == OFFLINE_DISK_UUID {
+        return Err(anyhow!("DriveID: {disk_id} is offline"));
+    }
+    position_of_disk(ref_format, disk_id).ok_or_else(|| anyhow!("DriveID: {disk_id} not found"))
+}
+
+// Connects an endpoint again and puts its drive at its position in the set topology.
+struct DriveConnector {
+    erasure_sets: Arc<ErasureSets>,
+    endpoint: Endpoint,
+    // Whether a failure to connect is reported.
+    log: bool,
+}
+
+impl DriveConnector {
+    async fn connect(self) {
+        let deps = &self.erasure_sets.deps;
+        let (disk, format) = match connect_endpoint(self.endpoint.clone(), deps.engine.as_ref()).await {
+            Ok(connected) => connected,
+            Err(error) => {
+                self.report_failure(&error);
+                return;
+            }
+        };
+        if disk.is_local() && disk.healing().is_some_and(|tracker| !tracker.finished) {
+            deps.heal.background_heal_state.push_heal_local_disks(&[disk.endpoint()]);
+        }
+        self.place(disk, &format);
     }
 
-    for i in 0..ref_format.erasure.sets.len() {
-        let mut j = 0;
-        while j < ref_format.erasure.sets[0].len() {
-            if ref_format.erasure.sets[i][j] == format.erasure.this {
-                return Ok((i as i32, j as i32));
-            }
-            j += 1;
+    fn report_failure(&self, error: &Error) {
+        let deps = &self.erasure_sets.deps;
+        let unformatted = s3lite_errkit::has(error, &StorageError::UnformattedDisk) || error.chain().any(|cause| cause.to_string() == StorageError::UnformattedDisk.to_string());
+        if self.endpoint.is_local && unformatted {
+            deps.heal.background_heal_state.push_heal_local_disks(&[self.endpoint.clone()]);
+        } else if !s3lite_errkit::has(error, &StorageError::DriveIsRoot) && self.log {
+            print_endpoint_error(deps.rt, &self.endpoint, error, true);
         }
     }
 
-    Err(anyhow!("DriveID: {} not found", format.erasure.this))
+    // Puts the drive at the position its format says, unless another drive holds that position.
+    fn place(&self, disk: Arc<dyn StorageAPI>, format: &FormatErasureV3) {
+        let erasure_sets = &self.erasure_sets;
+        let _mu = erasure_sets.erasure_disks_mu.write();
+        let (set_index, disk_index) = match find_disk_index(&erasure_sets.format, format) {
+            Ok((set_index, disk_index)) => (set_index as usize, disk_index as usize),
+            Err(error) => {
+                self.refuse(&disk, &error);
+                return;
+            }
+        };
+
+        let mut erasure_disks = erasure_sets.erasure_disks.write();
+        if let Some(current_disk) = erasure_disks[set_index][disk_index].clone() {
+            if current_disk.endpoint() != disk.endpoint() { // !reflect.DeepEqual
+                let error = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
+                    current_disk.endpoint(), disk.endpoint());
+                self.refuse(&disk, &error);
+                return;
+            }
+            let _ = current_disk.close(); // Go ignores the returned error
+        }
+
+        disk.set_disk_id(&format.erasure.this);
+        erasure_disks[set_index][disk_index] = Some(disk.clone());
+
+        if disk.is_local() {
+            let dist = erasure_sets.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+            erasure_sets.deps.drives.register(DrivePos { pool: erasure_sets.pool_index, set: set_index, drive: disk_index }, &disk, dist);
+        }
+    }
+
+    fn refuse(&self, disk: &Arc<dyn StorageAPI>, error: &Error) {
+        print_endpoint_error(self.erasure_sets.deps.rt, &self.endpoint, error, false);
+        let _ = disk.close(); // Go ignores the returned error
+    }
 }
 
 impl ErasureSets {
     // Legacy returns 'true' if distribution algo is CRCMOD
     pub fn legacy(&self) -> bool {
         self.distribution_algo == FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1
+    }
+
+    // An online drive that is not a re-connected one is kept as it is: a re-connected drive has no location in the
+    // set topology (we verify that here based on LastConn()), and must not be put back into the erasure disks again.
+    fn keeps_drive(&self, disk: &Arc<dyn StorageAPI>) -> bool {
+        if !disk.is_online() {
+            return false;
+        }
+        if self.last_connect_disks_op_time.lock().is_none() {
+            return true;
+        }
+        let (_, set_index, _) = disk.get_disk_loc();
+        set_index != -1
     }
 
     // connectDisks - attempt to connect all the endpoints, loads format
@@ -200,78 +259,17 @@ impl ErasureSets {
         let mut handles = vec![];
         let disk_map = self.get_disk_map();
         for endpoint in self.endpoints.endpoints.iter() {
-            let cdisk = disk_map.get(endpoint).cloned();
-            if let Some(cdisk) = &cdisk
-                && cdisk.is_online() {
-                    if self.last_connect_disks_op_time.lock().is_none() {
-                        continue;
-                    }
-
-                    // An online-disk means its a valid disk but it may be a re-connected disk
-                    // we verify that here based on LastConn(), however we make sure to avoid
-                    // putting it back into the s.erasureDisks by re-placing the disk again.
-                    let (_, set_index, _) = cdisk.get_disk_loc();
-                    if set_index != -1 {
-                        continue;
-                    }
-                }
-            if let Some(cdisk) = &cdisk {
+            let current_disk = disk_map.get(endpoint);
+            if current_disk.is_some_and(|disk| self.keeps_drive(disk)) {
+                continue;
+            }
+            if let Some(current_disk) = current_disk {
                 // Close previous offline disk.
-                let _ = cdisk.close(); // Go ignores the returned error
+                let _ = current_disk.close(); // Go ignores the returned error
             }
 
-            let erasure_sets = self.clone();
-            let endpoint = endpoint.clone();
-            handles.push(tokio::spawn(async move {
-                let (disk, format) = match connect_endpoint(endpoint.clone(), erasure_sets.deps.engine.as_ref()).await {
-                    Ok(connected) => connected,
-                    Err(error) => {
-                        if endpoint.is_local && (s3lite_errkit::has(&error, &StorageError::UnformattedDisk) || error.chain().any(|cause| cause.to_string() == StorageError::UnformattedDisk.to_string())) {
-                            erasure_sets.deps.heal.background_heal_state.push_heal_local_disks(&[endpoint.clone()]);
-                        } else if !s3lite_errkit::has(&error, &StorageError::DriveIsRoot)
-                            && log {
-                                print_endpoint_error(erasure_sets.deps.rt, &endpoint, &error, true);
-                            }
-                        return;
-                    }
-                };
-                if disk.is_local() {
-                    let healing = disk.healing();
-                    if let Some(tracker) = healing
-                        && !tracker.finished {
-                            erasure_sets.deps.heal.background_heal_state.push_heal_local_disks(&[disk.endpoint()]);
-                        }
-                }
-                let _mu = erasure_sets.erasure_disks_mu.write();
-                let (set_index, disk_index) = match find_disk_index(&erasure_sets.format, &format) {
-                    Ok(position) => (position.0 as usize, position.1 as usize),
-                    Err(error) => {
-                        print_endpoint_error(erasure_sets.deps.rt, &endpoint, &error, false);
-                        let _ = disk.close(); // Go ignores the returned error
-                        return;
-                    }
-                };
-
-                let mut erasure_disks = erasure_sets.erasure_disks.write();
-                if let Some(current_disk) = erasure_disks[set_index][disk_index].clone() {
-                    if current_disk.endpoint() != disk.endpoint() { // !reflect.DeepEqual
-                        let error = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
-                            current_disk.endpoint(), disk.endpoint());
-                        print_endpoint_error(erasure_sets.deps.rt, &endpoint, &error, false);
-                        let _ = disk.close(); // Go ignores the returned error
-                        return;
-                    }
-                    let _ = erasure_disks[set_index][disk_index].as_ref().unwrap().close(); // Go ignores the returned error
-                }
-
-                disk.set_disk_id(&format.erasure.this);
-                erasure_disks[set_index][disk_index] = Some(disk.clone());
-
-                if disk.is_local() {
-                    let dist = erasure_sets.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
-                    erasure_sets.deps.drives.register(DrivePos { pool: erasure_sets.pool_index, set: set_index, drive: disk_index }, &disk, dist);
-                }
-            }));
+            let connector = DriveConnector { erasure_sets: self.clone(), endpoint: endpoint.clone(), log };
+            handles.push(tokio::spawn(connector.connect()));
         }
 
         for handle in handles {

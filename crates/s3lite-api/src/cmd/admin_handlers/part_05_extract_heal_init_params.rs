@@ -232,7 +232,7 @@ impl AdminAPIHandlers {
 // If no ObjectLayer is provided no set status is returned.
 pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState, ctx: &Ctx, object_api: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, &app.infra.drives, &app.rt, ctx, object_api).await;
+    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, ctx, object_api).await;
     if !ok {
         return (bg_heal_states, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }

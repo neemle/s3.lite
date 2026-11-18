@@ -147,7 +147,7 @@ impl PeerRESTServer {
     }
 
     pub async fn background_heal_status_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::BgHealState>, Option<grid::RemoteErr>) {
-        let (state, ok) = get_local_background_heal_status(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), self.app.infra.object_layer()).await;
+        let (state, ok) = get_local_background_heal_status(&self.app.heal, &Ctx::background(), self.app.infra.object_layer()).await;
         if !ok {
             return (ADMIN_TYPES_BG_HEAL_STATE.new_json(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }

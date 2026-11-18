@@ -35,11 +35,10 @@ pub fn new_event_notifier(ctx: &Ctx, app: &'static AppState) -> EventNotifier {
 impl EventNotifier {
     // GetARNList - returns available ARNs.
     pub fn get_arn_list(&self) -> Vec<String> {
-        let evnot = self;
         let mut arns: Vec<String> = vec![];
         // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
-        let region = evnot.app.cfg.site.read().region();
-        for (tid, _) in evnot.target_list.target_map() {
+        let region = self.app.cfg.site.read().region();
+        for (tid, _) in self.target_list.target_map() {
             arns.push(tid.to_arn(&region).string());
         }
 
@@ -48,79 +47,72 @@ impl EventNotifier {
 
     // Loads notification policies for all buckets into EventNotifier.
     pub fn set(&self, bucket: &str, metadata: &BucketMetadata) {
-        let evnot = self;
         let config = &metadata.notification_config;
         let Some(config) = config else { return };
-        let region = evnot.app.cfg.site.read().region();
+        let region = self.app.cfg.site.read().region();
         let mut config = (**config).clone();
         config.set_region(&region);
-        if let Err(error) = config.ensure_valid(&region, &evnot.target_list) {
+        if let Err(error) = config.ensure_valid(&region, &self.target_list) {
             // TODO(port): err.(*event.ErrARNNotFound) type assertion
             if s3lite_errkit::find::<_, event::ErrARNNotFound>(&error).is_none() {
                 internal_log_if(&GLOBAL_CONTEXT, &error, &[]);
             }
         }
-        evnot.add_rules_map(bucket, config.to_rules_map());
+        self.add_rules_map(bucket, config.to_rules_map());
     }
 
     // Targets returns all the registered targets
     pub fn targets(&self) -> Vec<Arc<dyn event::Target>> {
-        let evnot = self;
-        evnot.target_list.targets()
+        self.target_list.targets()
     }
 
     // InitBucketTargets - initializes event notification system from notification.xml of all buckets.
     pub async fn init_bucket_targets(&self, _ctx: &Ctx, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
-        let evnot = self;
         if obj_api.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        evnot.target_list.add_entry(evnot.app.notify.notify_target_list.targets())?;
-        let _ = evnot.target_list.initialize(std::thread::available_parallelism().map_or(1, std::num::NonZero::get)); // TODO: make this configurable (y4m4)
+        self.target_list.add_entry(self.app.notify.notify_target_list.targets())?;
+        let _ = self.target_list.initialize(std::thread::available_parallelism().map_or(1, std::num::NonZero::get)); // TODO: make this configurable (y4m4)
         Ok(())
     }
 
     // AddRulesMap - adds rules map for bucket name.
     pub fn add_rules_map(&self, bucket_name: &str, rules_map: event::RulesMap) {
-        let evnot = self;
-        // evnot.Lock(); defer evnot.Unlock()  -- TODO(port): &mut self already exclusive
+        // self.Lock(); defer self.Unlock()  -- TODO(port): &mut self already exclusive
 
         let rules_map = rules_map.duplicate();
 
         // Do not add for an empty rulesMap.
         if rules_map.is_empty() {
-            evnot.bucket_rules_map.write().remove(bucket_name);
+            self.bucket_rules_map.write().remove(bucket_name);
         } else {
-            evnot.bucket_rules_map.write().insert(bucket_name.to_string(), rules_map);
+            self.bucket_rules_map.write().insert(bucket_name.to_string(), rules_map);
         }
     }
 
     // RemoveNotification - removes all notification configuration for bucket name.
     pub fn remove_notification(&self, bucket_name: &str) {
-        let evnot = self;
-        // evnot.Lock(); defer evnot.Unlock()
+        // self.Lock(); defer self.Unlock()
 
-        evnot.bucket_rules_map.write().remove(bucket_name);
+        self.bucket_rules_map.write().remove(bucket_name);
     }
 
     // RemoveAllBucketTargets - closes and removes all notification targets.
     pub fn remove_all_bucket_targets(&self) {
-        let evnot = self;
-        // evnot.Lock(); defer evnot.Unlock()
+        // self.Lock(); defer self.Unlock()
 
         let mut target_id_set = event::new_target_id_set(&[]);
-        for (k, _) in evnot.target_list.target_map() {
+        for (k, _) in self.target_list.target_map() {
             target_id_set.insert(k);
         }
-        evnot.target_list.remove_entries(&target_id_set);
+        self.target_list.remove_entries(&target_id_set);
     }
 
     // Send - sends the event to all registered notification targets
     pub fn deliver_entry(&self, args: EventArgs) {
-        let evnot = self;
-        let _g = evnot.rw_mutex.read();
-        let target_id_set = evnot.bucket_rules_map.read().get(&args.bucket_name).cloned().unwrap_or_default().match_(args.event_name, &args.object.name);
+        let _g = self.rw_mutex.read();
+        let target_id_set = self.bucket_rules_map.read().get(&args.bucket_name).cloned().unwrap_or_default().match_(args.event_name, &args.object.name);
         drop(_g);
 
         if target_id_set.is_empty() {
@@ -128,7 +120,7 @@ impl EventNotifier {
         }
 
         // If S3LITE_API_SYNC_EVENTS is set, send events synchronously.
-        evnot.target_list.deliver_entry(args.to_event(evnot.app, true), target_id_set, evnot.app.cfg.api_config.is_sync_events_enabled());
+        self.target_list.deliver_entry(args.to_event(self.app, true), target_id_set, self.app.cfg.api_config.is_sync_events_enabled());
     }
 }
 
@@ -146,87 +138,96 @@ pub struct EventArgs {
 impl EventArgs {
     // ToEvent - converts to notification event.
     pub(crate) fn to_event(&self, app: &AppState, escape: bool) -> event::Event {
-        let args = self;
         let event_time = utc_now();
-        let mut unique_id = format!("{:X}", event_time.timestamp_nanos_opt().unwrap_or(0));
-        if !args.object.mod_time.is_zero() {
-            unique_id = format!("{:X}", args.object.mod_time.unix_nanos());
-        }
+        let principal_id = lookup(&self.req_params, "principalId");
 
-        let get = |m: &HashMap<String, String>, k: &str| m.get(k).cloned().unwrap_or_default();
-
-        let mut resp_elements: HashMap<String, String> = HashMap::from([
-            ("x-amz-request-id".to_string(), get(&args.resp_elements, "requestId")),
-            ("x-amz-id-2".to_string(), get(&args.resp_elements, "nodeId")),
-            ("x-minio-origin-endpoint".to_string(), (|| -> String {
-                if !(*app.rt.srv_endpoint.read()).is_empty() {
-                    return app.rt.srv_endpoint.read().clone();
-                }
-                get_api_endpoints(app)[0].clone()
-            })()), // s3.lite specific custom elements.
-        ]);
-
-        // Add deployment as part of response elements.
-        resp_elements.insert("x-minio-deployment-id".to_string(), app.rt.deployment_id());
-        if !get(&args.resp_elements, "content-length").is_empty() {
-            resp_elements.insert("content-length".to_string(), get(&args.resp_elements, "content-length"));
-        }
-
-        let mut key_name = args.object.name.clone();
-        if escape {
-            key_name = s3lite_urlkit::s3_escape(&args.object.name); // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
-        }
-
-        let mut new_event = event::Event {
+        event::Event {
             event_version: "2.0".to_string(),
             event_source: "minio:s3".to_string(),
-            aws_region: get(&args.req_params, "region"),
+            aws_region: lookup(&self.req_params, "region"),
             event_time: event_time.format(event::AMZ_TIME_FORMAT_CHRONO).to_string(),
-            event_name: args.event_name,
-            user_identity: event::Identity { principal_id: get(&args.req_params, "principalId") },
-            request_parameters: args.req_params.clone(),
-            response_elements: resp_elements,
+            event_name: self.event_name,
+            user_identity: event::Identity { principal_id: principal_id.clone() },
+            request_parameters: self.req_params.clone(),
+            response_elements: self.response_elements(app),
             s3: event::Metadata {
                 schema_version: "1.0".to_string(),
                 configuration_id: "Config".to_string(),
                 bucket: event::Bucket {
-                    name: args.bucket_name.clone(),
-                    owner_identity: event::Identity { principal_id: get(&args.req_params, "principalId") },
-                    arn: policy::RESOURCE_ARN_PREFIX.to_string() + &args.bucket_name,
+                    name: self.bucket_name.clone(),
+                    owner_identity: event::Identity { principal_id },
+                    arn: policy::RESOURCE_ARN_PREFIX.to_string() + &self.bucket_name,
                 },
-                object: event::Object {
-                    key: key_name,
-                    version_id: args.object.version_id.clone(),
-                    sequencer: unique_id,
-                    ..Default::default()
-                },
+                object: self.event_object(self.sequencer(event_time.timestamp_nanos_opt().unwrap_or(0)), escape),
             },
             source: event::Source {
-                host: args.host.clone(),
-                user_agent: args.user_agent.clone(), ..Default::default()
+                host: self.host.clone(),
+                user_agent: self.user_agent.clone(), ..Default::default()
             },
+            ..Default::default()
+        }
+    }
+
+    // The sequencer orders the events of one object: the modification time of the object, else the time of the event.
+    fn sequencer(&self, event_nanos: i64) -> String {
+        if self.object.mod_time.is_zero() {
+            format!("{event_nanos:X}")
+        } else {
+            format!("{:X}", self.object.mod_time.unix_nanos())
+        }
+    }
+
+    fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
+        let mut elements: HashMap<String, String> = HashMap::from([
+            ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
+            ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
+            ("x-minio-origin-endpoint".to_string(), self.origin_endpoint(app)), // s3.lite specific custom elements.
+            // Add deployment as part of response elements.
+            ("x-minio-deployment-id".to_string(), app.rt.deployment_id()),
+        ]);
+        let content_length = lookup(&self.resp_elements, "content-length");
+        if !content_length.is_empty() {
+            elements.insert("content-length".to_string(), content_length);
+        }
+        elements
+    }
+
+    fn origin_endpoint(&self, app: &AppState) -> String {
+        let endpoint = app.rt.srv_endpoint.read().clone();
+        if endpoint.is_empty() {
+            return get_api_endpoints(app)[0].clone();
+        }
+        endpoint
+    }
+
+    // The S3 description of the object; a removal event carries only its name and version.
+    fn event_object(&self, sequencer: String, escape: bool) -> event::Object {
+        let mut object = event::Object {
+            // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
+            key: if escape { s3lite_urlkit::s3_escape(&self.object.name) } else { self.object.name.clone() },
+            version_id: self.object.version_id.clone(),
+            sequencer,
             ..Default::default()
         };
 
-        let is_removed_event = args.event_name == event::OBJECT_REMOVED_DELETE
-            || args.event_name == event::OBJECT_REMOVED_DELETE_MARKER_CREATED
-            || args.event_name == event::OBJECT_REMOVED_NO_OP;
-
+        let is_removed_event = self.event_name == event::OBJECT_REMOVED_DELETE
+            || self.event_name == event::OBJECT_REMOVED_DELETE_MARKER_CREATED
+            || self.event_name == event::OBJECT_REMOVED_NO_OP;
         if !is_removed_event {
-            new_event.s3.object.e_tag = args.object.e_tag.clone();
-            new_event.s3.object.size = args.object.size;
-            new_event.s3.object.content_type = args.object.content_type.clone();
-            new_event.s3.object.user_metadata = HashMap::with_capacity(args.object.user_defined.len());
-            for (k, v) in &args.object.user_defined {
-                if has_internal_prefix(&k.to_lowercase()) {
-                    continue;
-                }
-                new_event.s3.object.user_metadata.insert(k.clone(), v.clone());
-            }
+            object.e_tag = self.object.e_tag.clone();
+            object.size = self.object.size;
+            object.content_type = self.object.content_type.clone();
+            object.user_metadata = self.object.user_defined.iter()
+                .filter(|(key, _)| !has_internal_prefix(&key.to_lowercase()))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
         }
-
-        new_event
+        object
     }
+}
+
+fn lookup(values: &HashMap<String, String>, key: &str) -> String {
+    values.get(key).cloned().unwrap_or_default()
 }
 
 // sendEventTo publishes an event to the notification targets of the given notification context.

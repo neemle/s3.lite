@@ -91,61 +91,37 @@ impl ErasureSets {
     // objects are group by set first, and then bulk delete is invoked
     // for each set, the error response of each delete will be returned
     pub async fn delete_objects(&self, _ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-
-        #[derive(Clone)]
-        struct DelObj {
-            // Original index from the list of arguments
-            // where this object is passed
-            orig_index: usize,
-            // object to delete
-            object: ObjectToDelete,
-        }
-
-        // Transform []delObj to the list of object names
-        let to_names = |del_objs: &[DelObj]| -> Vec<ObjectToDelete> {
-            let mut objs: Vec<ObjectToDelete> = Vec::with_capacity(del_objs.len());
-            for obj in del_objs {
-                objs.push(obj.object.clone());
-            }
-            objs
-        };
-
-        // The result of delete operation on all passed objects
-        let mut del_errs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
-
-        // The result of delete objects
-        let mut del_objects: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
-
-        // A map between a set and its associated objects
-        let mut obj_set_map: HashMap<i32, Vec<DelObj>> = HashMap::new();
-
-        // Group objects by set index
-        for (i, object) in objects.iter().enumerate() {
-            let index = self.get_hashed_set_index(&object.object_name);
-            obj_set_map.entry(index).or_default().push(DelObj { orig_index: i, object: object.clone() });
-        }
+        let groups = self.positions_by_set(&objects);
 
         // Invoke bulk delete on objects per set and save
         // the result of the delete operation
-        let futs = obj_set_map.iter().map(|(set_idx, objs_group)| {
-            let set = self.sets[*set_idx as usize].clone();
-            let group = objs_group.clone();
+        let results = futures::future::join_all(groups.iter().map(|(set_index, positions)| {
+            let set = self.sets[*set_index as usize].clone();
+            let names: Vec<ObjectToDelete> = positions.iter().map(|&position| objects[position].clone()).collect();
             let options = options.clone();
-            let names = to_names(&group);
-            async move {
-                let (dobjects, errs) = set.delete_objects(bucket, &names, options).await;
-                (group, dobjects, errs)
-            }
-        });
-        let results = futures::future::join_all(futs).await;
-        for (group, dobjects, mut errs) in results {
-            for (i, obj) in group.iter().enumerate() {
-                del_errs[obj.orig_index] = errs[i].take();
-                del_objects[obj.orig_index] = dobjects[i].clone();
+            async move { set.delete_objects(bucket, &names, options).await }
+        })).await;
+
+        // The result of delete operation on all passed objects
+        let mut errors: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
+        let mut deleted_objects: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
+        for ((_, positions), (deleted, mut group_errors)) in groups.iter().zip(results) {
+            for (index, &position) in positions.iter().enumerate() {
+                errors[position] = group_errors[index].take();
+                deleted_objects[position] = deleted[index].clone();
             }
         }
 
-        (del_objects, del_errs)
+        (deleted_objects, errors)
+    }
+
+    // The positions in `objects` of the objects of each set: bulk delete is only possible within one set.
+    fn positions_by_set(&self, objects: &[ObjectToDelete]) -> Vec<(i32, Vec<usize>)> {
+        let mut positions_by_set: HashMap<i32, Vec<usize>> = HashMap::new();
+        for (position, object) in objects.iter().enumerate() {
+            positions_by_set.entry(self.get_hashed_set_index(&object.object_name)).or_default().push(position);
+        }
+        positions_by_set.into_iter().collect()
     }
 
     // CopyObject - copies objects from one hashedSet to another hashedSet, on server side.
@@ -154,66 +130,21 @@ impl ErasureSets {
         let src_set = self.get_hashed_set(src_object);
         let dst_set = self.get_hashed_set(dst_object);
 
-        let cp_src_dst_same = Arc::ptr_eq(&src_set, &dst_set);
         // Check if this request is only metadata update.
         // CopyObjectHandler predicts the outcome of this decision in
         // copyRewritesObjectData(); keep the two in sync.
-        if cp_src_dst_same && src_info.metadata_only && !src_info.legacy {
-            // Version ID is set for the destination and source == destination version ID.
-            // perform an in-place update.
-            if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
-                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
-                return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
-            }
-            // Destination is not versioned and source version ID is empty
-            // perform an in-place update.
-            if !dst_opts.versioned && src_opts.version_id.is_empty() {
-                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
-                return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
-            }
-            // CopyObject optimization where we don't create an entire copy
-            // of the content, instead we add a reference, we disallow legacy
-            // objects to be self referenced in this manner so make sure
-            // that we actually create a new dataDir for legacy objects.
-            if dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy {
-                src_info.version_only = true;
-                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
-                return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
-            }
+        if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only && !src_info.legacy
+            && let Some(version_only) = in_place_copy(&src_info, &src_opts, &dst_opts) {
+            src_info.version_only |= version_only;
+            if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
+            return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
         }
 
-        if src_info.put_obj_reader.is_none() {
+        let put_opts = copy_put_options(&src_info, &dst_opts);
+        let Some(put_obj_reader) = src_info.put_obj_reader.as_mut() else {
             return Err(RequestError::InvalidArgument.into());
-        }
-
-        let put_opts = ObjectOptions {
-            server_side_encryption: dst_opts.server_side_encryption.clone(),
-            user_defined: src_info.user_defined.clone(),
-            versioned: dst_opts.versioned,
-            version_suspended: dst_opts.version_suspended,
-            version_id: dst_opts.version_id.clone(),
-            m_time: dst_opts.m_time,
-            no_lock: dst_opts.no_lock,
-            encrypt_fn: dst_opts.encrypt_fn.clone(),
-            want_checksum: dst_opts.want_checksum.clone(),
-            want_server_side_checksum_type: dst_opts.want_server_side_checksum_type,
-            preserve_e_tag: dst_opts.preserve_e_tag.clone(),
-            replication_request: dst_opts.replication_request,
-            replica_lock_reconcile: dst_opts.replica_lock_reconcile,
-            data_movement: dst_opts.data_movement,
-            replica_object_info: dst_opts.replica_object_info.clone(),
-            replica_content_guard: dst_opts.replica_content_guard.clone(),
-            ..Default::default()
         };
-
-        // PutObjReader is shared (Arc) in ObjectInfo; putObject needs exclusive access.
-        let pr_arc = src_info.put_obj_reader.as_mut().unwrap();
-        if Arc::get_mut(pr_arc).is_none() {
-            // TODO(compile): shared reader; sealMD5Fn (a non-Clone Box) cannot be carried over to the private copy
-            *pr_arc = Arc::new(PutObjReader { reader: pr_arc.reader.clone(), raw_reader: pr_arc.raw_reader.clone(), checksum_reader: pr_arc.checksum_reader.clone(), seal_md5_fn: None });
-        }
-        let pr_data = Arc::get_mut(pr_arc).unwrap();
-        dst_set.perform_put_object(dst_bucket, dst_object, pr_data, put_opts).await
+        dst_set.perform_put_object(dst_bucket, dst_object, exclusive_reader(put_obj_reader), put_opts).await
     }
 
     pub async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
@@ -232,8 +163,7 @@ impl ErasureSets {
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
     pub async fn put_object_part(&self, part: PartRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
-        let object = part.upload.object;
-        let set = self.get_hashed_set(object);
+        let set = self.get_hashed_set(part.upload.object);
         set.put_object_part(part, data, options).await
     }
 
@@ -260,6 +190,53 @@ impl ErasureSets {
         let set = self.get_hashed_set(upload.object);
         set.complete_multipart_upload(upload, &uploaded_parts, options).await
     }
+}
+
+// Whether a copy within one set that only changes the metadata is done in place, and whether it only adds a
+// reference to the content of the version (CopyObject optimization where we don't create an entire copy
+// of the content; legacy objects are not self referenced in this manner).
+fn in_place_copy(src_info: &ObjectInfo, src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> Option<bool> {
+    // Version ID is set for the destination and source == destination version ID: perform an in-place update.
+    if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
+        return Some(false);
+    }
+    // Destination is not versioned and source version ID is empty: perform an in-place update.
+    if !dst_opts.versioned && src_opts.version_id.is_empty() {
+        return Some(false);
+    }
+    (dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy).then_some(true)
+}
+
+// The options of the put that copies the content of an object to its destination.
+fn copy_put_options(src_info: &ObjectInfo, dst_opts: &ObjectOptions) -> ObjectOptions {
+    ObjectOptions {
+        server_side_encryption: dst_opts.server_side_encryption.clone(),
+        user_defined: src_info.user_defined.clone(),
+        versioned: dst_opts.versioned,
+        version_suspended: dst_opts.version_suspended,
+        version_id: dst_opts.version_id.clone(),
+        m_time: dst_opts.m_time,
+        no_lock: dst_opts.no_lock,
+        encrypt_fn: dst_opts.encrypt_fn.clone(),
+        want_checksum: dst_opts.want_checksum.clone(),
+        want_server_side_checksum_type: dst_opts.want_server_side_checksum_type,
+        preserve_e_tag: dst_opts.preserve_e_tag.clone(),
+        replication_request: dst_opts.replication_request,
+        replica_lock_reconcile: dst_opts.replica_lock_reconcile,
+        data_movement: dst_opts.data_movement,
+        replica_object_info: dst_opts.replica_object_info.clone(),
+        replica_content_guard: dst_opts.replica_content_guard.clone(),
+        ..Default::default()
+    }
+}
+
+// PutObjReader is shared (Arc) in ObjectInfo; putObject needs exclusive access.
+fn exclusive_reader(put_obj_reader: &mut Arc<PutObjReader>) -> &mut PutObjReader {
+    if Arc::get_mut(put_obj_reader).is_none() {
+        // TODO(compile): shared reader; sealMD5Fn (a non-Clone Box) cannot be carried over to the private copy
+        *put_obj_reader = Arc::new(PutObjReader { reader: put_obj_reader.reader.clone(), raw_reader: put_obj_reader.raw_reader.clone(), checksum_reader: put_obj_reader.checksum_reader.clone(), seal_md5_fn: None });
+    }
+    Arc::get_mut(put_obj_reader).unwrap()
 }
 
 /*

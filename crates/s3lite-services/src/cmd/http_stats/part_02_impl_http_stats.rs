@@ -10,8 +10,8 @@ impl HTTPStats {
         self.s3_requests_in_queue.load(Ordering::SeqCst)
     }
 
-    pub fn add_requests_in_queue(&self, i: i32) {
-        self.s3_requests_in_queue.fetch_add(i, Ordering::SeqCst);
+    pub fn add_requests_in_queue(&self, delta: i32) {
+        self.s3_requests_in_queue.fetch_add(delta, Ordering::SeqCst);
     }
 
     pub fn inc_s3_requests_incoming(&self) {
@@ -21,55 +21,40 @@ impl HTTPStats {
 
     // Converts http stats into struct to be sent back to the client.
     pub fn to_server_http_stats(&self, to_lower_keys: bool) -> ServerHTTPStats {
-        let state = self;
-        let mut server_stats = ServerHTTPStats::default();
-        server_stats.s3_requests_incoming = state.s3_requests_incoming.swap(0, Ordering::SeqCst);
-        server_stats.s3_requests_in_queue = state.s3_requests_in_queue.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_auth = state.rejected_requests_auth.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_time = state.rejected_requests_time.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_header = state.rejected_requests_header.load(Ordering::SeqCst);
-        server_stats.total_s3_rejected_invalid = state.rejected_requests_invalid.load(Ordering::SeqCst);
-        server_stats.current_s3_requests = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.current_s3_requests.load(to_lower_keys)),
-        };
-        server_stats.total_s3_requests = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.total_s3_requests.load(to_lower_keys)),
-        };
-        server_stats.total_s3_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.total_s3_errors.load(to_lower_keys)),
-        };
-        server_stats.total_s34xx_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.total_s34xx_errors.load(to_lower_keys)),
-        };
-        server_stats.total_s35xx_errors = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.total_s35xx_errors.load(to_lower_keys)),
-        };
-        server_stats.total_s3_canceled = ServerHTTPAPIStats {
-            api_stats: api_stats_to_i64(state.total_s3_canceled.load(to_lower_keys)),
-        };
-        server_stats
+        let api_stats = |stats: &HTTPAPIStats| ServerHTTPAPIStats { api_stats: api_stats_to_i64(stats.load(to_lower_keys)) };
+        ServerHTTPStats {
+            s3_requests_incoming: self.s3_requests_incoming.swap(0, Ordering::SeqCst),
+            s3_requests_in_queue: self.s3_requests_in_queue.load(Ordering::SeqCst),
+            total_s3_rejected_auth: self.rejected_requests_auth.load(Ordering::SeqCst),
+            total_s3_rejected_time: self.rejected_requests_time.load(Ordering::SeqCst),
+            total_s3_rejected_header: self.rejected_requests_header.load(Ordering::SeqCst),
+            total_s3_rejected_invalid: self.rejected_requests_invalid.load(Ordering::SeqCst),
+            current_s3_requests: api_stats(&self.current_s3_requests),
+            total_s3_requests: api_stats(&self.total_s3_requests),
+            total_s3_errors: api_stats(&self.total_s3_errors),
+            total_s34xx_errors: api_stats(&self.total_s34xx_errors),
+            total_s35xx_errors: api_stats(&self.total_s35xx_errors),
+            total_s3_canceled: api_stats(&self.total_s3_canceled),
+        }
     }
 
     // Update statistics from http request and response data
-    pub fn update_stats(&self, api: &str, w: &xhttp::ResponseStats) {
-        let state = self;
-        state.total_s3_requests.inc(api);
+    pub fn update_stats(&self, api: &str, response: &xhttp::ResponseStats) {
+        self.total_s3_requests.inc(api);
 
         // Increment the prometheus http request response histogram with appropriate label
-        HTTP_REQUESTS_DURATION.with_label_values(&[api]).observe(w.ttfb().as_secs_f64());
+        HTTP_REQUESTS_DURATION.with_label_values(&[api]).observe(response.ttfb().as_secs_f64());
 
-        let code = w.status_code() as i32;
-
-        if code == 0 {
-        } else if code == 499 {
-            // 499 is a good error, shall be counted as canceled.
-            state.total_s3_canceled.inc(api);
-        } else if code >= http_status(::http::StatusCode::BAD_REQUEST) {
-            state.total_s3_errors.inc(api);
-            if code >= http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
-                state.total_s35xx_errors.inc(api);
-            } else {
-                state.total_s34xx_errors.inc(api);
+        match ResponseClass::of_status(response.status_code() as i32) {
+            ResponseClass::Unrecorded => {}
+            ResponseClass::Canceled => self.total_s3_canceled.inc(api),
+            ResponseClass::ClientError => {
+                self.total_s3_errors.inc(api);
+                self.total_s34xx_errors.inc(api);
+            }
+            ResponseClass::ServerError => {
+                self.total_s3_errors.inc(api);
+                self.total_s35xx_errors.inc(api);
             }
         }
     }
@@ -81,6 +66,6 @@ pub(crate) fn new_http_stats() -> Arc<HTTPStats> {
 }
 
 // apiStatsToI64 widens the per-API counters (isize) to the admin API's i64 map.
-fn api_stats_to_i64(m: HashMap<String, isize>) -> HashMap<String, i64> {
-    m.into_iter().map(|(k, v)| (k, v as i64)).collect()
+fn api_stats_to_i64(counters: HashMap<String, isize>) -> HashMap<String, i64> {
+    counters.into_iter().map(|(api, count)| (api, count as i64)).collect()
 }

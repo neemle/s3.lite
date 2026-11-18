@@ -4,9 +4,9 @@ use super::*;
 
 impl ApiConfig {
     pub(crate) fn get_replication_opts(&self) -> ReplicationPoolOpts {
-        let t = self.mu.read();
+        let fields = self.mu.read();
 
-        if t.replication_priority.is_empty() {
+        if fields.replication_priority.is_empty() {
             return ReplicationPoolOpts {
                 priority: "auto".to_string(),
                 max_workers: WORKER_MAX_LIMIT as i32,
@@ -15,36 +15,36 @@ impl ApiConfig {
         }
 
         ReplicationPoolOpts {
-            priority: t.replication_priority.clone(),
-            max_workers: t.replication_max_workers as i32,
-            max_l_workers: t.replication_max_l_workers as i32,
+            priority: fields.replication_priority.clone(),
+            max_workers: fields.replication_max_workers as i32,
+            max_l_workers: fields.replication_max_l_workers as i32,
         }
     }
 
     pub(crate) fn get_transition_workers(&self) -> isize {
-        let t = self.mu.read();
+        let fields = self.mu.read();
 
-        if t.transition_workers <= 0 {
+        if fields.transition_workers <= 0 {
             return (std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2) as isize;
         }
 
-        t.transition_workers as isize
+        fields.transition_workers as isize
     }
 
     pub(crate) fn is_sync_events_enabled(&self) -> bool {
-        let t = self.mu.read();
+        let fields = self.mu.read();
 
-        t.sync_events
+        fields.sync_events
     }
 
     pub fn get_object_max_versions(&self) -> i64 {
-        let t = self.mu.read();
+        let fields = self.mu.read();
 
-        if t.object_max_versions <= 0 {
+        if fields.object_max_versions <= 0 {
             // defaults to 'IntMax' when unset.
             return i64::MAX;
         }
 
-        t.object_max_versions
+        fields.object_max_versions
     }
 }
