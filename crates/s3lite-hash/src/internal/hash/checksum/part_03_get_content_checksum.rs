@@ -142,7 +142,7 @@ fn checkBaseType(h: &http::HeaderMap, c: ChecksumType, t: &mut ChecksumType, s: 
 
 // getContentChecksum returns content checksum type and value.
 // Returns ChecksumInvalid if so.
-pub fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
+pub(crate) fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
     if hGet(h, xhttp::AmzChecksumAlgo) != "" {
         return algorithmChecksum(h);
     }
@@ -161,7 +161,7 @@ pub fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
 // Rust-side hash.Hash implementations for Go's hash/crc32 and hash/crc64 (no Go counterpart here).
 // ---------------------------------------------------------------------------
 #[derive(Clone)]
-pub struct crc32IEEEHasher {
+pub(crate) struct crc32IEEEHasher {
     pub h: crc32fast::Hasher,
 }
 impl DynDigest for crc32IEEEHasher {
@@ -195,7 +195,7 @@ impl DynDigest for crc32IEEEHasher {
 }
 
 #[derive(Clone)]
-pub struct crc32CHasher {
+pub(crate) struct crc32CHasher {
     pub state: u32,
 }
 impl DynDigest for crc32CHasher {
@@ -230,7 +230,7 @@ impl DynDigest for crc32CHasher {
 
 // crc64.New(crc64Table)
 #[derive(Clone)]
-pub struct crc64Hasher {
+pub(crate) struct crc64Hasher {
     pub state: u64,
 }
 impl DynDigest for crc64Hasher {

@@ -8,7 +8,7 @@ use super::*;
 
 /// Sink for internal errors of this crate (Go `logger.LogIf(ctx, "hash", err)`). The logger sits at the same
 /// rank, so the root installs it with [`SetLogIfHook`] during start-up.
-pub type LogIfFn = fn(Error);
+pub(crate) type LogIfFn = fn(Error);
 
 static LOG_IF_HOOK: std::sync::OnceLock<LogIfFn> = std::sync::OnceLock::new();
 
@@ -17,7 +17,7 @@ pub fn SetLogIfHook(f: LogIfFn) -> bool {
     LOG_IF_HOOK.set(f).is_ok()
 }
 
-pub fn hashLogIf(_ctx: CancellationToken, err: Error) {
+pub(crate) fn hashLogIf(_ctx: CancellationToken, err: Error) {
     match LOG_IF_HOOK.get() {
         Some(hook) => hook(err),
         None => eprintln!("hash: {err:#}"),
@@ -61,7 +61,7 @@ pub const ChecksumFullObject: ChecksumType = ChecksumType(1 << 9);
 // ChecksumNone indicates no checksum.
 pub const ChecksumNone: ChecksumType = ChecksumType(0);
 
-pub const baseTypeMask: ChecksumType = ChecksumType(ChecksumSHA256.0 | ChecksumSHA1.0 | ChecksumCRC32.0 | ChecksumCRC32C.0 | ChecksumCRC64NVME.0);
+pub(crate) const baseTypeMask: ChecksumType = ChecksumType(ChecksumSHA256.0 | ChecksumSHA1.0 | ChecksumCRC32.0 | ChecksumCRC32C.0 | ChecksumCRC64NVME.0);
 
 impl std::ops::BitOr for ChecksumType {
     type Output = ChecksumType;
@@ -333,7 +333,7 @@ pub fn binary_PutUvarint(buf: &mut [u8], x: u64) -> usize {
 }
 
 // binary.MaxVarintLen32
-pub const binary_MaxVarintLen32: usize = 5;
+pub(crate) const binary_MaxVarintLen32: usize = 5;
 
 // NewChecksumFromData returns a new Checksum, using specified algorithm type on data.
 pub fn NewChecksumFromData(t: ChecksumType, data: &[u8]) -> Option<Checksum> {

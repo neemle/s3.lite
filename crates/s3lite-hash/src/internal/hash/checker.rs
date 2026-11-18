@@ -19,7 +19,7 @@ pub trait ReadCloser: Read + Closer + Send {}
 impl<T: Read + Closer + Send> ReadCloser for T {}
 
 // Shared handle so that both `c` (io.Closer) and `r` (io.Reader) can refer to the same rc, like in Go.
-pub struct SharedReadCloser(pub Arc<PMutex<Box<dyn ReadCloser>>>);
+pub(crate) struct SharedReadCloser(pub Arc<PMutex<Box<dyn ReadCloser>>>);
 
 impl Read for SharedReadCloser {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {

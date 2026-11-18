@@ -78,7 +78,7 @@ impl Checksum {
 pub const crc64NVMEPolynomial: u64 = 0xad93d23594c93659;
 
 // crc64.MakeTable(bits.Reverse64(crc64NVMEPolynomial))
-pub static crc64Table: std::sync::LazyLock<[u64; 256]> = std::sync::LazyLock::new(|| {
+pub(crate) static crc64Table: std::sync::LazyLock<[u64; 256]> = std::sync::LazyLock::new(|| {
     // crc64.makeSlicingBy8Table's first table (simple table)
     let poly = crc64NVMEPolynomial.reverse_bits();
     let mut t = [0u64; 256];
@@ -100,7 +100,7 @@ pub static crc64Table: std::sync::LazyLock<[u64; 256]> = std::sync::LazyLock::ne
 // Used uint for unsigned long. Used uint32 for input arguments in order to match
 // the Go hash/crc32 package. zlib CRC32 combine (https://github.com/madler/zlib)
 // Modified for hash/crc64 by Klaus Post, 2024.
-pub fn gf2MatrixTimes(mat: &[u64], vec: u64) -> u64 {
+pub(crate) fn gf2MatrixTimes(mat: &[u64], vec: u64) -> u64 {
     let mut vec = vec;
     let mut mat = mat;
     let mut sum: u64 = 0;
@@ -115,7 +115,7 @@ pub fn gf2MatrixTimes(mat: &[u64], vec: u64) -> u64 {
     sum
 }
 
-pub fn gf2MatrixSquare(square: &mut [u64], mat: &[u64]) {
+pub(crate) fn gf2MatrixSquare(square: &mut [u64], mat: &[u64]) {
     if square.len() != mat.len() {
         panic!("square matrix size mismatch");
     }

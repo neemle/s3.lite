@@ -142,7 +142,7 @@ pub fn ReadPartCheckSums(b: &[u8]) -> Vec<Option<HashMap<String, String>>> {
 }
 
 // NewChecksumWithType is similar to NewChecksumString but expects input algo of ChecksumType.
-pub fn NewChecksumWithType(alg: ChecksumType, value: &str) -> Option<Checksum> {
+pub(crate) fn NewChecksumWithType(alg: ChecksumType, value: &str) -> Option<Checksum> {
     let mut alg = alg;
     let mut value = value.to_string();
     if !alg.IsSet() {

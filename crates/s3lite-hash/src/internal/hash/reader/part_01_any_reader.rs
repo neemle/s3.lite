@@ -40,7 +40,7 @@ impl Read for PlainReader {
 impl AnyReader for PlainReader {}
 
 // io.Reader -> AsyncRead (the wrapped reader never blocks the executor longer than a plain Read does).
-pub struct AsyncAdapter<R: Read + Send + Unpin>(pub R);
+pub(crate) struct AsyncAdapter<R: Read + Send + Unpin>(pub R);
 impl<R: Read + Send + Unpin> tokio::io::AsyncRead for AsyncAdapter<R> {
     fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let this = self.get_mut();
@@ -66,7 +66,7 @@ impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
 }
 
 // etag.Wrap(..) result as a hash.AnyReader (always a Tagger).
-pub struct EtagWrapReader(pub etag::wrapReader);
+pub(crate) struct EtagWrapReader(pub etag::wrapReader);
 impl Read for EtagWrapReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let mut rb = tokio::io::ReadBuf::new(buf);
@@ -104,7 +104,7 @@ impl AnyReader for EtagReader {
 }
 
 // A shared handle to a single src, as Go happily aliases the same reader in two wrappers.
-pub struct SharedAny(pub Arc<PMutex<Box<dyn AnyReader>>>);
+pub(crate) struct SharedAny(pub Arc<PMutex<Box<dyn AnyReader>>>);
 impl Read for SharedAny {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.0.lock().read(buf)
@@ -124,11 +124,6 @@ impl AnyReader for SharedAny {
     }
 }
 
-// Trailers of a request (http::Request has none); the server layer should insert it into extensions.
-// TODO(port)
-#[derive(Clone, Debug, Default)]
-pub struct RequestTrailer(pub http::HeaderMap);
-
 // A Reader wraps an io.Reader and computes the MD5 checksum
 // of the read content as ETag. Optionally, it also computes
 // the SHA256 checksum of the content.
@@ -146,7 +141,7 @@ pub struct Reader {
     pub(super) state: PMutex<ReaderState>,
 }
 
-pub struct ReaderState {
+pub(crate) struct ReaderState {
     pub src: Box<dyn AnyReader>,
     pub bytesRead: i64,
     pub expectedMin: i64,
@@ -355,7 +350,7 @@ pub fn newReader(ctx: CancellationToken, src: Box<dyn AnyReader>, opts: &Options
 }
 
 // Box<dyn AnyReader> as a plain Box<dyn Read> source.
-pub struct PlainReader2(pub Box<dyn AnyReader>);
+pub(crate) struct PlainReader2(pub Box<dyn AnyReader>);
 impl Read for PlainReader2 {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.0.read(buf)
