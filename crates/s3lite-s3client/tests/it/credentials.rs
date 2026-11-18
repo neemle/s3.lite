@@ -117,63 +117,6 @@ fn provider_is_retrieved_again_only_after_expiry_and_errors_surface() {
 }
 
 #[test]
-fn chain_picks_the_first_provider_with_a_key() {
-    let empty = NewChainCredentials(vec![Box::new(Static::default())]);
-    assert_eq!(empty.Get().unwrap().SignerType, SignatureAnonymous);
-    let failing = Counting { calls: Arc::new(AtomicI32::new(0)), expired: Arc::new(AtomicI32::new(0)), fail_from: 1 };
-    let c = NewChainCredentials(vec![Box::new(failing), Box::new(Static::default()), Box::new(Static { Value: NewStaticV4("AK", "SK", "").Get().unwrap() })]);
-    assert_eq!(c.Get().unwrap().AccessKeyID, "AK");
-    assert!(!Chain { Providers: vec![] }.IsExpired());
-}
-
-#[test]
-fn environment_providers_read_aws_and_server_variables() {
-    let _g = env_guard();
-    clear_env();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_ACCESS_KEY_ID", "A1") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_SECRET_ACCESS_KEY", "S1") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_SESSION_TOKEN", "T1") };
-    let v = NewEnvAWS().Get().unwrap();
-    assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str(), v.SessionToken.as_str()), ("A1", "S1", "T1"));
-    assert!(!EnvAWS.IsExpired());
-    clear_env();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_ACCESS_KEY", "A2") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AWS_SECRET_KEY", "S2") };
-    let v = NewEnvAWS().Get().unwrap();
-    assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str(), v.SessionToken.as_str()), ("A2", "S2", ""));
-    clear_env();
-    assert_eq!(NewEnvAWS().Get().unwrap().AccessKeyID, "");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_ROOT_USER", "RU") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_ROOT_PASSWORD", "RP") };
-    let v = NewEnvSrv().Get().unwrap();
-    assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("RU", "RP"));
-    clear_env();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_ACCESS_KEY", "LA") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_SECRET_KEY", "LS") };
-    let v = NewEnvSrv().Get().unwrap();
-    assert_eq!((v.AccessKeyID.as_str(), v.SecretAccessKey.as_str()), ("LA", "LS"));
-    assert!(!EnvServer.IsExpired());
-    // a chain over both prefers the first provider that has a key
-    clear_env();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_ROOT_USER", "RU") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_ROOT_PASSWORD", "RP") };
-    let chain = NewChainCredentials(vec![Box::new(EnvAWS), Box::new(EnvServer)]);
-    assert_eq!(chain.Get().unwrap().AccessKeyID, "RU");
-    clear_env();
-}
-
-#[test]
 fn expiry_window_scales_the_remaining_lifetime() {
     let e = Expiry::default();
     assert!(e.IsExpired(), "unset expiry is expired");

@@ -45,22 +45,6 @@ async fn a_transport_in_the_options_sees_every_request() {
 }
 
 #[tokio::test]
-async fn a_transport_set_later_replaces_the_default_stack_and_none_restores_it() {
-    let fake = constant(Resp::ok()).await;
-    let c = client(&fake);
-    c.BucketExists(&(), "bucket").await.unwrap();
-    assert_eq!(fake.last().header("x-forwarded-for"), None);
-    let (tr, calls) = tagging();
-    c.SetCustomTransport(tr);
-    c.BucketExists(&(), "bucket").await.unwrap();
-    assert_eq!((calls.load(Ordering::SeqCst), fake.last().header("x-forwarded-for")), (1, Some("203.0.113.7")));
-    c.SetCustomTransport(None::<Arc<dyn RoundTripper>>);
-    c.BucketExists(&(), "bucket").await.unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 1, "back on the own stack");
-    assert_eq!(fake.last().header("x-forwarded-for"), None);
-}
-
-#[tokio::test]
 async fn a_streaming_put_goes_through_the_transport_with_its_body() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();

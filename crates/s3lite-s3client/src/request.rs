@@ -94,14 +94,6 @@ fn signRequest(req: &mut SignRequest, sg: &Signing<'_>, resource: &str, payloadH
     }
 }
 
-/// Query of a V2 presigned URL (the session token is signed as a query parameter).
-fn presignV2Query(mut req: SignRequest, resource: &str, creds: &Value, expires: i64) -> Vec<(String, String)> {
-    if creds.SessionToken != "" {
-        req.query.push(("X-Amz-Security-Token".into(), creds.SessionToken.clone()));
-    }
-    signer::PreSignV2(&req, resource, &creds.AccessKeyID, &creds.SecretAccessKey, Timestamp::now().timestamp() + expires)
-}
-
 pub(super) struct ClientInner {
     pub endpointURL: URL,
     pub opts: ClientOptions,
@@ -231,25 +223,6 @@ impl ClientInner {
             u.push_str(&signer::canonicalQuery(query));
         }
         u
-    }
-
-    /// Presign a request; returns the resulting URL.
-    pub fn presign(&self, method: &str, meta: &ReqMeta, sg: &Signing<'_>, expires: i64) -> URL {
-        let (host, path) = self.target(&meta.bucket, &meta.object);
-        let req = SignRequest { method: method.to_string(), host: self.hostHeader(&host), path: path.clone(), query: meta.query.clone(), headers: meta.headers.clone() };
-        let query = if sg.isAnonymous() {
-            meta.query.clone()
-        } else if sg.creds.SignerType.IsV2() {
-            presignV2Query(req, &self.v2Resource(&host, &meta.bucket, &path), sg.creds, expires)
-        } else {
-            signer::PreSignV4(&req, &sg.params(), expires, Timestamp::now())
-        };
-        URL {
-            Scheme: self.endpointURL.Scheme.clone(),
-            Host: host,
-            Path: signer::encodePath(&percent_decode(&path)),
-            RawQuery: signer::canonicalQuery(&query),
-        }
     }
 
     // ---- region -----------------------------------------------------------------------------

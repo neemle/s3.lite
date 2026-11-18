@@ -289,10 +289,6 @@ impl BucketVersioningConfiguration {
         self.Status == "Suspended"
     }
 
-    /// MFADeleteEnabled returns true if MFADelete is enabled
-    pub fn MFADeleteEnabled(&self) -> bool {
-        self.MFADelete == "Enabled"
-    }
 }
 
 /// CommonPrefix container for prefix response.

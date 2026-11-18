@@ -261,20 +261,6 @@ fn the_offline_flag_is_only_tracked_while_a_health_check_runs() {
     assert!(https.isOffline());
 }
 
-#[test]
-fn presigning_over_https_and_virtual_host() {
-    let c = inner("s3.amazonaws.com", true, "us-east-1", BucketLookupAuto);
-    let creds = credentials::Value { AccessKeyID: "AK".into(), SecretAccessKey: "SK".into(), SessionToken: "T".into(), ..Default::default() };
-    let u = c.presign("GET", &ReqMeta::new("bkt", "a b"), &Signing::new("us-east-1", &creds), 60);
-    assert_eq!((u.Scheme.as_str(), u.Host.as_str(), u.Path.as_str()), ("https", "bkt.s3.amazonaws.com", "/a%20b"));
-    assert!(u.RawQuery.contains("X-Amz-Security-Token=T"), "{}", u.RawQuery);
-    let v2 = credentials::Value { SignerType: credentials::SignatureV2, ..creds };
-    let u = c.presign("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &v2), 60);
-    assert!(u.RawQuery.contains("AWSAccessKeyId=AK") && u.RawQuery.contains("Signature="), "{}", u.RawQuery);
-    let anon = credentials::Value::default();
-    assert_eq!(c.presign("GET", &ReqMeta::new("bkt", "o").q("a", "b"), &Signing::new("us-east-1", &anon), 60).RawQuery, "a=b");
-}
-
 #[tokio::test]
 async fn regions_come_from_options_the_endpoint_or_the_cache() {
     let fixed = inner("example.com", false, "ap-south-1", BucketLookupPath);

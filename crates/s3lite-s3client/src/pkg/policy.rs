@@ -15,17 +15,8 @@ impl Default for BucketPolicy {
     }
 }
 
-// Different types of Policies currently supported for buckets.
-pub const BucketPolicyNone: BucketPolicy = BucketPolicy(Cow::Borrowed("none"));
-pub const BucketPolicyReadOnly: BucketPolicy = BucketPolicy(Cow::Borrowed("readonly"));
-pub const BucketPolicyReadWrite: BucketPolicy = BucketPolicy(Cow::Borrowed("readwrite"));
-pub const BucketPolicyWriteOnly: BucketPolicy = BucketPolicy(Cow::Borrowed("writeonly"));
 
 impl BucketPolicy {
-    // IsValidBucketPolicy - returns true if policy is valid and supported, false otherwise.
-    pub fn IsValidBucketPolicy(&self) -> bool {
-        matches!(self.0.as_ref(), "none" | "readonly" | "readwrite" | "writeonly")
-    }
 
     pub fn String(&self) -> String {
         self.0.to_string()

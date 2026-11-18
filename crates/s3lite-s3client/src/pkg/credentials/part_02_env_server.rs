@@ -2,25 +2,6 @@
 use crate::prelude::*;
 use super::*;
 
-#[derive(Debug, Clone, Default)]
-pub struct EnvServer;
-
-impl Provider for EnvServer {
-    fn Retrieve(&self) -> Result<Value> {
-        let get = s3lite_kernel::pkg::envname::var;
-        let id = get("S3LITE_ROOT_USER").or_else(|| get("S3LITE_ACCESS_KEY")).unwrap_or_default();
-        let secret = get("S3LITE_ROOT_PASSWORD").or_else(|| get("S3LITE_SECRET_KEY")).unwrap_or_default();
-        Ok(Value { AccessKeyID: id, SecretAccessKey: secret, SessionToken: String::new(), SignerType: SignatureV4 })
-    }
-    fn IsExpired(&self) -> bool {
-        false
-    }
-}
-
-pub fn NewEnvSrv() -> Credentials {
-    New(Box::new(EnvServer))
-}
-
 // A Chain will search for a provider which returns credentials
 // and cache that provider until Retrieve is called again.
 pub struct Chain {
@@ -40,8 +21,4 @@ impl Provider for Chain {
     fn IsExpired(&self) -> bool {
         false
     }
-}
-
-pub fn NewChainCredentials(providers: Vec<Box<dyn Provider>>) -> Credentials {
-    New(Box::new(Chain { Providers: providers }))
 }

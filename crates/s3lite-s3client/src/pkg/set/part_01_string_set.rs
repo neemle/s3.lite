@@ -247,12 +247,6 @@ impl StringSet {
         nset
     }
 
-    /// SubsetOf - reports whether every element of the set is in `sset`.
-    pub fn SubsetOf<S: Borrow<StringSet>>(&self, sset: S) -> bool {
-        let sset = sset.borrow();
-        self.0.iter().all(|k| sset.0.contains(k))
-    }
-
     /// PrefixMatch - returns the elements having the given prefix.
     pub fn PrefixMatch(&self, prefix: &str) -> StringSet {
         self.FuncMatch(|setElem, p| setElem.starts_with(p), prefix)

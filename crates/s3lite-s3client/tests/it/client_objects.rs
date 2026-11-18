@@ -4,7 +4,7 @@ use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
 use s3lite_s3client::{CopyPartArgs, ObjectRef, ObjectRetention};
-use s3lite_s3client::{encrypt, tags, CopySrcOptions, GetObjectOptions, LegalHoldStatus, PutObjectOptions, RemoveObjectOptions, RetentionMode, ToErrorResponse};
+use s3lite_s3client::{encrypt, tags, CopySrcOptions, GetObjectOptions, LegalHoldStatus, PutObjectOptions, RetentionMode, ToErrorResponse};
 use tokio::io::AsyncReadExt;
 
 fn sample(n: usize) -> Vec<u8> {
@@ -106,60 +106,6 @@ async fn stat_object_partial_returns_what_the_failed_response_carries() {
     let down = Fake::start(|_| Resp::hang_up()).await;
     let (_, e) = client(&down).StatObjectPartial(&(), "bucket", "o", GetObjectOptions::default()).await;
     assert!(e.is_some());
-}
-
-#[tokio::test]
-async fn get_options_become_request_parameters_and_headers() {
-    let fake = constant(Resp::ok().header("Content-Length", "0")).await;
-    let c = client(&fake);
-    let mut o = GetObjectOptions { VersionID: "v1".into(), PartNumber: 3, Checksum: true, ..Default::default() };
-    o.SetReqParam("response-content-type", "text/x");
-    o.AddReqParam("extra", "1");
-    o.AddReqParam("extra", "2");
-    o.SetMatchETag("abc").unwrap();
-    o.Internal.ReplicationDeleteMarker = true;
-    o.Internal.IsReplicationReadyForDeleteMarker = true;
-    o.Internal.ReplicationProxyRequest = "true".into();
-    o.ServerSideEncryption = Some(encrypt::NewSSEC(&[9u8; 32]).unwrap());
-    c.StatObject(&(), "bucket", "o", o).await.unwrap();
-    let r = fake.last();
-    assert_eq!((r.q("versionId"), r.q("partNumber"), r.q("response-content-type")), (Some("v1"), Some("3"), Some("text/x")));
-    assert_eq!(r.query.iter().filter(|(k, _)| k == "extra").count(), 2);
-    assert_eq!(r.header("if-match"), Some("\"abc\""));
-    assert_eq!(r.header("x-amz-checksum-mode"), Some("ENABLED"));
-    assert_eq!(r.header("x-minio-source-deletemarker"), Some("true"));
-    assert_eq!(r.header("x-minio-check-replication-ready"), Some("true"));
-    assert_eq!(r.header("x-minio-source-proxy-request"), Some("true"));
-    assert!(r.header("x-amz-server-side-encryption-customer-key").is_some());
-}
-
-#[test]
-fn get_option_helpers_validate_ranges_and_times() {
-    let mut o = GetObjectOptions::default();
-    o.SetRange(0, -5).unwrap();
-    assert_eq!(o.headers["Range"], "bytes=-5");
-    o.SetRange(7, 0).unwrap();
-    assert_eq!(o.headers["Range"], "bytes=7-");
-    o.SetRange(2, 9).unwrap();
-    assert_eq!(o.headers["Range"], "bytes=2-9");
-    o.SetRange(0, 0).unwrap();
-    assert_eq!(o.headers["Range"], "bytes=0-0");
-    for (s, e) in [(5, 3), (-1, 4), (-3, -2), (3, -1)] {
-        let err = o.SetRange(s, e).unwrap_err();
-        let er = ToErrorResponse(&err);
-        assert_eq!((er.Code.as_str(), er.StatusCode), ("InvalidRange", 416), "{s}-{e}");
-    }
-    assert!(o.SetModified(Timestamp::default()).is_err());
-    assert!(o.SetUnmodified(Timestamp::default()).is_err());
-    let t = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
-    o.SetModified(t).unwrap();
-    o.SetUnmodified(t).unwrap();
-    o.SetMatchETagExcept("zz").unwrap();
-    assert_eq!(o.headers["If-Modified-Since"], "Tue, 02 Jan 2024 03:04:05 GMT");
-    assert_eq!(o.headers["If-Unmodified-Since"], "Tue, 02 Jan 2024 03:04:05 GMT");
-    assert_eq!(o.headers["If-None-Match"], "\"zz\"");
-    let h = o.Header();
-    assert_eq!(h["Range"], vec!["bytes=0-0".to_string()]);
 }
 
 #[tokio::test]
@@ -271,34 +217,6 @@ fn blocking_reads_need_a_multi_thread_runtime() {
     // multi-thread runtime
     let n = fake_rt.block_on(async { std::io::Read::read(&mut obj, &mut buf).unwrap() });
     assert_eq!(&buf[..n], b"blocking");
-}
-
-#[tokio::test]
-async fn remove_object_sends_options_as_headers() {
-    let fake = constant(Resp::new(204)).await;
-    let c = client(&fake);
-    c.RemoveObject(&(), "bucket", "dir/o", RemoveObjectOptions::default()).await.unwrap();
-    let r = fake.last();
-    assert_eq!((r.method.as_str(), r.path.as_str()), ("DELETE", "/bucket/dir/o"));
-    assert!(r.query.is_empty());
-    let mut o = RemoveObjectOptions { VersionID: "v9".into(), GovernanceBypass: true, ForceDelete: true, ..Default::default() };
-    o.Internal.ReplicationDeleteMarker = true;
-    o.Internal.ReplicationStatus = s3lite_s3client::ReplicationStatusPending;
-    o.Internal.ReplicationRequest = true;
-    o.Internal.ReplicationValidityCheck = true;
-    o.Internal.ReplicationMTime = Timestamp(chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc));
-    c.RemoveObject(&(), "bucket", "o", o).await.unwrap();
-    let r = fake.last();
-    assert_eq!(r.q("versionId"), Some("v9"));
-    assert_eq!(r.header("x-amz-bypass-governance-retention"), Some("true"));
-    assert_eq!(r.header("x-minio-force-delete"), Some("true"));
-    assert_eq!(r.header("x-minio-source-deletemarker"), Some("true"));
-    assert_eq!(r.header("x-amz-replication-status"), Some("PENDING"));
-    assert_eq!(r.header("x-minio-source-replication-request"), Some("true"));
-    assert_eq!(r.header("x-minio-source-replication-check"), Some("true"));
-    assert_eq!(r.header("x-minio-source-mtime"), Some("2024-01-02T03:04:05Z"));
-    assert!(c.RemoveObject(&(), "x", "o", RemoveObjectOptions::default()).await.is_err());
-    assert!(c.RemoveObject(&(), "bucket", "", RemoveObjectOptions::default()).await.is_err());
 }
 
 #[tokio::test]

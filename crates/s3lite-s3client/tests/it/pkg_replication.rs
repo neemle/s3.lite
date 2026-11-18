@@ -124,17 +124,6 @@ fn remove_rule_clears_role_with_the_last_rule() {
 }
 
 #[test]
-fn metric_names_and_option_types() {
-    assert_eq!(MetricName::from("x").to_string(), "x");
-    assert_eq!(MetricName::from("y".to_string()), MetricName::from(&"y".to_string()));
-    assert_eq!(serde_json::to_string(&MetricName::from(Total)).unwrap(), "\"Total\"");
-    assert_ne!(AddOption, SetOption);
-    assert_ne!(RemoveOption, ImportOption);
-    assert_eq!(Transferred, "Transferred");
-    assert_eq!(Error::new("x").to_string(), "x");
-}
-
-#[test]
 fn xml_matches_the_s3_schema() {
     let mut cfg = NewConfig();
     cfg.AddRule(&Options { Prefix: "p/".into(), ..opts("r1", "1") }).unwrap();

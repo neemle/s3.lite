@@ -115,43 +115,9 @@ impl GetObjectOptions {
         self.headers.insert(key.to_string(), value.to_string());
     }
 
-    /// SetReqParam - set request query string parameter
-    pub fn SetReqParam(&mut self, key: &str, value: &str) {
-        self.reqParams.insert(key.to_string(), vec![value.to_string()]);
-    }
-
-    /// AddReqParam - add request query string parameter
-    pub fn AddReqParam(&mut self, key: &str, value: &str) {
-        self.reqParams.entry(key.to_string()).or_default().push(value.to_string());
-    }
-
     /// SetMatchETag - set match etag.
     pub fn SetMatchETag(&mut self, etag: &str) -> Result<()> {
         self.Set("If-Match", &format!("\"{etag}\""));
-        Ok(())
-    }
-
-    /// SetMatchETagExcept - set match etag except.
-    pub fn SetMatchETagExcept(&mut self, etag: &str) -> Result<()> {
-        self.Set("If-None-Match", &format!("\"{etag}\""));
-        Ok(())
-    }
-
-    /// SetUnmodified - set unmodified time since.
-    pub fn SetUnmodified(&mut self, modTime: Timestamp) -> Result<()> {
-        if modTime.is_zero() {
-            return Err(anyhow!("Modified since cannot be empty."));
-        }
-        self.Set("If-Unmodified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
-        Ok(())
-    }
-
-    /// SetModified - set modified time since.
-    pub fn SetModified(&mut self, modTime: Timestamp) -> Result<()> {
-        if modTime.is_zero() {
-            return Err(anyhow!("Modified since cannot be empty."));
-        }
-        self.Set("If-Modified-Since", &modTime.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
         Ok(())
     }
 

@@ -57,19 +57,6 @@ fn basic_operations() {
 }
 
 #[test]
-fn set_algebra() {
-    let a = s(&["1", "2", "3"]);
-    let b = s(&["3", "4"]);
-    assert_eq!(a.Intersection(&b), s(&["3"]));
-    assert_eq!(a.Difference(&b), s(&["1", "2"]));
-    assert_eq!(a.Union(&b), s(&["1", "2", "3", "4"]));
-    assert!(s(&["3"]).SubsetOf(&b));
-    assert!(!a.SubsetOf(&b));
-    assert!(a.Equals(&a.clone()));
-    assert!(!a.Equals(&b));
-}
-
-#[test]
 fn matching_and_mapping() {
     let set = s(&["abc", "abd", "xyz", "a"]);
     assert_eq!(set.PrefixMatch("ab"), s(&["abc", "abd"]));

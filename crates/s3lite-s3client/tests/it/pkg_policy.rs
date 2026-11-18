@@ -3,20 +3,6 @@ use s3lite_s3client::policy::*;
 use s3lite_s3client::set::{CreateStringSet, StringSet};
 
 #[test]
-fn canned_policies() {
-    for p in [BucketPolicyNone, BucketPolicyReadOnly, BucketPolicyReadWrite, BucketPolicyWriteOnly] {
-        assert!(p.IsValidBucketPolicy(), "{}", p);
-    }
-    assert!(!BucketPolicy::default().IsValidBucketPolicy());
-    assert!(!BucketPolicy::from("custom").IsValidBucketPolicy());
-    assert_eq!(BucketPolicyReadOnly.String(), "readonly");
-    assert_eq!(format!("{BucketPolicyWriteOnly}"), "writeonly");
-    assert_eq!(BucketPolicy::from("readwrite".to_string()), BucketPolicyReadWrite);
-    assert_eq!(serde_json::to_string(&BucketPolicyNone).unwrap(), r#""none""#);
-    assert_eq!(serde_json::from_str::<BucketPolicy>(r#""readonly""#).unwrap(), BucketPolicyReadOnly);
-}
-
-#[test]
 fn principal_accepts_string_object_and_null() {
     let star: User = serde_json::from_str(r#""*""#).unwrap();
     assert!(star.AWS.Contains("*") && star.CanonicalUser.IsEmpty());

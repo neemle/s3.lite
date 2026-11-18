@@ -58,8 +58,6 @@ pub const ChecksumCRC32C: ChecksumType = ChecksumType(checksumCRC32C);
 pub const ChecksumCRC64NVME: ChecksumType = ChecksumType(checksumCRC64NVME);
 /// ChecksumFullObjectCRC32 indicates a full object CRC32
 pub const ChecksumFullObjectCRC32: ChecksumType = ChecksumType(checksumCRC32 | checksumFullObject);
-/// ChecksumFullObjectCRC32C indicates a full object CRC32C
-pub const ChecksumFullObjectCRC32C: ChecksumType = ChecksumType(checksumCRC32C | checksumFullObject);
 
 impl ChecksumType {
     /// Is returns if c is all of t.
@@ -121,9 +119,6 @@ impl Default for ReplicationStatus {
 }
 
 pub const ReplicationStatusReplica: ReplicationStatus = ReplicationStatus(Cow::Borrowed("REPLICA"));
-pub const ReplicationStatusPending: ReplicationStatus = ReplicationStatus(Cow::Borrowed("PENDING"));
-pub const ReplicationStatusComplete: ReplicationStatus = ReplicationStatus(Cow::Borrowed("COMPLETE"));
-pub const ReplicationStatusFailed: ReplicationStatus = ReplicationStatus(Cow::Borrowed("FAILED"));
 
 impl ReplicationStatus {
     pub fn String(&self) -> String {

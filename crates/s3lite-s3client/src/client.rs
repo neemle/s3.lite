@@ -16,7 +16,6 @@ use super::object::*;
 use super::pkg::tags::Tags;
 use super::request::*;
 use super::signer;
-use super::transport::IntoClientTransport;
 use super::types::*;
 use super::xml::{self, el, escape, XML_HEADER};
 
@@ -159,20 +158,6 @@ struct PartSlice<'a> {
     len: i64,
 }
 
-/// Where a presigned URL points and how long it is valid.
-#[derive(Debug, Clone, Copy)]
-pub struct PresignTarget<'a> {
-    pub bucketName: &'a str,
-    pub objectName: &'a str,
-    pub expires: Duration,
-}
-
-/// Query parameters and extra signed headers of a presigned URL.
-pub struct PresignParams<'a, V> {
-    pub reqParams: &'a V,
-    pub extraHeaders: &'a Header,
-}
-
 /// Default retention of an object lock configuration: mode, validity and unit (`DAYS` or `YEARS`) are optional.
 #[derive(Default)]
 pub struct DefaultRetention<'a> {
@@ -299,17 +284,6 @@ fn retentionBody(retention: &ObjectRetention<'_>) -> String {
     body
 }
 
-/// The ObjectLockConfiguration document: enabled, with the default retention when all of its parts are given.
-fn objectLockBody(retention: &DefaultRetention<'_>) -> String {
-    let mut body = format!("{XML_HEADER}<ObjectLockConfiguration xmlns=\"{s3Namespace}\"><ObjectLockEnabled>Enabled</ObjectLockEnabled>");
-    if let (Some(m), Some(v), Some(u)) = (&retention.mode, retention.validity, retention.unit) {
-        let tag = if u.eq_ignore_ascii_case("YEARS") { "Years" } else { "Days" };
-        body.push_str(&format!("<Rule><DefaultRetention><Mode>{}</Mode><{tag}>{}</{tag}></DefaultRetention></Rule>", escape(&m.0), v, tag = tag));
-    }
-    body.push_str("</ObjectLockConfiguration>");
-    body
-}
-
 impl Client {
     /// SetAppInfo - add application details to user agent.
     pub fn SetAppInfo(&self, appName: &str, appVersion: &str) {
@@ -320,68 +294,9 @@ impl Client {
         }
     }
 
-    /// SetCustomTransport - set new custom transport (a `RoundTripper`). Without one (`()` or `None`) the client goes
-    /// back to its own HTTP stack, rebuilt with the TLS options of the client (`Options::TLS`).
-    pub fn SetCustomTransport<T: IntoClientTransport>(&self, customHTTPTransport: T) {
-        *self.inner.custom.lock() = customHTTPTransport.into_client_transport();
-        if let Ok(c) = newHTTPClient(self.inner.secure(), &self.inner.opts.TLS) {
-            *self.inner.http.lock() = c;
-        }
-    }
-
     /// EndpointURL returns the URL of the S3 endpoint.
     pub fn EndpointURL(&self) -> URL {
         self.inner.endpointURL.clone()
-    }
-
-    /// PresignHeader - generates a presigned URL for the given method, additionally signing extraHeaders.
-    pub fn PresignHeader<C: ?Sized, V: ReqParams>(&self, _ctx: &C, method: &str, target: PresignTarget<'_>, params: PresignParams<'_, V>) -> Result<URL> {
-        self.presignPairs(method, target, params.reqParams.to_pairs(), params.extraHeaders)
-    }
-
-    fn presignPairs(&self, method: &str, target: PresignTarget<'_>, reqParams: Vec<(String, String)>, extraHeaders: &Header) -> Result<URL> {
-        let PresignTarget { bucketName, objectName, expires } = target;
-        let secs = expires.as_secs() as i64;
-        if secs < 1 {
-            return Err(errInvalidArgument("Expires cannot be lesser than 1 second."));
-        }
-        if secs > 604800 {
-            return Err(errInvalidArgument("Expires cannot be greater than 7 days."));
-        }
-        checkBucket(bucketName)?;
-        if objectName != "" {
-            checkObject(objectName)?;
-        }
-        let mut meta = ReqMeta::new(bucketName, objectName);
-        meta.query = reqParams;
-        for (k, vs) in extraHeaders.iter() {
-            for v in vs {
-                meta.headers.push((k.clone(), v.clone()));
-            }
-        }
-        let creds = self.inner.opts.Creds.Get()?;
-        let region = self.inner.bucketRegionCached(bucketName);
-        Ok(self.inner.presign(method, &meta, &Signing::new(&region, &creds), secs))
-    }
-
-    /// Presign - generates a presigned URL for the given method.
-    pub fn Presign<C: ?Sized, V: ReqParams>(&self, _ctx: &C, method: &str, target: PresignTarget<'_>, reqParams: &V) -> Result<URL> {
-        self.presignPairs(method, target, reqParams.to_pairs(), &Header::default())
-    }
-
-    /// PresignedGetObject - Returns a presigned URL to access an object data without credentials.
-    pub fn PresignedGetObject<C: ?Sized, V: ReqParams>(&self, ctx: &C, target: PresignTarget<'_>, reqParams: &V) -> Result<URL> {
-        self.Presign(ctx, "GET", target, reqParams)
-    }
-
-    /// PresignedHeadObject - Returns a presigned URL to access object metadata without credentials.
-    pub fn PresignedHeadObject<C: ?Sized, V: ReqParams>(&self, ctx: &C, target: PresignTarget<'_>, reqParams: &V) -> Result<URL> {
-        self.Presign(ctx, "HEAD", target, reqParams)
-    }
-
-    /// PresignedPutObject - Returns a presigned URL to upload an object without credentials.
-    pub fn PresignedPutObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, expires: Duration) -> Result<URL> {
-        self.presignPairs("PUT", PresignTarget { bucketName, objectName, expires }, Vec::new(), &Header::default())
     }
 
     /// IsOnline returns true if the client has not been marked offline.
@@ -463,14 +378,6 @@ impl Client {
         }
     }
 
-    /// RemoveBucket removes a bucket, bucket should be empty to be successfully removed.
-    pub async fn RemoveBucket<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<()> {
-        checkBucket(bucketName)?;
-        self.inner.execute("DELETE", ReqMeta::new(bucketName, "")).await?;
-        self.inner.bucketLoc.lock().remove(bucketName);
-        Ok(())
-    }
-
     /// ListBuckets list all buckets owned by this authenticated user.
     pub async fn ListBuckets<C: ?Sized>(&self, _ctx: &C) -> Result<Vec<BucketInfo>> {
         let resp = self.inner.execute("GET", ReqMeta::new("", "")).await?;
@@ -506,23 +413,6 @@ impl Client {
         Ok(cfg)
     }
 
-    async fn setVersioning<C: ?Sized>(&self, _ctx: &C, bucketName: &str, status: &str) -> Result<()> {
-        checkBucket(bucketName)?;
-        let body = format!("{XML_HEADER}<VersioningConfiguration xmlns=\"{s3Namespace}\"><Status>{status}</Status></VersioningConfiguration>");
-        self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("versioning", "").xmlBody(body.into_bytes())).await?;
-        Ok(())
-    }
-
-    /// EnableVersioning - enable object versioning in given bucket.
-    pub async fn EnableVersioning<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<()> {
-        self.setVersioning(ctx, bucketName, "Enabled").await
-    }
-
-    /// SuspendVersioning - suspend object versioning in given bucket.
-    pub async fn SuspendVersioning<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<()> {
-        self.setVersioning(ctx, bucketName, "Suspended").await
-    }
-
     /// GetObjectLockConfig gets object lock configuration of given bucket.
     /// Returns (objectLock, mode, validity, unit).
     pub async fn GetObjectLockConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<(String, Option<RetentionMode>, Option<u32>, Option<String>)> {
@@ -548,15 +438,6 @@ impl Client {
         Ok((objectLock, mode, validity, unit))
     }
 
-    /// SetObjectLockConfig sets object lock configuration in given bucket (mode, validity and unit
-    /// are optional; unit is "DAYS" or "YEARS").
-    pub async fn SetObjectLockConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, retention: DefaultRetention<'_>) -> Result<()> {
-        checkBucket(bucketName)?;
-        let body = objectLockBody(&retention);
-        self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("object-lock", "").xmlBody(body.into_bytes())).await?;
-        Ok(())
-    }
-
     // ---- generic bucket sub-resource configuration (lifecycle, replication, policy, ...) ---------
 
     /// GetBucketConfig fetches the raw document of a bucket sub-resource (`lifecycle`, `replication`,
@@ -567,28 +448,9 @@ impl Client {
         Ok(resp.bytes().await.map_err(anyhow::Error::new)?.to_vec())
     }
 
-    /// SetBucketConfig uploads the raw document of a bucket sub-resource.
-    pub async fn SetBucketConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, subresource: &str, document: Vec<u8>) -> Result<()> {
-        checkBucket(bucketName)?;
-        self.inner.execute("PUT", ReqMeta::new(bucketName, "").q(subresource, "").xmlBody(document)).await?;
-        Ok(())
-    }
-
-    /// RemoveBucketConfig deletes a bucket sub-resource.
-    pub async fn RemoveBucketConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, subresource: &str) -> Result<()> {
-        checkBucket(bucketName)?;
-        self.inner.execute("DELETE", ReqMeta::new(bucketName, "").q(subresource, "")).await?;
-        Ok(())
-    }
-
     /// GetBucketLifecycle returns the lifecycle configuration XML.
     pub async fn GetBucketLifecycle<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<String> {
         Ok(String::from_utf8_lossy(&self.GetBucketConfig(ctx, bucketName, "lifecycle").await?).to_string())
-    }
-
-    /// SetBucketLifecycle sets the lifecycle configuration XML.
-    pub async fn SetBucketLifecycle<C: ?Sized>(&self, ctx: &C, bucketName: &str, configXML: &str) -> Result<()> {
-        self.SetBucketConfig(ctx, bucketName, "lifecycle", configXML.as_bytes().to_vec()).await
     }
 
     /// GetBucketReplication returns the replication configuration XML.
@@ -596,36 +458,15 @@ impl Client {
         Ok(String::from_utf8_lossy(&self.GetBucketConfig(ctx, bucketName, "replication").await?).to_string())
     }
 
-    /// SetBucketReplication sets the replication configuration XML.
-    pub async fn SetBucketReplication<C: ?Sized>(&self, ctx: &C, bucketName: &str, configXML: &str) -> Result<()> {
-        self.SetBucketConfig(ctx, bucketName, "replication", configXML.as_bytes().to_vec()).await
-    }
-
     /// GetBucketPolicy returns the bucket policy JSON.
     pub async fn GetBucketPolicy<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<String> {
         Ok(String::from_utf8_lossy(&self.GetBucketConfig(ctx, bucketName, "policy").await?).to_string())
-    }
-
-    /// SetBucketPolicy sets the bucket policy JSON (empty policy removes it).
-    pub async fn SetBucketPolicy<C: ?Sized>(&self, ctx: &C, bucketName: &str, policy: &str) -> Result<()> {
-        checkBucket(bucketName)?;
-        if policy == "" {
-            return self.RemoveBucketConfig(ctx, bucketName, "policy").await;
-        }
-        self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("policy", "").xmlBody(policy.as_bytes().to_vec())).await?;
-        Ok(())
     }
 
     /// GetBucketTagging fetches the bucket tags.
     pub async fn GetBucketTagging<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<Tags> {
         let body = self.GetBucketConfig(ctx, bucketName, "tagging").await?;
         super::pkg::tags::ParseBucketXML(&body[..])
-    }
-
-    /// SetBucketTagging sets the bucket tags.
-    pub async fn SetBucketTagging<C: ?Sized>(&self, ctx: &C, bucketName: &str, tags: &Tags) -> Result<()> {
-        let body = tags.MarshalXML()?;
-        self.SetBucketConfig(ctx, bucketName, "tagging", body).await
     }
 
     // ---- objects -------------------------------------------------------------------------------

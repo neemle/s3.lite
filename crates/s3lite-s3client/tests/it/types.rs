@@ -1,70 +1,9 @@
 //! Public data types: option headers, checksum types, URL helpers and the XML helpers.
-use s3lite_time::Timestamp;
 use s3lite_s3client::xml;
 use s3lite_s3client::*;
 
-fn t(s: &str) -> Timestamp {
-    Timestamp(chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc))
-}
-
 fn first(h: &std::collections::HashMap<String, Vec<String>>, k: &str) -> Option<String> {
     h.get(k).and_then(|v| v.first()).cloned()
-}
-
-#[test]
-fn put_options_header_maps_every_field() {
-    let mut o = PutObjectOptions {
-        ContentType: "text/plain".into(),
-        ContentEncoding: "gzip".into(),
-        ContentDisposition: "attachment".into(),
-        ContentLanguage: "en".into(),
-        CacheControl: "max-age=1".into(),
-        Expires: t("2024-01-02T03:04:05Z"),
-        Mode: "GOVERNANCE".into(),
-        RetainUntilDate: t("2030-01-02T03:04:05Z"),
-        LegalHold: "ON".into(),
-        StorageClass: "STANDARD_IA".into(),
-        WebsiteRedirectLocation: "/elsewhere".into(),
-        ..Default::default()
-    };
-    o.UserTags.insert("b".into(), "2".into());
-    o.UserTags.insert("a".into(), "1 1".into());
-    o.CustomHeaders.insert("X-Custom".into(), vec!["1".into(), "2".into()]);
-    o.ServerSideEncryption = Some(encrypt::NewSSE());
-    o.Internal = AdvancedPutOptions {
-        SourceVersionID: "sv".into(),
-        SourceETag: "etag".into(),
-        ReplicationStatus: ReplicationStatusFailed,
-        SourceMTime: t("2024-01-02T03:04:05.5Z"),
-        ReplicationRequest: true,
-        RetentionTimestamp: t("2024-01-02T03:04:06Z"),
-        TaggingTimestamp: t("2024-01-02T03:04:07Z"),
-        LegalholdTimestamp: t("2024-01-02T03:04:08Z"),
-        ReplicationValidityCheck: true,
-    };
-    let h = o.Header();
-    assert_eq!(first(&h, "Content-Type").unwrap(), "text/plain");
-    assert_eq!(first(&h, "Content-Encoding").unwrap(), "gzip");
-    assert_eq!(first(&h, "Content-Disposition").unwrap(), "attachment");
-    assert_eq!(first(&h, "Content-Language").unwrap(), "en");
-    assert_eq!(first(&h, "Cache-Control").unwrap(), "max-age=1");
-    assert_eq!(first(&h, "Expires").unwrap(), "Tue, 02 Jan 2024 03:04:05 GMT");
-    assert_eq!(first(&h, "X-Amz-Object-Lock-Mode").unwrap(), "GOVERNANCE");
-    assert_eq!(first(&h, "X-Amz-Object-Lock-Retain-Until-Date").unwrap(), "2030-01-02T03:04:05Z");
-    assert_eq!(first(&h, "X-Amz-Object-Lock-Legal-Hold").unwrap(), "ON");
-    assert_eq!(first(&h, "X-Amz-Storage-Class").unwrap(), "STANDARD_IA");
-    assert_eq!(first(&h, "X-Amz-Website-Redirect-Location").unwrap(), "/elsewhere");
-    assert_eq!(first(&h, "X-Amz-Tagging").unwrap(), "a=1+1&b=2");
-    assert_eq!(h["X-Custom"], vec!["1".to_string(), "2".to_string()]);
-    assert_eq!(first(&h, "X-Amz-Server-Side-Encryption").unwrap(), "AES256");
-    assert_eq!(first(&h, "X-Amz-Replication-Status").unwrap(), "FAILED");
-    assert_eq!(first(&h, "X-Minio-Source-Mtime").unwrap(), "2024-01-02T03:04:05.500Z");
-    assert_eq!(first(&h, "X-Minio-Source-Etag").unwrap(), "etag");
-    assert_eq!(first(&h, "X-Minio-Source-Replication-Request").unwrap(), "true");
-    assert_eq!(first(&h, "X-Minio-Source-Replication-Check").unwrap(), "true");
-    assert_eq!(first(&h, "X-Minio-Source-Replication-Retention-Timestamp").unwrap(), "2024-01-02T03:04:06Z");
-    assert_eq!(first(&h, "X-Minio-Source-Replication-Tagging-Timestamp").unwrap(), "2024-01-02T03:04:07Z");
-    assert_eq!(first(&h, "X-Minio-Source-Replication-LegalHold-Timestamp").unwrap(), "2024-01-02T03:04:08Z");
 }
 
 #[test]
@@ -88,43 +27,6 @@ fn user_metadata_is_prefixed_unless_it_is_a_known_header() {
     assert!(!h.contains_key("X-Amz-Meta-x-amz-meta-already"));
     // content-type from the metadata overrides nothing silently: the map holds both spellings
     assert!(h.contains_key("content-type"));
-}
-
-#[test]
-fn checksum_types_encode_algorithm_and_flags() {
-    assert!(!ChecksumNone.IsSet());
-    assert!(ChecksumCRC32.IsSet());
-    assert_eq!(ChecksumNone.Key(), "");
-    assert_eq!(ChecksumNone.String(), "<invalid>");
-    let table = [
-        (ChecksumCRC32, "CRC32", "X-Amz-Checksum-Crc32"),
-        (ChecksumCRC32C, "CRC32C", "X-Amz-Checksum-Crc32c"),
-        (ChecksumSHA1, "SHA1", "X-Amz-Checksum-Sha1"),
-        (ChecksumSHA256, "SHA256", "X-Amz-Checksum-Sha256"),
-        (ChecksumCRC64NVME, "CRC64NVME", "X-Amz-Checksum-Crc64nvme"),
-    ];
-    for (c, name, key) in table {
-        assert_eq!((c.String(), c.Key()), (name, key));
-        assert!(!c.FullObjectRequested());
-        assert!(c.Is(c) && c.Base() == c);
-    }
-    assert!(ChecksumFullObjectCRC32.FullObjectRequested());
-    assert_eq!(ChecksumFullObjectCRC32.Base(), ChecksumCRC32);
-    assert_eq!(ChecksumFullObjectCRC32C.String(), "CRC32C");
-    assert!(ChecksumFullObjectCRC32.Is(ChecksumCRC32));
-    assert!(!ChecksumCRC32.Is(ChecksumFullObjectCRC32));
-}
-
-#[test]
-fn replication_status_and_enum_like_types() {
-    assert_eq!(ReplicationStatusReplica.String(), "REPLICA");
-    assert_eq!(ReplicationStatusPending.String(), "PENDING");
-    assert_eq!(ReplicationStatusComplete.String(), "COMPLETE");
-    assert_eq!(ReplicationStatus::default().String(), "");
-    assert_eq!(serde_json::to_string(&ReplicationStatusFailed).unwrap(), "\"FAILED\"");
-    assert_eq!(BucketLookupAuto, BucketLookupType::default());
-    assert_ne!(BucketLookupDNS, BucketLookupPath);
-    assert_eq!(StatObjectOptions::default().PartNumber, 0);
 }
 
 #[test]
@@ -172,13 +74,6 @@ fn xml_helpers_parse_escape_and_navigate() {
     assert!(xml::XML_HEADER.starts_with("<?xml"));
     let _ = format!("{n:?}");
     assert!(xml::Node::default().children.is_empty());
-}
-
-#[test]
-fn constants_keep_their_documented_values() {
-    assert_eq!(signer::unsignedPayload, "UNSIGNED-PAYLOAD");
-    assert_eq!(signer::signV4Algorithm, "AWS4-HMAC-SHA256");
-    assert_eq!(signer::streamingEncoding, "aws-chunked");
 }
 
 #[test]

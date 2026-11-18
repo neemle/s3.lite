@@ -2,7 +2,7 @@
 use s3lite_s3client::replication::MetricName;
 use s3lite_s3client::set::{CreateStringSet, StringSet};
 use s3lite_s3client::tags::{self, ErrInvalidTagKeyUnique};
-use s3lite_s3client::{BucketVersioningConfiguration, LegalHoldStatus, ReplicationStatus, RetentionMode, URL};
+use s3lite_s3client::{URL};
 use serde::de::{Deserialize, Deserializer, Visitor};
 use std::collections::{BTreeSet, HashSet};
 
@@ -58,30 +58,6 @@ impl<'de, 'a> Deserializer<'de> for OptionLike<'a> {
 fn string_sets_accept_option_like_inputs() {
     assert_eq!(StringSet::deserialize(OptionLike(None)).unwrap(), StringSet::default());
     assert_eq!(StringSet::deserialize(OptionLike(Some("one"))).unwrap(), CreateStringSet("one"));
-}
-
-#[test]
-fn enum_like_strings_convert_and_hash() {
-    assert_eq!(RetentionMode::from("GOVERNANCE".to_string()).String(), "GOVERNANCE");
-    assert_eq!(LegalHoldStatus::from("ON".to_string()).String(), "ON");
-    let hs: HashSet<RetentionMode> = [RetentionMode::from("A"), RetentionMode::from("A"), RetentionMode::from("B")].into_iter().collect();
-    assert_eq!(hs.len(), 2);
-    let ls: HashSet<LegalHoldStatus> = [LegalHoldStatus::from("ON"), LegalHoldStatus::default()].into_iter().collect();
-    assert_eq!(ls.len(), 2);
-    let rs: HashSet<ReplicationStatus> = [s3lite_s3client::ReplicationStatusPending, s3lite_s3client::ReplicationStatusPending, ReplicationStatus::default()].into_iter().collect();
-    assert_eq!(rs.len(), 2);
-    assert_eq!(serde_json::from_str::<RetentionMode>("\"COMPLIANCE\"").unwrap().0, "COMPLIANCE");
-    assert_eq!(serde_json::from_str::<LegalHoldStatus>("\"OFF\"").unwrap().0, "OFF");
-    assert_eq!(serde_json::from_str::<ReplicationStatus>("\"FAILED\"").unwrap().0, "FAILED");
-}
-
-#[test]
-fn versioning_configuration_predicates() {
-    let on = BucketVersioningConfiguration { Status: "Enabled".into(), MFADelete: "Enabled".into(), ..Default::default() };
-    assert!(on.Enabled() && !on.Suspended() && on.MFADeleteEnabled());
-    let off = BucketVersioningConfiguration { Status: "Suspended".into(), ..Default::default() };
-    assert!(!off.Enabled() && off.Suspended() && !off.MFADeleteEnabled());
-    assert!(!BucketVersioningConfiguration::default().Enabled());
 }
 
 #[test]

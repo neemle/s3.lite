@@ -50,7 +50,6 @@ impl std::fmt::Display for MetricName {
 }
 
 pub const Total: &str = "Total";
-pub const Transferred: &str = "Transferred";
 
 // OptionType specifies operation to be performed on config
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,12 +57,6 @@ pub struct OptionType(pub i32);
 
 // AddOption specifies addition of rule to config
 pub const AddOption: OptionType = OptionType(0);
-// SetOption specifies modification of existing rule to config
-pub const SetOption: OptionType = OptionType(1);
-// RemoveOption specifies rule options are for removing a rule
-pub const RemoveOption: OptionType = OptionType(2);
-// ImportOption is for getting current config
-pub const ImportOption: OptionType = OptionType(3);
 
 // Options represents options to set a replication configuration rule
 #[derive(Debug, Clone, Default)]

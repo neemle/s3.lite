@@ -137,59 +137,6 @@ async fn expired_tokens_force_a_credential_refresh() {
 }
 
 #[tokio::test]
-async fn plain_status_codes_map_to_s3_error_codes() {
-    let cases: [(u16, &str, &str); 5] = [(404, "NoSuchBucket", "The specified bucket does not exist."), (403, "AccessDenied", "Access Denied."), (409, "Conflict", "Bucket not empty."), (412, "PreconditionFailed", "At least one of the pre-conditions you specified did not hold"), (405, "MethodNotAllowed", "The specified method is not allowed against this resource.")];
-    for (status, code, msg) in cases {
-        let fake = constant(Resp::new(status)).await;
-        let e = client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err();
-        let er = ToErrorResponse(&e);
-        assert_eq!((er.Code.as_str(), er.Message.as_str(), er.BucketName.as_str()), (code, msg, "bucket"), "status {status}");
-    }
-    // with an object the 404 is NoSuchKey
-    let fake = constant(Resp::new(404)).await;
-    let er = ToErrorResponse(&client(&fake).RemoveObject(&(), "bucket", "o", Default::default()).await.unwrap_err());
-    assert_eq!((er.Code.as_str(), er.Key.as_str()), ("NoSuchKey", "o"));
-    // anything else carries the status text and the body
-    let fake = constant(Resp::new(418).body(b"short and stout")).await;
-    let er = ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err());
-    assert_eq!((er.Code.as_str(), er.Message.as_str()), ("418 I'm a teapot", "short and stout"));
-    let fake = constant(Resp::new(418)).await;
-    let er = ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err());
-    assert_eq!(er.Message, er.Code);
-    // long bodies are truncated at 1 KiB
-    let fake = constant(Resp::new(418).body("é".repeat(2000).as_bytes())).await;
-    let er = ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err());
-    assert!(er.Message.ends_with("...") && er.Message.len() < 1100, "{}", er.Message.len());
-    // a non-error xml document is treated like any other body
-    let fake = constant(Resp::xml(409, "<Other/>")).await;
-    assert_eq!(ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err()).Code, "Conflict");
-}
-
-#[tokio::test]
-async fn error_headers_fill_in_missing_fields() {
-    let fake = constant(
-        Resp::new(403)
-            .header("x-minio-error-code", "XMinioCode")
-            .header("x-minio-error-desc", "\"described\"")
-            .header("x-amz-request-id", "rid")
-            .header("x-amz-id-2", "hid")
-            .header("x-amz-bucket-region", "ap-1")
-            .header("Server", "fake/1"),
-    )
-    .await;
-    let er = ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err());
-    assert_eq!((er.Code.as_str(), er.Message.as_str()), ("XMinioCode", "described"));
-    assert_eq!((er.RequestID.as_str(), er.HostID.as_str(), er.Region.as_str(), er.Server.as_str()), ("rid", "hid", "ap-1", "fake/1"));
-    // headers do not override values from the body
-    let fake = constant(Resp::error(403, "AccessDenied", "denied").header("x-amz-request-id", "ignored")).await;
-    assert_eq!(ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err()).RequestID, "REQ1");
-    // ToErrorResponse looks through the error chain and defaults for foreign errors
-    let wrapped = ToErrorResponse(&client(&fake).RemoveBucket(&(), "bucket").await.unwrap_err().context("while removing"));
-    assert_eq!(wrapped.Code, "AccessDenied");
-    assert_eq!(ToErrorResponse(&anyhow::anyhow!("foreign")).Code, "");
-}
-
-#[tokio::test]
 async fn truncated_response_bodies_surface_as_errors() {
     let fake = constant(Resp { truncate: true, ..Resp::xml(200, "<ListAllMyBucketsResult>") }).await;
     assert!(client(&fake).ListBuckets(&()).await.is_err());

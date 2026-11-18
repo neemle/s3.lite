@@ -14,7 +14,6 @@ pub const unsignedPayload: &str = "UNSIGNED-PAYLOAD";
 pub const unsignedPayloadTrailer: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
 pub(crate) const streamingSignAlgorithm: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
 pub(crate) const streamingPayloadHdr: &str = "AWS4-HMAC-SHA256-PAYLOAD";
-pub const streamingEncoding: &str = "aws-chunked";
 pub const emptySHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /// Minimal view of an HTTP request for signing. Header keys are canonical-case, values raw.

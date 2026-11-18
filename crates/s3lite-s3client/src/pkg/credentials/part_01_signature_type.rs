@@ -201,23 +201,3 @@ impl std::fmt::Display for ErrorResponse {
 impl std::error::Error for ErrorResponse {}
 
 // IAM / STS providers live in providers.rs.
-
-// EnvAWS / EnvServer / FileAWSCredentials / FileSrvClient / Chain: environment based providers.
-#[derive(Debug, Clone, Default)]
-pub struct EnvAWS;
-
-impl Provider for EnvAWS {
-    fn Retrieve(&self) -> Result<Value> {
-        let id = std::env::var("AWS_ACCESS_KEY_ID").or_else(|_| std::env::var("AWS_ACCESS_KEY")).unwrap_or_default();
-        let secret = std::env::var("AWS_SECRET_ACCESS_KEY").or_else(|_| std::env::var("AWS_SECRET_KEY")).unwrap_or_default();
-        let token = std::env::var("AWS_SESSION_TOKEN").unwrap_or_default();
-        Ok(Value { AccessKeyID: id, SecretAccessKey: secret, SessionToken: token, SignerType: SignatureV4 })
-    }
-    fn IsExpired(&self) -> bool {
-        false
-    }
-}
-
-pub fn NewEnvAWS() -> Credentials {
-    New(Box::new(EnvAWS))
-}

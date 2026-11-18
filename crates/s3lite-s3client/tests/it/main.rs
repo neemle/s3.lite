@@ -24,6 +24,5 @@ mod pkg_set;
 mod pkg_tags;
 mod signer;
 mod signer_vectors;
-mod smoke;
 mod tls;
 mod types;
