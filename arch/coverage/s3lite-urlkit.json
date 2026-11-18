@@ -1,0 +1,55 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-urlkit",
+ "gate": 100,
+ "lines": {
+  "covered": 366,
+  "total": 366,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 76,
+  "total": 76,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 549,
+  "total": 549,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 158,
+  "total": 158,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-urlkit/src/escape.rs": {
+   "lines": [75, 75],
+   "functions": [15, 15],
+   "regions": [117, 117],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-urlkit/src/url.rs": {
+   "lines": [232, 232],
+   "functions": [44, 44],
+   "regions": [361, 361],
+   "branches": [126, 126]
+  },
+  "crates/s3lite-urlkit/src/values.rs": {
+   "lines": [59, 59],
+   "functions": [17, 17],
+   "regions": [71, 71],
+   "branches": [2, 2]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (RUSTC_BOOTSTRAP=1, stable 1.100)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

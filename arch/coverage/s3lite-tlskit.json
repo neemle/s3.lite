@@ -1,0 +1,61 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-tlskit",
+ "gate": 100,
+ "lines": {
+  "covered": 120,
+  "total": 120,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 22,
+  "total": 22,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 133,
+  "total": 133,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 10,
+  "total": 10,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-tlskit/src/cert.rs": {
+   "lines": [18, 18],
+   "functions": [5, 5],
+   "regions": [22, 22],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-tlskit/src/ciphers.rs": {
+   "lines": [31, 31],
+   "functions": [4, 4],
+   "regions": [29, 29],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tlskit/src/config.rs": {
+   "lines": [10, 10],
+   "functions": [2, 2],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tlskit/src/peer.rs": {
+   "lines": [61, 61],
+   "functions": [11, 11],
+   "regions": [72, 72],
+   "branches": [8, 8]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (RUSTC_BOOTSTRAP=1, stable 1.100)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}
