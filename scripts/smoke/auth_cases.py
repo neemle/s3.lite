@@ -4,7 +4,7 @@ presigned URLs (SigV4 and SigV2), SigV2 header requests, a wrong secret, an unkn
 virtual-host style requests (only when the server runs with S3LITE_DOMAIN=<S3_DOMAIN>). Users, policies and service accounts
 are made through the admin REST API (`/api/v1`). Env: EP, AK, SK, optional S3_DOMAIN. Prints PASS/FAIL lines and a SUMMARY."""
 import datetime as dt
-import email.header, hashlib, hmac, json, os, time, types, urllib.parse
+import hashlib, hmac, json, os, time, types, urllib.parse
 import boto3, requests
 import botocore.auth
 from botocore.auth import SigV4Auth
@@ -292,8 +292,8 @@ def limits():
 
 
 def signed_request(method, path, query="", body=b"", headers=None):
-    """A request with a hand made SigV4 signature (header values are bytes: botocore signs str values only and encodes them
-    as UTF-8, which cannot express a user metadata value that is not UTF-8). The payload hash is the one of the body."""
+    """A request with a hand made SigV4 signature (botocore cannot send the versioning extensions of this server). The payload
+    hash is the one of the body."""
     host = urllib.parse.urlparse(EP).netloc
     now = dt.datetime.now(dt.timezone.utc)
     amz_date, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
@@ -313,24 +313,6 @@ def signed_request(method, path, query="", body=b"", headers=None):
     values["authorization"] = f"AWS4-HMAC-SHA256 Credential={AK}/{scope}, SignedHeaders={';'.join(names)}, Signature={signature}".encode()
     del values["host"]
     return requests.request(method, EP + path + ("?" + query if query else ""), data=body, headers=values, timeout=60)
-
-
-def user_metadata_that_is_not_utf8():
-    """A signed PUT with raw bytes in an x-amz-meta header is accepted as by the Go server (200); the value comes back as the
-    RFC 2047 encoded word of the bytes (as the Go server answers it)."""
-    raw = b"\xff\xfe\xe9\x80ab"
-    r = signed_request("PUT", f"/{B}/binmeta", body=b"bin", headers={"x-amz-meta-bin": raw, "x-amz-meta-utf": "héllo".encode()})
-    res("binmeta/put", r.status_code == 200, (r.status_code, r.text))
-    got = s3().head_object(Bucket=B, Key="binmeta")["Metadata"]
-    decoded = email.header.decode_header(got.get("bin", ""))
-    res("binmeta/bytes-round-trip", bool(decoded) and decoded[0][0] == raw, got)
-    res("binmeta/utf8-neighbour-kept", str(email.header.make_header(email.header.decode_header(got.get("utf", "")))) == "héllo", got)
-    # the signature covers the bytes: the same signature over other bytes does not verify
-    good = signed_request("PUT", f"/{B}/binmeta2", body=b"x", headers={"x-amz-meta-bin": raw})
-    res("binmeta/second-put", good.status_code == 200, (good.status_code, good.text))
-    sent = {name: good.request.headers[name] for name in ("authorization", "x-amz-date", "x-amz-content-sha256")}
-    bad = requests.put(f"{EP}/{B}/binmeta3", data=b"x", headers={**sent, "x-amz-meta-bin": b"\xff\xfe\xe9\x81ab"}, timeout=60)
-    res("binmeta/other-bytes-fail-the-signature", bad.status_code == 403, (bad.status_code, bad.text))
 
 
 def versioning_with_excluded_prefixes():
@@ -359,7 +341,7 @@ def cleanup():
 
 
 for part in (setup, iam_user, sts_credentials, service_account, anonymous, presigned_v4, sigv2, clock_skew, region, virtual_host,
-             error_documents, reply_headers, cors, limits, user_metadata_that_is_not_utf8, versioning_with_excluded_prefixes, cleanup):
+             error_documents, reply_headers, cors, limits, versioning_with_excluded_prefixes, cleanup):
     try:
         part()
     except Exception as e:  # a crash is a failure of the part, the others still run

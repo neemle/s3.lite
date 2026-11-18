@@ -72,7 +72,6 @@ mod put_lock;
 mod put_pre;
 mod put_reply;
 mod raw_body;
-mod raw_metadata;
 mod read;
 mod reply;
 mod restore;

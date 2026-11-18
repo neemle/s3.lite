@@ -1,11 +1,10 @@
 //! The tower stack around the s3s service. From the outside in:
 //! the envelope (call record, identity headers, closing work), the security headers, panic recovery (an S3 `InternalError`
 //! document), the CORS of the bucket rules and of the global policy, the request guard (limits and validity), the API
-//! throttle, the upload forwarding, the admission of user metadata that is not UTF-8 (`raw_metadata`), and the endpoint that
-//! hands the request to s3s.
+//! throttle, the upload forwarding, and the endpoint that hands the request to s3s.
 use crate::{post_fields, raw_body};
 use crate::reply::{StatusOverride, XmlDocument};
-use crate::{cors, envelope, errdoc, forward, guard, raw_metadata, throttle};
+use crate::{cors, envelope, errdoc, forward, guard, throttle};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
@@ -40,7 +39,6 @@ pub(crate) fn build(state: &'static AppState, service: S3Service) -> Stack {
         .layer(from_fn(guard::guard))
         .layer(from_fn(throttle::throttle))
         .layer(from_fn(forward::forward_uploads))
-        .layer(from_fn(raw_metadata::admit))
         .service(endpoint);
     BoxCloneSyncService::new(stack)
 }

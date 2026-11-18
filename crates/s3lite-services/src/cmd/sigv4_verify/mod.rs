@@ -17,5 +17,5 @@ mod region;
 type Verdict<T> = std::result::Result<T, s3lite_types::reloc::api_errors::APIErrorCode>;
 
 pub use credentials::{check_claims_from_token, check_key_valid};
-pub use header::{Payload, Scope, resign_header_v4, signed_header_names, verify_header_v4};
+pub use header::{Payload, Scope, signed_header_names, verify_header_v4};
 pub use region::{credential_region, region_matches, signed_region};
