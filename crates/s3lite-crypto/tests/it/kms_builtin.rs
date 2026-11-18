@@ -30,7 +30,7 @@ fn constructors_validate_the_key() {
     assert!(kms::parse_secret_key("k:!!!").is_err());
     let k = kms::parse_secret_key(&format!("my-key:{}", b64(&KEY))).unwrap();
     assert_eq!((k.default_key.as_str(), k.type_, k.type_.string().as_str()), ("my-key", kms::BUILTIN, "s3.lite builtin"));
-    assert_eq!((kms::MIN_KES.string(), kms::Type(1).string(), kms::Type(9).string()), ("s3.lite KES".into(), "!INVALID:1".into(), "!INVALID:9".into()));
+    assert_eq!(kms::MIN_KES.string(), "s3.lite KES");
 }
 
 #[tokio::test]

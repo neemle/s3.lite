@@ -83,7 +83,7 @@ pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_sio as sio;
 pub(crate) mod pkg {
     pub use s3lite_http::pkg::certs;
-    pub use s3lite_kernel::domain::kernel::{ellipses, wildcard};
+    pub use s3lite_kernel::domain::kernel::ellipses;
     pub use s3lite_kernel::pkg::env;
 }
 mod prelude;

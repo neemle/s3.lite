@@ -4814,7 +4814,7 @@ dependencies = [
  "chrono",
  "const_format",
  "ed25519-dalek 3.0.0",
- "hex",
+ "futures",
  "hmac 0.13.0",
  "http",
  "md-5",

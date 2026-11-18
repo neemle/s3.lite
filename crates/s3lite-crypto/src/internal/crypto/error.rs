@@ -5,7 +5,7 @@ use crate::prelude::*;
 // Error is the generic type for any error happening during decrypting
 // an object. It indicates that the object itself or its metadata was
 // modified accidentally or maliciously.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Error {
     msg: String,
     cause: Option<Arc<dyn std::error::Error + Send + Sync>>,
@@ -15,51 +15,23 @@ pub struct Error {
 // the string as a value that satisfies error of type crypto.Error
 // (Go takes a format + args; here the caller passes the already formatted string.)
 pub fn errorf(message: String) -> Error {
-    let mut ee = Error::default();
-    ee.msg = message;
-    ee.cause = None;
-    ee
+    Error { msg: message, cause: None }
 }
 
 // Errorf variant for the `%w` case: wraps `cause` (errors.Unwrap(fmt.Errorf("...%w", cause))).
-pub(crate) fn errorf_w(message: String, cause: anyhow::Error) -> Error {
-    let mut ee = Error::default();
-    ee.msg = message;
-    let boxed: Box<dyn std::error::Error + Send + Sync> = cause.into();
-    ee.cause = Some(Arc::from(boxed));
-    ee
-}
-
-impl Error {
-    // Unwrap the internal error.
-    pub fn unwrap(&self) -> Option<Arc<dyn std::error::Error + Send + Sync>> {
-        self.cause.clone()
-    }
-
-    // Error 'error' compatible method.
-    pub fn error(&self) -> String {
-        if self.msg == "" {
-            return "crypto: cause <nil>".to_string();
-        }
-        self.msg.clone()
-    }
+pub(crate) fn errorf_w(message: String, cause: impl std::error::Error + Send + Sync + 'static) -> Error {
+    Error { msg: message, cause: Some(Arc::new(cause)) }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.error())
+        f.write_str(&self.msg)
     }
 }
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         self.cause.as_ref().map(|cause| cause.as_ref() as &(dyn std::error::Error + 'static))
-    }
-}
-
-impl PartialEq for Error {
-    fn eq(&self, other: &Self) -> bool {
-        self.msg == other.msg
     }
 }
 

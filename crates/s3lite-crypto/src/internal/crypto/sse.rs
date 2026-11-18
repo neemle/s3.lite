@@ -2,10 +2,8 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::prelude::*;
 use crate::internal::logger;
-use crate::sio;
-use tokio::io::{AsyncRead, AsyncWrite};
+use crate::prelude::*;
 
 // SealAlgorithm is the encryption/sealing algorithm used to derive & seal
 // the key-encryption-key and to en/decrypt the object data.
@@ -69,30 +67,54 @@ fn check_key_pair_consistent(id_present: bool, kms_key_present: bool) -> Result<
 
 // decodeSealedKey checks whether the extracted IV, algorithm and sealed key are well-formed
 // and assembles them into a SealedKey. The domain names the SSE type in the error text.
-fn decode_sealed_key(b64_iv: &str, algorithm: &str, b64_sealed_key: &str, domain: &str) -> Result<SealedKey> {
+pub(super) fn decode_sealed_key(b64_iv: &str, algorithm: &str, b64_sealed_key: &str, domain: &str, accepted_algorithms: &[&str]) -> Result<SealedKey> {
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD;
-    let iv = match b64.decode(b64_iv) {
-        Ok(iv) if iv.len() == 32 => iv,
-        _ => return Err(anyhow::Error::new(SseError::InvalidInternalIV).into()),
+    let Some(iv) = b64.decode(b64_iv).ok().and_then(|iv| <[u8; 32]>::try_from(iv).ok()) else {
+        return Err(anyhow::Error::new(SseError::InvalidInternalIV));
     };
-    if algorithm != SEAL_ALGORITHM {
-        return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm).into());
+    if !accepted_algorithms.contains(&algorithm) {
+        return Err(anyhow::Error::new(SseError::InvalidInternalSealAlgorithm));
     }
-    let encrypted_key = match b64.decode(b64_sealed_key) {
-        Ok(k) if k.len() == 64 => k,
-        _ => return Err(errorf(format!("The internal sealed key for {} is invalid", domain)).into()),
+    let Some(key) = b64.decode(b64_sealed_key).ok().and_then(|key| <[u8; 64]>::try_from(key).ok()) else {
+        return Err(errorf(format!("The internal sealed key for {} is invalid", domain)).into());
     };
-    let mut sealed_key = SealedKey::default();
-    sealed_key.algorithm = algorithm.to_string();
-    sealed_key.iv.copy_from_slice(&iv);
-    sealed_key.key.copy_from_slice(&encrypted_key);
-    Ok(sealed_key)
+    Ok(SealedKey { key, iv, algorithm: algorithm.to_string() })
 }
 
-// parseSealedMetadata extracts all sealing related values (IV, algorithm, the sealed key stored
-// under sealedKeyName, and the optional KMS key ID / sealed KMS data key pair) from the object
-// metadata and checks whether they are well-formed. The domain names the SSE type in error texts.
+// sealMetadata adds the entries of a sealed object key of SSE-S3 or SSE-KMS to `metadata` (a new map when there is none):
+// IV, seal algorithm, the sealed key under `sealed_key_name` and, when a KMS sealed the key, its key ID and data key.
+//
+// It panics (`CriticalIf`) for a seal algorithm other than SealAlgorithm and for exactly one of key ID / sealed data key.
+pub(super) fn seal_metadata(metadata: Option<HashMap<String, String>>, domain: &str, sealed_key_name: &str, sealed_key: &SealedKey, data_key: KmsDataKey<'_>) -> HashMap<String, String> {
+    let KmsDataKey { key_id, ciphertext: kms_key } = data_key;
+    if sealed_key.algorithm != SEAL_ALGORITHM {
+        logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::from(errorf(format!("The seal algorithm '{}' is invalid for {}", sealed_key.algorithm, domain))), &[]);
+    }
+
+    // There are two possibilities:
+    // - We use a KMS -> There must be a key ID and a KMS data key.
+    // - We use a K/V -> There must be no key ID and no KMS data key.
+    // Otherwise, the caller has a bug.
+    if key_id == "" && kms_key.len() != 0 {
+        logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The key ID must not be empty if a KMS data key is present"), &[]);
+    }
+    if key_id != "" && kms_key.len() == 0 {
+        logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The KMS data key must not be empty if a key ID is present"), &[]);
+    }
+
+    let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(5));
+    metadata.insert(META_ALGORITHM.to_string(), sealed_key.algorithm.clone());
+    metadata.insert(META_IV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.iv));
+    metadata.insert(sealed_key_name.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.key));
+    if !kms_key.is_empty() {
+        // We are using a KMS -> store the key ID and the sealed KMS data key.
+        metadata.insert(META_KEY_ID.to_string(), key_id.to_string());
+        metadata.insert(META_DATA_ENCRYPTION_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(kms_key));
+    }
+    metadata
+}
+
 pub(super) fn parse_sealed_metadata(metadata: &HashMap<String, String>, sealed_key_name: &str, domain: &str) -> Result<(String, Vec<u8>, SealedKey)> {
     use base64::Engine as _;
     // Extract all required values from object metadata
@@ -109,15 +131,12 @@ pub(super) fn parse_sealed_metadata(metadata: &HashMap<String, String>, sealed_k
     let b64_kms_sealed_key_opt = metadata.get(META_DATA_ENCRYPTION_KEY);
     check_key_pair_consistent(key_id_opt.is_some(), b64_kms_sealed_key_opt.is_some())?;
 
-    let sealed_key = decode_sealed_key(b64_iv, algorithm, b64_sealed_key, domain)?;
-    let kms_key = match b64_kms_sealed_key_opt {
-        // We are using a KMS -> parse the sealed KMS data key.
-        Some(b64) => match base64::engine::general_purpose::STANDARD.decode(b64) {
-            Ok(k) => k,
-            Err(_) => return Err(errorf(format!("The internal sealed KMS data key for {} is invalid", domain)).into()),
-        },
-        None => Vec::new(),
-    };
+    let sealed_key = decode_sealed_key(b64_iv, algorithm, b64_sealed_key, domain, &[SEAL_ALGORITHM])?;
+    // We are using a KMS -> parse the sealed KMS data key.
+    let kms_key = b64_kms_sealed_key_opt
+        .map(|b64| base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| errorf(format!("The internal sealed KMS data key for {} is invalid", domain))))
+        .transpose()?
+        .unwrap_or_default();
     Ok((key_id_opt.cloned().unwrap_or_default(), kms_key, sealed_key))
 }
 
@@ -140,42 +159,6 @@ pub(crate) fn unseal_stored_object_key(client_key: &[u8], metadata: &HashMap<Str
     Ok(key)
 }
 
-// EncryptSinglePart encrypts an io.Reader which must be the
-// body of a single-part PUT request.
-pub fn encrypt_single_part(reader: Box<dyn AsyncRead + Send + Unpin>, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
-    match sio::encrypt_reader(reader, sio::Config { min_version: sio::VERSION20, key: key.0.to_vec(), ..Default::default() }) {
-        Ok(encrypted) => encrypted,
-        Err(_) => {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to encrypt io.Reader using object key"), &[]);
-            unreachable!()
-        }
-    }
-}
-
-// EncryptMultiPart encrypts an io.Reader which must be the body of
-// multi-part PUT request. It derives an unique encryption key from
-// the partID and the object key.
-pub fn encrypt_multi_part(reader: Box<dyn AsyncRead + Send + Unpin>, part_id: i32, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
-    let part_key = key.derive_part_key(part_id as u32);
-    encrypt_single_part(reader, ObjectKey(part_key))
-}
-
-// DecryptSinglePart decrypts an io.Writer which must an object
-// uploaded with the single-part PUT API. The offset and length
-// specify the requested range.
-pub fn decrypt_single_part(w: Box<dyn AsyncWrite + Send + Unpin>, offset: i64, length: i64, key: ObjectKey) -> Box<dyn AsyncWrite + Send + Unpin> {
-    const PAYLOAD_SIZE: i64 = 1 << 16; // DARE 2.0
-    let w = AsyncLimitWriter { w, skip_bytes: offset % PAYLOAD_SIZE, w_limit: length };
-
-    match sio::decrypt_writer(w, sio::Config { key: key.0.to_vec(), ..Default::default() }) {
-        Ok(dec_writer) => dec_writer,
-        Err(_) => {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to decrypt io.Writer using object key"), &[]);
-            unreachable!()
-        }
-    }
-}
-
 // Go compares the `Type` interface value against the package level singletons
 // (`kind == crypto.S3`); here the interface value is `Option<&dyn Type>` and the singletons are
 // distinct unit structs, so equality is "same variant" (compared through Type.String()).
@@ -189,62 +172,6 @@ macro_rules! impl_type_eq {
                 }
             }
         }
-        impl<'a> PartialEq<Option<&'a dyn Type>> for $t {
-            fn eq(&self, other: &Option<&'a dyn Type>) -> bool {
-                other == self
-            }
-        }
-        impl<'a> PartialEq<$t> for &'a dyn Type {
-            fn eq(&self, other: &$t) -> bool {
-                self.string() == Type::string(other)
-            }
-        }
     )*};
 }
 impl_type_eq!(Sses3, Ssekms, Ssec);
-
-// asyncLimitWriter is the AsyncWrite flavor of ioutil.LimitWriter: it writes up to wLimit bytes to the
-// underlying writer after skipping the first skipBytes bytes; the rest is silently discarded.
-struct AsyncLimitWriter {
-    w: Box<dyn AsyncWrite + Send + Unpin>,
-    skip_bytes: i64,
-    w_limit: i64,
-}
-
-impl AsyncWrite for AsyncLimitWriter {
-    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        use std::task::Poll;
-        let this = &mut *self;
-        let n = buffer.len();
-        let skip = this.skip_bytes.max(0) as usize;
-        if skip >= n {
-            this.skip_bytes -= n as i64;
-            return Poll::Ready(Ok(n));
-        }
-        if this.w_limit <= 0 {
-            this.skip_bytes = 0;
-            return Poll::Ready(Ok(n));
-        }
-        let payload = &buffer[skip..];
-        let take = std::cmp::min(payload.len() as i64, this.w_limit) as usize;
-        match std::pin::Pin::new(&mut this.w).poll_write(cx, &payload[..take]) {
-            Poll::Pending => Poll::Pending,
-            Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
-            Poll::Ready(Ok(written)) => {
-                this.skip_bytes = 0;
-                this.w_limit -= written as i64;
-                if written == take && take < payload.len() {
-                    // limit reached: discard the remainder
-                    return Poll::Ready(Ok(n));
-                }
-                Poll::Ready(Ok(skip + written))
-            }
-        }
-    }
-    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.w).poll_flush(cx)
-    }
-    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.w).poll_shutdown(cx)
-    }
-}

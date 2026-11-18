@@ -18,5 +18,3 @@ mod kms;
 pub use kms::*;
 mod secret_key;
 pub use secret_key::*;
-mod stub;
-pub use stub::*;

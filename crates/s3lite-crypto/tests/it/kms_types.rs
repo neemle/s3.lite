@@ -1,4 +1,4 @@
-//! KMS value types: Context canonical JSON, DEK text form, errors, the stub KMS, the public `Kms` trait.
+//! KMS value types: Context canonical JSON, DEK text form, errors, the public `Kms` trait.
 use super::common::*;
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 
@@ -45,31 +45,6 @@ fn kms_errors_carry_http_status_api_code_and_cause() {
     assert!(e.error().contains("disk full") && e.to_string() == e.error());
     assert!(s3lite_errkit::has(&anyhow::Error::new(kms::ERR_KEY_NOT_FOUND), &kms::ERR_KEY_NOT_FOUND));
     assert!(!s3lite_errkit::has(&anyhow::Error::new(kms::ERR_KEY_NOT_FOUND), &kms::ERR_DECRYPT));
-}
-
-#[tokio::test]
-async fn the_stub_kms_knows_the_keys_it_was_given() {
-    let k = kms::new_stub("stub-key");
-    assert_eq!(k.version().await.unwrap(), "stub");
-    k.create_key(&CreateKeyRequest { name: "second".into() }).await.unwrap();
-    let dup = k.create_key(&CreateKeyRequest { name: "second".into() }).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&dup), Some(&kms::ERR_KEY_EXISTS));
-    let (keys, next) = k.list_keys(&mut ListRequest::default()).await.unwrap();
-    assert_eq!((keys.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), next.as_str()), (vec!["stub-key", "second"], ""));
-    assert_eq!(keys[0].created_by, kms::STUB_CREATED_BY);
-}
-
-#[tokio::test]
-async fn the_stub_kms_returns_fixed_data_keys_and_echoes_decrypt_and_mac() {
-    let k = kms::new_stub("stub-key");
-    let d = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap();
-    assert_eq!((d.key_id.as_str(), d.plaintext.len()), ("stub-key", 32));
-    let missing = k.generate_key(&mut GenerateKeyRequest { name: "none".into(), ..Default::default() }).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&missing), Some(&kms::ERR_KEY_NOT_FOUND));
-    let plain = k.decrypt(&DecryptRequest { ciphertext: b"ct".to_vec(), ..Default::default() }).await.unwrap();
-    assert_eq!(plain, b"ct");
-    assert_eq!(k.mac(&mut MACRequest { message: b"m".to_vec(), ..Default::default() }).await.unwrap(), b"m");
-    assert_eq!(k.ap_is().await.unwrap().len(), 1);
 }
 
 /// `kms::Kms` is the connection trait the KMS implementations satisfy; a downstream crate can implement it.

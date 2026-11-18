@@ -22,7 +22,6 @@ use crate::prelude::*;
 
 use std::collections::HashMap;
 use crate::internal::admin_types;
-use super::Error; // kms::Error (shadows prelude::Error)
 
 // conn represents a connection to a KMS implementation.
 // It's implemented by the KES client wrapper and the static / single key KMS.
@@ -73,46 +72,25 @@ pub trait Conn: Send + Sync {
     async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>>;
 }
 
-// compiler checks
-// var ( _ conn = (*kesConn)(nil); _ conn = secretKey{} )
-const _: () = {
-    fn _assert_conn<T: Conn>() {}
-    fn _checks() {
-        _assert_conn::<KesConn>();
-        _assert_conn::<SecretKey>();
-    }
-};
-
 // Supported KMS types
-pub const MIN_KES: Type = Type(2); // s3.lite MinKES
-pub const BUILTIN: Type = Type(3); // Builtin single key KMS implementation
+pub const MIN_KES: Type = Type::MinKes; // s3.lite MinKES
+pub const BUILTIN: Type = Type::Builtin; // Builtin single key KMS implementation
 
 // Type identifies the KMS type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct Type(pub u32);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Type {
+    MinKes,
+    Builtin,
+}
 
 impl Type {
     // String returns the Type's string representation
     pub fn string(&self) -> String {
-        match *self {
-            MIN_KES => "s3.lite KES".to_string(),
-            BUILTIN => "s3.lite builtin".to_string(),
-            _ => format!("!INVALID:{}", self.0 as i64),
+        match self {
+            Type::MinKes => "s3.lite KES".to_string(),
+            Type::Builtin => "s3.lite builtin".to_string(),
         }
     }
-}
-
-impl std::fmt::Display for Type {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
-}
-
-// Status describes the current state of a KMS.
-#[derive(Debug, Clone, Default)]
-pub struct Status {
-    pub online: HashMap<String, ()>,
-    pub offline: HashMap<String, Error>,
 }
 
 // DEK is a data encryption key. It consists of a

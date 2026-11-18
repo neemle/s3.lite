@@ -20,6 +20,60 @@ pub fn remove_sensitive_headers(headers: &mut http::HeaderMap) {
     headers.remove(xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5);
 }
 
+// The names of the three request headers that carry an SSE-C customer key: the object's own and the copy
+// source's.
+pub(crate) struct CustomerKeyHeaders {
+    algorithm: &'static str,
+    key: &'static str,
+    key_md5: &'static str,
+}
+
+pub(crate) const CUSTOMER_KEY_HEADERS: CustomerKeyHeaders = CustomerKeyHeaders {
+    algorithm: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM,
+    key: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY,
+    key_md5: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5,
+};
+
+const COPY_SOURCE_KEY_HEADERS: CustomerKeyHeaders = CustomerKeyHeaders {
+    algorithm: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM,
+    key: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY,
+    key_md5: xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5,
+};
+
+impl CustomerKeyHeaders {
+    // Whether the HTTP headers contain at least one of the three headers.
+    pub(crate) fn is_requested(&self, headers: &http::HeaderMap) -> bool {
+        [self.algorithm, self.key, self.key_md5].into_iter().any(|name| headers.contains_key(name))
+    }
+
+    // Parses the three headers and returns the client key on success.
+    pub(crate) fn parse(&self, headers: &http::HeaderMap) -> Result<[u8; 32]> {
+        if header_get(headers, self.algorithm) != xhttp::AMZ_ENCRYPTION_AES {
+            return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm));
+        }
+        let key_header = header_get(headers, self.key);
+        if key_header == "" {
+            return Err(anyhow::Error::new(SseError::MissingCustomerKey));
+        }
+        let key_md5_header = header_get(headers, self.key_md5);
+        if key_md5_header == "" {
+            return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5));
+        }
+
+        // The client key must be 256 bits long.
+        let client_key: [u8; 32] = base64::engine::general_purpose::STANDARD
+            .decode(key_header)
+            .ok()
+            .and_then(|key| key.try_into().ok())
+            .ok_or(SseError::InvalidCustomerKey)?;
+        let key_md5 = base64::engine::general_purpose::STANDARD.decode(key_md5_header).ok();
+        if key_md5.as_deref() != Some(Md5::digest(client_key).as_slice()) {
+            return Err(anyhow::Error::new(SseError::CustomerKeyMD5Mismatch));
+        }
+        Ok(client_key)
+    }
+}
+
 // SSECopy represents AWS SSE-C for copy requests. It provides
 // functionality to handle SSE-C copy requests.
 pub static SSE_COPY: SsecCopy = SsecCopy {};
@@ -31,44 +85,12 @@ impl SsecCopy {
     // at least one SSE-C copy header. Regular SSE-C headers
     // are ignored.
     pub fn is_requested(&self, headers: &http::HeaderMap) -> bool {
-        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM) {
-            return true;
-        }
-        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY) {
-            return true;
-        }
-        if headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5) {
-            return true;
-        }
-        false
+        COPY_SOURCE_KEY_HEADERS.is_requested(headers)
     }
 
     // ParseHTTP parses the SSE-C copy headers and returns the SSE-C client key
     // on success. Regular SSE-C headers are ignored.
     pub fn parse_http(&self, headers: &http::HeaderMap) -> Result<[u8; 32]> {
-        let mut key = [0u8; 32];
-        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM) != xhttp::AMZ_ENCRYPTION_AES {
-            return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
-        }
-        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY) == "" {
-            return Err(anyhow::Error::new(SseError::MissingCustomerKey).into());
-        }
-        if header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5) == "" {
-            return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5).into());
-        }
-
-        let client_key = base64::engine::general_purpose::STANDARD.decode(header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY));
-        let client_key = match client_key {
-            Ok(k) if k.len() == 32 => k, // The client key must be 256 bits long
-            _ => return Err(anyhow::Error::new(SseError::InvalidCustomerKey).into()),
-        };
-        let key_md5 = base64::engine::general_purpose::STANDARD.decode(header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5));
-        let md5_sum = Md5::digest(&client_key);
-        match key_md5 {
-            Ok(key_md5) if md5_sum.as_slice() == key_md5.as_slice() => {}
-            _ => return Err(anyhow::Error::new(SseError::CustomerKeyMD5Mismatch).into()),
-        }
-        key.copy_from_slice(&client_key);
-        Ok(key)
+        COPY_SOURCE_KEY_HEADERS.parse(headers)
     }
 }

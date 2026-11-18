@@ -1,7 +1,7 @@
 //! KMS configuration from the environment: which KMS is present, errors for incomplete or conflicting settings,
 //! and `Connect` against an in-process KES.
 use super::common::*;
-use super::kes::{api_key, start_mock};
+use super::kes::{api_key, serve, start_mock};
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest};
 use tokio_util::sync::CancellationToken;
 
@@ -176,8 +176,16 @@ async fn kes_status_marks_each_endpoint_online_or_offline() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn kes_api_listing_failure_is_an_internal_kms_error() {
+async fn kes_api_listing_maps_the_server_apis_and_fills_missing_members() {
     let endpoint = start_mock().await;
+    let apis = connect_kes(&endpoint).await.ap_is().await.unwrap();
+    let described: Vec<(&str, &str, i64, i64)> = apis.iter().map(|api| (api.method.as_str(), api.path.as_str(), api.max_body, api.timeout)).collect();
+    assert_eq!(described, vec![("GET", "/version", 0, 15), ("POST", "/v1/key/create/{name}", 1_000_000, 15), ("", "", 0, 0)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn kes_api_listing_failure_is_an_internal_kms_error() {
+    let endpoint = serve(axum::Router::new()).await;
     let err = connect_kes(&endpoint).await.ap_is().await.unwrap_err();
     let e = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
     assert_eq!((e.code, e.api_code), (500, "kms:InternalError"), "{}", text(&err));

@@ -124,11 +124,10 @@ fn encrypted_type_is_detected_from_the_metadata() {
 
 #[test]
 fn multipart_marker_and_cleanup_helpers() {
-    let md = create_multipart_metadata(Some(meta(&[("a", "b")])));
-    assert!(is_multi_part(&md) && md.contains_key("a"));
-    assert!(is_multi_part(&create_multipart_metadata(None)));
+    let marked = meta(&[(META_MULTIPART, ""), ("a", "b")]);
+    assert!(is_multi_part(&marked) && !is_multi_part(&base_s3()));
     let mut full = base_s3();
-    full.extend(create_multipart_metadata(None));
+    full.extend(meta(&[(META_MULTIPART, "")]));
     full.insert(META_SSEC_CRC.into(), "1".into());
     full.insert("X-Other".into(), "1".into());
     remove_internal_entries(&mut full);

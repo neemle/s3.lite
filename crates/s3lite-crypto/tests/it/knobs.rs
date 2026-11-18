@@ -22,11 +22,6 @@ fn key_ids_are_replicated_unless_switched_off() {
 }
 
 #[test]
-fn dare_ciphers_are_aes_gcm_and_chacha() {
-    assert_eq!(crypto::dare_ciphers(), vec![s3lite_sio::AES_GCM, s3lite_sio::CHACHA20_POLY1305]);
-}
-
-#[test]
 fn tls_cipher_lists_are_the_tlskit_ones_and_modern_first() {
     assert_eq!(crypto::tls_ciphers(), tls::tls_ciphers());
     assert_eq!(crypto::tls_ciphers_backward_compatible(), tls::tls_ciphers_backward_compatible());

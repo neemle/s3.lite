@@ -34,16 +34,9 @@ pub(crate) struct KesConn {
 // singleEndpointStatus reports the state of the only KES endpoint.
 async fn single_endpoint_status(client: &kes::Client) -> Result<HashMap<String, admin_types::ItemState>> {
     let state = match client.status().await {
-        Ok(_) => admin_types::ITEM_ONLINE,
-        Err(error) => {
-            if error_matches(&error, &"context canceled") || error_matches(&error, &"context deadline exceeded") {
-                return Err(error);
-            }
-            if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) {
-                return Err(ERR_PERMISSION.into());
-            }
-            admin_types::ITEM_OFFLINE
-        }
+        Ok(()) => admin_types::ITEM_ONLINE,
+        Err(error) if s3lite_errkit::has(&error, &kes::ERR_NOT_ALLOWED) => return Err(ERR_PERMISSION.into()),
+        Err(_) => admin_types::ITEM_OFFLINE,
     };
     let mut map = HashMap::new();
     map.insert(client.endpoints[0].clone(), state);
@@ -52,32 +45,12 @@ async fn single_endpoint_status(client: &kes::Client) -> Result<HashMap<String, 
 
 // multiEndpointStatus probes every KES endpoint concurrently.
 async fn multi_endpoint_status(client: &kes::Client) -> HashMap<String, admin_types::ItemState> {
-    let mut wg = tokio::task::JoinSet::new();
-    let mut results: Vec<Option<(String, admin_types::ItemState)>> = Vec::new();
-    results.resize_with(client.endpoints.len(), || None);
-    for (i, endpoint) in client.endpoints.iter().cloned().enumerate() {
-        let http_client = client.http_client.clone();
-        wg.spawn(async move {
-            let probe = kes::Client {
-                endpoints: vec![endpoint.clone()],
-                http_client: http_client,
-                ..Default::default()
-            };
-            let item = if probe.status().await.is_ok() { admin_types::ITEM_ONLINE } else { admin_types::ITEM_OFFLINE };
-            (i, (endpoint, item))
-        });
-    }
-    while let Some(joined) = wg.join_next().await {
-        if let Ok((i, outcome)) = joined {
-            results[i] = Some(outcome);
-        }
-    }
-
-    let mut status: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(results.len());
-    for (endpoint, state) in results.into_iter().flatten() {
-        status.insert(endpoint, state);
-    }
-    status
+    let probes = client.endpoints.iter().map(|endpoint| async move {
+        let probe = kes::Client { endpoints: vec![endpoint.clone()], http: client.http.clone() };
+        let state = if probe.status().await.is_ok() { admin_types::ITEM_ONLINE } else { admin_types::ITEM_OFFLINE };
+        (endpoint.clone(), state)
+    });
+    futures::future::join_all(probes).await.into_iter().collect()
 }
 
 #[async_trait::async_trait]
@@ -224,18 +197,13 @@ impl Conn for KesConn {
                 if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
                     return Err(ERR_PERMISSION.into());
                 }
-                if let Some(k_err) = s3lite_errkit::find::<_, kes::Error>(&err)
-                    && k_err.status() == i32::from(http::StatusCode::NOT_IMPLEMENTED.as_u16()) {
-                        return Err(ERR_NOT_SUPPORTED.into());
-                    }
+                if s3lite_errkit::find::<_, kes::Error>(&err).is_some_and(|api_error| api_error.status == i32::from(http::StatusCode::NOT_IMPLEMENTED.as_u16())) {
+                    return Err(ERR_NOT_SUPPORTED.into());
+                }
                 // Go falls through and returns (nil mac, nil error) here.
                 Vec::new()
             }
         };
         Ok(mac)
     }
-}
-
-impl KesConn {
-
 }

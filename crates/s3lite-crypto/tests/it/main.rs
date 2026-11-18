@@ -10,4 +10,3 @@ mod panics;
 mod sealing;
 mod sse_http;
 mod sse_roundtrip;
-mod stream;

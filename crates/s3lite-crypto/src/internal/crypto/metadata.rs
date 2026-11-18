@@ -143,23 +143,6 @@ pub fn is_encrypted(metadata: &HashMap<String, String>) -> (Option<&'static dyn 
     (None, false)
 }
 
-// CreateMultipartMetadata adds the multipart flag entry to metadata
-// and returns modified metadata. It allocates a new metadata map if
-// metadata is nil.
-pub fn create_multipart_metadata(metadata: Option<HashMap<String, String>>) -> HashMap<String, String> {
-    match metadata {
-        None => {
-            let mut map = HashMap::new();
-            map.insert(META_MULTIPART.to_string(), String::new());
-            map
-        }
-        Some(mut metadata) => {
-            metadata.insert(META_MULTIPART.to_string(), String::new());
-            metadata
-        }
-    }
-}
-
 // IsETagSealed returns true if the etag seems to be encrypted.
 pub fn is_e_tag_sealed(etag: &[u8]) -> bool {
     etag.len() > 16

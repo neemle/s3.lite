@@ -6,12 +6,11 @@ use anyhow::{anyhow, Result};
 use base64::Engine as _;
 use parking_lot::Mutex;
 use serde::Deserialize;
-use std::sync::Arc;
 use std::time::Duration;
-use sha2::{Digest, Sha256};
 
 use super::kes::*;
 use super::ApiError;
+use crate::internal::kms::tls::Certificate;
 
 // ---------------------------------------------------------------------------------------------
 // API key
@@ -31,17 +30,6 @@ pub(super) fn api_key_seed(raw: &str) -> Result<[u8; 32]> {
     Ok(seed)
 }
 
-fn signing_key(raw: &str) -> Result<ed25519_dalek::SigningKey> {
-    Ok(ed25519_dalek::SigningKey::from_bytes(&api_key_seed(raw)?))
-}
-
-/// Hex SHA-256 of the DER encoded public key (PKIX): the identity of the API key.
-pub(super) fn api_key_identity(raw: &str) -> String {
-    match signing_key(raw) {
-        Ok(k) => hex::encode(Sha256::digest(spki(k.verifying_key().as_bytes()))),
-        Err(_) => String::new(),
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // DER helpers
@@ -118,9 +106,9 @@ fn certificate_tbs(pub_key: &[u8; 32], serial: &[u8; 8]) -> Vec<u8> {
 }
 
 /// GenerateCertificate returns a self-signed X.509 client certificate for the API key.
-pub(super) fn generate_certificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> {
+pub(super) fn generate_certificate(seed: &[u8; 32]) -> Certificate {
     use ed25519_dalek::Signer;
-    let sk = signing_key(raw)?;
+    let sk = ed25519_dalek::SigningKey::from_bytes(seed);
     let pub_key = *sk.verifying_key().as_bytes();
     let tbs = certificate_tbs(&pub_key, &random_serial());
 
@@ -134,111 +122,68 @@ pub(super) fn generate_certificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)>
 
     // PKCS#8 PrivateKeyInfo
     let mut pkcs8 = vec![0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
-    pkcs8.extend_from_slice(&api_key_seed(raw)?);
-    Ok((vec![cert], pkcs8))
+    pkcs8.extend_from_slice(seed);
+    Certificate { certificate: vec![cert], private_key: pkcs8 }
 }
 
 // ---------------------------------------------------------------------------------------------
 // HTTP client
 
-/// A client certificate: DER chain + private key DER (PKCS#8 / PKCS#1 / SEC1).
-pub(crate) type CertParts = (Vec<Vec<u8>>, Vec<u8>);
+/// The source of the client certificate: called for every request, so a certificate reloaded from disk is used
+/// by the next request.
+pub(crate) type CertificateSource = Box<dyn Fn() -> Certificate + Send + Sync>;
 
-/// Implemented by the TLS certificate types a caller hands to the KES client.
-pub trait KesCertificate: Sized {
-    fn from_parts(chain: Vec<Vec<u8>>, key: Vec<u8>) -> Self;
-}
-
-impl KesCertificate for crate::internal::kms::tls::Certificate {
-    fn from_parts(chain: Vec<Vec<u8>>, key: Vec<u8>) -> Self {
-        crate::internal::kms::tls::Certificate { certificate: chain, private_key: key }
-    }
-}
-
-/// Implemented by the TLS config types a caller hands to `NewClientWithConfig`.
-pub trait KesTlsConfig {
-    fn into_http(self) -> KesHttp;
-}
-
-impl KesTlsConfig for crate::internal::kms::tls::Config {
-    fn into_http(self) -> KesHttp {
-        let get_cert = self.get_client_certificate;
-        KesHttp {
-            roots: self.root_c_as.map(|pem| pem.0).unwrap_or_default(),
-            insecure: false,
-            get_cert: Some(Arc::new(move || {
-                get_cert.as_ref().and_then(|f| {
-                    f(&crate::internal::kms::tls::CertificateRequestInfo)
-                        .ok()
-                        .map(|identity| (identity.certificate, identity.private_key))
-                })
-            })),
-            cache: Mutex::new(None),
-        }
-    }
-}
-
-/// KesHttp is the HTTP stack behind a `kes::Client` (stored in `Client::HTTPClient`).
+/// KesHttp is the HTTP stack behind a `kes::Client`: the root CAs of the server and the client certificate.
 pub(crate) struct KesHttp {
     roots: Vec<Vec<u8>>,
-    insecure: bool,
-    get_cert: Option<Arc<dyn Fn() -> Option<CertParts> + Send + Sync>>,
+    certificate: CertificateSource,
     cache: Mutex<Option<(Vec<u8>, reqwest::Client)>>,
 }
 
 impl KesHttp {
-    /// An HTTP stack without client certificate and with the system roots.
-    pub fn plain() -> KesHttp {
-        KesHttp { roots: Vec::new(), insecure: false, get_cert: None, cache: Mutex::new(None) }
-    }
-
-    /// An HTTP stack presenting the given client certificate.
-    pub(crate) fn with_cert(chain: Vec<Vec<u8>>, key: Vec<u8>) -> KesHttp {
-        KesHttp { roots: Vec::new(), insecure: false, get_cert: Some(Arc::new(move || Some((chain.clone(), key.clone())))), cache: Mutex::new(None) }
+    pub(crate) fn new(roots: Vec<Vec<u8>>, certificate: CertificateSource) -> KesHttp {
+        KesHttp { roots, certificate, cache: Mutex::new(None) }
     }
 
     fn builder(&self) -> reqwest::ClientBuilder {
-        let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).pool_max_idle_per_host(8);
-        for der in self.roots.iter() {
-            if let Ok(certificate) = reqwest::Certificate::from_der(der) {
-                builder = builder.add_root_certificate(certificate);
-            }
-        }
-        if self.insecure {
-            builder = builder.danger_accept_invalid_certs(true);
-        }
-        builder
+        let builder = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
+            .pool_max_idle_per_host(8);
+        self.roots
+            .iter()
+            .filter_map(|der| reqwest::Certificate::from_der(der).ok())
+            .fold(builder, |builder, root| builder.add_root_certificate(root))
     }
 
     /// Returns the reqwest client, rebuilding it when the client certificate rotated.
-    pub fn client(&self) -> Result<reqwest::Client> {
-        let cert = self.get_cert.as_ref().and_then(|f| f());
-        let fp: Vec<u8> = cert.as_ref().map(|chain| chain.0.concat()).unwrap_or_default();
-        if let Some((cfp, client)) = &*self.cache.lock()
-            && *cfp == fp {
-                return Ok(client.clone());
-            }
-        let cl = match &cert {
-            Some((chain, key)) => self.identity_client(chain, key)?,
-            None => self.builder().build()?,
-        };
-        *self.cache.lock() = Some((fp, cl.clone()));
-        Ok(cl)
+    pub(crate) fn client(&self) -> Result<reqwest::Client> {
+        let certificate = (self.certificate)();
+        let fingerprint = certificate.certificate.concat();
+        if let Some((cached_fingerprint, client)) = &*self.cache.lock()
+            && *cached_fingerprint == fingerprint
+        {
+            return Ok(client.clone());
+        }
+        let client = self.identity_client(&certificate)?;
+        *self.cache.lock() = Some((fingerprint, client.clone()));
+        Ok(client)
     }
 
     /// Builds a client that authenticates with the certificate chain and private key,
     /// trying the private key under each PEM label it may carry.
-    fn identity_client(&self, chain: &[Vec<u8>], key: &[u8]) -> Result<reqwest::Client> {
+    fn identity_client(&self, certificate: &Certificate) -> Result<reqwest::Client> {
         let mut pem_chain = String::new();
-        for der in chain.iter() {
+        for der in certificate.certificate.iter() {
             pem_chain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", der.clone())));
         }
         for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
-            let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, key.to_vec())));
-            if let Ok(id) = reqwest::Identity::from_pem(pem_text.as_bytes())
-                && let Ok(cl) = self.builder().identity(id).build()
+            let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, certificate.private_key.clone())));
+            if let Ok(identity) = reqwest::Identity::from_pem(pem_text.as_bytes())
+                && let Ok(client) = self.builder().identity(identity).build()
             {
-                return Ok(cl);
+                return Ok(client);
             }
         }
         Err(anyhow!("kes: unable to use the client certificate / private key"))
@@ -262,36 +207,28 @@ fn api_error(status: u16, body: &[u8]) -> anyhow::Error {
 }
 
 impl Client {
-    fn http(&self) -> Result<Arc<KesHttp>> {
-        if let Some(client) = &self.http_client
-            && let Ok(k) = client.clone().downcast::<KesHttp>() {
-                return Ok(k);
-            }
-        Ok(Arc::new(KesHttp::plain()))
-    }
-
     /// Sends a request to the first endpoint that answers; HTTP error statuses are returned as
     /// `kes::Error`, connection failures as `kes::ConnError`.
-    pub(super) async fn perform_round_trip(&self, method: &str, path: &str, body: Option<serde_json::Value>) -> Result<Vec<u8>> {
+    pub(super) async fn perform_round_trip(&self, method: reqwest::Method, path: &str, body: Option<serde_json::Value>) -> Result<Vec<u8>> {
         if self.endpoints.is_empty() {
             return Err(anyhow!("kes: no endpoint provided"));
         }
-        let http = self.http()?.client()?;
-        let mut last: Option<anyhow::Error> = None;
+        let http = self.http.client()?;
+        let mut unreachable: Option<anyhow::Error> = None;
         let start = if self.endpoints.len() > 1 { rand::random_range(0..self.endpoints.len()) } else { 0 };
-        for i in 0..self.endpoints.len() {
-            let endpoint = &self.endpoints[(start + i) % self.endpoints.len()];
+        for offset in 0..self.endpoints.len() {
+            let endpoint = &self.endpoints[(start + offset) % self.endpoints.len()];
             let url = format!("{}{}", endpoint.trim_end_matches('/'), path);
-            let mut rb = http.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
+            let mut request = http.request(method.clone(), &url);
             if let Some(payload) = &body {
-                rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(payload)?);
+                request = request.header("Content-Type", "application/json").body(payload.to_string());
             }
-            match send_request(rb, endpoint).await {
+            match send_request(request, endpoint).await {
                 Attempt::Answered(result) => return result,
-                Attempt::Unreachable(err) => last = Some(err),
+                Attempt::Unreachable(error) => unreachable = Some(error),
             }
         }
-        Err(last.unwrap_or_else(|| anyhow!("kes: no endpoint reachable")))
+        Err(unreachable.expect("an endpoint was tried and did not answer"))
     }
 }
 
@@ -303,16 +240,16 @@ enum Attempt {
     Unreachable(anyhow::Error),
 }
 
-async fn send_request(rb: reqwest::RequestBuilder, endpoint: &str) -> Attempt {
-    match rb.send().await {
+async fn send_request(request: reqwest::RequestBuilder, endpoint: &str) -> Attempt {
+    match request.send().await {
         Ok(response) => Attempt::Answered(read_response(response).await),
         Err(error) => Attempt::Unreachable(anyhow::Error::new(ConnError { host: endpoint.to_string(), err: format!("{:#}", anyhow::Error::new(error)) })),
     }
 }
 
-async fn read_response(resp: reqwest::Response) -> Result<Vec<u8>> {
-    let status = resp.status().as_u16();
-    let bytes = resp.bytes().await.map_err(anyhow::Error::new)?;
+async fn read_response(response: reqwest::Response) -> Result<Vec<u8>> {
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await.map_err(anyhow::Error::new)?;
     if status >= 300 {
         return Err(api_error(status, &bytes));
     }

@@ -1,11 +1,9 @@
 //! PORT OF go-src/internal/crypto/sse-s3.go (221 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
-use crate::internal::logger;
 use tokio_util::sync::CancellationToken;
 
 pub struct Sses3 {}
@@ -115,32 +113,7 @@ impl Sses3 {
     // both into the metadata as well. It allocates a new metadata map if metadata
     // is nil.
     pub fn create_metadata(&self, metadata: Option<HashMap<String, String>>, key_id: &str, kms_key: &[u8], sealed_key: &SealedKey) -> HashMap<String, String> {
-        if sealed_key.algorithm != SEAL_ALGORITHM {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::from(errorf(format!("The seal algorithm '{}' is invalid for SSE-S3", sealed_key.algorithm))), &[]);
-        }
-
-        // There are two possibilities:
-        // - We use a KMS -> There must be non-empty key ID and a KMS data key.
-        // - We use a K/V -> There must be no key ID and no KMS data key.
-        // Otherwise, the caller has passed an invalid argument combination.
-        if key_id == "" && kms_key.len() != 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The key ID must not be empty if a KMS data key is present"), &[]);
-        }
-        if key_id != "" && kms_key.len() == 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The KMS data key must not be empty if a key ID is present"), &[]);
-        }
-
-        let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(5));
-
-        metadata.insert(META_ALGORITHM.to_string(), sealed_key.algorithm.clone());
-        metadata.insert(META_IV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.iv));
-        metadata.insert(META_SEALED_KEY_S3.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.key));
-        if kms_key.len() > 0 && key_id != "" {
-            // We use a KMS -> Store key ID and sealed KMS data key.
-            metadata.insert(META_KEY_ID.to_string(), key_id.to_string());
-            metadata.insert(META_DATA_ENCRYPTION_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(kms_key));
-        }
-        metadata
+        seal_metadata(metadata, "SSE-S3", META_SEALED_KEY_S3, sealed_key, KmsDataKey { key_id, ciphertext: kms_key })
     }
 
     // ParseMetadata extracts all SSE-S3 related values from the object metadata

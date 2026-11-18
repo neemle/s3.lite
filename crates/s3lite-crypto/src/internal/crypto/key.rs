@@ -22,9 +22,6 @@ pub fn path_join(element: &[&str]) -> String {
 }
 
 pub fn path_clean(path: &str) -> String {
-    if path == "" {
-        return ".".to_string();
-    }
     let rooted = path.starts_with('/');
     let mut stack: Vec<&str> = Vec::new();
     for seg in path.split('/') {
@@ -136,7 +133,7 @@ impl ObjectKey {
             logger::critical_if(&GLOBAL_CONTEXT, anyhow!("crypto: invalid key length"), &[]);
         }
         let mut sealing_key = [0u8; 32];
-        let mut encrypted_key: Vec<u8> = Vec::new();
+        let mut encrypted_key: Vec<u8> = Vec::with_capacity(64);
         let mut mac = HmacSha256::new_from_slice(ext_key).unwrap();
         mac.update(&iv);
         mac.update(domain.as_bytes());
@@ -144,20 +141,10 @@ impl ObjectKey {
         mac.update(path_join(&[path.bucket, path.object]).as_bytes()); // use path.Join for canonical 'bucket/object'
         sealing_key.copy_from_slice(&mac.finalize().into_bytes());
         let mut source = std::io::Cursor::new(self.0.to_vec());
-        match sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() }) {
-            Ok(n) if n == 64 => {}
-            _ => {
-                logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to generate sealed key"), &[]);
-            }
-        }
-        let mut sealed_key = SealedKey {
-            iv: iv,
-            algorithm: SEAL_ALGORITHM.to_string(),
-            ..Default::default()
-        };
-        let n = std::cmp::min(sealed_key.key.len(), encrypted_key.len());
-        sealed_key.key[..n].copy_from_slice(&encrypted_key[..n]);
-        sealed_key
+        // Encrypting 32 bytes with a 32 byte key into memory cannot fail and yields one 64 byte DARE package.
+        sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() }).expect("sealing an object key");
+        let key: [u8; 64] = encrypted_key.try_into().expect("a sealed object key is 64 bytes");
+        SealedKey { key, iv, algorithm: SEAL_ALGORITHM.to_string() }
     }
 
     // Unseal decrypts a sealed key using the 256 bit external key. Since the sealed key
@@ -185,13 +172,9 @@ impl ObjectKey {
             }
         };
 
-        let out = sio::decrypt_buffer(Vec::new(), sealed_key.key, unseal_config);
-        let out = match out {
-            Ok(unsealed) if unsealed.len() == 32 => unsealed,
-            _ => return Err(anyhow::Error::new(SseError::SecretKeyMismatch).into()),
-        };
-        // DARE v1 may allocate a new buffer instead of reusing key's backing array.
-        self.0.copy_from_slice(&out);
+        let unsealed = sio::decrypt_buffer(Vec::new(), sealed_key.key, unseal_config).map_err(|_| anyhow::Error::new(SseError::SecretKeyMismatch))?;
+        // A 64 byte package that authenticates holds one payload of exactly 32 bytes.
+        self.0.copy_from_slice(&unsealed);
         Ok(())
     }
 
@@ -219,9 +202,7 @@ impl ObjectKey {
         let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
         mac.update(b"SSE-etag");
         let mut source = std::io::Cursor::new(etag.to_vec());
-        if sio::encrypt(&mut buffer, &mut source, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).is_err() {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to encrypt ETag using object key"), &[]);
-        }
+        sio::encrypt(&mut buffer, &mut source, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).expect("sealing an ETag");
         buffer
     }
 

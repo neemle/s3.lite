@@ -21,22 +21,6 @@ impl PartialEq for ApiError {
 }
 impl Eq for ApiError {}
 
-impl ApiError {
-    pub const fn new(status: i32, message: &'static str) -> ApiError {
-        ApiError { status, message: Cow::Borrowed(message) }
-    }
-
-    /// Status returns the HTTP status code of the error.
-    pub fn status(&self) -> i32 {
-        self.status
-    }
-
-    /// Message returns the error message.
-    pub fn message(&self) -> String {
-        self.message.to_string()
-    }
-}
-
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.message)
@@ -54,13 +38,13 @@ pub mod kes {
     pub type Error = ApiError;
 
     /// ErrKeyExists is returned by a KES server when a client tries to create a key that already exists.
-    pub static ERR_KEY_EXISTS: ApiError = ApiError::new(400, "key already exists");
+    pub static ERR_KEY_EXISTS: ApiError = ApiError { status: 400, message: Cow::Borrowed("key already exists") };
     /// ErrKeyNotFound is returned by a KES server when a client tries to access a key that does not exist.
-    pub static ERR_KEY_NOT_FOUND: ApiError = ApiError::new(404, "key does not exist");
+    pub static ERR_KEY_NOT_FOUND: ApiError = ApiError { status: 404, message: Cow::Borrowed("key does not exist") };
     /// ErrNotAllowed is returned by a KES server when a client has no permission to access the API.
-    pub static ERR_NOT_ALLOWED: ApiError = ApiError::new(403, "prohibited by policy");
+    pub static ERR_NOT_ALLOWED: ApiError = ApiError { status: 403, message: Cow::Borrowed("prohibited by policy") };
     /// ErrDecrypt is returned by a KES server when it cannot decrypt a ciphertext.
-    pub static ERR_DECRYPT: ApiError = ApiError::new(400, "decryption failed: ciphertext is not authentic");
+    pub static ERR_DECRYPT: ApiError = ApiError { status: 400, message: Cow::Borrowed("decryption failed: ciphertext is not authentic") };
 
     /// API describes a KES server API endpoint.
     #[derive(Debug, Clone, Default)]
@@ -69,19 +53,6 @@ pub mod kes {
         pub path: String,
         pub max_body: i64,
         pub timeout: Duration,
-    }
-
-    /// State is a KES server status snapshot.
-    #[derive(Debug, Clone, Default)]
-    pub struct State {
-        pub version: String,
-        pub os: String,
-        pub arch: String,
-        pub up_time: Duration,
-        pub cp_us: i32,
-        pub usable_cp_us: i32,
-        pub heap_alloc: u64,
-        pub stack_alloc: u64,
     }
 
     /// DEK is a data encryption key: the plaintext and its ciphertext (sealed by the KES key).
@@ -107,115 +78,72 @@ pub mod kes {
 
     /// IsConnError reports whether err is (or wraps) a connection error and returns it.
     pub fn is_conn_error(err: &anyhow::Error) -> Option<ConnError> {
-        for cause in err.chain() {
-            if let Some(conn_error) = s3lite_errkit::find::<_, ConnError>(&cause) {
-                return Some(conn_error.clone());
-            }
-        }
-        None
+        s3lite_errkit::find::<_, ConnError>(err).cloned()
     }
 
-    /// APIKey is a KES API key (identity + private key).
-    #[derive(Debug, Clone, Default)]
+    /// APIKey is a KES API key: the Ed25519 seed of its private key.
     pub struct APIKey {
-        pub raw: String,
-    }
-
-    impl APIKey {
-        /// Identity returns the identity of the API key.
-        pub fn identity(&self) -> String {
-            super::super::kes_impl::api_key_identity(&self.raw)
-        }
-    }
-
-    impl std::fmt::Display for APIKey {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str(&self.raw)
-        }
+        seed: [u8; 32],
     }
 
     /// ParseAPIKey parses a KES API key string ("kes:v1:...").
     pub fn parse_api_key(text: &str) -> Result<APIKey> {
-        super::super::kes_impl::api_key_seed(text)?;
-        Ok(APIKey { raw: text.to_string() })
+        Ok(APIKey { seed: super::super::kes_impl::api_key_seed(text)? })
     }
 
     /// GenerateCertificate generates a self-signed client certificate from an API key.
-    /// `C` is the caller's certificate type (inferred).
-    pub fn generate_certificate<C: super::super::kes_impl::KesCertificate>(key: &APIKey) -> Result<C> {
-        let (chain, pk) = super::super::kes_impl::generate_certificate(&key.raw)?;
-        Ok(C::from_parts(chain, pk))
+    pub fn generate_certificate(key: &APIKey) -> crate::internal::kms::tls::Certificate {
+        super::super::kes_impl::generate_certificate(&key.seed)
     }
 
-    /// Client is a KES client (cheap to clone; Go: *kes.Client).
-    #[derive(Clone, Default)]
+    /// Client is a KES client (cheap to clone).
+    #[derive(Clone)]
     pub struct Client {
         /// Endpoints are the KES server endpoints.
-        pub endpoints: Vec<String>,
-        /// HTTPClient is the underlying HTTP stack (Go: http.Client); a `kes_impl::KesHttp`.
-        pub http_client: Option<Arc<dyn std::any::Any + Send + Sync>>,
+        pub(crate) endpoints: Vec<String>,
+        /// The HTTP stack: root CAs and the client certificate.
+        pub(crate) http: Arc<super::super::kes_impl::KesHttp>,
     }
 
-    impl std::fmt::Debug for Client {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.debug_struct("kes::Client").field("Endpoints", &self.endpoints).finish()
+    impl Client {
+        /// A client of the KES servers at `endpoints`, talking through `http`.
+        pub(crate) fn new(endpoints: Vec<String>, http: super::super::kes_impl::KesHttp) -> Client {
+            Client { endpoints, http: Arc::new(http) }
         }
-    }
-
-    /// NewClientWithConfig returns a new KES client with the given endpoint and TLS config
-    /// (client certificate for mTLS, root CAs).
-    pub(crate) fn new_client_with_config<T: super::super::kes_impl::KesTlsConfig>(endpoint: &str, conf: T) -> Client {
-        Client {
-            endpoints: if endpoint == "" { Vec::new() } else { vec![endpoint.to_string()] },
-            http_client: Some(Arc::new(conf.into_http())),
-        }
-    }
-
-    /// NewClient returns a new KES client for the given endpoint and API key.
-    pub fn new_client(endpoint: &str, key: APIKey) -> Result<Client> {
-        let (chain, pk) = super::super::kes_impl::generate_certificate(&key.raw)?;
-        Ok(Client { endpoints: if endpoint == "" { Vec::new() } else { vec![endpoint.to_string()] }, http_client: Some(Arc::new(super::super::kes_impl::KesHttp::with_cert(chain, pk))) })
     }
 
     use super::super::kes_impl::{b64, esc, unb64};
 
+    /// The string member `name` of a JSON object, or "" when it is absent.
+    fn string_member<'a>(json: &'a serde_json::Value, name: &str) -> &'a str {
+        json.get(name).and_then(|value| value.as_str()).unwrap_or("")
+    }
+
     impl Client {
         /// Version tries to fetch the version information from the KES server.
         pub async fn version(&self) -> Result<String> {
-            let body = self.perform_round_trip("GET", "/version", None).await?;
+            let body = self.perform_round_trip(reqwest::Method::GET, "/version", None).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;
-            Ok(json.get("version").and_then(|value| value.as_str()).unwrap_or("").to_string())
+            Ok(string_member(&json, "version").to_string())
         }
 
-        /// Status returns the current state of the KES server.
-        pub async fn status(&self) -> Result<State> {
-            let body = self.perform_round_trip("GET", "/v1/status", None).await?;
-            let json: serde_json::Value = serde_json::from_slice(&body)?;
-            let field = |k: &str| json.get(k).and_then(|value| value.as_str()).unwrap_or("").to_string();
-            let n = |ks: &[&str]| ks.iter().find_map(|k| json.get(*k).and_then(serde_json::Value::as_u64)).unwrap_or(0);
-            Ok(State {
-                version: field("version"),
-                os: field("os"),
-                arch: field("arch"),
-                up_time: Duration::from_nanos(n(&["uptime"])),
-                cp_us: n(&["num_cpu", "cpus"]) as i32,
-                usable_cp_us: n(&["num_cpu_used", "usable_cpus"]) as i32,
-                heap_alloc: n(&["mem_heap_used", "heap"]),
-                stack_alloc: n(&["mem_stack_used", "stack"]),
-            })
+        /// Status succeeds when the KES server answers its status request.
+        pub async fn status(&self) -> Result<()> {
+            self.perform_round_trip(reqwest::Method::GET, "/v1/status", None).await?;
+            Ok(())
         }
 
         /// APIs returns a list of all API endpoints supported by the KES server.
         pub async fn ap_is(&self) -> Result<Vec<API>> {
-            let body = self.perform_round_trip("GET", "/v1/api", None).await?;
+            let body = self.perform_round_trip(reqwest::Method::GET, "/v1/api", None).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;
             Ok(json.as_array().map(|items| items.iter().map(Self::parse_api).collect()).unwrap_or_default())
         }
 
         fn parse_api(entry: &serde_json::Value) -> API {
             API {
-                method: entry.get("method").and_then(|value| value.as_str()).unwrap_or("").to_string(),
-                path: entry.get("path").and_then(|value| value.as_str()).unwrap_or("").to_string(),
+                method: string_member(entry, "method").to_string(),
+                path: string_member(entry, "path").to_string(),
                 max_body: entry.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
                 timeout: Duration::from_nanos(entry.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
             }
@@ -223,32 +151,26 @@ pub mod kes {
 
         /// CreateKey creates a new cryptographic key.
         pub async fn create_key(&self, name: &str) -> Result<()> {
-            self.perform_round_trip("POST", &format!("/v1/key/create/{}", esc(name)), None).await?;
-            Ok(())
-        }
-
-        /// DeleteKey deletes the key with the given name.
-        pub async fn delete_key(&self, name: &str) -> Result<()> {
-            self.perform_round_trip("DELETE", &format!("/v1/key/delete/{}", esc(name)), None).await?;
+            self.perform_round_trip(reqwest::Method::POST, &format!("/v1/key/create/{}", esc(name)), None).await?;
             Ok(())
         }
 
         /// DescribeKey asks the server about the key (the key info itself is not modelled; the call
         /// succeeds if the key exists and the client may access it).
         pub(crate) async fn describe_key(&self, name: &str) -> Result<()> {
-            self.perform_round_trip("GET", &format!("/v1/key/describe/{}", esc(name)), None).await?;
+            self.perform_round_trip(reqwest::Method::GET, &format!("/v1/key/describe/{}", esc(name)), None).await?;
             Ok(())
         }
 
         /// ListKeys lists the names of keys matching the prefix. Returns (names, continueAt).
-        pub async fn list_keys(&self, prefix: &str, n: i64) -> Result<(Vec<String>, String)> {
-            let body = self.perform_round_trip("GET", &format!("/v1/key/list/{}*", esc(prefix)), None).await?;
+        pub async fn list_keys(&self, prefix: &str, limit: i64) -> Result<(Vec<String>, String)> {
+            let body = self.perform_round_trip(reqwest::Method::GET, &format!("/v1/key/list/{}*", esc(prefix)), None).await?;
             let mut names = Self::parse_key_names(&String::from_utf8_lossy(&body))?;
             names.sort();
             let mut continue_at = String::new();
-            if n > 0 && (names.len() as i64) > n {
-                continue_at = names[n as usize].clone();
-                names.truncate(n as usize);
+            if limit > 0 && (names.len() as i64) > limit {
+                continue_at = names[limit as usize].clone();
+                names.truncate(limit as usize);
             }
             Ok((names, continue_at))
         }
@@ -275,48 +197,35 @@ pub mod kes {
         /// parseKeyNameLine extracts the key name of one JSON line, or the server's error message.
         fn parse_key_name_line(line: &str) -> Result<Option<String>> {
             let entry: serde_json::Value = serde_json::from_str(line)?;
-            if let Some(msg) = entry.get("error").and_then(|value| value.as_str())
-                && !msg.is_empty()
-            {
-                return Err(anyhow::Error::new(ApiError { status: 500, message: std::borrow::Cow::Owned(msg.to_string()) }));
+            let message = string_member(&entry, "error");
+            if !message.is_empty() {
+                return Err(anyhow::Error::new(ApiError { status: 500, message: Cow::Owned(message.to_string()) }));
             }
             Ok(entry.get("name").and_then(|value| value.as_str()).map(str::to_string))
         }
 
         /// GenerateKey returns a new generated data encryption key (DEK) bound to the context.
         pub async fn generate_key(&self, name: &str, context: &[u8]) -> Result<DEK> {
-            let body = self.perform_round_trip("POST", &format!("/v1/key/generate/{}", esc(name)), Some(serde_json::json!({ "context": b64(context) }))).await?;
+            let payload = serde_json::json!({ "context": b64(context) });
+            let body = self.perform_round_trip(reqwest::Method::POST, &format!("/v1/key/generate/{}", esc(name)), Some(payload)).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;
-            Ok(DEK {
-                plaintext: unb64(json.get("plaintext").and_then(|value| value.as_str()).unwrap_or(""))?,
-                ciphertext: unb64(json.get("ciphertext").and_then(|value| value.as_str()).unwrap_or(""))?,
-            })
-        }
-
-        /// Encrypt encrypts the given plaintext (max 1 MB) with the named key.
-        pub async fn encrypt(&self, name: &str, plaintext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
-            let body = self.perform_round_trip("POST", &format!("/v1/key/encrypt/{}", esc(name)), Some(serde_json::json!({ "plaintext": b64(plaintext), "context": b64(context) }))).await?;
-            let json: serde_json::Value = serde_json::from_slice(&body)?;
-            unb64(json.get("ciphertext").and_then(|value| value.as_str()).unwrap_or(""))
+            Ok(DEK { plaintext: unb64(string_member(&json, "plaintext"))?, ciphertext: unb64(string_member(&json, "ciphertext"))? })
         }
 
         /// Decrypt decrypts the ciphertext with the named key.
         pub async fn decrypt(&self, name: &str, ciphertext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
-            let body = self.perform_round_trip("POST", &format!("/v1/key/decrypt/{}", esc(name)), Some(serde_json::json!({ "ciphertext": b64(ciphertext), "context": b64(context) }))).await?;
+            let payload = serde_json::json!({ "ciphertext": b64(ciphertext), "context": b64(context) });
+            let body = self.perform_round_trip(reqwest::Method::POST, &format!("/v1/key/decrypt/{}", esc(name)), Some(payload)).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;
-            unb64(json.get("plaintext").and_then(|value| value.as_str()).unwrap_or(""))
+            unb64(string_member(&json, "plaintext"))
         }
 
         /// HMAC computes the HMAC of msg with the named key.
         pub async fn hmac(&self, name: &str, message: &[u8]) -> Result<Vec<u8>> {
-            let body = self.perform_round_trip("POST", &format!("/v1/key/hmac/{}", esc(name)), Some(serde_json::json!({ "message": b64(message) }))).await?;
+            let payload = serde_json::json!({ "message": b64(message) });
+            let body = self.perform_round_trip(reqwest::Method::POST, &format!("/v1/key/hmac/{}", esc(name)), Some(payload)).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;
-            unb64(json.get("hmac").and_then(|value| value.as_str()).unwrap_or(""))
-        }
-
-        /// Metrics returns the KES server metrics (Prometheus text format).
-        pub async fn metrics(&self) -> Result<Vec<u8>> {
-            self.perform_round_trip("GET", "/v1/metrics", None).await
+            unb64(string_member(&json, "hmac"))
         }
     }
 }

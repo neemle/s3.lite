@@ -127,9 +127,8 @@ fn push_ascii_escape(destination: &mut Vec<u8>, byte: u8) {
 // and can lead to security holes there. It is valid JSON to
 // escape them, so we do so unconditionally.
 // See http://timelessrepo.com/json-isnt-a-javascript-subset for discussion.
-fn special_rune_escape(character: char, size: usize) -> Option<&'static [u8]> {
+fn special_rune_escape(character: char) -> Option<&'static [u8]> {
     match character {
-        '\u{FFFD}' if size == 1 => Some(b"\\ufffd"),
         '\u{2028}' => Some(b"\\u2028"),
         '\u{2029}' => Some(b"\\u2029"),
         _ => None,
@@ -155,7 +154,7 @@ pub(crate) fn escape_string_json(destination: &mut Vec<u8>, text: &str) {
         // utf8.DecodeRuneInString(s[i:])
         let character = text[i..].chars().next().unwrap();
         let size = character.len_utf8();
-        if let Some(esc) = special_rune_escape(character, size) {
+        if let Some(esc) = special_rune_escape(character) {
             flush_pending(destination, text, start, i);
             destination.extend_from_slice(esc);
             start = i + size;

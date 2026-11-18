@@ -6,29 +6,52 @@ use hmac::KeyInit as _;
 use anyhow::{anyhow, Error, Result};
 use std::io::Read;
 
-const AES_GCM: u8 = 0x00; // argon2idAESGCM
-const C20P1305: u8 = 0x01; // argon2idChaCHa20Poly1305
-const PBKDF2_AESGCM: u8 = 0x02; // FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
 const PBKDF2_COST: u32 = 8192;
+const SALT_SIZE: usize = 32;
+const NONCE_SIZE: usize = 8;
 
+/// The AEAD and key derivation a payload was written with, named by the byte behind its salt.
+#[derive(Clone, Copy)]
+enum PayloadCipher {
+    /// 0x00: argon2id + AES-256-GCM
+    Argon2AesGcm,
+    /// 0x01: argon2id + ChaCha20-Poly1305
+    Argon2ChaCha20Poly1305,
+    /// 0x02: FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
+    Pbkdf2AesGcm,
+}
 
-/// dareStream is the single seam to the sio DARE implementation: the stream (AEAD) for an algorithm ID.
-fn dare_stream(id: u8, key: &[u8]) -> Result<s3lite_sio::Stream> {
-    match id {
-        AES_GCM | PBKDF2_AESGCM => s3lite_sio::AES_256_GCM.stream(key),
-        C20P1305 => s3lite_sio::CHA_CHA20_POLY1305.stream(key),
-        _ => Err(anyhow!("payload: invalid encryption algorithm ID")),
+impl PayloadCipher {
+    fn from_id(id: u8) -> Result<PayloadCipher> {
+        match id {
+            0x00 => Ok(PayloadCipher::Argon2AesGcm),
+            0x01 => Ok(PayloadCipher::Argon2ChaCha20Poly1305),
+            0x02 => Ok(PayloadCipher::Pbkdf2AesGcm),
+            _ => Err(anyhow!("payload: invalid encryption algorithm ID")),
+        }
+    }
+
+    fn derive_key(self, password: &[u8], salt: &[u8]) -> [u8; 32] {
+        match self {
+            PayloadCipher::Pbkdf2AesGcm => pbkdf2_id_key(password, salt),
+            PayloadCipher::Argon2AesGcm | PayloadCipher::Argon2ChaCha20Poly1305 => argon2_id_key(password, salt),
+        }
+    }
+
+    /// The DARE stream (AEAD) for this cipher: the single seam to the sio implementation.
+    fn stream(self, key: &[u8; 32]) -> s3lite_sio::Stream {
+        let algorithm = match self {
+            PayloadCipher::Argon2AesGcm | PayloadCipher::Pbkdf2AesGcm => s3lite_sio::AES_256_GCM,
+            PayloadCipher::Argon2ChaCha20Poly1305 => s3lite_sio::CHA_CHA20_POLY1305,
+        };
+        algorithm.stream(key).expect("the sio algorithms accept a 32 byte key")
     }
 }
 
 /// IsEncrypted reports whether data is encrypted (madmin-go encrypt.go): more than 32 bytes and a known
 /// AEAD id right behind the 32 byte salt.
 pub fn is_encrypted(data: &[u8]) -> bool {
-    if data.len() <= 32 {
-        return false;
-    }
-    let byte = data[32];
-    byte == PBKDF2_AESGCM || byte == AES_GCM || byte == C20P1305
+    data.get(SALT_SIZE).is_some_and(|id| PayloadCipher::from_id(*id).is_ok())
 }
 
 /// pbkdf2.Key(password, salt, 8192, 32, sha256.New)
@@ -57,58 +80,39 @@ fn pbkdf2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
     out
 }
 
-/// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
-fn argon_err(error: argon2::Error) -> Error {
-    anyhow!("payload: argon2: {error}")
-}
-
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
-fn argon2_id_key(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
+fn argon2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
-    let a2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, parameters);
+    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).expect("the argon2 parameters are valid");
+    let argon2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, parameters);
     let mut key = [0u8; 32];
-    a2.hash_password_into(password, salt, &mut key).map_err(argon_err)?;
-    Ok(key)
+    // The salt is 32 bytes (argon2 wants at least 8) and the password is not limited.
+    argon2.hash_password_into(password, salt, &mut key).expect("argon2 accepts a 32 byte salt");
+    key
 }
 
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
-pub(crate) fn err_malicious_data() -> Error {
+fn err_malicious_data() -> Error {
     anyhow!("sio: data is not authentic")
 }
 
 /// ErrUnexpectedHeader indicates that the data stream returned unexpected header
-pub(crate) fn err_unexpected_header() -> Error {
+fn err_unexpected_header() -> Error {
     anyhow!("payload: data stream contains unexpected header")
-}
-
-fn parse_stream_label(reader: &mut impl Read) -> Result<([u8; 32], u8, Vec<u8>)> {
-    let mut salt = [0u8; 32];
-    let mut id = [0u8; 1];
-    reader.read_exact(&mut salt).map_err(|_| err_unexpected_header())?;
-    reader.read_exact(&mut id).map_err(|_| err_unexpected_header())?;
-    let mut nonce = vec![0u8; 8];
-    reader.read_exact(&mut nonce).map_err(|_| err_unexpected_header())?;
-    Ok((salt, id[0], nonce))
 }
 
 /// DecryptData decrypts the data with the key derived from the salt (part of data) and the password.
 pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
-    // Parse the stream label
-    let (salt, id, nonce) = parse_stream_label(&mut data)?;
+    // Parse the stream label: salt | algorithm id | nonce
+    let mut label = [0u8; SALT_SIZE + 1 + NONCE_SIZE];
+    data.read_exact(&mut label).map_err(|_| err_unexpected_header())?;
+    let (salt, rest) = label.split_at(SALT_SIZE);
+    let (id, nonce) = (rest[0], &rest[1..]);
+    let cipher = PayloadCipher::from_id(id)?;
 
-    if id != AES_GCM && id != C20P1305 && id != PBKDF2_AESGCM {
-        return Err(anyhow!("payload: invalid encryption algorithm ID"));
-    }
-
-    // Derive the encryption key
-    let key = if id == PBKDF2_AESGCM { pbkdf2_id_key(password.as_bytes(), &salt) } else { argon2_id_key(password.as_bytes(), &salt)? };
-
-    // Initialize the decryption stream
-    let stream = dare_stream(id, &key)?;
-
-    // Initialize a decryption reader
-    let mut dec_reader = stream.decrypt_reader(data, &nonce, None);
+    // Derive the encryption key and initialize a decryption reader
+    let key = cipher.derive_key(password.as_bytes(), salt);
+    let mut dec_reader = cipher.stream(&key).decrypt_reader(data, nonce, None);
     let mut out = Vec::new();
     dec_reader.read_to_end(&mut out).map_err(decrypt_error)?;
     Ok(out)

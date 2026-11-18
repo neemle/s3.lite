@@ -1,11 +1,9 @@
 //! PORT OF go-src/internal/crypto/sse-kms.go (259 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
-use crate::internal::logger;
 
 pub struct Ssekms {}
 
@@ -64,10 +62,7 @@ fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context
         api_code: "InvalidArgument",
         err: "KMS context must be valid base64-encoded JSON with string values", cause: None
     };
-    if context.len() == 0 {
-        return Err(invalid_context().into());
-    }
-    let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
+    let Some(decoded) = context.first().and_then(|value| base64::engine::general_purpose::STANDARD.decode(value.as_bytes()).ok()) else {
         return Err(invalid_context().into());
     };
     // Persisting invalid UTF-8 replaces bytes and can collapse distinct
@@ -81,10 +76,7 @@ fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context
     }
 
     // jsoniter.ConfigCompatibleWithStandardLibrary -> serde_json
-    match serde_json::from_slice::<Option<kms::Context>>(&decoded) {
-        Ok(context) => Ok(context),
-        Err(_) => Err(invalid_context().into()),
-    }
+    serde_json::from_slice::<Option<kms::Context>>(&decoded).map_err(|_| invalid_context().into())
 }
 
 // parseContextMetadata parses the stored KMS context of the object metadata, if present.
@@ -95,10 +87,7 @@ fn parse_context_metadata(metadata: &HashMap<String, String>) -> Result<Option<k
     let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(b64_ctx) else {
         return Err(errorf("The internal KMS context is not base64-encoded".to_string()).into());
     };
-    match serde_json::from_slice::<Option<kms::Context>>(&decoded) {
-        Ok(context) => Ok(context),
-        Err(error) => Err(errorf_w(format!("The internal sealed KMS context is invalid {}", error), error.into()).into()),
-    }
+    serde_json::from_slice::<Option<kms::Context>>(&decoded).map_err(|error| errorf_w(format!("The internal sealed KMS context is invalid {}", error), error).into())
 }
 
 impl Ssekms {
@@ -134,19 +123,10 @@ impl Ssekms {
         };
 
         let (key_id, kms_key, sealed_key, ctx) = self.parse_metadata(metadata)?;
-        let ctx = match ctx {
-            None => {
-                let mut context = kms::Context::default();
-                context.insert(bucket.to_string(), path_join(&[bucket, object]));
-                context
-            }
-            Some(mut context) => {
-                if !context.contains_key(bucket) {
-                    context.insert(bucket.to_string(), path_join(&[bucket, object]));
-                }
-                context
-            }
-        };
+        let mut ctx = ctx.unwrap_or_default();
+        if !ctx.contains_key(bucket) {
+            ctx.insert(bucket.to_string(), path_join(&[bucket, object]));
+        }
         let unseal_key = k.decrypt(&kms::DecryptRequest {
             name: key_id,
             ciphertext: kms_key,
@@ -161,35 +141,10 @@ impl Ssekms {
     // both into the metadata as well. It allocates a new metadata map if metadata
     // is nil.
     pub fn create_metadata(&self, metadata: Option<HashMap<String, String>>, data_key: KmsDataKey<'_>, sealed_key: &SealedKey, ctx: &kms::Context) -> HashMap<String, String> {
-        let KmsDataKey { key_id, ciphertext: kms_key } = data_key;
-        if sealed_key.algorithm != SEAL_ALGORITHM {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::from(errorf(format!("The seal algorithm '{}' is invalid for SSE-S3", sealed_key.algorithm))), &[]);
-        }
-
-        // There are two possibilities:
-        // - We use a KMS -> There must be non-empty key ID and a KMS data key.
-        // - We use a K/V -> There must be no key ID and no KMS data key.
-        // Otherwise, the caller has passed an invalid argument combination.
-        if key_id == "" && kms_key.len() != 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The key ID must not be empty if a KMS data key is present"), &[]);
-        }
-        if key_id != "" && kms_key.len() == 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, anyhow!("The KMS data key must not be empty if a key ID is present"), &[]);
-        }
-
-        let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(5));
-
-        metadata.insert(META_ALGORITHM.to_string(), sealed_key.algorithm.clone());
-        metadata.insert(META_IV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.iv));
-        metadata.insert(META_SEALED_KEY_KMS.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.key));
+        let mut metadata = seal_metadata(metadata, "SSE-KMS", META_SEALED_KEY_KMS, sealed_key, data_key);
         if ctx.len() > 0 {
             let text = ctx.marshal_text().unwrap_or_default();
             metadata.insert(META_CONTEXT.to_string(), base64::engine::general_purpose::STANDARD.encode(&text));
-        }
-        if kms_key.len() > 0 && key_id != "" {
-            // We use a KMS -> Store key ID and sealed KMS data key.
-            metadata.insert(META_KEY_ID.to_string(), key_id.to_string());
-            metadata.insert(META_DATA_ENCRYPTION_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(kms_key));
         }
         metadata
     }
