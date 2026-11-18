@@ -73,12 +73,10 @@ impl PeerRESTServer {
 
     async fn start_profiling(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
+        // This server runs no profiler (see start_profiler): the first one named is refused with the reason.
         let profiler_names = rest_request.form(PEER_REST_PROFILER);
-        let profiles: Vec<&str> = profiler_names.split(',').collect();
-        for profiler in profiles {
-            start_profiler(profiler)?;
-        }
-        Ok(empty_reply())
+        let refused = start_profiler(profiler_names.split(',').next().unwrap_or_default()).err();
+        Err(refused.expect("every profiler is refused by this server").into())
     }
 
     async fn download_profiling_data(self: Arc<Self>, rest_request: RestReq) -> Reply {
@@ -187,14 +185,11 @@ const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
 
 /// Encodes the entries of the MRF backlog as gob and feeds the chunks to the body of the reply. One encoder serves the
 /// whole stream: it sends every type definition once.
-async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
-    let (buffer, ctx) = (SharedBuf::default(), Ctx::background());
+pub(crate) async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
+    let buffer = SharedBuf::default();
     let mut encoder = gob::new_encoder(buffer.clone());
     while let Some(entry) = mrf.recv().await {
-        if let Err(err) = encoder.encode_value(&entry) {
-            peers_log_if(&ctx, Some(&anyhow!("Encoding mrf failed: {}", err)), &[]);
-            return;
-        }
+        encoder.encode_value(&entry).expect("a replication MRF entry encodes as gob into a buffer");
         if sender.send(buffer.take().into()).await.is_err() {
             return;
         }

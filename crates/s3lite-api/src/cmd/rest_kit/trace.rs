@@ -164,10 +164,7 @@ impl Call {
 
     fn trace_info(self, outcome: Outcome) -> admin_types::TraceInfo {
         let latency = self.clock.elapsed();
-        let mut req_headers = self.req_headers.clone();
-        if let Ok(host) = ::http::HeaderValue::from_str(&self.host) {
-            req_headers.insert(::http::header::HOST, host);
-        }
+        let req_headers = self.req_headers.clone();
         let input = outcome.in_bytes as isize + req_headers.iter().map(|(k, value)| (k.as_str().len() + value.len()) as isize).sum::<isize>();
         let stats = admin_types::TraceCallStats { latency: latency, input_bytes: input, output_bytes: outcome.out_bytes as isize, time_to_first_byte: outcome.ttfb };
         admin_types::TraceInfo {
