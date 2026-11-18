@@ -142,3 +142,12 @@ async fn a_rebalance_that_cannot_be_read_is_not_reported() {
     }
     assert_eq!(seen, [("GET", "/api/v1/rebalance", 503), ("DELETE", "/api/v1/rebalance", 200)]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pool_that_is_named_by_an_index_outside_the_pools_is_not_found() {
+    let server = TestServer::start_pools("pools-index", 2).await;
+    for path in ["/api/v1/pools/2?by-id=true", "/api/v1/pools/-1?by-id=true", "/api/v1/pools/1?by-id=true"] {
+        let status = server.get(path).await.status;
+        assert_eq!(status, if path.contains("/1?") { 200 } else { 400 }, "{path}");
+    }
+}

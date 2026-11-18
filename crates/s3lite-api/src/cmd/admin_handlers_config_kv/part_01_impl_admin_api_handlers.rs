@@ -36,18 +36,19 @@ impl AdminAPIHandlers {
         let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|error| call.fail_err(&error))?;
         let dynamic = config::SUB_SYSTEMS_DYNAMIC.includes(&sub_sys);
         if dynamic {
-            apply_dynamic(self.app, &call.ctx, &*object_api, &cfg, &sub_sys).await.map_err(|error| call.fail_err(&error))?;
+            apply_dynamic(self.app, &call.ctx, &*object_api, &cfg, &sub_sys).await;
         }
         restart_reply(&call, !dynamic)
     }
 }
 
-/// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it.
-pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api: &dyn ObjectLayer, cfg: &config::Config, sub_sys: &str) -> Result<()> {
-    ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, Some(object_api), cfg, sub_sys).await?;
+/// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it. The
+/// config was validated before it was saved; what the applying still finds wrong is logged, as it is at the start of the
+/// server (the config is saved, the call has succeeded).
+pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api: &dyn ObjectLayer, cfg: &config::Config, sub_sys: &str) {
+    config_log_if(&GLOBAL_CONTEXT, ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, Some(object_api), cfg, sub_sys).await, &[]);
     // Go ignores the per-peer errors.
     let _ = app.notify.notification_sys.signal_config_reload(sub_sys).await;
-    Ok(())
 }
 
 #[derive(Debug)]
@@ -88,7 +89,7 @@ impl AdminAPIHandlers {
             Err(error) => return Err(call.fail_err(&error)),
         };
         if result.dynamic {
-            apply_dynamic(self.app, &call.ctx, &*object_api, &result.cfg, &result.sub_sys).await.map_err(|error| call.fail_err(&error))?;
+            apply_dynamic(self.app, &call.ctx, &*object_api, &result.cfg, &result.sub_sys).await;
         }
         restart_reply(&call, !result.dynamic)
     }

@@ -84,3 +84,10 @@ async fn a_history_that_cannot_be_read_or_changed_is_not_restored_or_cleared() {
     assert_eq!(delete_one, [500]);
     assert_eq!(delete_all, [500; 6], "listing the entries, then deleting each");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_with_a_body_that_is_too_large_is_refused() {
+    let server = TestServer::start("config-reset-large").await;
+    let reply = server.send(server.call("DELETE", "/api/v1/config/kv").body(vec![b' '; 2 << 20])).await;
+    assert_eq!(reply.status, 400, "{}", reply.text());
+}
