@@ -18,8 +18,8 @@ impl XmlMarshaler for bool {
 }
 
 /// xml.Marshal(v) for a root element called `name`
-pub fn xml_marshal(marshaler: &dyn XmlMarshaler, name: &str) -> String {
+pub fn xml_marshal(marshaler: &dyn XmlMarshaler, name: &str) -> anyhow::Result<String> {
     let mut encoder = XmlEncoder::new();
     marshaler.marshal_xml(&mut encoder, xml_start(name));
-    encoder.buf
+    Ok(encoder.buf)
 }

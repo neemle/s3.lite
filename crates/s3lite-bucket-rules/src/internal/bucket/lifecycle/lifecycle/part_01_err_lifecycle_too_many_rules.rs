@@ -113,7 +113,7 @@ pub struct Lifecycle {
 impl Lifecycle {
     /// xml.Marshal(&lc): Go honours Lifecycle.MarshalXML (root `<LifecycleConfiguration>`); the serde derive does not.
     pub fn marshal_xml_bytes(&self) -> Result<Vec<u8>> {
-        Ok(xml_marshal(self, "LifecycleConfiguration").into_bytes())
+        xml_marshal(self, "LifecycleConfiguration").map(String::into_bytes)
     }
 
     /// xml.Unmarshal(data, &lc): Go honours Lifecycle.UnmarshalXML; the serde derive does not.
