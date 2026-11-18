@@ -235,3 +235,31 @@ fn an_empty_text_is_the_default_host_and_url() {
     let url: net::URL = serde_json::from_str("\"http://example.com/p?q=1\"").unwrap();
     assert_eq!(url.host, "example.com");
 }
+
+#[test]
+fn only_the_upstream_spelling_is_upstream() {
+    use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+    assert!(MetaPrefix::Upstream.is_upstream());
+    assert!(!MetaPrefix::S3lite.is_upstream());
+}
+
+#[test]
+fn the_os_hands_out_a_free_port() {
+    let port = net::get_free_port().unwrap();
+    assert!(port.0 > 0);
+}
+
+#[test]
+fn object_paths_split_into_bucket_and_prefix() {
+    use s3lite_kernel::domain::kernel::objnames::{path2_bucket_object, path2_bucket_object_with_base_path, path_clean, retain_slash};
+    assert_eq!(retain_slash("dir"), "dir/");
+    assert_eq!(retain_slash("dir/"), "dir/");
+    assert_eq!(retain_slash(""), "");
+    assert_eq!(path2_bucket_object("/bucket/dir/object"), ("bucket".to_string(), "dir/object".to_string()));
+    assert_eq!(path2_bucket_object("bucket"), ("bucket".to_string(), String::new()));
+    assert_eq!(path2_bucket_object_with_base_path("/base", "/base/bucket/object"), ("bucket".to_string(), "object".to_string()));
+    assert_eq!(path2_bucket_object_with_base_path("/base", "/other/bucket"), ("other".to_string(), "bucket".to_string()));
+    assert_eq!(path_clean(""), "");
+    assert_eq!(path_clean("."), "");
+    assert_eq!(path_clean("a//b/../c"), "a/c");
+}
