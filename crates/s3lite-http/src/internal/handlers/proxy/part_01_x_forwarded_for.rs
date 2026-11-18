@@ -137,7 +137,7 @@ pub fn configure_source_ip_trust() -> Result<()> {
     *SOURCE_IP_POLICY.write() = policy;
     *TRUSTED_PROXIES.write() = prefixes;
     match error {
-        Some(e) => Err(e),
+        Some(error) => Err(error),
         None => Ok(()),
     }
 }
@@ -156,7 +156,7 @@ pub fn lookup_source_ip_trust(proxies: &str) -> (SourceIPTrust, config::TrustedP
 
     let prefixes = match config::parse_trusted_proxies(proxies, ENV_TRUSTED_PROXIES) {
         Err(err) => return (TrustNoPeer, config::TrustedProxies::default(), Some(err)),
-        Ok(p) => p,
+        Ok(parsed) => parsed,
     };
     if prefixes.len() == 0 {
         // Separators and nothing else. The value is not blank, so it was written
@@ -185,30 +185,30 @@ pub struct SourceReq<'a> {
     pub host: &'a str,
 }
 
-pub fn remote_addr(r: &SourceReq<'_>) -> String {
-    r.remote.to_string()
+pub fn remote_addr(source_request: &SourceReq<'_>) -> String {
+    source_request.remote.to_string()
 }
 
-pub(crate) fn has_tls(r: &SourceReq<'_>) -> bool {
-    r.tls
+pub(crate) fn has_tls(source_request: &SourceReq<'_>) -> bool {
+    source_request.tls
 }
 
-pub(crate) fn req_host(r: &SourceReq<'_>) -> String {
-    let h = hdr_get(r, "Host");
-    if h != "" {
-        return h;
+pub(crate) fn req_host(source_request: &SourceReq<'_>) -> String {
+    let host = hdr_get(source_request, "Host");
+    if host != "" {
+        return host;
     }
-    r.host.to_string()
+    source_request.host.to_string()
 }
 
 // r.Header.Get(k): the first value of the header
-pub(crate) fn hdr_get(r: &SourceReq<'_>, key: &str) -> String {
-    r.headers.get(key).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
+pub(crate) fn hdr_get(source_request: &SourceReq<'_>, key: &str) -> String {
+    source_request.headers.get(key).map(|header_value| String::from_utf8_lossy(header_value.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // r.Header.Values(k)
-pub(crate) fn hdr_values(r: &SourceReq<'_>, key: &str) -> Vec<String> {
-    r.headers.get_all(key).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
+pub(crate) fn hdr_values(source_request: &SourceReq<'_>, key: &str) -> Vec<String> {
+    source_request.headers.get_all(key).iter().map(|header_value| String::from_utf8_lossy(header_value.as_bytes()).into_owned()).collect()
 }
 
 // net.SplitHostPort: Some((host, port)) on success, None on error.
@@ -255,19 +255,19 @@ pub(crate) fn ip_string(ip: &IpAddr) -> String {
 
 // GetSourceScheme retrieves the scheme from the X-Forwarded-Proto and RFC7239
 // Forwarded headers (in that order).
-pub fn get_source_scheme(r: &SourceReq<'_>) -> String {
+pub fn get_source_scheme(source_request: &SourceReq<'_>) -> String {
     let mut scheme = String::new();
 
     // Retrieve the scheme from X-Forwarded-Proto.
-    let proto = hdr_get(r, X_FORWARDED_PROTO);
+    let proto = hdr_get(source_request, X_FORWARDED_PROTO);
     if proto != "" {
         scheme = proto.to_lowercase();
     } else {
-        let proto = hdr_get(r, X_FORWARDED_SCHEME);
+        let proto = hdr_get(source_request, X_FORWARDED_SCHEME);
         if proto != "" {
             scheme = proto.to_lowercase();
         } else {
-            let proto = hdr_get(r, FORWARDED);
+            let proto = hdr_get(source_request, FORWARDED);
             if proto != "" {
                 // match should contain at least two elements if the protocol was
                 // specified in the Forwarded header. The first element will always be
@@ -276,12 +276,12 @@ pub fn get_source_scheme(r: &SourceReq<'_>) -> String {
                 // we simply ignore the values and return empty. This is in line
                 // with the approach we took for returning first ip from multiple
                 // params.
-                if let Some(m) = FOR_REGEX.captures(&proto)
-                    && m.len() > 1 {
-                        let m2 = m.get(2).map(|x| x.as_str()).unwrap_or("");
-                        if let Some(m) = PROTO_REGEX.captures(m2)
-                            && m.len() > 1 {
-                                scheme = m.get(2).unwrap().as_str().to_lowercase();
+                if let Some(captures) = FOR_REGEX.captures(&proto)
+                    && captures.len() > 1 {
+                        let m2 = captures.get(2).map(|x| x.as_str()).unwrap_or("");
+                        if let Some(captures) = PROTO_REGEX.captures(m2)
+                            && captures.len() > 1 {
+                                scheme = captures.get(2).unwrap().as_str().to_lowercase();
                             }
                     }
             }
@@ -331,57 +331,57 @@ pub fn get_source_scheme(r: &SourceReq<'_>) -> String {
 // The scheme headers are deliberately not covered: GetSourceScheme feeds the
 // Location URL rather than a policy decision, and suppressing it would hand
 // http:// URLs to every deployment terminating TLS at a proxy.
-pub fn get_source_ip_from_headers(r: &SourceReq<'_>) -> String {
+pub fn get_source_ip_from_headers(source_request: &SourceReq<'_>) -> String {
     ensure_init();
     let policy = *SOURCE_IP_POLICY.read();
     match policy {
         TrustNoPeer => String::new(),
         TrustListedPeers => {
-            if !peer_may_forward(r) {
+            if !peer_may_forward(source_request) {
                 return String::new();
             }
-            forwarded_source_ip(r)
+            forwarded_source_ip(source_request)
         }
-        _ => unverified_source_ip(r),
+        _ => unverified_source_ip(source_request),
     }
 }
 
 // unverifiedSourceIP reads the headers the way s3.lite always has, taking the
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
-pub(crate) fn unverified_source_ip(r: &SourceReq<'_>) -> String {
+pub(crate) fn unverified_source_ip(source_request: &SourceReq<'_>) -> String {
     let mut address = String::new();
 
     if *ENABLE_XFF_HEADER {
-        let fwd = hdr_get(r, X_FORWARDED_FOR);
+        let fwd = hdr_get(source_request, X_FORWARDED_FOR);
         if fwd != "" {
             // Only grab the first (client) address. Note that '192.168.0.1,
             // 10.1.1.1' is a valid key for X-Forwarded-For where addresses after
             // the first may represent forwarding proxies earlier in the chain.
-            let s = fwd.find(", ").unwrap_or(fwd.len());
-            address = fwd[..s].to_string();
+            let end = fwd.find(", ").unwrap_or(fwd.len());
+            address = fwd[..end].to_string();
         }
     }
 
     if address == "" {
-        let fwd = hdr_get(r, X_REAL_IP);
+        let fwd = hdr_get(source_request, X_REAL_IP);
         if fwd != "" {
             // X-Real-IP should only contain one IP address (the client making the
             // request).
             address = fwd;
         } else {
-            let fwd = hdr_get(r, FORWARDED);
+            let fwd = hdr_get(source_request, FORWARDED);
             if fwd != "" {
                 // match should contain at least two elements if the protocol was
                 // specified in the Forwarded header. The first element will always be
                 // the 'for=' capture, which we ignore. In the case of multiple IP
                 // addresses (for=8.8.8.8, 8.8.4.4, 172.16.1.20 is valid) we only
                 // extract the first, which should be the client IP.
-                if let Some(m) = FOR_REGEX.captures(&fwd)
-                    && m.len() > 1 {
+                if let Some(captures) = FOR_REGEX.captures(&fwd)
+                    && captures.len() > 1 {
                         // IPv6 addresses in Forwarded headers are quoted-strings. We strip
                         // these quotes.
-                        address = m.get(1).unwrap().as_str().trim_matches('"').to_string();
+                        address = captures.get(1).unwrap().as_str().trim_matches('"').to_string();
                     }
             }
         }

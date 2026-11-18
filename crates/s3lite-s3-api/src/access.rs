@@ -88,7 +88,7 @@ impl S3Access for IamAccess {
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
         check_region(self.state, &prepared.head, &op)?;
-        let access_key = context.credentials().map(|c| c.access_key.clone());
+        let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.access_key.is_empty() {
             return Err(s3_error!(AccessDenied));

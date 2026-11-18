@@ -49,7 +49,7 @@ pub(crate) async fn get_object_legal_hold(request: S3Request<GetObjectLegalHoldI
 
 /// The legal hold of the request: its status must be ON or OFF.
 fn parse(hold: Option<&ObjectLockLegalHold>) -> S3Result<objectlock::ObjectLegalHold> {
-    let status = hold.and_then(|h| h.status.as_ref()).map(|s| s.as_str().to_string()).unwrap_or_default();
+    let status = hold.and_then(|legal_hold| legal_hold.status.as_ref()).map(|status| status.as_str().to_string()).unwrap_or_default();
     let parsed = objectlock::ObjectLegalHold { status: objectlock::LegalHoldStatus(status), ..Default::default() };
     if parsed.status.valid() {
         return Ok(parsed);

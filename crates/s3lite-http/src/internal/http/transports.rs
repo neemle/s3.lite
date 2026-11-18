@@ -68,7 +68,7 @@ impl RoundTripper for Transport {
         let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
         let body: ReqBody = SentSignal::new(body, sent_tx).boxed_unsync();
         let resp = self.send(hyper::Request::from_parts(parts, body), Some(sent_rx)).await?;
-        Ok(resp.map(|b| b.map_err(std::io::Error::other).boxed_unsync()))
+        Ok(resp.map(|body| body.map_err(std::io::Error::other).boxed_unsync()))
     }
 
     // The buffered exchange: the response body is read to the end here and a gzip body decoded.
@@ -91,8 +91,8 @@ impl RoundTripper for Transport {
         let hreq = hyper::Request::from_parts(parts, body);
         let resp = self.send(hreq, Some(sent_rx)).await?;
         let (mut parts, body) = resp.into_parts();
-        let mut data = body.collect().await.map_err(|e| anyhow::Error::new(e).context("net/http: read response body"))?.to_bytes();
-        if gunzip && parts.headers.get(http::header::CONTENT_ENCODING).map(|v| v.as_bytes().eq_ignore_ascii_case(b"gzip")).unwrap_or(false) {
+        let mut data = body.collect().await.map_err(|error| anyhow::Error::new(error).context("net/http: read response body"))?.to_bytes();
+        if gunzip && parts.headers.get(http::header::CONTENT_ENCODING).map(|header_value| header_value.as_bytes().eq_ignore_ascii_case(b"gzip")).unwrap_or(false) {
             use std::io::Read;
             let mut out = Vec::new();
             flate2::read::MultiGzDecoder::new(&data[..]).read_to_end(&mut out)?;
@@ -211,9 +211,9 @@ impl ConnSettings {
     // NewCustomHTTPProxyTransport is used only for proxied requests, specifically
     // only supports HTTP/1.1
     pub fn new_custom_http_proxy_transport(&self) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
-        let mut s = self.clone();
-        s.enable_http2 = false;
-        let mut tr = s.get_default_transport(0);
+        let mut transport = self.clone();
+        transport.enable_http2 = false;
+        let mut tr = transport.get_default_transport(0);
 
         // Settings specific to proxied requests.
         tr.response_header_timeout = Duration::from_secs(30 * 60);
@@ -237,10 +237,10 @@ impl ConnSettings {
         let mut transport = self.new_http_transport_with_timeout(Duration::from_secs(60));
         if client_cert != "" && client_key != "" {
             // tls.LoadX509KeyPair is config::LoadX509KeyPair here (it yields the TlsCertificate the manager serves).
-            let c = crate::pkg::certs::new_manager(&Ctx::from(&ctx), client_cert, client_key, crate::internal::config::load_x509_key_pair)?;
-            c.update_reload_duration(Duration::from_secs(10));
-            c.reload_on_signal(crate::pkg::certs::SIGHUP); // allow reloads upon SIGHUP
-            transport.tls_client_config.as_mut().unwrap().get_client_certificate = Some(Arc::new(move || c.get_client_certificate()));
+            let cert_manager = crate::pkg::certs::new_manager(&Ctx::from(&ctx), client_cert, client_key, crate::internal::config::load_x509_key_pair)?;
+            cert_manager.update_reload_duration(Duration::from_secs(10));
+            cert_manager.reload_on_signal(crate::pkg::certs::SIGHUP); // allow reloads upon SIGHUP
+            transport.tls_client_config.as_mut().unwrap().get_client_certificate = Some(Arc::new(move || cert_manager.get_client_certificate()));
         }
         Ok(transport)
     }
@@ -337,12 +337,12 @@ impl hyper::body::Body for SentSignal {
     type Error = std::io::Error;
     fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<Bytes>, std::io::Error>>> {
         let this = &mut *self;
-        let r = std::pin::Pin::new(&mut this.inner).poll_frame(cx);
-        if let std::task::Poll::Ready(None) | std::task::Poll::Ready(Some(Err(_))) = &r
+        let polled = std::pin::Pin::new(&mut this.inner).poll_frame(cx);
+        if let std::task::Poll::Ready(None) | std::task::Poll::Ready(Some(Err(_))) = &polled
             && let Some(sender) = this.tx.take() {
                 let _ = sender.send(());
             }
-        r
+        polled
     }
     fn is_end_stream(&self) -> bool {
         self.inner.is_end_stream()
@@ -393,14 +393,14 @@ impl hyper::rt::Write for TransportConn {
 
 impl Connection for TransportConn {
     fn connected(&self) -> Connected {
-        let mut c = Connected::new();
+        let mut connected = Connected::new();
         if self.via_proxy {
-            c = c.proxy(true);
+            connected = connected.proxy(true);
         }
         if self.negotiated_h2 {
-            c = c.negotiated_h2();
+            connected = connected.negotiated_h2();
         }
-        c
+        connected
     }
 }
 
@@ -424,8 +424,8 @@ impl tower::Service<http::Uri> for TransportConnector {
     }
 
     fn call(&mut self, uri: http::Uri) -> Self::Future {
-        let s = self.0.clone();
-        async move { s.connect(uri).await }.boxed()
+        let transport = self.0.clone();
+        async move { transport.connect(uri).await }.boxed()
     }
 }
 
@@ -434,25 +434,25 @@ fn is_loopback_host(host: &str) -> bool {
 }
 
 // proxyTunnel - HTTP CONNECT through a forward proxy (`c` is the connection to the proxy).
-async fn proxy_tunnel(c: &mut Conn, target: &str, auth: Option<&http::HeaderValue>) -> Result<()> {
+async fn proxy_tunnel(connection: &mut Conn, target: &str, auth: Option<&http::HeaderValue>) -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut request = format!("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n", t = target);
-    if let Some(a) = auth {
-        request.push_str(&format!("Proxy-Authorization: {}\r\n", a.to_str()?));
+    if let Some(authorization) = auth {
+        request.push_str(&format!("Proxy-Authorization: {}\r\n", authorization.to_str()?));
     }
     request.push_str("\r\n");
-    c.write_all(request.as_bytes()).await?;
-    c.flush().await?;
+    connection.write_all(request.as_bytes()).await?;
+    connection.flush().await?;
     let mut head: Vec<u8> = Vec::new();
-    let mut b = [0u8; 1];
+    let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() > 16 << 10 {
             bail!("net/http: proxy CONNECT response too large");
         }
-        if c.read(&mut b).await? == 0 {
+        if connection.read(&mut byte).await? == 0 {
             bail!("net/http: unexpected EOF reading proxy CONNECT response");
         }
-        head.push(b[0]);
+        head.push(byte[0]);
     }
     let line = String::from_utf8_lossy(head.split(|&x| x == b'\n').next().unwrap_or_default()).trim().to_string();
     if line.split_whitespace().nth(1) != Some("200") {
@@ -471,32 +471,32 @@ impl TransportConnSettings {
         let host = uri.host().ok_or_else(|| anyhow!("net/http: no Host in request URL"))?.trim_start_matches('[').trim_end_matches(']').to_string();
         let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
         let target = net_join_host_port(&host, &port.to_string());
-        let proxy = if is_loopback_host(&host) { None } else { self.proxy.as_ref().and_then(|m| m.intercept(&uri)) };
+        let proxy = if is_loopback_host(&host) { None } else { self.proxy.as_ref().and_then(|proxy_matcher| proxy_matcher.intercept(&uri)) };
         let ctx = CancellationToken::new();
         let mut via_proxy = false;
         let mut negotiated_h2 = false;
 
         let mut connection: Conn = match &proxy {
-            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|e| go_dial_error(&target, e))?,
+            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|error| go_dial_error(&target, error))?,
             Some(px) => {
                 let pu = px.uri();
-                if pu.scheme_str().map(|s| s != "http").unwrap_or(false) {
+                if pu.scheme_str().map(|scheme| scheme != "http").unwrap_or(false) {
                     bail!("net/http: proxy scheme {:?} is not supported", pu.scheme_str().unwrap_or(""));
                 }
                 let phost = pu.host().ok_or_else(|| anyhow!("net/http: proxy URL has no host"))?.trim_start_matches('[').trim_end_matches(']').to_string();
                 let pport = pu.port_u16().unwrap_or(80);
-                let mut c = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&phost, &pport.to_string())).await?;
+                let mut connection = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&phost, &pport.to_string())).await?;
                 if https {
-                    proxy_tunnel(&mut c, &target, px.basic_auth()).await?;
+                    proxy_tunnel(&mut connection, &target, px.basic_auth()).await?;
                 } else {
                     via_proxy = true;
                 }
-                c
+                connection
             }
         };
 
         if https {
-            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
+            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|error| anyhow!("tls: invalid server name {:?}: {}", host, error))?;
             let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, connection);
             let stream = if self.tls_handshake_timeout.is_zero() {
                 hs.await.map_err(go_tls_connect_error)?
@@ -514,24 +514,24 @@ impl TransportConnSettings {
 
 // transportError - a failed round trip with the whole cause chain in its message (like Go's
 // `Get "http://x": dial tcp 1.2.3.4:80: connect: connection refused`); an io::Error in the chain keeps its kind.
-fn transport_error(e: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
+fn transport_error(error: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
     // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
     // has no text of its own (the dial or TLS error is the cause).
-    let mut message = if e.is_connect() { String::new() } else { e.to_string() };
+    let mut message = if error.is_connect() { String::new() } else { error.to_string() };
     let mut kind: Option<std::io::ErrorKind> = None;
-    let mut current: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&e);
-    while let Some(c) = current {
+    let mut current: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&error);
+    while let Some(cause) = current {
         if !message.is_empty() {
             message.push_str(": ");
         }
-        message.push_str(&c.to_string());
+        message.push_str(&cause.to_string());
         if kind.is_none() {
-            kind = c.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
+            kind = cause.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
         }
-        current = c.source();
+        current = cause.source();
     }
-    let m = method.as_str();
-    let op = format!("{}{}", &m[..1], m[1..].to_ascii_lowercase());
+    let method_name = method.as_str();
+    let op = format!("{}{}", &method_name[..1], method_name[1..].to_ascii_lowercase());
     let message = format!("{} {:?}: {}", op, uri, message);
     match kind {
         Some(k) => Error::new(std::io::Error::new(k, message)),
@@ -541,9 +541,9 @@ fn transport_error(e: hyper_util::client::legacy::Error, method: &http::Method, 
 
 impl Transport {
     fn pool(&self) -> Result<Arc<PoolInner>> {
-        let mut g = self.pool.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(p) = &*g {
-            return Ok(p.clone());
+        let mut guard = self.pool.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(pool) = &*guard {
+            return Ok(pool.clone());
         }
         let tls_cfg = self.tls_client_config.as_deref().cloned().unwrap_or_default();
         let proxy = if self.proxy_from_environment { Some(Arc::new(hyper_util::client::proxy::matcher::Matcher::from_env())) } else { None };
@@ -554,16 +554,16 @@ impl Transport {
             tls_handshake_timeout: self.tls_handshake_timeout,
             proxy: proxy.clone(),
         }));
-        let mut b = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new());
-        b.timer(hyper_util::rt::TokioTimer::new()).pool_timer(hyper_util::rt::TokioTimer::new());
-        b.pool_max_idle_per_host(if self.max_idle_conns_per_host > 0 { self.max_idle_conns_per_host as usize } else { 2 });
-        b.pool_idle_timeout(if self.idle_conn_timeout.is_zero() { None } else { Some(self.idle_conn_timeout) });
+        let mut builder = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new());
+        builder.timer(hyper_util::rt::TokioTimer::new()).pool_timer(hyper_util::rt::TokioTimer::new());
+        builder.pool_max_idle_per_host(if self.max_idle_conns_per_host > 0 { self.max_idle_conns_per_host as usize } else { 2 });
+        builder.pool_idle_timeout(if self.idle_conn_timeout.is_zero() { None } else { Some(self.idle_conn_timeout) });
         if self.read_buffer_size >= 8192 {
-            b.http1_read_buf_exact_size(self.read_buffer_size);
+            builder.http1_read_buf_exact_size(self.read_buffer_size);
         }
-        let p = Arc::new(PoolInner { client: b.build(connector), proxy });
-        *g = Some(p.clone());
-        Ok(p)
+        let pool = Arc::new(PoolInner { client: builder.build(connector), proxy });
+        *guard = Some(pool.clone());
+        Ok(pool)
     }
 
     // send - RoundTrip on the pool. `sent` fires when the request body has been written; ResponseHeaderTimeout
@@ -571,16 +571,16 @@ impl Transport {
     async fn send(&self, mut req: hyper::Request<ReqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
         let pool = self.pool()?;
         // forward proxy for plain http: credentials travel in a header of the request itself
-        if let Some(m) = &pool.proxy
+        if let Some(proxy_matcher) = &pool.proxy
             && req.uri().scheme_str() == Some("http") && !req.uri().host().map(is_loopback_host).unwrap_or(false)
-                && let Some(a) = m.intercept(req.uri()).and_then(|i| i.basic_auth().cloned()) {
-                    req.headers_mut().insert(http::header::PROXY_AUTHORIZATION, a);
+                && let Some(authorization) = proxy_matcher.intercept(req.uri()).and_then(|i| i.basic_auth().cloned()) {
+                    req.headers_mut().insert(http::header::PROXY_AUTHORIZATION, authorization);
                 }
         let (method, uri) = (req.method().clone(), req.uri().to_string());
         let fut = pool.client.request(req);
         let rht = self.response_header_timeout;
         if rht.is_zero() {
-            return fut.await.map_err(|e| transport_error(e, &method, &uri));
+            return fut.await.map_err(|error| transport_error(error, &method, &uri));
         }
         tokio::pin!(fut);
         let timeout = async move {
@@ -590,7 +590,7 @@ impl Transport {
             tokio::time::sleep(rht).await
         };
         tokio::select! {
-            r = &mut fut => r.map_err(|e| transport_error(e, &method, &uri)),
+            result = &mut fut => result.map_err(|error| transport_error(error, &method, &uri)),
             _ = timeout => Err(anyhow!("net/http: timeout awaiting response headers")),
         }
     }
@@ -606,8 +606,8 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
     async fn round_trip(&self, mut req: crate::internal::rest::HttpRequest) -> Result<crate::internal::rest::HttpResponse> {
         use std::io::Read;
         let mut builder = http::Request::builder().method(req.method.as_str()).uri(req.url.to_string());
-        if let Some(h) = builder.headers_mut() {
-            *h = req.header.clone();
+        if let Some(headers) = builder.headers_mut() {
+            *headers = req.header.clone();
         }
         // A reader of unknown length (no GetBody, no ContentLength: the netperf reader) is streamed.
         let streamed = req.body.is_some() && req.get_body.is_none() && req.content_length <= 0;
@@ -615,8 +615,8 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
             self.0.round_trip_stream(builder.body(reader_body(req.body.take().unwrap()))?).await?
         } else {
             let mut data = Vec::new();
-            if let Some(mut b) = req.body.take() {
-                b.read_to_end(&mut data)?;
+            if let Some(mut body) = req.body.take() {
+                body.read_to_end(&mut data)?;
             }
             self.0.round_trip(builder.body(Bytes::from(data))?).await?
         };
@@ -631,17 +631,17 @@ impl crate::internal::rest::RoundTripper for RestAdapter {
 }
 
 // readerBody streams a blocking reader as a request body, 128 KiB per frame, until it returns EOF.
-fn reader_body(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> ReqBody {
-    let frames = futures::stream::unfold(r, |mut r| async move {
+fn reader_body(reader: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> ReqBody {
+    let frames = futures::stream::unfold(reader, |mut reader| async move {
         use std::io::Read;
         let mut buffer = vec![0u8; 128 * 1024];
-        match r.read(&mut buffer) {
+        match reader.read(&mut buffer) {
             Ok(0) => None,
             Ok(n) => {
                 buffer.truncate(n);
-                Some((Ok(hyper::body::Frame::data(Bytes::from(buffer))), r))
+                Some((Ok(hyper::body::Frame::data(Bytes::from(buffer))), reader))
             }
-            Err(e) => Some((Err(e), r)),
+            Err(error) => Some((Err(error), reader)),
         }
     });
     http_body_util::StreamBody::new(frames).boxed_unsync()

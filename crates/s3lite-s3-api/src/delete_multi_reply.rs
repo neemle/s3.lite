@@ -68,7 +68,7 @@ fn entry(done: &DeletedObject) -> Entry {
 
 /// Replication and the event of every deleted object, then the sweep of the tiered copies of the successful deletes.
 async fn follow_up(batch: &Batch, events: &[DeletedObject]) {
-    for done in events.iter().filter(|d| !d.object_name.is_empty()) {
+    for done in events.iter().filter(|deleted| !deleted.object_name.is_empty()) {
         if batch.rules.replicate {
             schedule(batch, done);
         }

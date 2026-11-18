@@ -8,9 +8,9 @@ use super::*;
 
 // probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in Go the process
 // would die, here the reconnect task must not end silently, because the client would then stay offline forever.
-async fn probe_health(c: &Arc<Client>) -> bool {
+async fn probe_health(client: &Arc<Client>) -> bool {
     use futures::FutureExt;
-    let check = c.health_check_fn.as_ref().unwrap().clone();
+    let check = client.health_check_fn.as_ref().unwrap().clone();
     std::panic::AssertUnwindSafe(async move { check().await }).catch_unwind().await.unwrap_or(false)
 }
 
@@ -19,7 +19,7 @@ impl Client {
         // Start goroutine that will attempt to reconnect.
         // If server is already trying to reconnect this will have no effect.
         if self.health_check_fn.is_some() && self.connected.compare_exchange(ONLINE, OFFLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-            let c = self.clone();
+            let client = self.clone();
             tokio::spawn(async move {
                 let mut back_off = exponential_backoff_wait(
                     rand::rngs::StdRng::seed_from_u64(unix_nano(SystemTime::now()) as u64),
@@ -29,15 +29,15 @@ impl Client {
 
                 let mut attempt: u32 = 0;
                 loop {
-                    if c.connected.load(Ordering::SeqCst) == CLOSED {
+                    if client.connected.load(Ordering::SeqCst) == CLOSED {
                         return;
                     }
-                    if probe_health(&c).await {
-                        if c.connected.compare_exchange(OFFLINE, ONLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                    if probe_health(&client).await {
+                        if client.connected.compare_exchange(OFFLINE, ONLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                             let now = SystemTime::now();
-                            let disconnected = now.duration_since(c.last_conn()).unwrap_or_default();
-                            rest_log_event(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&c.url.to_string(), &format!("{:?}", disconnected)]);
-                            c.last_conn.store(unix_nano(now), Ordering::SeqCst);
+                            let disconnected = now.duration_since(client.last_conn()).unwrap_or_default();
+                            rest_log_event(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&client.url.to_string(), &format!("{:?}", disconnected)]);
+                            client.last_conn.store(unix_nano(now), Ordering::SeqCst);
                         }
                         return;
                     }

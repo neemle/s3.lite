@@ -36,14 +36,14 @@ pub(crate) async fn list_object_versions(
         delimiter: &page.view.delimiter,
         max_keys: page.view.max_keys,
     };
-    let mut info = context.objects.list_object_versions(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
+    let mut info = context.objects.list_object_versions(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     Ok(S3Response::new(output(&context, &i.bucket, &page, &info)))
 }
 
 fn output(context: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
     let view = &page.view;
-    let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.objects).partition(|o| o.delete_marker);
+    let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.objects).partition(|object| object.delete_marker);
     ListObjectVersionsOutput {
         name: Some(bucket.to_string()),
         prefix: Some(view.enc(&view.prefix)),
@@ -55,38 +55,38 @@ fn output(context: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo
         encoding_type: view.encoding_type(),
         max_keys: Some(view.max_keys),
         is_truncated: Some(info.is_truncated),
-        versions: Some(versions.into_iter().map(|o| version_of(context, view, o)).collect()),
-        delete_markers: Some(markers.into_iter().map(|o| marker_of(view, o)).collect()),
+        versions: Some(versions.into_iter().map(|object| version_of(context, view, object)).collect()),
+        delete_markers: Some(markers.into_iter().map(|object| marker_of(view, object)).collect()),
         common_prefixes: view.common_prefixes(&info.prefixes),
         ..Default::default()
     }
 }
 
 /// The version id a client sees: `null` for the version a non-versioned write made.
-fn version_id(o: &ObjectInfo) -> Option<String> {
-    Some(if o.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { o.version_id.clone() })
+fn version_id(object: &ObjectInfo) -> Option<String> {
+    Some(if object.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { object.version_id.clone() })
 }
 
-fn version_of(context: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
+fn version_of(context: &Cx, view: &View, object: &ObjectInfo) -> ObjectVersion {
     ObjectVersion {
-        key: Some(view.enc(&o.name)),
-        version_id: version_id(o),
-        is_latest: Some(o.is_latest),
-        last_modified: Some(ts(&o.mod_time)),
-        e_tag: etag(&o.e_tag),
-        size: Some(o.size),
-        storage_class: Some(storage_class(context, o).into()),
+        key: Some(view.enc(&object.name)),
+        version_id: version_id(object),
+        is_latest: Some(object.is_latest),
+        last_modified: Some(ts(&object.mod_time)),
+        e_tag: etag(&object.e_tag),
+        size: Some(object.size),
+        storage_class: Some(storage_class(context, object).into()),
         owner: Some(owner()),
         ..Default::default()
     }
 }
 
-fn marker_of(view: &View, o: &ObjectInfo) -> DeleteMarkerEntry {
+fn marker_of(view: &View, object: &ObjectInfo) -> DeleteMarkerEntry {
     DeleteMarkerEntry {
-        key: Some(view.enc(&o.name)),
-        version_id: version_id(o),
-        is_latest: Some(o.is_latest),
-        last_modified: Some(ts(&o.mod_time)),
+        key: Some(view.enc(&object.name)),
+        version_id: version_id(object),
+        is_latest: Some(object.is_latest),
+        last_modified: Some(ts(&object.mod_time)),
         owner: Some(owner()),
     }
 }

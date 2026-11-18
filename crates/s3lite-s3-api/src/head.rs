@@ -25,7 +25,7 @@ pub(crate) async fn head_object(request: S3Request<HeadObjectInput>) -> S3Result
     reader.opts.fast_get_obj_info = true;
     let (mut object_info, error) = stat(&reader).await;
     let proxy = match &error {
-        Some(e) if !object_info.delete_marker && retriable(e) => proxy_head(&reader, &mut object_info).await,
+        Some(error) if !object_info.delete_marker && retriable(error) => proxy_head(&reader, &mut object_info).await,
         _ => ProxyResult::default(),
     };
     authorize(&reader, &object_info, error.as_ref(), &proxy).await?;
@@ -38,8 +38,8 @@ pub(crate) async fn head_object(request: S3Request<HeadObjectInput>) -> S3Result
 /// The object is missing (the error answer, with the delete-marker headers) or the expiry rule and the replication heal
 /// queue apply: both are for the local copy only.
 async fn admit_local(reader: &Read, oi: &ObjectInfo, err: Option<&Error>) -> S3Result<()> {
-    if let Some(e) = err {
-        return Err(refuse(reader, e, oi).await);
+    if let Some(error) = err {
+        return Err(refuse(reader, error, oi).await);
     }
     reader.expire_on_read(oi, LC_EVENT_SRC_S3_HEAD_OBJECT).await?;
     reader.queue_heal(oi).await;
@@ -47,15 +47,15 @@ async fn admit_local(reader: &Read, oi: &ObjectInfo, err: Option<&Error>) -> S3R
 }
 
 /// A missing object (or one that cannot be read) may live on a replication target.
-fn retriable(e: &Error) -> bool {
-    is_err_object_not_found(e) || is_err_version_not_found(e) || is_err_read_quorum(e)
+fn retriable(error: &Error) -> bool {
+    is_err_object_not_found(error) || is_err_version_not_found(error) || is_err_read_quorum(error)
 }
 
 /// The stored info; an object-layer error carries the info of a delete marker.
 async fn stat(reader: &Read) -> (ObjectInfo, Option<Error>) {
     match reader.cx.objects.get_object_info(&reader.cx.ctx, &reader.bucket, &reader.key, reader.opts.clone()).await {
         Ok(oi) => (oi, None),
-        Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
+        Err(error) => (object_info_of_err(&error).unwrap_or_default(), Some(error)),
     }
 }
 
@@ -108,7 +108,7 @@ async fn replication_ready(reader: &Read) -> bool {
     options.version_id = String::new();
     match reader.cx.objects.get_object_info(&reader.cx.ctx, &reader.bucket, &reader.key, options).await {
         Ok(_) => true,
-        Err(e) => !object_info_of_err(&e).unwrap_or_default().version_id.is_empty(),
+        Err(error) => !object_info_of_err(&error).unwrap_or_default().version_id.is_empty(),
     }
 }
 
@@ -139,7 +139,7 @@ fn check_customer_key(reader: &Read, oi: &ObjectInfo) -> S3Result<()> {
     if !crypto::SSEC.is_encrypted(&oi.user_defined) || is_replica_trusted(&context.ctx) {
         return Ok(());
     }
-    crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|e| context.fail(&e))?;
+    crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|error| context.fail(&error))?;
     Ok(())
 }
 

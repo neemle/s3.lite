@@ -21,7 +21,7 @@ pub(crate) fn verdict(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) ->
     if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) {
         return None;
     }
-    if options.part_number > 1 && !oi.parts.iter().any(|p| p.number as i32 == options.part_number) {
+    if options.part_number > 1 && !oi.parts.iter().any(|part| part.number as i32 == options.part_number) {
         return Some(from_code(ERR_INVALID_PART_NUMBER));
     }
     let region = context.state.cfg.site.read().region();
@@ -32,7 +32,7 @@ fn not_modified(headers: &HeaderMap, oi: &ObjectInfo, region: &str) -> Option<S3
     let none_match = xhttp::hdr::get(headers, "If-None-Match");
     let since = xhttp::hdr::get(headers, "If-Modified-Since");
     let etag_hit = !none_match.is_empty() && is_etag_equal(&oi.e_tag, &none_match);
-    let time_hit = !since.is_empty() && amztime::parse_header(&since).is_ok_and(|t| !modified_since(oi.mod_time, t));
+    let time_hit = !since.is_empty() && amztime::parse_header(&since).is_ok_and(|time| !modified_since(oi.mod_time, time));
     (etag_hit || time_hit).then(|| with_headers(status_only("NotModified", http::StatusCode::NOT_MODIFIED), oi, region))
 }
 
@@ -42,7 +42,7 @@ fn failed(headers: &HeaderMap, oi: &ObjectInfo, region: &str) -> Option<S3Error>
     let etag_miss = !if_match.is_empty() && !is_etag_equal(&oi.e_tag, &if_match);
     let time_miss = !unmodified.is_empty()
         && if_match.is_empty()
-        && amztime::parse_header(&unmodified).is_ok_and(|t| modified_since(oi.mod_time, t));
+        && amztime::parse_header(&unmodified).is_ok_and(|time| modified_since(oi.mod_time, time));
     (etag_miss || time_miss).then(|| with_headers(from_code(ERR_PRECONDITION_FAILED), oi, region))
 }
 
@@ -72,7 +72,7 @@ fn with_headers(mut error: S3Error, oi: &ObjectInfo, region: &str) -> S3Error {
 }
 
 fn set_if(w: &mut HeaderMap, name: &str, value: Option<String>) {
-    if let Some(v) = value {
-        xhttp::hdr::set(w, name, v);
+    if let Some(field_value) = value {
+        xhttp::hdr::set(w, name, field_value);
     }
 }

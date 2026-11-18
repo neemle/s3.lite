@@ -7,15 +7,15 @@ use super::*;
 impl Manager {
     /// AddCertificate adds a new key pair (e.g. for another domain) to the manager.
     pub fn add_certificate(&self, cert_file: &str, key_file: &str) -> Result<()> {
-        let l = self.inner.load_cert.clone();
-        let cert = new_certificate(cert_file, key_file, move |c: &str, k: &str| l(c, k))?;
+        let load_cert = self.inner.load_cert.clone();
+        let cert = new_certificate(cert_file, key_file, move |cert_path: &str, k: &str| load_cert(cert_path, k))?;
         self.inner.certs.write().push(cert);
         Ok(())
     }
 
     /// UpdateReloadDuration updates the interval between two automatic reloads.
-    pub fn update_reload_duration(&self, d: Duration) {
-        self.inner.reload_nanos.store(d.as_nanos() as u64, Ordering::Relaxed);
+    pub fn update_reload_duration(&self, duration: Duration) {
+        self.inner.reload_nanos.store(duration.as_nanos() as u64, Ordering::Relaxed);
     }
 
     /// ReloadOnSignal reloads all the certificates whenever the signal sig is received.
@@ -26,8 +26,8 @@ impl Manager {
             None,
             Some(signal),
             Arc::new(move || {
-                for c in i.certs.read().iter() {
-                    let _ = c.reload();
+                for certificate in i.certs.read().iter() {
+                    let _ = certificate.reload();
                 }
             }),
         );
@@ -36,14 +36,14 @@ impl Manager {
     /// Reload reloads all certificates right now, returns the first error (if any).
     pub fn reload(&self) -> Result<()> {
         let mut first: Option<Error> = None;
-        for c in self.inner.certs.read().iter() {
-            if let Err(e) = c.reload()
+        for certificate in self.inner.certs.read().iter() {
+            if let Err(error) = certificate.reload()
                 && first.is_none() {
-                    first = Some(e);
+                    first = Some(error);
                 }
         }
         match first {
-            Some(e) => Err(e),
+            Some(error) => Err(error),
             None => Ok(()),
         }
     }
@@ -51,8 +51,8 @@ impl Manager {
     /// GetCertificate returns the callback to be used as `tls.Config.GetCertificate`:
     /// selects the certificate matching the SNI of the client hello, else the default one.
     pub fn get_certificate(&self) -> GetCertificateFunc {
-        let m = self.clone();
-        Arc::new(move |hello: &ClientHelloInfo| m.select_certificate(hello))
+        let manager = self.clone();
+        Arc::new(move |hello: &ClientHelloInfo| manager.select_certificate(hello))
     }
 
     pub(super) fn select_certificate(&self, hello: &ClientHelloInfo) -> Result<Arc<TlsCertificate>> {
@@ -66,8 +66,8 @@ impl Manager {
             host = hello.local_addr.as_str();
         }
         if host != "" {
-            for c in certs.iter() {
-                let tc = c.get_arc();
+            for certificate in certs.iter() {
+                let tc = certificate.get_arc();
                 if let Some(leaf) = tc.certificate.first()
                     && verify_hostname(leaf.as_ref(), host) {
                         return Ok(tc);
@@ -82,7 +82,7 @@ impl Manager {
     /// certificate (`tls.Config.GetClientCertificate`).
     pub fn get_client_certificate(&self) -> Result<Arc<TlsCertificate>> {
         match self.inner.certs.read().first() {
-            Some(c) => Ok(c.get_arc()),
+            Some(certificate) => Ok(certificate.get_arc()),
             None => Err(anyhow!("no certificates loaded")),
         }
     }
@@ -94,7 +94,7 @@ pub(super) fn verify_hostname(der: &[u8], host: &str) -> bool {
     use x509_parser::prelude::*;
 
     let (_, cert) = match X509Certificate::from_der(der) {
-        Ok(c) => c,
+        Ok(certificate) => certificate,
         Err(_) => return false,
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
@@ -117,18 +117,18 @@ pub(super) fn verify_hostname(der: &[u8], host: &str) -> bool {
         Ok(Some(san)) => {
             for gn in &san.value.general_names {
                 match gn {
-                    GeneralName::DNSName(d) => {
-                        if ip.is_none() && match_dns(d) {
+                    GeneralName::DNSName(dns_name) => {
+                        if ip.is_none() && match_dns(dns_name) {
                             return true;
                         }
                     }
-                    GeneralName::IPAddress(b) => {
+                    GeneralName::IPAddress(octets) => {
                         if let Some(ip) = ip {
                             let bytes: Vec<u8> = match ip {
-                                std::net::IpAddr::V4(v) => v.octets().to_vec(),
-                                std::net::IpAddr::V6(v) => v.octets().to_vec(),
+                                std::net::IpAddr::V4(ipv4_address) => ipv4_address.octets().to_vec(),
+                                std::net::IpAddr::V6(ipv6_address) => ipv6_address.octets().to_vec(),
                             };
-                            if *b == bytes.as_slice() {
+                            if *octets == bytes.as_slice() {
                                 return true;
                             }
                         }
@@ -144,8 +144,8 @@ pub(super) fn verify_hostname(der: &[u8], host: &str) -> bool {
                 return false;
             }
             for cn in cert.subject().iter_common_name() {
-                if let Ok(s) = cn.as_str()
-                    && match_dns(s) {
+                if let Ok(text) = cn.as_str()
+                    && match_dns(text) {
                         return true;
                     }
             }

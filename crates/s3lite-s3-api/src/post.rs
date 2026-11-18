@@ -74,16 +74,16 @@ fn put_input(i: PostObjectInput) -> PutObjectInput {
 fn form_fields(request: &S3Request<PostObjectInput>) -> BTreeMap<String, String> {
     let mut fields = typed_fields(&request.input);
     if let Some(captured) = request.extensions.get::<FormFields>() {
-        fields.extend(captured.0.iter().map(|(k, v)| (k.clone(), v.clone())));
+        fields.extend(captured.0.iter().map(|(k, value)| (k.clone(), value.clone())));
     }
     fields
 }
 
 fn typed_fields(i: &PostObjectInput) -> BTreeMap<String, String> {
     let mut f = BTreeMap::new();
-    let mut put = |name: &str, v: Option<&str>| {
-        if let Some(v) = v {
-            f.insert(name.to_string(), v.to_string());
+    let mut put = |name: &str, value: Option<&str>| {
+        if let Some(value) = value {
+            f.insert(name.to_string(), value.to_string());
         }
     };
     put("content-type", i.content_type.as_deref());
@@ -93,8 +93,8 @@ fn typed_fields(i: &PostObjectInput) -> BTreeMap<String, String> {
     put("content-disposition", i.content_disposition.as_deref());
     put("expires", i.expires.as_deref());
     put("content-md5", i.content_md5.as_deref());
-    put("x-amz-storage-class", i.storage_class.as_ref().map(|s| s.as_str()));
-    put("x-amz-server-side-encryption", i.server_side_encryption.as_ref().map(|s| s.as_str()));
+    put("x-amz-storage-class", i.storage_class.as_ref().map(|value| value.as_str()));
+    put("x-amz-server-side-encryption", i.server_side_encryption.as_ref().map(|value| value.as_str()));
     put("x-amz-server-side-encryption-aws-kms-key-id", i.ssekms_key_id.as_deref());
     put("x-amz-server-side-encryption-context", i.ssekms_encryption_context.as_deref());
     put("x-amz-server-side-encryption-customer-algorithm", i.sse_customer_algorithm.as_deref());
@@ -105,14 +105,14 @@ fn typed_fields(i: &PostObjectInput) -> BTreeMap<String, String> {
     put("x-amz-checksum-crc64nvme", i.checksum_crc64nvme.as_deref());
     put("x-amz-checksum-sha1", i.checksum_sha1.as_deref());
     put("x-amz-checksum-sha256", i.checksum_sha256.as_deref());
-    for (k, v) in i.metadata.iter().flatten() {
-        f.insert(format!("x-amz-meta-{k}"), v.clone());
+    for (k, value) in i.metadata.iter().flatten() {
+        f.insert(format!("x-amz-meta-{k}"), value.clone());
     }
     f
 }
 
 fn is_header_field(name: &str) -> bool {
-    HEADER_FIELDS.contains(&name) || HEADER_PREFIXES.iter().any(|p| name.starts_with(p))
+    HEADER_FIELDS.contains(&name) || HEADER_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
 }
 
 /// The request headers of the write: the multipart content type of the request itself is replaced by the one of the form,
@@ -141,14 +141,14 @@ fn malformed() -> S3Error {
 
 /// Resolves the signed caller (the session token of the form is a header of the request by now) for the write.
 async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
-    let id = request.extensions.get::<RequestId>().map(|r| r.0.clone());
+    let id = request.extensions.get::<RequestId>().map(|request_id| request_id.0.clone());
     let head = head_of(&request.method, &request.uri, &request.headers, &conn_of(&request.extensions));
     let state = request.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
     if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }
     let ctx = new_ctx(state, Origin::POST.api, (&request.input.bucket, &request.input.key), &head, id);
-    let access_key = request.credentials.as_ref().map(|c| c.access_key.clone());
+    let access_key = request.credentials.as_ref().map(|credentials| credentials.access_key.clone());
     let prepared = Prepared { ctx, head: Arc::new(head), state };
     if let Some(call) = request.extensions.get::<SharedCall>() {
         call.identify(&prepared, Origin::POST.api, &request.input.bucket);
@@ -171,10 +171,10 @@ fn location_of(request: &S3Request<PostObjectInput>) -> String {
 /// the quoted ETag like the old handler's did.
 fn reply(response: S3Response<PutObjectOutput>, location: Option<String>) -> S3Response<PostObjectOutput> {
     let mut response = response.map_output(|out| PostObjectOutput {
-        e_tag: out.e_tag.map(|e| ETag::Strong(format!("\"{}\"", e.value()))),
+        e_tag: out.e_tag.map(|etag| ETag::Strong(format!("\"{}\"", etag.value()))),
         ..Default::default()
     });
-    if let Some(location) = location.filter(|l| !l.is_empty())
+    if let Some(location) = location.filter(|text| !text.is_empty())
         && let Ok(value) = HeaderValue::from_str(&location)
     {
         response.headers.insert(http::header::LOCATION, value);

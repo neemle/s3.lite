@@ -31,7 +31,7 @@ pub(crate) async fn upload_part_copy(request: S3Request<UploadPartCopyInput>) ->
     let opened = job.open().await?;
     let span = job.span(&opened.info).await?;
     let mi = job.w.cx.objects.get_multipart_info(&job.w.cx.ctx, job.upload(), job.dst_opts.clone()).await;
-    let mi = mi.map_err(|e| job.w.fail(&e))?;
+    let mi = mi.map_err(|error| job.w.fail(&error))?;
     let (stage, dst_opts) = job.stage(&opened, &span, &mi).await?;
     let (part, key) = job.store(opened.info.clone(), stage, dst_opts, &span).await?;
     job.reply(part, &key, &mi)
@@ -65,8 +65,8 @@ impl Job {
         admit_replication(&mut w).await?;
         check_part_number(i.part_number)?;
         let (src_opts, dst_opts) = options(&w, &src).await?;
-        let h = &w.head.headers;
-        let range = Range::parse(h.contains_key(xhttp::AMZ_COPY_SOURCE_RANGE).then(|| xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_RANGE)).as_deref());
+        let headers = &w.head.headers;
+        let range = Range::parse(headers.contains_key(xhttp::AMZ_COPY_SOURCE_RANGE).then(|| xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_RANGE)).as_deref());
         Ok(Job { w, src, src_opts, dst_opts, upload_id: i.upload_id.clone(), part_id: i.part_number, range })
     }
 
@@ -86,10 +86,10 @@ impl Job {
 
     /// What the source is worth: the quota, the range against the size, the largest part.
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
-        let actual = info.get_actual_size().map_err(|e| self.w.fail(&e))?;
+        let actual = info.get_actual_size().map_err(|error| self.w.fail(&error))?;
         self.w.enforce_quota(actual).await?;
         self.range.check(actual).map_err(from_api)?;
-        let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|e| self.w.fail(&e))?;
+        let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|error| self.w.fail(&error))?;
         if is_max_object_size(length) {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
@@ -102,7 +102,7 @@ impl Job {
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
         let mut destination = copy_dst_opts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.user_defined.clone()))
             .await
-            .map_err(|e| self.w.fail(&e))?;
+            .map_err(|error| self.w.fail(&error))?;
         destination.index_cb = stage.index.take();
         stage.encrypt(&self.w, (&self.upload_id, self.part_id), mi, &mut destination).await?;
         Ok((stage, destination))
@@ -129,7 +129,7 @@ impl Job {
         };
         let length = if stage.compressed { -1 } else { span.length };
         let spec = CopyPartSpec { copy, upload_id: &self.upload_id, part_id: self.part_id, start_offset: span.offset, length };
-        let part = self.w.cx.objects.copy_object_part(&self.w.cx.ctx, spec).await.map_err(|e| self.w.fail(&e))?;
+        let part = self.w.cx.objects.copy_object_part(&self.w.cx.ctx, spec).await.map_err(|error| self.w.fail(&error))?;
         Ok((part, stage.key))
     }
 

@@ -28,9 +28,9 @@ pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, writer: &Write
         && !oi.name.is_empty()
         && let Ok(lc) = writer.state.ilm.lifecycle_sys.get_value(&oi.bucket).await
     {
-        { let h = &mut *out; lc.set_prediction_headers(h, &oi.to_lifecycle_opts()); }
+        { let headers = &mut *out; lc.set_prediction_headers(headers, &oi.to_lifecycle_opts()); }
     }
-    { let h = &mut *out; hash::add_checksum_header(h, &checksums); }
+    { let headers = &mut *out; hash::add_checksum_header(headers, &checksums); }
 }
 
 /// The request id the events carry as a response element (the front sets the same value on the reply).

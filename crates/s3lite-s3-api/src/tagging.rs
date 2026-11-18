@@ -57,7 +57,7 @@ pub(crate) async fn put_object_tagging(request: S3Request<PutObjectTaggingInput>
     let dsc = target.decide(&info, Some(&tags.string())).await;
     let stored = target.stamped(&dsc);
     let object_info = target.cx.objects.put_object_tags(&target.cx.ctx, ObjectRef::new(&target.bucket, &target.key), &tags.string(), stored).await;
-    let object_info = object_info.map_err(|e| target.cx.fail(&e))?;
+    let object_info = object_info.map_err(|error| target.cx.fail(&error))?;
     target.replicate(&object_info, dsc).await;
     target.announce(event::OBJECT_CREATED_PUT_TAGGING, &object_info).await;
     Ok(S3Response::new(PutObjectTaggingOutput { version_id: named(&object_info.version_id) }))
@@ -74,7 +74,7 @@ pub(crate) async fn delete_object_tagging(request: S3Request<DeleteObjectTagging
     let dsc = target.decide(&info, None).await;
     let stored = target.stamped(&dsc);
     let object_info = target.cx.objects.delete_object_tags(&target.cx.ctx, &target.bucket, &target.key, stored).await;
-    let object_info = object_info.map_err(|e| target.cx.fail(&e))?;
+    let object_info = object_info.map_err(|error| target.cx.fail(&error))?;
     target.replicate(&object_info, dsc).await;
     target.announce(event::OBJECT_CREATED_DELETE_TAGGING, &object_info).await;
     Ok(S3Response::new(DeleteObjectTaggingOutput { version_id: named(&object_info.version_id) }))
@@ -91,14 +91,14 @@ pub(crate) fn object_tags(context: &Cx, tagging: &Tagging) -> S3Result<Tags> {
     tags.tag_set.is_object = true;
     for tag in &tagging.tag_set {
         let (key, value) = (tag.key.as_deref().unwrap_or(""), tag.value.as_deref().unwrap_or(""));
-        tags.tag_set.set(key, value, true).map_err(|e: tags::Error| context.fail(&Error::new(e)))?;
+        tags.tag_set.set(key, value, true).map_err(|error: tags::Error| context.fail(&Error::new(error)))?;
     }
     Ok(tags)
 }
 
 impl Target {
     pub(crate) async fn open(context: Cx, bucket: &str, key: &str) -> S3Result<Target> {
-        let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|e| context.fail(&e))?;
+        let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|error| context.fail(&error))?;
         Ok(Target { cx: context, bucket: bucket.to_string(), key: key.to_string(), opts: options })
     }
 

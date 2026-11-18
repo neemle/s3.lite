@@ -47,12 +47,12 @@ pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, text: &st
 }
 
 pub(crate) fn set_tcp_parameters_fn(options: TCPOptions) -> ControlFn {
-    Arc::new(move |_network: &str, address: &str, c: RawConn| -> Result<()> {
+    Arc::new(move |_network: &str, address: &str, raw_connection: RawConn| -> Result<()> {
         let mut address = address.to_string();
         // c.Control(func(fdPtr uintptr) {
         {
             // got socket file descriptor to set parameters.
-            let fd = c as i32;
+            let fd = raw_connection as i32;
 
             let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
 
@@ -113,8 +113,8 @@ pub(crate) fn set_tcp_parameters_fn(options: TCPOptions) -> ControlFn {
             }
 
             if options.interface != "" {
-                if let Ok((h, _)) = net_split_host_port(&address) {
-                    address = h;
+                if let Ok((host, _)) = net_split_host_port(&address) {
+                    address = host;
                 }
                 // Create socket on specific vrf device.
                 // To catch all kinds of special cases this filters specifically for loopback networks.

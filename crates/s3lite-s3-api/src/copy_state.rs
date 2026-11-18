@@ -67,7 +67,7 @@ impl Job {
             return Ok(ObjectInfo::default());
         }
         let (ctx, version) = (&self.w.cx.ctx, &self.dst_opts.version_id);
-        replica_stored_object_info(ctx, info, &self.w.bucket, &self.w.key, version).await.map_err(|e| self.w.fail(&e))
+        replica_stored_object_info(ctx, info, &self.w.bucket, &self.w.key, version).await.map_err(|error| self.w.fail(&error))
     }
 
     async fn metadata_and_tags(&mut self, stored: &ObjectInfo) -> S3Result<()> {
@@ -129,7 +129,7 @@ impl Job {
         for name in [OBJECT_LOCK_RETENTION_TIMESTAMP, OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP] {
             let key = stamp_key(name);
             match self.info.user_defined.get(&key) {
-                Some(v) => self.enc_meta.insert(key, v.clone()),
+                Some(value) => self.enc_meta.insert(key, value.clone()),
                 None => self.enc_meta.remove(&key),
             };
         }
@@ -170,8 +170,8 @@ impl Job {
         if self.info.legacy {
             self.info.metadata_only = false;
         }
-        let h = &self.w.head.headers;
-        let changes = meta_replace(h) || tag_replace(h) || crypto::requested(h) || crypto::is_source_encrypted(&self.info.user_defined);
+        let headers = &self.w.head.headers;
+        let changes = meta_replace(headers) || tag_replace(headers) || crypto::requested(headers) || crypto::is_source_encrypted(&self.info.user_defined);
         if !changes && self.info.metadata_only && self.src_opts.version_id.is_empty() {
             return Err(from_code(ERR_INVALID_COPY_DEST));
         }

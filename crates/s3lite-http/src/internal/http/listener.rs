@@ -15,9 +15,9 @@ pub(crate) type RawConn = i64;
 // func(network, address string, c syscall.RawConn) error
 pub(crate) type ControlFn = Arc<dyn Fn(&str, &str, RawConn) -> Result<()> + Send + Sync>;
 
-pub(crate) fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
+pub(crate) fn raw_conn_of(socket: &tokio::net::TcpSocket) -> RawConn {
     use std::os::fd::AsRawFd;
-    s.as_raw_fd() as i64
+    socket.as_raw_fd() as i64
 }
 
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)
@@ -36,18 +36,18 @@ pub(crate) async fn net_listen_config_listen(control: Option<&ControlFn>, networ
     }
     let mut last: Option<Error> = None;
     for addr in addrs {
-        let r: Result<tokio::net::TcpListener> = (|| {
+        let bound: Result<tokio::net::TcpListener> = (|| {
             let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
             sock.set_reuseaddr(true)?;
-            if let Some(c) = control {
-                let _ = c(network, address, raw_conn_of(&sock));
+            if let Some(control_function) = control {
+                let _ = control_function(network, address, raw_conn_of(&sock));
             }
             sock.bind(addr)?;
             Ok(sock.listen(1024)?)
         })();
-        match r {
-            Ok(l) => return Ok(l),
-            Err(e) => last = Some(e),
+        match bound {
+            Ok(listener) => return Ok(listener),
+            Err(error) => last = Some(error),
         }
     }
     Err(last.unwrap())
@@ -138,12 +138,12 @@ impl IdleConn {
     }
 }
 
-fn idle_timed_out(sleep: &mut Option<std::pin::Pin<Box<tokio::time::Sleep>>>, d: Duration, cx: &mut std::task::Context<'_>) -> bool {
-    if d.is_zero() {
+fn idle_timed_out(sleep: &mut Option<std::pin::Pin<Box<tokio::time::Sleep>>>, timeout: Duration, cx: &mut std::task::Context<'_>) -> bool {
+    if timeout.is_zero() {
         return false;
     }
-    let s = sleep.get_or_insert_with(|| Box::pin(tokio::time::sleep(d)));
-    if std::future::Future::poll(s.as_mut(), cx).is_ready() {
+    let sleep_timer = sleep.get_or_insert_with(|| Box::pin(tokio::time::sleep(timeout)));
+    if std::future::Future::poll(sleep_timer.as_mut(), cx).is_ready() {
         *sleep = None;
         return true;
     }
@@ -159,15 +159,15 @@ impl tokio::io::AsyncRead for IdleConn {
         }
         let strict = this.state.read_deadline_strict.load(SeqCst);
         match std::pin::Pin::new(&mut this.inner).poll_read(cx, buffer) {
-            std::task::Poll::Ready(r) => {
-                if !strict || r.is_err() {
+            std::task::Poll::Ready(result) => {
+                if !strict || result.is_err() {
                     this.read_sleep = None;
                 }
-                std::task::Poll::Ready(r)
+                std::task::Poll::Ready(result)
             }
             std::task::Poll::Pending => {
-                let d = Duration::from_nanos(if strict { this.state.strict_read_ns.load(SeqCst) } else { this.state.read_ns.load(SeqCst) });
-                if idle_timed_out(&mut this.read_sleep, d, cx) {
+                let timeout = Duration::from_nanos(if strict { this.state.strict_read_ns.load(SeqCst) } else { this.state.read_ns.load(SeqCst) });
+                if idle_timed_out(&mut this.read_sleep, timeout, cx) {
                     return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "i/o timeout")));
                 }
                 std::task::Poll::Pending
@@ -180,13 +180,13 @@ impl tokio::io::AsyncWrite for IdleConn {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         let this = self.get_mut();
         match std::pin::Pin::new(&mut this.inner).poll_write(cx, buffer) {
-            std::task::Poll::Ready(r) => {
+            std::task::Poll::Ready(result) => {
                 this.write_sleep = None;
-                std::task::Poll::Ready(r)
+                std::task::Poll::Ready(result)
             }
             std::task::Poll::Pending => {
-                let d = Duration::from_nanos(this.state.write_ns.load(std::sync::atomic::Ordering::SeqCst));
-                if idle_timed_out(&mut this.write_sleep, d, cx) {
+                let timeout = Duration::from_nanos(this.state.write_ns.load(std::sync::atomic::Ordering::SeqCst));
+                if idle_timed_out(&mut this.write_sleep, timeout, cx) {
                     return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "i/o timeout")));
                 }
                 std::task::Poll::Pending
@@ -236,20 +236,20 @@ impl HttpListener {
             loop {
                 // conn, err := ln.Accept()
                 // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
-                let r = tokio::select! {
-                    r = ln.accept() => r,
+                let accepted = tokio::select! {
+                    result = ln.accept() => result,
                     _ = ctx_done_ch.cancelled() => return,
                 };
-                let result = match r {
-                    Ok((s, remote)) => {
+                let result = match accepted {
+                    Ok((stream, remote)) => {
                         // Go's listener accepts with TCP_NODELAY and 15s keep-alives (net.ListenConfig default).
-                        let _ = s.set_nodelay(true);
+                        let _ = stream.set_nodelay(true);
                         let ka = Duration::from_secs(15);
-                        let _ = socket2::SockRef::from(&s).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
-                        let local = s.local_addr().ok();
-                        AcceptResult { conn: Some(Box::new(s) as Conn), remote: Some(remote), local, err: None }
+                        let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
+                        let local = stream.local_addr().ok();
+                        AcceptResult { conn: Some(Box::new(stream) as Conn), remote: Some(remote), local, err: None }
                     }
-                    Err(e) => AcceptResult { conn: None, remote: None, local: None, err: Some(e.into()) },
+                    Err(error) => AcceptResult { conn: None, remote: None, local: None, err: Some(error.into()) },
                 };
                 tokio::select! {
                     _ = accept_ch.send(result) => {}
@@ -277,11 +277,11 @@ impl HttpListener {
         tokio::select! {
             result = receiver.recv() => {
                 let result = match result {
-                    Some(r) => r,
+                    Some(result) => result,
                     None => return Err(anyhow!("invalid argument")),
                 };
-                if let Some(e) = result.err {
-                    return Err(e);
+                if let Some(error) = result.err {
+                    return Err(error);
                 }
                 let connection = IdleConn::new(result.conn.unwrap(), self.opts.idle_timeout, self.opts.idle_timeout);
                 // Server.Init switches to rolling reads only after HTTP/1 headers are read.
@@ -371,18 +371,18 @@ pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], 
     let listen_cfg_control = set_tcp_parameters_fn(options.clone());
 
     for (i, server_addr) in server_addrs.iter().enumerate() {
-        let l = match net_listen_config_listen(Some(&listen_cfg_control), "tcp", server_addr).await {
-            Ok(l) => l,
-            Err(e) => {
-                trace(&("listenCfg.Listen: ".to_string() + &e.to_string()));
+        let listener = match net_listen_config_listen(Some(&listen_cfg_control), "tcp", server_addr).await {
+            Ok(listener) => listener,
+            Err(error) => {
+                trace(&("listenCfg.Listen: ".to_string() + &error.to_string()));
 
-                listen_errs[i] = Some(e);
+                listen_errs[i] = Some(error);
                 continue;
             }
         };
-        trace(&("adding listener to ".to_string() + &l.local_addr().unwrap().to_string()));
+        trace(&("adding listener to ".to_string() + &listener.local_addr().unwrap().to_string()));
 
-        listeners.push(Arc::new(l));
+        listeners.push(Arc::new(listener));
     }
 
     if listeners.len() == 0 {
@@ -394,7 +394,7 @@ pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], 
     let ctx = ctx.child_token(); // ctx, cancel := context.WithCancel(ctx)
     let (sender, receiver) = mpsc::channel(listeners.len());
     let n = listeners.len();
-    let addrs: Vec<std::net::SocketAddr> = listeners.iter().map(|l| l.local_addr().unwrap()).collect();
+    let addrs: Vec<std::net::SocketAddr> = listeners.iter().map(|listener| listener.local_addr().unwrap()).collect();
     let listener = Arc::new(HttpListener {
         listeners: parking_lot::Mutex::new(listeners),
         addrs,

@@ -40,7 +40,7 @@ impl Source {
     /// The header is a percent-encoded `/bucket/key?versionId=...`; an empty bucket or key is an invalid source.
     pub(crate) fn parse(context: &Cx, header: &str, trim_slash: bool) -> S3Result<Source> {
         let (path, version) = match nu::parse_text(header) {
-            Ok(u) => (u.path.clone(), u.query().get_value(xhttp::VERSION_ID).trim().to_string()),
+            Ok(url) => (url.path.clone(), url.query().get_value(xhttp::VERSION_ID).trim().to_string()),
             Err(_) => (header.to_string(), String::new()),
         };
         let (bucket, object) = path2_bucket_object(&path);
@@ -55,11 +55,11 @@ impl Source {
 
     /// A version id is `null` or a UUID; anything else names no version.
     fn check_version(&self, context: &Cx) -> S3Result<()> {
-        let v = &self.version;
-        if v.is_empty() || v == NULL_VERSION_ID || uuid::Uuid::parse_str(v).is_ok() {
+        let version = &self.version;
+        if version.is_empty() || version == NULL_VERSION_ID || uuid::Uuid::parse_str(version).is_ok() {
             return Ok(());
         }
-        let err = VersionNotFound { bucket: self.bucket.clone(), object: self.object.clone(), version_id: v.clone(), ..Default::default() };
+        let err = VersionNotFound { bucket: self.bucket.clone(), object: self.object.clone(), version_id: version.clone(), ..Default::default() };
         Err(context.fail(&anyhow::Error::new(err)))
     }
 
@@ -233,11 +233,11 @@ pub(crate) fn precondition(head: &ReqHead, oi: &ObjectInfo) -> Option<S3Error> {
     if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) {
         return None;
     }
-    let h = &head.headers;
-    let since = |name: &str| amztime::parse_header(&xhttp::hdr::get(h, name)).ok();
-    let failed = since(xhttp::AMZ_COPY_SOURCE_IF_MODIFIED_SINCE).is_some_and(|t| !modified_since(&oi.mod_time, t))
-        || since(xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE).is_some_and(|t| modified_since(&oi.mod_time, t))
-        || etag_refused(&oi.e_tag, &xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_IF_MATCH), &xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH));
+    let headers = &head.headers;
+    let since = |name: &str| amztime::parse_header(&xhttp::hdr::get(headers, name)).ok();
+    let failed = since(xhttp::AMZ_COPY_SOURCE_IF_MODIFIED_SINCE).is_some_and(|time| !modified_since(&oi.mod_time, time))
+        || since(xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE).is_some_and(|time| modified_since(&oi.mod_time, time))
+        || etag_refused(&oi.e_tag, &xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_MATCH), &xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH));
     failed.then(|| precondition_failed(oi))
 }
 

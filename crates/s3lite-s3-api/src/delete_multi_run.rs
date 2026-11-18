@@ -108,7 +108,7 @@ impl Batch {
             version_suspended: self.rules.versioning.suspended(),
             ..Default::default()
         };
-        let objects: Vec<ObjectToDelete> = bulk.iter().map(|(_, o)| o.clone()).collect();
+        let objects: Vec<ObjectToDelete> = bulk.iter().map(|(_, object)| object.clone()).collect();
         let (deleted, errs) = self.cx.objects.delete_objects(&self.cx.ctx, &self.bucket, objects, options).await;
         for ((pos, _), (deleted, error)) in bulk.iter().zip(deleted.into_iter().zip(errs)) {
             done[*pos] = Executed { deleted, err: error };
@@ -118,7 +118,7 @@ impl Batch {
     /// Matches the results to the request entries: a missing key or version counts as deleted, any other error is the
     /// answer of the entry; a request whose objects all name a missing bucket is that error.
     fn settle(&mut self, mut done: Vec<Executed>) -> S3Result<()> {
-        let errs: Vec<Option<anyhow::Error>> = done.iter_mut().map(|e| e.err.take()).collect();
+        let errs: Vec<Option<anyhow::Error>> = done.iter_mut().map(|event| event.err.take()).collect();
         if is_all_buckets_not_found(&errs) {
             let first = errs.into_iter().next().flatten().unwrap_or_else(|| anyhow::anyhow!("bucket not found"));
             return Err(self.cx.fail(&first));
@@ -155,7 +155,7 @@ impl Batch {
 fn executed(object: &ObjectToDelete, outcome: anyhow::Result<s3lite_types::cmd::ObjectInfo>) -> Executed {
     let (oi, error) = match outcome {
         Ok(oi) => (oi, None),
-        Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
+        Err(error) => (object_info_of_err(&error).unwrap_or_default(), Some(error)),
     };
     let mut deleted = DeletedObject {
         object_name: object.object_name.clone(),

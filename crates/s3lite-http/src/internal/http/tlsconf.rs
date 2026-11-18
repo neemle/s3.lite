@@ -23,22 +23,22 @@ pub(crate) type TlsCert = TlsCertificate;
 pub use s3lite_tlskit::GetClientCertificateFunc;
 
 fn provider(cipher_suites: &[u16]) -> Arc<CryptoProvider> {
-    let mut p = aws_lc_rs::default_provider();
+    let mut crypto_provider = aws_lc_rs::default_provider();
     // tls.Config.CipherSuites: only applies to TLS 1.0-1.2, TLS 1.3 suites are always enabled.
-    p.cipher_suites.retain(|s| match s {
+    crypto_provider.cipher_suites.retain(|suite| match suite {
         SupportedCipherSuite::Tls13(_) => true,
-        SupportedCipherSuite::Tls12(_) => cipher_suites.is_empty() || cipher_suites.contains(&u16::from(s.suite())),
+        SupportedCipherSuite::Tls12(_) => cipher_suites.is_empty() || cipher_suites.contains(&u16::from(suite.suite())),
     });
-    Arc::new(p)
+    Arc::new(crypto_provider)
 }
 
 fn protocol_versions(min: TlsVersion) -> Vec<&'static SupportedProtocolVersion> {
-    let mut v: Vec<&'static SupportedProtocolVersion> = Vec::new();
+    let mut versions: Vec<&'static SupportedProtocolVersion> = Vec::new();
     if min <= TlsVersion::Tls12 {
-        v.push(&rustls::version::TLS12);
+        versions.push(&rustls::version::TLS12);
     }
-    v.push(&rustls::version::TLS13);
-    v
+    versions.push(&rustls::version::TLS13);
+    versions
 }
 
 // certKeyCache - turns a loaded TlsCertificate into a rustls CertifiedKey once per (re)load of the certificate.
@@ -48,18 +48,18 @@ pub(crate) struct CertKeyCache {
 }
 
 impl CertKeyCache {
-    pub fn get(&self, p: &CryptoProvider, c: &Arc<TlsCert>) -> Result<Arc<CertifiedKey>> {
-        let mut g = self.entries.lock();
-        if let Some((_, ck)) = g.iter().find(|(a, _)| Arc::ptr_eq(a, c)) {
+    pub fn get(&self, crypto_provider: &CryptoProvider, certificate: &Arc<TlsCert>) -> Result<Arc<CertifiedKey>> {
+        let mut entries = self.entries.lock();
+        if let Some((_, ck)) = entries.iter().find(|(cached, _)| Arc::ptr_eq(cached, certificate)) {
             return Ok(ck.clone());
         }
-        let key = c.private_key.as_ref().ok_or_else(|| anyhow!("tls: certificate has no private key"))?.clone_key();
-        let signer = p.key_provider.load_private_key(key).map_err(|e| anyhow!("tls: failed to parse private key: {}", e))?;
-        let ck = Arc::new(CertifiedKey::new(c.certificate.clone(), signer));
-        if g.len() >= 8 {
-            g.remove(0); // certificates are reloaded rarely, keep only the latest few
+        let key = certificate.private_key.as_ref().ok_or_else(|| anyhow!("tls: certificate has no private key"))?.clone_key();
+        let signer = crypto_provider.key_provider.load_private_key(key).map_err(|error| anyhow!("tls: failed to parse private key: {}", error))?;
+        let ck = Arc::new(CertifiedKey::new(certificate.certificate.clone(), signer));
+        if entries.len() >= 8 {
+            entries.remove(0); // certificates are reloaded rarely, keep only the latest few
         }
-        g.push((c.clone(), ck.clone()));
+        entries.push((certificate.clone(), ck.clone()));
         Ok(ck)
     }
 }
@@ -127,28 +127,28 @@ pub struct ServerTls {
 
 impl ServerTls {
     pub fn new(config: &ServerTlsConfig) -> Result<ServerTls> {
-        let p = provider(&config.cipher_suites);
-        let builder = rustls::ServerConfig::builder_with_provider(p.clone())
+        let crypto_provider = provider(&config.cipher_suites);
+        let builder = rustls::ServerConfig::builder_with_provider(crypto_provider.clone())
             .with_protocol_versions(&protocol_versions(config.min_version))
-            .map_err(|e| anyhow!("tls: {}", e))?;
+            .map_err(|error| anyhow!("tls: {}", error))?;
         let builder = match config.client_auth {
             ClientAuth::None => builder.with_no_client_auth(),
             ClientAuth::Request | ClientAuth::RequireAny => builder.with_client_cert_verifier(Arc::new(AcceptAnyClientCert {
                 mandatory: config.client_auth == ClientAuth::RequireAny,
-                algs: p.signature_verification_algorithms,
+                algs: crypto_provider.signature_verification_algorithms,
             })),
             ClientAuth::VerifyIfGiven | ClientAuth::RequireAndVerify => {
                 let roots = config.client_cas.clone().unwrap_or_else(rustls::RootCertStore::empty);
-                let mut vb = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), p.clone());
+                let mut vb = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), crypto_provider.clone());
                 if config.client_auth == ClientAuth::VerifyIfGiven {
                     vb = vb.allow_unauthenticated();
                 }
-                builder.with_client_cert_verifier(vb.build().map_err(|e| anyhow!("tls: {}", e))?)
+                builder.with_client_cert_verifier(vb.build().map_err(|error| anyhow!("tls: {}", error))?)
             }
         };
         let keys = CertKeyCache::default();
         let static_ = match (&config.certificate, &config.get_certificate) {
-            (Some(c), None) => Some(keys.get(&p, c)?),
+            (Some(certificate), None) => Some(keys.get(&crypto_provider, certificate)?),
             _ => None,
         };
         if static_.is_none() && config.get_certificate.is_none() {
@@ -158,33 +158,33 @@ impl ServerTls {
             Some(ck) => Arc::new(FixedCert(ck.clone())) as Arc<dyn rustls::server::ResolvesServerCert>,
             None => Arc::new(NoCert),
         });
-        base.alpn_protocols = config.alpn_protocols.iter().map(|s| s.as_bytes().to_vec()).collect();
-        Ok(ServerTls { base: Arc::new(base), provider: p, get_cert: config.get_certificate.clone(), keys })
+        base.alpn_protocols = config.alpn_protocols.iter().map(|protocol| protocol.as_bytes().to_vec()).collect();
+        Ok(ServerTls { base: Arc::new(base), provider: crypto_provider, get_cert: config.get_certificate.clone(), keys })
     }
 
     // configFor - the config of a connection whose ClientHello asked for `info.ServerName` on `info.LocalAddr`.
     pub(crate) fn config_for(&self, info: &ClientHelloInfo) -> Result<Arc<rustls::ServerConfig>> {
         let get_cert = match &self.get_cert {
-            Some(g) => g,
+            Some(config) => config,
             None => return Ok(self.base.clone()),
         };
         let cert = get_cert(info)?;
         let ck = self.keys.get(&self.provider, &cert)?;
-        let mut c = (*self.base).clone();
-        c.cert_resolver = Arc::new(FixedCert(ck));
-        Ok(Arc::new(c))
+        let mut config = (*self.base).clone();
+        config.cert_resolver = Arc::new(FixedCert(ck));
+        Ok(Arc::new(config))
     }
 }
 
 // connectionState - the state of an established server connection.
-pub(crate) fn connection_state(c: &rustls::CommonState, server_name: &str) -> TlsConnInfo {
+pub(crate) fn connection_state(common_state: &rustls::CommonState, server_name: &str) -> TlsConnInfo {
     TlsConnInfo {
-        version: c.protocol_version().map(u16::from).unwrap_or(0),
-        handshake_complete: !c.is_handshaking(),
-        cipher_suite: c.negotiated_cipher_suite().map(|s| u16::from(s.suite())).unwrap_or(0),
-        negotiated_protocol: c.alpn_protocol().map(|p| String::from_utf8_lossy(p).to_string()).unwrap_or_default(),
+        version: common_state.protocol_version().map(u16::from).unwrap_or(0),
+        handshake_complete: !common_state.is_handshaking(),
+        cipher_suite: common_state.negotiated_cipher_suite().map(|suite| u16::from(suite.suite())).unwrap_or(0),
+        negotiated_protocol: common_state.alpn_protocol().map(|protocol| String::from_utf8_lossy(protocol).to_string()).unwrap_or_default(),
         server_name: server_name.to_string(),
-        peer_certificates: c.peer_certificates().map(|v| v.iter().map(|d| d.clone().into_owned()).collect()).unwrap_or_default(),
+        peer_certificates: common_state.peer_certificates().map(|certificates| certificates.iter().map(|certificate| certificate.clone().into_owned()).collect()).unwrap_or_default(),
     }
 }
 
@@ -224,8 +224,8 @@ impl std::fmt::Debug for ClientCertResolver {
 
 impl rustls::client::ResolvesClientCert for ClientCertResolver {
     fn resolve(&self, _: &[&[u8]], _: &[SignatureScheme]) -> Option<Arc<CertifiedKey>> {
-        let c = (self.get)().ok()?;
-        self.keys.get(&self.provider, &c).ok()
+        let certificate = (self.get)().ok()?;
+        self.keys.get(&self.provider, &certificate).ok()
     }
     fn has_certs(&self) -> bool {
         true
@@ -234,47 +234,47 @@ impl rustls::client::ResolvesClientCert for ClientCertResolver {
 
 // withGoVerifier - server certificates are checked against `roots` (webpki); a rejection reads like Go's crypto/x509.
 fn with_go_verifier(
-    b: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
+    builder: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
     roots: rustls::RootCertStore,
-    p: &Arc<CryptoProvider>,
+    crypto_provider: &Arc<CryptoProvider>,
 ) -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert> {
     let roots = Arc::new(roots);
-    match rustls::client::WebPkiServerVerifier::builder_with_provider(roots.clone(), p.clone()).build() {
-        Ok(inner) => b.dangerous().with_custom_certificate_verifier(Arc::new(GoVerifier { inner })),
-        Err(_) => b.with_root_certificates(roots), // no usable root: every certificate is rejected
+    match rustls::client::WebPkiServerVerifier::builder_with_provider(roots.clone(), crypto_provider.clone()).build() {
+        Ok(inner) => builder.dangerous().with_custom_certificate_verifier(Arc::new(GoVerifier { inner })),
+        Err(_) => builder.with_root_certificates(roots), // no usable root: every certificate is rejected
     }
 }
 
 // RootsClientConfig - a client config that trusts exactly `roots` (the grid: `&tls.Config{RootCAs: globalRootCAs}`).
 pub fn roots_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
-    let p = Arc::new(aws_lc_rs::default_provider());
-    let b = rustls::ClientConfig::builder_with_provider(p.clone()).with_protocol_versions(rustls::DEFAULT_VERSIONS);
-    with_go_verifier(b.expect("default TLS versions"), roots, &p).with_no_client_auth()
+    let crypto_provider = Arc::new(aws_lc_rs::default_provider());
+    let builder = rustls::ClientConfig::builder_with_provider(crypto_provider.clone()).with_protocol_versions(rustls::DEFAULT_VERSIONS);
+    with_go_verifier(builder.expect("default TLS versions"), roots, &crypto_provider).with_no_client_auth()
 }
 
 // NewClientConfig - the rustls client config of an http.TlsConfig. `h2` = http.Transport.ForceAttemptHTTP2.
 // A nil RootCAs means the system roots, like in Go.
 pub fn new_client_config(config: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig> {
-    let p = provider(&config.cipher_suites);
-    let builder = rustls::ClientConfig::builder_with_provider(p.clone())
+    let crypto_provider = provider(&config.cipher_suites);
+    let builder = rustls::ClientConfig::builder_with_provider(crypto_provider.clone())
         .with_protocol_versions(rustls::DEFAULT_VERSIONS)
-        .map_err(|e| anyhow!("tls: {}", e))?;
+        .map_err(|error| anyhow!("tls: {}", error))?;
     let builder = if config.insecure_skip_verify {
-        builder.dangerous().with_custom_certificate_verifier(Arc::new(SkipVerify(p.signature_verification_algorithms)))
+        builder.dangerous().with_custom_certificate_verifier(Arc::new(SkipVerify(crypto_provider.signature_verification_algorithms)))
     } else {
         let roots = match &config.root_c_as {
-            Some(r) => r.clone(),
+            Some(root_certificates) => root_certificates.clone(),
             None => crate::pkg::certs::get_root_c_as("").unwrap_or_default().to_root_cert_store(),
         };
-        with_go_verifier(builder, roots, &p)
+        with_go_verifier(builder, roots, &crypto_provider)
     };
-    let mut c = match &config.get_client_certificate {
-        Some(get) => builder.with_client_cert_resolver(Arc::new(ClientCertResolver { get: get.clone(), provider: p, keys: CertKeyCache::default() })),
+    let mut certificate = match &config.get_client_certificate {
+        Some(get) => builder.with_client_cert_resolver(Arc::new(ClientCertResolver { get: get.clone(), provider: crypto_provider, keys: CertKeyCache::default() })),
         None => builder.with_no_client_auth(),
     };
     if config.client_session_cache > 0 {
-        c.resumption = rustls::client::Resumption::in_memory_sessions(config.client_session_cache);
+        certificate.resumption = rustls::client::Resumption::in_memory_sessions(config.client_session_cache);
     }
-    c.alpn_protocols = if h2 { vec![b"h2".to_vec(), b"http/1.1".to_vec()] } else { vec![b"http/1.1".to_vec()] };
-    Ok(c)
+    certificate.alpn_protocols = if h2 { vec![b"h2".to_vec(), b"http/1.1".to_vec()] } else { vec![b"http/1.1".to_vec()] };
+    Ok(certificate)
 }

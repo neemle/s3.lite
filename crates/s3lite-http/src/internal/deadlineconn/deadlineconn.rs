@@ -13,9 +13,9 @@ pub trait NetConn: Send + Sync {
     fn read_into(&mut self, bytes: &mut [u8]) -> Result<usize>;
     fn write_from(&mut self, bytes: &[u8]) -> Result<usize>;
     fn close(&mut self) -> Result<()>;
-    fn set_deadline(&mut self, t: Option<SystemTime>) -> Result<()>;
-    fn set_read_deadline(&mut self, t: Option<SystemTime>) -> Result<()>;
-    fn set_write_deadline(&mut self, t: Option<SystemTime>) -> Result<()>;
+    fn set_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()>;
+    fn set_read_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()>;
+    fn set_write_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()>;
 }
 
 // updateInterval is the minimum time between deadline updates.
@@ -48,8 +48,8 @@ pub struct DeadlineConn {
 // Unwrap will unwrap the connection and remove the deadline if applied.
 // If not a *DeadlineConn, the unmodified net.Conn is returned.
 // TODO(port): type assertion c.(*DeadlineConn) needs an Any downcast; takes DeadlineConn directly here.
-pub fn unwrap(c: DeadlineConn) -> Box<dyn NetConn> {
-    c.conn
+pub fn unwrap(deadline_connection: DeadlineConn) -> Box<dyn NetConn> {
+    deadline_connection.conn
 }
 
 impl DeadlineConn {
@@ -60,25 +60,25 @@ impl DeadlineConn {
             return;
         }
 
-        let mut g = self.mu.lock();
+        let mut state = self.mu.lock();
         if self.abort_reads.load(Ordering::SeqCst) || self.inf_reads.load(Ordering::SeqCst) {
             return;
         }
 
         let now = SystemTime::now();
-        let since = match g.read_set_at {
-            Some(t) => now.duration_since(t).unwrap_or(Duration::ZERO),
+        let since = match state.read_set_at {
+            Some(deadline) => now.duration_since(deadline).unwrap_or(Duration::ZERO),
             None => Duration::MAX,
         };
         if since > UPDATE_INTERVAL {
             let mut deadline = now + self.read_deadline + UPDATE_INTERVAL;
-            if g.read_deadline_strict
-                && let Some(ex) = g.read_explicit
+            if state.read_deadline_strict
+                && let Some(ex) = state.read_explicit
                     && ex < deadline {
                         deadline = ex;
                     }
             let _ = self.conn.set_read_deadline(Some(deadline));
-            g.read_set_at = Some(now);
+            state.read_set_at = Some(now);
         }
     }
 
@@ -86,9 +86,9 @@ impl DeadlineConn {
     // by SetReadDeadline or SetDeadline. The default is false. Explicit zero and
     // past deadlines retain their disable/cancel semantics in either mode.
     pub fn set_read_deadline_strict(&mut self, strict: bool) {
-        let mut g = self.mu.lock();
-        g.read_deadline_strict = strict;
-        g.read_set_at = None;
+        let mut state = self.mu.lock();
+        state.read_deadline_strict = strict;
+        state.read_set_at = None;
     }
 
     pub(crate) fn arm_write_deadline(&mut self) {
@@ -97,18 +97,18 @@ impl DeadlineConn {
             return;
         }
 
-        let mut g = self.mu.lock();
+        let mut state = self.mu.lock();
         if self.abort_writes.load(Ordering::SeqCst) {
             return;
         }
         let now = SystemTime::now();
-        let since = match g.write_set_at {
-            Some(t) => now.duration_since(t).unwrap_or(Duration::ZERO),
+        let since = match state.write_set_at {
+            Some(deadline) => now.duration_since(deadline).unwrap_or(Duration::ZERO),
             None => Duration::MAX,
         };
         if since > UPDATE_INTERVAL {
             let _ = self.conn.set_write_deadline(Some(now + self.write_deadline + UPDATE_INTERVAL));
-            g.write_set_at = Some(now);
+            state.write_set_at = Some(now);
         }
     }
 
@@ -134,31 +134,31 @@ impl DeadlineConn {
 
     // SetDeadline will set the deadline for reads and writes.
     // A zero value for t means I/O operations will not time out.
-    pub fn set_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        let mut g = self.mu.lock();
+    pub fn set_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()> {
+        let mut state = self.mu.lock();
 
-        g.read_set_at = None;
-        g.read_explicit = t;
-        g.write_set_at = None;
-        let past = t.is_some_and(|t| t < SystemTime::now());
+        state.read_set_at = None;
+        state.read_explicit = deadline;
+        state.write_set_at = None;
+        let past = deadline.is_some_and(|deadline| deadline < SystemTime::now());
         self.abort_reads.store(past, Ordering::SeqCst);
         self.abort_writes.store(past, Ordering::SeqCst);
-        self.inf_reads.store(t.is_none(), Ordering::SeqCst);
-        self.inf_writes.store(t.is_none(), Ordering::SeqCst);
-        self.conn.set_deadline(t)
+        self.inf_reads.store(deadline.is_none(), Ordering::SeqCst);
+        self.inf_writes.store(deadline.is_none(), Ordering::SeqCst);
+        self.conn.set_deadline(deadline)
     }
 
     // SetReadDeadline sets the deadline for future Read calls
     // and any currently-blocked Read call.
     // A zero value for t means Read will not time out.
-    pub fn set_read_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        let mut g = self.mu.lock();
-        let past = t.is_some_and(|t| t < SystemTime::now());
+    pub fn set_read_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()> {
+        let mut state = self.mu.lock();
+        let past = deadline.is_some_and(|deadline| deadline < SystemTime::now());
         self.abort_reads.store(past, Ordering::SeqCst);
-        self.inf_reads.store(t.is_none(), Ordering::SeqCst);
-        g.read_set_at = None;
-        g.read_explicit = t;
-        self.conn.set_read_deadline(t)
+        self.inf_reads.store(deadline.is_none(), Ordering::SeqCst);
+        state.read_set_at = None;
+        state.read_explicit = deadline;
+        self.conn.set_read_deadline(deadline)
     }
 
     // SetWriteDeadline sets the deadline for future Write calls
@@ -166,13 +166,13 @@ impl DeadlineConn {
     // Even if write times out, it may return n > 0, indicating that
     // some of the data was successfully written.
     // A zero value for t means Write will not time out.
-    pub fn set_write_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        let mut g = self.mu.lock();
-        let past = t.is_some_and(|t| t < SystemTime::now());
+    pub fn set_write_deadline(&mut self, deadline: Option<SystemTime>) -> Result<()> {
+        let mut state = self.mu.lock();
+        let past = deadline.is_some_and(|deadline| deadline < SystemTime::now());
         self.abort_writes.store(past, Ordering::SeqCst);
-        self.inf_writes.store(t.is_none(), Ordering::SeqCst);
-        g.write_set_at = None;
-        self.conn.set_write_deadline(t)
+        self.inf_writes.store(deadline.is_none(), Ordering::SeqCst);
+        state.write_set_at = None;
+        self.conn.set_write_deadline(deadline)
     }
 
     // Close wraps conn.Close and stops sending deadline updates.
@@ -183,22 +183,22 @@ impl DeadlineConn {
     }
 
     // WithReadDeadline sets a new read side net.Conn deadline.
-    pub fn with_read_deadline(mut self, d: Duration) -> Self {
-        self.read_deadline = d;
+    pub fn with_read_deadline(mut self, timeout: Duration) -> Self {
+        self.read_deadline = timeout;
         self
     }
 
     // WithWriteDeadline sets a new write side net.Conn deadline.
-    pub fn with_write_deadline(mut self, d: Duration) -> Self {
-        self.write_deadline = d;
+    pub fn with_write_deadline(mut self, timeout: Duration) -> Self {
+        self.write_deadline = timeout;
         self
     }
 }
 
 // New - creates a new connection object wrapping net.Conn with deadlines.
-pub fn new(c: Box<dyn NetConn>) -> DeadlineConn {
+pub fn new(connection: Box<dyn NetConn>) -> DeadlineConn {
     DeadlineConn {
-        conn: c,
+        conn: connection,
         read_deadline: Duration::ZERO,
         write_deadline: Duration::ZERO,
         abort_reads: AtomicBool::new(false),

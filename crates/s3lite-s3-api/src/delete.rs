@@ -37,12 +37,12 @@ pub(crate) async fn delete_object(request: S3Request<DeleteObjectInput>) -> S3Re
     let (context, replica) = admit(&request, &i.bucket, &i.key).await?;
     refuse_dns_failure(&context, &i.bucket).await?;
     refuse_force_delete_on_lock(&context, &i.bucket).await?;
-    let mut options = del_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|e| context.fail(&e))?;
+    let mut options = del_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|error| context.fail(&error))?;
     install_if_match(&mut options, (context.state, &context.head.headers));
     let sweeper = new_sweeper(&i.bucket, &i.key, &options);
     let scope = Scope::new(&context, &i.bucket, &i.key);
     options.set_eval_metadata_fn(scope.metadata_fn(&options, replica, sweeper.clone()));
-    let (_, locks) = check_bucket_delete_metadata(&context.state.buckets, &i.bucket).await.map_err(|e| context.fail(&e))?;
+    let (_, locks) = check_bucket_delete_metadata(&context.state.buckets, &i.bucket).await.map_err(|error| context.fail(&error))?;
     let version_id = apply_replica(&mut options, replica);
     scope.guard_retention(&mut options, &version_id, locks.lock_enabled);
     let outcome = context.objects.delete_object(&context.ctx, &i.bucket, &i.key, options.clone()).await;
@@ -104,7 +104,7 @@ async fn refuse_force_delete_on_lock(context: &Cx, bucket: &str) -> S3Result<()>
     if !s3lite_kernel::domain::kernel::parse::parse_bool(&wanted).unwrap_or(false) {
         return Ok(());
     }
-    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.map_err(|e| context.fail(&e))?;
+    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
     if !locks.lock_enabled {
         return Ok(());
     }

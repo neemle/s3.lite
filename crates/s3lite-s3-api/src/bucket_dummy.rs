@@ -17,7 +17,7 @@ use s3s::{S3Request, S3Response, S3Result};
 /// The answer for a bucket that is not there comes before anything else.
 async fn exists<T>(api: &str, request: &S3Request<T>, bucket: &str) -> S3Result<Cx> {
     let context = Cx::of(api, request, bucket, "")?;
-    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     Ok(context)
 }
 
@@ -43,7 +43,7 @@ pub(crate) fn owner_grants() -> (Vec<Grant>, Owner) {
 
 pub(crate) async fn put_bucket_acl(request: S3Request<PutBucketAclInput>) -> S3Result<S3Response<PutBucketAclOutput>> {
     let context = exists("PutBucketACL", &request, &request.input.bucket).await?;
-    let canned = request.input.acl.as_ref().map(|a| a.as_str());
+    let canned = request.input.acl.as_ref().map(|acl| acl.as_str());
     accept_acl(&context, canned, request.input.access_control_policy.as_ref())?;
     Ok(S3Response::new(PutBucketAclOutput::default()))
 }
@@ -59,9 +59,9 @@ pub(crate) fn accept_acl(context: &Cx, canned: Option<&str>, document: Option<&A
 }
 
 fn full_control(context: &Cx, document: &AccessControlPolicy) -> S3Result<()> {
-    let first = document.grants.as_ref().and_then(|g| g.first());
-    match first.and_then(|g| g.permission.as_ref()) {
-        Some(p) if p.as_str() == Permission::FULL_CONTROL => Ok(()),
+    let first = document.grants.as_ref().and_then(|grant| grant.first());
+    match first.and_then(|grant| grant.permission.as_ref()) {
+        Some(permission) if permission.as_str() == Permission::FULL_CONTROL => Ok(()),
         _ => Err(context.deny(ERR_NOT_IMPLEMENTED)),
     }
 }

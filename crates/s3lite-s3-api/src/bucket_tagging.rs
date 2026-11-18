@@ -22,12 +22,12 @@ pub(crate) async fn put_bucket_tagging(
     let bucket = &request.input.bucket;
     let context = Cx::of("PutBucketTagging", &request, bucket, "")?;
     // The bucket must exist before the caller learns whether it may tag it (the answer of the old handler).
-    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     context.require(policy::PUT_BUCKET_TAGGING_ACTION).await?;
     let tags = stored(&request.input.tagging)?;
-    let data = s3lite_xmlio::marshal(&tags).map_err(|e| context.fail(&e))?;
+    let data = s3lite_xmlio::marshal(&tags).map_err(|error| context.fail(&error))?;
     let updated = context.state.buckets.bucket_metadata_sys.update(&context.ctx, bucket, BUCKET_TAGGING_CONFIG, data.clone()).await;
-    let updated_at = updated.map_err(|e| context.fail(&e))?;
+    let updated_at = updated.map_err(|error| context.fail(&error))?;
     let config = base64::engine::general_purpose::STANDARD.encode(&data);
     replicate(&context, bucket, Some(config), updated_at).await;
     Ok(S3Response::new(PutBucketTaggingOutput::default()))
@@ -38,7 +38,7 @@ fn stored(dto: &Tagging) -> S3Result<Tags> {
     let list = dto
         .tag_set
         .iter()
-        .map(|t| StoredTag { key: t.key.clone().unwrap_or_default(), value: t.value.clone().unwrap_or_default() })
+        .map(|tag| StoredTag { key: tag.key.clone().unwrap_or_default(), value: tag.value.clone().unwrap_or_default() })
         .collect();
     let tags = Tags { tag_set: TagSet { tags: list, is_object: false } };
     tags.validate().map_err(|_| from_code(ERR_MALFORMED_XML))?;
@@ -61,12 +61,12 @@ pub(crate) async fn get_bucket_tagging(
 ) -> S3Result<S3Response<GetBucketTaggingOutput>> {
     let context = Cx::of("GetBucketTagging", &request, &request.input.bucket, "")?;
     let found = context.state.buckets.bucket_metadata_sys.get_tagging_config(&request.input.bucket).await;
-    let (config, _) = found.map_err(|e| context.fail(&e))?;
+    let (config, _) = found.map_err(|error| context.fail(&error))?;
     let tag_set = config
         .tag_set
         .tags
         .iter()
-        .map(|t| Tag { key: Some(t.key.clone()), value: Some(t.value.clone()) })
+        .map(|tag| Tag { key: Some(tag.key.clone()), value: Some(tag.value.clone()) })
         .collect();
     Ok(S3Response::new(GetBucketTaggingOutput { tag_set }))
 }
@@ -77,7 +77,7 @@ pub(crate) async fn delete_bucket_tagging(
     let bucket = &request.input.bucket;
     let context = Cx::of("DeleteBucketTagging", &request, bucket, "")?;
     let deleted = context.state.buckets.bucket_metadata_sys.delete(&context.ctx, bucket, BUCKET_TAGGING_CONFIG).await;
-    let updated_at = deleted.map_err(|e| context.fail(&e))?;
+    let updated_at = deleted.map_err(|error| context.fail(&error))?;
     replicate(&context, bucket, None, updated_at).await;
     Ok(S3Response::new(DeleteBucketTaggingOutput::default()))
 }

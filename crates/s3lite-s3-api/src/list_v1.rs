@@ -13,14 +13,14 @@ pub(crate) async fn list_objects(request: S3Request<ListObjectsInput>) -> S3Resu
     let marker = i.marker.clone().unwrap_or_default();
     view.check(&marker)?;
     let args = ListObjectsArgs { bucket: &i.bucket, prefix: &view.prefix, marker: &marker, delimiter: &view.delimiter, max_keys: view.max_keys };
-    let mut info = context.objects.list_objects(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
+    let mut info = context.objects.list_objects(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     Ok(S3Response::new(output(&context, (&i.bucket, &marker), &view, &info)))
 }
 
 fn output(context: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo) -> ListObjectsOutput {
     let (bucket, marker) = page;
-    let contents = named(&info.objects).map(|o| object_of(context, view, o, Some(owner()))).collect();
+    let contents = named(&info.objects).map(|object| object_of(context, view, object, Some(owner()))).collect();
     ListObjectsOutput {
         name: Some(bucket.to_string()),
         prefix: Some(view.enc(&view.prefix)),

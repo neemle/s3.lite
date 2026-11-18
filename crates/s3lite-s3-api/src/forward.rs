@@ -58,7 +58,7 @@ async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response
     let Ok(bytes) = axum::body::to_bytes(body, BODY_LIMIT).await else {
         return bad_gateway();
     };
-    let target = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let target = parts.uri.path_and_query().map(|path_and_query| path_and_query.as_str()).unwrap_or("/");
     let mut out = http::Request::builder().method(parts.method).uri(format!("{}://{}{target}", site.0, site.1));
     let headers = without_hop_headers(parts.headers);
     for (name, value) in &headers {
@@ -106,11 +106,11 @@ mod tests {
 
     #[test]
     fn hop_by_hop_headers_do_not_travel_back() {
-        let mut h = HeaderMap::new();
-        h.insert("connection", "close".parse().unwrap());
-        h.insert("content-length", "3".parse().unwrap());
-        h.insert("etag", "\"x\"".parse().unwrap());
-        let kept = without_hop_headers(h);
+        let mut headers = HeaderMap::new();
+        headers.insert("connection", "close".parse().unwrap());
+        headers.insert("content-length", "3".parse().unwrap());
+        headers.insert("etag", "\"x\"".parse().unwrap());
+        let kept = without_hop_headers(headers);
         assert!(kept.contains_key("etag") && !kept.contains_key("connection") && !kept.contains_key("content-length"));
     }
 }

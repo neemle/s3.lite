@@ -91,7 +91,7 @@ impl PartJob {
 
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
-        let plain = hash::new_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|e| w.fail(&e))?;
+        let plain = hash::new_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|error| w.fail(&error))?;
         plain.add_checksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
@@ -101,7 +101,7 @@ impl PartJob {
 
     /// The part must carry the checksum algorithm the upload was created with (or the server computes it).
     fn prepare_checksum(&self, reader: &hash::Reader) -> S3Result<()> {
-        prepare_multipart_checksum_reader(reader, &self.info.user_defined, &self.w.bucket, &self.w.key).map_err(|e| self.w.fail(&e))
+        prepare_multipart_checksum_reader(reader, &self.info.user_defined, &self.w.bucket, &self.w.key).map_err(|error| self.w.fail(&error))
     }
 
     /// Part encryption: the part key derives from the object key of the upload; an SSE-C upload takes the client key.
@@ -115,7 +115,7 @@ impl PartJob {
             return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        self.opts = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(metadata.clone())).await.map_err(|e| self.w.fail(&e))?;
+        self.opts = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(metadata.clone())).await.map_err(|error| self.w.fail(&error))?;
         if !self.w.trust.replica || !crypto::SSEC.is_encrypted(&metadata) {
             key = self.object_key(&metadata).await?;
             self.wrap_encryptor(pipe, &key)?;
@@ -137,13 +137,13 @@ impl PartJob {
         };
         let nonce = part_nonce(&self.upload_id, self.part_id);
         let config = sio::Config { key: part_key.to_vec(), nonce: Some(nonce), ..Default::default() };
-        let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).map_err(|e| self.w.fail(&e))?;
+        let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).map_err(|error| self.w.fail(&error))?;
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-        let encrypted = hash::new_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
+        let encrypted = hash::new_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
         encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         pipe.hash = Arc::new(encrypted);
-        pipe.preader.with_encryption(pipe.hash.clone(), key).map_err(|e| self.w.fail(&e))?;
+        pipe.preader.with_encryption(pipe.hash.clone(), key).map_err(|error| self.w.fail(&error))?;
         self.opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
         Ok(())
     }
@@ -153,7 +153,7 @@ impl PartJob {
         self.opts.replication_request = self.w.trust.trusted;
         let upload = UploadRef::new(&self.w.bucket, &self.w.key, &self.upload_id);
         let part = PartRef { upload, part_id: self.part_id };
-        self.w.cx.objects.put_object_part(&self.w.cx.ctx, part, pipe.preader, self.opts.clone()).await.map_err(|e| self.w.fail(&e))
+        self.w.cx.objects.put_object_part(&self.w.cx.ctx, part, pipe.preader, self.opts.clone()).await.map_err(|error| self.w.fail(&error))
     }
 
     async fn reply(self, part: PartInfo, key: &crypto::ObjectKey) -> S3Result<S3Response<UploadPartOutput>> {
@@ -161,7 +161,7 @@ impl PartJob {
         let shown = self.shown_etag(&part.e_tag, key, &mut sink.headers);
         xhttp::hdr::set(&mut sink.headers, xhttp::E_TAG, &format!("\"{shown}\""));
         let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        { let h = &mut sink.headers; hash::transfer_checksum_header(h, &self.w.head.headers, Some(&trailer)); }
+        { let headers = &mut sink.headers; hash::transfer_checksum_header(headers, &self.w.head.headers, Some(&trailer)); }
         let mut response = S3Response::new(UploadPartOutput { e_tag: etag(&shown), ..Default::default() });
         sink.apply(&mut response);
         Ok(response)
@@ -180,7 +180,7 @@ fn precheck(head: &ReqHead) -> S3Result<String> {
     if head.headers.contains_key(xhttp::AMZ_COPY_SOURCE) {
         return Err(from_code(ERR_INVALID_COPY_SOURCE));
     }
-    etagpkg::from_content_md5(&head.headers.clone()).map(|e| e.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
+    etagpkg::from_content_md5(&head.headers.clone()).map(|error| error.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
 }
 
 pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
@@ -196,18 +196,18 @@ pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
 /// The upload record; an SSE-C upload is addressed with the client key.
 async fn multipart_info(writer: &Write, upload_id: &str) -> S3Result<(ObjectOptions, MultipartInfo)> {
     let options = if crypto::SSEC.is_requested(&writer.head.headers) {
-        get_opts(&writer.state.buckets, &writer.cx.ctx, &writer.head, &writer.bucket, &writer.key).await.map_err(|e| writer.fail(&e))?
+        get_opts(&writer.state.buckets, &writer.cx.ctx, &writer.head, &writer.bucket, &writer.key).await.map_err(|error| writer.fail(&error))?
     } else {
         ObjectOptions::default()
     };
     let upload = UploadRef::new(&writer.bucket, &writer.key, upload_id);
-    let info = writer.cx.objects.get_multipart_info(&writer.cx.ctx, upload, options.clone()).await.map_err(|e| writer.fail(&e))?;
+    let info = writer.cx.objects.get_multipart_info(&writer.cx.ctx, upload, options.clone()).await.map_err(|error| writer.fail(&error))?;
     Ok((options, info))
 }
 
 /// Whether the upload was created as a replica (replica trust needs both the marker and the stored status).
 fn stored_replica(info: &MultipartInfo) -> bool {
-    info.user_defined.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS).is_some_and(|s| *s == replication::REPLICA.to_string())
+    info.user_defined.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS).is_some_and(|status| *status == replication::REPLICA.to_string())
 }
 
 pub(crate) fn part_nonce(upload_id: &str, part_id: i32) -> [u8; 12] {
@@ -226,11 +226,11 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
 /// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
 pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
     let client = if crypto::SSEC.is_requested(&writer.head.headers) {
-        parse_sse_customer_request(&writer.head).map_err(|e| writer.fail(&e))?
+        parse_sse_customer_request(&writer.head).map_err(|error| writer.fail(&error))?
     } else {
         Vec::new()
     };
-    let raw = decrypt_object_meta_with(&writer.state.cfg, &client, &writer.bucket, &writer.key, metadata).await.map_err(|e| writer.fail(&e))?;
+    let raw = decrypt_object_meta_with(&writer.state.cfg, &client, &writer.bucket, &writer.key, metadata).await.map_err(|error| writer.fail(&error))?;
     let mut key = crypto::ObjectKey::default();
     let n = raw.len().min(key.0.len());
     key.0[..n].copy_from_slice(&raw[..n]);

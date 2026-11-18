@@ -168,8 +168,8 @@ impl Job {
     }
 
     async fn store(&mut self, pipe: Pipeline, verdict: &Verdict) -> S3Result<ObjectInfo> {
-        for (k, v) in self.metadata.iter() {
-            self.opts.user_defined.insert(k.clone(), v.clone());
+        for (k, value) in self.metadata.iter() {
+            self.opts.user_defined.insert(k.clone(), value.clone());
         }
         crypto::remove_sensitive_entries(&mut self.metadata);
         crypto::remove_sensitive_entries(&mut self.opts.user_defined);
@@ -178,7 +178,7 @@ impl Job {
         if let Some(refused) = verdict.lock().unwrap().take() {
             return Err(refused);
         }
-        result.map_err(|e| self.w.fail(&e))
+        result.map_err(|error| self.w.fail(&error))
     }
 
     async fn finish(self, oi: ObjectInfo, key: crypto::ObjectKey, sweeper: ObjSweeper) -> S3Result<S3Response<PutObjectOutput>> {
@@ -191,7 +191,7 @@ impl Job {
         put_headers(&mut sink, &shown, &self.w).await;
         announce(&self.w, self.origin.event, self.origin.api, &shown, &mut sink).await;
         let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        { let h = &mut sink.headers; hash::transfer_checksum_header(h, &self.w.head.headers, Some(&trailer)); }
+        { let headers = &mut sink.headers; hash::transfer_checksum_header(headers, &self.w.head.headers, Some(&trailer)); }
         self.after_write(&oi, sweeper);
         let mut response = S3Response::new(PutObjectOutput { e_tag: etag(&shown.e_tag), ..Default::default() });
         sink.apply(&mut response);
@@ -222,11 +222,11 @@ fn precheck(head: &ReqHead) -> S3Result<String> {
     if !class.is_empty() && !storageclass::is_valid(&class) {
         return Err(from_code(ERR_INVALID_STORAGE_CLASS));
     }
-    etagpkg::from_content_md5(&head.headers.clone()).map(|e| e.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
+    etagpkg::from_content_md5(&head.headers.clone()).map(|error| error.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
 }
 
 pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
-    let size = content_length.filter(|s| *s >= 0).ok_or_else(|| from_code(ERR_MISSING_CONTENT_LENGTH))?;
+    let size = content_length.filter(|length| *length >= 0).ok_or_else(|| from_code(ERR_MISSING_CONTENT_LENGTH))?;
     if is_max_object_size(size) {
         return Err(from_code(ERR_ENTITY_TOO_LARGE));
     }
@@ -235,17 +235,17 @@ pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
 
 /// The user metadata and system headers to store; the object tagging header must hold valid tags.
 pub(crate) fn metadata_of(writer: &mut Write) -> S3Result<HashMap<String, String>> {
-    let metadata = extract_metadata_from_req(&writer.cx.ctx, &mut writer.head).map_err(|e| writer.fail(&e))?;
+    let metadata = extract_metadata_from_req(&writer.cx.ctx, &mut writer.head).map_err(|error| writer.fail(&error))?;
     let tagging = metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
     if !tagging.is_empty() {
-        tags::parse_object_tags(&tagging).map_err(|e| writer.fail(&e))?;
+        tags::parse_object_tags(&tagging).map_err(|error| writer.fail(&error))?;
     }
     Ok(metadata)
 }
 
 async fn put_opts(writer: &Write, metadata: &mut HashMap<String, String>) -> S3Result<ObjectOptions> {
     let target = ObjRef { bucket: &writer.bucket, object: &writer.key };
-    let options = put_opts_from_req(&writer.state.buckets, &writer.cx.ctx, &writer.head, target, Some(metadata.clone())).await.map_err(|e| writer.fail(&e))?;
+    let options = put_opts_from_req(&writer.state.buckets, &writer.cx.ctx, &writer.head, target, Some(metadata.clone())).await.map_err(|error| writer.fail(&error))?;
     if options.replication_request && !options.replication_source_tagging_timestamp.is_zero() {
         let key = format!("{}{}", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, s3lite_types::reloc::replication::TAGGING_TIMESTAMP);
         metadata.insert(key, options.replication_source_tagging_timestamp.to_rfc3339_nano());
@@ -289,7 +289,7 @@ fn compress(writer: &Write, input: Input, metadata: &mut HashMap<String, String>
     let prefix = s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
-    let actual = hash::new_reader(&writer.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|e| writer.fail(&e))?;
+    let actual = hash::new_reader(&writer.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|error| writer.fail(&error))?;
     actual.add_checksum(&writer.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     Ok(compressed(writer, Arc::new(actual), input.size))
 }
@@ -324,7 +324,7 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
         force_md5: force_md5(writer.state, &writer.head.headers, mode.kms),
         ..Default::default()
     };
-    let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|e| writer.fail(&e))?;
+    let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|error| writer.fail(&error))?;
     if input.size >= 0 || mode.ignore_checksum_value {
         reader.add_checksum(&writer.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     }
@@ -345,7 +345,7 @@ const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 /// declared none, an unsigned or a streaming payload (s3s verifies the chunk signatures itself), or the hash of the empty
 /// body with a body, which a deployment without strict S3 compatibility lets pass.
 pub(crate) fn payload_sha256(state: &AppState, head: &ReqHead) -> String {
-    let queried = head.form().contains_key("X-Amz-Credential").then(|| head.form().get_value("X-Amz-Content-Sha256")).filter(|v| !v.is_empty());
+    let queried = head.form().contains_key("X-Amz-Credential").then(|| head.form().get_value("X-Amz-Content-Sha256")).filter(|value| !value.is_empty());
     let declared = queried.unwrap_or_else(|| head.value("X-Amz-Content-Sha256"));
     let broken_client = declared == EMPTY_SHA256 && head.content_length > 0 && !state.rt.server_ctxt.read().strict_s3_compat;
     if declared.starts_with("STREAMING-") || declared == "UNSIGNED-PAYLOAD" || broken_client { String::new() } else { declared }
@@ -374,9 +374,9 @@ pub(crate) fn body_reader(body: Option<StreamingBlob>, trailing: Option<Trailing
 }
 
 fn copy_trailers(trailing: Option<&TrailingHeaders>, slot: &Trailers) {
-    let Some(headers) = trailing.and_then(|t| t.take()) else { return };
+    let Some(headers) = trailing.and_then(|trailer| trailer.take()) else { return };
     let mut destination = slot.lock().unwrap();
-    for (k, v) in headers.iter() {
-        destination.append(k.clone(), v.clone());
+    for (k, header_value) in headers.iter() {
+        destination.append(k.clone(), header_value.clone());
     }
 }

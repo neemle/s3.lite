@@ -45,7 +45,7 @@ pub(crate) async fn create(request: S3Request<CreateMultipartUploadInput>) -> S3
     if let Some(refused) = verdict.lock().unwrap().take() {
         return Err(refused);
     }
-    let res = started.map_err(|e| init.w.fail(&e))?;
+    let res = started.map_err(|error| init.w.fail(&error))?;
     let out = CreateMultipartUploadOutput {
         bucket: Some(init.w.bucket.clone()),
         key: Some(init.w.key.clone()),
@@ -92,7 +92,7 @@ impl Init {
         }
         put_enc::check_combination(&self.w)?;
         if !self.raw_ssec {
-            set_encryption_metadata(&self.w.state.cfg, &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|e| self.w.fail(&e))?;
+            set_encryption_metadata(&self.w.state.cfg, &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|error| self.w.fail(&error))?;
         }
         // completion has to know the object was written as a multipart upload
         self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
@@ -120,8 +120,8 @@ impl Init {
         if !self.w.trust.replica {
             return Ok(Default::default());
         }
-        let h = &self.w.head.headers;
-        let stamp = |name: &str| s3lite_time::Timestamp::parse_rfc3339(xhttp::hdr::get(h, name).trim()).unwrap_or_default();
+        let headers = &self.w.head.headers;
+        let stamp = |name: &str| s3lite_time::Timestamp::parse_rfc3339(xhttp::hdr::get(headers, name).trim()).unwrap_or_default();
         let source = (stamp(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP), stamp(xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP));
         let version = self.w.head.form().get_value(xhttp::VERSION_ID).trim().to_string();
         let stored = crate::put_lock::stored(&self.w, info, !version.is_empty(), &version).await?;
@@ -138,7 +138,7 @@ impl Init {
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
         let built = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(self.metadata.clone())).await;
-        self.opts = built.map_err(|e| self.w.fail(&e))?;
+        self.opts = built.map_err(|error| self.w.fail(&error))?;
         self.opts.user_defined.extend(self.metadata.clone());
         self.tag_timestamp();
         let verdict = install(&self.w, &mut self.opts, Mode::Decrypt);
@@ -158,11 +158,11 @@ impl Init {
 
     /// The checksum algorithm the client announced for the whole upload (`x-amz-checksum-algorithm`, `-type`).
     fn want_checksum(&mut self) -> S3Result<()> {
-        let h = &self.w.head.headers;
-        if hash::get_content_checksum(h).is_err() {
+        let headers = &self.w.head.headers;
+        if hash::get_content_checksum(headers).is_err() {
             return Err(from_code(ERR_INVALID_CHECKSUM));
         }
-        let kind = hash::new_checksum_header(h);
+        let kind = hash::new_checksum_header(headers);
         if kind.is(hash::CHECKSUM_INVALID) {
             return Err(from_code(ERR_INVALID_CHECKSUM));
         }
@@ -180,7 +180,7 @@ impl Init {
 /// already gone: the version id and SSE headers of a slow completion are not sent, see the s3s gap note). The smoke suite
 /// lowers it with `S3LITE_COMPLETE_KEEPALIVE_AFTER_MS` to exercise the keep-alive reply.
 static FAST_COMPLETION: LazyLock<Duration> = LazyLock::new(|| {
-    let ms = std::env::var("S3LITE_COMPLETE_KEEPALIVE_AFTER_MS").ok().and_then(|v| v.parse::<u64>().ok());
+    let ms = std::env::var("S3LITE_COMPLETE_KEEPALIVE_AFTER_MS").ok().and_then(|text| text.parse::<u64>().ok());
     Duration::from_millis(ms.unwrap_or(2000))
 });
 
@@ -233,7 +233,7 @@ impl Complete {
         }
         let (versioned, suspended) = versioning(&w).await;
         let sweeper = sweeper(&w, &info, (versioned, suspended)).await;
-        let mut options = complete_multipart_opts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|e| w.fail(&e))?;
+        let mut options = complete_multipart_opts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|error| w.fail(&error))?;
         (options.versioned, options.version_suspended) = (versioned, suspended);
         // a replicated completion carries the internal marker: the object layer re-orders its object lock under the write lock
         options.replica_lock_reconcile = w.trust.trusted;
@@ -249,8 +249,8 @@ impl Complete {
         if let Some(refused) = self.verdict.lock().unwrap().take() {
             return Err(refused);
         }
-        let object_info = done.map_err(|e| self.w.fail(&e))?;
-        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|e| self.w.fail(&e))?;
+        let object_info = done.map_err(|error| self.w.fail(&error))?;
+        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|error| self.w.fail(&error))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &object_info, &self.w).await;
@@ -300,7 +300,7 @@ impl Complete {
 
 /// The parts the client lists: at least one, strictly increasing by part number (gaps are fine, repeats are not).
 fn parts_of(i: &CompleteMultipartUploadInput) -> S3Result<Vec<CompletePart>> {
-    let listed: &[CompletedPart] = i.multipart_upload.as_ref().and_then(|m| m.parts.as_deref()).unwrap_or(&[]);
+    let listed: &[CompletedPart] = i.multipart_upload.as_ref().and_then(|upload| upload.parts.as_deref()).unwrap_or(&[]);
     if listed.is_empty() {
         return Err(from_code(ERR_MISSING_PART));
     }
@@ -311,24 +311,24 @@ fn parts_of(i: &CompleteMultipartUploadInput) -> S3Result<Vec<CompletePart>> {
     Ok(parts)
 }
 
-fn to_part(p: &CompletedPart) -> CompletePart {
-    let tag = p.e_tag.as_ref().map(|e| e.value().to_string()).unwrap_or_default();
+fn to_part(part: &CompletedPart) -> CompletePart {
+    let tag = part.e_tag.as_ref().map(|etag| etag.value().to_string()).unwrap_or_default();
     CompletePart {
-        part_number: p.part_number.unwrap_or(0),
+        part_number: part.part_number.unwrap_or(0),
         e_tag: tag,
-        checksum_crc32: p.checksum_crc32.clone().unwrap_or_default(),
-        checksum_crc32_c: p.checksum_crc32c.clone().unwrap_or_default(),
-        checksum_sha1: p.checksum_sha1.clone().unwrap_or_default(),
-        checksum_sha256: p.checksum_sha256.clone().unwrap_or_default(),
-        checksum_crc64_nvme: p.checksum_crc64nvme.clone().unwrap_or_default(),
+        checksum_crc32: part.checksum_crc32.clone().unwrap_or_default(),
+        checksum_crc32_c: part.checksum_crc32c.clone().unwrap_or_default(),
+        checksum_sha1: part.checksum_sha1.clone().unwrap_or_default(),
+        checksum_sha256: part.checksum_sha256.clone().unwrap_or_default(),
+        checksum_crc64_nvme: part.checksum_crc64nvme.clone().unwrap_or_default(),
         ..Default::default()
     }
 }
 
 /// Retention and governance headers do not belong to the completion; they must not reach the lock check.
 fn refuse_lock_headers(writer: &Write) -> S3Result<()> {
-    let h = &writer.head.headers;
-    if objectlock::is_object_lock_requested(h) || objectlock::is_object_lock_governance_bypass_set(h) {
+    let headers = &writer.head.headers;
+    if objectlock::is_object_lock_requested(headers) || objectlock::is_object_lock_governance_bypass_set(headers) {
         return Err(from_code(ERR_INVALID_REQUEST));
     }
     Ok(())
@@ -353,18 +353,18 @@ async fn sweeper(writer: &Write, info: &s3lite_ports::cmd::object_api_interface:
 
 /// MD5 over the part digests plus `-N`, independent of encryption (what the object layer stores as the ETag).
 fn multipart_etag(parts: &[CompletePart]) -> String {
-    let tags: Vec<etagpkg::ETag> = parts.iter().filter_map(|p| etagpkg::parse_text(&p.e_tag).ok()).collect();
+    let tags: Vec<etagpkg::ETag> = parts.iter().filter_map(|part| etagpkg::parse_text(&part.e_tag).ok()).collect();
     etagpkg::multipart(&tags).string()
 }
 
 fn fill_checksums(out: &mut CompleteMultipartUploadOutput, cs: &HashMap<String, String>) {
-    let get = |t: hash::ChecksumType| cs.get(&t.string()).cloned();
+    let get = |checksum_type: hash::ChecksumType| cs.get(&checksum_type.string()).cloned();
     out.checksum_crc32 = get(hash::CHECKSUM_CRC32);
     out.checksum_crc32c = get(hash::CHECKSUM_CRC32_C);
     out.checksum_sha1 = get(hash::CHECKSUM_SHA1);
     out.checksum_sha256 = get(hash::CHECKSUM_SHA256);
     out.checksum_crc64nvme = get(hash::CHECKSUM_CRC64_NVME);
-    out.checksum_type = cs.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|v| !v.is_empty()).cloned().map(ChecksumType::from);
+    out.checksum_type = cs.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|value| !value.is_empty()).cloned().map(ChecksumType::from);
 }
 
 pub(crate) async fn abort(request: S3Request<AbortMultipartUploadInput>) -> S3Result<S3Response<AbortMultipartUploadOutput>> {
@@ -372,10 +372,10 @@ pub(crate) async fn abort(request: S3Request<AbortMultipartUploadInput>) -> S3Re
     let context = crate::ctx::Cx::of("AbortMultipartUpload", &request, &i.bucket, &i.key)?;
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
     // aborting an upload that is gone is not an error
-    if let Err(e) = context.objects.abort_multipart_upload(&context.ctx, upload, ObjectOptions::default()).await
-        && s3lite_errkit::find::<_, s3lite_types::cmd::InvalidUploadID>(&e).is_none()
+    if let Err(error) = context.objects.abort_multipart_upload(&context.ctx, upload, ObjectOptions::default()).await
+        && s3lite_errkit::find::<_, s3lite_types::cmd::InvalidUploadID>(&error).is_none()
     {
-        return Err(context.fail(&e));
+        return Err(context.fail(&error));
     }
     Ok(S3Response::with_status(AbortMultipartUploadOutput::default(), http::StatusCode::NO_CONTENT))
 }

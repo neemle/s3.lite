@@ -61,8 +61,8 @@ impl Call {
     /// The context of the request: the one of the access hook, or, for a request that was refused before it (a bad
     /// signature, a request the guard rejected), one built from the request alone.
     pub(crate) fn context(&self) -> Ctx {
-        if let Some(p) = self.prepared.get() {
-            return p.ctx.clone();
+        if let Some(prepared) = self.prepared.get() {
+            return prepared.ctx.clone();
         }
         let path = self.head.url.path.trim_start_matches('/');
         let (bucket, object) = path.split_once('/').unwrap_or((path, ""));
@@ -71,7 +71,7 @@ impl Call {
 
     /// The operation name for the records of a request.
     pub(crate) fn api(&self) -> &str {
-        self.tracked.get().map_or("Unknown", |t| t.api.as_str())
+        self.tracked.get().map_or("Unknown", |tracked| tracked.api.as_str())
     }
 
     /// The bucket and the object the request names (path style, or virtual-host style under one of the configured domains).

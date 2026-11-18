@@ -31,8 +31,8 @@ pub(crate) async fn get_object_tagging(request: S3Request<GetObjectTaggingInput>
 
 /// Always in sorted order.
 fn sorted(tags: &Tags) -> Vec<Tag> {
-    let mut list: Vec<Tag> = tags.to_map().into_iter().map(|(k, v)| Tag { key: Some(k), value: Some(v) }).collect();
-    list.sort_by(|a, b| a.key.cmp(&b.key));
+    let mut list: Vec<Tag> = tags.to_map().into_iter().map(|(k, tag_value)| Tag { key: Some(k), value: Some(tag_value) }).collect();
+    list.sort_by(|left, right| left.key.cmp(&right.key));
     list
 }
 
@@ -77,7 +77,7 @@ impl Target {
             (_, failure) => {
                 stats.inc_proxy(&self.bucket, GET_OBJECT_TAGGING_API, true);
                 Err(match failure {
-                    Some(e) => context.fail(e.as_ref()),
+                    Some(error) => context.fail(error.as_ref()),
                     None => context.fail(&Error::msg("tags of the peer site unavailable")),
                 })
             }

@@ -54,21 +54,21 @@ impl NetDialer {
         let fut = async {
             let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
             let mut last: Option<Error> = None;
-            for a in addrs {
-                let sock = if a.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
-                if let Some(c) = &self.control {
-                    let _ = c(network, address, raw_conn_of(&sock));
+            for socket_address in addrs {
+                let sock = if socket_address.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+                if let Some(control) = &self.control {
+                    let _ = control(network, address, raw_conn_of(&sock));
                 }
-                match sock.connect(a).await {
-                    Ok(s) => {
+                match sock.connect(socket_address).await {
+                    Ok(stream) => {
                         // Go dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive period
                         // (idle time and probe interval); zero means the default (15s).
-                        let _ = s.set_nodelay(true);
+                        let _ = stream.set_nodelay(true);
                         let ka = if self.keep_alive.is_zero() { Duration::from_secs(15) } else { self.keep_alive };
-                        let _ = socket2::SockRef::from(&s).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
-                        return Ok(Box::new(s) as Conn);
+                        let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
+                        return Ok(Box::new(stream) as Conn);
                     }
-                    Err(e) => last = Some(e.into()),
+                    Err(error) => last = Some(error.into()),
                 }
             }
             Err(last.unwrap_or_else(|| anyhow!("dial {}: no suitable address found", address)))
@@ -76,7 +76,7 @@ impl NetDialer {
         let fut = async {
             if self.timeout > Duration::ZERO {
                 match tokio::time::timeout(self.timeout, fut).await {
-                    Ok(r) => r,
+                    Ok(result) => result,
                     Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", address)),
                 }
             } else {
@@ -84,7 +84,7 @@ impl NetDialer {
             }
         };
         tokio::select! {
-            r = fut => r,
+            result = fut => result,
             _ = ctx.cancelled() => Err(anyhow!("operation was canceled")),
         }
     }
@@ -97,7 +97,7 @@ pub type LookupHost = Arc<dyn Fn(CancellationToken, String) -> BoxFuture<'static
 pub(crate) fn net_default_resolver_lookup_host(_ctx: CancellationToken, host: String) -> BoxFuture<'static, Result<Vec<String>>> {
     async move {
         let addrs = tokio::net::lookup_host((host.as_str(), 0)).await?;
-        Ok(addrs.map(|a| a.ip().to_string()).collect())
+        Ok(addrs.map(|address| address.ip().to_string()).collect())
     }
     .boxed()
 }
@@ -117,22 +117,22 @@ pub(crate) fn net_default_resolver_lookup_host(_ctx: CancellationToken, host: St
 // you MUST call `rand.Seed` and change the value from the default in your application
 pub fn dial_context_with_lookup_host(lookup_host: Option<LookupHost>, base_dial_ctx: Option<DialContext>) -> DialContext {
     let lookup_host: LookupHost = match lookup_host {
-        Some(l) => l,
+        Some(lookup) => lookup,
         None => Arc::new(net_default_resolver_lookup_host),
     };
 
     let base_dial_ctx: DialContext = match base_dial_ctx {
-        Some(b) => b,
+        Some(dial) => dial,
         None => {
             // This is same as which `http.DefaultTransport` uses.
-            let d = NetDialer {
+            let dialer = NetDialer {
                 timeout: Duration::from_secs(30),
                 keep_alive: Duration::from_secs(30),
                 control: None,
             };
             Arc::new(move |ctx: CancellationToken, network: String, address: String| {
-                let d = d.clone();
-                async move { d.dial_context(ctx, &network, &address).await }.boxed()
+                let dialer = dialer.clone();
+                async move { dialer.dial_context(ctx, &network, &address).await }.boxed()
             })
         }
     };
@@ -154,18 +154,18 @@ pub fn dial_context_with_lookup_host(lookup_host: Option<LookupHost>, base_dial_
             let mut err: Option<Error> = None;
             for ip in ips {
                 match base_dial_ctx(ctx.clone(), "tcp".to_string(), net_join_host_port(&ip, &port)).await {
-                    Ok(c) => {
-                        connection = Some(c);
+                    Ok(dialed) => {
+                        connection = Some(dialed);
                         err = None;
                         break;
                     }
-                    Err(e) => err = Some(e),
+                    Err(error) => err = Some(error),
                 }
             }
 
             match (connection, err) {
-                (Some(c), _) => Ok(c),
-                (None, Some(e)) => Err(e),
+                (Some(connection), _) => Ok(connection),
+                (None, Some(error)) => Err(error),
                 (None, None) => Err(anyhow!("no addresses to dial")),
             }
         }

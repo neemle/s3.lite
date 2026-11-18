@@ -19,7 +19,7 @@ pub(crate) fn wants<B>(req: &hyper::Request<B>) -> bool {
         .query()
         .unwrap_or("")
         .split('&')
-        .map(|p| p.split('=').next().unwrap_or(""));
+        .map(|pair| pair.split('=').next().unwrap_or(""));
     let config = sub.into_iter().any(|k| k == "lifecycle" || k == "cors");
     config
         && req.method() == http::Method::PUT
@@ -35,11 +35,11 @@ fn length(headers: &http::HeaderMap) -> Option<u64> {
 fn plain(headers: &http::HeaderMap) -> bool {
     let sha = headers
         .get("x-amz-content-sha256")
-        .and_then(|v| v.to_str().ok())
+        .and_then(|header_value| header_value.to_str().ok())
         .unwrap_or("");
     let encoding = headers
         .get(http::header::CONTENT_ENCODING)
-        .and_then(|v| v.to_str().ok())
+        .and_then(|header_value| header_value.to_str().ok())
         .unwrap_or("");
     !sha.starts_with("STREAMING-") && !encoding.contains("aws-chunked")
 }
@@ -69,8 +69,8 @@ pub(crate) async fn capture(req: hyper::Request<Body>) -> hyper::Request<ReplayB
     }
     let replay =
         futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, axum::Error>))
-            .chain(futures::stream::unfold(body, |mut b| async move {
-                b.frame().await.map(|f| (f, b))
+            .chain(futures::stream::unfold(body, |mut body| async move {
+                body.frame().await.map(|f| (f, body))
             }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }

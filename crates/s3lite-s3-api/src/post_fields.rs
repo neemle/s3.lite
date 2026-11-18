@@ -32,8 +32,8 @@ pub(crate) async fn capture(req: hyper::Request<Body>, boundary: &str) -> hyper:
     let (mut parts, mut body) = req.into_parts();
     let (frames, head) = read_head(&mut body).await;
     parts.extensions.insert(FormFields(parse_fields(head, boundary).await));
-    let replay = futures::stream::iter(frames.into_iter().map(Ok)).chain(futures::stream::unfold(body, |mut b| async move {
-        b.frame().await.map(|f| (f, b))
+    let replay = futures::stream::iter(frames.into_iter().map(Ok)).chain(futures::stream::unfold(body, |mut body| async move {
+        body.frame().await.map(|f| (f, body))
     }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }

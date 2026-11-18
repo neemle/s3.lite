@@ -21,12 +21,12 @@ pub(crate) async fn put_bucket_encryption(
     require_bucket(&context, &bucket).await?;
     let config = parsed(&request.input.server_side_encryption_configuration)?;
     check_kms(&context, &config).await?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
         .update(&context.ctx, &bucket, BUCKET_SSE_CONFIG, data.clone())
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     // The XML travels base64 encoded so the site replication payload has no encoding trouble.
     let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_SSE_CONFIG.to_string(),
@@ -42,9 +42,9 @@ pub(crate) async fn put_bucket_encryption(
 /// One rule, an algorithm we support, a key id only with `aws:kms`.
 fn parsed(dto: &ServerSideEncryptionConfiguration) -> S3Result<BucketSSEConfig> {
     let xml = to_xml(dto)?;
-    validate_bucket_sse_config(&mut xml.as_slice()).map_err(|e| {
+    validate_bucket_sse_config(&mut xml.as_slice()).map_err(|error| {
         let base = &ERROR_CODES[&ERR_MALFORMED_XML];
-        api_error(ERR_MALFORMED_XML, None, format!("{} ({})", base.description, e))
+        api_error(ERR_MALFORMED_XML, None, format!("{} ({})", base.description, error))
     })
 }
 
@@ -65,10 +65,10 @@ async fn check_kms(cx: &Cx, config: &BucketSSEConfig) -> S3Result<()> {
     };
     match kms.generate_key(&mut probe).await {
         Ok(_) => Ok(()),
-        Err(e) if s3lite_errkit::has(&e, &kms::ERR_KEY_NOT_FOUND) => {
+        Err(error) if s3lite_errkit::has(&error, &kms::ERR_KEY_NOT_FOUND) => {
             Err(cx.fail(&anyhow::Error::new(EncryptionError::KMSKeyNotFound)))
         }
-        Err(e) => Err(cx.fail(&e)),
+        Err(error) => Err(cx.fail(&error)),
     }
 }
 
@@ -84,8 +84,8 @@ pub(crate) async fn get_bucket_encryption(
         .bucket_metadata_sys
         .get_sse_config(&bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
+    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
     let dto: ServerSideEncryptionConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetBucketEncryptionOutput {
         server_side_encryption_configuration: Some(dto),
@@ -102,7 +102,7 @@ pub(crate) async fn delete_bucket_encryption(
     let updated_at = sys
         .delete(&context.ctx, &bucket, BUCKET_SSE_CONFIG)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_SSE_CONFIG.to_string(),
         bucket: bucket,

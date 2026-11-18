@@ -43,7 +43,7 @@ pub(crate) fn compression_entries(info: &ObjectInfo) -> HashMap<String, String> 
         .iter()
         .filter_map(|n| {
             let key = format!("{RESERVED_METADATA_PREFIX}{n}");
-            info.user_defined.get(&key).map(|v| (key, v.clone()))
+            info.user_defined.get(&key).map(|value| (key, value.clone()))
         })
         .collect()
 }
@@ -75,24 +75,24 @@ impl Job {
         } else {
             Box::new(hash::PlainReader(Box::new(hash::SyncAdapter(source.clone()))))
         };
-        let reader = hash::new_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
+        let reader = hash::new_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
         Ok(Arc::new(reader))
     }
 
     /// What the request and the source say about encryption; contradictions are refused.
     fn encryption_plan(&self) -> S3Result<EncPlan> {
-        let (h, ud) = (&self.w.head.headers, &self.info.user_defined);
-        if !crypto::is_encrypted(ud).1 && crypto::SSE_COPY.is_requested(h) {
+        let (headers, ud) = (&self.w.head.headers, &self.info.user_defined);
+        if !crypto::is_encrypted(ud).1 && crypto::SSE_COPY.is_requested(headers) {
             return Err(self.w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
-        if crypto::SSEC.is_encrypted(ud) && !crypto::SSE_COPY.is_requested(h) && !self.w.trust.replica {
+        if crypto::SSEC.is_encrypted(ud) && !crypto::SSE_COPY.is_requested(headers) && !self.w.trust.replica {
             return Err(from_code(ERR_INVALID_SSE_CUSTOMER_ALGORITHM));
         }
-        let source_ssec = crypto::SSEC.is_encrypted(ud) && crypto::SSE_COPY.is_requested(h);
+        let source_ssec = crypto::SSEC.is_encrypted(ud) && crypto::SSE_COPY.is_requested(headers);
         let source = source_ssec || crypto::S3KMS.is_encrypted(ud) || crypto::S3.is_encrypted(ud);
-        let target_ssec = crypto::SSEC.is_requested(h);
-        let target = target_ssec || crypto::S3.is_requested(h) || crypto::S3KMS.is_requested(h);
-        let new_key = if target_ssec { parse_sse_customer_request(&self.w.head).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
+        let target_ssec = crypto::SSEC.is_requested(headers);
+        let target = target_ssec || crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers);
+        let new_key = if target_ssec { parse_sse_customer_request(&self.w.head).map_err(|error| self.w.fail(&error))? } else { Vec::new() };
         let (new_key_id, kms_ctx) = self.kms_parameters()?;
         Ok(EncPlan { source, target, source_ssec, target_ssec, new_key, new_key_id, kms_ctx })
     }
@@ -101,7 +101,7 @@ impl Job {
         if !crypto::S3KMS.is_requested(&self.w.head.headers) {
             return Ok((String::new(), kms::Context::default()));
         }
-        let (id, context) = crypto::S3KMS.parse_http(Some(&self.w.head.headers)).map_err(|e| self.w.fail(&e))?;
+        let (id, context) = crypto::S3KMS.parse_http(Some(&self.w.head.headers)).map_err(|error| self.w.fail(&error))?;
         Ok((id, context.unwrap_or_default()))
     }
 
@@ -115,7 +115,7 @@ impl Job {
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
             return Ok(None);
         }
-        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(self.info.clone())).await.map_err(|e| self.w.fail(&e))?;
+        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(self.info.clone())).await.map_err(|error| self.w.fail(&error))?;
         let rewrite = plan.rewrite;
         self.dst_opts.copy_plan = Some(Arc::new(plan));
         if rewrite {
@@ -125,13 +125,13 @@ impl Job {
     }
 
     async fn rewrap_key(&self, lock: &Lock, enc: &EncPlan) -> S3Result<HashMap<String, String>> {
-        let old_key = parse_sse_copy_customer_request(&self.w.head.headers, &self.info.user_defined).map_err(|e| self.w.fail(&e))?;
+        let old_key = parse_sse_copy_customer_request(&self.w.head.headers, &self.info.user_defined).map_err(|error| self.w.fail(&error))?;
         let mut metadata: HashMap<String, String> =
-            self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, value)| (k.clone(), value.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
         rotate_key(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut metadata, enc.kms_ctx.clone())
             .await
-            .map_err(|e| self.w.fail(&e))?;
+            .map_err(|error| self.w.fail(&error))?;
         Ok(metadata)
     }
 
@@ -198,7 +198,7 @@ impl Job {
         }
         let mut info = self.info.clone();
         info.metadata_only = self.info.metadata_only && !self.dst_opts.want_server_side_checksum_type.is_set();
-        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(info)).await.map_err(|e| self.w.fail(&e))?;
+        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(info)).await.map_err(|error| self.w.fail(&error))?;
         self.dst_opts.copy_plan = Some(Arc::new(plan));
         Ok(())
     }
@@ -210,7 +210,7 @@ impl Job {
         }
         let (input, comp) = crate::put::compressed(&self.w, first.clone(), self.actual);
         self.dst_opts.index_cb = comp.index;
-        let stored = hash::new_reader(&lock.ctx, input.reader, hash::Options { size: -1, actual_size: self.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
+        let stored = hash::new_reader(&lock.ctx, input.reader, hash::Options { size: -1, actual_size: self.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
         let stored = Arc::new(stored);
         let mut preader = new_put_obj_reader(stored.clone());
         preader.set_checksum_reader(Some(first));
@@ -232,11 +232,11 @@ impl Job {
         let (reader, object_key) =
             new_encrypt_reader(&w.state.cfg, &token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
                 .await
-                .map_err(|e| w.fail(&e))?;
+                .map_err(|error| w.fail(&error))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();
-        let sealed = hash::new_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() }).map_err(|e| w.fail(&e))?;
+        let sealed = hash::new_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() }).map_err(|error| w.fail(&error))?;
         let sealed = Arc::new(sealed);
-        preader.with_encryption(sealed.clone(), &object_key).map_err(|e| w.fail(&e))?;
+        preader.with_encryption(sealed.clone(), &object_key).map_err(|error| w.fail(&error))?;
         seal_options_index(&mut self.dst_opts, &object_key);
         self.dst_opts.encrypt_fn = Some(metadata_encrypter(object_key));
         Ok(sealed)

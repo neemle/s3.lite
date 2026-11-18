@@ -117,12 +117,12 @@ impl Job {
     /// The source is locked for reading and a local destination for writing, together and in one order.
     async fn lock(&self) -> S3Result<Lock> {
         let (w, sys) = (&self.w, self.w.cx.objects.sys_dirs());
-        check_get_obj_args(&w.cx.ctx, sys, &self.src.bucket, &self.src.object).map_err(|e| w.fail(&e))?;
+        check_get_obj_args(&w.cx.ctx, sys, &self.src.bucket, &self.src.object).map_err(|error| w.fail(&error))?;
         let mut wanted = vec![ObjectLockRequest { bucket: self.src.bucket.clone(), object: self.src.object.clone(), ..Default::default() }];
         if check_copy_obj_args(&w.cx.ctx, sys, &w.bucket, &w.key).is_ok() {
             wanted.push(ObjectLockRequest { bucket: w.bucket.clone(), object: w.key.clone(), write: true });
         }
-        let (locked, unlock) = w.cx.objects.lock_objects(&w.cx.ctx, &wanted).await.map_err(|e| w.fail(&e))?;
+        let (locked, unlock) = w.cx.objects.lock_objects(&w.cx.ctx, &wanted).await.map_err(|error| w.fail(&error))?;
         Ok(Lock { ctx: locked.context(), release: Mutex::new(Some(unlock)) })
     }
 
@@ -150,7 +150,7 @@ impl Job {
             self.info.metadata_only = false;
         }
         self.source_compression = crate::copy_pipe::compression_entries(&self.info);
-        self.actual = self.info.get_actual_size().map_err(|e| self.w.fail(&e))?;
+        self.actual = self.info.get_actual_size().map_err(|error| self.w.fail(&error))?;
         if !self.same {
             self.w.enforce_quota(self.actual).await?;
         }
@@ -185,7 +185,7 @@ impl Job {
         let result = self.w.cx.objects.copy_object(&lock.ctx, self.spec(info)).await;
         opened.reader.close();
         lock.release();
-        result.map_err(|e| self.w.fail(&e))
+        result.map_err(|error| self.w.fail(&error))
     }
 }
 
@@ -217,10 +217,10 @@ pub(crate) async fn refuse_federation(writer: &Write, src: &Source) -> S3Result<
 }
 
 pub(crate) async fn options(writer: &Write, src: &Source) -> S3Result<(ObjectOptions, ObjectOptions)> {
-    let mut src_opts = copy_src_opts(&writer.cx.ctx, &writer.head, &src.bucket, &src.object).map_err(|e| writer.fail(&e))?;
+    let mut src_opts = copy_src_opts(&writer.cx.ctx, &writer.head, &src.bucket, &src.object).map_err(|error| writer.fail(&error))?;
     src_opts.version_id = src.version.clone();
     let target = ObjRef { bucket: &writer.bucket, object: &writer.key };
-    let dst_opts = copy_dst_opts(&writer.state.buckets, &writer.cx.ctx, &writer.head, target, None).await.map_err(|e| writer.fail(&e))?;
+    let dst_opts = copy_dst_opts(&writer.state.buckets, &writer.cx.ctx, &writer.head, target, None).await.map_err(|error| writer.fail(&error))?;
     Ok((src_opts, dst_opts))
 }
 

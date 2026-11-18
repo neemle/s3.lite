@@ -52,17 +52,17 @@ pub struct RPCStats {
 
 /// GetRPCStats returns RPC stats, include calls errors and dhcp/tcp metrics
 pub fn get_rpc_stats() -> RPCStats {
-    let mut s = RPCStats {
+    let mut stats = RPCStats {
         errs: GLOBAL_STATS.errs.load(Ordering::SeqCst),
         dial_errs: GLOBAL_STATS.tcp_dial_errs.load(Ordering::SeqCst),
         ..Default::default()
     };
-    let v = GLOBAL_STATS.tcp_dial_count.load(Ordering::SeqCst);
-    if v > 0 {
-        s.dial_avg_duration = GLOBAL_STATS.tcp_dial_total_dur.load(Ordering::SeqCst) / v;
-        s.ttfb_avg_duration = GLOBAL_STATS.tcp_time_for_first_byte_total_dur.load(Ordering::SeqCst) / v;
+    let dial_count = GLOBAL_STATS.tcp_dial_count.load(Ordering::SeqCst);
+    if dial_count > 0 {
+        stats.dial_avg_duration = GLOBAL_STATS.tcp_dial_total_dur.load(Ordering::SeqCst) / dial_count;
+        stats.ttfb_avg_duration = GLOBAL_STATS.tcp_time_for_first_byte_total_dur.load(Ordering::SeqCst) / dial_count;
     }
-    s
+    stats
 }
 
 /// Hooks equivalent to httptrace.ClientTrace; the transport is expected to call these.
@@ -81,7 +81,7 @@ pub(crate) fn setup_req_stats_update(request: HttpRequest) -> (HttpRequest, Box<
     let now_nanos = || -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as i64)
+            .map(|elapsed| elapsed.as_nanos() as i64)
             .unwrap_or(0)
     };
     let ds_c = dial_start.clone();

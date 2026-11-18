@@ -57,14 +57,14 @@ pub(super) struct Expectation {
 
 pub(super) fn expectation(req: &hyper::Request<hyper::body::Incoming>) -> Expectation {
     let h1 = req.version() != hyper::Version::HTTP_2;
-    let expect = req.headers().get(hyper::header::EXPECT).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
-    let has_token = expect.split(',').any(|t| t.trim().eq_ignore_ascii_case("100-continue"));
+    let expect = req.headers().get(hyper::header::EXPECT).map(|header_value| String::from_utf8_lossy(header_value.as_bytes()).into_owned()).unwrap_or_default();
+    let has_token = expect.split(',').any(|token| token.trim().eq_ignore_ascii_case("100-continue"));
     Expectation { unsupported: h1 && !expect.is_empty() && !has_token, continue100: h1 && has_token }
 }
 
 /// Does the request say it has a body (a Content-Length other than 0, or a Transfer-Encoding)?
 fn declares_body(headers: &hyper::HeaderMap) -> bool {
-    let length = headers.get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
+    let length = headers.get(hyper::header::CONTENT_LENGTH).and_then(|header_value| header_value.to_str().ok()).and_then(|header_value| header_value.parse::<i64>().ok());
     match length {
         Some(n) => n != 0,
         None => headers.contains_key(hyper::header::TRANSFER_ENCODING),
@@ -84,8 +84,8 @@ pub(super) fn expectation_failed(guard: ReqGuard) -> hyper::Response<GuardedBody
 // panicMessage - the text of a panic payload (`panic!("..")` carries a &str or a String).
 fn panic_message(rec: &(dyn std::any::Any + Send)) -> String {
     match (rec.downcast_ref::<&str>(), rec.downcast_ref::<String>()) {
-        (Some(s), _) => s.to_string(),
-        (_, Some(s)) => s.clone(),
+        (Some(text), _) => text.to_string(),
+        (_, Some(text)) => text.clone(),
         _ => "panic with a non-string payload".to_string(),
     }
 }
@@ -98,7 +98,7 @@ fn recovered(metadata: &ConnMeta, site: &str, rec: &(dyn std::any::Any + Send)) 
 
 /// Runs the service for one request; a panic of the call becomes a 500 reply.
 async fn call_service(service: Fallback, request: hyper::Request<Body>) -> hyper::Response<Body> {
-    let site = format!("{} {} {}", request.extensions().get::<ConnMeta>().map(|m| m.remote.as_str()).unwrap_or_default(), request.method(), request.uri());
+    let site = format!("{} {} {}", request.extensions().get::<ConnMeta>().map(|connection| connection.remote.as_str()).unwrap_or_default(), request.method(), request.uri());
     let metadata = request.extensions().get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached);
     match std::panic::AssertUnwindSafe(service.oneshot(request)).catch_unwind().await {
         Ok(Ok(resp)) => resp,

@@ -62,7 +62,7 @@ pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3
     let mut context = Cx::of("DeleteMultipleObjects", &request, &i.bucket, "")?;
     precheck(&context)?;
     let requested = requested(&i.delete);
-    let names: Vec<ObjectV> = requested.iter().map(|o| o.object_v.clone()).collect();
+    let names: Vec<ObjectV> = requested.iter().map(|identifier| identifier.object_v.clone()).collect();
     context.ctx = update_req_context(&context.ctx, &names);
     // Return Malformed XML as S3 spec if the number of objects is empty.
     if requested.is_empty() || requested.len() > MAX_OBJECTS {
@@ -93,7 +93,7 @@ pub(crate) fn require_checksum(context: &Cx) -> S3Result<()> {
 
 /// The objects of the request; a name that starts with a slash is the name without it.
 fn requested(delete: &Delete) -> Vec<ObjectToDelete> {
-    let named = |o: &s3s::dto::ObjectIdentifier| target(&trim_leading_slash(&o.key), o.version_id.as_deref().unwrap_or(""));
+    let named = |identifier: &s3s::dto::ObjectIdentifier| target(&trim_leading_slash(&identifier.key), identifier.version_id.as_deref().unwrap_or(""));
     delete.objects.iter().map(named).collect()
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn failure(api: &APIError, object: &ObjectToDelete, message: Option<S
 impl Batch {
     async fn open(context: Cx, bucket: &str, requested: Vec<ObjectToDelete>, quiet: bool) -> S3Result<Batch> {
         let replicate = has_replication_rules(&context.state.buckets, &context.ctx, bucket, &requested).await;
-        let (versioning, locks) = check_bucket_delete_metadata(&context.state.buckets, bucket).await.map_err(|e| context.fail(&e))?;
+        let (versioning, locks) = check_bucket_delete_metadata(&context.state.buckets, bucket).await.map_err(|error| context.fail(&error))?;
         let tiered = !context.state.tiers.tier_config_mgr.empty();
         let rules = Rules { versioning: versioning.unwrap_or_default(), locked: locks.lock_enabled, replicate, tiered };
         let count = requested.len();
@@ -180,7 +180,7 @@ impl Batch {
         let (context, name) = (&self.cx, &object.object_name);
         let (stored, gerr) = match context.objects.get_object_info(&context.ctx, &self.bucket, name, opts.clone()).await {
             Ok(oi) => (oi, None),
-            Err(e) => (ObjectInfo::default(), Some(e)),
+            Err(error) => (ObjectInfo::default(), Some(error)),
         };
         if self.rules.tiered {
             self.track_tier(index, object, &opts, &stored);

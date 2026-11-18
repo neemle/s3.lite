@@ -27,7 +27,7 @@ pub(crate) async fn put_object_lock_configuration(
     if let Some(info) = logger::get_req_info(&context.ctx) {
         info.set_tags("retention", &config.to_string()); // audit log tags
     }
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     // No configuration on a bucket that was not created with object lock.
     if let Err(error) = sys.get_object_lock_config(&bucket).await {
@@ -41,7 +41,7 @@ pub(crate) async fn put_object_lock_configuration(
     let updated_at = sys
         .update(&context.ctx, &bucket, OBJECT_LOCK_CONFIG, data.clone())
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let metadata = new_sr_bucket_object_lock_meta(&bucket, Some(b64(&data)), updated_at);
     crate::cfg_common::site_hook(&context, metadata).await;
     Ok(S3Response::new(PutObjectLockConfigurationOutput::default()))
@@ -50,7 +50,7 @@ pub(crate) async fn put_object_lock_configuration(
 /// Enabled, with a default retention of days or years (not both) within the limits.
 fn parsed(dto: &ObjectLockConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
-    lock::parse_object_lock_config(&mut xml.as_slice()).map_err(|e| api_error(ERR_INVALID_ARGUMENT, None, e.to_string()))
+    lock::parse_object_lock_config(&mut xml.as_slice()).map_err(|error| api_error(ERR_INVALID_ARGUMENT, None, error.to_string()))
 }
 
 pub(crate) async fn get_object_lock_configuration(
@@ -59,8 +59,8 @@ pub(crate) async fn get_object_lock_configuration(
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketObjectLockConfig", &request, &bucket, "")?;
     let sys = &context.state.buckets.bucket_metadata_sys;
-    let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|e| context.fail(&e))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| context.fail(&e))?;
+    let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|error| context.fail(&error))?;
+    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
     let dto: ObjectLockConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetObjectLockConfigurationOutput {
         object_lock_configuration: Some(dto),

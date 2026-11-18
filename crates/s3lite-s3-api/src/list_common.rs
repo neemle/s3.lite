@@ -29,7 +29,7 @@ impl View {
         View {
             prefix: prefix.cloned().unwrap_or_default(),
             delimiter: delimiter.cloned().unwrap_or_default(),
-            encoding: encoding.map(|e| e.as_str().to_string()).unwrap_or_default(),
+            encoding: encoding.map(|encoding_type| encoding_type.as_str().to_string()).unwrap_or_default(),
             max_keys: max_keys.unwrap_or(MAX_OBJECT_LIST as i32),
         }
     }
@@ -65,7 +65,7 @@ impl View {
     }
 
     pub(crate) fn common_prefixes(&self, list: &[String]) -> Option<Vec<CommonPrefix>> {
-        Some(list.iter().map(|p| CommonPrefix { prefix: Some(self.enc(p)) }).collect())
+        Some(list.iter().map(|common_prefix| CommonPrefix { prefix: Some(self.enc(common_prefix)) }).collect())
     }
 }
 
@@ -76,25 +76,25 @@ pub(crate) fn owner() -> Owner {
 
 /// The ETags of encrypted objects are sealed in the metadata: the client sees the ETag of the data it sent.
 pub(crate) async fn reveal_etags(context: &Cx, objects: &mut [ObjectInfo]) -> S3Result<()> {
-    decrypt_e_tags(&context.ctx.to_token(), context.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|e| context.fail(&e))
+    decrypt_e_tags(&context.ctx.to_token(), context.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|error| context.fail(&error))
 }
 
 /// The storage class of an object as the client sees it (the deployment default for objects that carry none).
-pub(crate) fn storage_class(context: &Cx, o: &ObjectInfo) -> String {
-    if o.storage_class.is_empty() {
+pub(crate) fn storage_class(context: &Cx, object: &ObjectInfo) -> String {
+    if object.storage_class.is_empty() {
         return GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_string();
     }
-    filter_storage_class(&context.state.life, &context.ctx, &o.storage_class)
+    filter_storage_class(&context.state.life, &context.ctx, &object.storage_class)
 }
 
 /// One stored object as an entry of a (v1 or v2) listing.
-pub(crate) fn object_of(context: &Cx, view: &View, o: &ObjectInfo, owner: Option<Owner>) -> Object {
+pub(crate) fn object_of(context: &Cx, view: &View, object: &ObjectInfo, owner: Option<Owner>) -> Object {
     Object {
-        key: Some(view.enc(&o.name)),
-        last_modified: Some(ts(&o.mod_time)),
-        e_tag: etag(&o.e_tag),
-        size: Some(o.size),
-        storage_class: Some(storage_class(context, o).into()),
+        key: Some(view.enc(&object.name)),
+        last_modified: Some(ts(&object.mod_time)),
+        e_tag: etag(&object.e_tag),
+        size: Some(object.size),
+        storage_class: Some(storage_class(context, object).into()),
         owner,
         ..Default::default()
     }
@@ -102,5 +102,5 @@ pub(crate) fn object_of(context: &Cx, view: &View, o: &ObjectInfo, owner: Option
 
 /// The objects of a listing that carry a name (a nameless entry is a placeholder of the object layer).
 pub(crate) fn named(objects: &[ObjectInfo]) -> impl Iterator<Item = &ObjectInfo> {
-    objects.iter().filter(|o| !o.name.is_empty())
+    objects.iter().filter(|object| !object.name.is_empty())
 }

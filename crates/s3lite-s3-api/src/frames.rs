@@ -136,10 +136,10 @@ mod tests {
     #[test]
     fn records_split_across_writes() {
         let bytes = frame(&[(":message-type", "event"), (":event-type", "Records")], b"a,b\n");
-        let mut d = FrameDecoder::default();
-        assert!(d.push(&bytes[..10]).is_empty());
-        let events = d.push(&bytes[10..]);
-        assert!(matches!(events.as_slice(), [Ok(SelectObjectContentEvent::Records(r))] if r.payload.as_deref() == Some(&b"a,b\n"[..])));
+        let mut decoder = FrameDecoder::default();
+        assert!(decoder.push(&bytes[..10]).is_empty());
+        let events = decoder.push(&bytes[10..]);
+        assert!(matches!(events.as_slice(), [Ok(SelectObjectContentEvent::Records(records))] if records.payload.as_deref() == Some(&b"a,b\n"[..])));
     }
 
     #[test]
@@ -148,9 +148,9 @@ mod tests {
         let mut bytes = frame(&[(":message-type", "event"), (":event-type", "Stats")], xml);
         bytes.extend(frame(&[(":message-type", "error"), (":error-code", "InternalError"), (":error-message", "boom")], b""));
         let events = FrameDecoder::default().push(&bytes);
-        let Some(Ok(SelectObjectContentEvent::Stats(s))) = events.first() else { panic!("stats expected") };
-        let d = s.details.as_ref().expect("details");
-        assert_eq!((d.bytes_scanned, d.bytes_processed, d.bytes_returned), (Some(7), Some(8), Some(9)));
-        assert!(matches!(events.get(1), Some(Err(e)) if e.message() == Some("boom")));
+        let Some(Ok(SelectObjectContentEvent::Stats(stats))) = events.first() else { panic!("stats expected") };
+        let details = stats.details.as_ref().expect("details");
+        assert_eq!((details.bytes_scanned, details.bytes_processed, details.bytes_returned), (Some(7), Some(8), Some(9)));
+        assert!(matches!(events.get(1), Some(Err(error)) if error.message() == Some("boom")));
     }
 }

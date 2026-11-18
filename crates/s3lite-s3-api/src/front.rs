@@ -26,15 +26,15 @@ impl S3Front {
 /// The s3s service: our credential lookup and authorization, the settings of the server, the bucket-name rules and the
 /// virtual-host domains of the deployment.
 pub(crate) fn service(state: &'static AppState) -> S3Service {
-    let mut b = S3ServiceBuilder::new(Adapter);
-    b.set_auth(IamAuth { state });
-    b.set_access(IamAccess { state });
-    b.set_config(s3conf::config());
-    b.set_validation(StrictNames);
+    let mut builder = S3ServiceBuilder::new(Adapter);
+    builder.set_auth(IamAuth { state });
+    builder.set_access(IamAccess { state });
+    builder.set_config(s3conf::config());
+    builder.set_validation(StrictNames);
     if let Some(hosts) = Domains::of(&state.rt.domain_names.read()) {
-        b.set_host(hosts);
+        builder.set_host(hosts);
     }
-    b.build()
+    builder.build()
 }
 
 type Incoming = hyper::Request<hyper::body::Incoming>;
@@ -72,11 +72,11 @@ mod tests {
     }
 
     fn request(method: Method, uri: &str, headers: &[(&str, &str)]) -> Request {
-        let mut b = Request::builder().method(method).uri(uri).header(header::HOST, "localhost:9000");
-        for (k, v) in headers {
-            b = b.header(*k, *v);
+        let mut builder = Request::builder().method(method).uri(uri).header(header::HOST, "localhost:9000");
+        for (k, header_value) in headers {
+            builder = builder.header(*k, *header_value);
         }
-        b.body(Body::empty()).unwrap()
+        builder.body(Body::empty()).unwrap()
     }
 
     async fn answer(stack: &Stack, req: Request) -> (http::response::Parts, String) {

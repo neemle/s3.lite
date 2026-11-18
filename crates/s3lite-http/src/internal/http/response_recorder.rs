@@ -61,13 +61,13 @@ impl ResponseStats {
     }
 
     // SetLogErrBody turns body logging of 4xx or 5xx responses on or off.
-    pub fn set_log_err_body(&self, v: bool) {
-        self.st.lock().log_err_body = v;
+    pub fn set_log_err_body(&self, enabled: bool) {
+        self.st.lock().log_err_body = enabled;
     }
 
     // SetLogAllBody turns body logging of all responses on or off.
-    pub fn set_log_all_body(&self, v: bool) {
-        self.st.lock().log_all_body = v;
+    pub fn set_log_all_body(&self, enabled: bool) {
+        self.st.lock().log_all_body = enabled;
     }
 
     // TTFB of the request - this function needs to be called
@@ -94,17 +94,17 @@ impl ResponseStats {
     // wrapped ResponseWriter).
     pub fn body(&self, resp_header: &http::HeaderMap) -> Vec<u8> {
         let mut state = self.st.lock();
-        let is_gzip = resp_header.get(http::header::CONTENT_ENCODING).is_some_and(|v| v.as_bytes() == b"gzip");
+        let is_gzip = resp_header.get(http::header::CONTENT_ENCODING).is_some_and(|header_value| header_value.as_bytes() == b"gzip");
         if is_gzip {
             if state.body.len() > 1 << 20 {
                 return GZIPPED_BODY.to_vec();
             }
             // gzip.NewReader(&lrw.body) consumes the buffer.
             let data = std::mem::take(&mut state.body);
-            let mut r = flate2::read::GzDecoder::new(&data[..]);
-            let mut b = Vec::new();
-            let _ = (&mut r).take(10 << 20).read_to_end(&mut b);
-            return b;
+            let mut decoder = flate2::read::GzDecoder::new(&data[..]);
+            let mut decoded = Vec::new();
+            let _ = (&mut decoder).take(10 << 20).read_to_end(&mut decoded);
+            return decoded;
         }
         // If there was an error response or body logging is enabled
         // then we return the body contents
@@ -158,7 +158,7 @@ impl ResponseStats {
     }
 
     // note_write - the writer was given `p` and accepted `n` bytes of it.
-    pub fn note_write(&self, p: &[u8], n: usize) {
+    pub fn note_write(&self, chunk: &[u8], n: usize) {
         let mut state = self.st.lock();
         state.bytes_written += n;
         if state.ttfb_body == Duration::ZERO {
@@ -166,12 +166,12 @@ impl ResponseStats {
         }
         if (state.log_err_body && state.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || state.log_all_body {
             // If body is > 10MB, drop it.
-            if state.bytes_written + p.len() > 10 << 20 {
+            if state.bytes_written + chunk.len() > 10 << 20 {
                 state.log_all_body = false;
                 state.body = Vec::new();
             } else {
                 // Always logging error responses.
-                state.body.extend_from_slice(p);
+                state.body.extend_from_slice(chunk);
             }
         }
     }
@@ -189,12 +189,12 @@ fn write_headers<'a>(w: &mut dyn Write, status_code: u16, fields: impl IntoItera
     let line = format!(
         "{} {}\n",
         status_code,
-        http::StatusCode::from_u16(status_code).ok().and_then(|s| s.canonical_reason()).unwrap_or("")
+        http::StatusCode::from_u16(status_code).ok().and_then(|status| status.canonical_reason()).unwrap_or("")
     );
     let _ = w.write_all(line.as_bytes());
     n += line.len();
-    for (k, v) in fields {
-        let line = format!("{}: {}\n", k, v);
+    for (k, value) in fields {
+        let line = format!("{}: {}\n", k, value);
         let _ = w.write_all(line.as_bytes());
         n += line.len();
     }

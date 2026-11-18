@@ -9,11 +9,11 @@ use crate::prelude::*;
 impl RoundTripper for reqwest::Client {
     async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse> {
         let method = reqwest::Method::from_bytes(req.method.as_bytes())?;
-        let mut b = self.request(method, req.url.clone()).headers(req.header.clone());
+        let mut builder = self.request(method, req.url.clone()).headers(req.header.clone());
         if let Some(mut body) = req.body {
-            b = b.body(read_all(&mut body)?);
+            builder = builder.body(read_all(&mut body)?);
         }
-        let response = b.send().await?;
+        let response = builder.send().await?;
         let status = response.status();
         let header = response.headers().clone();
         let data = response.bytes().await?;

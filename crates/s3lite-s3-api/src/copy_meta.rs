@@ -20,14 +20,14 @@ use std::collections::HashMap;
 
 /// The directives and the storage class of the request must be valid.
 pub(crate) fn validate_request(writer: &Write) -> S3Result<()> {
-    let h = &writer.head.headers;
-    if !is_directive_valid(&xhttp::hdr::get(h, xhttp::AMZ_METADATA_DIRECTIVE)) {
+    let headers = &writer.head.headers;
+    if !is_directive_valid(&xhttp::hdr::get(headers, xhttp::AMZ_METADATA_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_METADATA_DIRECTIVE));
     }
-    if !is_directive_valid(&xhttp::hdr::get(h, xhttp::AMZ_TAG_DIRECTIVE)) {
+    if !is_directive_valid(&xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_TAG_DIRECTIVE));
     }
-    let class = xhttp::hdr::get(h, xhttp::AMZ_STORAGE_CLASS);
+    let class = xhttp::hdr::get(headers, xhttp::AMZ_STORAGE_CLASS);
     if !class.is_empty() && !storageclass::is_valid(&class) {
         return Err(from_code(ERR_INVALID_STORAGE_CLASS));
     }
@@ -59,9 +59,9 @@ pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, Stri
 }
 
 fn requested(writer: &Write) -> S3Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata_from_req(&writer.cx.ctx, &writer.head).map_err(|e| writer.fail(&e))?;
+    let mut metadata = extract_metadata_from_req(&writer.cx.ctx, &writer.head).map_err(|error| writer.fail(&error))?;
     if writer.trust.replica {
-        extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&xhttp::hdr::go_map(&writer.head.headers)), &mut metadata).map_err(|e| writer.fail(&e))?;
+        extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&xhttp::hdr::go_map(&writer.head.headers)), &mut metadata).map_err(|error| writer.fail(&error))?;
     }
     Ok(metadata)
 }
@@ -69,7 +69,7 @@ fn requested(writer: &Write) -> S3Result<HashMap<String, String>> {
 fn inherited(source: &HashMap<String, String>) -> HashMap<String, String> {
     let tiering = [META_TIER_NAME.as_str(), META_TIER_STATUS.as_str(), META_TIER_OBJ_NAME.as_str(), META_TIER_VERSION_ID.as_str()];
     let mut metadata: HashMap<String, String> =
-        source.iter().filter(|(k, _)| !tiering.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        source.iter().filter(|(k, _)| !tiering.contains(&k.as_str())).map(|(k, value)| (k.clone(), value.clone())).collect();
     crypto::remove_sse_headers(&mut metadata);
     metadata
 }
@@ -80,7 +80,7 @@ pub(crate) fn destination_tags(writer: &Write, source_tags: &str) -> S3Result<St
         return Ok(source_tags.to_string());
     }
     let requested = writer.head.value(xhttp::AMZ_OBJECT_TAGGING);
-    tags::parse_object_tags(&requested).map_err(|e| writer.fail(&e))?;
+    tags::parse_object_tags(&requested).map_err(|error| writer.fail(&error))?;
     Ok(requested)
 }
 
@@ -94,22 +94,22 @@ pub(crate) struct TagState<'a> {
     pub source_stamp: s3lite_time::Timestamp,
 }
 
-pub(crate) fn stamp_tags(metadata: &mut HashMap<String, String>, replica: bool, t: &TagState<'_>) {
+pub(crate) fn stamp_tags(metadata: &mut HashMap<String, String>, replica: bool, tags: &TagState<'_>) {
     let stamp_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
     if !replica {
-        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.tags.to_string());
-        metadata.insert(stamp_key, monotonic_metadata_timestamp(&utc_now().to_rfc3339_nano(), t.local_stamp));
-    } else if !t.source_stamp.is_zero() {
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.tags.to_string());
+        metadata.insert(stamp_key, monotonic_metadata_timestamp(&utc_now().to_rfc3339_nano(), tags.local_stamp));
+    } else if !tags.source_stamp.is_zero() {
         // an empty value with a timestamp is an ordered deletion
-        metadata.insert(stamp_key, t.source_stamp.to_rfc3339_nano());
-        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.tags.to_string());
-        reconcile_stored_object_tags(metadata, t.stored_tags, t.stored_stamp);
+        metadata.insert(stamp_key, tags.source_stamp.to_rfc3339_nano());
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.tags.to_string());
+        reconcile_stored_object_tags(metadata, tags.stored_tags, tags.stored_stamp);
     } else {
-        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.stored_tags.to_string());
-        if t.stored_stamp.is_empty() {
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.stored_tags.to_string());
+        if tags.stored_stamp.is_empty() {
             metadata.remove(&stamp_key);
         } else {
-            metadata.insert(stamp_key, t.stored_stamp.to_string());
+            metadata.insert(stamp_key, tags.stored_stamp.to_string());
         }
     }
 }

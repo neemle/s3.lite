@@ -22,7 +22,7 @@ pub(crate) async fn list_parts(request: S3Request<ListPartsInput>) -> S3Result<S
     let context = Cx::of("ListObjectParts", &request, &i.bucket, &i.key)?;
     let page = parts_page(i)?;
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
-    let mut info = context.objects.list_object_parts(&context.ctx, upload, page, ObjectOptions::default()).await.map_err(|e| context.fail(&e))?;
+    let mut info = context.objects.list_object_parts(&context.ctx, upload, page, ObjectOptions::default()).await.map_err(|error| context.fail(&error))?;
     reveal_parts(&context, &mut info).await?;
     Ok(S3Response::new(parts_output(&info)))
 }
@@ -46,18 +46,18 @@ async fn reveal_parts(context: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
     if encrypted {
         let sse_s3 = kind == crypto::S3;
         let key = if sse_s3 { object_key(context, info).await? } else { Vec::new() };
-        for p in info.parts.iter_mut() {
-            p.e_tag = try_decrypt_e_tag(&key, &p.e_tag, sse_s3);
-            p.size = p.actual_size;
+        for part in info.parts.iter_mut() {
+            part.e_tag = try_decrypt_e_tag(&key, &part.e_tag, sse_s3);
+            part.size = part.actual_size;
         }
     } else if info.user_defined.contains_key(&format!("{RESERVED_METADATA_PREFIX}compression")) {
-        info.parts.iter_mut().for_each(|p| p.size = p.actual_size);
+        info.parts.iter_mut().for_each(|part| part.size = part.actual_size);
     }
     Ok(())
 }
 
 async fn object_key(context: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
-    decrypt_object_meta_with(&context.state.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|e| context.fail(&e))
+    decrypt_object_meta_with(&context.state.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|error| context.fail(&error))
 }
 
 fn owner() -> Owner {
@@ -87,18 +87,18 @@ fn parts_output(info: &ListPartsInfo) -> ListPartsOutput {
     }
 }
 
-fn part_of(p: &PartInfo) -> Part {
-    let some = |s: &String| non_empty(s);
+fn part_of(part: &PartInfo) -> Part {
+    let some = |text: &String| non_empty(text);
     Part {
-        part_number: Some(p.part_number),
-        e_tag: etag(&p.e_tag),
-        size: Some(p.size),
-        last_modified: Some(ts(&p.last_modified)),
-        checksum_crc32: some(&p.checksum_crc32),
-        checksum_crc32c: some(&p.checksum_crc32_c),
-        checksum_sha1: some(&p.checksum_sha1),
-        checksum_sha256: some(&p.checksum_sha256),
-        checksum_crc64nvme: some(&p.checksum_crc64_nvme),
+        part_number: Some(part.part_number),
+        e_tag: etag(&part.e_tag),
+        size: Some(part.size),
+        last_modified: Some(ts(&part.last_modified)),
+        checksum_crc32: some(&part.checksum_crc32),
+        checksum_crc32c: some(&part.checksum_crc32_c),
+        checksum_sha1: some(&part.checksum_sha1),
+        checksum_sha256: some(&part.checksum_sha256),
+        checksum_crc64nvme: some(&part.checksum_crc64_nvme),
         ..Default::default()
     }
 }
@@ -112,7 +112,7 @@ pub(crate) async fn list_multipart_uploads(
     if max < 0 {
         return Err(from_code(ERR_INVALID_MAX_UPLOADS));
     }
-    let text = |o: &Option<String>| o.clone().unwrap_or_default();
+    let text = |value: &Option<String>| value.clone().unwrap_or_default();
     let (prefix, key_marker, upload_marker, delimiter) =
         (text(&i.prefix), text(&i.key_marker), text(&i.upload_id_marker), text(&i.delimiter));
     let args = ListUploadsArgs {
@@ -123,13 +123,13 @@ pub(crate) async fn list_multipart_uploads(
         delimiter: &delimiter,
         max_uploads: max,
     };
-    let info = context.objects.list_multipart_uploads(&context.ctx, args).await.map_err(|e| context.fail(&e))?;
-    let encoding = i.encoding_type.as_ref().map(|e| e.as_str().to_string()).unwrap_or_default();
+    let info = context.objects.list_multipart_uploads(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
+    let encoding = i.encoding_type.as_ref().map(|encoding_type| encoding_type.as_str().to_string()).unwrap_or_default();
     Ok(S3Response::new(uploads_output(&i.bucket, &info, &encoding)))
 }
 
 fn uploads_output(bucket: &str, info: &ListMultipartsInfo, encoding: &str) -> ListMultipartUploadsOutput {
-    let enc = |s: &str| s3_encode_name(s, encoding);
+    let enc = |name: &str| s3_encode_name(name, encoding);
     ListMultipartUploadsOutput {
         bucket: Some(bucket.to_string()),
         delimiter: non_empty(&enc(&info.delimiter)),
@@ -142,21 +142,21 @@ fn uploads_output(bucket: &str, info: &ListMultipartsInfo, encoding: &str) -> Li
         next_upload_id_marker: non_empty(&info.next_upload_id_marker),
         max_uploads: Some(info.max_uploads),
         common_prefixes: common_prefixes(info, &enc),
-        uploads: Some(info.uploads.iter().map(|u| upload_of(u, &enc)).collect()),
+        uploads: Some(info.uploads.iter().map(|upload| upload_of(upload, &enc)).collect()),
         ..Default::default()
     }
 }
 
 fn common_prefixes(info: &ListMultipartsInfo, enc: &dyn Fn(&str) -> String) -> Option<Vec<CommonPrefix>> {
-    let list: Vec<CommonPrefix> = info.common_prefixes.iter().map(|p| CommonPrefix { prefix: Some(enc(p)) }).collect();
+    let list: Vec<CommonPrefix> = info.common_prefixes.iter().map(|common_prefix| CommonPrefix { prefix: Some(enc(common_prefix)) }).collect();
     (!list.is_empty()).then_some(list)
 }
 
-fn upload_of(u: &MultipartInfo, enc: &dyn Fn(&str) -> String) -> MultipartUpload {
+fn upload_of(upload: &MultipartInfo, enc: &dyn Fn(&str) -> String) -> MultipartUpload {
     MultipartUpload {
-        upload_id: Some(u.upload_id.clone()),
-        key: Some(enc(&u.object)),
-        initiated: Some(ts(&u.initiated)),
+        upload_id: Some(upload.upload_id.clone()),
+        key: Some(enc(&upload.object)),
+        initiated: Some(ts(&upload.initiated)),
         initiator: Some(initiator()),
         owner: Some(owner()),
         ..Default::default()

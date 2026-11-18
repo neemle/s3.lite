@@ -56,7 +56,7 @@ impl Head {
         Head {
             status: resp.status().as_u16(),
             headers: if keep { resp.headers().clone() } else { HeaderMap::new() },
-            header_bytes: resp.headers().iter().map(|(k, v)| k.as_str().len() + v.len() + 4).sum(),
+            header_bytes: resp.headers().iter().map(|(k, header_value)| k.as_str().len() + header_value.len() + 4).sum(),
             ready_after: call.clock.elapsed(),
         }
     }
@@ -95,7 +95,7 @@ fn identify(headers: &mut HeaderMap, call: &Call) {
 }
 
 fn put(headers: &mut HeaderMap, name: &'static str, value: &str) {
-    if let Ok(v) = HeaderValue::from_str(value) {
-        headers.insert(HeaderName::from_static(name), v);
+    if let Ok(header_value) = HeaderValue::from_str(value) {
+        headers.insert(HeaderName::from_static(name), header_value);
     }
 }

@@ -71,7 +71,7 @@ impl Held {
     /// Takes the read lock here so that the lower-level calls of the evaluation do not need to.
     async fn take(reader: &Read) -> S3Result<Held> {
         let lock = reader.cx.objects.new_object_ns_lock(&reader.bucket, &reader.key);
-        let lock_ctx = lock.get_r_lock(&reader.cx.ctx, &reader.cx.state.infra.operation_timeout).await.map_err(|e| reader.cx.fail(&e))?;
+        let lock_ctx = lock.get_r_lock(&reader.cx.ctx, &reader.cx.state.infra.operation_timeout).await.map_err(|error| reader.cx.fail(&error))?;
         Ok(Held { lock, lock_ctx })
     }
 
@@ -113,7 +113,7 @@ async fn read_failure(reader: &Read, err: &Error) -> S3Error {
 fn encryption_headers(reader: &Read, oi: &ObjectInfo, w: &mut HeaderMap) -> S3Result<()> {
     let context = &reader.cx;
     if crypto::SSEC.is_encrypted(&oi.user_defined) {
-        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|e| context.fail(&e))?;
+        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|error| context.fail(&error))?;
     }
     sse_headers(w, &context.head.headers, oi);
     Ok(())
@@ -122,10 +122,10 @@ fn encryption_headers(reader: &Read, oi: &ObjectInfo, w: &mut HeaderMap) -> S3Re
 /// The engine for the request, opened on the object.
 fn open_engine(reader: &Read, ctx: &Ctx, oi: &ObjectInfo, request: &s3s::dto::SelectObjectContentRequest) -> S3Result<S3Select> {
     let context = &reader.cx;
-    let size = oi.get_actual_size().map_err(|e| context.fail(&e))?;
-    let xml = request_xml(request).map_err(|e| context.fail(&e))?;
-    let mut engine = new_s3_select(&mut xml.as_slice()).map_err(|e| select_error(reader, &e))?;
-    engine.open(Box::new(object_reader(reader, ctx, size))).map_err(|e| select_error(reader, &e))?;
+    let size = oi.get_actual_size().map_err(|error| context.fail(&error))?;
+    let xml = request_xml(request).map_err(|error| context.fail(&error))?;
+    let mut engine = new_s3_select(&mut xml.as_slice()).map_err(|error| select_error(reader, &error))?;
+    engine.open(Box::new(object_reader(reader, ctx, size))).map_err(|error| select_error(reader, &error))?;
     Ok(engine)
 }
 
@@ -139,14 +139,14 @@ fn request_xml(request: &s3s::dto::SelectObjectContentRequest) -> anyhow::Result
 /// An error of the engine: its own error codes (and statuses) for what is wrong with the request or the data.
 fn select_error(reader: &Read, err: &Error) -> S3Error {
     let Some((code, message, status)) = s3select::as_select_error(err) else { return reader.cx.fail(err) };
-    let mut e = S3Error::with_message(S3ErrorCode::from_bytes(code.as_bytes()).unwrap_or(S3ErrorCode::InternalError), message);
+    let mut error = S3Error::with_message(S3ErrorCode::from_bytes(code.as_bytes()).unwrap_or(S3ErrorCode::InternalError), message);
     if let Ok(status) = http::StatusCode::from_u16(u16::try_from(status).unwrap_or(500)) {
-        e.set_status_code(status);
+        error.set_status_code(status);
     }
     if let Some(info) = s3lite_services::internal::logger::get_req_info(&reader.cx.ctx) {
-        e.set_request_id(info.request_id.clone());
+        error.set_request_id(info.request_id.clone());
     }
-    e
+    error
 }
 
 /// The object as the engine reads it: segments from an offset, each opened without the namespace lock (held already).

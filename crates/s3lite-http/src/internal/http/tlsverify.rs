@@ -42,8 +42,8 @@ impl ServerCertVerifier for GoVerifier {
         ocsp_response: &[u8],
         now: UnixTime,
     ) -> std::result::Result<ServerCertVerified, TlsError> {
-        let r = self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now);
-        r.map_err(|e| match e {
+        let verified = self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now);
+        verified.map_err(|error| match error {
             TlsError::InvalidCertificate(ce) => {
                 let text = x509_text(&ce, end_entity.as_ref(), &server_name.to_str(), now.as_secs());
                 TlsError::InvalidCertificate(CertificateError::Other(OtherError(Arc::new(CertificateVerificationError(text)))))
@@ -51,11 +51,11 @@ impl ServerCertVerifier for GoVerifier {
             other => other,
         })
     }
-    fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, TlsError> {
-        self.inner.verify_tls12_signature(m, c, d)
+    fn verify_tls12_signature(&self, message: &[u8], certificate: &CertificateDer<'_>, signature: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, TlsError> {
+        self.inner.verify_tls12_signature(message, certificate, signature)
     }
-    fn verify_tls13_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, TlsError> {
-        self.inner.verify_tls13_signature(m, c, d)
+    fn verify_tls13_signature(&self, message: &[u8], certificate: &CertificateDer<'_>, signature: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, TlsError> {
+        self.inner.verify_tls13_signature(message, certificate, signature)
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.inner.supported_verify_schemes()
@@ -78,7 +78,7 @@ fn x509_text(ce: &CertificateError, leaf: &[u8], host: &str, now: u64) -> String
 
 fn rfc3339(secs: i64) -> String {
     match chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0) {
-        Some(t) => t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        Some(time) => time.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
         None => secs.to_string(),
     }
 }
@@ -87,7 +87,7 @@ fn rfc3339(secs: i64) -> String {
 fn validity_text(der: &[u8], now: u64) -> String {
     let head = "x509: certificate has expired or is not yet valid";
     let (_, cert) = match x509_parser::parse_x509_certificate(der) {
-        Ok(c) => c,
+        Ok(certificate) => certificate,
         Err(_) => return head.to_string(),
     };
     let (nb, na, now) = (cert.validity().not_before.timestamp(), cert.validity().not_after.timestamp(), now as i64);
@@ -102,16 +102,16 @@ fn validity_text(der: &[u8], now: u64) -> String {
 fn hostname_text(der: &[u8], host: &str) -> String {
     use x509_parser::extensions::GeneralName;
     let (_, cert) = match x509_parser::parse_x509_certificate(der) {
-        Ok(c) => c,
+        Ok(certificate) => certificate,
         Err(_) => return format!("x509: certificate is not valid for any names, but wanted to match {}", host),
     };
-    let names: Vec<GeneralName> = cert.subject_alternative_name().ok().flatten().map(|s| s.value.general_names.clone()).unwrap_or_default();
-    let is_ip = host.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>().is_ok();
-    if cert.subject_alternative_name().ok().flatten().is_none() && cert.subject().iter_common_name().any(|c| c.as_str().map(|s| s == host).unwrap_or(false)) {
+    let names: Vec<GeneralName> = cert.subject_alternative_name().ok().flatten().map(|extension| extension.value.general_names.clone()).unwrap_or_default();
+    let is_ip = host.trim_matches(|character| character == '[' || character == ']').parse::<std::net::IpAddr>().is_ok();
+    if cert.subject_alternative_name().ok().flatten().is_none() && cert.subject().iter_common_name().any(|common_name| common_name.as_str().map(|name| name == host).unwrap_or(false)) {
         return "x509: certificate relies on legacy Common Name field, use SANs instead".to_string();
     }
     let ips: Vec<String> = names.iter().filter_map(|n| ip_text(n)).collect();
-    let dns: Vec<String> = names.iter().filter_map(|n| if let GeneralName::DNSName(d) = n { Some(d.to_string()) } else { None }).collect();
+    let dns: Vec<String> = names.iter().filter_map(|n| if let GeneralName::DNSName(dns_name) = n { Some(dns_name.to_string()) } else { None }).collect();
     if is_ip && ips.is_empty() {
         return format!("x509: cannot validate certificate for {} because it doesn't contain any IP SANs", host);
     }
@@ -124,9 +124,9 @@ fn hostname_text(der: &[u8], host: &str) -> String {
 
 fn ip_text(n: &x509_parser::extensions::GeneralName) -> Option<String> {
     match n {
-        x509_parser::extensions::GeneralName::IPAddress(b) => match b.len() {
-            4 => Some(std::net::Ipv4Addr::new(b[0], b[1], b[2], b[3]).to_string()),
-            16 => Some(std::net::Ipv6Addr::from(<[u8; 16]>::try_from(*b).ok()?).to_string()),
+        x509_parser::extensions::GeneralName::IPAddress(octets) => match octets.len() {
+            4 => Some(std::net::Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]).to_string()),
+            16 => Some(std::net::Ipv6Addr::from(<[u8; 16]>::try_from(*octets).ok()?).to_string()),
             _ => None,
         },
         _ => None,
@@ -134,8 +134,8 @@ fn ip_text(n: &x509_parser::extensions::GeneralName) -> Option<String> {
 }
 
 // goAlert - crypto/tls alert.String() of a TLS alert the peer sent.
-fn go_alert(a: &AlertDescription) -> String {
-    let s = match a {
+fn go_alert(alert: &AlertDescription) -> String {
+    let alert_text = match alert {
         AlertDescription::CloseNotify => "close notify",
         AlertDescription::UnexpectedMessage => "unexpected message",
         AlertDescription::BadRecordMac => "bad record MAC",
@@ -156,15 +156,15 @@ fn go_alert(a: &AlertDescription) -> String {
         AlertDescription::CertificateRequired => "certificate required",
         other => return format!("remote error: tls: alert({})", u8::from(*other)),
     };
-    format!("remote error: tls: {}", s)
+    format!("remote error: tls: {}", alert_text)
 }
 
 // goErrType - the Go %T of an error that is logged with its type, e.g. "(*tls.CertificateVerificationError)".
-pub fn go_err_type(e: &anyhow::Error) -> String {
-    if e.downcast_ref::<CertificateVerificationError>().is_some() {
+pub fn go_err_type(error: &anyhow::Error) -> String {
+    if error.downcast_ref::<CertificateVerificationError>().is_some() {
         return "*tls.CertificateVerificationError".to_string();
     }
-    let message = e.to_string();
+    let message = error.to_string();
     if message.starts_with("handshake error: ") {
         return "*ws.ConnectionRejectedError".to_string();
     }
@@ -181,42 +181,42 @@ pub fn go_err_type(e: &anyhow::Error) -> String {
 }
 
 // goDialError - net.OpError text of a failed dial ("dial tcp host:port: connect: connection refused").
-pub fn go_dial_error(address: &str, e: anyhow::Error) -> anyhow::Error {
-    let kind = match e.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
+pub fn go_dial_error(address: &str, error: anyhow::Error) -> anyhow::Error {
+    let kind = match error.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(k) => k,
-        None => return e,
+        None => return error,
     };
     let why = match kind {
         std::io::ErrorKind::ConnectionRefused => "connect: connection refused",
         std::io::ErrorKind::TimedOut => "i/o timeout",
-        _ => return e,
+        _ => return error,
     };
     anyhow::Error::new(std::io::Error::new(kind, format!("dial tcp {}: {}", address, why)))
 }
 
 // goTlsConnectError - the error of a failed client handshake, as Go's crypto/tls words it.
-pub fn go_tls_connect_error(e: std::io::Error) -> anyhow::Error {
-    let tls = e.get_ref().and_then(|i| i.downcast_ref::<TlsError>());
+pub fn go_tls_connect_error(error: std::io::Error) -> anyhow::Error {
+    let tls = error.get_ref().and_then(|i| i.downcast_ref::<TlsError>());
     match tls {
-        Some(TlsError::InvalidCertificate(CertificateError::Other(o))) => {
-            if let Some(c) = o.0.downcast_ref::<CertificateVerificationError>() {
-                return anyhow::Error::new(c.clone());
+        Some(TlsError::InvalidCertificate(CertificateError::Other(other))) => {
+            if let Some(verification_error) = other.0.downcast_ref::<CertificateVerificationError>() {
+                return anyhow::Error::new(verification_error.clone());
             }
         }
         Some(TlsError::InvalidMessage(InvalidMessage::InvalidContentType)) => {
             return anyhow!("tls: first record does not look like a TLS handshake");
         }
-        Some(TlsError::AlertReceived(a)) => return anyhow!("{}", go_alert(a)),
+        Some(TlsError::AlertReceived(alert)) => return anyhow!("{}", go_alert(alert)),
         _ => {}
     }
-    anyhow::Error::new(e)
+    anyhow::Error::new(error)
 }
 
 // ---- plain HTTP on a TLS port ----
 
 // tlsRecordHeaderLooksLikeHTTP - net/http: the first 5 bytes of a plain HTTP request.
-fn tls_record_header_looks_like_http(h: &[u8; 5]) -> bool {
-    matches!(h, b"GET /" | b"HEAD " | b"POST " | b"PUT /" | b"OPTIO")
+fn tls_record_header_looks_like_http(header: &[u8; 5]) -> bool {
+    matches!(header, b"GET /" | b"HEAD " | b"POST " | b"PUT /" | b"OPTIO")
 }
 
 // rewindConn - the 5 bytes already read from a connection, then the connection itself.

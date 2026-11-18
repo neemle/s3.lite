@@ -100,7 +100,7 @@ pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &
         deployment_id: state.rt.deployment_id(),
         site_region: state.cfg.site.read().region(),
         request_id: id.unwrap_or_else(|| must_get_request_id(utc_now())),
-        remote_host: head.remote_addr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_default(),
+        remote_host: head.remote_addr.rsplit_once(':').map(|(host, _)| host.to_string()).unwrap_or_default(),
         host: head.host.clone(),
         user_agent: head.value("User-Agent"),
         api: api.to_string(),

@@ -77,8 +77,8 @@ impl Write {
             owner: self.caller.owner,
         };
         match is_put_action_allowed_caller_with(&AuthCtx::of(self.state), &self.head, action, who).await {
-            e if e == ERR_NONE => Ok(()),
-            e => Err(from_code(e)),
+            code if code == ERR_NONE => Ok(()),
+            code => Err(from_code(code)),
         }
     }
 
@@ -132,7 +132,7 @@ impl Write {
             metadata.remove(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
             return Ok(());
         }
-        extract_replication_metadata_from_mime(&self.cx.ctx, Some(&xhttp::hdr::go_map(&self.head.headers)), metadata).map_err(|e| self.fail(&e))?;
+        extract_replication_metadata_from_mime(&self.cx.ctx, Some(&xhttp::hdr::go_map(&self.head.headers)), metadata).map_err(|error| self.fail(&error))?;
         let (prefix, replica) = (RESERVED_METADATA_PREFIX_LOWER, replication::REPLICA.to_string());
         metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), replica.clone());
         metadata.insert(format!("{prefix}{REPLICA_STATUS}"), replica);
@@ -141,7 +141,7 @@ impl Write {
     }
 
     pub(crate) async fn enforce_quota(&self, size: i64) -> S3Result<()> {
-        enforce_bucket_quota_hard(&self.state.buckets, &self.cx.ctx, &self.bucket, size).await.map_err(|e| self.fail(&e))
+        enforce_bucket_quota_hard(&self.state.buckets, &self.cx.ctx, &self.bucket, size).await.map_err(|error| self.fail(&error))
     }
 
     /// The bucket default encryption (and the auto-encryption of the deployment) as request headers.

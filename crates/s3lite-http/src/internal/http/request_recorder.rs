@@ -49,17 +49,17 @@ impl RequestStats {
         BLOB_BODY.to_vec()
     }
 
-    fn record(&self, p: &[u8]) {
-        self.bytes_read.fetch_add(p.len(), std::sync::atomic::Ordering::SeqCst);
+    fn record(&self, chunk: &[u8]) {
+        self.bytes_read.fetch_add(chunk.len(), std::sync::atomic::Ordering::SeqCst);
         if self.log_body.load(std::sync::atomic::Ordering::SeqCst) {
-            self.buf.lock().extend_from_slice(p);
+            self.buf.lock().extend_from_slice(chunk);
         }
     }
 }
 
 // NewRequestRecorder - wraps r, recording what is read from it.
-pub fn new_request_recorder(r: Box<dyn Read + Send>) -> RequestRecorder {
-    RequestRecorder { reader: r, stats: Arc::new(RequestStats::default()) }
+pub fn new_request_recorder(inner: Box<dyn Read + Send>) -> RequestRecorder {
+    RequestRecorder { reader: inner, stats: Arc::new(RequestStats::default()) }
 }
 
 impl RequestRecorder {
@@ -75,9 +75,9 @@ impl RequestRecorder {
     }
 
     // Read reads from the internal reader and counts/save the body in the memory
-    pub fn read_into(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.reader.read(p)?;
-        self.stats.record(&p[..n]);
+    pub fn read_into(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.reader.read(buffer)?;
+        self.stats.record(&buffer[..n]);
         Ok(n)
     }
 
@@ -93,8 +93,8 @@ impl RequestRecorder {
 }
 
 impl Read for RequestRecorder {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.read_into(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.read_into(buffer)
     }
 }
 

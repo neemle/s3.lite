@@ -31,14 +31,14 @@ impl std::ops::Deref for CertPool {
 }
 
 impl From<Vec<Vec<u8>>> for CertPool {
-    fn from(v: Vec<Vec<u8>>) -> CertPool {
-        CertPool(v)
+    fn from(certificates: Vec<Vec<u8>>) -> CertPool {
+        CertPool(certificates)
     }
 }
 
 impl From<CertPool> for Vec<Vec<u8>> {
-    fn from(p: CertPool) -> Vec<Vec<u8>> {
-        p.0
+    fn from(pool: CertPool) -> Vec<Vec<u8>> {
+        pool.0
     }
 }
 
@@ -46,7 +46,7 @@ impl CertPool {
     /// AddCert adds a DER encoded certificate to the pool (duplicates are ignored).
     pub fn add_cert<T: AsRef<[u8]>>(&mut self, der: T) {
         let der = der.as_ref();
-        if !self.0.iter().any(|c| c.as_slice() == der) {
+        if !self.0.iter().any(|certificate| certificate.as_slice() == der) {
             self.0.push(der.to_vec());
         }
     }
@@ -64,7 +64,7 @@ impl CertPool {
 
     /// Equal reports whether two pools contain the same certificates.
     pub fn equal(&self, other: &CertPool) -> bool {
-        self.0.len() == other.0.len() && self.0.iter().all(|c| other.0.contains(c))
+        self.0.len() == other.0.len() && self.0.iter().all(|certificate| other.0.contains(certificate))
     }
 
     /// Len returns the number of certificates in the pool.
@@ -76,7 +76,7 @@ impl CertPool {
     pub fn to_root_cert_store(&self) -> rustls::RootCertStore {
         let mut store = rustls::RootCertStore::empty();
         let ders: Vec<rustls::pki_types::CertificateDer<'static>> =
-            self.0.iter().map(|c| rustls::pki_types::CertificateDer::from(c.clone())).collect();
+            self.0.iter().map(|certificate| rustls::pki_types::CertificateDer::from(certificate.clone())).collect();
         store.add_parsable_certificates(ders);
         store
     }
@@ -117,7 +117,7 @@ pub fn get_root_c_as(certs_c_as_dir: &str) -> Result<CertPool> {
 
     // Open the file path and check whether its a regular file or a directory.
     let meta = match std::fs::metadata(certs_c_as_dir) {
-        Ok(m) => m,
+        Ok(metadata) => metadata,
         Err(ioe) => match ioe.kind() {
             // Return success if CA's directory is missing.
             std::io::ErrorKind::NotFound => return Ok(root_c_as),
@@ -140,7 +140,7 @@ pub fn get_root_c_as(certs_c_as_dir: &str) -> Result<CertPool> {
     let fis = read_dir(certs_c_as_dir)?;
     for file_info in fis {
         let ca_cert = match std::fs::read(std::path::Path::new(certs_c_as_dir).join(&file_info)) {
-            Ok(b) => b,
+            Ok(bytes) => bytes,
             Err(_) => {
                 // ignore files which are not readable.
                 continue;
@@ -155,12 +155,12 @@ pub fn get_root_c_as(certs_c_as_dir: &str) -> Result<CertPool> {
 /// readDir - returns the (sorted) names of all entries of the directory (directories get a trailing '/').
 pub(super) fn read_dir(dirname: &str) -> Result<Vec<String>> {
     let mut names = Vec::new();
-    for e in std::fs::read_dir(dirname)? {
-        let e = e?;
-        let mut name = e.file_name().to_string_lossy().to_string();
-        let is_dir = match e.file_type() {
-            Ok(t) if t.is_symlink() => std::fs::metadata(e.path()).map(|m| m.is_dir()).unwrap_or(false),
-            Ok(t) => t.is_dir(),
+    for entry in std::fs::read_dir(dirname)? {
+        let entry = entry?;
+        let mut name = entry.file_name().to_string_lossy().to_string();
+        let is_dir = match entry.file_type() {
+            Ok(file_type) if file_type.is_symlink() => std::fs::metadata(entry.path()).map(|metadata| metadata.is_dir()).unwrap_or(false),
+            Ok(file_type) => file_type.is_dir(),
             Err(_) => false,
         };
         if is_dir {
@@ -178,10 +178,10 @@ pub(super) fn read_dir(dirname: &str) -> Result<Vec<String>> {
 
 pub(super) type SigStream = tokio::signal::unix::Signal;
 
-pub(super) async fn recv_sig(s: &mut Option<SigStream>) {
-    match s {
-        Some(s) => {
-            s.recv().await;
+pub(super) async fn recv_sig(stream: &mut Option<SigStream>) {
+    match stream {
+        Some(stream) => {
+            stream.recv().await;
         }
         None => std::future::pending::<()>().await,
     }
@@ -218,7 +218,7 @@ pub(super) fn spawn_reloader(
         };
         rt.block_on(async move {
             let mut sigs: Option<SigStream> =
-                sig.and_then(|s| tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(s)).ok());
+                sig.and_then(|signal| tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(signal)).ok());
             mark_sighup_reload(sig, sigs.is_some());
             let mut last = std::time::Instant::now();
             loop {
@@ -226,8 +226,8 @@ pub(super) fn spawn_reloader(
                     _ = token.cancelled() => return,
                     _ = tokio::time::sleep(Duration::from_millis(500)) => {
                         if let Some(f) = &interval {
-                            let d = f();
-                            if d > Duration::ZERO && last.elapsed() >= d {
+                            let duration = f();
+                            if duration > Duration::ZERO && last.elapsed() >= duration {
                                 reload();
                                 last = std::time::Instant::now();
                             }
@@ -259,8 +259,8 @@ pub(super) struct CertificateInner<T> {
 
 impl<T> CertificateInner<T> {
     pub(super) fn reload(&self) -> Result<()> {
-        let c = (self.load_cert)(&self.cert_file, &self.key_file)?;
-        *self.cert.write() = Arc::new(c);
+        let certificate = (self.load_cert)(&self.cert_file, &self.key_file)?;
+        *self.cert.write() = Arc::new(certificate);
         Ok(())
     }
 }
@@ -283,13 +283,13 @@ where
     F: Fn(&str, &str) -> Result<T> + Send + Sync + 'static,
 {
     let load_cert: LoadX509KeyPairFunc<T> = Arc::new(load_cert);
-    let c = load_cert(cert_file, key_file)?;
+    let certificate = load_cert(cert_file, key_file)?;
     Ok(Certificate {
         inner: Arc::new(CertificateInner {
             cert_file: cert_file.to_string(),
             key_file: key_file.to_string(),
             load_cert,
-            cert: PLRwLock::new(Arc::new(c)),
+            cert: PLRwLock::new(Arc::new(certificate)),
         }),
     })
 }
@@ -353,7 +353,7 @@ where
 {
     let load_cert: LoadX509KeyPairFunc<TlsCertificate> = Arc::new(load_cert);
     let l2 = load_cert.clone();
-    let cert = new_certificate(cert_file, key_file, move |c: &str, k: &str| l2(c, k))?;
+    let cert = new_certificate(cert_file, key_file, move |cert_path: &str, k: &str| l2(cert_path, k))?;
     let token = ctx.clone().to_token().clone();
     let inner = Arc::new(ManagerInner {
         ctx: token.clone(),
@@ -371,8 +371,8 @@ where
         Some(Arc::new(move || Duration::from_nanos(i1.reload_nanos.load(Ordering::Relaxed)))),
         None,
         Arc::new(move || {
-            for c in i2.certs.read().iter() {
-                let _ = c.reload();
+            for certificate in i2.certs.read().iter() {
+                let _ = certificate.reload();
             }
         }),
     );

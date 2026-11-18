@@ -35,13 +35,13 @@ impl Surface {
     }
 
     pub fn claims(&self, method: &hyper::Method, uri: &hyper::Uri, headers: &hyper::HeaderMap) -> bool {
-        self.prefixes.iter().any(|p| uri.path().starts_with(p)) && self.filter.as_ref().is_none_or(|f| f(method, uri, headers))
+        self.prefixes.iter().any(|prefix| uri.path().starts_with(prefix)) && self.filter.as_ref().is_none_or(|f| f(method, uri, headers))
     }
 }
 
 /// The surface that serves `path`, if any.
 pub(super) fn surface_for<'a>(surfaces: &'a [Surface], req: &hyper::Request<hyper::body::Incoming>) -> Option<&'a Surface> {
-    surfaces.iter().find(|s| s.claims(req.method(), req.uri(), req.headers()))
+    surfaces.iter().find(|surface| surface.claims(req.method(), req.uri(), req.headers()))
 }
 
 /// Request extension of every request a surface serves: what the connection knows.
@@ -128,8 +128,8 @@ impl ReqEnd {
 impl Drop for ReqEnd {
     fn drop(&mut self) {
         self.ctx.cancel();
-        if let Some(c) = self.count.take() {
-            c.fetch_sub(1, Ordering::SeqCst);
+        if let Some(counter) = self.count.take() {
+            counter.fetch_sub(1, Ordering::SeqCst);
         }
         if let Some(body) = self.drain.take()
             && (!self.expect100 || body.was_polled())
@@ -166,11 +166,11 @@ pub(super) fn shutdown_reply(guard: ReqGuard) -> hyper::Response<GuardedBody> {
 
 /// Counts a request in at the gate. False: the server is shutting down and the request is to be refused.
 pub(super) fn enter_gate(gate: &Option<SurfaceGate>) -> bool {
-    let Some(g) = gate else { return true };
-    if g.in_shutdown.load(Ordering::SeqCst) != 0 {
+    let Some(active_gate) = gate else { return true };
+    if active_gate.in_shutdown.load(Ordering::SeqCst) != 0 {
         return false;
     }
-    g.request_count.fetch_add(1, Ordering::SeqCst);
+    active_gate.request_count.fetch_add(1, Ordering::SeqCst);
     true
 }
 
@@ -203,10 +203,10 @@ pub(super) struct Admitted {
 pub(super) fn admit(ci: &ConnInfo, gate: Option<SurfaceGate>, req: hyper::Request<hyper::body::Incoming>, expect100: bool) -> Admitted {
     let (mut parts, body) = req.into_parts();
     let (body, drain) = share_body(body);
-    let polled = drain.as_ref().map(|d| d.1.clone()).unwrap_or_default();
+    let polled = drain.as_ref().map(|drained| drained.1.clone()).unwrap_or_default();
     let req_ctx = ci.ctx.child();
     parts.extensions.insert(ConnMeta::of(ci, req_ctx.clone()));
-    let end = ReqEnd { ctx: req_ctx, drain, count: gate.map(|g| g.request_count), expect100 };
+    let end = ReqEnd { ctx: req_ctx, drain, count: gate.map(|gate| gate.request_count), expect100 };
     Admitted { request: hyper::Request::from_parts(parts, body), end, polled }
 }
 
@@ -219,7 +219,7 @@ pub(super) fn admit_front(
 ) -> (hyper::Request<hyper::body::Incoming>, ReqEnd) {
     let req_ctx = ci.ctx.child();
     req.extensions_mut().insert(ConnMeta::of(ci, req_ctx.clone()));
-    (req, ReqEnd { ctx: req_ctx, drain: None, count: gate.map(|g| g.request_count), expect100: false })
+    (req, ReqEnd { ctx: req_ctx, drain: None, count: gate.map(|gate| gate.request_count), expect100: false })
 }
 
 /// The answer of a service as a response the connection can send: the end of the request travels with its body.
@@ -237,7 +237,7 @@ pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::
     }
     let Admitted { request, end, .. } = admit(&ci, gate, req, false);
     let resp = match surface.router.oneshot(request).await {
-        Ok(r) => r,
+        Ok(result) => result,
         Err(never) => match never {},
     };
     guarded(resp, guard, end)

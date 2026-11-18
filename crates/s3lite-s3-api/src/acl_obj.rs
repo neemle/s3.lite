@@ -51,7 +51,7 @@ async fn allow(context: &Cx, action: policy::Action) -> S3Result<()> {
 }
 
 async fn require_object(context: &Cx, bucket: &str, key: &str) -> S3Result<()> {
-    context.objects.get_object_info(&context.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|e| context.fail(&e))
+    context.objects.get_object_info(&context.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|error| context.fail(&error))
 }
 
 /// Without the canned ACL header the body must grant FULL_CONTROL first.
@@ -59,7 +59,7 @@ fn check_policy(context: &Cx, input: &PutObjectAclInput) -> S3Result<()> {
     let Some(policy) = &input.access_control_policy else {
         return Err(context.deny(ERR_MALFORMED_XML));
     };
-    let first = policy.grants.as_ref().and_then(|g| g.first());
-    let full = first.and_then(|g| g.permission.as_ref()).is_some_and(|p| p.as_str() == Permission::FULL_CONTROL);
+    let first = policy.grants.as_ref().and_then(|grant| grant.first());
+    let full = first.and_then(|grant| grant.permission.as_ref()).is_some_and(|permission| permission.as_str() == Permission::FULL_CONTROL);
     if full { Ok(()) } else { Err(context.deny(ERR_NOT_IMPLEMENTED)) }
 }

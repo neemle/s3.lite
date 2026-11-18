@@ -221,9 +221,9 @@ impl std::error::Error for RestError {}
 /// Given a string of the form "host", "host:port", or "[ipv6::address]:port",
 /// return true if the string includes a port.
 pub fn has_port(text: &str) -> bool {
-    let a: i64 = text.rfind(':').map(|v| v as i64).unwrap_or(-1);
-    let b: i64 = text.rfind(']').map(|v| v as i64).unwrap_or(-1);
-    a > b
+    let colon: i64 = text.rfind(':').map(|position| position as i64).unwrap_or(-1);
+    let bracket: i64 = text.rfind(']').map(|position| position as i64).unwrap_or(-1);
+    colon > bracket
 }
 
 /// removeEmptyPort strips the empty port in ":port" to ""
@@ -237,14 +237,14 @@ pub fn remove_empty_port(host: &str) -> String {
 
 /// path.Join(a, b) - joins and Cleans.
 pub(super) fn path_join(element: &[&str]) -> String {
-    let joined: Vec<&str> = element.iter().copied().filter(|e| !e.is_empty()).collect();
+    let joined: Vec<&str> = element.iter().copied().filter(|segment| !segment.is_empty()).collect();
     if joined.is_empty() {
         return String::new();
     }
-    let p = joined.join("/");
-    let rooted = p.starts_with('/');
+    let path = joined.join("/");
+    let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
+    for seg in path.split('/') {
         match seg {
             "" | "." => {}
             ".." => {
@@ -257,7 +257,7 @@ pub(super) fn path_join(element: &[&str]) -> String {
                     out.push("..");
                 }
             }
-            s => out.push(s),
+            part => out.push(part),
         }
     }
     let mut res = out.join("/");
@@ -279,17 +279,17 @@ pub(super) fn url_values_encode(values: &HashMap<String, Vec<String>>) -> String
     keys.sort();
     let mut ser = url::form_urlencoded::Serializer::new(String::new());
     for k in keys {
-        for v in &values[k] {
-            ser.append_pair(k, v);
+        for value in &values[k] {
+            ser.append_pair(k, value);
         }
     }
     ser.finish()
 }
 
-pub(super) fn unix_nano(t: SystemTime) -> i64 {
-    match t.duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => d.as_nanos() as i64,
-        Err(e) => -(e.duration().as_nanos() as i64),
+pub(super) fn unix_nano(time: SystemTime) -> i64 {
+    match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(elapsed) => elapsed.as_nanos() as i64,
+        Err(error) => -(error.duration().as_nanos() as i64),
     }
 }
 
@@ -303,14 +303,14 @@ impl Client {
     }
 
     /// Copied from http.NewRequest but implemented to ensure we reuse `url.URL` instance.
-    pub fn new_request(&self, ctx: &CancellationToken, method: &str, u: url::Url, body: Option<RequestBody>) -> Result<HttpRequest> {
-        let host = u.host_str().map(|h| match u.port() {
-            Some(p) => format!("{}:{}", h, p),
-            None => h.to_string(),
+    pub fn new_request(&self, ctx: &CancellationToken, method: &str, target_url: url::Url, body: Option<RequestBody>) -> Result<HttpRequest> {
+        let host = target_url.host_str().map(|host| match target_url.port() {
+            Some(port) => format!("{}:{}", host, port),
+            None => host.to_string(),
         }).unwrap_or_default();
         let mut request = HttpRequest {
             method: method.to_string(),
-            url: u,
+            url: target_url,
             proto: "HTTP/1.1".to_string(),
             proto_major: 1,
             proto_minor: 1,
@@ -330,24 +330,24 @@ impl Client {
                 request.body = Some(Box::new(NopCloser(std::io::Cursor::new(buffer.clone()))));
                 request.content_length = buffer.len() as i64;
                 request.get_body = Some(Arc::new(move || {
-                    let r = std::io::Cursor::new(buffer.clone());
-                    Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
+                    let cursor = std::io::Cursor::new(buffer.clone());
+                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::BytesReader(snapshot)) => {
                 request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
                 request.content_length = snapshot.len() as i64;
                 request.get_body = Some(Arc::new(move || {
-                    let r = std::io::Cursor::new(snapshot.clone());
-                    Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
+                    let cursor = std::io::Cursor::new(snapshot.clone());
+                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::StringsReader(snapshot)) => {
                 request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
                 request.content_length = snapshot.len() as i64;
                 request.get_body = Some(Arc::new(move || {
-                    let r = std::io::Cursor::new(snapshot.clone());
-                    Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
+                    let cursor = std::io::Cursor::new(snapshot.clone());
+                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::Reader(rc)) => {

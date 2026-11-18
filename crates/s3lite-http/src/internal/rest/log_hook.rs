@@ -50,7 +50,7 @@ fn fill_placeholders(message: &str, args: &[&dyn Display]) -> String {
     while let Some(i) = rest.find("%s") {
         out.push_str(&rest[..i]);
         match args.next() {
-            Some(a) => out.push_str(&a.to_string()),
+            Some(argument) => out.push_str(&argument.to_string()),
             None => out.push_str("%s"),
         }
         rest = &rest[i + 2..];

@@ -65,7 +65,7 @@ impl Read {
         if crypto::S3.is_requested(&context.head.headers) || crypto::S3KMS.is_requested(&context.head.headers) {
             return Err(context.deny(ERR_BAD_REQUEST));
         }
-        let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|e| context.fail(&e))?;
+        let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|error| context.fail(&error))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
         let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous: request.credentials.is_none() };
         reader.authenticate(potential).await?;
@@ -94,7 +94,7 @@ impl Read {
             return code;
         }
         match self.cx.objects.get_object_info(&self.cx.ctx, &self.bucket, &self.key, self.opts.clone()).await {
-            Err(e) if to_api_error(&self.cx.ctx, &e).code == "NoSuchKey" => ERR_NO_SUCH_KEY,
+            Err(error) if to_api_error(&self.cx.ctx, &error).code == "NoSuchKey" => ERR_NO_SUCH_KEY,
             _ => code,
         }
     }
@@ -119,7 +119,7 @@ impl Read {
             return Ok(());
         }
         let context = &self.cx;
-        self.opts = get_opts(&context.state.buckets, &context.ctx, &context.head, &self.bucket, &self.key).await.map_err(|e| context.fail(&e))?;
+        self.opts = get_opts(&context.state.buckets, &context.ctx, &context.head, &self.bucket, &self.key).await.map_err(|error| context.fail(&error))?;
         Ok(())
     }
 
@@ -135,7 +135,7 @@ impl Read {
         }
         match parse_request_range_spec(&header) {
             Ok(rs) => Ok(Some(rs)),
-            Err(e) if s3lite_errkit::has(&e, &RequestError::InvalidRange) => Err(self.cx.deny(ERR_INVALID_RANGE)),
+            Err(error) if s3lite_errkit::has(&error, &RequestError::InvalidRange) => Err(self.cx.deny(ERR_INVALID_RANGE)),
             Err(_) => Ok(None),
         }
     }
@@ -174,8 +174,8 @@ impl Read {
         let context = &self.cx;
         let state = context.state;
         let Ok(lc) = state.ilm.lifecycle_sys.get_value(&self.bucket).await else { return Ok(()) };
-        let locks = state.buckets.bucket_object_lock_sys.get_value(&self.bucket).await.map_err(|e| context.fail(&e))?;
-        let replication = get_replication_config(&state.buckets, &context.ctx, &self.bucket).await.map_err(|e| context.fail(&e))?;
+        let locks = state.buckets.bucket_object_lock_sys.get_value(&self.bucket).await.map_err(|error| context.fail(&error))?;
+        let replication = get_replication_config(&state.buckets, &context.ctx, &self.bucket).await.map_err(|error| context.fail(&error))?;
         let event = eval_action_from_lifecycle(&context.ctx, lc, locks, replication.as_ref(), oi.clone()).await;
         let (info, event) = recheck_read_expiry(state, &context.ctx, &context.objects, oi.clone(), event).await;
         if !event.action.delete() {
@@ -208,11 +208,11 @@ impl Read {
         if context.head.value(xhttp::AMZ_CHECKSUM_MODE) == "ENABLED" && self.rs.is_none() {
             // S3 silently drops checksums on range requests.
             let checksums = oi.decrypt_checksums(&context.state.cfg, self.opts.part_number, &context.head.headers).await.0.unwrap_or_default();
-            { let h = &mut *w; hash::add_checksum_header(h, &checksums); }
+            { let headers = &mut *w; hash::add_checksum_header(headers, &checksums); }
         }
         let tagged = !oi.user_tags.is_empty();
         self.opts.tagging_count = tagged && can_return_object_tags_header(&context.auth(), &context.ctx, &context.head, &self.opts.version_id, &oi.user_tags).await;
-        set_object_headers(&HeaderEnv { app: context.state, ctx: &context.ctx }, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|e| context.fail(&e))?;
+        set_object_headers(&HeaderEnv { app: context.state, ctx: &context.ctx }, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|error| context.fail(&error))?;
         if self.opts.part_number > 0 && !oi.parts.is_empty() {
             set_parts_count_headers(w, oi);
         }
@@ -233,9 +233,9 @@ impl Read {
             marker_headers(&mut headers, oi, exclusive);
             self.queue_heal(oi).await;
         }
-        let mut e = self.cx.fail(err);
-        e.set_headers(headers);
-        e
+        let mut error = self.cx.fail(err);
+        error.set_headers(headers);
+        error
     }
 }
 
@@ -274,9 +274,9 @@ pub(crate) async fn access_event(context: &Cx, bucket: &str, name: event::Name, 
 /// `setHeadGetRespHeaders`: the `response-*` query parameters replace the stored headers.
 fn response_overrides(w: &mut HeaderMap, form: &s3lite_urlkit::Values) {
     for (parameter, header) in RESPONSE_OVERRIDES {
-        let values = form.iter().find(|(k, _)| k.eq_ignore_ascii_case(parameter)).map(|(_, v)| v.join(","));
-        if let Some(v) = values {
-            xhttp::hdr::set(w, header, v);
+        let values = form.iter().find(|(k, _)| k.eq_ignore_ascii_case(parameter)).map(|(_, value)| value.join(","));
+        if let Some(value) = values {
+            xhttp::hdr::set(w, header, value);
         }
     }
 }

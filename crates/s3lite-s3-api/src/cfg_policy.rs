@@ -54,11 +54,11 @@ fn checked_policy(context: &Cx, bucket: &str, document: &str) -> S3Result<Vec<u8
         return Err(context.deny(ERR_POLICY_TOO_LARGE));
     }
     let parsed = parse_bucket_policy_strict_bytes(document.as_bytes(), bucket)
-        .map_err(|e| api_error(ERR_MALFORMED_XML, Some("MalformedPolicy"), e.to_string()))?;
+        .map_err(|error| api_error(ERR_MALFORMED_XML, Some("MalformedPolicy"), error.to_string()))?;
     if parsed.version.is_empty() {
         return Err(context.deny(ERR_POLICY_INVALID_VERSION));
     }
-    let canonical = canonical_bucket_policy(&parsed).map_err(|e| context.fail(&e))?;
+    let canonical = canonical_bucket_policy(&parsed).map_err(|error| context.fail(&error))?;
     Ok(canonical.unwrap_or_default())
 }
 
@@ -72,7 +72,7 @@ pub(crate) async fn delete_bucket_policy(
     let updated_at = sys
         .delete(&context.ctx, &bucket, BUCKET_POLICY_CONFIG)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_POLICY.to_string(),
         bucket: bucket,
@@ -95,11 +95,11 @@ pub(crate) async fn get_bucket_policy(
         .policy_sys
         .get_value(&bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let data = canonical_bucket_policy(&config)
-        .map_err(|e| context.fail(&e))?
+        .map_err(|error| context.fail(&error))?
         .unwrap_or_default();
-    let document = String::from_utf8(data).map_err(|e| context.fail(&anyhow::Error::new(e)))?;
+    let document = String::from_utf8(data).map_err(|error| context.fail(&anyhow::Error::new(error)))?;
     let mut response = S3Response::new(GetBucketPolicyOutput { policy: Some(document) });
     response.headers
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));

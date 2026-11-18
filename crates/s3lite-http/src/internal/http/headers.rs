@@ -217,8 +217,8 @@ pub const NEUTRAL_REQUEST_HEADERS: [(&str, &str); 2] = [
 /// request carries both.
 pub fn alias_request_headers(headers: &mut http::HeaderMap) {
     for (neutral, upstream) in NEUTRAL_REQUEST_HEADERS {
-        if let Some(v) = headers.get(neutral).cloned() {
-            headers.insert(upstream, v);
+        if let Some(header_value) = headers.get(neutral).cloned() {
+            headers.insert(upstream, header_value);
         }
     }
 }

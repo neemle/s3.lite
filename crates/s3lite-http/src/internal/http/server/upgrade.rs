@@ -26,8 +26,8 @@ pub(super) struct UpgradedIoAdapter {
 
 impl Drop for UpgradedIoAdapter {
     fn drop(&mut self) {
-        if let Some(c) = self.cancel.take() {
-            c.cancel();
+        if let Some(cancel) = self.cancel.take() {
+            cancel.cancel();
         }
     }
 }

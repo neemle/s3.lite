@@ -102,7 +102,7 @@ fn panicked(payload: Box<dyn Any + Send>) -> Response {
         logger::info(&format!("request refused: {not_ready}"), &[]);
         return errdoc::of_code(ERR_SERVER_NOT_INITIALIZED);
     }
-    let text = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()));
+    let text = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_string()));
     let stack = std::backtrace::Backtrace::force_capture();
     logger::error(&format!("panic: {}\n{stack}", text.unwrap_or_default()), &[]);
     errdoc::of_code(ERR_INTERNAL_ERROR)

@@ -109,7 +109,7 @@ fn header_size(head: &ReqHead) -> Result<(), Reject> {
     let (mut size, mut user) = (0usize, 0usize);
     for key in head.headers.keys() {
         let key = key.as_str();
-        let length = key.len() + head.headers.get_all(key).iter().map(|v| v.len()).sum::<usize>();
+        let length = key.len() + head.headers.get_all(key).iter().map(|header_value| header_value.len()).sum::<usize>();
         size += length;
         if USER_METADATA_KEY_PREFIXES.iter().any(|prefix| strings_has_prefix_fold(key, prefix)) {
             user += length;
@@ -132,7 +132,7 @@ fn host(call: &Call) -> Result<(), Reject> {
 
 /// `.` and `..` components in the path and in the values of the query (a delimiter may be `.` or `..`).
 fn path_components(head: &ReqHead) -> Result<(), Reject> {
-    let bad_query = head.form().iter().any(|(k, values)| k != "delimiter" && values.iter().any(|v| has_bad_path_component(v)));
+    let bad_query = head.form().iter().any(|(k, values)| k != "delimiter" && values.iter().any(|value| has_bad_path_component(value)));
     if has_bad_path_component(&head.url.path) || bad_query {
         return Err(Reject::of(ERR_INVALID_RESOURCE_NAME, Counter::Invalid));
     }

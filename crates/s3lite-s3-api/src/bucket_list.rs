@@ -23,7 +23,7 @@ pub(crate) async fn list_buckets(request: S3Request<ListBucketsInput>) -> S3Resu
     if code != ERR_NONE && code != ERR_ACCESS_DENIED {
         return Err(context.deny(code));
     }
-    let mut all = context.objects.list_buckets(&context.ctx, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    let mut all = context.objects.list_buckets(&context.ctx, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     if code == ERR_ACCESS_DENIED {
         all = visible(&context, &caller, all).await;
         if all.is_empty() {
@@ -60,12 +60,12 @@ impl Paging {
         if !self.region.is_empty() && self.region != region {
             return (Vec::new(), None);
         }
-        all.sort_by(|a, b| a.name.cmp(&b.name));
+        all.sort_by(|left, right| left.name.cmp(&right.name));
         let mut rest: Vec<BucketInfo> =
-            all.into_iter().filter(|b| b.name.starts_with(&self.prefix) && b.name > self.after).collect();
+            all.into_iter().filter(|bucket| bucket.name.starts_with(&self.prefix) && bucket.name > self.after).collect();
         let more = rest.len() > self.max;
         rest.truncate(self.max);
-        let next = more.then(|| rest.last().map(|b| b.name.clone())).flatten();
+        let next = more.then(|| rest.last().map(|bucket| bucket.name.clone())).flatten();
         (rest, next)
     }
 }
@@ -75,9 +75,9 @@ fn output(context: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutpu
     let (shown, next) = page.select(all, &region);
     let buckets = shown
         .iter()
-        .map(|b| Bucket {
-            name: Some(b.name.clone()),
-            creation_date: Some(ts(&b.created)),
+        .map(|bucket| Bucket {
+            name: Some(bucket.name.clone()),
+            creation_date: Some(ts(&bucket.created)),
             bucket_region: Some(region.clone()),
             ..Default::default()
         })
@@ -106,9 +106,9 @@ async fn visible(context: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<Buc
         ..Default::default()
     };
     let mut out = Vec::new();
-    for b in all {
-        if iam.is_allowed(args(&b.name, policy::LIST_BUCKET_ACTION)).await || iam.is_allowed(args(&b.name, policy::GET_BUCKET_LOCATION_ACTION)).await {
-            out.push(b);
+    for bucket in all {
+        if iam.is_allowed(args(&bucket.name, policy::LIST_BUCKET_ACTION)).await || iam.is_allowed(args(&bucket.name, policy::GET_BUCKET_LOCATION_ACTION)).await {
+            out.push(bucket);
         }
     }
     out

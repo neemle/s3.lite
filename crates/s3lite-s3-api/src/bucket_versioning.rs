@@ -21,8 +21,8 @@ pub(crate) async fn get_bucket_versioning(
 ) -> S3Result<S3Response<GetBucketVersioningOutput>> {
     let bucket = &request.input.bucket;
     let context = Cx::of("GetBucketVersioning", &request, bucket, "")?;
-    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
-    let config = context.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
+    let config = context.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
     let status = non_empty(&config.status).map(BucketVersioningStatus::from);
     let mut response = S3Response::new(GetBucketVersioningOutput { status, ..Default::default() });
     if config.prefixes_excluded() {
@@ -33,7 +33,7 @@ pub(crate) async fn get_bucket_versioning(
             excluded_prefixes: excluded_prefixes_dto(&config.excluded_prefixes),
             ..Default::default()
         };
-        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|e| context.fail(&e))?));
+        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|error| context.fail(&error))?));
     }
     Ok(response)
 }
@@ -52,7 +52,7 @@ pub(crate) async fn put_bucket_versioning(
 /// The configuration of the request: `Enabled` or `Suspended` with the prefixes and folders it excludes from versioning (the
 /// MFA delete switch is not supported).
 fn parse(dto: &VersioningConfiguration) -> S3Result<Versioning> {
-    let status = dto.status.as_ref().map(|s| s.as_str().to_string()).unwrap_or_default();
+    let status = dto.status.as_ref().map(|status| status.as_str().to_string()).unwrap_or_default();
     let excluded_prefixes = dto
         .excluded_prefixes
         .iter()
@@ -119,7 +119,7 @@ async fn store(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> 
 
 /// Writes the configuration into the metadata of the bucket and returns the parsed result.
 async fn save_in_bucket_metadata(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
-    let data = s3lite_xmlio::marshal(wanted).map_err(|e| context.fail(&e))?;
+    let data = s3lite_xmlio::marshal(wanted).map_err(|error| context.fail(&error))?;
     let buckets = &context.state.buckets.bucket_metadata_sys;
     let (updated, failure) = buckets.update_and_parse_metadata(&context.ctx, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, None).await;
     match failure {

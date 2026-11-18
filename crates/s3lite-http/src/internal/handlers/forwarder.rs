@@ -62,12 +62,12 @@ impl BufPool {
         let bufp = self.pool.get_value();
         match bufp {
             None => Vec::with_capacity(self.sz),
-            Some(mut b) => {
-                if b.capacity() < self.sz {
+            Some(mut buffer) => {
+                if buffer.capacity() < self.sz {
                     return Vec::with_capacity(self.sz);
                 }
-                b.resize(self.sz, 0); // (*bufp)[:b.sz]
-                *b
+                buffer.resize(self.sz, 0); // (*bufp)[:b.sz]
+                *buffer
             }
         }
     }
@@ -121,12 +121,12 @@ impl Forwarder {
             .await;
         match res {
             Ok(resp) => {
-                let mut b = http::Response::builder().status(resp.status());
-                for (k, v) in resp.headers().iter() {
-                    b = b.header(k, v);
+                let mut builder = http::Response::builder().status(resp.status());
+                for (k, header_value) in resp.headers().iter() {
+                    builder = builder.header(k, header_value);
                 }
                 let body = resp.bytes().await.unwrap_or_default();
-                b.body(body).unwrap()
+                builder.body(body).unwrap()
             }
             Err(err) => {
                 let err = Error::from(err);
@@ -168,10 +168,10 @@ impl Forwarder {
         parts.scheme = target.scheme().cloned();
         parts.authority = target.authority().cloned();
 
-        let u = self.get_url_from_request(out_req);
+        let url = self.get_url_from_request(out_req);
 
         // outReq.URL.Path = u.Path; RawPath = u.RawPath; RawQuery = u.RawQuery
-        parts.path_and_query = u.path_and_query().cloned();
+        parts.path_and_query = url.path_and_query().cloned();
         // outReq.RequestURI = "" // Outgoing request should not have RequestURI
         if let Ok(uri) = http::Uri::from_parts(parts) {
             *out_req.uri_mut() = uri;
@@ -180,9 +180,9 @@ impl Forwarder {
         // Do not pass client Host header unless requested.
         if !self.pass_host {
             // outReq.Host = target.Host
-            if let Some(a) = target.authority()
-                && let Ok(v) = http::HeaderValue::from_str(a.as_str()) {
-                    out_req.headers_mut().insert(http::header::HOST, v);
+            if let Some(authority) = target.authority()
+                && let Ok(header_value) = http::HeaderValue::from_str(authority.as_str()) {
+                    out_req.headers_mut().insert(http::header::HOST, header_value);
                 }
         }
 
@@ -227,11 +227,11 @@ fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String)) 
 }
 
 // setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
-fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, v: &str) {
+fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, value: &str) {
     if headers.get(key).is_none_or(|old| old.is_empty())
-        && let Ok(v) = http::HeaderValue::from_str(v)
+        && let Ok(header_value) = http::HeaderValue::from_str(value)
     {
-        headers.insert(key, v);
+        headers.insert(key, header_value);
     }
 }
 

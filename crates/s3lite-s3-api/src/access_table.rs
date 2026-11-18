@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn every_name_in_the_tables_is_listed_once_per_action() {
         for (i, (op, action)) in PLAIN_ACTIONS.iter().enumerate() {
-            assert!(!PLAIN_ACTIONS[i + 1..].iter().any(|(o, a)| o == op && a == action), "{op} twice with one action");
+            assert!(!PLAIN_ACTIONS[i + 1..].iter().any(|(other_operation, other_action)| other_operation == op && other_action == action), "{op} twice with one action");
         }
     }
 }

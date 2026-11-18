@@ -24,7 +24,7 @@ pub(crate) async fn put_bucket_cors(request: S3Request<PutBucketCorsInput>) -> S
     let data = validated(&request.input.cors_configuration)?;
     let updated_at = update_local_bucket_cors_metadata(SrDeps::of(context.state), &context.objects, &bucket, Some(data.clone()))
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     // The XML travels base64 encoded so the site replication payload has no encoding trouble.
     let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
@@ -53,7 +53,7 @@ fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
         .map_err(|_| malformed("The XML you provided was not well-formed"))?;
     config
         .ensure_valid()
-        .map_err(|e| api_error(ERR_MALFORMED_XML, None, e.to_string()))?;
+        .map_err(|error| api_error(ERR_MALFORMED_XML, None, error.to_string()))?;
     Ok(xml)
 }
 
@@ -63,8 +63,8 @@ pub(crate) async fn get_bucket_cors(request: S3Request<GetBucketCorsInput>) -> S
     require_bucket(&context, &bucket).await?;
     let (xml, _) = match context.state.buckets.bucket_metadata_sys.get_cors_config_xml(&bucket).await {
         Ok(found) => found,
-        Err(e) if s3lite_errkit::has(&e, &ConfigError::NotFound) => return Err(context.deny(ERR_NO_SUCH_CORS_CONFIGURATION)),
-        Err(e) => return Err(context.fail(&e)),
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(context.deny(ERR_NO_SUCH_CORS_CONFIGURATION)),
+        Err(error) => return Err(context.fail(&error)),
     };
     let dto: CORSConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetBucketCorsOutput {
@@ -80,7 +80,7 @@ pub(crate) async fn delete_bucket_cors(
     require_bucket(&context, &bucket).await?;
     let updated_at = update_local_bucket_cors_metadata(SrDeps::of(context.state), &context.objects, &bucket, None)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let metadata = SRBucketMeta {
         type_: SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
         bucket: bucket,

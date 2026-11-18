@@ -32,12 +32,12 @@ pub(crate) async fn create_bucket(request: S3Request<CreateBucketInput>) -> S3Re
         require_lock_permissions(&context).await?;
     }
     let options = MakeBucketOptions { lock_enabled: lock, ..Default::default() };
-    if let Err(e) = context.objects.make_bucket(&context.ctx, &bucket, options.clone()).await {
+    if let Err(error) = context.objects.make_bucket(&context.ctx, &bucket, options.clone()).await {
         // The site replication hook runs for a bucket that exists locally too, so every site gets it.
-        if s3lite_errkit::find::<_, s3lite_types::cmd::BucketExists>(&e).is_some() {
+        if s3lite_errkit::find::<_, s3lite_types::cmd::BucketExists>(&error).is_some() {
             let _ = context.state.repl.site_replication_sys.make_bucket_hook(&bucket, options).await;
         }
-        return Err(context.fail(&e));
+        return Err(context.fail(&error));
     }
     context.state.notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, &bucket).await;
     repl_log_if(&context.ctx, context.state.repl.site_replication_sys.make_bucket_hook(&bucket, options).await, &[]);
@@ -50,8 +50,8 @@ fn check_location(context: &Cx, input: &CreateBucketInput) -> S3Result<()> {
     let wanted = input
         .create_bucket_configuration
         .as_ref()
-        .and_then(|c| c.location_constraint.as_ref())
-        .map(|l| l.as_str().to_string())
+        .and_then(|configuration| configuration.location_constraint.as_ref())
+        .map(|location| location.as_str().to_string())
         .unwrap_or_default();
     let location = if wanted.is_empty() { context.state.cfg.site.read().region() } else { wanted };
     if is_valid_location(&context.state.cfg, &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
@@ -90,7 +90,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
 
 pub(crate) async fn head_bucket(request: S3Request<HeadBucketInput>) -> S3Result<S3Response<HeadBucketOutput>> {
     let context = Cx::of("HeadBucket", &request, &request.input.bucket, "")?;
-    context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let region = non_empty(&context.state.cfg.site.read().region()).unwrap_or_else(|| DEFAULT_REGION.to_string());
     Ok(S3Response::new(HeadBucketOutput { bucket_region: Some(region), ..Default::default() }))
 }
@@ -100,7 +100,7 @@ pub(crate) async fn get_bucket_location(
     request: S3Request<GetBucketLocationInput>,
 ) -> S3Result<S3Response<GetBucketLocationOutput>> {
     let context = Cx::of("GetBucketLocation", &request, &request.input.bucket, "")?;
-    context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let region = context.state.cfg.site.read().region();
     let location_constraint = (region != GLOBAL_SRV_DEFAULT_REGION).then(|| BucketLocationConstraint::from(region));
     Ok(S3Response::new(GetBucketLocationOutput { location_constraint }))
@@ -109,13 +109,13 @@ pub(crate) async fn get_bucket_location(
 pub(crate) async fn delete_bucket(request: S3Request<DeleteBucketInput>) -> S3Result<S3Response<DeleteBucketOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("DeleteBucket", &request, &bucket, "")?;
-    context.objects.get_bucket_info(&context.ctx, &bucket, BucketOptions::default()).await.map_err(|e| context.fail(&e))?;
+    context.objects.get_bucket_info(&context.ctx, &bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let options = DeleteBucketOptions {
         sr_delete_op: get_sr_bucket_delete_op(context.state.repl.site_replication_sys.is_enabled()),
         ..Default::default()
     };
-    if let Err(e) = context.objects.delete_bucket(&context.ctx, &bucket, options).await {
-        return Err(not_empty_hint(&context, &bucket, &e).await);
+    if let Err(error) = context.objects.delete_bucket(&context.ctx, &bucket, options).await {
+        return Err(not_empty_hint(&context, &bucket, &error).await);
     }
     cleanup_metadata(&context, &bucket).await;
     announce(&context, &bucket, event::BUCKET_REMOVED).await;
@@ -123,10 +123,10 @@ pub(crate) async fn delete_bucket(request: S3Request<DeleteBucketInput>) -> S3Re
 }
 
 /// The error of a failed delete; a bucket that still holds versions says so (a client sees no object in a listing).
-async fn not_empty_hint(context: &Cx, bucket: &str, e: &anyhow::Error) -> S3Error {
-    let mut err = context.fail(e);
+async fn not_empty_hint(context: &Cx, bucket: &str, error: &anyhow::Error) -> S3Error {
+    let mut err = context.fail(error);
     let versions = &context.state.buckets.bucket_versioning_sys;
-    if s3lite_errkit::find::<_, BucketNotEmpty>(e).is_some() && (versions.enabled(bucket).await || versions.suspended(bucket).await) {
+    if s3lite_errkit::find::<_, BucketNotEmpty>(error).is_some() && (versions.enabled(bucket).await || versions.suspended(bucket).await) {
         err.set_message("The bucket you tried to delete is not empty. You must delete all versions in the bucket.");
     }
     err

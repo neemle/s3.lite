@@ -73,9 +73,9 @@ async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, checksums: &HashMap<Strin
         && !oi.name.is_empty()
         && let Ok(lc) = job.w.state.ilm.lifecycle_sys.get_value(&oi.bucket).await
     {
-        { let h = &mut *out; lc.set_prediction_headers(h, &oi.to_lifecycle_opts()); }
+        { let headers = &mut *out; lc.set_prediction_headers(headers, &oi.to_lifecycle_opts()); }
     }
-    { let h = &mut *out; hash::add_checksum_header(h, checksums); }
+    { let headers = &mut *out; hash::add_checksum_header(headers, checksums); }
 }
 
 /// The SSE parameters of the destination as response headers.
@@ -84,14 +84,14 @@ fn sse_headers(job: &Job, oi: &ObjectInfo, sink: &mut Sink) {
     if !encrypted {
         return;
     }
-    let (out, h) = (&mut sink.headers, &job.w.head.headers);
+    let (out, headers) = (&mut sink.headers, &job.w.head.headers);
     if kind == crypto::S3 {
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_AES);
     } else if kind == crypto::S3KMS {
         kms_headers(oi, out);
     } else if kind == crypto::SSEC {
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
+        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
+        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
     }
 }
 

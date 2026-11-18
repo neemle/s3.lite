@@ -7,12 +7,12 @@ use s3lite_msgp::{go_string_from_bytes, go_string_to_bytes};
 
 /// The first value of the header ("" when it is absent).
 pub fn get(headers: &HeaderMap, name: &str) -> String {
-    headers.get(name).map(|v| go_string_from_bytes(v.as_bytes())).unwrap_or_default()
+    headers.get(name).map(|header_value| go_string_from_bytes(header_value.as_bytes())).unwrap_or_default()
 }
 
 /// All values of the header in the order they were added.
 pub fn values(headers: &HeaderMap, name: &str) -> Vec<String> {
-    headers.get_all(name).iter().map(|v| go_string_from_bytes(v.as_bytes())).collect()
+    headers.get_all(name).iter().map(|header_value| go_string_from_bytes(header_value.as_bytes())).collect()
 }
 
 /// Every (name, value) pair, the name in lower case and the value as a Go string.
@@ -53,37 +53,37 @@ pub fn go_map(headers: &HeaderMap) -> GoMap {
 }
 
 /// The first value of a name in a [`GoMap`] ("" when it is absent).
-pub fn go_get(m: &GoMap, name: &str) -> String {
-    m.get(&canonical_key(name)).and_then(|v| v.first()).cloned().unwrap_or_default()
+pub fn go_get(map: &GoMap, name: &str) -> String {
+    map.get(&canonical_key(name)).and_then(|values| values.first()).cloned().unwrap_or_default()
 }
 
 /// All values of a name in a [`GoMap`], if it has the name.
-pub fn go_values<'a>(m: &'a GoMap, name: &str) -> Option<&'a Vec<String>> {
-    m.get(&canonical_key(name))
+pub fn go_values<'a>(map: &'a GoMap, name: &str) -> Option<&'a Vec<String>> {
+    map.get(&canonical_key(name))
 }
 
 /// Does the [`GoMap`] have the name?
-pub fn go_has(m: &GoMap, name: &str) -> bool {
-    m.contains_key(&canonical_key(name))
+pub fn go_has(map: &GoMap, name: &str) -> bool {
+    map.contains_key(&canonical_key(name))
 }
 
 /// Removes a name from a [`GoMap`].
-pub fn go_remove(m: &mut GoMap, name: &str) {
-    m.remove(&canonical_key(name));
+pub fn go_remove(map: &mut GoMap, name: &str) {
+    map.remove(&canonical_key(name));
 }
 
 /// The spelling of a header name in Go's `textproto.CanonicalMIMEHeaderKey`: `Content-Type`, `X-Amz-Meta-Key` (a name with a
 /// byte a header cannot hold is returned as it is).
 pub fn canonical_key(text: &str) -> String {
-    let token = |c: u8| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c);
+    let token = |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte);
     if !text.bytes().all(token) {
         return text.to_string();
     }
     let mut upper = true;
     text.chars()
-        .map(|c| {
-            let out = if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
-            upper = c == '-';
+        .map(|character| {
+            let out = if upper { character.to_ascii_uppercase() } else { character.to_ascii_lowercase() };
+            upper = character == '-';
             out
         })
         .collect()
@@ -95,25 +95,25 @@ mod tests {
 
     #[test]
     fn names_match_without_case_and_values_keep_their_bytes() {
-        let mut h = HeaderMap::new();
-        set(&mut h, "X-Amz-Meta-Key", "caf\u{e9}");
-        add(&mut h, "x-amz-meta-key", "two");
-        h.append("x-amz-meta-raw", HeaderValue::from_bytes(&[0x61, 0xff]).unwrap());
-        assert_eq!(get(&h, "X-AMZ-META-KEY"), "caf\u{e9}");
-        assert_eq!(values(&h, "x-amz-meta-key"), ["caf\u{e9}", "two"]);
-        let raw = get(&h, "X-Amz-Meta-Raw");
+        let mut headers = HeaderMap::new();
+        set(&mut headers, "X-Amz-Meta-Key", "caf\u{e9}");
+        add(&mut headers, "x-amz-meta-key", "two");
+        headers.append("x-amz-meta-raw", HeaderValue::from_bytes(&[0x61, 0xff]).unwrap());
+        assert_eq!(get(&headers, "X-AMZ-META-KEY"), "caf\u{e9}");
+        assert_eq!(values(&headers, "x-amz-meta-key"), ["caf\u{e9}", "two"]);
+        let raw = get(&headers, "X-Amz-Meta-Raw");
         assert_eq!(&*go_string_to_bytes(&raw), &[0x61, 0xff]);
-        assert_eq!(get(&h, "absent"), "");
+        assert_eq!(get(&headers, "absent"), "");
     }
 
     #[test]
     fn set_replaces_and_a_bad_name_is_left_out() {
-        let mut h = HeaderMap::new();
-        add(&mut h, "ETag", "a");
-        set(&mut h, "etag", "b");
-        set(&mut h, "bad name", "x");
-        assert_eq!(values(&h, "ETag"), ["b"]);
-        assert_eq!(h.len(), 1);
+        let mut headers = HeaderMap::new();
+        add(&mut headers, "ETag", "a");
+        set(&mut headers, "etag", "b");
+        set(&mut headers, "bad name", "x");
+        assert_eq!(values(&headers, "ETag"), ["b"]);
+        assert_eq!(headers.len(), 1);
     }
 
     #[test]

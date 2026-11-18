@@ -14,11 +14,11 @@ use std::sync::Arc;
 /// Everything the default of s3s sets stays, except: objects up to 5 TiB, and signature version 2 (header and presigned) is
 /// accepted.
 pub(crate) fn config() -> Arc<dyn S3ConfigProvider> {
-    let mut c = S3Config::default();
-    c.put_object_max_size = Some(GLOBAL_MAX_OBJECT_SIZE as u64);
-    c.post_object_max_file_size = GLOBAL_MAX_OBJECT_SIZE as u64;
-    c.enable_sig_v2 = true;
-    Arc::new(StaticConfigProvider::new(Arc::new(c)))
+    let mut config = S3Config::default();
+    config.put_object_max_size = Some(GLOBAL_MAX_OBJECT_SIZE as u64);
+    config.post_object_max_file_size = GLOBAL_MAX_OBJECT_SIZE as u64;
+    config.enable_sig_v2 = true;
+    Arc::new(StaticConfigProvider::new(Arc::new(config)))
 }
 
 /// Bucket names follow the strict rules of the old request validity check.
@@ -43,14 +43,14 @@ impl Domains {
     pub(crate) fn of(domains: &[String]) -> Option<Domains> {
         let path_style = regex::RegexSet::new([".*"]).ok()?;
         let inner = MultiDomain::new(domains).ok()?.with_path_style_hosts(path_style);
-        let reserved = domains.iter().map(|d| format!("{SYS_RESERVED_BUCKET}.{d}")).collect();
+        let reserved = domains.iter().map(|domain| format!("{SYS_RESERVED_BUCKET}.{domain}")).collect();
         Some(Domains { inner, reserved })
     }
 }
 
 impl S3Host for Domains {
     fn parse_host_header<'a>(&'a self, host: &'a str) -> S3Result<VirtualHost<'a>> {
-        if self.reserved.iter().any(|r| r == host) {
+        if self.reserved.iter().any(|reserved| reserved == host) {
             return Ok(VirtualHost::new(host));
         }
         self.inner.parse_host_header(host)
@@ -67,24 +67,24 @@ mod tests {
 
     #[test]
     fn a_host_under_a_domain_names_the_bucket() {
-        let d = Domains::of(&["s3.example.com".to_string()]).unwrap();
-        assert_eq!(bucket_of(&d, "photos.s3.example.com"), Some("photos".to_string()));
-        assert_eq!(bucket_of(&d, "photos.s3.example.com:9000"), Some("photos".to_string()));
-        assert_eq!(bucket_of(&d, "s3.example.com"), None);
+        let domains = Domains::of(&["s3.example.com".to_string()]).unwrap();
+        assert_eq!(bucket_of(&domains, "photos.s3.example.com"), Some("photos".to_string()));
+        assert_eq!(bucket_of(&domains, "photos.s3.example.com:9000"), Some("photos".to_string()));
+        assert_eq!(bucket_of(&domains, "s3.example.com"), None);
     }
 
     #[test]
     fn any_other_host_is_a_path_style_host() {
-        let d = Domains::of(&["s3.example.com".to_string()]).unwrap();
-        assert_eq!(bucket_of(&d, "localhost:9000"), None);
-        assert_eq!(bucket_of(&d, "mybucket"), None, "no CNAME-style buckets");
-        assert_eq!(bucket_of(&d, "10.0.0.7:9000"), None);
+        let domains = Domains::of(&["s3.example.com".to_string()]).unwrap();
+        assert_eq!(bucket_of(&domains, "localhost:9000"), None);
+        assert_eq!(bucket_of(&domains, "mybucket"), None, "no CNAME-style buckets");
+        assert_eq!(bucket_of(&domains, "10.0.0.7:9000"), None);
     }
 
     #[test]
     fn the_reserved_name_of_the_server_is_path_style() {
-        let d = Domains::of(&["s3.example.com".to_string()]).unwrap();
-        assert_eq!(bucket_of(&d, &format!("{SYS_RESERVED_BUCKET}.s3.example.com")), None);
+        let domains = Domains::of(&["s3.example.com".to_string()]).unwrap();
+        assert_eq!(bucket_of(&domains, &format!("{SYS_RESERVED_BUCKET}.s3.example.com")), None);
     }
 
     #[test]
@@ -101,9 +101,9 @@ mod tests {
 
     #[test]
     fn the_service_takes_signature_v2_and_five_tib_objects() {
-        let c = config().snapshot();
-        assert!(c.enable_sig_v2);
-        assert_eq!(c.put_object_max_size, Some(5 << 40));
-        assert!(c.expected_region.is_none());
+        let snapshot = config().snapshot();
+        assert!(snapshot.enable_sig_v2);
+        assert_eq!(snapshot.put_object_max_size, Some(5 << 40));
+        assert!(snapshot.expected_region.is_none());
     }
 }

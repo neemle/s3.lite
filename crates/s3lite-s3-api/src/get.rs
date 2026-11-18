@@ -177,7 +177,7 @@ struct Closing(Option<GetObjectReader>);
 
 impl Closing {
     fn info(&self) -> ObjectInfo {
-        self.0.as_ref().map(|g| g.obj_info.clone()).unwrap_or_default()
+        self.0.as_ref().map(|opened| opened.obj_info.clone()).unwrap_or_default()
     }
 
     fn take(&mut self) -> Option<GetObjectReader> {
@@ -272,8 +272,8 @@ async fn stream(gr: &mut GetObjectReader, sender: &mpsc::Sender<Result<Bytes, st
             Ok(0) => return true,
             Ok(_) if sender.send(Ok(buffer.freeze())).await.is_ok() => {}
             Ok(_) => return false,
-            Err(e) => {
-                let _ = sender.send(Err(e)).await;
+            Err(error) => {
+                let _ = sender.send(Err(error)).await;
                 return false;
             }
         }
@@ -285,7 +285,7 @@ async fn stream(gr: &mut GetObjectReader, sender: &mpsc::Sender<Result<Bytes, st
 async fn open_body(context: &Cx, receiver: mpsc::Receiver<Result<Bytes, std::io::Error>>) -> S3Result<StreamingBlob> {
     match after_first_block(receiver).await {
         Ok(stream) => Ok(StreamingBlob::wrap(stream)),
-        Err(e) => Err(context.fail(&Error::from(e))),
+        Err(error) => Err(context.fail(&Error::from(error))),
     }
 }
 

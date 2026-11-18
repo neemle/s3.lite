@@ -67,7 +67,7 @@ pub(crate) async fn restore_object(request: S3Request<RestoreObjectInput>) -> S3
     let Some(typed) = &i.restore_request else {
         return Err(context.deny(ERR_EMPTY_REQUEST_BODY));
     };
-    let mut options = post_restore_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|e| context.fail(&e))?;
+    let mut options = post_restore_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|error| context.fail(&error))?;
     // Preserve a failed restore read even before the request body is parsed.
     options.transition.restore_request = Some(Arc::new(RestoreObjectRequest::default()));
     let mut info = transitioned(&context, i, &options).await?;
@@ -91,7 +91,7 @@ pub(crate) async fn restore_object(request: S3Request<RestoreObjectInput>) -> S3
 async fn transitioned(context: &Cx, i: &RestoreObjectInput, options: &ObjectOptions) -> S3Result<ObjectInfo> {
     let mut pre = options.clone();
     pre.no_lock = true;
-    let info = context.objects.get_object_info(&context.ctx, &i.bucket, &i.key, pre).await.map_err(|e| context.fail(&e))?;
+    let info = context.objects.get_object_info(&context.ctx, &i.bucket, &i.key, pre).await.map_err(|error| context.fail(&error))?;
     if info.transitioned_object.status != lifecycle::TRANSITION_COMPLETE {
         return Err(context.deny(ERR_INVALID_OBJECT_STATE));
     }
@@ -107,7 +107,7 @@ async fn parse_request(context: &Cx, typed: &RestoreRequest) -> S3Result<Restore
         from_api(api)
     };
     let mut xml = Vec::new();
-    typed.serialize(&mut Serializer::new(&mut xml)).map_err(|e| malformed(e.into()))?;
+    typed.serialize(&mut Serializer::new(&mut xml)).map_err(|error| malformed(error.into()))?;
     let rreq = parse_restore_request(xml.as_slice()).map_err(malformed)?;
     rreq.validate(&context.ctx, context.objects.clone()).await.map_err(malformed)?;
     Ok(rreq)
@@ -127,7 +127,7 @@ async fn register(context: &Cx, i: &RestoreObjectInput, plan: (&ObjectOptions, &
     let mut status_opts = options.clone();
     status_opts.transition.restore_expiry = *expiry;
     let target = ObjectRef::new(&i.bucket, &i.key);
-    let mut status = context.objects.restore_request(&GLOBAL_CONTEXT, target, status_opts, info.clone()).await.map_err(|e| status_error(context, &e))?;
+    let mut status = context.objects.restore_request(&GLOBAL_CONTEXT, target, status_opts, info.clone()).await.map_err(|error| status_error(context, &error))?;
     // Events keep the version ID as this request resolved it.
     status.obj_info.version_id = info.version_id.clone();
     let Some(attempt) = status.attempt.clone() else { return Ok(None) };
@@ -243,8 +243,8 @@ struct SegmentReader {
 }
 
 impl std::io::Read for SegmentReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        block_on_sync(tokio::io::AsyncReadExt::read(&mut self.gr.reader, p))
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        block_on_sync(tokio::io::AsyncReadExt::read(&mut self.gr.reader, buffer))
     }
 }
 

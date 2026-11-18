@@ -73,26 +73,26 @@ fn etag_equal(left: &str, right: &str) -> bool {
 
 /// 412 with the ETag and Last-Modified of the stored object.
 pub(crate) fn precondition_failed(oi: &ObjectInfo) -> S3Error {
-    let mut e = from_code(ERR_PRECONDITION_FAILED);
+    let mut error = from_code(ERR_PRECONDITION_FAILED);
     let mut headers = http::HeaderMap::new();
-    if let Ok(v) = http::HeaderValue::from_str(&oi.mod_time.to_http_date()) {
-        headers.insert(http::header::LAST_MODIFIED, v);
+    if let Ok(header_value) = http::HeaderValue::from_str(&oi.mod_time.to_http_date()) {
+        headers.insert(http::header::LAST_MODIFIED, header_value);
     }
     if !oi.e_tag.is_empty()
-        && let Ok(v) = http::HeaderValue::from_str(&format!("\"{}\"", oi.e_tag))
+        && let Ok(header_value) = http::HeaderValue::from_str(&format!("\"{}\"", oi.e_tag))
     {
-        headers.insert(http::header::ETAG, v);
+        headers.insert(http::header::ETAG, header_value);
     }
-    e.set_headers(headers);
-    e
+    error.set_headers(headers);
+    error
 }
 
 /// Arms the object layer's precondition callback when the request (or a replica write) carries a condition.
 pub(crate) fn install(writer: &Write, options: &mut ObjectOptions, mode: Mode) -> Verdict {
     let verdict = Verdict::default();
-    let h = &writer.head.headers;
-    options.has_if_match = !xhttp::hdr::get(h, xhttp::IF_MATCH).is_empty();
-    if !options.preserve_e_tag.is_empty() || options.has_if_match || !xhttp::hdr::get(h, xhttp::IF_NONE_MATCH).is_empty() {
+    let headers = &writer.head.headers;
+    options.has_if_match = !xhttp::hdr::get(headers, xhttp::IF_MATCH).is_empty();
+    if !options.preserve_e_tag.is_empty() || options.has_if_match || !xhttp::hdr::get(headers, xhttp::IF_NONE_MATCH).is_empty() {
         options.check_precond_fn = Some(callback(writer, options, mode, verdict.clone()));
     }
     verdict

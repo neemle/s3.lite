@@ -42,14 +42,14 @@ pub(crate) async fn put_bucket_replication(
     if api_err != *NO_ERROR {
         return Err(from_api(api_err));
     }
-    config.ensure_valid(&bucket, same_target).map_err(|e| context.fail(&e))?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    config.ensure_valid(&bucket, same_target).map_err(|error| context.fail(&error))?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     context.state
         .buckets
         .bucket_metadata_sys
         .update(&context.ctx, &bucket, BUCKET_REPLICATION_CONFIG, data)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(PutBucketReplicationOutput::default()))
 }
 
@@ -62,7 +62,7 @@ fn check_editable(context: &Cx, request: &S3Request<PutBucketReplicationInput>) 
     let caller = request
         .extensions
         .get::<Caller>()
-        .map(|c| c.cred.access_key.clone())
+        .map(|credentials| credentials.cred.access_key.clone())
         .unwrap_or_default();
     if caller == root {
         Ok(())
@@ -73,7 +73,7 @@ fn check_editable(context: &Cx, request: &S3Request<PutBucketReplicationInput>) 
 
 fn parsed(dto: &ReplicationConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
-    replication::parse_config(&mut xml.as_slice()).map_err(|e| api_error(ERR_MALFORMED_XML, None, e.to_string()))
+    replication::parse_config(&mut xml.as_slice()).map_err(|error| api_error(ERR_MALFORMED_XML, None, error.to_string()))
 }
 
 pub(crate) async fn get_bucket_replication(
@@ -88,8 +88,8 @@ pub(crate) async fn get_bucket_replication(
         .bucket_metadata_sys
         .get_replication_config(&context.ctx, &bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
+    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
     let dto: ReplicationConfiguration = from_stored_xml(&xml, &OURS)?;
     Ok(S3Response::new(GetBucketReplicationOutput {
         replication_configuration: Some(dto),
@@ -109,17 +109,17 @@ pub(crate) async fn delete_bucket_replication(
     let sys = &context.state.buckets.bucket_metadata_sys;
     sys.delete(&context.ctx, &bucket, BUCKET_REPLICATION_CONFIG)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let targets = &context.state.repl.bucket_target_sys;
-    let listed = targets.list_bucket_targets(&context.ctx, &bucket).map_err(|e| context.fail(&e))?;
+    let listed = targets.list_bucket_targets(&context.ctx, &bucket).map_err(|error| context.fail(&error))?;
     for target in listed.targets.iter() {
         targets
             .remove_target(&context.ctx, &bucket, &target.arn)
             .await
-            .map_err(|e| context.fail(&e))?;
+            .map_err(|error| context.fail(&error))?;
     }
     sys.delete(&context.ctx, &bucket, BUCKET_TARGETS_FILE)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))
 }

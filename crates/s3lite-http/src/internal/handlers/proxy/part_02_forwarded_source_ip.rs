@@ -33,18 +33,18 @@ use super::*;
 // checked against the allow-list should win; it also keeps the header precedence
 // identical to the default mode. Deployments whose proxy authors only X-Real-IP
 // must strip X-Forwarded-For at the edge.
-pub(crate) fn forwarded_source_ip(r: &SourceReq<'_>) -> String {
+pub(crate) fn forwarded_source_ip(source_request: &SourceReq<'_>) -> String {
     if *ENABLE_XFF_HEADER {
-        let address = untrusted_hop(&hdr_values(r, X_FORWARDED_FOR), canonical_source_ip);
+        let address = untrusted_hop(&hdr_values(source_request, X_FORWARDED_FOR), canonical_source_ip);
         if address != "" {
             return address;
         }
     }
-    let address = canonical_source_ip(&last_value(&hdr_values(r, X_REAL_IP)));
+    let address = canonical_source_ip(&last_value(&hdr_values(source_request, X_REAL_IP)));
     if address != "" {
         return address;
     }
-    untrusted_hop(&hdr_values(r, FORWARDED), forwarded_for_addr)
+    untrusted_hop(&hdr_values(source_request, FORWARDED), forwarded_for_addr)
 }
 
 // maxForwardedHops bounds how far back along a chain the walk will look.
@@ -82,15 +82,15 @@ pub(crate) fn untrusted_hop(values: &[String], addr_of: fn(&str) -> String) -> S
     let mut budget = MAX_FORWARDED_HOPS;
     let mut i = values.len() as i64 - 1;
     while i >= 0 && budget > 0 {
-        let mut s: &str = &values[i as usize];
-        while s.len() > 0 && budget > 0 {
+        let mut entry: &str = &values[i as usize];
+        while entry.len() > 0 && budget > 0 {
             let element: &str;
-            if let Some(comma) = s.rfind(',') {
-                element = &s[comma + 1..];
-                s = &s[..comma];
+            if let Some(comma) = entry.rfind(',') {
+                element = &entry[comma + 1..];
+                entry = &entry[..comma];
             } else {
-                element = s;
-                s = "";
+                element = entry;
+                entry = "";
             }
             let address = addr_of(element);
             if address != "" && !is_trusted_hop(&address) {
@@ -105,14 +105,14 @@ pub(crate) fn untrusted_hop(values: &[String], addr_of: fn(&str) -> String) -> S
 
 // forwardedForAddr reads the for= address out of one RFC 7239 Forwarded element.
 pub(crate) fn forwarded_for_addr(element: &str) -> String {
-    let m = match FOR_REGEX.captures(element) {
+    let captures = match FOR_REGEX.captures(element) {
         None => return String::new(),
-        Some(m) => m,
+        Some(captures) => captures,
     };
-    if m.len() <= 1 {
+    if captures.len() <= 1 {
         return String::new();
     }
-    canonical_source_ip(m.get(1).unwrap().as_str().trim_matches('"'))
+    canonical_source_ip(captures.get(1).unwrap().as_str().trim_matches('"'))
 }
 
 // canonicalSourceIP reduces one chain element to a bare IP address, or to the
@@ -161,8 +161,8 @@ pub(crate) fn is_trusted_hop(address: &str) -> bool {
 // reaches the S3 layer over 127.0.0.1 and declares the client with
 // X-Forwarded-For, so excluding loopback would attribute every such request to
 // the server itself.
-pub(crate) fn peer_may_forward(r: &SourceReq<'_>) -> bool {
-    let peer = canonical_source_ip(&remote_addr(r));
+pub(crate) fn peer_may_forward(source_request: &SourceReq<'_>) -> bool {
+    let peer = canonical_source_ip(&remote_addr(source_request));
     if peer == "" {
         return false;
     }
@@ -176,12 +176,12 @@ pub(crate) fn peer_may_forward(r: &SourceReq<'_>) -> bool {
 // TrustsForwardedHeaders reports whether the source-address headers already
 // present on a request may be believed. The node-to-node forwarder uses this to
 // decide whether to relay what it received or overwrite it.
-pub fn trusts_forwarded_headers(r: &SourceReq<'_>) -> bool {
+pub fn trusts_forwarded_headers(source_request: &SourceReq<'_>) -> bool {
     ensure_init();
     let policy = *SOURCE_IP_POLICY.read();
     match policy {
         TrustNoPeer => false,
-        TrustListedPeers => peer_may_forward(r),
+        TrustListedPeers => peer_may_forward(source_request),
         _ => true,
     }
 }
@@ -189,14 +189,14 @@ pub fn trusts_forwarded_headers(r: &SourceReq<'_>) -> bool {
 // GetSourceIPRaw retrieves the IP from the request headers
 // and falls back to r.RemoteAddr when necessary.
 // however returns without bracketing.
-pub fn get_source_ip_raw(r: &SourceReq<'_>) -> String {
-    let mut address = get_source_ip_from_headers(r);
+pub fn get_source_ip_raw(source_request: &SourceReq<'_>) -> String {
+    let mut address = get_source_ip_from_headers(source_request);
     if address == "" {
-        address = remote_addr(r);
+        address = remote_addr(source_request);
     }
 
     // Default to remote address if headers not set.
-    let raddr = net_split_host_port(&address).map(|(h, _)| h).unwrap_or_default();
+    let raddr = net_split_host_port(&address).map(|(host, _)| host).unwrap_or_default();
     if raddr == "" {
         return address;
     }
@@ -205,8 +205,8 @@ pub fn get_source_ip_raw(r: &SourceReq<'_>) -> String {
 
 // GetSourceIP retrieves the IP from the request headers
 // and falls back to r.RemoteAddr when necessary.
-pub fn get_source_ip(r: &SourceReq<'_>) -> String {
-    let address = get_source_ip_raw(r);
+pub fn get_source_ip(source_request: &SourceReq<'_>) -> String {
+    let address = get_source_ip_raw(source_request);
     if address.contains(':') {
         return format!("[{}]", address);
     }

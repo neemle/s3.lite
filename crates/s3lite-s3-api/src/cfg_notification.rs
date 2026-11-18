@@ -17,13 +17,13 @@ pub(crate) async fn put_bucket_notification_configuration(
     let context = Cx::of("PutBucketNotification", &request, &bucket, "")?;
     require_bucket(&context, &bucket).await?;
     let config = parsed(&context, &request.input.notification_configuration)?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     context.state
         .buckets
         .bucket_metadata_sys
         .update(&context.ctx, &bucket, BUCKET_NOTIFICATION_CONFIG, data)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     context.state.notify.event_notifier.add_rules_map(&bucket, config.to_rules_map());
     Ok(S3Response::new(PutBucketNotificationConfigurationOutput::default()))
 }
@@ -55,9 +55,9 @@ pub(crate) async fn get_bucket_notification_configuration(
         .bucket_metadata_sys
         .get_notification_config(&bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
-    let config = current(&context, stored.map(|c| (*c).clone()).unwrap_or_default())?;
-    let xml = s3lite_xmlio::marshal(&config).map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
+    let config = current(&context, stored.map(|config| (*config).clone()).unwrap_or_default())?;
+    let xml = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     let dto: NotificationConfiguration = from_stored_xml(&xml, &[])?;
     Ok(S3Response::new(GetBucketNotificationConfigurationOutput {
         event_bridge_configuration: dto.event_bridge_configuration,

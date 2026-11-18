@@ -39,13 +39,13 @@ pub(crate) async fn put_bucket_lifecycle_configuration(
     if lc.has_expiry() || removed {
         lc.expiry_updated_at = Some(Timestamp::now());
     }
-    let data = lc.marshal_xml_bytes().map_err(|e| context.fail(&e))?;
+    let data = lc.marshal_xml_bytes().map_err(|error| context.fail(&error))?;
     context.state
         .buckets
         .bucket_metadata_sys
         .update(&context.ctx, &bucket, BUCKET_LIFECYCLE_CONFIG, data)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(PutBucketLifecycleConfigurationOutput::default()))
 }
 
@@ -57,13 +57,13 @@ async fn parsed(context: &Cx, bucket: &str, dto: &BucketLifecycleConfiguration) 
         .bucket_object_lock_sys
         .get_value(bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let xml = to_xml(dto)?;
-    let lc = lifecycle::parse_lifecycle_config_with_id(xml.as_slice()).map_err(|e| context.fail(&e))?;
-    lc.ensure_valid(&retention).map_err(|e| context.fail(&e))?;
+    let lc = lifecycle::parse_lifecycle_config_with_id(xml.as_slice()).map_err(|error| context.fail(&error))?;
+    lc.ensure_valid(&retention).map_err(|error| context.fail(&error))?;
     validate_transition_tier(&context.state.tiers.tier_config_mgr, &lc)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     Ok(lc)
 }
 
@@ -79,12 +79,12 @@ async fn expiry_rule_removed(context: &Cx, bucket: &str, updated: &Lifecycle) ->
         .bucket_metadata_sys
         .get_config_from_disk(&context.ctx, bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     if metadata.lifecycle_config_xml.is_empty() {
         return Ok(false);
     }
-    let stored = Lifecycle::unmarshal_xml_bytes(&metadata.lifecycle_config_xml).map_err(|e| context.fail(&e))?;
-    let new_rules: HashMap<&str, &Rule> = updated.rules.iter().map(|r| (r.id.as_str(), r)).collect();
+    let stored = Lifecycle::unmarshal_xml_bytes(&metadata.lifecycle_config_xml).map_err(|error| context.fail(&error))?;
+    let new_rules: HashMap<&str, &Rule> = updated.rules.iter().map(|rule| (rule.id.as_str(), rule)).collect();
     let lost = |old: &Rule| has_expiry(old) && new_rules.get(old.id.as_str()).is_none_or(|new| !has_expiry(new));
     Ok(stored.rules.iter().any(lost))
 }
@@ -101,10 +101,10 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
         .bucket_metadata_sys
         .get_lifecycle_config(&bucket)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     let mut config = (*config).clone();
     config.expiry_updated_at = None; // internal bookkeeping, never part of the answer
-    let xml = config.marshal_xml_bytes().map_err(|e| context.fail(&e))?;
+    let xml = config.marshal_xml_bytes().map_err(|error| context.fail(&error))?;
     let dto: BucketLifecycleConfiguration = from_stored_xml(&xml, &OURS)?;
     Ok(S3Response::new(GetBucketLifecycleConfigurationOutput {
         rules: Some(dto.rules),
@@ -123,6 +123,6 @@ pub(crate) async fn delete_bucket_lifecycle(
         .bucket_metadata_sys
         .delete(&context.ctx, &bucket, BUCKET_LIFECYCLE_CONFIG)
         .await
-        .map_err(|e| context.fail(&e))?;
+        .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketLifecycleOutput::default()))
 }

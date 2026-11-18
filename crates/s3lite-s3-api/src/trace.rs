@@ -79,7 +79,7 @@ fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types:
 }
 
 fn header_bytes(headers: &HeaderMap) -> isize {
-    headers.iter().map(|(k, v)| (k.as_str().len() + v.len()) as isize).sum()
+    headers.iter().map(|(k, header_value)| (k.as_str().len() + header_value.len()) as isize).sum()
 }
 
 /// The node the request arrived at: the host of the request, the local node name in a distributed deployment.

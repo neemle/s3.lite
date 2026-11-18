@@ -43,7 +43,7 @@ pub(crate) async fn stored(writer: &Write, info: &GetObjectInfoFn, wanted: bool,
     if !wanted {
         return Ok(ObjectLockState::default());
     }
-    replica_stored_lock(&writer.cx.ctx, info, &writer.bucket, &writer.key, version).await.map_err(|e| writer.fail(&e))
+    replica_stored_lock(&writer.cx.ctx, info, &writer.bucket, &writer.key, version).await.map_err(|error| writer.fail(&error))
 }
 
 /// Puts the requested lock into the metadata (an ordinary write stamps it now, a replica write is ordered against the

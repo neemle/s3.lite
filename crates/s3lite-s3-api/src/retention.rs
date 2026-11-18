@@ -67,7 +67,7 @@ pub(crate) async fn get_object_retention(request: S3Request<GetObjectRetentionIn
     target.announce(event::OBJECT_ACCESSED_GET_RETENTION, &object_info).await;
     let shown = ObjectLockRetention {
         mode: Some(ObjectLockRetentionMode::from(retention.mode.to_string())),
-        retain_until_date: retention.retain_until_date.time.map(|t| ts(&t)),
+        retain_until_date: retention.retain_until_date.time.map(|time| ts(&time)),
     };
     Ok(S3Response::new(GetObjectRetentionOutput { retention: Some(shown) }))
 }
@@ -89,12 +89,12 @@ fn parse(retention: Option<&ObjectLockRetention>) -> S3Result<objectlock::Object
 }
 
 fn retention_xml(retention: Option<&ObjectLockRetention>) -> String {
-    let Some(r) = retention else { return String::new() };
+    let Some(retained) = retention else { return String::new() };
     let mut xml = String::from("<Retention>");
-    if let Some(mode) = &r.mode {
+    if let Some(mode) = &retained.mode {
         xml += &format!("<Mode>{}</Mode>", escaped(mode.as_str()));
     }
-    if let Some(date) = &r.retain_until_date {
+    if let Some(date) = &retained.retain_until_date {
         let mut text = Vec::new();
         if date.format(TimestampFormat::DateTime, &mut text).is_ok() {
             xml += &format!("<RetainUntilDate>{}</RetainUntilDate>", String::from_utf8_lossy(&text));
@@ -109,7 +109,7 @@ fn escaped(text: &str) -> String {
 
 /// The bucket must exist (the old handlers asked for it before anything else).
 pub(crate) async fn require_bucket(context: &Cx, bucket: &str) -> S3Result<()> {
-    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map(|_| ()).map_err(|e| context.fail(&e))
+    context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map(|_| ()).map_err(|error| context.fail(&error))
 }
 
 /// Object lock must be enabled on the bucket.
@@ -126,8 +126,8 @@ fn retention_fn(target: &Target, retention: objectlock::ObjectRetention, who: (a
         let (scope, options, retention, who) = (scope.clone(), options.clone(), retention.clone(), who.clone());
         Box::pin(async move {
             let bypass = enforce_retention_bypass_for_put(&scope.state.iam, &scope.ctx, &scope.head, &oi, &retention, &who.0, who.1);
-            if let Err(e) = bypass.await {
-                return (oi, ReplicateDecision::default(), Some(e));
+            if let Err(error) = bypass.await {
+                return (oi, ReplicateDecision::default(), Some(error));
             }
             apply_retention(&mut oi, &retention);
             stamp(&mut oi, OBJECT_LOCK_RETENTION_TIMESTAMP);
@@ -178,7 +178,7 @@ impl Target {
             eval_metadata_fn: Some(eval),
             ..Default::default()
         };
-        self.cx.objects.put_object_metadata(&self.cx.ctx, &self.bucket, &self.key, popts).await.map_err(|e| self.cx.fail(&e))
+        self.cx.objects.put_object_metadata(&self.cx.ctx, &self.bucket, &self.key, popts).await.map_err(|error| self.cx.fail(&error))
     }
 
     /// The replication of the change and its event.
@@ -190,6 +190,6 @@ impl Target {
 
     pub(crate) async fn read_info(&self) -> S3Result<ObjectInfo> {
         let context = &self.cx;
-        context.objects.get_object_info(&context.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|e| context.fail(&e))
+        context.objects.get_object_info(&context.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|error| context.fail(&error))
     }
 }

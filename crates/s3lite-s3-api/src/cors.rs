@@ -54,7 +54,7 @@ fn is_preflight(req: &Request) -> bool {
 }
 
 fn origin_of(headers: &HeaderMap) -> Option<String> {
-    headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).filter(|o| !o.is_empty()).map(str::to_string)
+    headers.get(header::ORIGIN).and_then(|header_value| header_value.to_str().ok()).filter(|origin| !origin.is_empty()).map(str::to_string)
 }
 
 fn rules_of(state: &AppState, bucket: &str) -> Rules {
@@ -62,7 +62,7 @@ fn rules_of(state: &AppState, bucket: &str) -> Rules {
     if bucket.is_empty() || sys.is_none() {
         return Rules::Global;
     }
-    match sys.as_ref().map(|s| s.get_resident_cors_config(bucket)) {
+    match sys.as_ref().map(|system| system.get_resident_cors_config(bucket)) {
         Some(Ok((config, _))) => Rules::Bucket(config),
         Some(Err(error)) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Rules::Global,
         _ => Rules::Unavailable,
@@ -88,7 +88,7 @@ fn on_global_path(mut resp: Response) -> Response {
 }
 
 async fn serve_with_rules(cfg: &Config, origin: &str, req: Request, next: Next) -> Response {
-    let method = req.headers().get(header::ACCESS_CONTROL_REQUEST_METHOD).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let method = req.headers().get(header::ACCESS_CONTROL_REQUEST_METHOD).and_then(|header_value| header_value.to_str().ok()).unwrap_or("").to_string();
     if req.method() == Method::OPTIONS && !method.is_empty() {
         return preflight(cfg, origin, &method, req.headers());
     }
@@ -104,7 +104,7 @@ async fn serve_with_rules(cfg: &Config, origin: &str, req: Request, next: Next) 
 
 /// The answer to a preflight request: the headers of the first rule that matches origin, method and headers, 403 otherwise.
 fn preflight(cfg: &Config, origin: &str, method: &str, req_headers: &HeaderMap) -> Response {
-    let wanted = req_headers.get(header::ACCESS_CONTROL_REQUEST_HEADERS).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let wanted = req_headers.get(header::ACCESS_CONTROL_REQUEST_HEADERS).and_then(|header_value| header_value.to_str().ok()).unwrap_or("");
     let mut resp = Response::new(Body::empty());
     vary(resp.headers_mut(), &[header::ORIGIN, header::ACCESS_CONTROL_REQUEST_METHOD, header::ACCESS_CONTROL_REQUEST_HEADERS]);
     let (rule, allowed, headers, max_age, ok) = cfg.match_preflight(origin, method, &split_and_trim(wanted));
@@ -112,16 +112,16 @@ fn preflight(cfg: &Config, origin: &str, method: &str, req_headers: &HeaderMap) 
         *resp.status_mut() = StatusCode::FORBIDDEN;
         return resp;
     };
-    let h = resp.headers_mut();
-    origin_headers(h, &allowed, origin);
-    set(h, header::ACCESS_CONTROL_ALLOW_METHODS, &rule.allowed_methods.join(", "));
+    let response_headers = resp.headers_mut();
+    origin_headers(response_headers, &allowed, origin);
+    set(response_headers, header::ACCESS_CONTROL_ALLOW_METHODS, &rule.allowed_methods.join(", "));
     let headers = headers.unwrap_or_default();
     if !headers.is_empty() {
-        set(h, header::ACCESS_CONTROL_ALLOW_HEADERS, &headers.join(", "));
+        set(response_headers, header::ACCESS_CONTROL_ALLOW_HEADERS, &headers.join(", "));
     }
-    expose(h, &rule.expose_headers);
+    expose(response_headers, &rule.expose_headers);
     if let Some(age) = max_age {
-        set(h, header::ACCESS_CONTROL_MAX_AGE, &age.to_string());
+        set(response_headers, header::ACCESS_CONTROL_MAX_AGE, &age.to_string());
     }
     resp
 }
@@ -144,8 +144,8 @@ fn expose(headers: &mut HeaderMap, names: &[String]) {
 }
 
 fn set(headers: &mut HeaderMap, name: HeaderName, value: &str) {
-    if let Ok(v) = HeaderValue::from_str(value) {
-        headers.insert(name, v);
+    if let Ok(header_value) = HeaderValue::from_str(value) {
+        headers.insert(name, header_value);
     }
 }
 
@@ -165,10 +165,10 @@ fn strip_cors(mut resp: Response) -> Response {
         .headers()
         .get_all(header::VARY)
         .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
+        .filter_map(|header_value| header_value.to_str().ok())
+        .flat_map(|value| value.split(','))
         .map(str::trim)
-        .filter(|t| !t.is_empty() && !CORS_VARY.iter().any(|name| t.eq_ignore_ascii_case(name)))
+        .filter(|token| !token.is_empty() && !CORS_VARY.iter().any(|name| token.eq_ignore_ascii_case(name)))
         .map(str::to_string)
         .collect();
     resp.headers_mut().remove(header::VARY);
@@ -183,14 +183,14 @@ const CORS_VARY: [&str; 3] = ["origin", "access-control-request-method", "access
 
 /// A comma-separated header list as trimmed, non-empty values.
 fn split_and_trim(text: &str) -> Vec<String> {
-    text.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
+    text.split(',').map(str::trim).filter(|part| !part.is_empty()).map(str::to_string).collect()
 }
 
 /// The global policy (`api cors_allow_origin`, default `*`): the origins that match one of the patterns are echoed back
 /// with credentials, any method and any requested header are allowed. A request the bucket rules govern is left alone.
 pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
     let allowed = move |origin: &HeaderValue, parts: &http::request::Parts| {
-        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|o| origin_allowed(state, o))
+        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(state, origin_value))
     };
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(allowed))

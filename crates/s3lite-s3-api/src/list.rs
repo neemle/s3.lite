@@ -62,26 +62,26 @@ fn encode_token(token: &str) -> Option<String> {
 
 pub(crate) async fn list_objects_v2(request: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
     let context = Cx::of("ListObjectsV2", &request, &request.input.bucket, "")?;
-    let q = Query::of(&request.input)?;
-    let mut info = context.objects.list_objects_v2(&context.ctx, q.args()).await.map_err(|e| context.fail(&e))?;
+    let query = Query::of(&request.input)?;
+    let mut info = context.objects.list_objects_v2(&context.ctx, query.args()).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
-    Ok(S3Response::new(output(&context, &q, &info)))
+    Ok(S3Response::new(output(&context, &query, &info)))
 }
 
-fn output(context: &Cx, q: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {
-    let who = q.fetch_owner.then(owner);
-    let contents: Vec<_> = named(&info.objects).map(|o| object_of(context, &q.view, o, who.clone())).collect();
-    let prefixes = q.view.common_prefixes(&info.prefixes);
+fn output(context: &Cx, query: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {
+    let who = query.fetch_owner.then(owner);
+    let contents: Vec<_> = named(&info.objects).map(|object| object_of(context, &query.view, object, who.clone())).collect();
+    let prefixes = query.view.common_prefixes(&info.prefixes);
     ListObjectsV2Output {
-        name: Some(q.bucket.clone()),
-        prefix: Some(q.view.enc(&q.view.prefix)),
-        delimiter: q.view.encoded(&q.view.delimiter),
-        start_after: q.view.encoded(&q.start_after),
-        encoding_type: q.view.encoding_type(),
-        max_keys: Some(q.view.max_keys),
+        name: Some(query.bucket.clone()),
+        prefix: Some(query.view.enc(&query.view.prefix)),
+        delimiter: query.view.encoded(&query.view.delimiter),
+        start_after: query.view.encoded(&query.start_after),
+        encoding_type: query.view.encoding_type(),
+        max_keys: Some(query.view.max_keys),
         key_count: Some((contents.len() + prefixes.as_ref().map_or(0, Vec::len)) as i32),
         is_truncated: Some(info.is_truncated),
-        continuation_token: encode_token(&q.token),
+        continuation_token: encode_token(&query.token),
         next_continuation_token: encode_token(&info.next_continuation_token),
         contents: Some(contents),
         common_prefixes: prefixes,

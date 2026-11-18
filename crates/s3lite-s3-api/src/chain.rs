@@ -38,14 +38,14 @@ impl std::io::Read for CloserRead {
 
 /// One reader of the upload pipeline: a blocking `Read` plus the ETag source of the content it carries.
 pub(crate) struct Chain {
-    r: Box<dyn std::io::Read + Send>,
+    reader: Box<dyn std::io::Read + Send>,
     tag: Option<Arc<dyn etag::Tagger + Send + Sync>>,
 }
 
 impl Chain {
     /// `wrapped` is the stream, the ETag is the one `content` computes (etag.Wrap).
     pub(crate) fn wrap(wrapped: Box<dyn std::io::Read + Send>, content: Arc<hash::Reader>) -> Chain {
-        Chain { r: wrapped, tag: Some(Arc::new(HashTagger(content))) }
+        Chain { reader: wrapped, tag: Some(Arc::new(HashTagger(content))) }
     }
 
     pub(crate) fn boxed(self) -> Box<dyn hash::AnyReader> {
@@ -55,7 +55,7 @@ impl Chain {
 
 impl std::io::Read for Chain {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        self.r.read(buffer)
+        self.reader.read(buffer)
     }
 }
 
@@ -65,7 +65,7 @@ impl hash::AnyReader for Chain {
     }
 
     fn tagger_e_tag(&self) -> Option<etag::ETag> {
-        self.tag.as_ref().map(|t| t.e_tag())
+        self.tag.as_ref().map(|tagger| tagger.e_tag())
     }
 }
 
@@ -93,8 +93,8 @@ pub(crate) struct CloseGuard(pub Option<Arc<dyn io::ReadCloser>>);
 
 impl Drop for CloseGuard {
     fn drop(&mut self) {
-        if let Some(c) = self.0.as_ref() {
-            let _ = c.close();
+        if let Some(reader) = self.0.as_ref() {
+            let _ = reader.close();
         }
     }
 }

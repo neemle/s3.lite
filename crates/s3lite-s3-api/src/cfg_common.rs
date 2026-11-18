@@ -23,7 +23,7 @@ pub(crate) async fn require_bucket(context: &Cx, bucket: &str) -> S3Result<()> {
         .get_bucket_info(&context.ctx, bucket, BucketOptions::default())
         .await
         .map(drop)
-        .map_err(|e| context.fail(&e))
+        .map_err(|error| context.fail(&error))
 }
 
 /// An API error of the table with a code and a description of its own (the code travels as a string to the client).
@@ -49,7 +49,7 @@ pub(crate) fn malformed(reason: &str) -> S3Error {
 pub(crate) fn to_xml<T: Serialize>(dto: &T) -> S3Result<Vec<u8>> {
     let mut out = Vec::new();
     dto.serialize(&mut Serializer::new(&mut out))
-        .map_err(|e| malformed(&e.to_string()))?;
+        .map_err(|error| malformed(&error.to_string()))?;
     Ok(out)
 }
 
@@ -59,10 +59,10 @@ pub(crate) fn from_stored_xml<T>(xml: &[u8], ours: &[&str]) -> S3Result<T>
 where
     T: for<'x> Deserialize<'x>,
 {
-    let clean = drop_elements(xml, ours).map_err(|e| internal(&e))?;
+    let clean = drop_elements(xml, ours).map_err(|error| internal(&error))?;
     let mut de = Deserializer::new(&clean);
-    let value = T::deserialize(&mut de).map_err(|e| internal(&e.to_string()))?;
-    de.expect_eof().map_err(|e| internal(&e.to_string()))?;
+    let value = T::deserialize(&mut de).map_err(|error| internal(&error.to_string()))?;
+    de.expect_eof().map_err(|error| internal(&error.to_string()))?;
     Ok(value)
 }
 
@@ -79,15 +79,15 @@ fn drop_elements(xml: &[u8], names: &[&str]) -> Result<Vec<u8>, String> {
     let mut writer = Writer::new(Vec::new());
     let mut depth = 0usize; // > 0: inside a dropped element
     loop {
-        let event = reader.read_event().map_err(|e| e.to_string())?;
+        let event = reader.read_event().map_err(|error| error.to_string())?;
         match &event {
             Event::Eof => break,
             Event::Decl(_) | Event::Comment(_) => continue,
-            Event::Start(e) if depth > 0 || skipped(e.local_name().as_ref(), names) => depth += 1,
-            Event::Empty(e) if depth == 0 && skipped(e.local_name().as_ref(), names) => {}
+            Event::Start(element) if depth > 0 || skipped(element.local_name().as_ref(), names) => depth += 1,
+            Event::Empty(element) if depth == 0 && skipped(element.local_name().as_ref(), names) => {}
             Event::End(_) if depth > 0 => depth -= 1,
             _ if depth > 0 => {}
-            _ => writer.write_event(event.borrow()).map_err(|e| e.to_string())?,
+            _ => writer.write_event(event.borrow()).map_err(|error| error.to_string())?,
         }
     }
     Ok(writer.into_inner())

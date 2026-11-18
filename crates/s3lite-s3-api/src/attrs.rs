@@ -51,8 +51,8 @@ pub(crate) async fn get_object_attributes(
     options.replication_request = trust_replication_of(&mut context, &i.bucket, &i.key).await;
     let (mut object_info, error) = stat(&context, i, &options).await;
     authorize_all(&context, &auth, &actions, (&object_info, error.as_ref())).await?;
-    if let Some(e) = error {
-        return Err(refuse(&context, &auth, &e).await);
+    if let Some(failure) = error {
+        return Err(refuse(&context, &auth, &failure).await);
     }
     check_object(&context, i, &mut object_info, &options).await?;
     describe(&context, i, (object_info, options, wanted)).await
@@ -60,7 +60,7 @@ pub(crate) async fn get_object_attributes(
 
 /// The options of the object layer plus the validated paging and attribute list of the request.
 async fn attribute_options(context: &Cx, i: &GetObjectAttributesInput) -> S3Result<(ObjectOptions, HashSet<String>)> {
-    let mut options = get_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|e| context.fail(&e))?;
+    let mut options = get_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|error| context.fail(&error))?;
     options.max_parts = i.max_parts.unwrap_or(0);
     if options.max_parts < 0 {
         return Err(context.deny(ERR_INVALID_MAX_PARTS));
@@ -74,8 +74,8 @@ async fn attribute_options(context: &Cx, i: &GetObjectAttributesInput) -> S3Resu
     }
     // SDKs send the list as one comma-joined header; s3s keeps one element per header line.
     let wanted: HashSet<String> =
-        i.object_attributes.iter().flat_map(|a| a.as_str().split(',')).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect();
-    if wanted.is_empty() || wanted.iter().any(|a| !KNOWN.contains(&a.as_str())) {
+        i.object_attributes.iter().flat_map(|attribute| attribute.as_str().split(',')).map(|attribute| attribute.trim().to_string()).filter(|attribute| !attribute.is_empty()).collect();
+    if wanted.is_empty() || wanted.iter().any(|attribute| !KNOWN.contains(&attribute.as_str())) {
         return Err(context.deny(ERR_INVALID_ATTRIBUTE_NAME));
     }
     options.object_attributes = wanted.clone();
@@ -101,7 +101,7 @@ async fn authenticate(context: &Cx, auth: &AuthCtx<'_>, action: policy::Action) 
 async fn stat(context: &Cx, i: &GetObjectAttributesInput, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
     match context.objects.get_object_info(&context.ctx, &i.bucket, &i.key, options.clone()).await {
         Ok(oi) => (oi, None),
-        Err(e) => (s3lite_types::cmd::object_info_of_err(&e).unwrap_or_default(), Some(e)),
+        Err(error) => (s3lite_types::cmd::object_info_of_err(&error).unwrap_or_default(), Some(error)),
     }
 }
 
@@ -141,7 +141,7 @@ async fn check_object(context: &Cx, i: &GetObjectAttributesInput, oi: &mut Objec
         return Err(verdict);
     }
     if crypto::SSEC.is_encrypted(&oi.user_defined) && !is_replica_trusted(&context.ctx) {
-        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &i.bucket, &i.key).map_err(|e| context.fail(&e))?;
+        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &i.bucket, &i.key).map_err(|error| context.fail(&error))?;
     }
     Ok(())
 }
@@ -153,7 +153,7 @@ async fn describe(
     read: (ObjectInfo, ObjectOptions, HashSet<String>),
 ) -> S3Result<S3Response<GetObjectAttributesOutput>> {
     let (mut oi, options, wanted) = read;
-    let has = |a: &str| wanted.contains(a);
+    let has = |attribute: &str| wanted.contains(attribute);
     let mut out = GetObjectAttributesOutput { last_modified: Some(ts(&oi.mod_time)), ..Default::default() };
     out.version_id = (options.versioned && !oi.version_id.is_empty()).then(|| oi.version_id.clone());
     out.checksum = if has(ObjectAttributes::CHECKSUM) { checksum_attr(context, &oi).await } else { None };
@@ -174,14 +174,14 @@ async fn checksum_attr(context: &Cx, oi: &ObjectInfo) -> Option<Checksum> {
     if sums.is_empty() {
         return None;
     }
-    let value = |name: &str| sums.get(name).and_then(|v| v.split('-').next()).filter(|v| !v.is_empty()).map(str::to_string);
+    let value = |name: &str| sums.get(name).and_then(|value| value.split('-').next()).filter(|value| !value.is_empty()).map(str::to_string);
     Some(Checksum {
         checksum_crc32: value("CRC32"),
         checksum_crc32c: value("CRC32C"),
         checksum_sha1: value("SHA1"),
         checksum_sha256: value("SHA256"),
         checksum_crc64nvme: value("CRC64NVME"),
-        checksum_type: sums.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|t| !t.is_empty()).map(|t| ChecksumType::from(t.clone())),
+        checksum_type: sums.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|text| !text.is_empty()).map(|text| ChecksumType::from(text.clone())),
         ..Default::default()
     })
 }
@@ -208,7 +208,7 @@ impl PartSizes {
         }
         if self.encrypted_parts {
             let tampered = || context.fail(&anyhow::Error::new(TamperError::ObjectTampered));
-            return sio::decrypted_size(part.size as u64).map(|d| d as i64).map_err(|_| tampered());
+            return sio::decrypted_size(part.size as u64).map(|size| size as i64).map_err(|_| tampered());
         }
         Ok(part.size)
     }
@@ -220,7 +220,7 @@ fn parts_attr(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) -> S3Resul
     let sizes = PartSizes::of(oi);
     let mut listed = Vec::new();
     let mut truncated = false;
-    for part in oi.parts.iter().filter(|p| p.number as i32 > options.part_number_marker) {
+    for part in oi.parts.iter().filter(|part| part.number as i32 > options.part_number_marker) {
         if listed.len() as i32 == options.max_parts {
             truncated = true;
             break;
@@ -230,7 +230,7 @@ fn parts_attr(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) -> S3Resul
     Ok(GetObjectAttributesParts {
         is_truncated: Some(truncated),
         max_parts: Some(options.max_parts),
-        next_part_number_marker: truncated.then(|| listed.last().and_then(|p| p.part_number)).flatten(),
+        next_part_number_marker: truncated.then(|| listed.last().and_then(|part| part.part_number)).flatten(),
         part_number_marker: Some(options.part_number_marker),
         total_parts_count: Some(oi.parts.len() as i32),
         parts: (!listed.is_empty()).then_some(listed),
@@ -238,7 +238,7 @@ fn parts_attr(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) -> S3Resul
 }
 
 fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
-    let sum = |name: &str| part.checksums.as_ref().and_then(|m: &HashMap<String, String>| m.get(name)).filter(|v| !v.is_empty()).cloned();
+    let sum = |name: &str| part.checksums.as_ref().and_then(|checksums: &HashMap<String, String>| checksums.get(name)).filter(|value| !value.is_empty()).cloned();
     ObjectPart {
         checksum_crc32: sum("CRC32"),
         checksum_crc32c: sum("CRC32C"),

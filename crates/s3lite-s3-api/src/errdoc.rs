@@ -85,14 +85,14 @@ pub(crate) async fn complete(call: &Call, resp: Response) -> Response {
 
 /// An in-memory XML body of an error status (what s3s writes for an error).
 fn is_document(resp: &Response) -> bool {
-    let xml = resp.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("xml"));
+    let xml = resp.headers().get(header::CONTENT_TYPE).and_then(|header_value| header_value.to_str().ok()).is_some_and(|header_value| header_value.contains("xml"));
     xml && resp.status().as_u16() >= 400 && resp.body().size_hint().exact().is_some_and(|n| n > 0 && n <= DOCUMENT_LIMIT)
 }
 
 /// The text as XML character data: the markup characters escaped, the control characters XML 1.0 cannot carry dropped (a
 /// path of a request may hold any byte).
 fn escape(text: &str) -> String {
-    let allowed = |c: &char| !c.is_control() || matches!(c, '\t' | '\n' | '\r');
+    let allowed = |character: &char| !character.is_control() || matches!(character, '\t' | '\n' | '\r');
     let clean: String = text.chars().filter(allowed).collect();
     clean.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }

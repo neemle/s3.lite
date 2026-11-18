@@ -28,13 +28,13 @@ pub(crate) async fn encrypt(
     }
     check_combination(writer)?;
     let content = Box::new(ArcHashRead(pipe.hash.clone()));
-    let (reader, key) = encrypt_request((&writer.state.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|e| writer.fail(&e))?;
+    let (reader, key) = encrypt_request((&writer.state.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|error| writer.fail(&error))?;
     let sealed_size = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-    let encrypted = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size: sealed_size, actual_size: pipe.actual, ..Default::default() }).map_err(|e| writer.fail(&e))?;
+    let encrypted = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size: sealed_size, actual_size: pipe.actual, ..Default::default() }).map_err(|error| writer.fail(&error))?;
     pipe.hash = Arc::new(encrypted);
-    pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|e| writer.fail(&e))?;
+    pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|error| writer.fail(&error))?;
     seal_options_index(options, &key);
     options.encrypt_fn = Some(metadata_encrypter(key.clone()));
     Ok(key)
@@ -42,11 +42,11 @@ pub(crate) async fn encrypt(
 
 /// SSE-C cannot be combined with SSE-S3 / SSE-KMS, and the copy-source variant is not valid on a write.
 pub(crate) fn check_combination(writer: &Write) -> S3Result<()> {
-    let h = &writer.head.headers;
-    if crypto::SSE_COPY.is_requested(h) {
+    let headers = &writer.head.headers;
+    if crypto::SSE_COPY.is_requested(headers) {
         return Err(writer.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
-    let incompatible = crypto::SSEC.is_requested(h) && (crypto::S3.is_requested(h) || crypto::S3KMS.is_requested(h));
+    let incompatible = crypto::SSEC.is_requested(headers) && (crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers));
     if incompatible {
         return Err(writer.fail(&anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)));
     }
@@ -74,9 +74,9 @@ pub(crate) fn echo(writer: &Write, oi: &mut ObjectInfo, key: &crypto::ObjectKey,
         kms_headers(oi, out);
         oi.e_tag = plain_etag(&oi.e_tag);
     } else if kind == crypto::SSEC {
-        let h = &writer.head.headers;
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
+        let headers = &writer.head.headers;
+        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
+        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
         oi.e_tag = plain_etag(&oi.e_tag);
     }
 }
