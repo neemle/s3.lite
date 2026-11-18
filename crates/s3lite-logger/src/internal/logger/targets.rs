@@ -89,7 +89,7 @@ pub static auditTargets: LazyLock<targetsList> = LazyLock::new(newTargetsList);
 pub static consoleTgt: LazyLock<parking_lot::RwLock<Option<Arc<dyn Target>>>> = LazyLock::new(|| parking_lot::RwLock::new(None));
 
 // Init may emit logs, so serialize registration without holding the list lock.
-pub static systemTargetInitMu: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+pub(crate) static systemTargetInitMu: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 // SystemTargets returns active targets.
 // Returned slice may not be modified in any way.

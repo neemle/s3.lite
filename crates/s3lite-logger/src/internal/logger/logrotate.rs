@@ -38,7 +38,7 @@ pub struct Options {
 }
 
 // logFile - stand-in for *os.File (keeps the name after Close, like Go's File.Name()).
-pub struct logFile {
+pub(crate) struct logFile {
     pub name: String,
     pub file: Option<std::fs::File>,
 }
@@ -51,7 +51,7 @@ pub struct Writer {
     // f is the currently open file used for appends.
     // Writes to f are only synchronized once Close() is called,
     // or when files are being rotated.
-    pub f: parking_lot::Mutex<Option<logFile>>,
+    pub(crate) f: parking_lot::Mutex<Option<logFile>>,
 
     pub pw: xioutil::PipeWriter,
     pub pr: xioutil::PipeReader,
@@ -143,7 +143,7 @@ impl Writer {
         });
     }
 
-    pub fn closeCurrentFile(&self) -> Result<()> {
+    pub(crate) fn closeCurrentFile(&self) -> Result<()> {
         let mut g = self.f.lock();
         if let Some(lf) = g.as_mut() {
             match lf.file.take() {
@@ -223,7 +223,7 @@ impl Writer {
 }
 
 // var stdErrEnc = json.NewEncoder(os.Stderr)
-pub fn stdErrEnc_Encode(v: &log::Entry) {
+pub(crate) fn stdErrEnc_Encode(v: &log::Entry) {
     if let Ok(s) = serde_json::to_string(v) {
         let _ = writeln!(std::io::stderr(), "{s}");
     }
@@ -261,7 +261,7 @@ pub fn NewDir(opts: Options) -> Result<Arc<Writer>> {
     Ok(w)
 }
 
-pub fn newFile(path: &str) -> Result<std::fs::File> {
+pub(crate) fn newFile(path: &str) -> Result<std::fs::File> {
     // os.OpenFile(path, os.O_WRONLY|os.O_TRUNC|os.O_CREATE|os.O_SYNC, 0o666)
     let mut oo = std::fs::OpenOptions::new();
     oo.write(true).truncate(true).create(true);

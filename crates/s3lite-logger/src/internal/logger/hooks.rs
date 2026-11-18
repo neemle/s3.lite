@@ -20,7 +20,7 @@ pub struct ResponseInfo {
 }
 
 /// A reader of one fact of the running server (it captures the state it reads).
-pub type FactReader = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
+pub(crate) type FactReader = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
 
 /// The readers the root installs with [`SetHttpHooks`].
 #[derive(Clone)]

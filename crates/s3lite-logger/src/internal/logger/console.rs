@@ -26,11 +26,11 @@ fn exitProcess(code: i32) {
 }
 
 // fmt.Fprint(Output, ...) / fmt.Fprintln(Output, ...) helpers
-pub fn Fprint(s: &str) {
+pub(crate) fn Fprint(s: &str) {
     let _ = Output.lock().write_all(s.as_bytes());
 }
 
-pub fn Fprintln(s: &str) {
+pub(crate) fn Fprintln(s: &str) {
     let mut o = Output.lock();
     let _ = o.write_all(s.as_bytes());
     let _ = o.write_all(b"\n");
@@ -98,9 +98,9 @@ pub fn fatal(err: &Error, msg: &str, data: &[&dyn std::fmt::Display]) {
     consoleLog(&fatalMessage, &f(&msg, err, jsonFlag.load(Ordering::SeqCst)), &[]);
 }
 
-pub static fatalMessage: fatalMsg = fatalMsg;
+pub(crate) static fatalMessage: fatalMsg = fatalMsg;
 
-pub struct fatalMsg;
+pub(crate) struct fatalMsg;
 
 impl Logger for fatalMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -173,14 +173,14 @@ impl Logger for fatalMsg {
     }
 }
 
-pub const logTag: &str = "FATAL";
-pub static logBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&color::FgWhite(&color::Bold(logTag))) + " ");
-pub static emptyBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&logTag.chars().map(|_| ' ').collect::<String>()) + " ");
-pub const bannerWidth: usize = logTag.len() + 1;
+pub(crate) const logTag: &str = "FATAL";
+pub(crate) static logBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&color::FgWhite(&color::Bold(logTag))) + " ");
+pub(crate) static emptyBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&logTag.chars().map(|_| ' ').collect::<String>()) + " ");
+pub(crate) const bannerWidth: usize = logTag.len() + 1;
 
-pub struct infoMsg;
+pub(crate) struct infoMsg;
 
-pub static info: infoMsg = infoMsg;
+pub(crate) static info: infoMsg = infoMsg;
 
 impl Logger for infoMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -281,9 +281,9 @@ pub fn Startup(msg: &str, data: &[&dyn std::fmt::Display]) {
     consoleLog(&startup, msg, data);
 }
 
-pub struct startupMsg;
+pub(crate) struct startupMsg;
 
-pub static startup: startupMsg = startupMsg;
+pub(crate) static startup: startupMsg = startupMsg;
 
 impl Logger for startupMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -317,9 +317,9 @@ impl Logger for startupMsg {
     }
 }
 
-pub struct warningMsg;
+pub(crate) struct warningMsg;
 
-pub static warningMessage: warningMsg = warningMsg;
+pub(crate) static warningMessage: warningMsg = warningMsg;
 
 impl Logger for warningMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {

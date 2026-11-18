@@ -8,7 +8,7 @@ use crate::prelude::*;
 // (errors.New("batch is full"))
 pub const ErrBatchFull: &str = "batch is full";
 
-pub const defaultCommitTimeout: Duration = Duration::from_secs(30);
+pub(crate) const defaultCommitTimeout: Duration = Duration::from_secs(30);
 
 // Batch represents an ordered batch
 pub struct Batch<I> {

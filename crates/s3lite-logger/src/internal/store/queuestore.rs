@@ -10,9 +10,9 @@ use std::path::PathBuf;
 // TODO(port): assumes s2::Encode(&[u8]) -> Vec<u8> and s2::Decode(&[u8]) -> Result<Vec<u8>> (dst arg dropped).
 use s3lite_s2 as s2;
 
-pub const defaultLimit: u64 = 100000; // Default store limit.
-pub const defaultExt: &str = ".unknown";
-pub const compressExt: &str = ".snappy";
+pub(crate) const defaultLimit: u64 = 100000; // Default store limit.
+pub(crate) const defaultExt: &str = ".unknown";
+pub(crate) const compressExt: &str = ".snappy";
 
 // errLimitExceeded error is sent when the maximum limit is reached.
 // (errors.New("the maximum store limit reached"))
@@ -61,7 +61,7 @@ pub fn NewQueueStore<I>(directory: &str, mut limit: u64, mut ext: &str) -> Queue
 
 impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     // multiWrite - writes an item to the directory.
-    pub fn multiWrite(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
+    pub(crate) fn multiWrite(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
         let mut buf: Vec<u8> = Vec::new(); // bytebufferpool.Get()
 
         // enc := jsoniter.ConfigCompatibleWithStandardLibrary.NewEncoder(buf)

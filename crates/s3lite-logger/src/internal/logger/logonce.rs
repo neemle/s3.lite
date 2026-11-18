@@ -21,14 +21,14 @@ pub struct logOnceType {
 }
 
 // Where an error is reported from: the subsystem, the identifier of the related log messages and the error kinds.
-pub struct OnceSite<'a> {
+pub(crate) struct OnceSite<'a> {
     pub subsystem: &'a str,
     pub id: &'a str,
     pub errKind: &'a [&'a str],
 }
 
 impl logOnceType {
-    pub fn logOnceConsoleIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+    pub(crate) fn logOnceConsoleIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
         if let Some(err) = err
             && self.isNewError(err, site.id)
         {
@@ -37,7 +37,7 @@ impl logOnceType {
     }
 
     // One log message per error.
-    pub fn logOnceIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+    pub(crate) fn logOnceIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
         if let Some(err) = err
             && self.isNewError(err, site.id)
         {
@@ -62,7 +62,7 @@ impl logOnceType {
     }
 
     // Cleanup the map every one hour so that the log message is printed again for the user to notice.
-    pub fn cleanupRoutine(&self) {
+    pub(crate) fn cleanupRoutine(&self) {
         loop {
             std::thread::sleep(Duration::from_hours(1));
 
@@ -105,7 +105,7 @@ pub fn unwrapErrs(err: &Error) -> String {
 }
 
 // Returns logOnceType
-pub fn newLogOnceType() -> Arc<logOnceType> {
+pub(crate) fn newLogOnceType() -> Arc<logOnceType> {
     let l = Arc::new(logOnceType { IDMap: parking_lot::Mutex::new(HashMap::new()) });
     let l2 = l.clone();
     std::thread::spawn(move || l2.cleanupRoutine()); // go l.cleanupRoutine()

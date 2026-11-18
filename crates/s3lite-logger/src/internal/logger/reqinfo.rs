@@ -8,10 +8,6 @@ use crate::internal::auth;
 // Single Context type (architecture decision v1): Ctx.
 pub use s3lite_ctx::Ctx;
 
-// Key used for Get/SetReqInfo
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct contextKeyType(pub &'static str);
-
 // KeyVal - appended to ReqInfo.Tags
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KeyVal {

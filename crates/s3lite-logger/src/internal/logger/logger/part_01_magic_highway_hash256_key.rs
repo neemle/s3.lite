@@ -29,13 +29,13 @@ pub static DisableLog: AtomicBool = AtomicBool::new(false);
 // Output allows configuring custom writer, defaults to os.Stderr
 pub static Output: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
 
-pub static trimStrings: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
+pub(crate) static trimStrings: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
 
 // TimeFormat - logging time format.
 // (Go layout "15:04:05 MST 01/02/2006", expressed as a chrono format string)
 pub const TimeFormat: &str = "%H:%M:%S %Z %m/%d/%Y";
 
-pub const matchingFuncNames: [&str; 2] = [
+pub(crate) const matchingFuncNames: [&str; 2] = [
     "http.HandlerFunc.ServeHTTP",
     "cmd.serverMain",
     // add more here ..
@@ -49,7 +49,7 @@ pub static anonFlag: AtomicBool = AtomicBool::new(false);
 
 // Custom function to format error
 // can be registered by RegisterError
-pub static errorFmtFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
+pub(crate) static errorFmtFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
     parking_lot::RwLock::new(Arc::new(|introMsg: &str, err: &Error, _jsonFlag: bool| {
         format!("msg: {introMsg}\n err:{err}")
     }))
@@ -98,7 +98,7 @@ pub trait sort_Interface {
 }
 
 // sort_StringSlice - stand-in for sort.StringSlice
-pub struct sort_StringSlice<'a>(pub &'a mut Vec<String>);
+pub(crate) struct sort_StringSlice<'a>(pub &'a mut Vec<String>);
 
 impl<'a> sort_Interface for sort_StringSlice<'a> {
     fn Len(&self) -> usize {
@@ -116,7 +116,7 @@ impl<'a> sort_Interface for sort_StringSlice<'a> {
 // unique set. data is expected to be pre-sorted, and the resulting set in
 // the range [0:size] will remain in sorted order. Uniq, following a
 // sort.Sort call, can be used to prepare arbitrary inputs for use as sets.
-pub fn uniq(data: &mut dyn sort_Interface) -> usize {
+pub(crate) fn uniq(data: &mut dyn sort_Interface) -> usize {
     let (mut p, l) = (0usize, data.Len());
     if l <= 1 {
         return l;
@@ -134,7 +134,7 @@ pub fn uniq(data: &mut dyn sort_Interface) -> usize {
 }
 
 // Remove any duplicates and return unique entries.
-pub fn uniqueEntries(mut paths: Vec<String>) -> Vec<String> {
+pub(crate) fn uniqueEntries(mut paths: Vec<String>) -> Vec<String> {
     paths.sort();
     let n = uniq(&mut sort_StringSlice(&mut paths));
     paths.truncate(n);
@@ -198,7 +198,7 @@ pub fn Init(goPath: &str, goRoot: &str) {
     *trimStrings.write() = ts;
 }
 
-pub fn trimTrace(f: &str) -> String {
+pub(crate) fn trimTrace(f: &str) -> String {
     let mut f = f.to_string();
     for trimString in trimStrings.read().iter() {
         f = f.strip_prefix(trimString.as_str()).unwrap_or(&f).to_string();
@@ -209,7 +209,7 @@ pub fn trimTrace(f: &str) -> String {
 // backtraceFrames - stand-in for the runtime.Caller(i) loop: returns (funcName, file, line) of
 // the frames below (and excluding) this function.
 // TODO(port): runtime.Caller/FuncForPC have no direct equivalent; parses std::backtrace text.
-pub fn backtraceFrames() -> Vec<(String, String, u32)> {
+pub(crate) fn backtraceFrames() -> Vec<(String, String, u32)> {
     let bt = std::backtrace::Backtrace::force_capture().to_string();
     let mut frames: Vec<(String, String, u32)> = Vec::new();
     let mut cur: Option<String> = None;
@@ -253,7 +253,7 @@ pub fn getSource(level: usize) -> String {
 }
 
 // getTrace method - creates and returns stack trace
-pub fn getTrace(traceLevel: usize) -> Vec<String> {
+pub(crate) fn getTrace(traceLevel: usize) -> Vec<String> {
     let mut trace: Vec<String> = Vec::new();
     let frames = backtraceFrames();
 
@@ -332,7 +332,7 @@ pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn
     logIf(ctx, subsystem, err, &[]);
 }
 
-pub fn errToEntry(ctx: &Ctx, subsystem: &str, err: &Error, errKind: &[&str]) -> log::Entry {
+pub(crate) fn errToEntry(ctx: &Ctx, subsystem: &str, err: &Error, errKind: &[&str]) -> log::Entry {
     let l: String;
     if anonFlag.load(Ordering::SeqCst) {
         l = std::any::type_name::<Error>().to_string(); // reflect.TypeOf(err).String()
@@ -343,6 +343,6 @@ pub fn errToEntry(ctx: &Ctx, subsystem: &str, err: &Error, errKind: &[&str]) -> 
     buildLogEntry(ctx, subsystem, &l, if trace.is_empty() { None } else { Some(trace) }, errKind)
 }
 
-pub fn logToEntry(ctx: &Ctx, subsystem: &str, message: &str, errKind: &[&str]) -> log::Entry {
+pub(crate) fn logToEntry(ctx: &Ctx, subsystem: &str, message: &str, errKind: &[&str]) -> log::Entry {
     buildLogEntry(ctx, subsystem, message, None, errKind)
 }

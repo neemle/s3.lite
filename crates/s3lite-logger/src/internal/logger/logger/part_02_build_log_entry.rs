@@ -7,7 +7,7 @@ use crate::admin_types;
 use crate::admin_types::logger::log;
 use super::*;
 
-pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
+pub(crate) fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
     // if ek, ok := errKind[0].(admin_types.LogKind); ok
     let logKind: &str = errKind.first().copied().unwrap_or(admin_types::LogKindError);
 
@@ -96,7 +96,7 @@ fn anonymizeEntry(entry: &mut log::Entry) {
 
 // consoleLogIf prints a detailed error message during
 // the execution of the server.
-pub fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
+pub(crate) fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
@@ -110,7 +110,7 @@ pub fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[
 
 // logIf prints a detailed error message during
 // the execution of the server.
-pub fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
+pub(crate) fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
     if DisableLog.load(Ordering::SeqCst) {
         return;
     }
@@ -119,7 +119,7 @@ pub fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) 
     sendLog(ctx, entry);
 }
 
-pub fn sendLog(ctx: &Ctx, entry: log::Entry) {
+pub(crate) fn sendLog(ctx: &Ctx, entry: log::Entry) {
     let systemTgts = SystemTargets();
     if systemTgts.is_empty() {
         return;

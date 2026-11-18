@@ -6,27 +6,27 @@ use std::sync::LazyLock;
 
 use crate::internal::color;
 
-pub static ansiRE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
+pub(crate) static ansiRE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
 
 // Print ANSI Control escape
-pub fn ansiEscape(format: &str, args: &[&dyn std::fmt::Display]) {
+pub(crate) fn ansiEscape(format: &str, args: &[&dyn std::fmt::Display]) {
     let Esc = "\x1b";
     print!("{}{}", Esc, fmt_Sprintf(format, args));
 }
 
-pub fn ansiMoveRight(n: usize) {
+pub(crate) fn ansiMoveRight(n: usize) {
     if color::IsTerminal() {
         ansiEscape("[%dC", &[&n]);
     }
 }
 
-pub fn ansiSaveAttributes() {
+pub(crate) fn ansiSaveAttributes() {
     if color::IsTerminal() {
         ansiEscape("7", &[]);
     }
 }
 
-pub fn ansiRestoreAttributes() {
+pub(crate) fn ansiRestoreAttributes() {
     if color::IsTerminal() {
         ansiEscape("8", &[]);
     }
@@ -54,7 +54,7 @@ impl<T: AsLogErr + ?Sized> AsLogErr for &T {
 }
 
 // logIgnoreError if true,the error will ignore.
-pub fn logIgnoreError(err: Option<&Error>) -> bool {
+pub(crate) fn logIgnoreError(err: Option<&Error>) -> bool {
     let Some(err) = err else { return true };
     // errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) || err.Error() == "drive not found"
     errors_Is_msg(err, "context canceled")
