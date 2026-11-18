@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 const TCP_FASTOPEN_CONNECT: i32 = 30;
 
 // syscall.SetsockoptInt / unix.SetsockoptInt
-pub fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Result<()> {
+pub(crate) fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
             fd,
@@ -30,7 +30,7 @@ pub fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Resul
 }
 
 // syscall.SetsockoptString
-pub fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
+pub(crate) fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
             fd,
@@ -46,7 +46,7 @@ pub fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Resul
     Ok(())
 }
 
-pub fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
+pub(crate) fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
     Arc::new(move |_network: &str, address: &str, c: RawConn| -> Result<()> {
         let mut address = address.to_string();
         // c.Control(func(fdPtr uintptr) {

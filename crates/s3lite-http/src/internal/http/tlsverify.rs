@@ -29,7 +29,7 @@ impl std::error::Error for CertificateVerificationError {}
 
 // goVerifier - the webpki server verifier; a rejected certificate carries the text of Go's crypto/x509.
 #[derive(Debug)]
-pub struct goVerifier {
+pub(crate) struct goVerifier {
     pub inner: Arc<dyn ServerCertVerifier>,
 }
 

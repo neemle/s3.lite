@@ -18,7 +18,7 @@ pub use s3lite_kernel::domain::kernel::roundtrip::{
 };
 
 // x509.CertPool
-pub type x509_CertPool = rustls::RootCertStore;
+pub(crate) type x509_CertPool = rustls::RootCertStore;
 
 // http.Transport (only the fields used here)
 #[derive(Default)]
@@ -260,7 +260,7 @@ impl ConnSettings {
 }
 
 // uaTransport - User-Agent  transport
-pub struct uaTransport {
+pub(crate) struct uaTransport {
     pub ua: String,
     pub rt: Arc<dyn RoundTripper>,
 }
@@ -361,7 +361,7 @@ impl Drop for sentSignal {
 }
 
 // transportConn - a dialed (and TLS wrapped) connection with what the pool needs to know about it.
-pub struct transportConn {
+pub(crate) struct transportConn {
     io: hyper_util::rt::TokioIo<Conn>,
     viaProxy: bool,  // plain http through a forward proxy: absolute-form request line
     negotiatedH2: bool, // ALPN selected h2
@@ -412,7 +412,7 @@ struct connSettings {
 }
 
 #[derive(Clone)]
-pub struct transportConnector(Arc<connSettings>);
+pub(crate) struct transportConnector(Arc<connSettings>);
 
 impl tower::Service<http::Uri> for transportConnector {
     type Response = transportConn;

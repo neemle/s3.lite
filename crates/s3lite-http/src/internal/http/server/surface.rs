@@ -87,11 +87,6 @@ impl ConnMeta {
         }
     }
 
-    /// Does the request arrive on an HTTP/2 connection?
-    pub fn is_h2(&self) -> bool {
-        self.h2
-    }
-
     /// Reports a line to the server's error log (stderr when none is configured).
     pub fn log(&self, line: &str) {
         match &self.error_log {

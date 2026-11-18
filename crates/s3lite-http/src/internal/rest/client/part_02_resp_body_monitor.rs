@@ -11,7 +11,7 @@ use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::pkg::net as xnet;
 use super::*;
 
-pub struct respBodyMonitor {
+pub(crate) struct respBodyMonitor {
     pub ReadCloser: Box<dyn IoReadCloser + Send>,
     pub expectTimeouts: bool,
     pub errorStatusOnce: std::sync::Once,
@@ -43,7 +43,7 @@ impl IoCloser for respBodyMonitor {
 }
 
 impl respBodyMonitor {
-    pub fn errorStatus(&self, err: Option<&Error>) {
+    pub(crate) fn errorStatus(&self, err: Option<&Error>) {
         if let Some(err) = err
             && xnet::IsNetworkOrHostDown(err, self.expectTimeouts) {
                 self.errorStatusOnce.call_once(|| {

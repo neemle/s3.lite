@@ -23,7 +23,7 @@ use std::time::Instant;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub struct GlobalStats {
+pub(crate) struct GlobalStats {
     pub errs: AtomicU64,
 
     pub tcpDialErrs: AtomicU64,
@@ -32,7 +32,7 @@ pub struct GlobalStats {
     pub tcpTimeForFirstByteTotalDur: AtomicU64,
 }
 
-pub static globalStats: GlobalStats = GlobalStats {
+pub(crate) static globalStats: GlobalStats = GlobalStats {
     errs: AtomicU64::new(0),
     tcpDialErrs: AtomicU64::new(0),
     tcpDialCount: AtomicU64::new(0),
@@ -66,14 +66,15 @@ pub fn GetRPCStats() -> RPCStats {
 }
 
 /// Hooks equivalent to httptrace.ClientTrace; the transport is expected to call these.
-pub struct ClientTrace {
+#[expect(dead_code, reason = "httptrace hooks are attached to the request but the transport does not call them yet")]
+pub(crate) struct ClientTrace {
     pub GotFirstResponseByte: Box<dyn Fn() + Send + Sync>,
     pub ConnectStart: Box<dyn Fn(&str, &str) + Send + Sync>,
     pub ConnectDone: Box<dyn Fn(&str, &str, Option<&anyhow::Error>) + Send + Sync>,
 }
 
 /// Return a function which update the global stats related to tcp connections
-pub fn setupReqStatsUpdate(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
+pub(crate) fn setupReqStatsUpdate(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
     let dialStart = Arc::new(AtomicI64::new(0));
     let dialEnd = Arc::new(AtomicI64::new(0));
     let start = Instant::now();

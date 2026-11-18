@@ -32,7 +32,7 @@ pub const DefaultMaxHeaderBytes: usize = 1 * 1024 * 1024; // 1 * humanize.MiByte
 // ---- stand-ins for Go's net/http server types ----
 
 // http_ErrServerClosed - stand-in for http.ErrServerClosed
-pub fn http_ErrServerClosed() -> Error {
+pub(crate) fn http_ErrServerClosed() -> Error {
     anyhow!("http: Server closed")
 }
 
@@ -49,7 +49,7 @@ pub use ConnState::*;
 
 // ConnStateFn - func(conn net.Conn, state http.ConnState); conn is passed as `&dyn Any`
 // so that callers can type-switch (e.g. *deadlineconn.DeadlineConn, *tls.Conn).
-pub type ConnStateFn = Arc<dyn Fn(&dyn std::any::Any, ConnState) + Send + Sync>;
+pub(crate) type ConnStateFn = Arc<dyn Fn(&dyn std::any::Any, ConnState) + Send + Sync>;
 
 // HttpServer - stand-in for the embedded net/http.Server
 #[derive(Clone, Default)]
@@ -114,7 +114,7 @@ impl serveCfg {
 
 impl HttpServer {
     // Serve accepts incoming connections on the Listener l.
-    pub async fn Serve(&self, l: Arc<httpListener>, tlsConfig: Option<ServerTlsConfig>) -> Result<()> {
+    pub(crate) async fn Serve(&self, l: Arc<httpListener>, tlsConfig: Option<ServerTlsConfig>) -> Result<()> {
         let Some(fallback) = self.Fallback.clone() else {
             return Err(anyhow!("http: nil Handler"));
         };
@@ -489,7 +489,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
 }
 
 // ServeFn - the `serve func() error` returned by Server.Init
-pub type ServeFn = Box<dyn FnOnce() -> BoxFuture<'static, Result<()>> + Send>;
+pub(crate) type ServeFn = Box<dyn FnOnce() -> BoxFuture<'static, Result<()>> + Send>;
 
 // Server - extended http.Server supports multiple addresses to serve and enhanced connection handling.
 pub struct Server {

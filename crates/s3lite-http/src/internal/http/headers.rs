@@ -24,9 +24,6 @@ pub const Authorization: &str = "Authorization";
 pub const Action: &str = "Action";
 pub const Range: &str = "Range";
 
-// Non standard S3 HTTP response constants
-pub const XCache: &str = "X-Cache";
-pub const XCacheLookup: &str = "X-Cache-Lookup";
 
 // Standard S3 HTTP request constants
 pub const IfModifiedSince: &str = "If-Modified-Since";
@@ -56,7 +53,6 @@ pub const AmzTagDirective: &str = "X-Amz-Tagging-Directive";
 pub const AmzRestore: &str = "x-amz-restore";
 pub const AmzRestoreExpiryDays: &str = "X-Amz-Restore-Expiry-Days";
 pub const AmzRestoreRequestDate: &str = "X-Amz-Restore-Request-Date";
-pub const AmzRestoreOutputPath: &str = "x-amz-restore-output-path";
 
 // S3 extensions
 pub const AmzCopySourceIfModifiedSince: &str = "x-amz-copy-source-if-modified-since";
@@ -66,17 +62,12 @@ pub const AmzCopySourceIfNoneMatch: &str = "x-amz-copy-source-if-none-match";
 pub const AmzCopySourceIfMatch: &str = "x-amz-copy-source-if-match";
 
 pub const AmzCopySource: &str = "X-Amz-Copy-Source";
-pub const AmzCopySourceVersionID: &str = "X-Amz-Copy-Source-Version-Id";
 pub const AmzCopySourceRange: &str = "X-Amz-Copy-Source-Range";
 pub const AmzMetadataDirective: &str = "X-Amz-Metadata-Directive";
 pub const AmzObjectLockMode: &str = "X-Amz-Object-Lock-Mode";
 pub const AmzObjectLockRetainUntilDate: &str = "X-Amz-Object-Lock-Retain-Until-Date";
 pub const AmzObjectLockLegalHold: &str = "X-Amz-Object-Lock-Legal-Hold";
-pub const AmzObjectLockBypassGovernance: &str = "X-Amz-Bypass-Governance-Retention";
 pub const AmzBucketReplicationStatus: &str = "X-Amz-Replication-Status";
-
-// Object lock enabled
-pub const AmzObjectLockEnabled: &str = "x-amz-bucket-object-lock-enabled";
 
 // Multipart parts count
 pub const AmzMpPartsCount: &str = "x-amz-mp-parts-count";
@@ -90,19 +81,10 @@ pub const AmzACL: &str = "x-amz-acl";
 // Signature V4 related constants.
 pub const AmzContentSha256: &str = "X-Amz-Content-Sha256";
 pub const AmzDate: &str = "X-Amz-Date";
-pub const AmzAlgorithm: &str = "X-Amz-Algorithm";
-pub const AmzExpires: &str = "X-Amz-Expires";
-pub const AmzSignedHeaders: &str = "X-Amz-SignedHeaders";
-pub const AmzSignature: &str = "X-Amz-Signature";
 pub const AmzCredential: &str = "X-Amz-Credential";
 pub const AmzSecurityToken: &str = "X-Amz-Security-Token";
 pub const AmzDecodedContentLength: &str = "X-Amz-Decoded-Content-Length";
 pub const AmzTrailer: &str = "X-Amz-Trailer";
-pub const AmzMaxParts: &str = "X-Amz-Max-Parts";
-pub const AmzPartNumberMarker: &str = "X-Amz-Part-Number-Marker";
-
-// Constants used for GetObjectAttributes and GetObjectVersionAttributes
-pub const AmzObjectAttributes: &str = "X-Amz-Object-Attributes";
 
 pub const AmzMetaUnencryptedContentLength: &str = "X-Amz-Meta-X-Amz-Unencrypted-Content-Length";
 pub const AmzMetaUnencryptedContentMD5: &str = "X-Amz-Meta-X-Amz-Unencrypted-Content-Md5";
@@ -121,8 +103,6 @@ pub const AmzServerSideEncryptionCopyCustomerKeyMD5: &str = "X-Amz-Copy-Source-S
 pub const AmzEncryptionAES: &str = "AES256";
 pub const AmzEncryptionKMS: &str = "aws:kms";
 
-// Signature v2 related constants
-pub const AmzSignatureV2: &str = "Signature";
 pub const AmzAccessKeyID: &str = "AWSAccessKeyId";
 
 // Response request id.
@@ -150,12 +130,6 @@ pub const AmzChecksumType: &str = "x-amz-checksum-type";
 pub const AmzChecksumTypeFullObject: &str = "FULL_OBJECT";
 pub const AmzChecksumTypeComposite: &str = "COMPOSITE";
 
-// S3 Express API related constant reject it.
-pub const AmzWriteOffsetBytes: &str = "x-amz-write-offset-bytes";
-
-// Post Policy related
-pub const AmzMetaUUID: &str = "X-Amz-Meta-Uuid";
-pub const AmzMetaName: &str = "X-Amz-Meta-Name";
 
 // Delete special flag to force delete a bucket or a prefix
 pub const SrvForceDelete: &str = "x-minio-force-delete";
@@ -219,7 +193,6 @@ pub const SrvReplicationActualObjectSize: &str = "X-Minio-Replication-Actual-Obj
 
 // predicted date/time of transition
 pub const SrvTransition: &str = "X-Minio-Transition";
-pub const SrvLifecycleCfgUpdatedAt: &str = "X-Minio-LifecycleConfig-UpdatedAt";
 // SrvCompressed is returned when object is compressed
 pub const SrvCompressed: &str = "X-Minio-Compressed";
 

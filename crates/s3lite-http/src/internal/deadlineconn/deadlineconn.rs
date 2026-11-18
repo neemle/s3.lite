@@ -54,7 +54,7 @@ pub fn Unwrap(c: DeadlineConn) -> Box<dyn NetConn> {
 
 impl DeadlineConn {
     // Sets read deadline
-    pub fn setReadDeadline(&mut self) {
+    pub(crate) fn setReadDeadline(&mut self) {
         // Do not set a Read deadline, if upstream wants to cancel all reads.
         if self.readDeadline.is_zero() || self.abortReads.load(Ordering::SeqCst) || self.infReads.load(Ordering::SeqCst) {
             return;
@@ -91,7 +91,7 @@ impl DeadlineConn {
         g.readSetAt = None;
     }
 
-    pub fn setWriteDeadline(&mut self) {
+    pub(crate) fn setWriteDeadline(&mut self) {
         // Do not set a Write deadline, if upstream wants to cancel all reads.
         if self.writeDeadline.is_zero() || self.abortWrites.load(Ordering::SeqCst) || self.infWrites.load(Ordering::SeqCst) {
             return;

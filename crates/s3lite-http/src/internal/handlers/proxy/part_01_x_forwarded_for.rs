@@ -25,12 +25,12 @@ use super::*;
  // TODO(port): pkg/env
 
 // De-facto standard header keys.
-pub const xForwardedFor: &str = "X-Forwarded-For";
-pub const xForwardedHost: &str = "X-Forwarded-Host";
-pub const xForwardedPort: &str = "X-Forwarded-Port";
-pub const xForwardedProto: &str = "X-Forwarded-Proto";
-pub const xForwardedScheme: &str = "X-Forwarded-Scheme";
-pub const xRealIP: &str = "X-Real-IP";
+pub(crate) const xForwardedFor: &str = "X-Forwarded-For";
+pub(crate) const xForwardedHost: &str = "X-Forwarded-Host";
+pub(crate) const xForwardedPort: &str = "X-Forwarded-Port";
+pub(crate) const xForwardedProto: &str = "X-Forwarded-Proto";
+pub(crate) const xForwardedScheme: &str = "X-Forwarded-Scheme";
+pub(crate) const xRealIP: &str = "X-Real-IP";
 
 // RFC7239 defines a new "Forwarded: " header designed to replace the
 // existing use of X-Forwarded-* headers.
@@ -38,10 +38,10 @@ pub const xRealIP: &str = "X-Real-IP";
 pub const forwarded: &str = "Forwarded";
 // Allows for a sub-match of the first value after 'for=' to the next
 // comma, semi-colon or space. The match is case-insensitive.
-pub static forRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:for=)([^(;|,| )]+)(.*)").unwrap());
+pub(crate) static forRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:for=)([^(;|,| )]+)(.*)").unwrap());
 // Allows for a sub-match for the first instance of scheme (http|https)
 // prefixed by 'proto='. The match is case-insensitive.
-pub static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,| )+(?:proto=)(https|http)").unwrap());
+pub(crate) static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,| )+(?:proto=)(https|http)").unwrap());
 
 // Environment variables governing how much of a request's claimed source address
 // the server is willing to believe.
@@ -51,7 +51,7 @@ pub static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,
 // unchanged: it is a parsing switch, not a trust boundary. Setting it to
 // "off" still leaves X-Real-IP and RFC 7239 Forwarded honored, so it is not
 // a way to stop a client naming its own address - EnvTrustedProxies is.
-pub const EnvXFFHeader: &str = "_S3LITE_API_XFF_HEADER";
+pub(crate) const EnvXFFHeader: &str = "_S3LITE_API_XFF_HEADER";
 
 // EnvTrustedProxies selects the trust policy. Unset honors forwarded headers
 // from any peer, which is the historical behavior; TrustNoProxies believes
@@ -62,7 +62,7 @@ pub const EnvTrustedProxies: &str = "S3LITE_API_TRUSTED_PROXIES";
 
 // TrustNoProxies is the EnvTrustedProxies value that believes no forwarded
 // source-address header from anyone, whichever of the three it arrives in.
-pub const TrustNoProxies: &str = "none";
+pub(crate) const TrustNoProxies: &str = "none";
 
 // sourceIPTrust decides which peers may tell the server where a request came
 // from. The address they choose becomes aws:SourceIp and the audit client
@@ -81,8 +81,8 @@ pub enum sourceIPTrust {
     trustListedPeers = 2,
 }
 
-pub static sourceIPPolicy: PRwLock<sourceIPTrust> = PRwLock::new(trustAnyPeer);
-pub static trustedProxies: LazyLock<PRwLock<config::TrustedProxies>> = LazyLock::new(|| PRwLock::new(config::TrustedProxies::default()));
+pub(crate) static sourceIPPolicy: PRwLock<sourceIPTrust> = PRwLock::new(trustAnyPeer);
+pub(crate) static trustedProxies: LazyLock<PRwLock<config::TrustedProxies>> = LazyLock::new(|| PRwLock::new(config::TrustedProxies::default()));
 
 // enableXFFHeader carries upstream's X-Forwarded-For parsing switch. It applies
 // within whichever trust policy is in force, and is orthogonal to it.
@@ -92,7 +92,7 @@ pub static trustedProxies: LazyLock<PRwLock<config::TrustedProxies>> = LazyLock:
 // point, so upstream silently ignores the setting when it is written there;
 // picking it up would make an already-deployed setting start taking effect,
 // which is a behavior change this fork has no reason to make on its way past.
-pub static enableXFFHeader: LazyLock<bool> = LazyLock::new(|| env::Get(EnvXFFHeader, config::EnableOn) == config::EnableOn);
+pub(crate) static enableXFFHeader: LazyLock<bool> = LazyLock::new(|| env::Get(EnvXFFHeader, config::EnableOn) == config::EnableOn);
 
 pub(super) static initDone: AtomicBool = AtomicBool::new(false);
 
@@ -173,7 +173,7 @@ pub fn lookupSourceIPTrust(proxies: &str) -> (sourceIPTrust, config::TrustedProx
 #[derive(Clone, Debug, Default)]
 pub struct RemoteAddr(pub String);
 #[derive(Clone, Debug, Default)]
-pub struct TlsInfo;
+pub(crate) struct TlsInfo;
 
 /// What the source-address helpers need to know about a request: its headers, the peer address ("ip:port"), whether the
 /// connection is TLS, and the host the request was addressed to when it carries no Host header (HTTP/2's :authority).
@@ -189,11 +189,11 @@ pub fn remoteAddr(r: &SourceReq<'_>) -> String {
     r.remote.to_string()
 }
 
-pub fn hasTLS(r: &SourceReq<'_>) -> bool {
+pub(crate) fn hasTLS(r: &SourceReq<'_>) -> bool {
     r.tls
 }
 
-pub fn reqHost(r: &SourceReq<'_>) -> String {
+pub(crate) fn reqHost(r: &SourceReq<'_>) -> String {
     let h = hdrGet(r, "Host");
     if h != "" {
         return h;
@@ -202,12 +202,12 @@ pub fn reqHost(r: &SourceReq<'_>) -> String {
 }
 
 // r.Header.Get(k): the first value of the header
-pub fn hdrGet(r: &SourceReq<'_>, k: &str) -> String {
+pub(crate) fn hdrGet(r: &SourceReq<'_>, k: &str) -> String {
     r.headers.get(k).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // r.Header.Values(k)
-pub fn hdrValues(r: &SourceReq<'_>, k: &str) -> Vec<String> {
+pub(crate) fn hdrValues(r: &SourceReq<'_>, k: &str) -> Vec<String> {
     r.headers.get_all(k).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
 }
 
@@ -239,11 +239,11 @@ pub fn net_SplitHostPort(hostport: &str) -> Option<(String, String)> {
 }
 
 // net.ParseIP(s).String()
-pub fn net_ParseIP(s: &str) -> Option<IpAddr> {
+pub(crate) fn net_ParseIP(s: &str) -> Option<IpAddr> {
     s.parse::<IpAddr>().ok()
 }
 
-pub fn ipString(ip: &IpAddr) -> String {
+pub(crate) fn ipString(ip: &IpAddr) -> String {
     match ip {
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => v4.to_string(),
@@ -349,7 +349,7 @@ pub fn GetSourceIPFromHeaders(r: &SourceReq<'_>) -> String {
 // unverifiedSourceIP reads the headers the way s3.lite always has, taking the
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
-pub fn unverifiedSourceIP(r: &SourceReq<'_>) -> String {
+pub(crate) fn unverifiedSourceIP(r: &SourceReq<'_>) -> String {
     let mut addr = String::new();
 
     if *enableXFFHeader {

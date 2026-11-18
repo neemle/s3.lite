@@ -50,7 +50,7 @@ impl<R> IoCloser for NopCloser<R> {
 }
 
 /// http.NoBody
-pub struct NoBody;
+pub(crate) struct NoBody;
 
 impl Read for NoBody {
     fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
@@ -87,14 +87,10 @@ pub struct HttpRequest {
     pub Host: String,
     pub ctx: CancellationToken,
     pub deadline: Option<std::time::Instant>,
-    pub trace: Option<Arc<ClientTrace>>,
+    pub(crate) trace: Option<Arc<ClientTrace>>,
 }
 
 impl HttpRequest {
-    pub fn WithContext(mut self, ctx: &CancellationToken) -> HttpRequest {
-        self.ctx = ctx.clone();
-        self
-    }
 
     pub fn Context(&self) -> &CancellationToken {
         &self.ctx
@@ -116,7 +112,7 @@ pub trait RoundTripper: Send + Sync {
 }
 
 /// http.Client
-pub struct HttpClient {
+pub(crate) struct HttpClient {
     pub Transport: Arc<dyn RoundTripper>,
 }
 
@@ -192,7 +188,7 @@ pub struct Client {
     /// TraceOutput will print debug information on non-200 calls if set.
     pub TraceOutput: Option<parking_lot::Mutex<Box<dyn Write + Send>>>, // Debug trace output
 
-    pub httpClient: HttpClient,
+    pub(crate) httpClient: HttpClient,
     pub url: url::Url,
     pub auth: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 

@@ -9,19 +9,19 @@ use tokio_util::sync::CancellationToken;
 // ---- stand-ins for Go's syscall.RawConn / net.ListenConfig ----
 
 // RawConn - stand-in for syscall.RawConn: the raw socket descriptor (the fd).
-pub type RawConn = i64;
+pub(crate) type RawConn = i64;
 
 // ControlFn - stand-in for net.ListenConfig.Control / net.Dialer.Control
 // func(network, address string, c syscall.RawConn) error
-pub type ControlFn = Arc<dyn Fn(&str, &str, RawConn) -> Result<()> + Send + Sync>;
+pub(crate) type ControlFn = Arc<dyn Fn(&str, &str, RawConn) -> Result<()> + Send + Sync>;
 
-pub fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
+pub(crate) fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
     use std::os::fd::AsRawFd;
     s.as_raw_fd() as i64
 }
 
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)
-pub async fn net_ListenConfig_Listen(control: Option<&ControlFn>, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
+pub(crate) async fn net_ListenConfig_Listen(control: Option<&ControlFn>, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
     // Go's net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
     // available); the system resolver rejects an empty host, so spell the wildcards out.
     let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(str::parse::<u16>) {
@@ -55,7 +55,7 @@ pub async fn net_ListenConfig_Listen(control: Option<&ControlFn>, network: &str,
 
 // IdleState - the deadline settings of one accepted connection, shared between the connection itself (which is
 // owned by the HTTP server once accepted) and the IdleHandle the ConnState callbacks keep.
-pub struct IdleState {
+pub(crate) struct IdleState {
     readDeadlineStrict: std::sync::atomic::AtomicBool,
     resetRead: std::sync::atomic::AtomicBool,
     strictReadNs: std::sync::atomic::AtomicU64, // absolute read limit while waiting for a request (StateNew / StateIdle)
@@ -210,12 +210,11 @@ pub struct AcceptedConn {
     pub idle: IdleHandle,
 }
 
-pub struct acceptResult {
+pub(crate) struct acceptResult {
     pub conn: Option<Conn>,
     pub remote: Option<std::net::SocketAddr>,
     pub local: Option<std::net::SocketAddr>,
     pub err: Option<Error>,
-    pub lidx: usize,
 }
 
 // httpListener - HTTP listener capable of handling multiple server addresses.
@@ -223,8 +222,8 @@ pub struct httpListener {
     pub opts: TCPOptions,
     pub listeners: parking_lot::Mutex<Vec<Arc<tokio::net::TcpListener>>>, // underlying TCP listeners (released by Close).
     pub addrs: Vec<std::net::SocketAddr>, // local addresses of `listeners`, kept for Addr/Addrs after Close.
-    pub acceptCh_tx: mpsc::Sender<acceptResult>,       // channel where all TCP listeners write accepted connection.
-    pub acceptCh: tokio::sync::Mutex<mpsc::Receiver<acceptResult>>,
+    pub(crate) acceptCh_tx: mpsc::Sender<acceptResult>,       // channel where all TCP listeners write accepted connection.
+    pub(crate) acceptCh: tokio::sync::Mutex<mpsc::Receiver<acceptResult>>,
     pub ctxDoneCh: CancellationToken,
     pub ctxCanceler: CancellationToken,
 }
@@ -233,7 +232,7 @@ impl httpListener {
     // start - starts separate goroutine for each TCP listener.  A valid new connection is passed to httpListener.acceptCh.
     pub fn start(&self) {
         // Closure to handle listener until httpListener.ctxDoneCh channel is closed.
-        let handleListener = |idx: usize, ln: Arc<tokio::net::TcpListener>, acceptCh: mpsc::Sender<acceptResult>, ctxDoneCh: CancellationToken| async move {
+        let handleListener = |ln: Arc<tokio::net::TcpListener>, acceptCh: mpsc::Sender<acceptResult>, ctxDoneCh: CancellationToken| async move {
             loop {
                 // conn, err := ln.Accept()
                 // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
@@ -248,9 +247,9 @@ impl httpListener {
                         let ka = Duration::from_secs(15);
                         let _ = socket2::SockRef::from(&s).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
                         let local = s.local_addr().ok();
-                        acceptResult { conn: Some(Box::new(s) as Conn), remote: Some(remote), local, err: None, lidx: idx }
+                        acceptResult { conn: Some(Box::new(s) as Conn), remote: Some(remote), local, err: None }
                     }
-                    Err(e) => acceptResult { conn: None, remote: None, local: None, err: Some(e.into()), lidx: idx },
+                    Err(e) => acceptResult { conn: None, remote: None, local: None, err: Some(e.into()) },
                 };
                 tokio::select! {
                     _ = acceptCh.send(result) => {}
@@ -261,8 +260,8 @@ impl httpListener {
 
         // Start separate goroutine for each listener to handle connection.
         let listeners: Vec<Arc<tokio::net::TcpListener>> = self.listeners.lock().clone();
-        for (idx, ln) in listeners.into_iter().enumerate() {
-            tokio::spawn(handleListener(idx, ln, self.acceptCh_tx.clone(), self.ctxDoneCh.clone()));
+        for ln in listeners {
+            tokio::spawn(handleListener(ln, self.acceptCh_tx.clone(), self.ctxDoneCh.clone()));
         }
     }
 

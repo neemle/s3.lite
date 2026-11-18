@@ -33,7 +33,7 @@ use super::*;
 // checked against the allow-list should win; it also keeps the header precedence
 // identical to the default mode. Deployments whose proxy authors only X-Real-IP
 // must strip X-Forwarded-For at the edge.
-pub fn forwardedSourceIP(r: &SourceReq<'_>) -> String {
+pub(crate) fn forwardedSourceIP(r: &SourceReq<'_>) -> String {
     if *enableXFFHeader {
         let addr = untrustedHop(&hdrValues(r, xForwardedFor), canonicalSourceIP);
         if addr != "" {
@@ -55,12 +55,12 @@ pub fn forwardedSourceIP(r: &SourceReq<'_>) -> String {
 // could spend a megabyte of header on a walk this server has to finish. Running
 // out of budget yields no address, so the request falls back to the peer - the
 // same safe direction as a chain of entirely trusted hops.
-pub const maxForwardedHops: i32 = 100;
+pub(crate) const maxForwardedHops: i32 = 100;
 
 // lastValue returns the final line of a repeated header. X-Real-IP carries no
 // chain to walk, so where a client's line and a proxy's line both survive, the
 // later one is the one added closer to this server.
-pub fn lastValue(values: &[String]) -> String {
+pub(crate) fn lastValue(values: &[String]) -> String {
     if values.len() == 0 {
         return String::new();
     }
@@ -78,7 +78,7 @@ pub fn lastValue(values: &[String]) -> String {
 //
 // The scan runs backwards over the raw text rather than over a split slice, so
 // that a long chain costs no allocation.
-pub fn untrustedHop(values: &[String], addrOf: fn(&str) -> String) -> String {
+pub(crate) fn untrustedHop(values: &[String], addrOf: fn(&str) -> String) -> String {
     let mut budget = maxForwardedHops;
     let mut i = values.len() as i64 - 1;
     while i >= 0 && budget > 0 {
@@ -104,7 +104,7 @@ pub fn untrustedHop(values: &[String], addrOf: fn(&str) -> String) -> String {
 }
 
 // forwardedForAddr reads the for= address out of one RFC 7239 Forwarded element.
-pub fn forwardedForAddr(element: &str) -> String {
+pub(crate) fn forwardedForAddr(element: &str) -> String {
     let m = match forRegex.captures(element) {
         None => return String::new(),
         Some(m) => m,
@@ -150,7 +150,7 @@ pub fn canonicalSourceIP(addr: &str) -> String {
 // from there; a 127.0.0.1 entry inside a forwarding chain is just an address,
 // and stepping over it would discard a real answer in favor of whatever sits
 // further left.
-pub fn isTrustedHop(addr: &str) -> bool {
+pub(crate) fn isTrustedHop(addr: &str) -> bool {
     trustedProxies.read().Contains(addr)
 }
 
@@ -161,7 +161,7 @@ pub fn isTrustedHop(addr: &str) -> bool {
 // reaches the S3 layer over 127.0.0.1 and declares the client with
 // X-Forwarded-For, so excluding loopback would attribute every such request to
 // the server itself.
-pub fn peerMayForward(r: &SourceReq<'_>) -> bool {
+pub(crate) fn peerMayForward(r: &SourceReq<'_>) -> bool {
     let peer = canonicalSourceIP(&remoteAddr(r));
     if peer == "" {
         return false;

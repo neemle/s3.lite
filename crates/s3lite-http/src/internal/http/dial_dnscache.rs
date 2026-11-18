@@ -94,7 +94,7 @@ impl net_Dialer {
 pub type LookupHost = Arc<dyn Fn(CancellationToken, String) -> BoxFuture<'static, Result<Vec<String>>> + Send + Sync>;
 
 // net.DefaultResolver.LookupHost
-pub fn net_DefaultResolver_LookupHost(_ctx: CancellationToken, host: String) -> BoxFuture<'static, Result<Vec<String>>> {
+pub(crate) fn net_DefaultResolver_LookupHost(_ctx: CancellationToken, host: String) -> BoxFuture<'static, Result<Vec<String>>> {
     async move {
         let addrs = tokio::net::lookup_host((host.as_str(), 0)).await?;
         Ok(addrs.map(|a| a.ip().to_string()).collect())

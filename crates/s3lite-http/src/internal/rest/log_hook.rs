@@ -11,7 +11,7 @@ use std::fmt::Display;
 pub type LogOnceFn = fn(ctx: &Ctx, subsystem: &str, err: &Error, id: &str);
 
 /// `logger::Event(ctx, subsystem, msg, args)`: an informational line, `%s` placeholders filled from `args`.
-pub type LogEventFn = fn(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]);
+pub(crate) type LogEventFn = fn(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]);
 
 static LOG_ONCE_HOOK: std::sync::OnceLock<LogOnceFn> = std::sync::OnceLock::new();
 static LOG_EVENT_HOOK: std::sync::OnceLock<LogEventFn> = std::sync::OnceLock::new();

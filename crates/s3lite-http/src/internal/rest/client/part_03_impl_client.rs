@@ -15,7 +15,7 @@ async fn probeHealth(c: &Arc<Client>) -> bool {
 }
 
 impl Client {
-    pub fn runHealthCheck(self: &Arc<Self>) -> bool {
+    pub(crate) fn runHealthCheck(self: &Arc<Self>) -> bool {
         // Start goroutine that will attempt to reconnect.
         // If server is already trying to reconnect this will have no effect.
         if self.HealthCheckFn.is_some() && self.connected.compare_exchange(online, offline, Ordering::SeqCst, Ordering::SeqCst).is_ok() {

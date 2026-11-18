@@ -17,7 +17,7 @@ use rustls::sign::CertifiedKey;
 use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme, SupportedCipherSuite, SupportedProtocolVersion};
 
 // TlsCertificate (DER chain + private key) as handed out by certs::Manager.
-pub type TlsCert = TlsCertificate;
+pub(crate) type TlsCert = TlsCertificate;
 
 // GetClientCertificateFunc - `func(*tls.CertificateRequestInfo) (*tls.Certificate, error)`.
 pub use s3lite_tlskit::GetClientCertificateFunc;
@@ -43,7 +43,7 @@ fn protocolVersions(min: TlsVersion) -> Vec<&'static SupportedProtocolVersion> {
 
 // certKeyCache - turns a loaded TlsCertificate into a rustls CertifiedKey once per (re)load of the certificate.
 #[derive(Default)]
-pub struct certKeyCache {
+pub(crate) struct certKeyCache {
     entries: parking_lot::Mutex<Vec<(Arc<TlsCert>, Arc<CertifiedKey>)>>,
 }
 
@@ -162,13 +162,8 @@ impl serverTls {
         Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.get_certificate.clone(), keys })
     }
 
-    // configForHello - configFor for a ClientHello that asked for `serverName` on local address `localAddr` (host part).
-    pub fn configForHello(&self, serverName: &str, localAddr: &str) -> Result<Arc<rustls::ServerConfig>> {
-        self.configFor(&ClientHelloInfo { ServerName: serverName.to_string(), LocalAddr: localAddr.to_string() })
-    }
-
     // configFor - the config of a connection whose ClientHello asked for `info.ServerName` on `info.LocalAddr`.
-    pub fn configFor(&self, info: &ClientHelloInfo) -> Result<Arc<rustls::ServerConfig>> {
+    pub(crate) fn configFor(&self, info: &ClientHelloInfo) -> Result<Arc<rustls::ServerConfig>> {
         let getCert = match &self.getCert {
             Some(g) => g,
             None => return Ok(self.base.clone()),
@@ -182,7 +177,7 @@ impl serverTls {
 }
 
 // connectionState - the state of an established server connection.
-pub fn connectionState(c: &rustls::CommonState, serverName: &str) -> TlsConnInfo {
+pub(crate) fn connectionState(c: &rustls::CommonState, serverName: &str) -> TlsConnInfo {
     TlsConnInfo {
         version: c.protocol_version().map(u16::from).unwrap_or(0),
         handshake_complete: !c.is_handshaking(),

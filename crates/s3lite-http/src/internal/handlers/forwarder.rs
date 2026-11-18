@@ -6,8 +6,6 @@ use crate::prelude::*;
 
 use crate::internal::bpool;
 
-pub const defaultFlushInterval: Duration = Duration::from_millis(100);
-
 // http.ResponseWriter-ish error handler: (w, r, err) -> response
 pub type ForwarderErrorHandler = Arc<dyn Fn(&http::Request<Bytes>, Error) -> http::Response<Bytes> + Send + Sync>;
 
@@ -144,7 +142,7 @@ impl Forwarder {
     // customErrHandler is originally implemented to avoid having the following error
     //
     //	`http: proxy error: context canceled` printed by Golang
-    pub fn customErrHandler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
+    pub(crate) fn customErrHandler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
         // TODO(port): `err != context.Canceled` comparison
         if let Some(Logger) = &self.Logger
             && err.to_string() != "context canceled" {
@@ -153,7 +151,7 @@ impl Forwarder {
         http::Response::builder().status(http::StatusCode::BAD_GATEWAY).body(Bytes::new()).unwrap()
     }
 
-    pub fn getURLFromRequest(&self, req: &http::Request<Bytes>) -> http::Uri {
+    pub(crate) fn getURLFromRequest(&self, req: &http::Request<Bytes>) -> http::Uri {
         // If the Request was created by Go via a real HTTP request,  RequestURI will
         // contain the original query string. If the Request was created in code, RequestURI
         // will be empty, and we will use the URL object instead
@@ -163,7 +161,7 @@ impl Forwarder {
     }
 
     // Modify the request to handle the target URL
-    pub fn modifyRequest(&self, outReq: &mut http::Request<Bytes>, target: &http::Uri) {
+    pub(crate) fn modifyRequest(&self, outReq: &mut http::Request<Bytes>, target: &http::Uri) {
         // outReq.URL = copyURL(outReq.URL)
         let outURL = copyURL(outReq.uri());
         let mut parts = outURL.into_parts();
@@ -202,7 +200,7 @@ impl Forwarder {
 }
 
 // copyURL provides update safe copy by avoiding shallow copying User field
-pub fn copyURL(i: &http::Uri) -> http::Uri {
+pub(crate) fn copyURL(i: &http::Uri) -> http::Uri {
     i.clone()
 }
 

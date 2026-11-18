@@ -248,7 +248,7 @@ pub(super) fn spawnReloader(
 // -------------------------------------------------------------------------------------------
 
 /// LoadX509KeyPairFunc - provides a type for custom cert loader functions.
-pub type LoadX509KeyPairFunc<T> = Arc<dyn Fn(&str, &str) -> Result<T> + Send + Sync>;
+pub(crate) type LoadX509KeyPairFunc<T> = Arc<dyn Fn(&str, &str) -> Result<T> + Send + Sync>;
 
 pub(super) struct CertificateInner<T> {
     pub(super) certFile: String,
