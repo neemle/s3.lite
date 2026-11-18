@@ -95,7 +95,8 @@ fn legacy_dare_v1_sealed_keys_still_unseal() {
     sha.update(EXT_KEY);
     sha.update(iv);
     let cfg = s3lite_sio::Config { max_version: s3lite_sio::VERSION10, key: sha.finalize().to_vec(), ..Default::default() };
-    let sealed_bytes = s3lite_sio::encrypt_buffer(Vec::new(), key.0, cfg).unwrap();
+    let mut sealed_bytes = Vec::new();
+    s3lite_sio::encrypt(&mut sealed_bytes, &mut &key.0[..], cfg).unwrap();
     let mut legacy = SealedKey { iv: iv, algorithm: INSECURE_SEAL_ALGORITHM.into(), ..Default::default() };
     legacy.key.copy_from_slice(&sealed_bytes);
     let mut out = ObjectKey::default();

@@ -1,5 +1,4 @@
 use crate::prelude::*;
-use aes_gcm::aead::array::Array;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 
 // ---------------------------------------------------------------------------------------------
@@ -80,46 +79,68 @@ pub struct Config {
     pub nonce: Option<[u8; 12]>,
 }
 
-impl Config {
-    pub(super) fn min_version(&self) -> u8 {
-        if self.min_version == 0 { VERSION10 } else { self.min_version }
+/// A DARE cipher suite; the id is the byte of the package header.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Cipher {
+    AesGcm,
+    ChaCha20Poly1305,
+}
+
+impl Cipher {
+    pub(super) fn from_id(id: u8) -> std::result::Result<Cipher, SioError> {
+        match id {
+            AES_GCM => Ok(Cipher::AesGcm),
+            CHACHA20_POLY1305 => Ok(Cipher::ChaCha20Poly1305),
+            _ => Err(ERR_UNSUPPORTED_CIPHER),
+        }
     }
 
-    pub(super) fn max_version(&self) -> u8 {
-        if self.max_version == 0 { VERSION20 } else { self.max_version }
-    }
-
-    pub(super) fn cipher_suites(&self) -> Vec<u8> {
-        if self.cipher_suites.is_empty() {
-            default_cipher_suites(sioutil::native_aes())
-        } else {
-            self.cipher_suites.clone()
+    pub(super) fn id(self) -> u8 {
+        match self {
+            Cipher::AesGcm => AES_GCM,
+            Cipher::ChaCha20Poly1305 => CHACHA20_POLY1305,
         }
     }
 
-    pub(super) fn validate(&self) -> std::result::Result<(), SioError> {
-        if self.key.len() != 32 {
-            return Err(ERR_INVALID_KEY_SIZE);
-        }
-        let (min, max) = (self.min_version(), self.max_version());
-        if (min != VERSION10 && min != VERSION20) || (max != VERSION10 && max != VERSION20) || min > max {
-            return Err(ERR_UNSUPPORTED_VERSION);
-        }
-        for suite in self.cipher_suites.iter() {
-            if *suite != AES_GCM && *suite != CHACHA20_POLY1305 {
-                return Err(ERR_UNSUPPORTED_CIPHER);
-            }
-        }
-        Ok(())
+    /// The slot of the cipher in a table of two.
+    pub(super) fn index(self) -> usize {
+        usize::from(self.id())
     }
 }
 
-/// The cipher suites used when `Config::CipherSuites` is empty: the hardware accelerated one first.
-pub(super) fn default_cipher_suites(native_aes: bool) -> Vec<u8> {
+/// The checked and defaulted parts of a [`Config`]: what the transform cores are built from.
+pub(super) struct Settings {
+    pub(super) key: [u8; 32],
+    pub(super) min_version: u8,
+    pub(super) max_version: u8,
+    /// The accepted ciphers; encryption uses the first one. Never empty.
+    pub(super) ciphers: Vec<Cipher>,
+}
+
+impl Config {
+    pub(super) fn settings(&self) -> std::result::Result<Settings, SioError> {
+        let key = <[u8; 32]>::try_from(self.key.as_slice()).map_err(|_| ERR_INVALID_KEY_SIZE)?;
+        let min_version = if self.min_version == 0 { VERSION10 } else { self.min_version };
+        let max_version = if self.max_version == 0 { VERSION20 } else { self.max_version };
+        let is_version = |version: u8| version == VERSION10 || version == VERSION20;
+        if !(is_version(min_version) && is_version(max_version) && min_version <= max_version) {
+            return Err(ERR_UNSUPPORTED_VERSION);
+        }
+        let ciphers = if self.cipher_suites.is_empty() {
+            default_ciphers(sioutil::native_aes())
+        } else {
+            self.cipher_suites.iter().map(|id| Cipher::from_id(*id)).collect::<std::result::Result<Vec<Cipher>, SioError>>()?
+        };
+        Ok(Settings { key, min_version, max_version, ciphers })
+    }
+}
+
+/// The ciphers used when `Config::cipher_suites` is empty: the hardware accelerated one first.
+pub(super) fn default_ciphers(native_aes: bool) -> Vec<Cipher> {
     if native_aes {
-        vec![AES_GCM, CHACHA20_POLY1305]
+        vec![Cipher::AesGcm, Cipher::ChaCha20Poly1305]
     } else {
-        vec![CHACHA20_POLY1305, AES_GCM]
+        vec![Cipher::ChaCha20Poly1305, Cipher::AesGcm]
     }
 }
 
@@ -182,29 +203,26 @@ pub(super) enum AEAD {
 }
 
 impl AEAD {
-    pub(super) fn new(cipher: u8, key: &[u8]) -> std::result::Result<AEAD, SioError> {
+    pub(super) fn new(cipher: Cipher, key: &[u8; 32]) -> AEAD {
         match cipher {
-            AES_GCM => aes_gcm::Aes256Gcm::new_from_slice(key).map(AEAD::Aes).map_err(|_| ERR_INVALID_KEY_SIZE),
-            CHACHA20_POLY1305 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map(AEAD::ChaCha).map_err(|_| ERR_INVALID_KEY_SIZE),
-            _ => Err(ERR_UNSUPPORTED_CIPHER),
+            Cipher::AesGcm => AEAD::Aes(aes_gcm::Aes256Gcm::new(key.into())),
+            Cipher::ChaCha20Poly1305 => AEAD::ChaCha(chacha20poly1305::ChaCha20Poly1305::new(key.into())),
         }
     }
 
-    pub(super) fn seal(&self, nonce: &[u8], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
-        let n = Array::try_from(nonce).expect("AEAD nonce length");
+    pub(super) fn seal(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
         let payload = Payload { msg: plaintext, aad };
         match self {
-            AEAD::Aes(cipher) => cipher.encrypt(&n, payload).expect("aead seal"),
-            AEAD::ChaCha(cipher) => cipher.encrypt(&n, payload).expect("aead seal"),
+            AEAD::Aes(cipher) => cipher.encrypt(nonce.into(), payload).expect("aead seal"),
+            AEAD::ChaCha(cipher) => cipher.encrypt(nonce.into(), payload).expect("aead seal"),
         }
     }
 
-    pub(super) fn open(&self, nonce: &[u8], aad: &[u8], ciphertext: &[u8]) -> std::result::Result<Vec<u8>, SioError> {
-        let n = Array::try_from(nonce).expect("AEAD nonce length");
+    pub(super) fn open(&self, nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> std::result::Result<Vec<u8>, SioError> {
         let payload = Payload { msg: ciphertext, aad };
         match self {
-            AEAD::Aes(cipher) => cipher.decrypt(&n, payload).map_err(|_| NOT_AUTHENTIC),
-            AEAD::ChaCha(cipher) => cipher.decrypt(&n, payload).map_err(|_| NOT_AUTHENTIC),
+            AEAD::Aes(cipher) => cipher.decrypt(nonce.into(), payload).map_err(|_| NOT_AUTHENTIC),
+            AEAD::ChaCha(cipher) => cipher.decrypt(nonce.into(), payload).map_err(|_| NOT_AUTHENTIC),
         }
     }
 }
@@ -214,7 +232,7 @@ impl AEAD {
 
 pub(super) struct EncCore {
     pub(super) aead: AEAD,
-    pub(super) cipher_id: u8,
+    pub(super) cipher: Cipher,
     pub(super) version: u8,
     pub(super) seq: u32,
     pub(super) rand: [u8; 12], // V10 uses the first 8 bytes, V20 all 12 (the top bit of byte 0 is the final flag)
@@ -226,10 +244,10 @@ pub(super) struct EncCore {
 
 impl EncCore {
     pub(super) fn new(cfg: &Config) -> std::result::Result<EncCore, SioError> {
-        cfg.validate()?;
-        let version = cfg.max_version();
-        let cipher_id = cfg.cipher_suites()[0];
-        let aead = AEAD::new(cipher_id, &cfg.key)?;
+        let settings = cfg.settings()?;
+        let version = settings.max_version;
+        let cipher = settings.ciphers[0];
+        let aead = AEAD::new(cipher, &settings.key);
         let mut rand = [0u8; 12];
         match cfg.nonce {
             Some(n) => rand = n,
@@ -238,13 +256,13 @@ impl EncCore {
                 rand::rng().fill_bytes(&mut rand);
             }
         }
-        Ok(EncCore { aead, cipher_id, version, seq: cfg.sequence_number, rand, pending: Vec::new(), out: Vec::new(), out_pos: 0, input_done: false })
+        Ok(EncCore { aead, cipher, version, seq: cfg.sequence_number, rand, pending: Vec::new(), out: Vec::new(), out_pos: 0, input_done: false })
     }
 
     pub(super) fn seal(&mut self, payload: &[u8], last: bool) {
         let mut header = [0u8; HEADER_SIZE];
         header[0] = self.version;
-        header[1] = self.cipher_id;
+        header[1] = self.cipher.id();
         header[2..4].copy_from_slice(&((payload.len() - 1) as u16).to_le_bytes());
         let mut nonce = [0u8; 12];
         if self.version == VERSION20 {
@@ -314,8 +332,8 @@ impl EncCore {
 pub(super) struct DecCore {
     pub(super) cfg_min: u8,
     pub(super) cfg_max: u8,
-    pub(super) ciphers: Vec<u8>,
-    pub(super) key: Vec<u8>,
+    pub(super) ciphers: Vec<Cipher>,
+    pub(super) key: [u8; 32],
     pub(super) aeads: [Option<AEAD>; 2],
     pub(super) seq: u32,
     pub(super) version: u8,

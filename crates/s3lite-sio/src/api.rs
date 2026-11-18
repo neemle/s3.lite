@@ -29,16 +29,6 @@ impl<R: AsyncRead + Send + Unpin + 'static> FromDare<DareReader<R>> for Box<dyn 
     }
 }
 
-impl<W> FromDare<DareWriter<W>> for DareWriter<W> {
-    fn from_dare(writer: DareWriter<W>) -> Self {
-        writer
-    }
-}
-impl<W: Write + Send + 'static> FromDare<DareWriter<W>> for Box<dyn Write + Send> {
-    fn from_dare(writer: DareWriter<W>) -> Self {
-        Box::new(writer)
-    }
-}
 impl<W: AsyncWrite + Send + Unpin + 'static> FromDare<DareWriter<W>> for Box<dyn AsyncWrite + Send + Unpin> {
     fn from_dare(writer: DareWriter<W>) -> Self {
         Box::new(writer)
@@ -62,16 +52,8 @@ pub fn decrypt_reader<R, O: FromDare<DareReader<R>>>(source: R, config: Config) 
     Ok(O::from_dare(DareReader::new(source, Core::Dec(core))))
 }
 
-/// EncryptWriter wraps the given dst and returns an io.WriteCloser which encrypts the data written to it
-/// and writes the encrypted data to dst. The writer must be closed (`Close()` / `shutdown()`) to flush
-/// the final package.
-pub fn encrypt_writer<W, O: FromDare<DareWriter<W>>>(destination: W, config: Config) -> Result<O> {
-    let core = EncCore::new(&config).map_err(anyhow::Error::new)?;
-    Ok(O::from_dare(DareWriter::new(destination, Core::Enc(core))))
-}
-
-/// DecryptWriter wraps the given dst and returns an io.WriteCloser which decrypts the data written to it
-/// and writes the decrypted data to dst. The writer must be closed to verify the stream is complete.
+/// DecryptWriter wraps the given dst and returns an `AsyncWrite` which decrypts the data written to it
+/// and writes the decrypted data to dst. The writer must be shut down to verify the stream is complete.
 pub fn decrypt_writer<W, O: FromDare<DareWriter<W>>>(destination: W, config: Config) -> Result<O> {
     let core = DecCore::new(&config).map_err(anyhow::Error::new)?;
     Ok(O::from_dare(DareWriter::new(destination, Core::Dec(core))))
@@ -106,7 +88,7 @@ pub fn decrypt<W: Write, R: Read>(destination: &mut W, source: &mut R, config: C
     copy_through(destination, source, Core::Dec(core))
 }
 
-/// Destination buffer of DecryptBuffer / EncryptBuffer (Go: `dst []byte`, nil allowed).
+/// Destination buffer of DecryptBuffer (Go: `dst []byte`, nil allowed).
 pub trait DstBuffer {
     fn into_dst(self) -> Vec<u8>;
 }
@@ -126,14 +108,6 @@ pub fn decrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(destination: D, source: S, c
     let mut out = destination.into_dst();
     let mut input = std::io::Cursor::new(source.as_ref());
     decrypt(&mut out, &mut input, config)?;
-    Ok(out)
-}
-
-/// EncryptBuffer encrypts src and appends the ciphertext to dst, returning the extended dst.
-pub fn encrypt_buffer<D: DstBuffer, S: AsRef<[u8]>>(destination: D, source: S, config: Config) -> Result<Vec<u8>> {
-    let mut out = destination.into_dst();
-    let mut input = std::io::Cursor::new(source.as_ref());
-    encrypt(&mut out, &mut input, config)?;
     Ok(out)
 }
 
@@ -165,18 +139,12 @@ impl Algorithm {
 
     /// Stream returns a new Stream using the given 256 bit key.
     pub fn stream(&self, key: &[u8]) -> Result<Stream> {
+        let key = <[u8; 32]>::try_from(key).map_err(|_| anyhow::Error::new(ERR_INVALID_KEY_SIZE))?;
         let cipher = match self {
-            Algorithm::Aes256Gcm => AES_GCM,
-            Algorithm::ChaCha20Poly1305 => CHACHA20_POLY1305,
+            Algorithm::Aes256Gcm => Cipher::AesGcm,
+            Algorithm::ChaCha20Poly1305 => Cipher::ChaCha20Poly1305,
         };
-        let aead = AEAD::new(cipher, key).map_err(anyhow::Error::new)?;
-        Ok(Stream { aead: Arc::new(aead), buf_size: DEFAULT_BUF_SIZE })
-    }
-}
-
-impl std::fmt::Display for Algorithm {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.name())
+        Ok(Stream { aead: Arc::new(AEAD::new(cipher, &key)) })
     }
 }
 
@@ -203,7 +171,6 @@ pub const DEFAULT_BUF_SIZE: usize = 1 << 14;
 /// Stream provides STREAM-style authenticated encryption of byte streams.
 pub struct Stream {
     pub(super) aead: Arc<AEAD>,
-    pub(super) buf_size: usize,
 }
 
 impl Stream {
@@ -212,26 +179,9 @@ impl Stream {
         8
     }
 
-    /// Overhead returns the size of the authentication tag per chunk.
-    pub fn overhead(&self) -> usize {
-        TAG_SIZE
-    }
-
-    /// BufSize returns the plaintext chunk size.
-    pub fn buf_size(&self) -> usize {
-        self.buf_size
-    }
-
     /// EncryptReader returns an io.Reader that encrypts everything read from src.
     pub fn encrypt_reader<R: Read>(&self, source: R, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamReader<R> {
         StreamReader::new(source, self, nonce, associated_data, true)
-    }
-
-    /// EncryptWriter returns a writer that encrypts everything written to it and writes the ciphertext to dst. The
-    /// writer must be finished with `Close` to seal the final fragment.
-    pub fn encrypt_writer<W: Write>(&self, destination: W, nonce: &[u8], associated_data: Option<&[u8]>) -> StreamWriter<W> {
-        let (nonce, ad) = stream_header(&self.aead, nonce, associated_data);
-        StreamWriter { dst: destination, aead: self.aead.clone(), nonce, ad, buf_size: self.buf_size, counter: 1, buf: Vec::new(), closed: false }
     }
 
     /// DecryptReader returns an io.Reader that decrypts everything read from src.
@@ -260,7 +210,6 @@ pub struct StreamReader<R> {
     pub(super) aead: Arc<AEAD>,
     pub(super) nonce: [u8; 8],
     pub(super) ad: Vec<u8>,
-    pub(super) buf_size: usize,
     pub(super) encrypt: bool,
     pub(super) counter: u32,
     pub(super) pending: Vec<u8>,
@@ -273,7 +222,7 @@ pub struct StreamReader<R> {
 impl<R: Read> StreamReader<R> {
     pub(super) fn new(source: R, stream: &Stream, nonce: &[u8], ad: Option<&[u8]>, encrypt: bool) -> StreamReader<R> {
         let (n, ad_base) = stream_header(&stream.aead, nonce, ad);
-        StreamReader { src: source, aead: stream.aead.clone(), nonce: n, ad: ad_base, buf_size: stream.buf_size, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), src_done: false, finished: false, err: None }
+        StreamReader { src: source, aead: stream.aead.clone(), nonce: n, ad: ad_base, encrypt, counter: 1, pending: Vec::new(), out: VecDeque::new(), src_done: false, finished: false, err: None }
     }
 
     pub(super) fn chunk_nonce(&self) -> [u8; 12] {
@@ -284,7 +233,7 @@ impl<R: Read> StreamReader<R> {
     }
 
     pub(super) fn step(&mut self) {
-        let in_chunk = if self.encrypt { self.buf_size } else { self.buf_size + TAG_SIZE };
+        let in_chunk = if self.encrypt { DEFAULT_BUF_SIZE } else { DEFAULT_BUF_SIZE + TAG_SIZE };
         if let Err(error) = self.fill(in_chunk) {
             self.err = Some(error);
             return;
@@ -360,60 +309,5 @@ impl<R: Read> Read for StreamReader<R> {
             }
             self.step();
         }
-    }
-}
-
-/// StreamWriter is the writer returned by Stream::EncryptWriter (sio-go `EncWriter`: a fragment is only sealed once more
-/// data follows it, so the last fragment may be a full one).
-pub struct StreamWriter<W> {
-    pub(super) dst: W,
-    aead: Arc<AEAD>,
-    nonce: [u8; 8],
-    ad: Vec<u8>,
-    buf_size: usize,
-    counter: u32,
-    buf: Vec<u8>,
-    closed: bool,
-}
-
-impl<W: Write> StreamWriter<W> {
-    fn seal(&mut self, plain: &[u8], last: bool) -> std::io::Result<()> {
-        let mut nonce = [0u8; 12];
-        nonce[..8].copy_from_slice(&self.nonce);
-        nonce[8..].copy_from_slice(&self.counter.to_le_bytes());
-        let mut ad = self.ad.clone();
-        ad[0] = if last { 0x80 } else { 0x00 };
-        let ct = self.aead.seal(&nonce, &ad, plain);
-        self.counter = self.counter.checked_add(1).ok_or_else(|| io_err(SioError("sio: sequence number overflow")))?;
-        self.dst.write_all(&ct)
-    }
-
-    /// Close seals and writes the final fragment. It must be called to finish the stream; a second call is a no-op.
-    pub fn close(&mut self) -> std::io::Result<()> {
-        if std::mem::replace(&mut self.closed, true) {
-            return Ok(());
-        }
-        let last = std::mem::take(&mut self.buf);
-        self.seal(&last, true)?;
-        self.dst.flush()
-    }
-}
-
-impl<W: Write> Write for StreamWriter<W> {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        if self.closed {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, "sio: write on closed writer"));
-        }
-        self.buf.extend_from_slice(buffer);
-        while self.buf.len() > self.buf_size {
-            let rest = self.buf.split_off(self.buf_size);
-            let frag = std::mem::replace(&mut self.buf, rest);
-            self.seal(&frag, false)?;
-        }
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }

@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::Read;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -6,12 +6,12 @@ use super::*;
 
 impl DecCore {
     pub(super) fn new(cfg: &Config) -> std::result::Result<DecCore, SioError> {
-        cfg.validate()?;
+        let settings = cfg.settings()?;
         Ok(DecCore {
-            cfg_min: cfg.min_version(),
-            cfg_max: cfg.max_version(),
-            ciphers: cfg.cipher_suites(),
-            key: cfg.key.clone(),
+            cfg_min: settings.min_version,
+            cfg_max: settings.max_version,
+            ciphers: settings.ciphers,
+            key: settings.key,
             aeads: [None, None],
             seq: cfg.sequence_number,
             version: 0,
@@ -26,18 +26,14 @@ impl DecCore {
         })
     }
 
-    pub(super) fn aead(&mut self, cipher: u8) -> std::result::Result<&AEAD, SioError> {
+    /// The AEAD of the cipher with the header byte `cipher_id`, built on first use.
+    pub(super) fn aead(&mut self, cipher_id: u8) -> std::result::Result<&AEAD, SioError> {
+        let cipher = Cipher::from_id(cipher_id)?;
         if !self.ciphers.contains(&cipher) {
             return Err(ERR_UNSUPPORTED_CIPHER);
         }
-        let index = cipher as usize;
-        if index > 1 {
-            return Err(ERR_UNSUPPORTED_CIPHER);
-        }
-        if self.aeads[index].is_none() {
-            self.aeads[index] = Some(AEAD::new(cipher, &self.key)?);
-        }
-        Ok(self.aeads[index].as_ref().unwrap())
+        let key = self.key;
+        Ok(self.aeads[cipher.index()].get_or_insert_with(|| AEAD::new(cipher, &key)))
     }
 
     /// Decrypts as many complete packages from `pending` as possible.
@@ -311,7 +307,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
 // Writer adapter (EncryptWriter / DecryptWriter)
 
 /// DareWriter transforms everything written to it and forwards the result to `dst`.
-/// Call `Close()` (sync) or `shutdown().await` (async) to finish the stream.
+/// Call `shutdown().await` to finish the stream: decryption verifies completeness there.
 pub struct DareWriter<W> {
     pub(super) dst: W,
     pub(super) core: Core,
@@ -321,54 +317,6 @@ pub struct DareWriter<W> {
 impl<W> DareWriter<W> {
     pub(super) fn new(destination: W, core: Core) -> DareWriter<W> {
         DareWriter { dst: destination, core, closed: false }
-    }
-
-    /// Into the wrapped writer.
-    pub fn into_inner(self) -> W {
-        self.dst
-    }
-}
-
-impl<W: Write> DareWriter<W> {
-    pub(super) fn drain(&mut self) -> std::io::Result<()> {
-        while !self.core.drained() {
-            let n = {
-                let avail = self.core.available();
-                self.dst.write(avail)?
-            };
-            if n == 0 {
-                return Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "failed to write"));
-            }
-            self.core.consume(n);
-        }
-        Ok(())
-    }
-
-    /// Close finishes the stream: it flushes the final package and verifies completeness (decryption).
-    pub fn close(&mut self) -> std::io::Result<()> {
-        if self.closed {
-            return Ok(());
-        }
-        self.closed = true;
-        self.core.finish().map_err(io_err)?;
-        self.drain()?;
-        self.dst.flush()
-    }
-}
-
-impl<W: Write> Write for DareWriter<W> {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        if self.closed {
-            return Err(std::io::Error::other("sio: write on closed writer"));
-        }
-        self.core.feed(buffer).map_err(io_err)?;
-        self.drain()?;
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.drain()?;
-        self.dst.flush()
     }
 }
 

@@ -5679,7 +5679,6 @@ dependencies = [
  "chacha20poly1305",
  "hex",
  "rand 0.10.3",
- "s3lite-testkit",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5725,11 +5724,6 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "libc",
- "parking_lot 0.13.0",
- "s3lite-testkit",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]

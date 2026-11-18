@@ -120,22 +120,20 @@ fn invalid_configs_are_rejected_by_the_one_shot_and_buffer_functions() {
         let mut sink = TestWriter::default();
         let r1 = encrypt(&mut sink, &mut Src::new(b"x"), c.clone());
         let r2 = decrypt(&mut sink, &mut Src::new(b"x"), c.clone());
-        let r3 = encrypt_buffer(Vec::new(), &b"x"[..], c.clone()).map(|_| 0);
-        let r4 = decrypt_buffer(Vec::new(), &b"x"[..], c).map(|_| 0);
-        for r in [r1, r2, r3, r4] {
+        let r3 = decrypt_buffer(Vec::new(), &b"x"[..], c).map(|_| 0);
+        for r in [r1, r2, r3] {
             assert_eq!(root(&r.unwrap_err()), want);
         }
     }
 }
 
 #[test]
-fn invalid_configs_are_rejected_by_the_reader_and_writer_constructors() {
+fn invalid_configs_are_rejected_by_the_reader_and_decrypt_writer_constructors() {
     for (c, want) in bad_configs() {
         let r1 = encrypt_reader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
         let r2 = decrypt_reader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
-        let r3 = encrypt_writer::<_, DareWriter<TestWriter>>(TestWriter::default(), c.clone()).map(|_| ());
-        let r4 = decrypt_writer::<_, DareWriter<TestWriter>>(TestWriter::default(), c).map(|_| ());
-        for r in [r1, r2, r3, r4] {
+        let r3 = decrypt_writer::<_, Writer>(SlowSink::new(Mode::Slow, 1).0, c).map(|_| ());
+        for r in [r1, r2, r3] {
             assert_eq!(root(&r.unwrap_err()), want);
         }
     }
@@ -199,14 +197,13 @@ fn decrypted_size_has_an_upper_bound_and_inverts_encrypted_size() {
 }
 
 #[test]
-fn buffer_helpers_append_to_the_destination() {
-    let ct = encrypt_buffer(Some(b"head".to_vec()), b"payload", cfg(V20, AES_GCM)).unwrap();
-    assert_eq!(&ct[..4], b"head");
-    let plain = decrypt_buffer(b"pre-".to_vec(), &ct[4..], open_cfg()).unwrap();
+fn decrypt_buffer_appends_to_the_destination() {
+    let ct = seal(cfg(V20, AES_GCM), b"payload");
+    let plain = decrypt_buffer(b"pre-".to_vec(), &ct, open_cfg()).unwrap();
     assert_eq!(plain, b"pre-payload");
-    let from_none = decrypt_buffer(None::<Vec<u8>>, &ct[4..], open_cfg()).unwrap();
+    let from_none = decrypt_buffer(None::<Vec<u8>>, &ct, open_cfg()).unwrap();
     assert_eq!(from_none, b"payload");
-    let from_vec_source = decrypt_buffer(Vec::new(), &ct[4..], open_cfg()).unwrap();
+    let from_vec_source = decrypt_buffer(Vec::new(), &ct, open_cfg()).unwrap();
     assert_eq!(from_vec_source, b"payload");
 }
 

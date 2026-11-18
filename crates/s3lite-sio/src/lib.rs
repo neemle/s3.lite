@@ -20,19 +20,18 @@
 //!
 //! # Public contract
 //!
-//! Everything below is re-exported at the crate root; the Go-style names are frozen because ported code
-//! (and the golden tests) call them.
+//! Everything below is re-exported at the crate root.
 //!
 //! | Area | Items |
 //! |---|---|
-//! | Format constants | [`Version10`], [`Version20`], [`AES_GCM`], [`CHACHA20_POLY1305`], [`CipherSuite`] |
+//! | Format constants | [`VERSION10`], [`VERSION20`], [`AES_GCM`], [`CHACHA20_POLY1305`], [`CipherSuite`] |
 //! | Configuration | [`Config`] (key, version range, cipher suites, first sequence number, optional nonce) |
-//! | Errors | [`SioError`] and the `Err*` / [`NotAuthentic`] constants. Every function returns `anyhow::Result`. Configuration and size errors have the [`SioError`] as the root cause (`s3lite_errkit::find::<_, SioError>(&err)`); errors found while streaming are `std::io::Error`s that wrap it (`ErrorKind::InvalidData`, `UnexpectedEof` for [`ErrUnexpectedEOF`]; `io_err.get_ref()` yields the [`SioError`]), IO failures of the wrapped reader/writer pass through unchanged |
-//! | Sizes | [`EncryptedSize`], [`DecryptedSize`] (exact ciphertext/plaintext length conversion, `Err*TooLarge` / [`ErrPayloadTooShort`]) |
-//! | One shot | [`Encrypt`], [`Decrypt`] (reader to writer), [`EncryptBuffer`], [`DecryptBuffer`] (slice to `Vec`, destination via [`DstBuffer`]) |
-//! | Adapters | [`EncryptReader`], [`DecryptReader`], [`EncryptWriter`], [`DecryptWriter`]: sync `Read`/`Write` always, tokio `AsyncRead`/`AsyncWrite` when the wrapped value is async. The output type is chosen by the caller through [`FromDare`] (the concrete [`DareReader`] / [`DareWriter`] or `Box<dyn Read + Send>`, `Box<dyn AsyncRead + Send + Unpin>`, ...). A writer must be finished with [`DareWriter::Close`] (sync) or `shutdown().await` (async): decryption verifies completeness there |
-//! | sio-go STREAM | [`Algorithm`] ([`AES_256_GCM`], [`ChaCha20Poly1305`]; serde as its name), [`Algorithm::Stream`] -> [`Stream`] -> [`StreamReader`] (16 KiB fragments, [`DefaultBufSize`]) |
-//! | Hardware probe | [`sioutil::NativeAES`] (decides the default cipher suite order) |
+//! | Errors | [`SioError`] and the `ERR_*` / [`NOT_AUTHENTIC`] constants. Every function returns `anyhow::Result`. Configuration and size errors have the [`SioError`] as the root cause; errors found while streaming are `std::io::Error`s that wrap it (`ErrorKind::InvalidData`, `UnexpectedEof` for [`ERR_UNEXPECTED_EOF`]; `io_err.get_ref()` yields the [`SioError`]), IO failures of the wrapped reader/writer pass through unchanged |
+//! | Sizes | [`encrypted_size`], [`decrypted_size`] (exact ciphertext/plaintext length conversion, `ERR_*_TOO_LARGE` / [`ERR_PAYLOAD_TOO_SHORT`]) |
+//! | One shot | [`encrypt`], [`decrypt`] (reader to writer), [`decrypt_buffer`] (slice to `Vec`, destination via [`DstBuffer`]) |
+//! | Adapters | [`encrypt_reader`], [`decrypt_reader`]: sync `Read` always, tokio `AsyncRead` when the wrapped value is async; [`decrypt_writer`]: tokio `AsyncWrite`, finished with `shutdown().await` (decryption verifies completeness there). The output type is chosen by the caller through [`FromDare`] (the concrete [`DareReader`] or `Box<dyn Read + Send>`, `Box<dyn AsyncRead + Send + Unpin>`, `Box<dyn AsyncWrite + Send + Unpin>`) |
+//! | sio-go STREAM | [`Algorithm`] ([`AES_256_GCM`], [`CHA_CHA20_POLY1305`]; serde as its name), [`Algorithm::stream`] -> [`Stream`] -> [`StreamReader`] (16 KiB fragments, [`DEFAULT_BUF_SIZE`]) |
+//! | Hardware probe | [`sioutil::native_aes`] (decides the default cipher suite order) |
 //!
 //! Semantics worth knowing: decryption is strict. A package with a wrong version, cipher, sequence number,
 //! nonce or tag, trailing data after the final DARE 2.0 package, and a DARE 2.0 stream without a final

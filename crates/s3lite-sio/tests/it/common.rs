@@ -2,6 +2,11 @@
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use s3lite_sio::*;
 use std::io::{Read, Write};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use tokio::io::AsyncWrite;
 
 pub const V10: u8 = VERSION10;
 pub const V20: u8 = VERSION20;
@@ -26,7 +31,9 @@ pub fn data(n: usize) -> Vec<u8> {
 }
 
 pub fn seal(c: Config, plain: &[u8]) -> Vec<u8> {
-    encrypt_buffer(Vec::new(), plain, c).expect("encrypt")
+    let mut out = Vec::new();
+    encrypt(&mut out, &mut &plain[..], c).expect("encrypt");
+    out
 }
 
 pub fn open(ct: &[u8]) -> anyhow::Result<Vec<u8>> {
@@ -111,16 +118,11 @@ impl Read for Src {
     }
 }
 
-/// Sync writer whose behaviour is chosen per test.
+/// Sync writer that keeps what it is given and can be told to fail.
 #[derive(Default)]
 pub struct TestWriter {
     pub out: Vec<u8>,
-    /// accept at most this many bytes per call (0 = unlimited)
-    pub max: usize,
     pub fail_write: bool,
-    pub zero_write: bool,
-    pub fail_flush: bool,
-    pub flushes: usize,
 }
 
 impl Write for TestWriter {
@@ -128,19 +130,90 @@ impl Write for TestWriter {
         if self.fail_write {
             return Err(std::io::Error::other("disk full"));
         }
-        if self.zero_write {
-            return Ok(0);
-        }
-        let n = if self.max == 0 { buffer.len() } else { buffer.len().min(self.max) };
-        self.out.extend_from_slice(&buffer[..n]);
-        Ok(n)
+        self.out.extend_from_slice(buffer);
+        Ok(buffer.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.flushes += 1;
-        if self.fail_flush {
-            return Err(std::io::Error::other("flush failed"));
-        }
         Ok(())
     }
+}
+
+/// The one async sink type of the tests (a generic function is measured by its best single instantiation).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode {
+    Slow,
+    FailWrite,
+    ZeroWrite,
+    FailFlush,
+    FailShutdown,
+}
+
+/// Async sink that is `Pending` on every other call and takes at most `max` bytes per write. What it received is
+/// observable through the handles taken before it is boxed.
+pub struct SlowSink {
+    out: Arc<Mutex<Vec<u8>>>,
+    shut: Arc<AtomicBool>,
+    max: usize,
+    mode: Mode,
+    toggle: bool,
+}
+
+impl SlowSink {
+    pub fn new(mode: Mode, max: usize) -> (Self, Arc<Mutex<Vec<u8>>>, Arc<AtomicBool>) {
+        let (out, shut) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
+        (SlowSink { out: out.clone(), shut: shut.clone(), max, mode, toggle: false }, out, shut)
+    }
+
+    fn pend(&mut self, cx: &mut Context<'_>) -> bool {
+        self.toggle = !self.toggle;
+        if self.toggle {
+            cx.waker().wake_by_ref();
+        }
+        self.toggle
+    }
+}
+
+fn other(message: &str) -> std::io::Error {
+    std::io::Error::other(message.to_string())
+}
+
+impl AsyncWrite for SlowSink {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
+        match self.mode {
+            Mode::FailWrite => return Poll::Ready(Err(other("disk full"))),
+            Mode::ZeroWrite => return Poll::Ready(Ok(0)),
+            _ => {}
+        }
+        if self.pend(cx) {
+            return Poll::Pending;
+        }
+        let n = buffer.len().min(self.max);
+        self.out.lock().unwrap().extend_from_slice(&buffer[..n]);
+        Poll::Ready(Ok(n))
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        if self.mode == Mode::FailFlush {
+            return Poll::Ready(Err(other("flush failed")));
+        }
+        if self.pend(cx) {
+            return Poll::Pending;
+        }
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        self.shut.store(true, Ordering::SeqCst);
+        if self.mode == Mode::FailShutdown {
+            return Poll::Ready(Err(other("shutdown failed")));
+        }
+        Poll::Ready(Ok(()))
+    }
+}
+
+pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+
+pub fn decrypting(sink: SlowSink) -> Writer {
+    decrypt_writer(sink, open_cfg()).unwrap()
 }

@@ -2,7 +2,7 @@
 //! implementation of secure-io/sio-go v0.3.1 (nonce || LE seqnum, seqnum 0 = associated-data tag, AD = flag || tag).
 use super::*;
 use sha2::Digest;
-use std::io::{Read, Write};
+use std::io::Read;
 
 fn enc(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
     let key: Vec<u8> = (0u8..32).collect();
@@ -78,35 +78,31 @@ fn multi_fragment_vectors() {
 mod internals {
     //! Invariants that the public API cannot reach.
     use super::*;
-    use s3lite_testkit::catch_panic;
+
+    fn ids(ciphers: Vec<Cipher>) -> Vec<u8> {
+        ciphers.into_iter().map(Cipher::id).collect()
+    }
 
     #[test]
     fn default_suites_put_the_accelerated_cipher_first() {
-        assert_eq!(default_cipher_suites(true), vec![AES_GCM, CHACHA20_POLY1305]);
-        assert_eq!(default_cipher_suites(false), vec![CHACHA20_POLY1305, AES_GCM]);
+        assert_eq!(ids(default_ciphers(true)), vec![AES_GCM, CHACHA20_POLY1305]);
+        assert_eq!(ids(default_ciphers(false)), vec![CHACHA20_POLY1305, AES_GCM]);
     }
 
     #[test]
-    fn aead_construction_rejects_unknown_ciphers_and_bad_keys() {
-        assert_eq!(AEAD::new(2, &[0; 32]).err(), Some(ERR_UNSUPPORTED_CIPHER));
-        assert_eq!(AEAD::new(AES_GCM, &[0; 5]).err(), Some(ERR_INVALID_KEY_SIZE));
-        assert_eq!(AEAD::new(CHACHA20_POLY1305, &[0; 33]).err(), Some(ERR_INVALID_KEY_SIZE));
+    fn a_cipher_id_outside_the_table_is_unsupported() {
+        assert_eq!(Cipher::from_id(AES_GCM).map(Cipher::id), Ok(AES_GCM));
+        assert_eq!(Cipher::from_id(CHACHA20_POLY1305).map(Cipher::id), Ok(CHACHA20_POLY1305));
+        assert_eq!(Cipher::from_id(2).map(Cipher::id), Err(ERR_UNSUPPORTED_CIPHER));
+        assert_eq!((Cipher::AesGcm.index(), Cipher::ChaCha20Poly1305.index()), (0, 1));
     }
 
     #[test]
-    fn the_decrypt_core_refuses_cipher_ids_outside_its_table() {
-        let mut core = DecCore::new(&Config { key: vec![0; 32], ..Default::default() }).unwrap();
-        assert_eq!(core.aead(2).err(), Some(ERR_UNSUPPORTED_CIPHER), "not in the configured list");
-        core.ciphers.push(5); // cannot happen through Config::validate, the table bound is a second line of defence
-        assert_eq!(core.aead(5).err(), Some(ERR_UNSUPPORTED_CIPHER));
-        assert!(core.aead(AES_GCM).is_ok() && core.aead(AES_GCM).is_ok(), "the cipher is built once and reused");
-    }
-
-    #[test]
-    fn the_decrypt_core_reports_a_key_that_became_invalid() {
-        let mut core = DecCore::new(&Config { key: vec![0; 32], ..Default::default() }).unwrap();
-        core.key.truncate(5);
-        assert_eq!(core.aead(AES_GCM).err(), Some(ERR_INVALID_KEY_SIZE));
+    fn the_decrypt_core_builds_each_allowed_cipher_once_and_refuses_the_others() {
+        let mut core = DecCore::new(&Config { key: vec![0; 32], cipher_suites: vec![CHACHA20_POLY1305], ..Default::default() }).unwrap();
+        assert_eq!(core.aead(AES_GCM).err(), Some(ERR_UNSUPPORTED_CIPHER), "not in the configured list");
+        assert_eq!(core.aead(2).err(), Some(ERR_UNSUPPORTED_CIPHER), "not a cipher at all");
+        assert!(core.aead(CHACHA20_POLY1305).is_ok() && core.aead(CHACHA20_POLY1305).is_ok(), "the cipher is built once and reused");
     }
 
     #[test]
@@ -124,14 +120,14 @@ mod internals {
     }
 
     #[test]
-    fn a_nonce_that_is_not_96_bits_is_an_invariant_violation() {
-        let aead = AEAD::new(AES_GCM, &[0; 32]).unwrap();
-        let message = catch_panic(|| aead.seal(&[0; 5], b"", b"x")).expect_err("must panic");
-        assert!(!message.is_empty());
-        let ok = aead.seal(&[0; 12], b"", b"x");
-        assert_eq!(ok.len(), 17);
-        assert_eq!(aead.open(&[0; 12], b"", &ok).unwrap(), b"x");
-        assert_eq!(aead.open(&[0; 12], b"other", &ok).unwrap_err(), NOT_AUTHENTIC);
+    fn the_aead_seals_and_opens_with_both_ciphers_and_rejects_a_changed_header() {
+        for cipher in [Cipher::AesGcm, Cipher::ChaCha20Poly1305] {
+            let aead = AEAD::new(cipher, &[0; 32]);
+            let sealed = aead.seal(&[0; 12], b"", b"x");
+            assert_eq!(sealed.len(), 17);
+            assert_eq!(aead.open(&[0; 12], b"", &sealed).unwrap(), b"x");
+            assert_eq!(aead.open(&[0; 12], b"other", &sealed).unwrap_err(), NOT_AUTHENTIC);
+        }
     }
 
     #[test]
@@ -141,27 +137,5 @@ mod internals {
         let other = io_err(NOT_AUTHENTIC);
         assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
         assert_eq!(other.get_ref().unwrap().downcast_ref::<SioError>(), Some(&NOT_AUTHENTIC));
-    }
-
-    #[test]
-    fn the_stream_writer_produces_the_bytes_of_the_stream_reader() {
-        let stream = AES_256_GCM.stream(&[7; 32]).unwrap();
-        let nonce = [3u8; 8];
-        for n in [0usize, 1, DEFAULT_BUF_SIZE - 1, DEFAULT_BUF_SIZE, DEFAULT_BUF_SIZE + 1, 3 * DEFAULT_BUF_SIZE, 3 * DEFAULT_BUF_SIZE + 5] {
-            let plain: Vec<u8> = (0..n).map(|i| (i * 31 % 251) as u8).collect();
-            let mut want = Vec::new();
-            stream.encrypt_reader(&plain[..], &nonce, Some(b"ad")).read_to_end(&mut want).unwrap();
-            let mut w = stream.encrypt_writer(Vec::new(), &nonce, Some(b"ad"));
-            for part in plain.chunks(1000) {
-                w.write_all(part).unwrap();
-            }
-            w.close().unwrap();
-            w.close().unwrap();
-            assert!(w.write(b"x").is_err());
-            assert_eq!(w.dst, want, "n={n}");
-            let mut back = Vec::new();
-            stream.decrypt_reader(&want[..], &nonce, Some(b"ad")).read_to_end(&mut back).unwrap();
-            assert_eq!(back, plain, "n={n}");
-        }
     }
 }

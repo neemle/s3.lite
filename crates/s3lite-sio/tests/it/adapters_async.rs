@@ -2,8 +2,9 @@
 use crate::common::*;
 use s3lite_sio::*;
 use std::pin::Pin;
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadBuf};
 
 /// Async source that returns `Pending` before every ready read, serves `step` bytes at a time and can
 /// finish with an error.
@@ -34,76 +35,6 @@ impl AsyncRead for Trickle {
         let n = self.step.min(self.data.len() - self.pos).min(buffer.remaining());
         buffer.put_slice(&self.data[self.pos..self.pos + n]);
         self.pos += n;
-        Poll::Ready(Ok(()))
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
-    Slow,
-    FailWrite,
-    ZeroWrite,
-    FailFlush,
-    FailShutdown,
-}
-
-/// Async sink that is `Pending` on every other call and takes at most `max` bytes per write.
-struct SlowSink {
-    out: Vec<u8>,
-    max: usize,
-    mode: Mode,
-    toggle: bool,
-    shut: bool,
-}
-
-impl SlowSink {
-    fn new(mode: Mode, max: usize) -> Self {
-        SlowSink { out: Vec::new(), max, mode, toggle: false, shut: false }
-    }
-
-    fn pend(&mut self, cx: &mut Context<'_>) -> bool {
-        self.toggle = !self.toggle;
-        if self.toggle {
-            cx.waker().wake_by_ref();
-        }
-        self.toggle
-    }
-}
-
-fn other(message: &str) -> std::io::Error {
-    std::io::Error::other(message.to_string())
-}
-
-impl AsyncWrite for SlowSink {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
-        match self.mode {
-            Mode::FailWrite => return Poll::Ready(Err(other("disk full"))),
-            Mode::ZeroWrite => return Poll::Ready(Ok(0)),
-            _ => {}
-        }
-        if self.pend(cx) {
-            return Poll::Pending;
-        }
-        let n = buffer.len().min(self.max);
-        self.out.extend_from_slice(&buffer[..n]);
-        Poll::Ready(Ok(n))
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        if self.mode == Mode::FailFlush {
-            return Poll::Ready(Err(other("flush failed")));
-        }
-        if self.pend(cx) {
-            return Poll::Pending;
-        }
-        Poll::Ready(Ok(()))
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        self.shut = true;
-        if self.mode == Mode::FailShutdown {
-            return Poll::Ready(Err(other("shutdown failed")));
-        }
         Poll::Ready(Ok(()))
     }
 }
@@ -173,86 +104,79 @@ async fn async_reader_returns_eof_repeatedly_after_the_end() {
 }
 
 #[tokio::test]
-async fn async_writers_match_the_one_shot_output() {
+async fn async_decrypt_writers_release_the_plaintext_through_pending_and_partial_sinks() {
     let plain = data(150000);
     let ct = seal(cfg(V20, AES_GCM), &plain);
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::Slow, 4096), cfg(V20, AES_GCM)).unwrap();
-    for chunk in plain.chunks(9999) {
-        w.write_all(chunk).await.unwrap();
+    for max in [4096, 777, 5000] {
+        let (sink, out, shut) = SlowSink::new(Mode::Slow, max);
+        let mut writer = decrypting(sink);
+        for piece in ct.chunks(40000) {
+            writer.write_all(piece).await.unwrap(); // the next call has to drain the previous package through a pending sink
+        }
+        writer.flush().await.unwrap();
+        writer.shutdown().await.unwrap();
+        assert!(shut.load(Ordering::SeqCst), "shutdown reaches the destination");
+        assert_eq!(*out.lock().unwrap(), plain, "max {max}");
     }
-    w.flush().await.unwrap();
-    w.shutdown().await.unwrap();
-    assert_eq!(w.into_inner().out, ct);
-
-    let mut d: Box<dyn AsyncWrite + Send + Unpin> = decrypt_writer(SlowSink::new(Mode::Slow, 4096), open_cfg()).unwrap();
-    d.write_all(&ct).await.unwrap();
-    d.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn async_writers_handle_pending_and_partial_destinations() {
-    let plain = data(70000);
-    let ct = seal(cfg(V20, AES_GCM), &plain);
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::Slow, 5000), cfg(V20, AES_GCM)).unwrap();
-    for part in plain.chunks(40000) {
-        w.write_all(part).await.unwrap(); // the second call has to drain the first package through a pending sink
-    }
-    w.flush().await.unwrap();
-    w.shutdown().await.unwrap();
-    let sink = w.into_inner();
-    assert!(sink.shut, "shutdown reaches the destination");
-    assert_eq!(sink.out, ct);
-
-    let mut d: DareWriter<SlowSink> = decrypt_writer(SlowSink::new(Mode::Slow, 777), open_cfg()).unwrap();
-    d.write_all(&ct).await.unwrap();
-    d.shutdown().await.unwrap();
-    assert_eq!(d.into_inner().out, plain);
 }
 
 #[tokio::test]
 async fn async_writer_destination_failures_are_reported() {
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::FailWrite, 10), cfg(V20, AES_GCM)).unwrap();
-    w.write_all(b"buffered").await.unwrap();
-    w.flush().await.unwrap(); // nothing is sealed yet, so there is nothing to drain
-    assert_eq!(w.shutdown().await.unwrap_err().to_string(), "disk full");
+    let ct = seal(cfg(V20, AES_GCM), &data(100));
+    for (mode, error) in [(Mode::FailWrite, "disk full"), (Mode::FailShutdown, "shutdown failed")] {
+        let (sink, _, _) = SlowSink::new(mode, 10);
+        let mut writer = decrypting(sink);
+        writer.write_all(&ct).await.unwrap(); // decrypted into the writer, not yet drained
+        assert_eq!(writer.shutdown().await.unwrap_err().to_string(), error);
+    }
 
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::ZeroWrite, 10), cfg(V20, AES_GCM)).unwrap();
-    w.write_all(b"buffered").await.unwrap();
-    let e = w.shutdown().await.unwrap_err();
+    let (sink, _, _) = SlowSink::new(Mode::FailWrite, 10);
+    let mut writer = decrypting(sink);
+    writer.flush().await.unwrap(); // nothing is decrypted yet, so there is nothing to drain
+    writer.write_all(&ct).await.unwrap();
+    assert_eq!(writer.flush().await.unwrap_err().to_string(), "disk full");
+
+    let (sink, _, _) = SlowSink::new(Mode::ZeroWrite, 10);
+    let mut writer = decrypting(sink);
+    writer.write_all(&ct).await.unwrap();
+    let e = writer.shutdown().await.unwrap_err();
     assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::WriteZero, "failed to write"));
 
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::FailFlush, 1000), cfg(V20, AES_GCM)).unwrap();
-    assert_eq!(w.flush().await.unwrap_err().to_string(), "flush failed");
-
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::FailShutdown, 1000), cfg(V20, AES_GCM)).unwrap();
-    assert_eq!(w.shutdown().await.unwrap_err().to_string(), "shutdown failed");
+    let (sink, _, _) = SlowSink::new(Mode::FailFlush, 1000);
+    assert_eq!(decrypting(sink).flush().await.unwrap_err().to_string(), "flush failed");
 }
 
 #[tokio::test]
 async fn a_failing_destination_is_reported_by_a_following_write() {
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::FailWrite, 10), cfg(V20, AES_GCM)).unwrap();
-    // 70000 bytes seal a full package immediately; the next write has to drain it first
-    w.write_all(&data(70000)).await.unwrap();
-    let e = w.write_all(b"more").await.unwrap_err();
+    let (sink, _, _) = SlowSink::new(Mode::FailWrite, 10);
+    let mut writer = decrypting(sink);
+    // the first package decrypts to 65536 bytes at once; the next write has to drain them first
+    writer.write_all(&seal(cfg(V20, AES_GCM), &data(70000))).await.unwrap();
+    let e = writer.write_all(b"more").await.unwrap_err();
     assert_eq!(e.to_string(), "disk full");
 }
 
 #[tokio::test]
 async fn async_writer_rejects_writes_after_shutdown_and_bad_input() {
-    let mut w: DareWriter<SlowSink> = encrypt_writer(SlowSink::new(Mode::Slow, 4096), cfg(V20, AES_GCM)).unwrap();
-    w.shutdown().await.unwrap();
-    let e = w.write(b"late").await.unwrap_err();
+    let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
+    let mut writer = decrypting(sink);
+    writer.shutdown().await.unwrap();
+    let e = writer.write(b"late").await.unwrap_err();
     assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::Other, "sio: write on closed writer"));
 
     let ct = seal(cfg(V20, AES_GCM), &data(100));
     let mut bad = ct.clone();
     bad[20] ^= 1;
-    let mut d: DareWriter<SlowSink> = decrypt_writer(SlowSink::new(Mode::Slow, 4096), open_cfg()).unwrap();
-    let e = d.write(&bad).await.unwrap_err();
+    let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
+    let mut rejecting = decrypting(sink);
+    let e = rejecting.write(&bad).await.unwrap_err();
     assert_eq!((e.kind(), io_root(&e)), (std::io::ErrorKind::InvalidData, NOT_AUTHENTIC));
+    let e = rejecting.shutdown().await.unwrap_err();
+    assert_eq!(io_root(&e), NOT_AUTHENTIC, "shutdown after a rejected write reports the same error");
 
-    let mut d: DareWriter<SlowSink> = decrypt_writer(SlowSink::new(Mode::Slow, 4096), open_cfg()).unwrap();
-    d.write_all(&ct[..50]).await.unwrap();
-    let e = d.shutdown().await.unwrap_err();
+    let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
+    let mut truncated = decrypting(sink);
+    truncated.write_all(&ct[..50]).await.unwrap();
+    let e = truncated.shutdown().await.unwrap_err();
     assert_eq!((e.kind(), io_root(&e)), (std::io::ErrorKind::UnexpectedEof, ERR_UNEXPECTED_EOF));
 }

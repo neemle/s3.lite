@@ -1,60 +1,55 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-sio",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 651,
-  "total": 651,
+  "covered": 583,
+  "total": 583,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 83,
-  "total": 83,
+  "covered": 80,
+  "total": 80,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 479,
-  "total": 480,
-  "percent": 99.7917,
-  "uncovered": 1
+  "covered": 767,
+  "total": 767,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 140,
+  "total": 140,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-sio/src/adapters.rs": {
-   "lines": [307, 307],
-   "functions": [27, 27],
-   "regions": [218, 218],
-   "branches": [0, 0]
+   "lines": [263, 263],
+   "functions": [28, 28],
+   "regions": [316, 316],
+   "branches": [70, 70]
   },
   "crates/s3lite-sio/src/api.rs": {
-   "lines": [179, 179],
-   "functions": [31, 31],
-   "regions": [145, 145],
-   "branches": [0, 0]
+   "lines": [170, 170],
+   "functions": [29, 29],
+   "regions": [242, 242],
+   "branches": [28, 28]
   },
   "crates/s3lite-sio/src/format.rs": {
-   "lines": [165, 165],
-   "functions": [25, 25],
-   "regions": [116, 117],
-   "branches": [0, 0]
+   "lines": [150, 150],
+   "functions": [23, 23],
+   "regions": [209, 209],
+   "branches": [42, 42]
   }
  },
- "exempt": [
-  {
-   "path": "src/sio/mod.rs",
-   "reason": "only mod declarations plus the inline cfg(test) module stream_vectors; no production code (test code would inflate the numbers)"
-  }
- ],
+ "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 3,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "unwrap_expect": 2,
+ "tool": "cargo-llvm-cov 0.9.1 (stable toolchain, RUSTC_BOOTSTRAP=1 --branch)",
  "mode": "pkg",
- "measured": "2026-11-14"
+ "measured": "2026-11-18"
 }
