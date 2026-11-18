@@ -28,7 +28,7 @@ type Handler = fn(Arc<PeerRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
 
 /// `std::io::Write` into a buffer that a task drains between two writes.
 #[derive(Clone, Default)]
-struct SharedBuf(Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) struct SharedBuf(Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl std::io::Write for SharedBuf {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -42,7 +42,7 @@ impl std::io::Write for SharedBuf {
 }
 
 impl SharedBuf {
-    fn take(&self) -> Vec<u8> {
+    pub(crate) fn take(&self) -> Vec<u8> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 }

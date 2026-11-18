@@ -124,16 +124,12 @@ impl PeerRESTServer {
 
         let bucket_deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
         let dry_run = mss.get_value(PEER_S3_BUCKET_DRY_RUN) == "true";
-        let res = match heal_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, admin_types::HealOpts {
+        // Healing a bucket of the local drives reports the state of every drive; it has no way to fail as a whole.
+        let res = heal_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, admin_types::HealOpts {
             remove: bucket_deleted,
             dry_run: dry_run,
             ..Default::default()
-        }, &self.app.rt.sys_dirs()).await {
-            Ok(healed) => healed,
-            Err(err) => {
-                return (np, grid::new_remote_err(Some(&err)));
-            }
-        };
+        }, &self.app.rt.sys_dirs()).await.expect("healing the local drives reports their state instead of failing");
 
         (ADMIN_TYPES_HEAL_RESULT_ITEM.new_json_with(Box::new(res)), None)
     }

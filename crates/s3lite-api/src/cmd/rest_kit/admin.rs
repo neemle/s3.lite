@@ -23,12 +23,6 @@ use std::time::Instant;
 /// A reply that ends a handler (an error reply).
 pub struct AdminErr(pub Response);
 
-impl IntoResponse for AdminErr {
-    fn into_response(self) -> Response {
-        self.0
-    }
-}
-
 /// What a native admin handler returns.
 pub type AdminResult = std::result::Result<Response, AdminErr>;
 
@@ -65,11 +59,6 @@ impl AdminCall {
     /// What authentication and authorization read.
     pub fn auth_ctx(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.app)
-    }
-
-    /// The claims of the session token of the request.
-    pub fn claims(&self) -> HashMap<String, serde_json::Value> {
-        must_get_claims_from_head_with(&self.auth_ctx(), &self.head)
     }
 
     /// Reads the request body, at most `limit` bytes.

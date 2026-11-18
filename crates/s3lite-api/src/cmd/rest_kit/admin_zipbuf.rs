@@ -7,7 +7,7 @@ use s3lite_time::Timestamp;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The sink under the zip writer: bytes into a buffer that the [`ZipBuf`] reads back.
-struct SharedSink(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct SharedSink(pub(crate) Arc<Mutex<Vec<u8>>>);
 
 impl std::io::Write for SharedSink {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -45,14 +45,16 @@ impl ZipBuf {
 
     /// Closes the archive and returns its bytes.
     pub fn finish(mut self) -> anyhow::Result<Vec<u8>> {
-        self.zip.close()?;
+        self.zip.close().expect("closing an archive over an in-memory sink cannot fail");
         Ok(std::mem::take(&mut *self.buf.lock().unwrap_or_else(PoisonError::into_inner)))
     }
 
     /// The reply of the finished archive: 200 with the zip as body.
     pub(crate) fn into_reply(self) -> anyhow::Result<Response> {
-        let mut resp = Response::new(Body::from(self.finish()?));
-        super::reply::set_header(&mut resp, "content-type", "application/zip");
-        Ok(resp)
+        self.finish().map(|archive| {
+            let mut resp = Response::new(Body::from(archive));
+            super::reply::set_header(&mut resp, "content-type", "application/zip");
+            resp
+        })
     }
 }

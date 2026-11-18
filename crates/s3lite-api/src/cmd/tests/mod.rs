@@ -48,6 +48,7 @@ mod storage_http_refusals;
 mod storage_path_refusals;
 mod sts_flows;
 mod replication_ops;
+mod rest_kit_units;
 mod site_rpc_calls;
 mod streams_calls;
 mod sts_logins;

@@ -138,14 +138,16 @@ pub fn chunk_frames(filler: &'static [u8]) -> impl FnMut(Frame<Vec<u8>>) -> Opti
 pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>, tick: Duration, mut encode: impl FnMut(Frame<T>) -> Option<Bytes>) {
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);
     loop {
+        // The end of the stream is asked first, then what is queued: a filler only goes out when nothing is.
         let chunk = tokio::select! {
+            biased;
+            () = ctx.cancelled() => return,
+            () = out.closed() => return,
             item = receiver.recv() => match item {
                 Some(item) => encode(Frame::Item(item)),
                 None => return,
             },
-            _ = ticker.tick() => if receiver.is_empty() { encode(Frame::Idle) } else { None },
-            () = ctx.cancelled() => return,
-            () = out.closed() => return,
+            _ = ticker.tick() => encode(Frame::Idle),
         };
         if let Some(chunk) = chunk
             && !out.send(chunk).await

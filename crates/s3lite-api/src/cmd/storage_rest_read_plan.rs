@@ -18,11 +18,13 @@ pub(crate) const MAX_READ_FILE_LENGTH_ENV: &str = "S3LITE_STORAGE_READ_FILE_MAX"
 
 /// The ceiling in force: the environment value when it parses to a positive number, else `maxReadFileLength`.
 pub fn configured_max_read_file_length() -> i64 {
-    static MAX: LazyLock<i64> = LazyLock::new(|| {
-        let set = std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().and_then(|value| value.trim().parse::<i64>().ok());
-        set.filter(|value| *value > 0).unwrap_or(MAX_READ_FILE_LENGTH)
-    });
+    static MAX: LazyLock<i64> = LazyLock::new(|| max_read_file_length(std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().as_deref()));
     *MAX
+}
+
+/// The ceiling for a value of the environment variable: the number when it is positive, else `maxReadFileLength`.
+pub(crate) fn max_read_file_length(configured: Option<&str>) -> i64 {
+    configured.and_then(|value| value.trim().parse::<i64>().ok()).filter(|value| *value > 0).unwrap_or(MAX_READ_FILE_LENGTH)
 }
 
 /// The range a `/rfile` request asks for.
