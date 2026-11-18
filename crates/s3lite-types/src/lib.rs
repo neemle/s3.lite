@@ -33,6 +33,8 @@ pub(crate) mod pkg {
 }
 
 #[cfg(test)]
+mod codec_check_tests;
+#[cfg(test)]
 mod codec_tests;
 #[cfg(test)]
 mod logic_tests;
