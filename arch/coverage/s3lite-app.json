@@ -1,0 +1,163 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-app",
+ "gate": null,
+ "lines": {
+  "covered": 656,
+  "total": 2185,
+  "percent": 30.0229,
+  "uncovered": 1529
+ },
+ "functions": {
+  "covered": 83,
+  "total": 332,
+  "percent": 25.0,
+  "uncovered": 249
+ },
+ "regions": {
+  "covered": 870,
+  "total": 3211,
+  "percent": 27.0944,
+  "uncovered": 2341
+ },
+ "branches": {
+  "covered": 145,
+  "total": 510,
+  "percent": 28.4314,
+  "uncovered": 365
+ },
+ "files": {
+  "crates/s3lite-app/src/bootstrap/mod.rs": {
+   "lines": [0, 57],
+   "functions": [0, 11],
+   "regions": [0, 68],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-app/src/cmd/boot.rs": {
+   "lines": [0, 570],
+   "functions": [0, 117],
+   "regions": [0, 902],
+   "branches": [0, 84]
+  },
+  "crates/s3lite-app/src/cmd/cli.rs": {
+   "lines": [63, 78],
+   "functions": [9, 15],
+   "regions": [66, 85],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-app/src/cmd/common_main/part_01_server_debug_log.rs": {
+   "lines": [0, 33],
+   "functions": [0, 3],
+   "regions": [0, 50],
+   "branches": [0, 8]
+  },
+  "crates/s3lite-app/src/cmd/common_main/part_02_build_server_ctxt.rs": {
+   "lines": [122, 210],
+   "functions": [9, 22],
+   "regions": [136, 259],
+   "branches": [42, 64]
+  },
+  "crates/s3lite-app/src/cmd/common_main/part_03_read_from_secret.rs": {
+   "lines": [0, 264],
+   "functions": [0, 32],
+   "regions": [0, 400],
+   "branches": [0, 102]
+  },
+  "crates/s3lite-app/src/cmd/common_main/part_04_handle_kms_config.rs": {
+   "lines": [0, 68],
+   "functions": [0, 8],
+   "regions": [0, 112],
+   "branches": [0, 32]
+  },
+  "crates/s3lite-app/src/cmd/fmt_gen.rs": {
+   "lines": [0, 40],
+   "functions": [0, 4],
+   "regions": [0, 59],
+   "branches": [0, 4]
+  },
+  "crates/s3lite-app/src/cmd/healthcheck_main.rs": {
+   "lines": [171, 177],
+   "functions": [24, 24],
+   "regions": [232, 244],
+   "branches": [48, 50]
+  },
+  "crates/s3lite-app/src/cmd/main.rs": {
+   "lines": [73, 77],
+   "functions": [11, 11],
+   "regions": [134, 145],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-app/src/cmd/process_handles.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-app/src/cmd/server_main/part_01_server_flags.rs": {
+   "lines": [26, 35],
+   "functions": [3, 3],
+   "regions": [29, 43],
+   "branches": [9, 14]
+  },
+  "crates/s3lite-app/src/cmd/server_main/part_02_merge_server_ctxt_from_config_file.rs": {
+   "lines": [45, 153],
+   "functions": [4, 14],
+   "regions": [49, 219],
+   "branches": [3, 26]
+  },
+  "crates/s3lite-app/src/cmd/server_main/part_03_set_global_internode_interface.rs": {
+   "lines": [0, 92],
+   "functions": [0, 13],
+   "regions": [0, 111],
+   "branches": [0, 18]
+  },
+  "crates/s3lite-app/src/cmd/server_main/part_04_server_main.rs": {
+   "lines": [0, 4],
+   "functions": [0, 2],
+   "regions": [0, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-app/src/cmd/server_main/part_05_new_object_layer.rs": {
+   "lines": [0, 15],
+   "functions": [0, 3],
+   "regions": [0, 25],
+   "branches": [0, 2]
+  },
+  "crates/s3lite-app/src/cmd/server_rlimit.rs": {
+   "lines": [0, 30],
+   "functions": [0, 2],
+   "regions": [0, 38],
+   "branches": [0, 14]
+  },
+  "crates/s3lite-app/src/cmd/server_startup_msg.rs": {
+   "lines": [89, 109],
+   "functions": [10, 11],
+   "regions": [113, 160],
+   "branches": [26, 50]
+  },
+  "crates/s3lite-app/src/cmd/signals.rs": {
+   "lines": [23, 107],
+   "functions": [5, 25],
+   "regions": [23, 167],
+   "branches": [0, 22]
+  },
+  "crates/s3lite-app/src/cmd/wire.rs": {
+   "lines": [38, 41],
+   "functions": [6, 6],
+   "regions": [82, 85],
+   "branches": [3, 6]
+  },
+  "crates/s3lite-app/src/lib.rs": {
+   "lines": [0, 19],
+   "functions": [0, 4],
+   "regions": [0, 26],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 22,
+ "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}
