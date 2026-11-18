@@ -12,7 +12,7 @@ use rustls::{DigitallySignedStruct, SignatureScheme};
 /// OID of the Simple Paged Results control (RFC 2696).
 pub const ControlTypePaging: &str = "1.2.840.113556.1.4.319";
 /// OID of the StartTLS extended operation (RFC 4511 4.14).
-pub const StartTLSOID: &str = "1.3.6.1.4.1.1466.20037";
+pub(crate) const StartTLSOID: &str = "1.3.6.1.4.1.1466.20037";
 
 const ApplicationBindRequest: u8 = 0x60;
 const ApplicationBindResponse: u8 = 0x61;

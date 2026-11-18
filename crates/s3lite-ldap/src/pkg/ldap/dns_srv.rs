@@ -21,7 +21,7 @@ pub struct SRV {
 
 /// DNSError - net.DNSError.
 #[derive(Clone, Debug)]
-pub struct DNSError {
+pub(crate) struct DNSError {
     pub Err: String,
     pub Name: String,
     pub Server: String,
