@@ -126,7 +126,6 @@ pub(crate) mod internal {
     
     
     
-    pub use s3lite_kernel::domain::kernel::bpool;
     
     pub use s3lite_logger::internal::logger;
 }

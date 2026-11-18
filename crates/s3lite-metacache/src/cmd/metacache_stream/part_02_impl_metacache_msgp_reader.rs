@@ -30,7 +30,7 @@ impl metacacheMsgpReader {
     // R_ReadFullCapped reads exactly `sz` bytes into `buf` (replacing its content) without trusting the declared size
     // for the allocation: a corrupt or hostile header ("a 4 GiB string") on a short stream fails with an unexpected EOF at
     // the end of the data instead of reserving the declared size up front.
-    pub fn R_ReadFullCapped(&mut self, buf: &mut Vec<u8>, sz: usize) -> Result<()> {
+    pub(crate) fn R_ReadFullCapped(&mut self, buf: &mut Vec<u8>, sz: usize) -> Result<()> {
         const STEP: usize = 1 << 20;
         buf.clear();
         let mut left = sz;
@@ -74,13 +74,8 @@ impl metacacheMsgpReader {
         }
     }
 
-    // r.mr.R.ReadFull
-    pub fn R_ReadFull(&mut self, buf: &mut [u8]) -> Result<()> {
-        self.R.read_exact(buf).map_err(|e| mcs_ioErr(&e))
-    }
-
     // r.mr.R.Skip
-    pub fn R_Skip(&mut self, n: usize) -> Result<()> {
+    pub(crate) fn R_Skip(&mut self, n: usize) -> Result<()> {
         let mut tmp = Vec::new();
         self.R_ReadFullCapped(&mut tmp, n)
     }
@@ -88,7 +83,7 @@ impl metacacheMsgpReader {
 
 // metacacheReader allows reading a cache stream.
 pub struct metacacheReader {
-    pub mr: metacacheMsgpReader,
+    pub(crate) mr: metacacheMsgpReader,
     pub current: metaCacheEntry,
     pub err: Option<s3lite_errkit::Shared>, // stateful error
     pub closer: Option<Box<dyn FnOnce() + Send>>,

@@ -23,14 +23,14 @@ use crate::peer::MetacachePeerRef;
 
 mod support;
 pub mod metacache;
-pub mod metacache_bucket;
-pub mod metacache_entries;
-pub mod metacache_gen;
-pub mod metacache_manager;
-pub mod metacache_marker;
+pub(crate) mod metacache_bucket;
+pub(crate) mod metacache_entries;
+pub(crate) mod metacache_gen;
+pub(crate) mod metacache_manager;
+pub(crate) mod metacache_marker;
 pub mod metacache_set;
-pub mod metacache_set_gen;
-pub mod metacache_stream;
+pub(crate) mod metacache_set_gen;
+pub(crate) mod metacache_stream;
 
 pub use metacache::*;
 pub use metacache_bucket::*;

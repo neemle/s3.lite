@@ -10,7 +10,7 @@ use crate::peer::MetacachePeer;
 use tokio::sync::RwLock;
 
 // TODO(port): Go keeps buckets/trash as fields guarded by mu; here mu owns them.
-pub struct metacacheManagerInner {
+pub(crate) struct metacacheManagerInner {
     pub buckets: HashMap<String, Arc<bucketMetacache>>,
     pub trash: HashMap<String, metacache>, // Recently deleted lists.
 }
@@ -20,7 +20,7 @@ pub struct metacacheManagerInner {
 // distributed deterministically.
 // Therefore no cluster locks are required.
 pub struct metacacheManager {
-    pub mu: RwLock<metacacheManagerInner>,
+    pub(crate) mu: RwLock<metacacheManagerInner>,
     pub init: std::sync::Once,
     // What the caches read from the server (object layer readiness, debug switch, whole-prefix delete).
     pub host: Arc<dyn MetacacheHost>,
@@ -52,7 +52,7 @@ impl metacacheManager {
     }
 
     // initManager will start async saving the cache.
-    pub fn initManager(self: &Arc<Self>) {
+    pub(crate) fn initManager(self: &Arc<Self>) {
         // Add a transient bucket.
         // Start saver when object layer is ready.
         let m = self.clone();
@@ -236,7 +236,7 @@ impl listPathOptions {
 }
 
 // LocalMetacachePeer answers the peer calls of a listing from the manager of this node.
-pub struct LocalMetacachePeer(pub Arc<metacacheManager>);
+pub(crate) struct LocalMetacachePeer(pub Arc<metacacheManager>);
 
 #[async_trait::async_trait]
 impl MetacachePeer for LocalMetacachePeer {

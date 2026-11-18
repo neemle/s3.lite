@@ -18,7 +18,7 @@ impl metacacheReader {
         Ok(())
     }
 
-    pub fn checkInit(&mut self) {
+    pub(crate) fn checkInit(&mut self) {
         if !self.creator || self.err.is_some() {
             return;
         }

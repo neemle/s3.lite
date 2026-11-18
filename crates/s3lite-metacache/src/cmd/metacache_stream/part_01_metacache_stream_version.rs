@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_s2 as s2;
-use crate::internal::bpool;
-use std::sync::LazyLock;
 use std::io::{Read};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{Receiver, Sender};
@@ -71,16 +69,16 @@ pub(super) fn mcs_vwe(e: rmp::encode::ValueWriteError) -> Error {
 
 // S2 streams outside object data (persisted listings / metacache streams, cmd/metacache-stream.go) go
 // through the same codec; these aliases and constructors keep vendor::s2 referenced from one place.
-pub type S2StreamWriter = s2::Writer;
-pub type S2StreamReader<R> = s2::ReaderSync<R>;
+pub(crate) type S2StreamWriter = s2::Writer;
+pub(crate) type S2StreamReader<R> = s2::ReaderSync<R>;
 
 // newS2StreamWriter is s2.NewWriter(w, s2.WriterBlockSize(blockSize), s2.WriterConcurrency(2)).
-pub fn newS2StreamWriter<W: tokio::io::AsyncWrite + Send + Unpin + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
+pub(crate) fn newS2StreamWriter<W: tokio::io::AsyncWrite + Send + Unpin + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
     s2::NewWriter(w, vec![s2::WriterBlockSize(blockSize), s2::WriterConcurrency(2)])
 }
 
 // newS2StreamReader is s2.NewReader(r) over a blocking reader.
-pub fn newS2StreamReader<R: std::io::Read>(r: R) -> S2StreamReader<R> {
+pub(crate) fn newS2StreamReader<R: std::io::Read>(r: R) -> S2StreamReader<R> {
     s2::NewReaderSync(r)
 }
 
@@ -108,7 +106,7 @@ impl tokio::io::AsyncWrite for bytesBufferWriter {
 pub type MemSink = bytesBufferWriter;
 
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
-pub struct metacacheWriterInner {
+pub(crate) struct metacacheWriterInner {
     pub enc: Option<S2StreamWriter>,
     pub sink: MemSink,
     pub out: WalkDirWriter,
@@ -192,7 +190,7 @@ impl metacacheWriterInner {
 // metacacheWriter provides a serializer of metacache objects.
 pub struct metacacheWriter {
     pub streamErr: Arc<std::sync::Mutex<Option<Error>>>,
-    pub mw: Option<Arc<tokio::sync::Mutex<metacacheWriterInner>>>,
+    pub(crate) mw: Option<Arc<tokio::sync::Mutex<metacacheWriterInner>>>,
     // creator: Some(out) while the writer has not been created yet (Go: func() error capturing out).
     pub creator: Option<WalkDirWriter>,
     // closer: true when the Go closer func is set.
@@ -353,10 +351,7 @@ async fn streamEntries(
     }
 }
 
-// TODO(port): bpool.Pool[*s2.Reader]; the s2 decoder is allocated per reader instead.
-pub static s2DecPool: LazyLock<bpool::Pool<Option<()>>> = LazyLock::new(bpool::Pool::default);
-
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
-pub struct metacacheMsgpReader {
+pub(crate) struct metacacheMsgpReader {
     pub R: S2StreamReader<Box<dyn Read + Send>>,
 }

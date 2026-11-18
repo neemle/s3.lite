@@ -202,7 +202,7 @@ impl listPathOptions {
 }
 
 // gatherResultsFn is the func() (metaCacheEntriesSorted, error) returned by gatherResults.
-pub type gatherResultsFn = Box<dyn FnOnce() -> BoxFuture<'static, (metaCacheEntriesSorted, Option<Error>)> + Send>;
+pub(crate) type gatherResultsFn = Box<dyn FnOnce() -> BoxFuture<'static, (metaCacheEntriesSorted, Option<Error>)> + Send>;
 
 impl listPathOptions {
     // gatherResults will collect all results on the input channel and filter results according

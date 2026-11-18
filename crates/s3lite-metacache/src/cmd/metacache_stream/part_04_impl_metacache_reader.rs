@@ -113,7 +113,7 @@ pub struct metacacheBlockWriter {
 }
 
 // nextBlock callback type of newMetacacheBlockWriter.
-pub type metacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut metacacheBlock) -> BoxFuture<'a, Result<()>> + Send>;
+pub(crate) type metacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut metacacheBlock) -> BoxFuture<'a, Result<()>> + Send>;
 
 // newMetacacheBlockWriter provides a streaming block writer.
 // Each block is the size of the capacity of the input channel.
