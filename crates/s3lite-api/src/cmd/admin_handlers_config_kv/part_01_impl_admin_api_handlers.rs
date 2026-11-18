@@ -68,11 +68,7 @@ impl std::fmt::Display for BadConfigErr {
         write!(f, "{}", self.error())
     }
 }
-impl std::error::Error for BadConfigErr {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.err.as_ref())
-    }
-}
+impl std::error::Error for BadConfigErr {}
 
 #[derive(Default)]
 pub(crate) struct SetConfigResult {

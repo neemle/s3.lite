@@ -54,6 +54,11 @@ pub(crate) fn signal_after_reply(app: &'static AppState, signal: ServiceSignal) 
     });
 }
 
+/// The erasure server pools under the object layer: the boot installs no other object layer.
+pub(crate) fn erasure_server_pools(object_api: &dyn ObjectLayer) -> &ErasureServerPools {
+    object_api.as_any().downcast_ref::<ErasureServerPools>().expect("the object layer of the server is the erasure server pools")
+}
+
 impl AdminAPIHandlers {
     /// Whether the cluster runs on several nodes.
     pub(crate) fn dist_erasure(&self) -> bool {

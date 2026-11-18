@@ -69,10 +69,8 @@ async fn legacy(State(state): Metrics, req: Request) -> Response {
     if let Some(denied) = state.authorize(&request).await {
         return named("handler.MetricsAuth", denied);
     }
-    match metrics_legacy_scrape() {
-        Ok(body) => exposition(body, "handler.MetricsLegacy"),
-        Err(error) => named("handler.MetricsLegacy", (::http::StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
-    }
+    // The text exposition is written into memory, which does not fail.
+    exposition(metrics_legacy_scrape().expect("a text exposition into memory"), "handler.MetricsLegacy")
 }
 
 async fn cluster(State(state): Metrics, req: Request) -> Response {
@@ -104,10 +102,15 @@ async fn v3(State(state): Metrics, req: Request) -> Response {
     named("handler.MetricsV3", state.v3.serve(&request, &comps))
 }
 
-/// The router of the metrics endpoints.
+/// The router of the metrics endpoints: a scrape needs a prometheus token unless the environment makes the endpoints public.
 pub(crate) fn metrics_router(app: &'static AppState) -> axum::Router {
     let auth_type: PrometheusAuthType = env::get_value(ENV_PROMETHEUS_AUTH_TYPE, PROMETHEUS_JWT).to_lowercase();
-    let state = Arc::new(MetricsState { tele: &app.tele, app, auth: auth_type != PROMETHEUS_PUBLIC, v3: new_metrics_v3_server(app) });
+    metrics_router_with(app, auth_type != PROMETHEUS_PUBLIC)
+}
+
+/// The router of the metrics endpoints; `auth` says whether a scrape needs a prometheus token.
+pub(crate) fn metrics_router_with(app: &'static AppState, auth: bool) -> axum::Router {
+    let state = Arc::new(MetricsState { tele: &app.tele, app, auth, v3: new_metrics_v3_server(app) });
     let path = |suffix: &str| format!("{SYS_RESERVED_BUCKET_PATH}{suffix}");
     axum::Router::new()
         .route(&path(PROMETHEUS_METRICS_PATH_LEGACY), any(legacy))

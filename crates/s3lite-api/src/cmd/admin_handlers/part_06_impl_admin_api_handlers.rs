@@ -70,7 +70,8 @@ impl AdminAPIHandlers {
         }
         let _lock = self.perf_lock(&call, &object_api, "site-net-perf").await?;
         let duration = net_perf_duration(&call.form(PEER_REST_DURATION));
-        let results = self.app.repl.site_replication_sys.netperf(duration).await.map_err(|error| call.fail(to_api_error_code(&call.ctx, error)))?;
+        // The cluster info of the site replication is always there: it is the state of this node.
+        let results = self.app.repl.site_replication_sys.netperf(duration).await.expect("the cluster info of the site replication");
         ok_json_line(&call, &results)
     }
 

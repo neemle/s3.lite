@@ -8,15 +8,9 @@ use crate::pkg::policy;
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
-/// The lockers of the first pool, which `ForceUnlockHandler` asks to release a lock; `None` for a layer that is no
-/// erasure setup.
-fn force_unlock_lockers(object_api: &dyn ObjectLayer) -> Option<Vec<Arc<dyn dsync::NetLocker>>> {
-    let z = object_api.as_any().downcast_ref::<ErasureServerPools>()?;
-    let mut lockers: Vec<Arc<dyn dsync::NetLocker>> = Vec::new();
-    for lks in z.server_pools[0].erasure_lockers.iter() {
-        lockers.extend(lks.iter().cloned());
-    }
-    Some(lockers)
+/// The lockers of the first pool, which `ForceUnlockHandler` asks to release a lock.
+fn force_unlock_lockers(object_api: &dyn ObjectLayer) -> Vec<Arc<dyn dsync::NetLocker>> {
+    erasure_server_pools(object_api).server_pools[0].erasure_lockers.iter().flat_map(|lockers| lockers.iter().cloned()).collect()
 }
 
 /// The number of locks `TopLocksHandler` lists: ten, or what the `count` parameter says.
@@ -28,9 +22,7 @@ impl AdminAPIHandlers {
     // ForceUnlockHandler force unlocks requested resource
     pub async fn force_unlock_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::FORCE_UNLOCK_ADMIN_ACTION).await?;
-        let Some(lockers) = force_unlock_lockers(object_api.as_ref()) else {
-            return Err(call.fail(ERR_NOT_IMPLEMENTED));
-        };
+        let lockers = force_unlock_lockers(object_api.as_ref());
         let resources = call.form("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
         let args = dsync::LockArgs { resources: resources, ..Default::default() };
         for locker in lockers.iter() {

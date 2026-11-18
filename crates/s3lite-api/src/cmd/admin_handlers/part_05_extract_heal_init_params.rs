@@ -12,6 +12,9 @@ use super::*;
 /// The largest body of a heal call (the heal options) the server reads.
 pub(crate) const MAX_HEAL_BODY_SIZE: usize = 1 << 20;
 
+/// How long a heal call waits for the start of the heal before it keeps the connection alive with filler bytes.
+const HEAL_KEEP_ALIVE: Duration = Duration::from_secs(10);
+
 /// The bucket and the prefix a heal call names must be valid; a prefix needs its bucket.
 fn check_heal_target(bucket: &str, obj_prefix: &str, sys_dirs: &SysDirs) -> std::result::Result<(), APIErrorCode> {
     if bucket.is_empty() {
@@ -89,18 +92,18 @@ impl HealResp {
 }
 
 /// The reply of a heal call while the heal still runs: filler bytes every ten seconds, then the result of the heal.
-struct HealStream {
-    rx: mpsc::Receiver<HealResp>,
-    ticker: tokio::time::Interval,
-    ctx: Ctx,
-    path: String,
-    deployment_id: String,
-    first: bool,
-    done: bool,
+pub(crate) struct HealStream {
+    pub rx: mpsc::Receiver<HealResp>,
+    pub ticker: tokio::time::Interval,
+    pub ctx: Ctx,
+    pub path: String,
+    pub deployment_id: String,
+    pub first: bool,
+    pub done: bool,
 }
 
 impl HealStream {
-    async fn next(mut self) -> Option<(std::io::Result<Bytes>, HealStream)> {
+    pub(crate) async fn next(mut self) -> Option<(std::io::Result<Bytes>, HealStream)> {
         if self.done {
             return None;
         }
@@ -167,10 +170,10 @@ impl AdminAPIHandlers {
         resp_ch
     }
 
-    /// Waits for the result of the heal start: the reply when it comes within ten seconds, a stream of filler bytes that
-    /// ends with it otherwise.
-    async fn heal_reply(&self, call: &AdminCall, mut receiver: mpsc::Receiver<HealResp>) -> AdminResult {
-        let mut ticker = tokio::time::interval(Duration::from_secs(10));
+    /// Waits for the result of the heal start: the reply when it comes within the keep-alive time, a stream of filler bytes
+    /// that ends with it otherwise.
+    pub(crate) async fn heal_reply(&self, call: &AdminCall, mut receiver: mpsc::Receiver<HealResp>, keep_alive: Duration) -> AdminResult {
+        let mut ticker = tokio::time::interval(keep_alive);
         ticker.tick().await; // Go's ticker first fires after one interval
         tokio::select! {
             () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
@@ -224,7 +227,7 @@ impl AdminAPIHandlers {
         let resp_ch = self.start_heal(&call, hip, object_api);
         // Due to the force-starting functionality, the Launch call can take a long time - to keep the connection alive, we
         // start sending whitespace
-        self.heal_reply(&call, resp_ch).await
+        self.heal_reply(&call, resp_ch, HEAL_KEEP_ALIVE).await
     }
 }
 
@@ -232,26 +235,28 @@ impl AdminAPIHandlers {
 // If no ObjectLayer is provided no set status is returned.
 pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState, ctx: &Ctx, object_api: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, ctx, object_api).await;
+    let (bg_heal_states, ok) = get_local_background_heal_status(&app.heal, ctx, object_api).await;
     if !ok {
         return (bg_heal_states, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
-
-    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        // Get heal status from other peers
-        let (peers_heal_states, nerrs) = app.notify.notification_sys.background_heal_status(ctx).await;
-        let mut err_count = 0;
-        for nerr in nerrs.iter() {
-            if let Some(error) = &nerr.err {
-                admin_log_if(ctx, error, &[]);
-                err_count += 1;
-            }
-        }
-        if err_count == nerrs.len() {
-            return (admin_types::BgHealState::default(), Err(anyhow!("all remote servers failed to report heal status, cluster is unhealthy")));
-        }
-        bg_heal_states.merge(&peers_heal_states);
+    if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        return (bg_heal_states, Ok(()));
     }
+    // Get heal status from other peers
+    let (peers_heal_states, nerrs) = app.notify.notification_sys.background_heal_status(ctx).await;
+    heal_state_of_cluster(ctx, bg_heal_states, (&peers_heal_states, &nerrs))
+}
 
-    (bg_heal_states, Ok(()))
+/// The heal state of the cluster: the state of this node with the states of the peers; an error when every peer failed
+/// to report (a cluster without peers has none that reported).
+pub(crate) fn heal_state_of_cluster(ctx: &Ctx, mut local: admin_types::BgHealState, (peers, nerrs): (&[admin_types::BgHealState], &[NotificationPeerErr])) -> (admin_types::BgHealState, Result<()>) {
+    let failures: Vec<&Error> = nerrs.iter().filter_map(|nerr| nerr.err.as_ref()).collect();
+    for error in &failures {
+        admin_log_if(ctx, *error, &[]);
+    }
+    if failures.len() == nerrs.len() {
+        return (admin_types::BgHealState::default(), Err(anyhow!("all remote servers failed to report heal status, cluster is unhealthy")));
+    }
+    local.merge(peers);
+    (local, Ok(()))
 }

@@ -49,9 +49,10 @@ impl AdminAPIHandlers {
     pub(crate) async fn list_tier_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::LIST_TIER_ACTION).await?;
         let tier_mgr = &self.app.tiers.tier_config_mgr;
-        let mut response = call.ok_json(&tier_mgr.list_tiers())?;
-        set_header(&mut response, TIER_CFG_REFRESH_AT_HDR, &tier_mgr.refreshed_at().to_string());
-        Ok(response)
+        call.ok_json(&tier_mgr.list_tiers()).map(|mut response| {
+            set_header(&mut response, TIER_CFG_REFRESH_AT_HDR, &tier_mgr.refreshed_at().to_string());
+            response
+        })
     }
 
     // EditTierHandler - POST /api/v1/tiers/{tier}

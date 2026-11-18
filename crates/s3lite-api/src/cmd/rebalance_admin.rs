@@ -4,6 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use crate::admin_types;
 
 /// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
 /// math.MinInt64 for NaN and for values outside the int64 range, where a Rust `as` cast saturates (and maps NaN to 0).
@@ -72,17 +73,7 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureSe
 
     // Compute disk usage percentage
     let storage_info = erasure_server_pools.storage_info(ctx, true).await;
-    let mut space = vec![PoolSpace::default(); erasure_server_pools.server_pools.len()];
-    for disk in storage_info.disks.iter() {
-        // Ignore invalid.
-        if disk.pool_index < 0 || space.len() <= disk.pool_index as usize {
-            // upstream issue 16500
-            continue;
-        }
-        space[disk.pool_index as usize].available += disk.available_space;
-        space[disk.pool_index as usize].total += disk.total_space;
-    }
-
+    let space = pool_space(&storage_info.disks, erasure_server_pools.server_pools.len());
     let mut report = RebalanceReport { metadata: &metadata, space, stop_time: metadata.stopped_at };
     let pools = metadata.pool_stats.iter().enumerate().filter_map(|(index, stats)| stats.as_ref().map(|stats| report.pool_status(index, stats))).collect();
     Ok(RebalanceAdminStatus { id: metadata.id.clone(), stopped_at: metadata.stopped_at, pools })
@@ -90,9 +81,20 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureSe
 
 /// The space of the drives of one pool.
 #[derive(Clone, Default)]
-struct PoolSpace {
-    available: u64,
-    total: u64,
+pub(crate) struct PoolSpace {
+    pub available: u64,
+    pub total: u64,
+}
+
+/// The space of each pool: what its drives report. A drive that names no pool of the server is ignored (upstream issue 16500).
+pub(crate) fn pool_space(disks: &[admin_types::Disk], pool_count: usize) -> Vec<PoolSpace> {
+    let mut space = vec![PoolSpace::default(); pool_count];
+    for disk in disks {
+        let Some(pool) = usize::try_from(disk.pool_index).ok().and_then(|index| space.get_mut(index)) else { continue };
+        pool.available += disk.available_space;
+        pool.total += disk.total_space;
+    }
+    space
 }
 
 impl PoolSpace {
@@ -103,14 +105,14 @@ impl PoolSpace {
 
 /// The status of the pools of one rebalance: the stored metadata of the operation, the space of the pools, and the time
 /// the operation stopped (the end of a pool that finished counts for the pools after it).
-struct RebalanceReport<'a> {
-    metadata: &'a RebalanceMeta,
-    space: Vec<PoolSpace>,
-    stop_time: Timestamp,
+pub(crate) struct RebalanceReport<'a> {
+    pub metadata: &'a RebalanceMeta,
+    pub space: Vec<PoolSpace>,
+    pub stop_time: Timestamp,
 }
 
 impl RebalanceReport<'_> {
-    fn pool_status(&mut self, index: usize, stats: &RebalanceStats) -> RebalancePoolStatus {
+    pub(crate) fn pool_status(&mut self, index: usize, stats: &RebalanceStats) -> RebalancePoolStatus {
         let status = RebalancePoolStatus {
             id: index as i64,
             status: stats.info.status.string(),

@@ -9,14 +9,14 @@ use axum::response::Response;
 type PoolsResult<'a> = std::result::Result<&'a ErasureServerPools, AdminErr>;
 
 impl AdminAPIHandlers {
-    /// The erasure pools of the object layer for the pool calls: they do not exist with the legacy argument style (no
-    /// ellipses) nor on a single set.
+    /// The erasure pools of the object layer for the pool calls: they are not served with the legacy argument style (no
+    /// ellipses).
     fn erasure_pools<'a>(&self, call: &AdminCall, object_api: &'a Arc<dyn ObjectLayer>) -> PoolsResult<'a> {
         // Legacy args style such as non-ellipses style is not supported with this API.
         if self.app.rt.endpoints.read().legacy() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))
+        Ok(erasure_server_pools(object_api.as_ref()))
     }
 
     /// The index of the pool a call names: `pool` is its index with `by-id=true`, else its command line argument.
@@ -90,7 +90,8 @@ impl AdminAPIHandlers {
             api_err.description = format!("specified pool '{}' not found, please specify a valid pool", pool);
             return Err(call.fail_api(api_err));
         }
-        call.ok_json(&pools.status(&call.ctx, index).await.map_err(|err| call.fail_err(&err))?)
+        // The index names a pool: the status of a pool that exists is always there.
+        call.ok_json(&pools.status(&call.ctx, index).await.expect("the status of a pool"))
     }
 
     // ListPools - GET /api/v1/pools
@@ -100,7 +101,7 @@ impl AdminAPIHandlers {
         let n_pools = self.app.rt.endpoints.read().len();
         let mut pools_status: Vec<PoolStatus> = Vec::with_capacity(n_pools);
         for index in 0..n_pools {
-            pools_status.push(pools.status(&call.ctx, index as i32).await.map_err(|error| call.fail_err(&error))?);
+            pools_status.push(pools.status(&call.ctx, index as i32).await.expect("the status of a pool"));
         }
         call.ok_json(&pools_status)
     }

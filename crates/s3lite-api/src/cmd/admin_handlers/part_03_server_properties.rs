@@ -52,13 +52,13 @@ pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
 }
 
 /// The metrics of a streaming reply: one JSON report per interval until `n` reports are sent or the client is gone.
-struct MetricsStream {
-    app: &'static AppState,
-    ctx: Ctx,
-    params: MetricsParams,
-    ticker: tokio::time::Interval,
-    left: i64,
-    first: bool,
+pub(crate) struct MetricsStream {
+    pub app: &'static AppState,
+    pub ctx: Ctx,
+    pub params: MetricsParams,
+    pub ticker: tokio::time::Interval,
+    pub left: i64,
+    pub first: bool,
 }
 
 impl MetricsStream {
@@ -83,7 +83,7 @@ impl MetricsStream {
     }
 
     /// The next report as a line of JSON; `None` once the stream is over.
-    async fn next(mut self) -> Option<(std::io::Result<bytes::Bytes>, MetricsStream)> {
+    pub(crate) async fn next(mut self) -> Option<(std::io::Result<bytes::Bytes>, MetricsStream)> {
         if self.left <= 0 {
             return None;
         }
@@ -93,7 +93,7 @@ impl MetricsStream {
                 () = self.ctx.cancelled() => return None,
             }
         }
-        let mut line = serde_json::to_vec(&self.report().await).ok()?;
+        let mut line = serde_json::to_vec(&self.report().await).expect("the metrics are plain data");
         line.push(b'\n');
         self.left -= 1;
         Some((Ok(line.into()), self))
@@ -144,9 +144,7 @@ impl AdminAPIHandlers {
             let sinfo = object_api.storage_info(&call.ctx, false).await;
             data_usage_info.total_capacity = get_total_usable_capacity(&sinfo.disks, &sinfo);
             data_usage_info.total_free_capacity = get_total_usable_capacity_free(&sinfo.disks, &sinfo);
-            if data_usage_info.total_capacity > data_usage_info.total_free_capacity {
-                data_usage_info.total_used_capacity = data_usage_info.total_capacity - data_usage_info.total_free_capacity;
-            }
+            data_usage_info.total_used_capacity = data_usage_info.total_capacity.saturating_sub(data_usage_info.total_free_capacity);
         }
         call.ok_json(&data_usage_info)
     }

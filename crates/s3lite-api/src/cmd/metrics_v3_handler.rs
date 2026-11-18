@@ -42,12 +42,8 @@ pub(crate) struct MetricDisplay {
 impl MetricDisplay {
 
     pub(crate) fn table_row(&self) -> String {
-        let mut labels = self.labels.join(",");
-        if labels == "" {
-            labels = "".to_string();
-        } else {
-            labels = "`".to_string() + &labels + "`";
-        }
+        let joined = self.labels.join(",");
+        let labels = if joined.is_empty() { joined } else { format!("`{joined}`") };
         format!("| `{}` | `{}` | {} | {} |\n", self.name, self.type_, self.help, labels)
     }
 }
