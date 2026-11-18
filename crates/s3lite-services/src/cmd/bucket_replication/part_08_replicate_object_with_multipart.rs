@@ -75,7 +75,7 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
             } else {
                 size = part_info.actual_size;
             }
-            let p_info = core.put_object_part(ctx, bucket, object, &upload_id, part_info.number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
+            let p_info = core.put_object_part(ctx, s3lite_s3client::PartUpload::new(s3lite_s3client::UploadRef::new(bucket, object, &upload_id), part_info.number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size), popts).await?;
             if p_info.size != size {
                 return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", is_ssec, p_info.size, size));
             }
@@ -106,7 +106,7 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
                 user_meta.insert(k.clone(), value.split('-').next().unwrap_or("").to_string());
             }
         }
-        let res = core.complete_multipart_upload(&cctx, bucket, object, &upload_id, uploaded_parts, s3c::PutObjectOptions {
+        let res = core.complete_multipart_upload(&cctx, s3lite_s3client::UploadRef::new(bucket, object, &upload_id), uploaded_parts, s3c::PutObjectOptions {
             user_metadata: user_meta,
             internal: s3c::AdvancedPutOptions {
                 source_m_time: obj_info.mod_time,

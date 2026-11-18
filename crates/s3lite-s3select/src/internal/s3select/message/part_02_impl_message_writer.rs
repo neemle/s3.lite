@@ -76,8 +76,8 @@ impl MessageWriter {
         // error arrives, because select picks between the two channels
         // at random. Stage it first so every record produced before the
         // error precedes the error message instead of being dropped.
-        while let Ok(p) = payload_rx.try_recv() {
-            if !self.stage_record(p) {
+        while let Ok(payload) = payload_rx.try_recv() {
+            if !self.stage_record(payload) {
                 break;
             }
         }
@@ -158,8 +158,8 @@ impl MessageWriter {
         let sender = self.payload_ch.lock().clone();
         let Some(sender) = sender else { return Err(anyhow!("messageWriter is done")) };
         tokio::select! {
-            r = sender.send(payload) => {
-                match r {
+            sent = sender.send(payload) => {
+                match sent {
                     Ok(_) => Ok(()),
                     Err(_) => Err(anyhow!("messageWriter is done")),
                 }
@@ -221,8 +221,8 @@ impl MessageWriter {
 // waits for the next tick of the progress ticker; never when there is none
 async fn next_progress_tick(ticker: &mut Option<tokio::time::Interval>) {
     match ticker.as_mut() {
-        Some(t) => {
-            t.tick().await;
+        Some(tick) => {
+            tick.tick().await;
         }
         None => std::future::pending::<()>().await,
     }

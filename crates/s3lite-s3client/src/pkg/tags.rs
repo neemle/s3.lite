@@ -55,7 +55,7 @@ const MAX_TAG_COUNT: usize = 50;
 
 fn valid_tag_key_value(text: &str) -> bool {
     // ^[a-zA-Z0-9-+\-._:/@ ]+$ (empty handled by callers)
-    text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '+' | '.' | '_' | ':' | '/' | '@' | ' ' | '='))
+    text.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '+' | '.' | '_' | ':' | '/' | '@' | ' ' | '='))
 }
 
 fn check_key(key: &str) -> std::result::Result<(), Error> {
@@ -111,22 +111,22 @@ pub struct TagSet {
 
 impl TagSet {
     pub fn remove(&mut self, key: &str) {
-        self.tags.retain(|t| t.key != key);
+        self.tags.retain(|tag| tag.key != key);
     }
 
     pub fn set(&mut self, key: &str, value: &str, fail_on_exist: bool) -> std::result::Result<(), Error> {
-        if fail_on_exist && self.tags.iter().any(|t| t.key == key) {
+        if fail_on_exist && self.tags.iter().any(|tag| tag.key == key) {
             return Err(err_invalid_tag_key_unique());
         }
         check_key(key)?;
         check_value(value)?;
         let limit = if self.is_object { MAX_OBJECT_TAG_COUNT } else { MAX_TAG_COUNT };
-        let exists = self.tags.iter().any(|t| t.key == key);
+        let exists = self.tags.iter().any(|tag| tag.key == key);
         if !exists && self.tags.len() >= limit {
             return Err(if self.is_object { err_too_many_object_tags() } else { err_too_many_tags() });
         }
-        if let Some(t) = self.tags.iter_mut().find(|t| t.key == key) {
-            t.value = value.to_string();
+        if let Some(tag) = self.tags.iter_mut().find(|tag| tag.key == key) {
+            tag.value = value.to_string();
         } else {
             self.tags.push(Tag { key: key.to_string(), value: value.to_string() });
         }
@@ -138,7 +138,7 @@ impl TagSet {
     }
 
     pub fn to_map(&self) -> HashMap<String, String> {
-        self.tags.iter().map(|t| (t.key.clone(), t.value.clone())).collect()
+        self.tags.iter().map(|tag| (tag.key.clone(), tag.value.clone())).collect()
     }
 }
 
@@ -159,11 +159,11 @@ impl Tags {
 
     // ToQuery returns tags in query string format.
     pub fn to_query(&self) -> String {
-        let mut pairs: Vec<(&String, &String)> = self.tag_set.tags.iter().map(|t| (&t.key, &t.value)).collect();
+        let mut pairs: Vec<(&String, &String)> = self.tag_set.tags.iter().map(|tag| (&tag.key, &tag.value)).collect();
         pairs.sort();
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in pairs {
-            ser.append_pair(k, v);
+        for (k, value) in pairs {
+            ser.append_pair(k, value);
         }
         ser.finish()
     }
@@ -185,7 +185,7 @@ impl Tags {
 
     // ContainsKey - checks if the key is present.
     pub fn contains_key(&self, key: &str) -> bool {
-        self.tag_set.tags.iter().any(|t| t.key == key)
+        self.tag_set.tags.iter().any(|tag| tag.key == key)
     }
 
     // Set sets a tag.
@@ -213,9 +213,9 @@ impl Tags {
             return Err(if self.tag_set.is_object { err_too_many_object_tags() } else { err_too_many_tags() });
         }
         let mut seen: HashSet<&str> = HashSet::new();
-        for t in self.tag_set.tags.iter() {
-            t.ensure_valid()?;
-            if !seen.insert(t.key.as_str()) {
+        for tag in self.tag_set.tags.iter() {
+            tag.ensure_valid()?;
+            if !seen.insert(tag.key.as_str()) {
                 return Err(err_invalid_tag_key_unique());
             }
         }
@@ -232,8 +232,8 @@ impl std::fmt::Display for Tags {
 fn parse_xml<R: std::io::Read>(mut reader: R, is_object: bool) -> Result<Tags> {
     let mut buffer = Vec::new();
     reader.read_to_end(&mut buffer)?;
-    let s = String::from_utf8(buffer)?;
-    let mut tags: Tags = quick_xml::de::from_str(&s)?;
+    let text = String::from_utf8(buffer)?;
+    let mut tags: Tags = quick_xml::de::from_str(&text)?;
     tags.tag_set.is_object = is_object;
     tags.validate()?;
     Ok(tags)
@@ -259,9 +259,9 @@ fn new_tags_internal(tag_map: &HashMap<String, String>, is_object: bool) -> Resu
     for k in keys {
         ts.set(k, &tag_map[k], true).map_err(anyhow::Error::new)?;
     }
-    let t = Tags { tag_set: ts };
-    t.validate()?;
-    Ok(t)
+    let tags = Tags { tag_set: ts };
+    tags.validate()?;
+    Ok(tags)
 }
 
 // NewTags creates Tags from tagMap, If isObject is set, it validates for object tags.
@@ -282,22 +282,22 @@ pub fn map_to_bucket_tags(tag_map: &HashMap<String, String>) -> Result<Tags> {
 }
 
 fn parse_query(text: &str) -> Result<HashMap<String, String>> {
-    let mut m: HashMap<String, String> = HashMap::new();
-    for (k, v) in url::form_urlencoded::parse(text.as_bytes()) {
+    let mut map: HashMap<String, String> = HashMap::new();
+    for (k, value) in url::form_urlencoded::parse(text.as_bytes()) {
         let k = k.into_owned();
-        if m.contains_key(&k) {
+        if map.contains_key(&k) {
             return Err(anyhow::Error::new(err_invalid_tag_key_unique()));
         }
-        m.insert(k, v.into_owned());
+        map.insert(k, value.into_owned());
     }
-    Ok(m)
+    Ok(map)
 }
 
 // Parse decodes HTTP query formatted string into tags which is limited by isObject.
 // A query formatted string is like "key1=value1&key2=value2".
 pub fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
-    let m = parse_query(text)?;
-    new_tags_internal(&m, is_object)
+    let map = parse_query(text)?;
+    new_tags_internal(&map, is_object)
 }
 
 // ParseObjectTags decodes HTTP query formatted string into tags. A query formatted string is like "key1=value1&key2=value2".

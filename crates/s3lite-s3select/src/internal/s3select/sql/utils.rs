@@ -90,16 +90,16 @@ impl ObjectKey {
 // getLastKeypathComponent checks if the given expression is a path
 // expression, and if so extracts the last dot separated component of
 // the path. Otherwise it returns false.
-pub(crate) fn get_last_keypath_component(e: &Expression) -> (String, bool) {
-    if e.and.len() > 1
-        || e.and[0].condition.len() > 1
-        || e.and[0].condition[0].not.is_some()
-        || e.and[0].condition[0].operand.as_ref().unwrap().condition_rhs.is_some()
+pub(crate) fn get_last_keypath_component(expression: &Expression) -> (String, bool) {
+    if expression.and.len() > 1
+        || expression.and[0].condition.len() > 1
+        || expression.and[0].condition[0].not.is_some()
+        || expression.and[0].condition[0].operand.as_ref().unwrap().condition_rhs.is_some()
     {
         return (String::new(), false);
     }
 
-    let operand = e.and[0].condition[0].operand.as_ref().unwrap().operand.as_ref().unwrap();
+    let operand = expression.and[0].condition[0].operand.as_ref().unwrap().operand.as_ref().unwrap();
     if !operand.right.is_empty()
         || !operand.left.as_ref().unwrap().right.is_empty()
         || operand.left.as_ref().unwrap().left.as_ref().unwrap().negated.is_some()

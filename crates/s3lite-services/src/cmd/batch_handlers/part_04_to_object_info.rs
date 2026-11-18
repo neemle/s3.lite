@@ -184,7 +184,7 @@ impl BatchJobReplicateV1 {
             if is_mp {
                 replicate_object_with_multipart(&app.cfg, ctx, c, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut reader, &obj_info, put_opts).await?;
             } else {
-                c.put_object(ctx, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut reader, size, "", "", put_opts).await?;
+                c.put_object(ctx, s3lite_s3client::ObjectUpload::new(&tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_opts).await?;
             }
             Ok(())
         }

@@ -38,7 +38,7 @@ impl WarmBackendS3 {
 #[async_trait]
 impl WarmBackend for WarmBackendS3 {
     async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        let res = self.client.put_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), reader, length, s3_client::PutObjectOptions {
+        let res = self.client.put_object(&GLOBAL_CONTEXT, s3lite_s3client::ObjectUpload::new(&self.bucket, &self.get_dest(object), reader, length), s3_client::PutObjectOptions {
             send_content_md5: true,
             storage_class: self.storage_class.clone(),
             user_metadata: metadata,
@@ -82,7 +82,7 @@ impl WarmBackend for WarmBackendS3 {
     }
 
     async fn in_use(&self) -> Result<bool> {
-        let result = match self.core.list_objects_v2(&self.bucket, &self.prefix, "", "", SLASH_PATH_SEPARATOR, 1).await {
+        let result = match self.core.list_objects_v2(&self.bucket, s3lite_s3client::ListV2Args { prefix: &self.prefix, start_after: "", continuation_token: "", delimiter: SLASH_PATH_SEPARATOR, max_keys: 1 }).await {
             Ok(listing) => listing,
             Err(error) => return Err(self.to_object_error(Some(error), &[]).unwrap()),
         };

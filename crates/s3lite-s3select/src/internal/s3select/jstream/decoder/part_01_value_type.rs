@@ -49,32 +49,32 @@ impl KVS {
     /// object with multiple keys and values.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let kvs = &self.0;
-        let mut b: Vec<u8> = Vec::new();
-        b.extend_from_slice(b"{");
+        let mut bytes: Vec<u8> = Vec::new();
+        bytes.extend_from_slice(b"{");
         for (i, kv) in kvs.iter().enumerate() {
-            go_marshal_key(&kv.key, &mut b);
-            b.push(b':');
-            go_marshal_value(&kv.value, &mut b)?;
+            go_marshal_key(&kv.key, &mut bytes);
+            bytes.push(b':');
+            go_marshal_value(&kv.value, &mut bytes)?;
             if i < kvs.len() - 1 {
-                b.extend_from_slice(b",");
+                bytes.extend_from_slice(b",");
             }
         }
-        b.extend_from_slice(b"}");
-        Ok(b)
+        bytes.extend_from_slice(b"}");
+        Ok(bytes)
     }
 }
 
 /// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
-pub(crate) fn go_marshal_value(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
-    match v {
+pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
+    match value {
         serde_json::Value::String(state) => go_marshal_string(state, out),
         serde_json::Value::Number(n) if n.is_f64() => {
             out.extend_from_slice(crate::internal::s3select::json::json_float(n.as_f64().unwrap_or(0.0)).as_bytes());
         }
-        serde_json::Value::Array(a) => {
+        serde_json::Value::Array(array) => {
             out.push(b'[');
-            for (i, x) in a.iter().enumerate() {
+            for (i, x) in array.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
                 }
@@ -82,9 +82,9 @@ pub(crate) fn go_marshal_value(v: &serde_json::Value, out: &mut Vec<u8>) -> Resu
             }
             out.push(b']');
         }
-        serde_json::Value::Object(m) => {
+        serde_json::Value::Object(map) => {
             out.push(b'{');
-            for (i, (k, x)) in m.iter().enumerate() {
+            for (i, (k, x)) in map.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
                 }
@@ -121,31 +121,31 @@ pub(crate) fn go_marshal_string(state: &str, out: &mut Vec<u8>) {
 // goMarshalString where the stand-ins of invalid bytes stay what they are
 fn go_marshal_string_keep_bytes(state: &str, out: &mut Vec<u8>) {
     let plain = serde_json::to_string(state).unwrap_or_default();
-    for c in plain.chars() {
-        match c {
+    for character in plain.chars() {
+        match character {
             '<' => out.extend_from_slice(b"\\u003c"),
             '>' => out.extend_from_slice(b"\\u003e"),
             '&' => out.extend_from_slice(b"\\u0026"),
             '\u{2028}' => out.extend_from_slice(b"\\u2028"),
             '\u{2029}' => out.extend_from_slice(b"\\u2029"),
-            c => out.extend_from_slice(c.encode_utf8(&mut [0u8; 4]).as_bytes()),
+            character => out.extend_from_slice(character.encode_utf8(&mut [0u8; 4]).as_bytes()),
         }
     }
 }
 
 impl serde::Serialize for KVS {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        let b = self.marshal_json().map_err(serde::ser::Error::custom)?;
-        let v: serde_json::Value = serde_json::from_slice(&b).map_err(serde::ser::Error::custom)?;
-        v.serialize(s)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let bytes = self.marshal_json().map_err(serde::ser::Error::custom)?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(serde::ser::Error::custom)?;
+        value.serialize(serializer)
     }
 }
 
 /// KVSFromValue - stand-in for the `v.(jstream.KVS)` type assertion: the Object value of an
 /// ObjectAsKVS decoder is a serde_json::Value::Object. Anything else yields a nil (empty) KVS.
-pub(crate) fn kvs_from_value(v: &serde_json::Value) -> KVS {
-    match v {
-        serde_json::Value::Object(m) => KVS(m.iter().map(|(k, v)| KV { key: k.clone(), value: v.clone() }).collect()),
+pub(crate) fn kvs_from_value(value: &serde_json::Value) -> KVS {
+    match value {
+        serde_json::Value::Object(map) => KVS(map.iter().map(|(k, value)| KV { key: k.clone(), value: value.clone() }).collect()),
         _ => KVS(Vec::new()),
     }
 }
@@ -154,11 +154,11 @@ pub(super) fn kvs_to_value(obj: Option<KVS>) -> serde_json::Value {
     match obj {
         None => serde_json::Value::Null,
         Some(kvs) => {
-            let mut m = serde_json::Map::new();
+            let mut map = serde_json::Map::new();
             for kv in kvs.0 {
-                m.insert(kv.key, kv.value);
+                map.insert(kv.key, kv.value);
             }
-            serde_json::Value::Object(m)
+            serde_json::Value::Object(map)
         }
     }
 }
@@ -217,12 +217,12 @@ impl std::ops::DerefMut for DecoderCore {
 /// NewDecoder creates new Decoder to read JSON values at the provided
 /// emitDepth from the provider io.Reader.
 /// If emitDepth is < 0, values at every depth will be emitted.
-pub fn new_decoder(r: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
+pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
     let (meta_tx, meta_rx) = bounded::<Box<MetaValue>>(128);
     let error = Arc::new(PMutex::new(None));
     let pos = Arc::new(AtomicI64::new(0));
-    let mut d = DecoderCore {
-        scanner: new_scanner(r),
+    let mut core = DecoderCore {
+        scanner: new_scanner(reader),
         emit_depth: emit_depth,
         max_depth: 0,
         emit_kv: false,
@@ -237,10 +237,10 @@ pub fn new_decoder(r: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         line_start: 0,
     };
     if emit_depth < 0 {
-        d.emit_depth = 0;
-        d.emit_recursive = true;
+        core.emit_depth = 0;
+        core.emit_recursive = true;
     }
-    Decoder { core: Some(Box::new(d)), meta_ch: meta_rx, err: error, pos }
+    Decoder { core: Some(Box::new(core)), meta_ch: meta_rx, err: error, pos }
 }
 
 impl Decoder {
@@ -286,9 +286,9 @@ impl Decoder {
 
     /// Err returns the most recent decoder error if any, or nil
     pub fn err(&self) -> Option<Error> {
-        (*self.err.lock()).as_ref().map(|e| match s3lite_errkit::find::<_, DecoderError>(&**e) {
+        (*self.err.lock()).as_ref().map(|error| match s3lite_errkit::find::<_, DecoderError>(&**error) {
                 Some(de) => Error::new(de.clone()),
-                None => e.error(),
+                None => error.error(),
             })
     }
 

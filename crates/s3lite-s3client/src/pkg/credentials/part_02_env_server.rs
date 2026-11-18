@@ -10,8 +10,8 @@ pub struct Chain {
 
 impl Provider for Chain {
     fn retrieve(&self) -> Result<Value> {
-        for p in self.providers.iter() {
-            if let Ok(creds) = p.retrieve()
+        for provider in self.providers.iter() {
+            if let Ok(creds) = provider.retrieve()
                 && creds.access_key_id != "" {
                     return Ok(creds);
                 }

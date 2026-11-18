@@ -3,100 +3,100 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub(crate) fn infer_types_for_cmp(a: &mut Value, b: &mut Value) -> Result<()> {
-    match (a.to_bytes().is_some(), b.to_bytes().is_some()) {
+pub(crate) fn infer_types_for_cmp(left: &mut Value, right: &mut Value) -> Result<()> {
+    match (left.to_bytes().is_some(), right.to_bytes().is_some()) {
         // Both Values already have types
         (false, false) => Ok(()),
         (true, true) => {
-            infer_both_untyped(a, b);
+            infer_both_untyped(left, right);
             Ok(())
         }
-        (true, false) => infer_untyped_against(a, b),
+        (true, false) => infer_untyped_against(left, right),
         // swap arguments to avoid repeating code
-        (false, true) => infer_types_for_cmp(b, a),
+        (false, true) => infer_types_for_cmp(right, left),
     }
 }
 
 // inferBothUntyped - both Values are untyped so try the types in order: int, float, bool, string
-fn infer_both_untyped(a: &mut Value, b: &mut Value) {
-    if infer_numeric_pair(a, b) {
+fn infer_both_untyped(left: &mut Value, right: &mut Value) {
+    if infer_numeric_pair(left, right) {
         return;
     }
 
     // Not numeric types at this point.
 
     // Check for bool inference
-    let b_a = a.bytes_to_bool();
-    let b_b = b.bytes_to_bool();
+    let b_a = left.bytes_to_bool();
+    let b_b = right.bytes_to_bool();
     if let (Some(b_a), Some(b_b)) = (b_a, b_b) {
-        a.set_bool(b_a);
-        b.set_bool(b_b);
+        left.set_bool(b_a);
+        right.set_bool(b_b);
         return;
     }
 
     // Fallback to string
-    let s_a = a.bytes_to_string();
-    let s_b = b.bytes_to_string();
-    a.set_string(s_a);
-    b.set_string(s_b);
+    let s_a = left.bytes_to_string();
+    let s_b = right.bytes_to_string();
+    left.set_string(s_a);
+    right.set_string(s_b);
 }
 
 // inferNumericPair infers numbers for two untyped values; false if they are not both numeric.
-fn infer_numeric_pair(a: &mut Value, b: &mut Value) -> bool {
+fn infer_numeric_pair(left: &mut Value, right: &mut Value) -> bool {
     // Check for numeric inference
-    let i_a = a.bytes_to_int();
-    let i_b = b.bytes_to_int();
+    let i_a = left.bytes_to_int();
+    let i_b = right.bytes_to_int();
     if let (Some(i_a), Some(i_b)) = (i_a, i_b) {
-        a.set_int(i_a);
-        b.set_int(i_b);
+        left.set_int(i_a);
+        right.set_int(i_b);
         return true;
     }
 
-    let f_a = a.bytes_to_float();
-    let f_b = b.bytes_to_float();
+    let f_a = left.bytes_to_float();
+    let f_b = right.bytes_to_float();
     if let (Some(f_a), Some(f_b)) = (f_a, f_b) {
-        a.set_float(f_a);
-        b.set_float(f_b);
+        left.set_float(f_a);
+        right.set_float(f_b);
         return true;
     }
 
     // Check if they int and float combination.
     if let (Some(i_a), Some(_)) = (i_a, f_b) {
-        a.set_int(i_a);
-        b.set_float(f_a.unwrap_or(0.0));
+        left.set_int(i_a);
+        right.set_float(f_a.unwrap_or(0.0));
         return true;
     }
     if let (Some(i_b), Some(f_a)) = (i_b, f_a) {
-        a.set_float(f_a);
-        b.set_int(i_b);
+        left.set_float(f_a);
+        right.set_int(i_b);
         return true;
     }
     false
 }
 
 // inferUntypedAgainst - `a` is untyped, but `b` has a fixed type.
-fn infer_untyped_against(a: &mut Value, b: &Value) -> Result<()> {
-    match &b.value {
+fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
+    match &right.value {
         ValueData::String(_) => {
-            let s = a.bytes_to_string();
-            a.set_string(s);
+            let text = left.bytes_to_string();
+            left.set_string(text);
         }
 
         ValueData::Int64(_) | ValueData::Float64(_) => {
-            if let Some(i_a) = a.bytes_to_int() {
-                a.set_int(i_a);
-            } else if let Some(f_a) = a.bytes_to_float() {
-                a.set_float(f_a);
+            if let Some(i_a) = left.bytes_to_int() {
+                left.set_int(i_a);
+            } else if let Some(f_a) = left.bytes_to_float() {
+                left.set_float(f_a);
             } else {
-                return Err(anyhow!("Could not convert {} to a number", a.string()));
+                return Err(anyhow!("Could not convert {} to a number", left.string()));
             }
         }
 
         ValueData::Bool(_) => {
-            let Some(b_a) = a.bytes_to_bool() else {
-                return Err(anyhow!("Could not convert {} to a boolean", a.string()));
+            let Some(b_a) = left.bytes_to_bool() else {
+                return Err(anyhow!("Could not convert {} to a boolean", left.string()));
             };
-            a.set_bool(b_a);
+            left.set_bool(b_a);
         }
 
         _ => return Err(err_cmp_mismatched_types()),
@@ -120,12 +120,12 @@ impl Value {
     // For arithmetic operations, if both values are numeric then the
     // operation shall succeed. If the types are unknown automatic type
     // conversion to a number is attempted.
-    pub(crate) fn arith_op(&mut self, op: &str, a: &mut Value) -> Result<()> {
+    pub(crate) fn arith_op(&mut self, op: &str, other: &mut Value) -> Result<()> {
         infer_type_for_arith_op(self)?;
 
-        infer_type_for_arith_op(a)?;
+        infer_type_for_arith_op(other)?;
 
-        if !self.is_numeric() || !a.is_numeric() {
+        if !self.is_numeric() || !other.is_numeric() {
             return Err(err_invalid_data_type(err_arith_mismatched_types()).into());
         }
 
@@ -134,49 +134,49 @@ impl Value {
         }
 
         let int_v = self.to_int();
-        let int_a = a.to_int();
+        let int_a = other.to_int();
         if let (Some(int_v), Some(int_a)) = (int_v, int_a) {
             let (res, error) = int_arith_op(op, int_v, int_a);
             self.set_int(res);
             match error {
-                Some(e) => Err(e),
+                Some(error) => Err(error),
                 None => Ok(()),
             }
         } else {
             // Convert arguments to float
             let fl_v = self.to_float().unwrap_or(0.0);
-            let fl_a = a.to_float().unwrap_or(0.0);
+            let fl_a = other.to_float().unwrap_or(0.0);
             let (res, error) = float_arith_op(op, fl_v, fl_a);
             self.set_float(res);
             match error {
-                Some(e) => Err(e),
+                Some(error) => Err(error),
                 None => Ok(()),
             }
         }
     }
 }
 
-pub(crate) fn infer_type_for_arith_op(a: &mut Value) -> Result<()> {
-    if a.to_bytes().is_none() {
+pub(crate) fn infer_type_for_arith_op(value: &mut Value) -> Result<()> {
+    if value.to_bytes().is_none() {
         return Ok(());
     }
 
-    if let Some(i) = a.bytes_to_int() {
-        a.set_int(i);
+    if let Some(i) = value.bytes_to_int() {
+        value.set_int(i);
         return Ok(());
     }
 
-    if let Some(f) = a.bytes_to_float() {
-        a.set_float(f);
+    if let Some(f) = value.bytes_to_float() {
+        value.set_float(f);
         return Ok(());
     }
-    let s: String;
-    if let ValueData::Bytes(v) = &a.value {
-        s = String::from_utf8_lossy(v).into_owned();
+    let text: String;
+    if let ValueData::Bytes(bytes) = &value.value {
+        text = String::from_utf8_lossy(bytes).into_owned();
     } else {
-        s = format!("{:?}", a.value);
+        text = format!("{:?}", value.value);
     }
-    let error = anyhow!("Could not convert {s:?} to a number");
+    let error = anyhow!("Could not convert {text:?} to a number");
     Err(err_invalid_data_type(error).into())
 }
 
@@ -219,52 +219,52 @@ impl Value {
     // assumed to be numeric. Attempts conversion to numeric type for `a`
     // (first int, then float) only if the underlying values do not have a
     // type.
-    pub(crate) fn minmax(&mut self, a: &mut Value, is_max: bool, is_first_row: bool) -> Result<()> {
-        infer_type_for_arith_op(a)?;
+    pub(crate) fn minmax(&mut self, other: &mut Value, is_max: bool, is_first_row: bool) -> Result<()> {
+        infer_type_for_arith_op(other)?;
 
-        if !a.is_numeric() {
+        if !other.is_numeric() {
             return Err(err_arith_mismatched_types());
         }
 
         // In case of first row, set v to a.
         if is_first_row {
-            match a.to_int() {
+            match other.to_int() {
                 Some(int_a) => self.set_int(int_a),
-                None => self.set_float(a.to_float().unwrap_or(0.0)),
+                None => self.set_float(other.to_float().unwrap_or(0.0)),
             }
             return Ok(());
         }
 
-        if let (Some(int_v), Some(int_a)) = (self.to_int(), a.to_int()) {
+        if let (Some(int_v), Some(int_a)) = (self.to_int(), other.to_int()) {
             self.set_int(if is_max { int_v.max(int_a) } else { int_v.min(int_a) });
             return Ok(());
         }
 
         let float_v = self.to_float().unwrap_or(0.0);
-        let float_a = a.to_float().unwrap_or(0.0);
+        let float_a = other.to_float().unwrap_or(0.0);
         self.set_float(if is_max { float_v.max(float_a) } else { float_v.min(float_a) });
         Ok(())
     }
 }
 
-pub(crate) fn infer_type_as_timestamp(v: &mut Value) -> Result<()> {
-    if let Some(s) = v.to_string() {
-        let t = parse_sql_timestamp(&s)?;
-        v.set_timestamp(t);
-    } else if let Some(b) = v.to_bytes() {
-        let s = String::from_utf8_lossy(&b).into_owned();
-        let t = parse_sql_timestamp(&s)?;
-        v.set_timestamp(t);
+pub(crate) fn infer_type_as_timestamp(value: &mut Value) -> Result<()> {
+    if let Some(text) = value.to_string() {
+        let time = parse_sql_timestamp(&text)?;
+        value.set_timestamp(time);
+    } else if let Some(bytes) = value.to_bytes() {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let time = parse_sql_timestamp(&text)?;
+        value.set_timestamp(time);
     }
     Ok(())
 }
 
 // inferTypeAsString is used to convert untyped values to string - it
 // is called when the caller requires a string context to proceed.
-pub(crate) fn infer_type_as_string(v: &mut Value) {
-    let Some(b) = v.to_bytes() else { return };
+pub(crate) fn infer_type_as_string(value: &mut Value) {
+    let Some(bytes) = value.to_bytes() else { return };
 
-    v.set_string(String::from_utf8_lossy(&b).into_owned());
+    value.set_string(String::from_utf8_lossy(&bytes).into_owned());
 }
 
 pub(crate) fn is_valid_comparison_operator(op: &str) -> bool {
@@ -327,10 +327,10 @@ pub(crate) fn bool_compare(op: &str, left: bool, right: bool) -> Result<bool> {
 }
 
 // elementCompare compares two array elements with `op`.
-fn element_compare(op: &str, l: &Value, r: &Value) -> Result<bool> {
-    let mut l = l.clone();
-    let mut r = r.clone();
-    l.compare_op(op, &mut r)
+fn element_compare(op: &str, left: &Value, right: &Value) -> Result<bool> {
+    let mut left = left.clone();
+    let mut right = right.clone();
+    left.compare_op(op, &mut right)
 }
 
 pub(crate) fn array_compare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
@@ -339,16 +339,16 @@ pub(crate) fn array_compare(op: &str, left: &[Value], right: &[Value]) -> Result
             if left.len() != right.len() {
                 return Ok(false);
             }
-            for (l, r) in left.iter().zip(right.iter()) {
-                if !element_compare(op, l, r)? {
+            for (left_item, right_item) in left.iter().zip(right.iter()) {
+                if !element_compare(op, left_item, right_item)? {
                     return Ok(false);
                 }
             }
             Ok(true)
         }
         OP_INEQ => {
-            for (i, l) in left.iter().enumerate() {
-                if element_compare(op, l, &right[i])? {
+            for (i, item) in left.iter().enumerate() {
+                if element_compare(op, item, &right[i])? {
                     return Ok(true);
                 }
             }

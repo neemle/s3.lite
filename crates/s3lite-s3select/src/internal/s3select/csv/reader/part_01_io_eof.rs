@@ -25,7 +25,7 @@ pub fn io_eof() -> Error {
 
 /// err == io.EOF
 pub fn is_eof(err: &Error) -> bool {
-    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
+    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
 /// Shared handle to the raw input: used by the splitter (through buf) and by Close.
@@ -47,7 +47,7 @@ pub(crate) enum BufioErr {
 pub(crate) struct BufioReader {
     pub(super) buf: Vec<u8>,
     pub(super) rd: Box<dyn Read + Send>,
-    pub(super) r: usize,
+    pub(super) read_pos: usize,
     pub(super) w: usize,
     pub(super) err: Option<std::io::Error>,
 }
@@ -55,16 +55,16 @@ pub(crate) struct BufioReader {
 /// bufio.NewReaderSize
 pub(crate) fn bufio_new_reader_size(reader: Box<dyn Read + Send>, size: usize) -> BufioReader {
     let size = if size < 16 { 16 } else { size };
-    BufioReader { buf: vec![0u8; size], rd: reader, r: 0, w: 0, err: None }
+    BufioReader { buf: vec![0u8; size], rd: reader, read_pos: 0, w: 0, err: None }
 }
 
 impl BufioReader {
     pub(super) fn fill(&mut self) {
         // Slide existing data to beginning.
-        if self.r > 0 {
-            self.buf.copy_within(self.r..self.w, 0);
-            self.w -= self.r;
-            self.r = 0;
+        if self.read_pos > 0 {
+            self.buf.copy_within(self.read_pos..self.w, 0);
+            self.w -= self.read_pos;
+            self.read_pos = 0;
         }
 
         if self.w >= self.buf.len() {
@@ -75,7 +75,7 @@ impl BufioReader {
         match self.rd.read(&mut self.buf[self.w..]) {
             Ok(0) => self.err = Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF")),
             Ok(n) => self.w += n,
-            Err(e) => self.err = Some(e),
+            Err(error) => self.err = Some(error),
         }
     }
 
@@ -86,35 +86,35 @@ impl BufioReader {
     /// ReadSlice reads until the first occurrence of delim in the input.
     /// The returned data is a copy (Go returns a slice of the internal buffer).
     pub(crate) fn read_slice(&mut self, delim: u8) -> (Vec<u8>, Option<BufioErr>) {
-        let mut s = 0; // search start index
+        let mut search_start = 0; // search start index
         let line: Vec<u8>;
         let mut err: Option<BufioErr> = None;
         loop {
             // Search buffer.
-            if let Some(i) = self.buf[self.r + s..self.w].iter().position(|&b| b == delim) {
-                let i = i + s;
-                line = self.buf[self.r..self.r + i + 1].to_vec();
-                self.r += i + 1;
+            if let Some(i) = self.buf[self.read_pos + search_start..self.w].iter().position(|&byte| byte == delim) {
+                let i = i + search_start;
+                line = self.buf[self.read_pos..self.read_pos + i + 1].to_vec();
+                self.read_pos += i + 1;
                 break;
             }
 
             // Pending error?
             if self.err.is_some() {
-                line = self.buf[self.r..self.w].to_vec();
-                self.r = self.w;
-                err = self.read_err().map(|e| BufioErr::Other(Error::new(e)));
+                line = self.buf[self.read_pos..self.w].to_vec();
+                self.read_pos = self.w;
+                err = self.read_err().map(|error| BufioErr::Other(Error::new(error)));
                 break;
             }
 
             // Buffer full?
-            if self.w - self.r >= self.buf.len() {
-                self.r = self.w;
+            if self.w - self.read_pos >= self.buf.len() {
+                self.read_pos = self.w;
                 line = self.buf.clone();
                 err = Some(BufioErr::ErrBufferFull);
                 break;
             }
 
-            s = self.w - self.r; // do not rescan area we scanned before
+            search_start = self.w - self.read_pos; // do not rescan area we scanned before
 
             self.fill(); // buffer is not full
         }
@@ -123,23 +123,23 @@ impl BufioReader {
 }
 
 impl Read for BufioReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let n = p.len();
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = buffer.len();
         if n == 0 {
             return Ok(0);
         }
-        if self.r == self.w {
-            if let Some(e) = self.read_err() {
+        if self.read_pos == self.w {
+            if let Some(error) = self.read_err() {
                 // io.EOF reads as zero bytes, any other error is returned
-                return (e.kind() == std::io::ErrorKind::UnexpectedEof).then_some(0).ok_or(e);
+                return (error.kind() == std::io::ErrorKind::UnexpectedEof).then_some(0).ok_or(error);
             }
-            if p.len() >= self.buf.len() {
+            if buffer.len() >= self.buf.len() {
                 // Large read, empty buffer.
                 // Read directly into p to avoid copy.
-                return self.rd.read(p);
+                return self.rd.read(buffer);
             }
             // One read.
-            self.r = 0;
+            self.read_pos = 0;
             self.w = 0;
             let n = self.rd.read(&mut self.buf)?;
             if n == 0 {
@@ -149,9 +149,9 @@ impl Read for BufioReader {
         }
 
         // copy as much as we can
-        let n = std::cmp::min(p.len(), self.w - self.r);
-        p[..n].copy_from_slice(&self.buf[self.r..self.r + n]);
-        self.r += n;
+        let n = std::cmp::min(buffer.len(), self.w - self.read_pos);
+        buffer[..n].copy_from_slice(&self.buf[self.read_pos..self.read_pos + n]);
+        self.read_pos += n;
         Ok(n)
     }
 }

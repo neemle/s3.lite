@@ -17,27 +17,27 @@ impl<'a> Decoder<'a> {
         if self.err.is_some() {
             return None;
         }
-        let b = match self.data.get(self.pos) {
-            Some(b) => *b,
+        let byte = match self.data.get(self.pos) {
+            Some(byte) => *byte,
             None => {
                 self.err = Some(XmlErr::Eof);
                 return None;
             }
         };
         self.pos += 1;
-        if b == b'\n' {
+        if byte == b'\n' {
             self.line += 1;
         }
-        Some(b)
+        Some(byte)
     }
 
     /// mustgetc reads a single byte; an end of input is a syntax error ("unexpected EOF").
     pub(super) fn mustgetc(&mut self) -> Option<u8> {
-        let b = self.getc();
-        if b.is_none() && self.err == Some(XmlErr::Eof) {
+        let byte = self.getc();
+        if byte.is_none() && self.err == Some(XmlErr::Eof) {
             self.err = Some(self.syntax_error("unexpected EOF"));
         }
-        b
+        byte
     }
 
     /// ungetc unreads the byte that was just read.
@@ -50,9 +50,9 @@ impl<'a> Decoder<'a> {
 
     /// space skips spaces if any.
     pub(super) fn space(&mut self) {
-        while let Some(b) = self.getc() {
-            if !matches!(b, b' ' | b'\r' | b'\n' | b'\t') {
-                self.ungetc(b);
+        while let Some(byte) = self.getc() {
+            if !matches!(byte, b' ' | b'\r' | b'\n' | b'\t') {
+                self.ungetc(byte);
                 return;
             }
         }
@@ -67,12 +67,12 @@ impl<'a> Decoder<'a> {
         }
         self.buf.push(first);
         loop {
-            let Some(b) = self.mustgetc() else { return false };
-            if b < 0x80 && !is_name_byte(b) {
-                self.ungetc(b);
+            let Some(byte) = self.mustgetc() else { return false };
+            if byte < 0x80 && !is_name_byte(byte) {
+                self.ungetc(byte);
                 return true;
             }
-            self.buf.push(b);
+            self.buf.push(byte);
         }
     }
 
@@ -92,15 +92,15 @@ impl<'a> Decoder<'a> {
 
     /// nsname: a name with a ':' stuck in the middle; the part before it is the name space identifier.
     pub(super) fn nsname(&mut self) -> Option<Name> {
-        let s = self.name()?;
-        if s.matches(':').count() > 1 {
+        let name = self.name()?;
+        if name.matches(':').count() > 1 {
             return None;
         }
-        match s.split_once(':') {
+        match name.split_once(':') {
             Some((space, local)) if !space.is_empty() && !local.is_empty() => {
                 Some(Name { space: space.to_string(), local: local.to_string() })
             }
-            _ => Some(Name { space: String::new(), local: s }),
+            _ => Some(Name { space: String::new(), local: name }),
         }
     }
 
@@ -117,12 +117,12 @@ impl<'a> Decoder<'a> {
         let (mut b0, mut b1, mut trunc) = (0u8, 0u8, 0usize);
         self.buf.clear();
         loop {
-            let b = match self.getc() {
-                Some(b) => b,
+            let byte = match self.getc() {
+                Some(byte) => byte,
                 None if cdata => return self.unterminated_cdata(),
                 None => break,
             };
-            match self.text_byte(b, (b0, b1), quote, cdata) {
+            match self.text_byte(byte, (b0, b1), quote, cdata) {
                 Step::Done => break,
                 Step::DoneTrunc => {
                     trunc = 2;
@@ -130,7 +130,7 @@ impl<'a> Decoder<'a> {
                 }
                 Step::Fail => return None,
                 Step::Reset => (b0, b1) = (0, 0),
-                Step::Next => (b0, b1) = (b1, b),
+                Step::Next => (b0, b1) = (b1, byte),
             }
         }
         let data = self.buf[..self.buf.len() - trunc].to_vec();
@@ -175,14 +175,14 @@ impl<'a> Decoder<'a> {
     fn check_chars(&mut self, data: &[u8]) -> Option<()> {
         let mut rest = data;
         while !rest.is_empty() {
-            let (r, size) = decode_rune(rest);
-            if r == 0xFFFD && size == 1 {
+            let (rune, size) = decode_rune(rest);
+            if rune == 0xFFFD && size == 1 {
                 self.err = Some(self.syntax_error("invalid UTF-8"));
                 return None;
             }
             rest = &rest[size..];
-            if !is_in_character_range(r) {
-                self.err = Some(self.syntax_error(&format!("illegal character code U+{r:04X}")));
+            if !is_in_character_range(rune) {
+                self.err = Some(self.syntax_error(&format!("illegal character code U+{rune:04X}")));
                 return None;
             }
         }
@@ -193,18 +193,18 @@ impl<'a> Decoder<'a> {
     fn entity(&mut self) -> bool {
         let before = self.buf.len();
         self.buf.push(b'&');
-        let Some(b) = self.mustgetc() else { return false };
-        let text = if b == b'#' {
+        let Some(byte) = self.mustgetc() else { return false };
+        let text = if byte == b'#' {
             self.char_ref()
         } else {
-            self.ungetc(b);
+            self.ungetc(byte);
             self.named_ref(before)
         };
         match text {
             Err(()) => false,
-            Ok(Some(t)) => {
+            Ok(Some(token)) => {
                 self.buf.truncate(before);
-                self.buf.extend_from_slice(t.as_bytes());
+                self.buf.extend_from_slice(token.as_bytes());
                 true
             }
             Ok(None) => self.bad_entity(before),
@@ -223,20 +223,20 @@ impl<'a> Decoder<'a> {
     // &#123; / &#x1F; after the '#': Ok(Some(text)) for a valid reference, Ok(None) for an unknown one
     fn char_ref(&mut self) -> Result<Option<String>, ()> {
         self.buf.push(b'#');
-        let mut b = self.mustgetc().ok_or(())?;
+        let mut byte = self.mustgetc().ok_or(())?;
         let mut base = 10;
-        if b == b'x' {
+        if byte == b'x' {
             base = 16;
-            self.buf.push(b);
-            b = self.mustgetc().ok_or(())?;
+            self.buf.push(byte);
+            byte = self.mustgetc().ok_or(())?;
         }
         let start = self.buf.len();
-        while b.is_ascii_digit() || (base == 16 && matches!(b, b'a'..=b'f' | b'A'..=b'F')) {
-            self.buf.push(b);
-            b = self.mustgetc().ok_or(())?;
+        while byte.is_ascii_digit() || (base == 16 && matches!(byte, b'a'..=b'f' | b'A'..=b'F')) {
+            self.buf.push(byte);
+            byte = self.mustgetc().ok_or(())?;
         }
-        if b != b';' {
-            self.ungetc(b);
+        if byte != b';' {
+            self.ungetc(byte);
             return Ok(None);
         }
         let digits = String::from_utf8_lossy(&self.buf[start..]).into_owned();
@@ -249,9 +249,9 @@ impl<'a> Decoder<'a> {
         if !self.read_name() && self.err.is_some() {
             return Err(());
         }
-        let b = self.mustgetc().ok_or(())?;
-        if b != b';' {
-            self.ungetc(b);
+        let byte = self.mustgetc().ok_or(())?;
+        if byte != b';' {
+            self.ungetc(byte);
             return Ok(None);
         }
         let name = self.buf[before + 1..].to_vec();
@@ -284,8 +284,8 @@ fn decode_rune(bytes: &[u8]) -> (u32, usize) {
         0xF0..=0xF4 => 4,
         _ => return (0xFFFD, 1),
     };
-    match bytes.get(..n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
-        Some(c) => (c as u32, n),
+    match bytes.get(..n).and_then(|text| std::str::from_utf8(text).ok()).and_then(|text| text.chars().next()) {
+        Some(character) => (character as u32, n),
         None => (0xFFFD, 1),
     }
 }

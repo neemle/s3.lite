@@ -75,7 +75,7 @@ fn frac_token(bytes: &[u8], i: usize) -> Option<(Tok, usize)> {
 fn match_token(layout: &str, i: usize) -> Option<(Tok, usize)> {
     let rest = &layout[i..];
     name_token(rest)
-        .or_else(|| PREFIX_TOKENS.iter().find(|(p, _)| rest.starts_with(p)).map(|(p, t)| (t.clone(), p.len())))
+        .or_else(|| PREFIX_TOKENS.iter().find(|(prefix, _)| rest.starts_with(prefix)).map(|(prefix, token)| (token.clone(), prefix.len())))
         .or_else(|| frac_token(layout.as_bytes(), i))
 }
 
@@ -142,37 +142,37 @@ fn format_long_year(year: i32) -> String {
 }
 
 /// The month, day and year elements; None for any other element.
-fn format_date_tok(token: &Tok, p: &FormatParts) -> Option<String> {
-    let (month, day, yday) = (p.month, p.day, p.yday);
+fn format_date_tok(token: &Tok, parts: &FormatParts) -> Option<String> {
+    let (month, day, yday) = (parts.month, parts.day, parts.yday);
     Some(match token {
         Tok::LongMonth => LONG_MONTHS[(month - 1) as usize].to_string(),
         Tok::Month => LONG_MONTHS[(month - 1) as usize][..3].to_string(),
         Tok::NumMonth => month.to_string(),
         Tok::ZeroMonth => pad(month as i64, 2),
-        Tok::LongWeekDay => LONG_DAYS[p.wd].to_string(),
-        Tok::WeekDay => LONG_DAYS[p.wd][..3].to_string(),
+        Tok::LongWeekDay => LONG_DAYS[parts.wd].to_string(),
+        Tok::WeekDay => LONG_DAYS[parts.wd][..3].to_string(),
         Tok::Day => day.to_string(),
         Tok::UnderDay => format!("{day:>2}"),
         Tok::ZeroDay => pad(day as i64, 2),
         Tok::UnderYearDay => format!("{yday:>3}"),
         Tok::ZeroYearDay => pad(yday as i64, 3),
-        Tok::LongYear => format_long_year(p.year),
-        Tok::Year => pad((p.year.unsigned_abs() % 100) as i64, 2), // Go: |year| % 100
+        Tok::LongYear => format_long_year(parts.year),
+        Tok::Year => pad((parts.year.unsigned_abs() % 100) as i64, 2), // Go: |year| % 100
         _ => return None,
     })
 }
 
 /// The hour, minute, second and AM/PM elements; None for any other element.
-fn format_time_tok(token: &Tok, p: &FormatParts) -> Option<String> {
-    let hour = p.hour;
+fn format_time_tok(token: &Tok, parts: &FormatParts) -> Option<String> {
+    let hour = parts.hour;
     Some(match token {
         Tok::Hour => pad(hour as i64, 2),
         Tok::Hour12 => hour12(hour).to_string(),
         Tok::ZeroHour12 => pad(hour12(hour) as i64, 2),
-        Tok::Minute => p.min.to_string(),
-        Tok::ZeroMinute => pad(p.min as i64, 2),
-        Tok::Second => p.sec.to_string(),
-        Tok::ZeroSecond => pad(p.sec as i64, 2),
+        Tok::Minute => parts.min.to_string(),
+        Tok::ZeroMinute => pad(parts.min as i64, 2),
+        Tok::Second => parts.sec.to_string(),
+        Tok::ZeroSecond => pad(parts.sec as i64, 2),
         Tok::PM => (if hour >= 12 { "PM" } else { "AM" }).to_string(),
         Tok::Pm => (if hour >= 12 { "pm" } else { "am" }).to_string(),
         _ => return None,
@@ -194,24 +194,24 @@ fn format_zone_tok(token: &Tok) -> Option<&'static str> {
 }
 
 fn format_frac_zero(n: usize, sep: char, nsec: u32) -> String {
-    let s = format!("{nsec:09}");
-    let digits = if n <= 9 { s[..n].to_string() } else { format!("{s}{}", "0".repeat(n - 9)) };
+    let digits = format!("{nsec:09}");
+    let digits = if n <= 9 { digits[..n].to_string() } else { format!("{digits}{}", "0".repeat(n - 9)) };
     format!("{sep}{digits}")
 }
 
 fn format_frac_nine(n: usize, sep: char, nsec: u32) -> String {
-    let s = format!("{nsec:09}");
-    let digits = s[..std::cmp::min(n, 9)].trim_end_matches('0');
+    let digits = format!("{nsec:09}");
+    let digits = digits[..std::cmp::min(n, 9)].trim_end_matches('0');
     if digits.is_empty() { String::new() } else { format!("{sep}{digits}") }
 }
 
-fn format_tok(token: &Tok, p: &FormatParts) -> String {
+fn format_tok(token: &Tok, parts: &FormatParts) -> String {
     match token {
-        Tok::Lit(s) => s.clone(),
-        Tok::FracZero(n, sep) => format_frac_zero(*n, *sep, p.nsec),
-        Tok::FracNine(n, sep) => format_frac_nine(*n, *sep, p.nsec),
-        _ => format_date_tok(token, p)
-            .or_else(|| format_time_tok(token, p))
+        Tok::Lit(text) => text.clone(),
+        Tok::FracZero(n, sep) => format_frac_zero(*n, *sep, parts.nsec),
+        Tok::FracNine(n, sep) => format_frac_nine(*n, *sep, parts.nsec),
+        _ => format_date_tok(token, parts)
+            .or_else(|| format_time_tok(token, parts))
             .or_else(|| format_zone_tok(token).map(str::to_string))
             .unwrap_or_else(|| unreachable!("layout element without a formatter: {token:?}")),
     }
@@ -240,17 +240,17 @@ pub(super) fn format_time(timestamp: &Time, layout: &str) -> String {
 // goTimeQuote - time.quote: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`
 pub(super) fn go_time_quote(text: &str) -> String {
     let mut out = String::from("\"");
-    for c in text.chars() {
-        if (c as u32) < 0x20 || (c as u32) >= 0x80 {
-            let mut b = [0u8; 4];
-            for byte in c.encode_utf8(&mut b).bytes() {
+    for character in text.chars() {
+        if (character as u32) < 0x20 || (character as u32) >= 0x80 {
+            let mut buffer = [0u8; 4];
+            for byte in character.encode_utf8(&mut buffer).bytes() {
                 out.push_str(&format!("\\x{byte:02x}"));
             }
         } else {
-            if c == '"' || c == '\\' {
+            if character == '"' || character == '\\' {
                 out.push('\\');
             }
-            out.push(c);
+            out.push(character);
         }
     }
     out.push('"');
@@ -261,24 +261,24 @@ pub(super) fn parse_err(layout: &str, value: &str, element: &str, vrest: &str) -
     anyhow!("parsing time {} as {}: cannot parse {} as {}", go_time_quote(value), go_time_quote(layout), go_time_quote(vrest), go_time_quote(element))
 }
 
-pub(super) fn take_digits(v: &str, min: usize, max: usize) -> Option<(i64, &str)> {
-    let b = v.as_bytes();
+pub(super) fn take_digits(text: &str, min: usize, max: usize) -> Option<(i64, &str)> {
+    let bytes = text.as_bytes();
     let mut n = 0usize;
-    while n < b.len() && n < max && b[n].is_ascii_digit() {
+    while n < bytes.len() && n < max && bytes[n].is_ascii_digit() {
         n += 1;
     }
     if n < min {
         return None;
     }
-    let value: i64 = v[..n].parse().ok()?;
-    Some((value, &v[n..]))
+    let value: i64 = text[..n].parse().ok()?;
+    Some((value, &text[n..]))
 }
 
-pub(super) fn lookup_name<'a>(tab: &[&str], short: bool, v: &'a str) -> Option<(usize, &'a str)> {
+pub(super) fn lookup_name<'a>(tab: &[&str], short: bool, value: &'a str) -> Option<(usize, &'a str)> {
     for (i, name) in tab.iter().enumerate() {
         let nm: &str = if short { &name[..3] } else { name };
-        if v.len() >= nm.len() && v.is_char_boundary(nm.len()) && v[..nm.len()].eq_ignore_ascii_case(nm) {
-            return Some((i, &v[nm.len()..]));
+        if value.len() >= nm.len() && value.is_char_boundary(nm.len()) && value[..nm.len()].eq_ignore_ascii_case(nm) {
+            return Some((i, &value[nm.len()..]));
         }
     }
     None

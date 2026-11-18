@@ -79,10 +79,10 @@ struct Parser<'a> {
     layout: &'a str,
     value: &'a str,
     /// the unparsed rest of `value`
-    v: &'a str,
+    rest: &'a str,
     /// the unparsed rest of `value` when the current layout element started (for the error messages)
     before: &'a str,
-    t: ParsedTime,
+    parsed: ParsedTime,
 }
 
 impl<'a> Parser<'a> {
@@ -96,8 +96,8 @@ impl<'a> Parser<'a> {
 
     /// Consumes `min..=max` digits.
     fn number(&mut self, min: usize, max: usize, element: &str) -> Result<i64> {
-        let Some((n, r)) = take_digits(self.v, min, max) else { return Err(self.bad(element)) };
-        self.v = r;
+        let Some((n, rest)) = take_digits(self.rest, min, max) else { return Err(self.bad(element)) };
+        self.rest = rest;
         Ok(n)
     }
 
@@ -113,20 +113,20 @@ impl<'a> Parser<'a> {
 
     /// Consumes a month or weekday name; returns its index in `tab`.
     fn name(&mut self, tab: &[&str], short: bool, element: &str) -> Result<usize> {
-        let Some((i, r)) = lookup_name(tab, short, self.v) else { return Err(self.bad(element)) };
-        self.v = r;
+        let Some((i, rest)) = lookup_name(tab, short, self.rest) else { return Err(self.bad(element)) };
+        self.rest = rest;
         Ok(i)
     }
 
     fn literal(&mut self, text: &str) -> Result<()> {
-        let Some(rest) = self.v.strip_prefix(text) else { return Err(parse_err(self.layout, self.value, text, self.v)) };
-        self.v = rest;
+        let Some(rest) = self.rest.strip_prefix(text) else { return Err(parse_err(self.layout, self.value, text, self.rest)) };
+        self.rest = rest;
         Ok(())
     }
 
     fn skip_spaces(&mut self, all: bool) {
-        while self.v.starts_with(' ') {
-            self.v = &self.v[1..];
+        while self.rest.starts_with(' ') {
+            self.rest = &self.rest[1..];
             if !all {
                 break;
             }
@@ -134,92 +134,92 @@ impl<'a> Parser<'a> {
     }
 
     fn has_frac_sep(&self) -> bool {
-        self.v.starts_with('.') || self.v.starts_with(',')
+        self.rest.starts_with('.') || self.rest.starts_with(',')
     }
 
     /// Consumes `.ddd` (any number of digits) and returns it as nanoseconds.
     fn take_fraction(&mut self) -> i64 {
-        let b = self.v.as_bytes();
-        let j = (1..b.len()).find(|&j| !b[j].is_ascii_digit()).unwrap_or(b.len());
-        let nsec = frac_to_nanos(&self.v[1..j]);
-        self.v = &self.v[j..];
+        let bytes = self.rest.as_bytes();
+        let j = (1..bytes.len()).find(|&j| !bytes[j].is_ascii_digit()).unwrap_or(bytes.len());
+        let nsec = frac_to_nanos(&self.rest[1..j]);
+        self.rest = &self.rest[j..];
         nsec
     }
 
     fn second(&mut self, zero_padded: bool, next: Option<&Tok>) -> Result<()> {
-        self.t.sec = self.bounded(zero_padded, "05", "second", |n| n < 60)?;
+        self.parsed.sec = self.bounded(zero_padded, "05", "second", |n| n < 60)?;
         // fractional seconds in the value but not in the layout
         let layout_has_frac = matches!(next, Some(Tok::FracZero(..)) | Some(Tok::FracNine(..)));
-        if !layout_has_frac && self.v.len() >= 2 && self.has_frac_sep() && is_digit_at(self.v.as_bytes(), 1) {
-            self.t.nsec = self.take_fraction();
+        if !layout_has_frac && self.rest.len() >= 2 && self.has_frac_sep() && is_digit_at(self.rest.as_bytes(), 1) {
+            self.parsed.nsec = self.take_fraction();
         }
         Ok(())
     }
 
     fn am_pm(&mut self) -> Result<()> {
-        if self.v.len() < 2 {
+        if self.rest.len() < 2 {
             return Err(self.bad("PM"));
         }
-        let p = &self.v[..2];
-        if p.eq_ignore_ascii_case("PM") {
-            self.t.pm_set = true;
-        } else if p.eq_ignore_ascii_case("AM") {
-            self.t.am_set = true;
+        let marker = &self.rest[..2];
+        if marker.eq_ignore_ascii_case("PM") {
+            self.parsed.pm_set = true;
+        } else if marker.eq_ignore_ascii_case("AM") {
+            self.parsed.am_set = true;
         } else {
             return Err(self.bad("PM"));
         }
-        self.v = &self.v[2..];
+        self.rest = &self.rest[2..];
         Ok(())
     }
 
     /// A zone abbreviation (`MST`): 3..5 upper-case letters like Go ("GMT+3" style is not supported).
     /// UTC/GMT are zero offset; other abbreviations have unknown offsets (Go fabricates a location): offset 0.
     fn zone_abbreviation(&mut self) -> Result<()> {
-        let n = self.v.bytes().take_while(u8::is_ascii_uppercase).count();
+        let n = self.rest.bytes().take_while(u8::is_ascii_uppercase).count();
         if !(3..=5).contains(&n) {
             return Err(self.bad("MST"));
         }
-        self.v = &self.v[n..];
+        self.rest = &self.rest[n..];
         Ok(())
     }
 
     /// Consumes `[:]dd` of a zone offset.
-    fn zone_field(&self, r: &mut &'a str, colon: bool, element: &str) -> Result<i64> {
+    fn zone_field(&self, rest: &mut &'a str, colon: bool, element: &str) -> Result<i64> {
         if colon {
-            *r = (*r).strip_prefix(':').ok_or_else(|| self.bad(element))?;
+            *rest = (*rest).strip_prefix(':').ok_or_else(|| self.bad(element))?;
         }
-        let (n, rest) = take_digits(*r, 2, 2).ok_or_else(|| self.bad(element))?;
-        *r = rest;
+        let (n, remaining) = take_digits(*rest, 2, 2).ok_or_else(|| self.bad(element))?;
+        *rest = remaining;
         Ok(n)
     }
 
     /// A numeric zone offset (`Z07:00`, `-0700`, ...).
     fn zone_offset(&mut self, token: &Tok) -> Result<()> {
         let z = zone_spec(token);
-        if z.is_z && self.v.starts_with('Z') {
-            self.v = &self.v[1..];
-            self.t.offset_secs = 0;
+        if z.is_z && self.rest.starts_with('Z') {
+            self.rest = &self.rest[1..];
+            self.parsed.offset_secs = 0;
             return Ok(());
         }
-        let sign = match self.v.as_bytes().first() {
+        let sign = match self.rest.as_bytes().first() {
             Some(b'+') => 1i64,
             Some(b'-') => -1i64,
             _ => return Err(self.bad(z.elem)),
         };
-        let mut r = &self.v[1..];
-        let hh = self.zone_field(&mut r, false, z.elem)?;
+        let mut rest = &self.rest[1..];
+        let hh = self.zone_field(&mut rest, false, z.elem)?;
         let (mut mm, mut ss) = (0, 0);
         if !z.short {
-            mm = self.zone_field(&mut r, z.colon, z.elem)?;
+            mm = self.zone_field(&mut rest, z.colon, z.elem)?;
             if z.seconds {
-                ss = self.zone_field(&mut r, z.colon, z.elem)?;
+                ss = self.zone_field(&mut rest, z.colon, z.elem)?;
             }
         }
         if hh > 24 || mm > 60 || ss > 60 {
             return Err(self.out_of_range_zone());
         }
-        self.t.offset_secs = sign * (hh * 3600 + mm * 60 + ss);
-        self.v = r;
+        self.parsed.offset_secs = sign * (hh * 3600 + mm * 60 + ss);
+        self.rest = rest;
         Ok(())
     }
 
@@ -229,40 +229,40 @@ impl<'a> Parser<'a> {
 
     /// `.000`: exactly `n` digits.
     fn frac_zero(&mut self, n: usize) -> Result<()> {
-        let b = self.v.as_bytes();
-        if !self.has_frac_sep() || b.len() < 1 + n || !b[1..1 + n].iter().all(u8::is_ascii_digit) {
+        let bytes = self.rest.as_bytes();
+        if !self.has_frac_sep() || bytes.len() < 1 + n || !bytes[1..1 + n].iter().all(u8::is_ascii_digit) {
             return Err(self.bad(".000"));
         }
-        self.t.nsec = frac_to_nanos(&self.v[1..1 + n]);
-        self.v = &self.v[1 + n..];
+        self.parsed.nsec = frac_to_nanos(&self.rest[1..1 + n]);
+        self.rest = &self.rest[1 + n..];
         Ok(())
     }
 
     /// `.999`: optional.
     fn frac_nine(&mut self) {
         if self.has_frac_sep() {
-            self.t.nsec = self.take_fraction();
+            self.parsed.nsec = self.take_fraction();
         }
     }
 
     fn month_number(&mut self, zero_padded: bool) -> Result<()> {
-        self.t.month = self.bounded(zero_padded, "01", "month", |n| (1..=12).contains(&n))?;
+        self.parsed.month = self.bounded(zero_padded, "01", "month", |n| (1..=12).contains(&n))?;
         Ok(())
     }
 
     fn hour12_number(&mut self, zero_padded: bool) -> Result<()> {
-        self.t.hour = self.bounded(zero_padded, "03", "hour", |n| n <= 12)?;
+        self.parsed.hour = self.bounded(zero_padded, "03", "hour", |n| n <= 12)?;
         Ok(())
     }
 
     fn minute_number(&mut self, zero_padded: bool) -> Result<()> {
-        self.t.min = self.bounded(zero_padded, "04", "minute", |n| n < 60)?;
+        self.parsed.min = self.bounded(zero_padded, "04", "minute", |n| n < 60)?;
         Ok(())
     }
 
     fn year2(&mut self) -> Result<()> {
         let n = self.number(2, 2, "06")?;
-        self.t.year = if n >= 69 { 1900 + n } else { 2000 + n };
+        self.parsed.year = if n >= 69 { 1900 + n } else { 2000 + n };
         Ok(())
     }
 
@@ -270,7 +270,7 @@ impl<'a> Parser<'a> {
         if *token == Tok::UnderYearDay {
             self.skip_spaces(true);
         }
-        self.t.yday = self.number(3, 3, "002")?;
+        self.parsed.yday = self.number(3, 3, "002")?;
         Ok(())
     }
 
@@ -279,25 +279,25 @@ impl<'a> Parser<'a> {
             self.skip_spaces(false);
         }
         let (mn, mx) = if *token == Tok::ZeroDay { (2, 2) } else { (1, 2) };
-        self.t.day = self.number(mn, mx, "02")?;
+        self.parsed.day = self.number(mn, mx, "02")?;
         Ok(())
     }
 
     /// Consumes the value text of one layout element; `next` is the following layout element.
     fn step(&mut self, token: &Tok, next: Option<&Tok>) -> Result<()> {
-        self.before = self.v;
+        self.before = self.rest;
         match token {
-            Tok::Lit(s) => self.literal(s),
-            Tok::LongYear => self.number(4, 4, "2006").map(|n| self.t.year = n),
+            Tok::Lit(text) => self.literal(text),
+            Tok::LongYear => self.number(4, 4, "2006").map(|n| self.parsed.year = n),
             Tok::Year => self.year2(),
-            Tok::Month => self.name(&LONG_MONTHS, true, "Jan").map(|i| self.t.month = i as i64 + 1),
-            Tok::LongMonth => self.name(&LONG_MONTHS, false, "January").map(|i| self.t.month = i as i64 + 1),
+            Tok::Month => self.name(&LONG_MONTHS, true, "Jan").map(|i| self.parsed.month = i as i64 + 1),
+            Tok::LongMonth => self.name(&LONG_MONTHS, false, "January").map(|i| self.parsed.month = i as i64 + 1),
             Tok::NumMonth | Tok::ZeroMonth => self.month_number(*token == Tok::ZeroMonth),
             Tok::WeekDay => self.name(&LONG_DAYS, true, "Mon").map(drop),
             Tok::LongWeekDay => self.name(&LONG_DAYS, false, "Monday").map(drop),
             Tok::Day | Tok::UnderDay | Tok::ZeroDay => self.day(token),
             Tok::UnderYearDay | Tok::ZeroYearDay => self.year_day(token),
-            Tok::Hour => self.bounded(true, "15", "hour", |n| n < 24).map(|n| self.t.hour = n),
+            Tok::Hour => self.bounded(true, "15", "hour", |n| n < 24).map(|n| self.parsed.hour = n),
             Tok::Hour12 | Tok::ZeroHour12 => self.hour12_number(*token == Tok::ZeroHour12),
             Tok::Minute | Tok::ZeroMinute => self.minute_number(*token == Tok::ZeroMinute),
             Tok::Second | Tok::ZeroSecond => self.second(*token == Tok::ZeroSecond, next),
@@ -311,32 +311,32 @@ impl<'a> Parser<'a> {
     }
 
     fn finish(self) -> Result<Time> {
-        if !self.v.is_empty() {
-            return Err(anyhow!("parsing time {}: extra text: {}", go_time_quote(self.value), go_time_quote(self.v)));
+        if !self.rest.is_empty() {
+            return Err(anyhow!("parsing time {}: extra text: {}", go_time_quote(self.value), go_time_quote(self.rest)));
         }
-        self.t.resolve(self.value)
+        self.parsed.resolve(self.value)
     }
 }
 
 /// time.Parse(layout, value) -- result is always UTC.
 pub fn parse_text(layout: &str, value: &str) -> Result<Time> {
     let toks = tokenize(layout);
-    let mut p = Parser { layout, value, v: value, before: value, t: ParsedTime::new() };
+    let mut parser = Parser { layout, value, rest: value, before: value, parsed: ParsedTime::new() };
     for (index, token) in toks.iter().enumerate() {
-        p.step(token, toks.get(index + 1))?;
+        parser.step(token, toks.get(index + 1))?;
     }
-    p.finish()
+    parser.finish()
 }
 
 pub(super) fn frac_to_nanos(digits: &str) -> i64 {
-    let mut s = digits.to_string();
-    if s.len() > 9 {
-        s.truncate(9);
+    let mut padded = digits.to_string();
+    if padded.len() > 9 {
+        padded.truncate(9);
     }
-    while s.len() < 9 {
-        s.push('0');
+    while padded.len() < 9 {
+        padded.push('0');
     }
-    s.parse::<i64>().unwrap_or(0)
+    padded.parse::<i64>().unwrap_or(0)
 }
 
 /// Go `time.Time.Format`-style free function.

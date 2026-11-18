@@ -23,7 +23,7 @@ impl<'a> Decoder<'a> {
             match self.token()? {
                 Token::StartElement(_) => self.skip()?,
                 Token::EndElement(_) => return Ok(data),
-                Token::CharData(c) => data.extend_from_slice(&c),
+                Token::CharData(bytes) => data.extend_from_slice(&bytes),
                 _ => {}
             }
         }
@@ -37,20 +37,20 @@ impl<'a> Decoder<'a> {
 
     /// unmarshal into a bool: empty is false, anything else goes through strconv.ParseBool of the trimmed text.
     pub(crate) fn decode_bool(&mut self) -> Result<bool> {
-        let s = self.decode_string()?;
-        if s.is_empty() {
+        let text = self.decode_string()?;
+        if text.is_empty() {
             return Ok(false);
         }
-        super::numparse::parse_bool(s.trim())
+        super::numparse::parse_bool(text.trim())
     }
 
     /// unmarshal into a uint64: empty is 0, anything else goes through strconv.ParseUint(trimmed, 10, 64).
     pub(crate) fn decode_uint64(&mut self) -> Result<u64> {
-        let s = self.decode_string()?;
-        if s.is_empty() {
+        let text = self.decode_string()?;
+        if text.is_empty() {
             return Ok(0);
         }
-        super::numparse::parse_uint64(s.trim())
+        super::numparse::parse_uint64(text.trim())
     }
 
     /// unmarshal into a struct: `field` is offered every child start element and returns whether it took it (decoded the
@@ -87,9 +87,9 @@ impl<'a> Decoder<'a> {
         F: FnOnce(&mut Decoder<'a>) -> Result<()>,
     {
         self.push_eof();
-        if let Err(e) = f(self) {
+        if let Err(error) = f(self) {
             self.pop_eof();
-            return Err(e);
+            return Err(error);
         }
         if !self.pop_eof() {
             return Err(anyhow::anyhow!("xml: UnmarshalXML did not consume entire element"));

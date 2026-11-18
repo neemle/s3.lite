@@ -14,25 +14,25 @@ pub(crate) const RUNE_ZERO: char = '\0';
 // last wildcard, the previous pattern character and whether a leading `%` applies to that literal run.
 struct LikeMatcher {
     text: String,
-    s: Vec<char>,
+    pattern_runes: Vec<char>,
     prev: char,
     has_leading_percent: bool,
 }
 
 impl LikeMatcher {
     // escaped handles the character that follows an escape character.
-    fn escaped(&mut self, r: char, escape: char) -> Result<()> {
-        if r != PERCENT && r != escape && r != UNDERSCORE {
+    fn escaped(&mut self, rune: char, escape: char) -> Result<()> {
+        if rune != PERCENT && rune != escape && rune != UNDERSCORE {
             return Err(err_malformed_escape_sequence());
         }
-        self.s.push(r);
-        self.prev = if r == escape { RUNE_ZERO } else { r };
+        self.pattern_runes.push(rune);
+        self.prev = if rune == escape { RUNE_ZERO } else { rune };
         Ok(())
     }
 
     // matchPending matches the pending literal run against the text.
     fn match_pending(&mut self) -> bool {
-        let sstr: String = self.s.iter().collect();
+        let sstr: String = self.pattern_runes.iter().collect();
         let (text, ok) = matcher(&self.text, &sstr, self.has_leading_percent);
         self.text = text;
         ok
@@ -46,7 +46,7 @@ impl LikeMatcher {
 
     // onPercent returns Some(result) when the match is decided.
     fn on_percent(&mut self, i: usize, pat_len: usize) -> Option<bool> {
-        if self.s.is_empty() {
+        if self.pattern_runes.is_empty() {
             self.has_leading_percent = true;
             return None;
         }
@@ -54,14 +54,14 @@ impl LikeMatcher {
             return Some(false);
         }
         self.has_leading_percent = true;
-        self.s = Vec::new();
+        self.pattern_runes = Vec::new();
 
         // Last pattern character is a %, so we are done.
         (i == pat_len - 1).then_some(true)
     }
 
     fn on_underscore(&mut self) -> Option<bool> {
-        if self.s.is_empty() {
+        if self.pattern_runes.is_empty() {
             return (!self.drop_one()).then_some(false);
         }
         if !self.match_pending() {
@@ -72,37 +72,37 @@ impl LikeMatcher {
         if !self.drop_one() {
             return Some(false);
         }
-        self.s = Vec::new();
+        self.pattern_runes = Vec::new();
         None
     }
 
     // step consumes one pattern character; Some(result) when the match is decided.
-    fn step(&mut self, i: usize, r: char, escape: char, pat_len: usize) -> Result<Option<bool>> {
+    fn step(&mut self, i: usize, rune: char, escape: char, pat_len: usize) -> Result<Option<bool>> {
         if i > 0 && self.prev == escape {
-            self.escaped(r, escape)?;
+            self.escaped(rune, escape)?;
             return Ok(None);
         }
 
-        self.prev = r;
+        self.prev = rune;
 
-        if r == PERCENT {
+        if rune == PERCENT {
             Ok(self.on_percent(i, pat_len))
-        } else if r == UNDERSCORE {
+        } else if rune == UNDERSCORE {
             Ok(self.on_underscore())
-        } else if r == escape {
+        } else if rune == escape {
             if i == pat_len - 1 {
                 return Err(err_malformed_escape_sequence());
             }
             // Otherwise do nothing.
             Ok(None)
         } else {
-            self.s.push(r);
+            self.pattern_runes.push(rune);
             Ok(None)
         }
     }
 
     fn finish(&self) -> bool {
-        let sstr: String = self.s.iter().collect();
+        let sstr: String = self.pattern_runes.iter().collect();
         if self.has_leading_percent {
             return self.text.ends_with(&sstr);
         }
@@ -111,14 +111,14 @@ impl LikeMatcher {
 }
 
 pub(crate) fn eval_sql_like(text: &str, pattern: &str, escape: char) -> Result<bool> {
-    let mut m = LikeMatcher { text: text.to_string(), s: Vec::new(), prev: RUNE_ZERO, has_leading_percent: false };
+    let mut matcher = LikeMatcher { text: text.to_string(), pattern_runes: Vec::new(), prev: RUNE_ZERO, has_leading_percent: false };
     let pat_len = pattern.chars().count();
-    for (i, r) in pattern.char_indices() {
-        if let Some(decided) = m.step(i, r, escape, pat_len)? {
+    for (i, rune) in pattern.char_indices() {
+        if let Some(decided) = matcher.step(i, rune, escape, pat_len)? {
             return Ok(decided);
         }
     }
-    Ok(m.finish())
+    Ok(matcher.finish())
 }
 
 // matcher - Finds `pat` in `text`, and returns the part remainder of
@@ -142,11 +142,11 @@ pub fn matcher(text: &str, pat: &str, leading_percent: bool) -> (String, bool) {
 }
 
 pub(crate) fn drop_rune(text: &str) -> (String, bool) {
-    let r: Vec<char> = text.chars().collect();
-    if r.is_empty() {
+    let runes: Vec<char> = text.chars().collect();
+    if runes.is_empty() {
         return (String::new(), false);
     }
-    (r[1..].iter().collect(), true)
+    (runes[1..].iter().collect(), true)
 }
 
 pub(crate) fn eval_sql_substring(text: &str, start_idx: i64, length: i64) -> Result<String> {
@@ -201,7 +201,7 @@ pub(crate) fn eval_sql_trim(r#where: Option<&str>, trim_chars: &str, text: &str)
         _ => return Err(err_invalid_trim_arg()),
     }
 
-    let in_set = |c: char| cut_set.contains(c);
+    let in_set = |character: char| cut_set.contains(character);
     Ok(match trim_func {
         1 => text.trim_start_matches(in_set).to_string(),
         2 => text.trim_end_matches(in_set).to_string(),

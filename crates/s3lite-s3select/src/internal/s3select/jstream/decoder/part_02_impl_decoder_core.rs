@@ -36,11 +36,11 @@ impl DecoderCore {
         if self.pos >= self.end.load(Ordering::SeqCst) {
             return (serde_json::Value::Null, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
-        let (i, t, err) = self.any();
+        let (i, value_type, err) = self.any();
         if self.will_emit() {
             let _ = self.meta_ch.send(Box::new(MetaValue {
                 value: i.clone(),
-                value_type: t,
+                value_type: value_type,
             }));
         }
         (i, err)
@@ -82,8 +82,8 @@ impl DecoderCore {
 
     // a number after reading `-`
     fn negative_number(&mut self) -> AnyValue {
-        let c = self.next();
-        if !c.is_ascii_digit() {
+        let byte = self.next();
+        if !byte.is_ascii_digit() {
             return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("in negative numeric literal"))));
         }
         let (n, error) = self.number();
@@ -94,13 +94,13 @@ impl DecoderCore {
     }
 
     // the literal `true` / `false` / `null`: its first byte was read, `rest` are the bytes that must follow
-    fn literal(&mut self, rest: &[u8], value: serde_json::Value, t: ValueType, what: &str) -> AnyValue {
+    fn literal(&mut self, rest: &[u8], value: serde_json::Value, value_type: ValueType, what: &str) -> AnyValue {
         if self.remaining() < rest.len() as i64 {
             return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
         //nolint:gocritic
-        if rest.iter().all(|&b| self.next() == b) {
-            return (value, t, None);
+        if rest.iter().all(|&byte| self.next() == byte) {
+            return (value, value_type, None);
         }
         (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some(what))))
     }
@@ -108,25 +108,25 @@ impl DecoderCore {
     // an object, kept in key order when the decoder decodes objects as KVS
     fn object_value(&mut self) -> AnyValue {
         if self.object_as_kvs {
-            let (o, e) = self.object_ordered();
-            return (kvs_to_value(o), OBJECT, e);
+            let (object, error) = self.object_ordered();
+            return (kvs_to_value(object), OBJECT, error);
         }
-        let (o, e) = self.object();
-        (o.map_or(serde_json::Value::Null, serde_json::Value::Object), OBJECT, e)
+        let (object, error) = self.object();
+        (object.map_or(serde_json::Value::Null, serde_json::Value::Object), OBJECT, error)
     }
 
     /// string called by `any` or `object`(for map keys) after reading `"`
     pub fn string(&mut self) -> (std::string::String, Option<Error>) {
         self.scratch.reset();
-        let mut c = self.next();
+        let mut byte = self.next();
 
         // goto-based state machine: scan / scan_esc / scan_u
         let mut state = StringState::Scan;
         loop {
             let step = match state {
-                StringState::Scan => self.scan_string_char(&mut c),
-                StringState::ScanEsc => self.scan_string_escape(&mut c),
-                StringState::ScanU => self.scan_string_unicode(&mut c),
+                StringState::Scan => self.scan_string_char(&mut byte),
+                StringState::ScanEsc => self.scan_string_escape(&mut byte),
+                StringState::ScanU => self.scan_string_unicode(&mut byte),
                 StringState::Done => {
                     return (crate::internal::s3select::rawbytes::bytes_to_string(self.scratch.bytes()), None);
                 }
@@ -139,30 +139,30 @@ impl DecoderCore {
     }
 
     // scan: one ordinary character of a string
-    fn scan_string_char(&mut self, c: &mut u8) -> Result<StringState> {
-        if *c == b'"' {
+    fn scan_string_char(&mut self, byte: &mut u8) -> Result<StringState> {
+        if *byte == b'"' {
             return Ok(StringState::Done);
         }
-        if *c == b'\\' {
-            *c = self.next();
+        if *byte == b'\\' {
+            *byte = self.next();
             return Ok(StringState::ScanEsc);
         }
-        if *c < 0x20 {
+        if *byte < 0x20 {
             return Err(self.mk_error(ERR_SYNTAX, Some("in string literal")));
         }
         // Coerce to well-formed UTF-8.
-        self.scratch.add(*c);
+        self.scratch.add(*byte);
         if self.remaining() == 0 {
             return Err(self.mk_error(ERR_SYNTAX, Some("in string literal")));
         }
-        *c = self.next();
+        *byte = self.next();
         Ok(StringState::Scan)
     }
 
     // scan_esc: the character after a backslash
-    fn scan_string_escape(&mut self, c: &mut u8) -> Result<StringState> {
-        match *c {
-            b'"' | b'\\' | b'/' | b'\'' => self.scratch.add(*c),
+    fn scan_string_escape(&mut self, byte: &mut u8) -> Result<StringState> {
+        match *byte {
+            b'"' | b'\\' | b'/' | b'\'' => self.scratch.add(*byte),
             b'u' => return Ok(StringState::ScanU),
             b'b' => self.scratch.add(0x08),
             b'f' => self.scratch.add(0x0c),
@@ -171,26 +171,26 @@ impl DecoderCore {
             b't' => self.scratch.add(b'\t'),
             _ => return Err(self.mk_error(ERR_SYNTAX, Some("in string escape code"))),
         }
-        *c = self.next();
+        *byte = self.next();
         Ok(StringState::Scan)
     }
 
     // scan_u: the four hex digits of a \u escape, joined with a following \u escape when they form a surrogate pair
-    fn scan_string_unicode(&mut self, c: &mut u8) -> Result<StringState> {
-        let r = self.u4();
-        if r < 0 {
+    fn scan_string_unicode(&mut self, byte: &mut u8) -> Result<StringState> {
+        let rune = self.u4();
+        if rune < 0 {
             return Err(self.mk_error(ERR_SYNTAX, Some("in unicode escape sequence")));
         }
 
         // check for proceeding surrogate pair
-        *c = self.next();
-        if !(0xd800..0xe000).contains(&r) || *c != b'\\' {
-            self.scratch.add_rune(r);
+        *byte = self.next();
+        if !(0xd800..0xe000).contains(&rune) || *byte != b'\\' {
+            self.scratch.add_rune(rune);
             return Ok(StringState::Scan);
         }
-        *c = self.next();
-        if *c != b'u' {
-            self.scratch.add_rune(r);
+        *byte = self.next();
+        if *byte != b'u' {
+            self.scratch.add_rune(rune);
             return Ok(StringState::ScanEsc);
         }
 
@@ -200,8 +200,8 @@ impl DecoderCore {
         }
 
         // write surrogate pair
-        self.scratch.add_rune(utf16_decode_rune(r, r2));
-        *c = self.next();
+        self.scratch.add_rune(utf16_decode_rune(rune, r2));
+        *byte = self.next();
         Ok(StringState::Scan)
     }
 
@@ -209,36 +209,36 @@ impl DecoderCore {
     pub(crate) fn u4(&mut self) -> i32 {
         // logic taken from:
         // github.com/buger/jsonparser/blob/master/escape.go#L20
-        let mut h: [i32; 4] = [0; 4];
+        let mut digits: [i32; 4] = [0; 4];
         for i in 0..4 {
-            let c = self.next();
-            if (b'0'..=b'9').contains(&c) {
-                h[i] = (c - b'0') as i32;
-            } else if (b'A'..=b'F').contains(&c) {
-                h[i] = (c - b'A' + 10) as i32;
-            } else if (b'a'..=b'f').contains(&c) {
-                h[i] = (c - b'a' + 10) as i32;
+            let byte = self.next();
+            if (b'0'..=b'9').contains(&byte) {
+                digits[i] = (byte - b'0') as i32;
+            } else if (b'A'..=b'F').contains(&byte) {
+                digits[i] = (byte - b'A' + 10) as i32;
+            } else if (b'a'..=b'f').contains(&byte) {
+                digits[i] = (byte - b'a' + 10) as i32;
             } else {
                 return -1;
             }
         }
-        (h[0] << 12) + (h[1] << 8) + (h[2] << 4) + h[3]
+        (digits[0] << 12) + (digits[1] << 8) + (digits[2] << 4) + digits[3]
     }
 
     /// number called by `any` after reading number between 0 to 9
     pub fn number(&mut self) -> (f64, Option<Error>) {
         self.scratch.reset();
 
-        let mut c = self.cur();
-        let mut n = self.number_digits(&mut c);
-        let is_float = match self.number_float_parts(&mut c) {
+        let mut byte = self.cur();
+        let mut n = self.number_digits(&mut byte);
+        let is_float = match self.number_float_parts(&mut byte) {
             Ok(is_float) => is_float,
             Err(err) => return (0.0, Some(err)),
         };
 
         if is_float {
             match self.scratch_float() {
-                Ok(v) => n = v,
+                Ok(parsed) => n = parsed,
                 Err(err) => return (0.0, Some(err)),
             }
         }
@@ -248,80 +248,80 @@ impl DecoderCore {
     }
 
     // the leading digits of a number (without a fraction or an exponent); returns their integer value
-    fn number_digits(&mut self, c: &mut u8) -> f64 {
+    fn number_digits(&mut self, byte: &mut u8) -> f64 {
         let mut n: f64 = 0.0;
-        if *c == b'0' {
-            self.scratch.add(*c);
-            *c = self.next();
-        } else if (b'1'..=b'9').contains(c) {
-            while c.is_ascii_digit() {
-                n = 10.0 * n + (*c - b'0') as f64;
-                self.scratch.add(*c);
-                *c = self.next();
+        if *byte == b'0' {
+            self.scratch.add(*byte);
+            *byte = self.next();
+        } else if (b'1'..=b'9').contains(byte) {
+            while byte.is_ascii_digit() {
+                n = 10.0 * n + (*byte - b'0') as f64;
+                self.scratch.add(*byte);
+                *byte = self.next();
             }
         }
         n
     }
 
     // the optional fraction and exponent of a number; whether there was one of them
-    fn number_float_parts(&mut self, c: &mut u8) -> Result<bool> {
+    fn number_float_parts(&mut self, byte: &mut u8) -> Result<bool> {
         let mut is_float = false;
         // . followed by 1 or more digits
-        if *c == b'.' {
+        if *byte == b'.' {
             is_float = true;
-            self.number_fraction(c)?;
+            self.number_fraction(byte)?;
         }
 
         // e or E followed by an optional - or + and
         // 1 or more digits.
-        if *c == b'e' || *c == b'E' {
+        if *byte == b'e' || *byte == b'E' {
             is_float = true;
-            self.number_exponent(c)?;
+            self.number_exponent(byte)?;
         }
         Ok(is_float)
     }
 
     // `.` and the digits after it
-    fn number_fraction(&mut self, c: &mut u8) -> Result<()> {
-        self.scratch.add(*c);
+    fn number_fraction(&mut self, byte: &mut u8) -> Result<()> {
+        self.scratch.add(*byte);
 
         // first char following must be digit
-        *c = self.next();
-        if !c.is_ascii_digit() {
+        *byte = self.next();
+        if !byte.is_ascii_digit() {
             return Err(self.mk_error(ERR_SYNTAX, Some("after decimal point in numeric literal")));
         }
-        self.scratch.add(*c);
+        self.scratch.add(*byte);
 
         loop {
             if self.remaining() == 0 {
                 return Err(self.mk_error(ERR_UNEXPECTED_EOF, None));
             }
-            *c = self.next();
-            if !c.is_ascii_digit() {
+            *byte = self.next();
+            if !byte.is_ascii_digit() {
                 return Ok(());
             }
-            self.scratch.add(*c);
+            self.scratch.add(*byte);
         }
     }
 
     // `e` / `E`, an optional sign and the digits of the exponent
-    fn number_exponent(&mut self, c: &mut u8) -> Result<()> {
-        self.scratch.add(*c);
+    fn number_exponent(&mut self, byte: &mut u8) -> Result<()> {
+        self.scratch.add(*byte);
 
-        *c = self.next();
-        if *c == b'+' || *c == b'-' {
-            self.scratch.add(*c);
-            *c = self.next();
-            if !c.is_ascii_digit() {
+        *byte = self.next();
+        if *byte == b'+' || *byte == b'-' {
+            self.scratch.add(*byte);
+            *byte = self.next();
+            if !byte.is_ascii_digit() {
                 return Err(self.mk_error(ERR_SYNTAX, Some("in exponent of numeric literal")));
             }
-            self.scratch.add(*c);
+            self.scratch.add(*byte);
         }
         // Go: `for ; c >= '0' && c <= '9'; c = d.next() { add }` -- after a sign the first digit is added a second
         // time (1e+5 reads as 1e+55); without a sign the loop starts at the first digit of the exponent
-        while c.is_ascii_digit() {
-            self.scratch.add(*c);
-            *c = self.next();
+        while byte.is_ascii_digit() {
+            self.scratch.add(*byte);
+            *byte = self.next();
         }
         Ok(())
     }
@@ -355,14 +355,14 @@ impl DecoderCore {
 
         loop {
             // scan:
-            let (v, e) = self.emit_any();
-            if e.is_some() {
-                return e;
+            let (value, error) = self.emit_any();
+            if error.is_some() {
+                return error;
             }
 
             if self.depth > self.emit_depth {
                 // skip alloc for array if it won't be emitted
-                array.push(v);
+                array.push(value);
             }
 
             // next token must be ',' or ']'

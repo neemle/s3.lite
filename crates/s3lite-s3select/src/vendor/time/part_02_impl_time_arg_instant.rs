@@ -45,20 +45,20 @@ impl<T: TimeArg + ?Sized> TimeArg for &T {
 impl<T: TimeArg> TimeArg for Option<T> {
     fn as_time(&self) -> Time {
         match self {
-            Some(t) => t.as_time(),
+            Some(time) => time.as_time(),
             None => Time::default(),
         }
     }
 }
 
 /// time.Since(t)
-pub fn since<T: TimeArg>(t: T) -> Duration {
-    t.since_now()
+pub fn since<T: TimeArg>(time: T) -> Duration {
+    time.since_now()
 }
 
 /// time.Until(t)
-pub fn until<T: TimeArg>(t: T) -> Duration {
-    t.until_now()
+pub fn until<T: TimeArg>(time: T) -> Duration {
+    time.until_now()
 }
 
 /// time.Unix(sec, nsec)
@@ -104,30 +104,30 @@ pub(crate) fn date(f: DateFields, _loc: Location) -> Time {
 }
 
 /// time.AddDate(t, years, months, days)
-pub fn add_calendar_date(t: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
-    let t = t.as_time();
-    let y = t.year() as i64 + years;
-    let m = t.month() as i64 + months;
+pub fn add_calendar_date(time_arg: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
+    let time = time_arg.as_time();
+    let y = time.year() as i64 + years;
+    let month = time.month() as i64 + months;
     let fields = DateFields {
         year: y as i32,
-        month: m as i32,
-        day: t.day() as i32 + days as i32,
-        hour: t.hour() as i32,
-        min: t.minute() as i32,
-        sec: t.second() as i32,
-        nsec: t.nanosecond() as i32,
+        month: month as i32,
+        day: time.day() as i32 + days as i32,
+        hour: time.hour() as i32,
+        min: time.minute() as i32,
+        sec: time.second() as i32,
+        nsec: time.nanosecond() as i32,
     };
     date(fields, UTC)
 }
 
 /// time.Sleep
-pub async fn sleep(d: Duration) {
-    tokio::time::sleep(d).await
+pub async fn sleep(duration: Duration) {
+    tokio::time::sleep(duration).await
 }
 
 /// time.After
-pub async fn after(d: Duration) -> Time {
-    tokio::time::sleep(d).await;
+pub async fn after(duration: Duration) -> Time {
+    tokio::time::sleep(duration).await;
     Time(Utc::now())
 }
 
@@ -135,20 +135,20 @@ pub async fn after(d: Duration) -> Time {
 // GoTime
 // ---------------------------------------------------------------------------------------------
 
-pub(super) fn nanos_since_epoch(t: &Time) -> i128 {
-    t.0.timestamp() as i128 * 1_000_000_000 + t.0.timestamp_subsec_nanos() as i128
+pub(super) fn nanos_since_epoch(time: &Time) -> i128 {
+    time.0.timestamp() as i128 * 1_000_000_000 + time.0.timestamp_subsec_nanos() as i128
 }
 pub(super) fn time_from_nanos(n: i128) -> Time {
-    let s = n.div_euclid(1_000_000_000) as i64;
+    let seconds = n.div_euclid(1_000_000_000) as i64;
     let ns = n.rem_euclid(1_000_000_000) as u32;
-    Time::from_unix(s, ns).unwrap_or_default()
+    Time::from_unix(seconds, ns).unwrap_or_default()
 }
 
 /// Go `time.Time` methods on `chrono::DateTime<Utc>`.
 pub trait GoTime {
-    fn compare<T: TimeArg>(&self, u: T) -> i32;
+    fn compare<T: TimeArg>(&self, other: T) -> i32;
     fn add_entry<D: DurationLike>(&self, deserializer: D) -> Time;
-    fn duration_since<T: TimeArg>(&self, u: T) -> Duration;
+    fn duration_since<T: TimeArg>(&self, other: T) -> Duration;
     fn local(&self) -> Time;
     fn format(&self, layout: &str) -> String;
     fn string(&self) -> String;
@@ -173,8 +173,8 @@ pub trait GoTime {
 }
 
 impl GoTime for Time {
-    fn compare<T: TimeArg>(&self, u: T) -> i32 {
-        match self.cmp(&u.as_time()) {
+    fn compare<T: TimeArg>(&self, other: T) -> i32 {
+        match self.cmp(&other.as_time()) {
             std::cmp::Ordering::Less => -1,
             std::cmp::Ordering::Equal => 0,
             std::cmp::Ordering::Greater => 1,
@@ -183,10 +183,10 @@ impl GoTime for Time {
     fn add_entry<D: DurationLike>(&self, deserializer: D) -> Time {
         time_from_nanos(nanos_since_epoch(self) + deserializer.to_nanos())
     }
-    fn duration_since<T: TimeArg>(&self, u: T) -> Duration {
+    fn duration_since<T: TimeArg>(&self, other: T) -> Duration {
         // Go saturates the difference at +-maxDuration (~292 years): `Since(time.Time{})` is maxDuration.
-        let d = (nanos_since_epoch(self) - nanos_since_epoch(&u.as_time())).clamp(i64::MIN as i128, i64::MAX as i128);
-        <Duration as DurationLike>::from_nanos_i128(d)
+        let delta = (nanos_since_epoch(self) - nanos_since_epoch(&other.as_time())).clamp(i64::MIN as i128, i64::MAX as i128);
+        <Duration as DurationLike>::from_nanos_i128(delta)
     }
     fn local(&self) -> Time {
         *self
@@ -198,27 +198,27 @@ impl GoTime for Time {
         format_time(self, "2006-01-02 15:04:05.999999999 -0700 MST")
     }
     fn truncate_to<D: DurationLike>(&self, deserializer: D) -> Time {
-        let m = deserializer.to_nanos();
-        if m <= 0 {
+        let multiple = deserializer.to_nanos();
+        if multiple <= 0 {
             return *self;
         }
         // Go truncates relative to the zero time (year 1), not the unix epoch.
         let z = ZeroTimeUnix as i128 * 1_000_000_000;
         let n = nanos_since_epoch(self) - z;
-        time_from_nanos(n - n.rem_euclid(m) + z)
+        time_from_nanos(n - n.rem_euclid(multiple) + z)
     }
     fn round_to_multiple<D: DurationLike>(&self, deserializer: D) -> Time {
-        let m = deserializer.to_nanos();
-        if m <= 0 {
+        let multiple = deserializer.to_nanos();
+        if multiple <= 0 {
             return *self;
         }
         let z = ZeroTimeUnix as i128 * 1_000_000_000;
         let n = nanos_since_epoch(self) - z;
-        let r = n.rem_euclid(m);
-        if r + r < m {
-            time_from_nanos(n - r + z)
+        let remainder = n.rem_euclid(multiple);
+        if remainder + remainder < multiple {
+            time_from_nanos(n - remainder + z)
         } else {
-            time_from_nanos(n + m - r + z)
+            time_from_nanos(n + multiple - remainder + z)
         }
     }
     fn add_calendar_date(&self, years: i64, months: i64, days: i64) -> Time {
@@ -278,13 +278,13 @@ impl GoTime for Time {
         if data.len() < 2 || data[0] != b'"' || data[data.len() - 1] != b'"' {
             return Err(anyhow!("Time.UnmarshalJSON: input is not a JSON string"));
         }
-        let s = std::str::from_utf8(&data[1..data.len() - 1])?;
-        *self = parse_text(RFC3339, s)?;
+        let text = std::str::from_utf8(&data[1..data.len() - 1])?;
+        *self = parse_text(RFC3339, text)?;
         Ok(())
     }
     fn unmarshal_text(&mut self, data: &[u8]) -> Result<()> {
-        let s = std::str::from_utf8(data)?;
-        *self = parse_text(RFC3339, s)?;
+        let text = std::str::from_utf8(data)?;
+        *self = parse_text(RFC3339, text)?;
         Ok(())
     }
 }

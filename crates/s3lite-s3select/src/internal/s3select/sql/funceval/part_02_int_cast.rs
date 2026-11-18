@@ -3,20 +3,20 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub(crate) fn int_cast(v: &Value) -> Result<i64> {
+pub(crate) fn int_cast(value: &Value) -> Result<i64> {
     // This conversion truncates floating point numbers to
     // integer.
-    let str_to_int = |s: &str| -> Option<i64> {
-        if let Ok(i) = s.parse::<i64>() {
+    let str_to_int = |text: &str| -> Option<i64> {
+        if let Ok(i) = text.parse::<i64>() {
             return Some(i);
         }
-        if let Ok(f) = s.parse::<f64>() {
+        if let Ok(f) = text.parse::<f64>() {
             return Some(f as i64);
         }
         None
     };
 
-    match &v.value {
+    match &value.value {
         ValueData::Float64(x) => {
             // Truncate fractional part
             Ok(*x as i64)
@@ -43,12 +43,12 @@ pub(crate) fn int_cast(v: &Value) -> Result<i64> {
             }
         }
 
-        _ => Err(err_unsupported_cast(&v.get_type_string(), CAST_INT)),
+        _ => Err(err_unsupported_cast(&value.get_type_string(), CAST_INT)),
     }
 }
 
-pub(crate) fn float_cast(v: &Value) -> Result<f64> {
-    match &v.value {
+pub(crate) fn float_cast(value: &Value) -> Result<f64> {
+    match &value.value {
         ValueData::Float64(x) => Ok(*x),
         ValueData::Int64(x) => Ok(*x as f64),
         ValueData::String(x) => match x.trim().parse::<f64>() {
@@ -59,12 +59,12 @@ pub(crate) fn float_cast(v: &Value) -> Result<f64> {
             Ok(f) => Ok(f),
             Err(_) => Err(err_cast_failure("could not parse as float")),
         },
-        _ => Err(err_unsupported_cast(&v.get_type_string(), CAST_FLOAT)),
+        _ => Err(err_unsupported_cast(&value.get_type_string(), CAST_FLOAT)),
     }
 }
 
-pub(crate) fn string_cast(v: &Value) -> Result<String> {
-    match &v.value {
+pub(crate) fn string_cast(value: &Value) -> Result<String> {
+    match &value.value {
         ValueData::Float64(x) => return Ok(format_float_g(*x)),
         ValueData::Int64(x) => return Ok(format!("{x}")),
         ValueData::String(x) => return Ok(x.clone()),
@@ -77,27 +77,27 @@ pub(crate) fn string_cast(v: &Value) -> Result<String> {
         _ => {}
     }
     // This does not happen
-    Err(err_cast_failure(&format!("cannot cast {} to string type", v.get_type_string())))
+    Err(err_cast_failure(&format!("cannot cast {} to string type", value.get_type_string())))
 }
 
-pub(crate) fn timestamp_cast(v: &Value) -> Result<Time> {
-    match &v.value {
+pub(crate) fn timestamp_cast(value: &Value) -> Result<Time> {
+    match &value.value {
         ValueData::String(x) => parse_sql_timestamp(x),
         ValueData::Bytes(x) => parse_sql_timestamp(&String::from_utf8_lossy(x)),
         ValueData::Time(x) => Ok(*x),
-        _ => Err(err_cast_failure(&format!("cannot cast {} to Timestamp type", v.get_type_string()))),
+        _ => Err(err_cast_failure(&format!("cannot cast {} to Timestamp type", value.get_type_string()))),
     }
 }
 
-pub(crate) fn bool_cast(v: &Value) -> Result<bool> {
-    let s_to_b = |s: &str| -> Result<bool> {
-        match s {
+pub(crate) fn bool_cast(value: &Value) -> Result<bool> {
+    let s_to_b = |text: &str| -> Result<bool> {
+        match text {
             "true" => Ok(true),
             "false" => Ok(false),
             _ => Err(err_cast_failure("cannot cast to Bool")),
         }
     };
-    match &v.value {
+    match &value.value {
         ValueData::Bool(x) => Ok(*x),
         ValueData::String(x) => s_to_b(&x.to_lowercase()),
         ValueData::Bytes(x) => s_to_b(&String::from_utf8_lossy(x).to_lowercase()),

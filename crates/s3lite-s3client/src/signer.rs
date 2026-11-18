@@ -31,7 +31,7 @@ pub struct SignRequest {
 
 impl SignRequest {
     pub fn header(&self, key: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, value)| value.as_str())
     }
 
     pub fn set_header(&mut self, key: &str, value: &str) {
@@ -45,9 +45,9 @@ impl SignRequest {
 }
 
 pub fn sum256(data: &[u8]) -> Vec<u8> {
-    let mut h = Sha256::new();
-    h.update(data);
-    h.finalize().to_vec()
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finalize().to_vec()
 }
 
 pub fn sum_hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
@@ -68,12 +68,12 @@ pub fn encode_query_value(text: &str) -> String {
 
 fn encode(text: &str, encode_slash: bool) -> String {
     let mut out = String::with_capacity(text.len());
-    for &b in text.as_bytes() {
-        let unreserved = b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~';
-        if unreserved || (b == b'/' && !encode_slash) {
-            out.push(b as char);
+    for &byte in text.as_bytes() {
+        let unreserved = byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b'.' || byte == b'~';
+        if unreserved || (byte == b'/' && !encode_slash) {
+            out.push(byte as char);
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            out.push_str(&format!("%{byte:02X}"));
         }
     }
     out
@@ -81,9 +81,9 @@ fn encode(text: &str, encode_slash: bool) -> String {
 
 /// Returns the canonical query string (sorted, encoded).
 pub fn canonical_query(query: &[(String, String)]) -> String {
-    let mut q: Vec<(String, String)> = query.iter().map(|(k, v)| (encode_query_value(k), encode_query_value(v))).collect();
-    q.sort();
-    q.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
+    let mut pairs: Vec<(String, String)> = query.iter().map(|(k, value)| (encode_query_value(k), encode_query_value(value))).collect();
+    pairs.sort();
+    pairs.iter().map(|(k, value)| format!("{k}={value}")).collect::<Vec<_>>().join("&")
 }
 
 /// Headers that are never signed (S3 client: v4IgnoredHeaders).
@@ -92,9 +92,9 @@ fn ignored_v4(lk: &str) -> bool {
 }
 
 fn canonical_headers(request: &SignRequest, extra: &[(String, String)], ignored_headers: bool) -> (String, String) {
-    let mut m: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
-    m.entry("host".to_string()).or_default().push(request.host.clone());
-    for (k, v) in request.headers.iter().chain(extra.iter()) {
+    let mut merged: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+    merged.entry("host".to_string()).or_default().push(request.host.clone());
+    for (k, value) in request.headers.iter().chain(extra.iter()) {
         let lk = k.to_lowercase();
         if lk == "host" {
             continue;
@@ -102,38 +102,58 @@ fn canonical_headers(request: &SignRequest, extra: &[(String, String)], ignored_
         if ignored_headers && ignored_v4(&lk) {
             continue;
         }
-        m.entry(lk).or_default().push(v.clone());
+        merged.entry(lk).or_default().push(value.clone());
     }
     let mut canon = String::new();
     let mut signed: Vec<String> = Vec::new();
-    for (k, vs) in m.iter() {
+    for (k, vs) in merged.iter() {
         signed.push(k.clone());
         canon.push_str(k);
         canon.push(':');
-        let values: Vec<String> = vs.iter().map(|v| v.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+        let values: Vec<String> = vs.iter().map(|value| value.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
         canon.push_str(&values.join(","));
         canon.push('\n');
     }
     (canon, signed.join(";"))
 }
 
-pub fn get_scope(location: &str, t: &Timestamp, service_type: &str) -> String {
-    format!("{}/{}/{}/aws4_request", t.format(YYYYMMDD), location, service_type)
+/// The scope of a v4 signature: the day (`time`), the region and the service it is valid for.
+#[derive(Debug, Clone, Copy)]
+pub struct SigningScope<'a> {
+    pub location: &'a str,
+    pub time: &'a Timestamp,
+    pub service_type: &'a str,
 }
 
-pub fn get_signing_key(secret: &str, loc: &str, t: &Timestamp, service_type: &str) -> Vec<u8> {
-    let date = sum_hmac(format!("AWS4{secret}").as_bytes(), t.format(YYYYMMDD).to_string().as_bytes());
-    let location = sum_hmac(&date, loc.as_bytes());
-    let service = sum_hmac(&location, service_type.as_bytes());
-    sum_hmac(&service, b"aws4_request")
-}
+impl<'a> SigningScope<'a> {
+    pub fn new(location: &'a str, time: &'a Timestamp, service_type: &'a str) -> SigningScope<'a> {
+        SigningScope { location, time, service_type }
+    }
 
-pub fn get_string_to_sign_v4(t: &Timestamp, location: &str, canonical_request: &str, service_type: &str) -> String {
-    let mut s = format!("{}\n{}\n", SIGN_V4_ALGORITHM, t.format(ISO8601_DATE_FORMAT));
-    s.push_str(&get_scope(location, t, service_type));
-    s.push('\n');
-    s.push_str(&hex::encode(sum256(canonical_request.as_bytes())));
-    s
+    /// `<date>/<location>/<service>/aws4_request`
+    pub fn scope(&self) -> String {
+        format!("{}/{}/{}/aws4_request", self.time.format(YYYYMMDD), self.location, self.service_type)
+    }
+
+    pub fn signing_key(&self, secret: &str) -> Vec<u8> {
+        let date = sum_hmac(format!("AWS4{secret}").as_bytes(), self.time.format(YYYYMMDD).to_string().as_bytes());
+        let location = sum_hmac(&date, self.location.as_bytes());
+        let service = sum_hmac(&location, self.service_type.as_bytes());
+        sum_hmac(&service, b"aws4_request")
+    }
+
+    pub fn string_to_sign(&self, canonical_request: &str) -> String {
+        let mut message = format!("{}\n{}\n", SIGN_V4_ALGORITHM, self.time.format(ISO8601_DATE_FORMAT));
+        message.push_str(&self.scope());
+        message.push('\n');
+        message.push_str(&hex::encode(sum256(canonical_request.as_bytes())));
+        message
+    }
+
+    /// The hex signature of a canonical request.
+    pub fn signature(&self, secret: &str, canonical_request: &str) -> String {
+        hex::encode(sum_hmac(&self.signing_key(secret), self.string_to_sign(canonical_request).as_bytes()))
+    }
 }
 
 fn canonical_request(request: &SignRequest, canon_headers: &str, signed_headers: &str, hashed_payload: &str) -> String {
@@ -164,64 +184,56 @@ impl<'a> SignParams<'a> {
 /// SignV4 signs the request (adds Authorization, X-Amz-Date, X-Amz-Security-Token headers).
 /// `req` must already carry the `X-Amz-Content-Sha256` header when payload hashing is wanted;
 /// `payloadHash` is its value.
-pub fn sign_v4(request: &mut SignRequest, access_key_id: &str, secret_access_key: &str, session_token: &str, location: &str, payload_hash: &str, t: Timestamp) {
-    sign_v4_with(request, &SignParams::new(access_key_id, secret_access_key, session_token, location), "s3", payload_hash, t)
-}
-
-pub fn sign_v4_with_service_type(request: &mut SignRequest, access_key_id: &str, secret_access_key: &str, session_token: &str, location: &str, service_type: &str, payload_hash: &str, t: Timestamp) {
-    sign_v4_with(request, &SignParams::new(access_key_id, secret_access_key, session_token, location), service_type, payload_hash, t)
+pub fn sign_v4(request: &mut SignRequest, params: &SignParams<'_>, payload_hash: &str, time: Timestamp) {
+    sign_v4_with(request, params, "s3", payload_hash, time)
 }
 
 /// SignV4 for any service (`s3`, `sts`, ...).
-pub(crate) fn sign_v4_with(request: &mut SignRequest, p: &SignParams<'_>, service_type: &str, payload_hash: &str, t: Timestamp) {
-    if p.is_anonymous() {
+pub fn sign_v4_with(request: &mut SignRequest, params: &SignParams<'_>, service_type: &str, payload_hash: &str, time: Timestamp) {
+    if params.is_anonymous() {
         return;
     }
-    request.set_header("X-Amz-Date", &t.format(ISO8601_DATE_FORMAT).to_string());
-    if !p.session_token.is_empty() {
-        request.set_header("X-Amz-Security-Token", p.session_token);
+    request.set_header("X-Amz-Date", &time.format(ISO8601_DATE_FORMAT).to_string());
+    if !params.session_token.is_empty() {
+        request.set_header("X-Amz-Security-Token", params.session_token);
     }
     let (canon_headers, signed_headers) = canonical_headers(request, &[], true);
     let canon_req = canonical_request(request, &canon_headers, &signed_headers, payload_hash);
-    let string_to_sign = get_string_to_sign_v4(&t, p.location, &canon_req, service_type);
-    let key = get_signing_key(p.secret_access_key, p.location, &t, service_type);
-    let signature = hex::encode(sum_hmac(&key, string_to_sign.as_bytes()));
-    let scope = get_scope(p.location, &t, service_type);
-    let auth = format!("{} Credential={}/{}, SignedHeaders={}, Signature={}", SIGN_V4_ALGORITHM, p.access_key_id, scope, signed_headers, signature);
+    let scope = SigningScope::new(params.location, &time, service_type);
+    let signature = scope.signature(params.secret_access_key, &canon_req);
+    let auth = format!("{} Credential={}/{}, SignedHeaders={}, Signature={}", SIGN_V4_ALGORITHM, params.access_key_id, scope.scope(), signed_headers, signature);
     request.set_header("Authorization", &auth);
 }
 
 /// PreSignV4 presigns the request; returns the full query (including the signature) to append.
 /// `extraHeaders` are additionally signed (and must be sent by the user of the URL).
-pub fn pre_sign_v4(request: &SignRequest, p: &SignParams<'_>, expires: i64, t: Timestamp) -> Vec<(String, String)> {
-    if p.is_anonymous() {
+pub fn pre_sign_v4(request: &SignRequest, params: &SignParams<'_>, expires: i64, time: Timestamp) -> Vec<(String, String)> {
+    if params.is_anonymous() {
         return request.query.clone();
     }
-    let credential = format!("{}/{}", p.access_key_id, get_scope(p.location, &t, "s3"));
-    let mut r = request.clone();
-    let (_, signed_headers) = canonical_headers(&r, &[], true);
-    r.query.push(("X-Amz-Algorithm".into(), SIGN_V4_ALGORITHM.into()));
-    r.query.push(("X-Amz-Credential".into(), credential));
-    r.query.push(("X-Amz-Date".into(), t.format(ISO8601_DATE_FORMAT).to_string()));
-    r.query.push(("X-Amz-Expires".into(), expires.to_string()));
-    r.query.push(("X-Amz-SignedHeaders".into(), signed_headers));
-    if !p.session_token.is_empty() {
-        r.query.push(("X-Amz-Security-Token".into(), p.session_token.into()));
+    let scope = SigningScope::new(params.location, &time, "s3");
+    let credential = format!("{}/{}", params.access_key_id, scope.scope());
+    let mut signed = request.clone();
+    let (_, signed_headers) = canonical_headers(&signed, &[], true);
+    signed.query.push(("X-Amz-Algorithm".into(), SIGN_V4_ALGORITHM.into()));
+    signed.query.push(("X-Amz-Credential".into(), credential));
+    signed.query.push(("X-Amz-Date".into(), time.format(ISO8601_DATE_FORMAT).to_string()));
+    signed.query.push(("X-Amz-Expires".into(), expires.to_string()));
+    signed.query.push(("X-Amz-SignedHeaders".into(), signed_headers));
+    if !params.session_token.is_empty() {
+        signed.query.push(("X-Amz-Security-Token".into(), params.session_token.into()));
     }
-    let (canon_headers, signed_headers) = canonical_headers(&r, &[], true);
-    let canon_req = canonical_request(&r, &canon_headers, &signed_headers, UNSIGNED_PAYLOAD);
-    let string_to_sign = get_string_to_sign_v4(&t, p.location, &canon_req, "s3");
-    let key = get_signing_key(p.secret_access_key, p.location, &t, "s3");
-    let signature = hex::encode(sum_hmac(&key, string_to_sign.as_bytes()));
-    r.query.push(("X-Amz-Signature".into(), signature));
-    r.query
+    let (canon_headers, signed_headers) = canonical_headers(&signed, &[], true);
+    let canon_req = canonical_request(&signed, &canon_headers, &signed_headers, UNSIGNED_PAYLOAD);
+    signed.query.push(("X-Amz-Signature".into(), scope.signature(params.secret_access_key, &canon_req)));
+    signed.query
 }
 
 /// Seed signature of a streaming (aws-chunked) request: signs the headers with the streaming
 /// payload marker and returns the seed signature.
-pub fn streaming_sign_v4(request: &mut SignRequest, p: &SignParams<'_>, t: Timestamp) -> String {
+pub fn streaming_sign_v4(request: &mut SignRequest, params: &SignParams<'_>, time: Timestamp) -> String {
     request.set_header("X-Amz-Content-Sha256", STREAMING_SIGN_ALGORITHM);
-    sign_v4_with(request, p, "s3", STREAMING_SIGN_ALGORITHM, t);
+    sign_v4_with(request, params, "s3", STREAMING_SIGN_ALGORITHM, time);
     let auth = request.header("Authorization").unwrap_or("").to_string();
     auth.rsplit("Signature=").next().unwrap_or("").to_string()
 }
@@ -230,28 +242,28 @@ pub fn streaming_sign_v4(request: &mut SignRequest, p: &SignParams<'_>, t: Times
 pub struct StreamingChunker {
     secret: String,
     location: String,
-    t: Timestamp,
+    time: Timestamp,
     prev_signature: String,
 }
 
 impl StreamingChunker {
-    pub fn new(secret: &str, location: &str, t: Timestamp, seed_signature: &str) -> StreamingChunker {
-        StreamingChunker { secret: secret.to_string(), location: location.to_string(), t, prev_signature: seed_signature.to_string() }
+    pub fn new(secret: &str, location: &str, time: Timestamp, seed_signature: &str) -> StreamingChunker {
+        StreamingChunker { secret: secret.to_string(), location: location.to_string(), time, prev_signature: seed_signature.to_string() }
     }
 
     /// Frames one chunk (empty `data` produces the final zero-length chunk).
     pub fn chunk(&mut self, data: &[u8]) -> Vec<u8> {
-        let scope = get_scope(&self.location, &self.t, "s3");
+        let scope = SigningScope::new(&self.location, &self.time, "s3");
         let sts = format!(
             "{}\n{}\n{}\n{}\n{}\n{}",
             STREAMING_PAYLOAD_HDR,
-            self.t.format(ISO8601_DATE_FORMAT),
-            scope,
+            self.time.format(ISO8601_DATE_FORMAT),
+            scope.scope(),
             self.prev_signature,
             EMPTY_SHA256,
             hex::encode(sum256(data))
         );
-        let key = get_signing_key(&self.secret, &self.location, &self.t, "s3");
+        let key = scope.signing_key(&self.secret);
         let signal = hex::encode(sum_hmac(&key, sts.as_bytes()));
         self.prev_signature = signal.clone();
         let mut out = Vec::with_capacity(data.len() + 100);
@@ -291,18 +303,18 @@ fn is_v2_sub_resource(key: &str) -> bool {
 }
 
 fn string_to_sign_v2(request: &SignRequest, expires_or_date: &str) -> String {
-    let mut s = String::new();
-    s.push_str(&request.method);
-    s.push('\n');
-    s.push_str(request.header("Content-Md5").unwrap_or(""));
-    s.push('\n');
-    s.push_str(request.header("Content-Type").unwrap_or(""));
-    s.push('\n');
-    s.push_str(expires_or_date);
-    s.push('\n');
-    s.push_str(&canonical_amz_headers_v2(request));
-    s.push_str(&canonical_resource_v2(request));
-    s
+    let mut text = String::new();
+    text.push_str(&request.method);
+    text.push('\n');
+    text.push_str(request.header("Content-Md5").unwrap_or(""));
+    text.push('\n');
+    text.push_str(request.header("Content-Type").unwrap_or(""));
+    text.push('\n');
+    text.push_str(expires_or_date);
+    text.push('\n');
+    text.push_str(&canonical_amz_headers_v2(request));
+    text.push_str(&canonical_resource_v2(request));
+    text
 }
 
 /// The x-amz-* headers of a V2 string to sign: lower-cased, sorted, values of one header joined by commas.
@@ -311,15 +323,15 @@ fn canonical_amz_headers_v2(request: &SignRequest) -> String {
         .headers
         .iter()
         .filter(|(k, _)| k.to_lowercase().starts_with("x-amz-"))
-        .map(|(k, v)| (k.to_lowercase(), v.trim().to_string()))
+        .map(|(k, value)| (k.to_lowercase(), value.trim().to_string()))
         .collect();
     // stable: values of one header keep the order in which they were added
-    amz.sort_by(|a, b| a.0.cmp(&b.0));
+    amz.sort_by(|left, right| left.0.cmp(&right.0));
     let mut merged: Vec<(String, Vec<String>)> = Vec::new();
-    for (k, v) in amz {
+    for (k, value) in amz {
         match merged.last_mut() {
-            Some((lk, vs)) if *lk == k => vs.push(v),
-            _ => merged.push((k, vec![v])),
+            Some((lk, vs)) if *lk == k => vs.push(value),
+            _ => merged.push((k, vec![value])),
         }
     }
     merged.iter().map(|(k, vs)| format!("{}:{}\n", k, vs.join(","))).collect()
@@ -327,31 +339,31 @@ fn canonical_amz_headers_v2(request: &SignRequest) -> String {
 
 /// The resource of a V2 string to sign: the encoded path plus the signed sub-resources of the query.
 fn canonical_resource_v2(request: &SignRequest) -> String {
-    let mut s = encode_path(&request.path).replace("%2F", "/");
+    let mut resource = encode_path(&request.path).replace("%2F", "/");
     let mut sub: Vec<&(String, String)> = request.query.iter().filter(|(k, _)| is_v2_sub_resource(k)).collect();
     sub.sort();
     if !sub.is_empty() {
-        s.push('?');
-        let parts: Vec<String> = sub.iter().map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{k}={v}") }).collect();
-        s.push_str(&parts.join("&"));
+        resource.push('?');
+        let parts: Vec<String> = sub.iter().map(|(k, value)| if value.is_empty() { k.clone() } else { format!("{k}={value}") }).collect();
+        resource.push_str(&parts.join("&"));
     }
-    s
+    resource
 }
 
 /// SignV2 signs the request with signature V2 (adds Date and Authorization).
 /// `req.path` must be the *resource* path: for virtual hosted style requests it must already
 /// have the bucket prepended (callers pass `resourcePath`).
-pub fn sign_v2(request: &mut SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, t: Timestamp) {
+pub fn sign_v2(request: &mut SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, timestamp: Timestamp) {
     if access_key_id.is_empty() || secret_access_key.is_empty() {
         return;
     }
-    let date = t.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+    let date = timestamp.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
     request.set_header("Date", &date);
-    let mut r = request.clone();
-    r.path = resource_path.to_string();
+    let mut signed = request.clone();
+    signed.path = resource_path.to_string();
     // The Date slot of the string to sign is empty when x-amz-date is present.
-    let slot = if r.header("X-Amz-Date").is_some() { "" } else { date.as_str() };
-    let sts = string_to_sign_v2(&r, slot);
+    let slot = if signed.header("X-Amz-Date").is_some() { "" } else { date.as_str() };
+    let sts = string_to_sign_v2(&signed, slot);
     let signal = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, hmac_sha1(secret_access_key.as_bytes(), sts.as_bytes()));
     request.set_header("Authorization", &format!("{SIGN_V2_ALGORITHM} {access_key_id}:{signal}"));
 }
@@ -361,15 +373,15 @@ pub fn pre_sign_v2(request: &SignRequest, resource_path: &str, access_key_id: &s
     if access_key_id.is_empty() || secret_access_key.is_empty() {
         return request.query.clone();
     }
-    let mut r = request.clone();
-    r.path = resource_path.to_string();
-    let sts = string_to_sign_v2(&r, &expires.to_string());
+    let mut signed = request.clone();
+    signed.path = resource_path.to_string();
+    let sts = string_to_sign_v2(&signed, &expires.to_string());
     let signal = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, hmac_sha1(secret_access_key.as_bytes(), sts.as_bytes()));
-    let mut q = request.query.clone();
-    q.push(("AWSAccessKeyId".into(), access_key_id.into()));
-    q.push(("Expires".into(), expires.to_string()));
-    q.push(("Signature".into(), signal));
-    q
+    let mut query_pairs = request.query.clone();
+    query_pairs.push(("AWSAccessKeyId".into(), access_key_id.into()));
+    query_pairs.push(("Expires".into(), expires.to_string()));
+    query_pairs.push(("Signature".into(), signal));
+    query_pairs
 }
 
 fn hmac_sha1(key: &[u8], data: &[u8]) -> Vec<u8> {

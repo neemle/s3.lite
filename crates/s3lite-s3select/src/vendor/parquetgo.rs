@@ -77,20 +77,20 @@ impl Value {
     pub(crate) fn to_any(&self) -> sql::Any {
         match self {
             Value::Null => None,
-            Value::Bool(b) => Some(Arc::new(*b)),
-            Value::Int32(v) => Some(Arc::new(*v as i64)),
-            Value::Int64(v) => Some(Arc::new(*v)),
-            Value::Int96(v) => Some(Arc::new(String::from_utf8_lossy(&v[..]).into_owned())),
-            Value::Float32(v) => Some(Arc::new(*v as f64)),
-            Value::Float64(v) => Some(Arc::new(*v)),
-            Value::Bytes(v) => Some(Arc::new(String::from_utf8_lossy(v).into_owned())),
+            Value::Bool(flag) => Some(Arc::new(*flag)),
+            Value::Int32(value) => Some(Arc::new(*value as i64)),
+            Value::Int64(value) => Some(Arc::new(*value)),
+            Value::Int96(value) => Some(Arc::new(String::from_utf8_lossy(&value[..]).into_owned())),
+            Value::Float32(value) => Some(Arc::new(*value as f64)),
+            Value::Float64(value) => Some(Arc::new(*value)),
+            Value::Bytes(value) => Some(Arc::new(String::from_utf8_lossy(value).into_owned())),
             Value::Array(vs) => {
-                let a: Vec<sql::Any> = vs.iter().map(Value::to_any).collect();
-                Some(Arc::new(a))
+                let items: Vec<sql::Any> = vs.iter().map(Value::to_any).collect();
+                Some(Arc::new(items))
             }
             Value::Map(kv) => {
-                let a: Vec<(sql::Any, sql::Any)> = kv.iter().map(|(k, v)| (k.to_any(), v.to_any())).collect();
-                Some(Arc::new(a))
+                let entries: Vec<(sql::Any, sql::Any)> = kv.iter().map(|(k, value)| (k.to_any(), value.to_any())).collect();
+                Some(Arc::new(entries))
             }
         }
     }
@@ -124,7 +124,7 @@ pub(crate) struct FileReader {
 /// validated, so a damaged file can panic it: that is reported as an error of the request, not a panic of the caller.
 pub(crate) fn new_file_reader_from_bytes(buffer: Vec<u8>) -> Result<FileReader> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| load_file(buffer))) {
-        Ok(r) => r,
+        Ok(reader) => reader,
         Err(_) => Err(anyhow!("parquet: damaged file (a page could not be decoded)")),
     }
 }
@@ -138,10 +138,10 @@ fn load_file(buffer: Vec<u8>) -> Result<FileReader> {
     Ok(FileReader { columns, rows: out.into_iter() })
 }
 
-fn column_of(c: &::parquet::schema::types::ColumnDescPtr) -> Column {
-    let flat = c.path().parts().join(".");
-    let t = c.self_type();
-    let info = t.get_basic_info();
+fn column_of(column: &::parquet::schema::types::ColumnDescPtr) -> Column {
+    let flat = column.path().parts().join(".");
+    let schema_type = column.self_type();
+    let info = schema_type.get_basic_info();
     let ct: Option<i32> = {
         let ct = info.converted_type();
         if ct == ::parquet::basic::ConvertedType::NONE { None } else { Some(converted_type_num(ct)) }
@@ -156,14 +156,14 @@ fn scan_rows(reader: &SerializedFileReader<Bytes>) -> Result<Vec<Result<HashMap<
     for row in reader.get_row_iter(None)? {
         match row {
             Ok(row) => {
-                let mut m = HashMap::new();
-                flatten_row("", &row, &mut m);
-                out.push(Ok(m));
+                let mut map = HashMap::new();
+                flatten_row("", &row, &mut map);
+                out.push(Ok(map));
             }
             // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
             // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
-            Err(e) => {
-                out.push(Err(e.into()));
+            Err(error) => {
+                out.push(Err(error.into()));
                 break;
             }
         }
@@ -180,7 +180,7 @@ impl FileReader {
     /// NextRow reads the next row as a map flatName -> value; at the end returns io.EOF.
     pub(crate) fn next_row(&mut self) -> Result<HashMap<String, Value>> {
         match self.rows.next() {
-            Some(r) => r,
+            Some(row) => row,
             None => Err(anyhow::Error::new(s3lite_errkit::StreamEnd)),
         }
     }
@@ -191,7 +191,7 @@ fn flatten_row(prefix: &str, row: &Row, out: &mut HashMap<String, Value>) {
     for (name, field) in row.get_column_iter() {
         let key = if prefix.is_empty() { name.clone() } else { format!("{prefix}.{name}") };
         match field {
-            Field::Group(g) => flatten_row(&key, g, out),
+            Field::Group(group) => flatten_row(&key, group, out),
             f => {
                 out.insert(key, convert_field(f));
             }
@@ -202,45 +202,45 @@ fn flatten_row(prefix: &str, row: &Row, out: &mut HashMap<String, Value>) {
 fn convert_field(f: &Field) -> Value {
     match f {
         Field::Null => Value::Null,
-        Field::Bool(b) => Value::Bool(*b),
-        Field::Byte(v) => Value::Int32(*v as i32),
-        Field::Short(v) => Value::Int32(*v as i32),
-        Field::Int(v) => Value::Int32(*v),
-        Field::Long(v) => Value::Int64(*v),
-        Field::UByte(v) => Value::Int32(*v as i32),
-        Field::UShort(v) => Value::Int32(*v as i32),
-        Field::UInt(v) => Value::Int32(*v as i32),
-        Field::ULong(v) => Value::Int64(*v as i64),
-        Field::Float(v) => Value::Float32(*v),
-        Field::Double(v) => Value::Float64(*v),
-        Field::Str(s) => Value::Bytes(s.as_bytes().to_vec()),
-        Field::Bytes(b) => Value::Bytes(b.data().to_vec()),
-        Field::Date(d) => Value::Int32(*d),
-        Field::TimestampMillis(t) => Value::Int64(*t),
-        Field::TimestampMicros(t) => Value::Int64(*t),
-        Field::Decimal(d) => Value::Bytes(d.data().to_vec()),
-        Field::Group(g) => {
-            let mut m = HashMap::new();
-            flatten_row("", g, &mut m);
-            Value::Array(m.into_values().collect())
+        Field::Bool(flag) => Value::Bool(*flag),
+        Field::Byte(value) => Value::Int32(*value as i32),
+        Field::Short(value) => Value::Int32(*value as i32),
+        Field::Int(value) => Value::Int32(*value),
+        Field::Long(value) => Value::Int64(*value),
+        Field::UByte(value) => Value::Int32(*value as i32),
+        Field::UShort(value) => Value::Int32(*value as i32),
+        Field::UInt(value) => Value::Int32(*value as i32),
+        Field::ULong(value) => Value::Int64(*value as i64),
+        Field::Float(value) => Value::Float32(*value),
+        Field::Double(value) => Value::Float64(*value),
+        Field::Str(text) => Value::Bytes(text.as_bytes().to_vec()),
+        Field::Bytes(bytes) => Value::Bytes(bytes.data().to_vec()),
+        Field::Date(date) => Value::Int32(*date),
+        Field::TimestampMillis(time) => Value::Int64(*time),
+        Field::TimestampMicros(time) => Value::Int64(*time),
+        Field::Decimal(decimal) => Value::Bytes(decimal.data().to_vec()),
+        Field::Group(group) => {
+            let mut map = HashMap::new();
+            flatten_row("", group, &mut map);
+            Value::Array(map.into_values().collect())
         }
-        Field::ListInternal(l) => Value::Array(l.elements().iter().map(convert_field).collect()),
-        Field::MapInternal(m) => Value::Map(m.entries().iter().map(|(k, v)| (convert_field(k), convert_field(v))).collect()),
+        Field::ListInternal(list) => Value::Array(list.elements().iter().map(convert_field).collect()),
+        Field::MapInternal(map) => Value::Map(map.entries().iter().map(|(k, value)| (convert_field(k), convert_field(value))).collect()),
         _ => Value::Null,
     }
 }
 
-fn convert_logical(l: &::parquet::basic::LogicalType) -> Option<parquet::LogicalType> {
-    use ::parquet::basic::LogicalType as L;
-    match l {
-        L::Date => Some(parquet::LogicalType { date: true, ..Default::default() }),
-        L::String => Some(parquet::LogicalType::default()),
-        L::Timestamp(ts) => {
-            use ::parquet::basic::TimeUnit as U;
+fn convert_logical(logical: &::parquet::basic::LogicalType) -> Option<parquet::LogicalType> {
+    use ::parquet::basic::LogicalType as ParquetLogical;
+    match logical {
+        ParquetLogical::Date => Some(parquet::LogicalType { date: true, ..Default::default() }),
+        ParquetLogical::String => Some(parquet::LogicalType::default()),
+        ParquetLogical::Timestamp(ts) => {
+            use ::parquet::basic::TimeUnit as ParquetUnit;
             let kind = match ts.unit {
-                U::MILLIS => 1,
-                U::MICROS => 2,
-                U::NANOS => 3,
+                ParquetUnit::MILLIS => 1,
+                ParquetUnit::MICROS => 2,
+                ParquetUnit::NANOS => 3,
             };
             Some(parquet::LogicalType { timestamp: Some(parquet::TimestampType { is_adjusted_to_utc: ts.is_adjusted_to_u_t_c, unit: parquet::TimeUnit { kind } }), ..Default::default() })
         }
@@ -249,30 +249,30 @@ fn convert_logical(l: &::parquet::basic::LogicalType) -> Option<parquet::Logical
 }
 
 fn converted_type_num(ct: ::parquet::basic::ConvertedType) -> i32 {
-    use ::parquet::basic::ConvertedType as C;
+    use ::parquet::basic::ConvertedType as ParquetConverted;
     match ct {
-        C::NONE => 0,
-        C::UTF8 => 0,
-        C::MAP => 1,
-        C::MAP_KEY_VALUE => 2,
-        C::LIST => 3,
-        C::ENUM => 4,
-        C::DECIMAL => 5,
-        C::DATE => 6,
-        C::TIME_MILLIS => 7,
-        C::TIME_MICROS => 8,
-        C::TIMESTAMP_MILLIS => 9,
-        C::TIMESTAMP_MICROS => 10,
-        C::UINT_8 => 11,
-        C::UINT_16 => 12,
-        C::UINT_32 => 13,
-        C::UINT_64 => 14,
-        C::INT_8 => 15,
-        C::INT_16 => 16,
-        C::INT_32 => 17,
-        C::INT_64 => 18,
-        C::JSON => 19,
-        C::BSON => 20,
-        C::INTERVAL => 21,
+        ParquetConverted::NONE => 0,
+        ParquetConverted::UTF8 => 0,
+        ParquetConverted::MAP => 1,
+        ParquetConverted::MAP_KEY_VALUE => 2,
+        ParquetConverted::LIST => 3,
+        ParquetConverted::ENUM => 4,
+        ParquetConverted::DECIMAL => 5,
+        ParquetConverted::DATE => 6,
+        ParquetConverted::TIME_MILLIS => 7,
+        ParquetConverted::TIME_MICROS => 8,
+        ParquetConverted::TIMESTAMP_MILLIS => 9,
+        ParquetConverted::TIMESTAMP_MICROS => 10,
+        ParquetConverted::UINT_8 => 11,
+        ParquetConverted::UINT_16 => 12,
+        ParquetConverted::UINT_32 => 13,
+        ParquetConverted::UINT_64 => 14,
+        ParquetConverted::INT_8 => 15,
+        ParquetConverted::INT_16 => 16,
+        ParquetConverted::INT_32 => 17,
+        ParquetConverted::INT_64 => 18,
+        ParquetConverted::JSON => 19,
+        ParquetConverted::BSON => 20,
+        ParquetConverted::INTERVAL => 21,
     }
 }

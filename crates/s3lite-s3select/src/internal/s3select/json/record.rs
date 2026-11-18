@@ -40,40 +40,40 @@ impl sql::Record for Record {
 
     /// Reset the record.
     fn reset(&mut self) {
-        let r = self;
-        if !r.kvs.0.is_empty() {
-            r.kvs.0.truncate(0);
+        let record = self;
+        if !record.kvs.0.is_empty() {
+            record.kvs.0.truncate(0);
         }
     }
 
     /// Clone the record and if possible use the destination provided.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
-        let r = self;
+        let record = self;
         let mut other = reuse_record(destination);
         if !other.kvs.0.is_empty() {
             other.kvs.0.truncate(0);
         }
-        other.kvs.0.extend(r.kvs.0.iter().cloned());
+        other.kvs.0.extend(record.kvs.0.iter().cloned());
         other
     }
 
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
-        let Some(v) = sql_to_json_value(&value)? else {
+        let Some(value) = sql_to_json_value(&value)? else {
             // Go returns r itself.
             return Ok(self);
         };
 
         let name = name.replace('*', "__ALL__");
-        self.kvs.0.push(jstream::KV { key: name, value: v });
+        self.kvs.0.push(jstream::KV { key: name, value: value });
         Ok(self)
     }
 
     /// WriteCSV - encodes to CSV data.
     fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
-        let r = self;
+        let record = self;
         let mut csv_record: Vec<String> = Vec::new();
-        for kv in r.kvs.0.iter() {
+        for kv in record.kvs.0.iter() {
             csv_record.push(csv_column_value(&kv.value)?);
         }
 
@@ -89,26 +89,26 @@ impl sql::Record for Record {
 
     /// Raw - returns the underlying representation.
     fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let r = self;
-        (r.select_format, Some(Arc::new(r.kvs.clone())))
+        let record = self;
+        (record.select_format, Some(Arc::new(record.kvs.clone())))
     }
 
     /// WriteJSON - encodes to JSON data.
     fn write_json(&self, writer: &mut dyn Write) -> Result<()> {
-        let r = self;
+        let record = self;
         // json.NewEncoder(writer).Encode(r.KVS): KVS has MarshalJSON; Encode appends '\n'.
-        let b = r.kvs.marshal_json()?;
-        writer.write_all(&b)?;
+        let bytes = record.kvs.marshal_json()?;
+        writer.write_all(&bytes)?;
         writer.write_all(b"\n")?;
         Ok(())
     }
 
     /// Replace the underlying buffer of json data.
     fn replace(&mut self, k: sql::Any) -> Result<()> {
-        let r = self;
+        let record = self;
         match k.as_ref().and_then(|k| k.downcast_ref::<jstream::KVS>()) {
-            Some(v) => {
-                r.kvs = v.clone();
+            Some(value) => {
+                record.kvs = value.clone();
                 Ok(())
             }
             None => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&k))), // %T
@@ -127,14 +127,14 @@ pub(crate) fn reuse_record(destination: Option<Box<dyn sql::Record>>) -> Box<Rec
 
 /// sqlToJSONValue - the JSON value of a sql.Value; None for a missing value (nothing is set then).
 fn sql_to_json_value(value: &sql::Value) -> Result<Option<serde_json::Value>> {
-    if let Some(v) = scalar_to_json(value) {
-        return Ok(Some(v));
+    if let Some(json) = scalar_to_json(value) {
+        return Ok(Some(json));
     }
     if value.is_missing() {
         return Ok(None);
     }
-    if let Some(b) = value.to_bytes() {
-        return Ok(Some(bytes_to_json(&b)));
+    if let Some(bytes) = value.to_bytes() {
+        return Ok(Some(bytes_to_json(&bytes)));
     }
     if let Some(arr) = value.to_array() {
         return Ok(Some(serde_json::Value::Array(arr.iter().map(sql_value_to_json).collect())));
@@ -144,8 +144,8 @@ fn sql_to_json_value(value: &sql::Value) -> Result<Option<serde_json::Value>> {
 
 // the JSON value of the scalar sql values (bool, number, timestamp, string, null)
 fn scalar_to_json(value: &sql::Value) -> Option<serde_json::Value> {
-    if let Some(b) = value.to_bool() {
-        return Some(serde_json::Value::Bool(b));
+    if let Some(flag) = value.to_bool() {
+        return Some(serde_json::Value::Bool(flag));
     }
     if let Some(f) = value.to_float() {
         return Some(serde_json::Number::from_f64(f).map_or(serde_json::Value::Null, serde_json::Value::Number));
@@ -153,11 +153,11 @@ fn scalar_to_json(value: &sql::Value) -> Option<serde_json::Value> {
     if let Some(i) = value.to_int() {
         return Some(serde_json::Value::from(i));
     }
-    if let Some(t) = value.to_timestamp() {
-        return Some(serde_json::Value::String(sql::format_sql_timestamp(t)));
+    if let Some(time) = value.to_timestamp() {
+        return Some(serde_json::Value::String(sql::format_sql_timestamp(time)));
     }
-    if let Some(s) = value.to_string() {
-        return Some(serde_json::Value::String(s));
+    if let Some(text) = value.to_string() {
+        return Some(serde_json::Value::String(text));
     }
     value.is_null().then_some(serde_json::Value::Null)
 }
@@ -174,9 +174,9 @@ fn bytes_to_json(bytes: &[u8]) -> serde_json::Value {
 }
 
 /// sqlValueToJSON converts a sql.Value (as found in an array) to the JSON value json.Marshal would produce for it.
-fn sql_value_to_json(v: &sql::Value) -> serde_json::Value {
-    match v.marshal_json() {
-        Ok(b) => serde_json::from_slice::<serde_json::Value>(&b).unwrap_or(serde_json::Value::Null),
+fn sql_value_to_json(value: &sql::Value) -> serde_json::Value {
+    match value.marshal_json() {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or(serde_json::Value::Null),
         Err(_) => serde_json::Value::Null,
     }
 }
@@ -188,20 +188,20 @@ pub(crate) fn new_record(f: sql::SelectObjectFormat) -> Record {
 
 /// csvColumnValue is the type switch of Record.WriteCSV: float64 / int64 / bool / string / nil / []any are written, a
 /// nested object (jstream.KVS) is "Cannot marshal unhandled type".
-fn csv_column_value(v: &serde_json::Value) -> Result<String> {
-    Ok(match v {
+fn csv_column_value(value: &serde_json::Value) -> Result<String> {
+    Ok(match value {
         serde_json::Value::Number(val) => match (val.as_i64(), val.as_u64()) {
             (Some(i), _) => format!("{i}"),
-            (None, Some(u)) => format!("{u}"),
+            (None, Some(unsigned)) => format!("{unsigned}"),
             _ => json_float(val.as_f64().unwrap_or(0.0)),
         },
         serde_json::Value::String(val) => val.clone(),
         serde_json::Value::Bool(val) => format!("{val}"),
         serde_json::Value::Null => String::new(),
         serde_json::Value::Array(_) => {
-            let mut b = Vec::new();
-            jstream::go_marshal_value(v, &mut b)?;
-            String::from_utf8_lossy(&b).into_owned()
+            let mut bytes = Vec::new();
+            jstream::go_marshal_value(value, &mut bytes)?;
+            String::from_utf8_lossy(&bytes).into_owned()
         }
         serde_json::Value::Object(_) => return Err(anyhow!("Cannot marshal unhandled type: jstream.KVS")),
     })
@@ -230,8 +230,8 @@ pub(crate) fn json_float(f: f64) -> String {
     if fmt == b'e' {
         // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
         // cleans up from e-07 to e-7.
-        let s = format!("{f:e}");
-        let (mant, exp) = s.split_once('e').unwrap();
+        let text = format!("{f:e}");
+        let (mant, exp) = text.split_once('e').unwrap();
         let exp: i32 = exp.parse().unwrap();
         if exp < 0 {
             return format!("{}e-{}", mant, -exp);
@@ -245,11 +245,11 @@ pub(crate) fn json_float(f: f64) -> String {
 fn go_type_name(k: &sql::Any) -> &'static str {
     match k.as_ref() {
         None => "<nil>",
-        Some(v) if v.is::<f64>() => "float64",
-        Some(v) if v.is::<i64>() => "int64",
-        Some(v) if v.is::<String>() => "string",
-        Some(v) if v.is::<bool>() => "bool",
-        Some(v) if v.is::<Vec<u8>>() => "[]uint8",
+        Some(value) if value.is::<f64>() => "float64",
+        Some(value) if value.is::<i64>() => "int64",
+        Some(value) if value.is::<String>() => "string",
+        Some(value) if value.is::<bool>() => "bool",
+        Some(value) if value.is::<Vec<u8>>() => "[]uint8",
         _ => "<unknown>",
     }
 }

@@ -68,9 +68,9 @@ impl BytesBuffer {
 }
 
 impl std::io::Write for BytesBuffer {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.buf.extend_from_slice(p);
-        Ok(p.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {

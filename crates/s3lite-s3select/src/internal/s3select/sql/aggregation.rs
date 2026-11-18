@@ -41,11 +41,11 @@ impl FuncExpr {
     // current row and stores the result.
     //
     // On success, it returns (nil, nil).
-    pub(crate) fn eval_aggregation_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn eval_aggregation_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         // It is assumed that this function is called only when
         // `e` is an aggregation function.
         let func_name = self.get_function_name();
-        let Some(mut arg_val) = self.eval_aggregation_arg(&func_name, r, table_alias)? else {
+        let Some(mut arg_val) = self.eval_aggregation_arg(&func_name, record, table_alias)? else {
             return Ok(());
         };
         infer_numeric_agg_arg(&func_name, &mut arg_val)?;
@@ -57,7 +57,7 @@ impl FuncExpr {
     // evalAggregationArg - evaluates the argument of the aggregation. Returns None
     // when this row does not update the aggregation (COUNT(*) is counted here,
     // a null argument leaves the aggregation unchanged).
-    fn eval_aggregation_arg(&self, func_name: &str, r: Option<&dyn Record>, table_alias: &str) -> Result<Option<Box<Value>>> {
+    fn eval_aggregation_arg(&self, func_name: &str, record: Option<&dyn Record>, table_alias: &str) -> Result<Option<Box<Value>>> {
         let val = if AGG_FN_COUNT == func_name {
             let count = self.count.as_ref().unwrap();
             if count.star_arg {
@@ -65,10 +65,10 @@ impl FuncExpr {
                 self.aggregate.borrow_mut().as_mut().unwrap().running_count += 1;
                 return Ok(None);
             }
-            count.expr_arg.as_ref().unwrap().eval_node(r, table_alias)?
+            count.expr_arg.as_ref().unwrap().eval_node(record, table_alias)?
         } else {
             // Evaluate the (only) argument
-            self.s_func.as_ref().unwrap().args_list[0].eval_node(r, table_alias)?
+            self.s_func.as_ref().unwrap().args_list[0].eval_node(record, table_alias)?
         };
         // E.g. the column or field does not exist in the record - in all such
         // cases the aggregation is not updated.
@@ -119,50 +119,50 @@ fn add_to_running_sum(aggregate: &mut AggVal, arg_val: &mut Box<Value>) -> Resul
 }
 
 impl AliasedExpression {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.expression.as_ref().unwrap().aggregate_row(r, table_alias)
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+        self.expression.as_ref().unwrap().aggregate_row(record, table_alias)
     }
 }
 
 impl Expression {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         for ex in self.and.iter() {
-            ex.aggregate_row(r, table_alias)?;
+            ex.aggregate_row(record, table_alias)?;
         }
         Ok(())
     }
 }
 
 impl ListExpr {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         for ex in self.elements.iter() {
-            ex.aggregate_row(r, table_alias)?;
+            ex.aggregate_row(record, table_alias)?;
         }
         Ok(())
     }
 }
 
 impl AndCondition {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         for ex in self.condition.iter() {
-            ex.aggregate_row(r, table_alias)?;
+            ex.aggregate_row(record, table_alias)?;
         }
         Ok(())
     }
 }
 
 impl Condition {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         if self.operand.is_some() {
-            return self.operand.as_ref().unwrap().aggregate_row(r, table_alias);
+            return self.operand.as_ref().unwrap().aggregate_row(record, table_alias);
         }
-        self.not.as_ref().unwrap().aggregate_row(r, table_alias)
+        self.not.as_ref().unwrap().aggregate_row(record, table_alias)
     }
 }
 
 impl ConditionOperand {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.operand.as_ref().unwrap().aggregate_row(r, table_alias)?;
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+        self.operand.as_ref().unwrap().aggregate_row(record, table_alias)?;
 
         if self.condition_rhs.is_none() {
             return Ok(());
@@ -170,20 +170,20 @@ impl ConditionOperand {
         let rhs = self.condition_rhs.as_ref().unwrap();
 
         if rhs.compare.is_some() {
-            rhs.compare.as_ref().unwrap().operand.as_ref().unwrap().aggregate_row(r, table_alias)
+            rhs.compare.as_ref().unwrap().operand.as_ref().unwrap().aggregate_row(record, table_alias)
         } else if rhs.between.is_some() {
-            rhs.between.as_ref().unwrap().start.as_ref().unwrap().aggregate_row(r, table_alias)?;
-            rhs.between.as_ref().unwrap().end.as_ref().unwrap().aggregate_row(r, table_alias)
+            rhs.between.as_ref().unwrap().start.as_ref().unwrap().aggregate_row(record, table_alias)?;
+            rhs.between.as_ref().unwrap().end.as_ref().unwrap().aggregate_row(record, table_alias)
         } else if rhs.in_.is_some() {
             if rhs.in_.as_ref().unwrap().list_expr.is_some() {
-                return rhs.in_.as_ref().unwrap().list_expr.as_ref().unwrap().aggregate_row(r, table_alias);
+                return rhs.in_.as_ref().unwrap().list_expr.as_ref().unwrap().aggregate_row(record, table_alias);
             }
             Ok(())
         } else if rhs.like.is_some() {
-            rhs.like.as_ref().unwrap().pattern.as_ref().unwrap().aggregate_row(r, table_alias)?;
+            rhs.like.as_ref().unwrap().pattern.as_ref().unwrap().aggregate_row(record, table_alias)?;
             // NOTE: Go would nil-deref here when there is no ESCAPE clause; guard instead.
             match rhs.like.as_ref().unwrap().escape_char.as_ref() {
-                Some(ec) => ec.aggregate_row(r, table_alias),
+                Some(ec) => ec.aggregate_row(record, table_alias),
                 None => Ok(()),
             }
         } else {
@@ -193,52 +193,52 @@ impl ConditionOperand {
 }
 
 impl Operand {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.left.as_ref().unwrap().aggregate_row(r, table_alias)?;
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+        self.left.as_ref().unwrap().aggregate_row(record, table_alias)?;
         for runtime in self.right.iter() {
-            runtime.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
+            runtime.right.as_ref().unwrap().aggregate_row(record, table_alias)?;
         }
         Ok(())
     }
 }
 
 impl MultOp {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.left.as_ref().unwrap().aggregate_row(r, table_alias)?;
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+        self.left.as_ref().unwrap().aggregate_row(record, table_alias)?;
         for runtime in self.right.iter() {
-            runtime.right.as_ref().unwrap().aggregate_row(r, table_alias)?;
+            runtime.right.as_ref().unwrap().aggregate_row(record, table_alias)?;
         }
         Ok(())
     }
 }
 
 impl UnaryTerm {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         if self.negated.is_some() {
-            return self.negated.as_ref().unwrap().term.as_ref().unwrap().aggregate_row(r, table_alias);
+            return self.negated.as_ref().unwrap().term.as_ref().unwrap().aggregate_row(record, table_alias);
         }
-        self.primary.as_ref().unwrap().aggregate_row(r, table_alias)
+        self.primary.as_ref().unwrap().aggregate_row(record, table_alias)
     }
 }
 
 impl PrimaryTerm {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         if self.list_expr.is_some() {
-            return self.list_expr.as_ref().unwrap().aggregate_row(r, table_alias);
+            return self.list_expr.as_ref().unwrap().aggregate_row(record, table_alias);
         } else if self.sub_expression.is_some() {
-            return self.sub_expression.as_ref().unwrap().aggregate_row(r, table_alias);
+            return self.sub_expression.as_ref().unwrap().aggregate_row(record, table_alias);
         } else if self.func_call.is_some() {
-            return self.func_call.as_ref().unwrap().aggregate_row(r, table_alias);
+            return self.func_call.as_ref().unwrap().aggregate_row(record, table_alias);
         }
         Ok(())
     }
 }
 
 impl FuncExpr {
-    pub(crate) fn aggregate_row(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         match self.get_function_name().as_str() {
             AGG_FN_AVG | AGG_FN_SUM | AGG_FN_MAX | AGG_FN_MIN | AGG_FN_COUNT => {
-                return self.eval_aggregation_node(r, table_alias);
+                return self.eval_aggregation_node(record, table_alias);
             }
             _ => {
                 // TODO: traverse arguments and call aggregateRow on

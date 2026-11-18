@@ -32,11 +32,11 @@ impl sql::Record for Record {
     /// specified/implied by the query can be used, or can be automatically
     /// converted based on the query.
     fn get_value(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
-        let r = self;
-        let Some(&index) = r.name_index_map.get(name) else {
-            return r.get_by_position(name);
+        let record = self;
+        let Some(&index) = record.name_index_map.get(name) else {
+            return record.get_by_position(name);
         };
-        Ok(Some(r.field_at(index)))
+        Ok(Some(record.field_at(index)))
     }
 
     /// Set - sets the value for a column name.
@@ -49,21 +49,21 @@ impl sql::Record for Record {
 
     /// Reset data in record.
     fn reset(&mut self) {
-        let r = self;
-        if !r.column_names.is_empty() {
-            Arc::make_mut(&mut r.column_names).truncate(0);
+        let record = self;
+        if !record.column_names.is_empty() {
+            Arc::make_mut(&mut record.column_names).truncate(0);
         }
-        if !r.csv_record.is_empty() {
-            r.csv_record.truncate(0);
+        if !record.csv_record.is_empty() {
+            record.csv_record.truncate(0);
         }
-        if !r.name_index_map.is_empty() {
-            Arc::make_mut(&mut r.name_index_map).clear();
+        if !record.name_index_map.is_empty() {
+            Arc::make_mut(&mut record.name_index_map).clear();
         }
     }
 
     /// Clone the record.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
-        let r = self;
+        let record = self;
         let mut other = reuse_record(destination);
         if !other.column_names.is_empty() {
             Arc::make_mut(&mut other.column_names).truncate(0);
@@ -71,45 +71,45 @@ impl sql::Record for Record {
         if !other.csv_record.is_empty() {
             other.csv_record.truncate(0);
         }
-        Arc::make_mut(&mut other.column_names).extend(r.column_names.iter().cloned());
-        other.csv_record.extend(r.csv_record.iter().cloned());
+        Arc::make_mut(&mut other.column_names).extend(record.column_names.iter().cloned());
+        other.csv_record.extend(record.csv_record.iter().cloned());
         other
     }
 
     /// WriteCSV - encodes to CSV data.
     fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
-        let r = self;
+        let record = self;
         let mut w = csv::new_writer(writer);
         w.comma = options.field_delimiter;
         w.always_quote = options.always_quote;
         w.quote = options.quote;
         w.quote_escape = options.quote_escape;
-        w.write_from(&r.csv_record)?;
+        w.write_from(&record.csv_record)?;
         w.flush_pending();
         w.error()
     }
 
     /// WriteJSON - encodes to JSON data.
     fn write_json(&self, writer: &mut dyn Write) -> Result<()> {
-        let r = self;
-        let mut kvs: jstream::KVS = jstream::KVS(Vec::with_capacity(r.column_names.len()));
-        for (i, cn) in r.column_names.iter().enumerate() {
-            if i < r.csv_record.len() {
-                kvs.0.push(jstream::KV { key: cn.clone(), value: serde_json::Value::String(r.csv_record[i].clone()) });
+        let record = self;
+        let mut kvs: jstream::KVS = jstream::KVS(Vec::with_capacity(record.column_names.len()));
+        for (i, cn) in record.column_names.iter().enumerate() {
+            if i < record.csv_record.len() {
+                kvs.0.push(jstream::KV { key: cn.clone(), value: serde_json::Value::String(record.csv_record[i].clone()) });
             }
         }
         // json.NewEncoder(writer).Encode(kvs) - KVS has a custom MarshalJSON; Encode appends '\n'.
-        let b = kvs.marshal_json()?;
-        writer.write_all(&b)?;
+        let bytes = kvs.marshal_json()?;
+        writer.write_all(&bytes)?;
         writer.write_all(b"\n")?;
         Ok(())
     }
 
     /// Raw - returns the underlying data with format info.
     fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let r = self;
+        let record = self;
         // TODO(port): Go returns the *Record itself, here a copy
-        (sql::SELECT_FMT_CSV, Some(Arc::new(r.clone())))
+        (sql::SELECT_FMT_CSV, Some(Arc::new(record.clone())))
     }
 
     /// Replace - is not supported for CSV

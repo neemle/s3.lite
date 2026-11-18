@@ -42,8 +42,8 @@ pub(super) fn io_eof() -> Error {
     Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 
-pub(super) fn is_eof(e: &Error) -> bool {
-    s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
+pub(super) fn is_eof(error: &Error) -> bool {
+    s3lite_errkit::find::<_, std::io::Error>(&error).is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
 pub(super) fn perr(start_line: i64, line: i64, col: usize, message: &str) -> Error {
@@ -72,13 +72,13 @@ pub struct Reader {
     // ReuseRecord: kept for API compatibility; every Read returns a fresh Vec.
     pub reuse_record: bool,
 
-    pub(super) r: BufReader<Box<dyn Read + Send>>,
+    pub(super) reader: BufReader<Box<dyn Read + Send>>,
     pub(super) num_line: i64,
     pub(super) offset: i64,
 }
 
 /// NewReader returns a new Reader that reads from r.
-pub fn new_reader(r: Box<dyn Read + Send>) -> Reader {
+pub fn new_reader(reader: Box<dyn Read + Send>) -> Reader {
     Reader {
         comma: ',',
         comment: '\0',
@@ -88,7 +88,7 @@ pub fn new_reader(r: Box<dyn Read + Send>) -> Reader {
         lazy_quotes: false,
         trim_leading_space: false,
         reuse_record: false,
-        r: BufReader::new(r),
+        reader: BufReader::new(reader),
         num_line: 0,
         offset: 0,
     }
@@ -107,9 +107,9 @@ impl Reader {
         let mut records = Vec::new();
         loop {
             match self.read_record() {
-                Ok(r) => records.push(r),
-                Err(e) if is_eof(&e) => return Ok(records),
-                Err(e) => return Err(e),
+                Ok(record) => records.push(record),
+                Err(error) if is_eof(&error) => return Ok(records),
+                Err(error) => return Err(error),
             }
         }
     }

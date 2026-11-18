@@ -57,34 +57,34 @@ impl Serialize for User {
         if !self.canonical_user.is_blank() {
             n += 1;
         }
-        let mut m = serializer.serialize_map(Some(n))?;
+        let mut map = serializer.serialize_map(Some(n))?;
         if !self.aws.is_blank() {
-            m.serialize_entry("AWS", &self.aws)?;
+            map.serialize_entry("AWS", &self.aws)?;
         }
         if !self.canonical_user.is_blank() {
-            m.serialize_entry("CanonicalUser", &self.canonical_user)?;
+            map.serialize_entry("CanonicalUser", &self.canonical_user)?;
         }
-        m.end()
+        map.end()
     }
 }
 
 impl<'de> Deserialize<'de> for User {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let v = serde_json::Value::deserialize(deserializer)?;
-        match v {
-            serde_json::Value::String(s) => {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match value {
+            serde_json::Value::String(text) => {
                 // Principal: "*"
-                Ok(User { aws: set::create_string_set(vec![s]), canonical_user: StringSet::default() })
+                Ok(User { aws: set::create_string_set(vec![text]), canonical_user: StringSet::default() })
             }
-            serde_json::Value::Object(m) => {
-                let mut u = User::default();
-                if let Some(a) = m.get("AWS") {
-                    u.aws = serde_json::from_value(a.clone()).map_err(serde::de::Error::custom)?;
+            serde_json::Value::Object(map) => {
+                let mut user = User::default();
+                if let Some(aws) = map.get("AWS") {
+                    user.aws = serde_json::from_value(aws.clone()).map_err(serde::de::Error::custom)?;
                 }
-                if let Some(c) = m.get("CanonicalUser") {
-                    u.canonical_user = serde_json::from_value(c.clone()).map_err(serde::de::Error::custom)?;
+                if let Some(canonical) = map.get("CanonicalUser") {
+                    user.canonical_user = serde_json::from_value(canonical.clone()).map_err(serde::de::Error::custom)?;
                 }
-                Ok(u)
+                Ok(user)
             }
             serde_json::Value::Null => Ok(User::default()),
             other => Err(serde::de::Error::custom(format!("invalid principal {other}"))),

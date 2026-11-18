@@ -8,12 +8,12 @@ use std::ops::ControlFlow;
 fn csv_array_string(x: &[Value]) -> String {
     // b, _ := json.Marshal(x)
     let mut out = vec![b'['];
-    for (i, e) in x.iter().enumerate() {
+    for (i, element) in x.iter().enumerate() {
         if i > 0 {
             out.push(b',');
         }
-        if let Ok(b) = e.marshal_json() {
-            out.extend(b);
+        if let Ok(byte) = element.marshal_json() {
+            out.extend(byte);
         }
     }
     out.push(b']');
@@ -48,17 +48,17 @@ impl Value {
 
     // Equals returns whether the values strictly match.
     // Both type and value must match.
-    pub fn equals(&self, b: &Value) -> bool {
-        if !self.same_type_as(b) {
+    pub fn equals(&self, other: &Value) -> bool {
+        if !self.same_type_as(other) {
             return false;
         }
         // reflect.DeepEqual(v.value, b.value)
-        self.value == b.value
+        self.value == other.value
     }
 
     // SameTypeAs return whether the two types are strictly the same.
-    pub(crate) fn same_type_as(&self, b: &Value) -> bool {
-        std::mem::discriminant(&self.value) == std::mem::discriminant(&b.value)
+    pub(crate) fn same_type_as(&self, other: &Value) -> bool {
+        std::mem::discriminant(&self.value) == std::mem::discriminant(&other.value)
     }
 
     // ToBool returns the bool value; second return value refers to if the bool
@@ -131,8 +131,8 @@ impl Value {
         self.value = ValueData::String(text);
     }
 
-    pub(crate) fn set_bool(&mut self, b: bool) {
-        self.value = ValueData::Bool(b);
+    pub(crate) fn set_bool(&mut self, flag: bool) {
+        self.value = ValueData::Bool(flag);
     }
 
     pub(crate) fn set_timestamp(&mut self, timestamp: Time) {
@@ -149,11 +149,11 @@ impl Value {
             ValueData::Float64(x) => format_float_g(*x),
             ValueData::Time(x) => format!("{x}"),
             ValueData::Bytes(x) => {
-                let parts: Vec<String> = x.iter().map(|b| format!("0x{b:x}")).collect();
+                let parts: Vec<String> = x.iter().map(|byte| format!("0x{byte:x}")).collect();
                 format!("[]byte{{{}}}", parts.join(", "))
             }
             ValueData::Array(x) => {
-                let parts: Vec<String> = x.iter().map(|v| format!("sql.Value{{value:{}}}", v.string())).collect();
+                let parts: Vec<String> = x.iter().map(|value| format!("sql.Value{{value:{}}}", value.string())).collect();
                 format!("[]sql.Value{{{}}}", parts.join(", "))
             }
             ValueData::Missing => "sql.Missing{}".to_string(),
@@ -215,70 +215,70 @@ impl Value {
     // comparison operations, automatic type conversion happens by trying
     // to check if the value is a number (first an integer, then a float),
     // and falling back to string.
-    pub(crate) fn compare_op(&mut self, op: &str, a: &mut Value) -> Result<bool> {
+    pub(crate) fn compare_op(&mut self, op: &str, other: &mut Value) -> Result<bool> {
         if !is_valid_comparison_operator(op) {
             return Err(err_arith_invalid_operator());
         }
-        let op = match self.resolve_is_operator(op, a) {
+        let op = match self.resolve_is_operator(op, other) {
             ControlFlow::Break(decided) => return Ok(decided),
             ControlFlow::Continue(op) => op,
         };
 
         // Check if type conversion/inference is needed - it is needed
         // if the Value is a byte-slice.
-        infer_types_for_cmp(self, a)?;
-        self.compare_typed(op, a)
+        infer_types_for_cmp(self, other)?;
+        self.compare_typed(op, other)
     }
 
     // resolveIsOperator handles IS / IS NOT against null and missing (Break with the result);
     // otherwise Continue with the operator to compare with (IS forwards to Equal, IS NOT to not equal).
-    fn resolve_is_operator<'a>(&self, op: &'a str, a: &Value) -> ControlFlow<bool, &'a str> {
+    fn resolve_is_operator<'a>(&self, op: &'a str, other: &Value) -> ControlFlow<bool, &'a str> {
         let is_not = match op {
             OP_IS => false,
             OP_IS_NOT => true,
             _ => return ControlFlow::Continue(op),
         };
-        if a.is_null() {
+        if other.is_null() {
             // Missing is null
             return ControlFlow::Break((self.is_null() || self.is_missing()) != is_not);
         }
-        if a.is_missing() {
+        if other.is_missing() {
             return ControlFlow::Break(self.is_missing() != is_not);
         }
         ControlFlow::Continue(if is_not { OP_INEQ } else { OP_EQ })
     }
 
     // compareTyped compares two values whose types have been inferred.
-    fn compare_typed(&self, op: &str, a: &Value) -> Result<bool> {
+    fn compare_typed(&self, op: &str, other: &Value) -> Result<bool> {
         // Check if either is nil
-        if self.is_null() || a.is_null() {
+        if self.is_null() || other.is_null() {
             // If one is, both must be.
-            return bool_compare(op, self.is_null(), a.is_null());
+            return bool_compare(op, self.is_null(), other.is_null());
         }
 
-        if a.is_missing() || self.is_missing() {
+        if other.is_missing() || self.is_missing() {
             // If one is, both must be.
-            return bool_compare(op, self.is_missing(), a.is_missing());
+            return bool_compare(op, self.is_missing(), other.is_missing());
         }
 
         // Check array values
-        if let (Some(a_arr), Some(v_arr)) = (a.to_array(), self.to_array()) {
+        if let (Some(a_arr), Some(v_arr)) = (other.to_array(), self.to_array()) {
             return array_compare(op, &a_arr, &v_arr);
         }
 
-        if self.is_numeric() && a.is_numeric() {
-            return Ok(self.compare_numeric(op, a));
+        if self.is_numeric() && other.is_numeric() {
+            return Ok(self.compare_numeric(op, other));
         }
 
-        if let (Some(str_v), Some(str_a)) = (self.to_string(), a.to_string()) {
+        if let (Some(str_v), Some(str_a)) = (self.to_string(), other.to_string()) {
             return Ok(string_compare(op, &str_v, &str_a));
         }
 
-        if let (Some(bool_v), Some(bool_a)) = (self.to_bool(), a.to_bool()) {
+        if let (Some(bool_v), Some(bool_a)) = (self.to_bool(), other.to_bool()) {
             return bool_compare(op, bool_v, bool_a);
         }
 
-        if let (Some(timestamp_v), Some(timestamp_a)) = (self.to_timestamp(), a.to_timestamp()) {
+        if let (Some(timestamp_v), Some(timestamp_a)) = (self.to_timestamp(), other.to_timestamp()) {
             return Ok(timestamp_compare(op, timestamp_v, timestamp_a));
         }
 
@@ -290,13 +290,13 @@ impl Value {
         }
     }
 
-    fn compare_numeric(&self, op: &str, a: &Value) -> bool {
-        if let (Some(int_v), Some(int_a)) = (self.to_int(), a.to_int()) {
+    fn compare_numeric(&self, op: &str, other: &Value) -> bool {
+        if let (Some(int_v), Some(int_a)) = (self.to_int(), other.to_int()) {
             return int_compare(op, int_v, int_a);
         }
 
         // If both values are numeric, then at least one is
         // float since we got here, so we convert.
-        float_compare(op, self.to_float().unwrap_or(0.0), a.to_float().unwrap_or(0.0))
+        float_compare(op, self.to_float().unwrap_or(0.0), other.to_float().unwrap_or(0.0))
     }
 }

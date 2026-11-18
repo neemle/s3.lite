@@ -67,7 +67,7 @@ pub(crate) fn iter_to_value(iter: simdjson::Iter) -> Result<Any> {
         // Can't fit into int, convert to float.
         simdjson::Type::Uint => match iter.int() {
             Err(_) => any_payload(iter.float()?),
-            Ok(v) => any_payload(v),
+            Ok(value) => any_payload(value),
         },
         simdjson::Type::Bool => any_payload(iter.bool()?),
         simdjson::Type::Object => any_payload(iter.object(None)?),
@@ -77,8 +77,8 @@ pub(crate) fn iter_to_value(iter: simdjson::Iter) -> Result<Any> {
     })
 }
 
-fn any_payload<T: std::any::Any + Send + Sync>(v: T) -> Any {
-    Some(Arc::new(v))
+fn any_payload<T: std::any::Any + Send + Sync>(value: T) -> Any {
+    Some(Arc::new(value))
 }
 
 fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
@@ -91,59 +91,59 @@ fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
         if typ == simdjson::Type::None {
             break;
         }
-        let v = iter_to_value(next.clone())?;
-        destination.push(v);
+        let value = iter_to_value(next.clone())?;
+        destination.push(value);
     }
     Ok(any_payload(destination))
 }
 
 // anyScalarToJSON converts the scalar payloads of AnyToJSON; None when `a` is not a scalar.
-fn any_scalar_to_json(a: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
-    if let Some(x) = a.downcast_ref::<String>() {
+fn any_scalar_to_json(any: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
+    if let Some(x) = any.downcast_ref::<String>() {
         Some(serde_json::Value::String(x.clone()))
-    } else if let Some(x) = a.downcast_ref::<bool>() {
+    } else if let Some(x) = any.downcast_ref::<bool>() {
         Some(serde_json::Value::Bool(*x))
-    } else if let Some(x) = a.downcast_ref::<i64>() {
+    } else if let Some(x) = any.downcast_ref::<i64>() {
         Some(serde_json::Value::from(*x))
-    } else if let Some(x) = a.downcast_ref::<u64>() {
+    } else if let Some(x) = any.downcast_ref::<u64>() {
         Some(serde_json::Value::from(*x))
     } else {
-        a.downcast_ref::<f64>().map(|x| serde_json::Number::from_f64(*x).map_or(serde_json::Value::Null, serde_json::Value::Number))
+        any.downcast_ref::<f64>().map(|x| serde_json::Number::from_f64(*x).map_or(serde_json::Value::Null, serde_json::Value::Number))
     }
 }
 
 fn any_pairs_to_json(pairs: &[(Any, Any)]) -> serde_json::Value {
-    let mut m = serde_json::Map::new();
+    let mut map = serde_json::Map::new();
     for (k, val) in pairs.iter() {
         let key = match any_to_json(k) {
-            serde_json::Value::String(s) => s,
+            serde_json::Value::String(text) => text,
             other => other.to_string(),
         };
-        m.insert(key, any_to_json(val));
+        map.insert(key, any_to_json(val));
     }
-    serde_json::Value::Object(m)
+    serde_json::Value::Object(map)
 }
 
 // AnyToJSON converts a Go-`any` payload (as produced by IterToValue and the parquet reader) to a serde_json value.
-pub(crate) fn any_to_json(v: &Any) -> serde_json::Value {
-    let Some(a) = v else { return serde_json::Value::Null };
-    if let Some(j) = any_scalar_to_json(&**a) {
+pub(crate) fn any_to_json(value: &Any) -> serde_json::Value {
+    let Some(any) = value else { return serde_json::Value::Null };
+    if let Some(j) = any_scalar_to_json(&**any) {
         return j;
     }
-    if let Some(x) = a.downcast_ref::<Vec<Any>>() {
+    if let Some(x) = any.downcast_ref::<Vec<Any>>() {
         return serde_json::Value::Array(x.iter().map(any_to_json).collect());
     }
-    if let Some(x) = a.downcast_ref::<Vec<(Any, Any)>>() {
+    if let Some(x) = any.downcast_ref::<Vec<(Any, Any)>>() {
         return any_pairs_to_json(x);
     }
-    if let Some(o) = a.downcast_ref::<simdjson::Object>()
-        && let Ok(b) = o.clone().parse_text(None).and_then(|e| e.marshal_json())
-        && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b)
+    if let Some(object) = any.downcast_ref::<simdjson::Object>()
+        && let Ok(bytes) = object.clone().parse_text(None).and_then(|element| element.marshal_json())
+        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
     {
-        return v;
+        return value;
     }
     // sql.Missing{} is an empty struct: json.Marshal writes {}
-    if a.downcast_ref::<Missing>().is_some() {
+    if any.downcast_ref::<Missing>().is_some() {
         return serde_json::Value::Object(serde_json::Map::new());
     }
     serde_json::Value::Null
@@ -151,11 +151,11 @@ pub(crate) fn any_to_json(v: &Any) -> serde_json::Value {
 
 // JSONToAny converts a decoded JSON value (jstream KV payload) to a Go-`any` payload: strings, bool, int64/float64
 // numbers, Vec<any> arrays and jstream::KVS objects; null is None.
-pub(crate) fn json_to_any(v: &serde_json::Value) -> Any {
-    match v {
+pub(crate) fn json_to_any(value: &serde_json::Value) -> Any {
+    match value {
         serde_json::Value::Null => None,
-        serde_json::Value::Bool(b) => Some(Arc::new(*b)),
-        serde_json::Value::String(s) => Some(Arc::new(s.clone())),
+        serde_json::Value::Bool(flag) => Some(Arc::new(*flag)),
+        serde_json::Value::String(text) => Some(Arc::new(text.clone())),
         serde_json::Value::Number(n) => {
             if let Some(i) = n.as_i64() {
                 Some(Arc::new(i))
@@ -163,10 +163,10 @@ pub(crate) fn json_to_any(v: &serde_json::Value) -> Any {
                 Some(Arc::new(n.as_f64().unwrap_or(0.0)))
             }
         }
-        serde_json::Value::Array(a) => {
-            let items: Vec<Any> = a.iter().map(json_to_any).collect();
+        serde_json::Value::Array(items) => {
+            let items: Vec<Any> = items.iter().map(json_to_any).collect();
             Some(Arc::new(items))
         }
-        serde_json::Value::Object(_) => Some(Arc::new(crate::internal::s3select::jstream::kvs_from_value(v))),
+        serde_json::Value::Object(_) => Some(Arc::new(crate::internal::s3select::jstream::kvs_from_value(value))),
     }
 }

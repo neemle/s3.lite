@@ -14,91 +14,103 @@ use std::io::{BufReader, Read};
 const BLOCK_SIZE: usize = 1 << 20;
 const BLOCKS: usize = 4;
 
-fn comp_err(e: FErr) -> CompErr {
-    match e {
+fn comp_err(error: FErr) -> CompErr {
+    match error {
         FErr::Eof => CompErr::Eof,
         FErr::UnexpectedEof => CompErr::UnexpectedEof,
         other => CompErr::Flate(other.to_string()),
     }
 }
 
-// io.ReadFull: an empty read at the end of the input is io.EOF, a short one io.ErrUnexpectedEOF
-fn read_full(r: &mut Br, buffer: &mut [u8]) -> Result<(), CompErr> {
-    match flate_read_full(r, buffer).1 {
-        None => Ok(()),
-        Some(e) => Err(comp_err(e)),
+/// The header of a gzip member as it is read off the shared input: every read is an io.ReadFull of that reader.
+struct HeaderReader<'a> {
+    reader: &'a mut Br,
+}
+
+impl<'a> HeaderReader<'a> {
+    fn new(reader: &'a mut Br) -> HeaderReader<'a> {
+        HeaderReader { reader }
     }
-}
 
-fn read_byte(r: &mut Br) -> Result<u8, CompErr> {
-    super::flate::read_byte(r).map_err(comp_err)
-}
-
-// The FEXTRA field is read and dropped in fixed chunks (same io.ReadFull errors as one big read, no buffer of n bytes).
-fn skip_extra(r: &mut Br, n: usize) -> Result<(), CompErr> {
-    let mut chunk = [0u8; 4096];
-    let mut left = n;
-    while left > 0 {
-        let k = left.min(chunk.len());
-        read_full(r, &mut chunk[..k])?;
-        left -= k;
-    }
-    Ok(())
-}
-
-// readString: a NUL terminated string of at most 512 bytes
-fn skip_string(r: &mut Br) -> Result<(), CompErr> {
-    for _ in 0..512 {
-        if read_byte(r)? == 0 {
-            return Ok(());
+    // io.ReadFull: an empty read at the end of the input is io.EOF, a short one io.ErrUnexpectedEOF
+    fn read_full(&mut self, buffer: &mut [u8]) -> Result<(), CompErr> {
+        match flate_read_full(self.reader, buffer).1 {
+            None => Ok(()),
+            Some(error) => Err(comp_err(error)),
         }
     }
-    Err(CompErr::Header)
-}
 
-fn read2(r: &mut Br) -> Result<u32, CompErr> {
-    let mut b = [0u8; 2];
-    read_full(r, &mut b)?;
-    Ok(b[0] as u32 | (b[1] as u32) << 8)
-}
+    fn read_byte(&mut self) -> Result<u8, CompErr> {
+        super::flate::read_byte(self.reader).map_err(comp_err)
+    }
 
-/// readHeader: the fixed 10 bytes, the optional extra field, name and comment, and the header CRC. Like pgzip the CRC
-/// only covers the fixed part.
-fn read_header(r: &mut Br) -> Result<(), CompErr> {
-    let mut hdr = [0u8; 10];
-    read_full(r, &mut hdr)?;
-    if hdr[0] != 0x1f || hdr[1] != 0x8b || hdr[2] != 8 {
-        return Err(CompErr::Header);
+    // The FEXTRA field is read and dropped in fixed chunks (same io.ReadFull errors as one big read, no buffer of n bytes).
+    fn skip_extra(&mut self, length: usize) -> Result<(), CompErr> {
+        let mut chunk = [0u8; 4096];
+        let mut left = length;
+        while left > 0 {
+            let part = left.min(chunk.len());
+            self.read_full(&mut chunk[..part])?;
+            left -= part;
+        }
+        Ok(())
     }
-    let flg = hdr[3];
-    let mut crc = flate2::Crc::new();
-    crc.update(&hdr);
-    if flg & 4 != 0 {
-        // the extra field is skipped through a small buffer: its 16 bit length never sizes an allocation
-        let n = read2(r)?;
-        skip_extra(r, n as usize)?;
+
+    // readString: a NUL terminated string of at most 512 bytes
+    fn skip_string(&mut self) -> Result<(), CompErr> {
+        for _ in 0..512 {
+            if self.read_byte()? == 0 {
+                return Ok(());
+            }
+        }
+        Err(CompErr::Header)
     }
-    if flg & 8 != 0 {
-        skip_string(r)?;
+
+    // a little endian 16 bit field
+    fn read_u16(&mut self) -> Result<u32, CompErr> {
+        let mut bytes = [0u8; 2];
+        self.read_full(&mut bytes)?;
+        Ok(bytes[0] as u32 | (bytes[1] as u32) << 8)
     }
-    if flg & 16 != 0 {
-        skip_string(r)?;
+
+    /// readHeader: the fixed 10 bytes, the optional extra field, name and comment, and the header CRC. Like pgzip the CRC
+    /// only covers the fixed part.
+    fn read_header(&mut self) -> Result<(), CompErr> {
+        let mut fixed = [0u8; 10];
+        self.read_full(&mut fixed)?;
+        if fixed[0] != 0x1f || fixed[1] != 0x8b || fixed[2] != 8 {
+            return Err(CompErr::Header);
+        }
+        let flags = fixed[3];
+        let mut crc = flate2::Crc::new();
+        crc.update(&fixed);
+        if flags & 4 != 0 {
+            // the extra field is skipped through a small buffer: its 16 bit length never sizes an allocation
+            let length = self.read_u16()?;
+            self.skip_extra(length as usize)?;
+        }
+        if flags & 8 != 0 {
+            self.skip_string()?;
+        }
+        if flags & 16 != 0 {
+            self.skip_string()?;
+        }
+        if flags & 2 != 0 && self.read_u16()? != crc.sum() & 0xFFFF {
+            return Err(CompErr::Header);
+        }
+        Ok(())
     }
-    if flg & 2 != 0 && read2(r)? != crc.sum() & 0xFFFF {
-        return Err(CompErr::Header);
-    }
-    Ok(())
 }
 
 // what the read-ahead goroutine sends: a block and the error that ended it (io.EOF at the end of the stream)
 struct Msg {
-    b: Vec<u8>,
+    data: Vec<u8>,
     err: Option<CompErr>,
 }
 
 /// Reader over a (multi-member) gzip stream whose first header was already validated.
 pub struct GzipReader {
-    r: Br,
+    reader: Br,
     dec: Inflate,
     crc: flate2::Crc,
     // the goroutine: false once it sent its last message
@@ -113,11 +125,11 @@ pub struct GzipReader {
 }
 
 /// pgzip.NewReader: reads the header eagerly.
-pub fn gzip_new_reader(r: Box<dyn Read + Send>) -> Result<GzipReader, CompErr> {
-    let mut br = BufReader::with_capacity(4096, r);
-    read_header(&mut br)?;
+pub fn gzip_new_reader(reader: Box<dyn Read + Send>) -> Result<GzipReader, CompErr> {
+    let mut br = BufReader::with_capacity(4096, reader);
+    HeaderReader::new(&mut br).read_header()?;
     Ok(GzipReader {
-        r: br,
+        reader: br,
         dec: Inflate::new(),
         crc: flate2::Crc::new(),
         running: true,
@@ -136,21 +148,21 @@ impl GzipReader {
     // loop body)
     fn member_end(&mut self) -> Option<CompErr> {
         let mut tail = [0u8; 8];
-        if let Err(e) = read_full(&mut self.r, &mut tail) {
-            return Some(if e == CompErr::Eof { CompErr::UnexpectedEof } else { e });
+        if let Err(error) = HeaderReader::new(&mut self.reader).read_full(&mut tail) {
+            return Some(if error == CompErr::Eof { CompErr::UnexpectedEof } else { error });
         }
         let crc32 = u32::from_le_bytes([tail[0], tail[1], tail[2], tail[3]]);
         let isize = u32::from_le_bytes([tail[4], tail[5], tail[6], tail[7]]);
         if self.crc.sum() != crc32 || self.crc.amount() != isize {
             return Some(CompErr::Checksum);
         }
-        match read_header(&mut self.r) {
+        match HeaderReader::new(&mut self.reader).read_header() {
             Ok(()) => {
                 self.crc = flate2::Crc::new();
                 self.dec.reset();
                 None
             }
-            Err(e) => Some(e),
+            Err(error) => Some(error),
         }
     }
 
@@ -158,14 +170,14 @@ impl GzipReader {
     // end of a member (a member that goes on with another one carries no error)
     fn fill_block(&mut self) -> Msg {
         let mut buffer = vec![0u8; BLOCK_SIZE];
-        let (n, mut error) = self.dec.read_full(&mut self.r, &mut buffer);
+        let (n, mut error) = self.dec.read_full(&mut self.reader, &mut buffer);
         if error == Some(FErr::UnexpectedEof) {
             error = if n > 0 {
                 None
             } else {
-                self.dec.read(&mut self.r, &mut []).1
+                self.dec.read(&mut self.reader, &mut []).1
             };
-            error = error.filter(|e| *e != FErr::Eof);
+            error = error.filter(|error| *error != FErr::Eof);
         }
         buffer.truncate(n);
         self.crc.update(&buffer);
@@ -173,14 +185,14 @@ impl GzipReader {
         if error == Some(CompErr::Eof) {
             error = self.member_end();
         }
-        Msg { b: buffer, err: error }
+        Msg { data: buffer, err: error }
     }
 
     // the goroutine's loop up to the next message (an empty block without error is not sent)
     fn produce(&mut self) {
         loop {
             let message = self.fill_block();
-            if message.err.is_none() && message.b.is_empty() {
+            if message.err.is_none() && message.data.is_empty() {
                 continue;
             }
             if message.err.is_some() {
@@ -205,32 +217,32 @@ impl GzipReader {
         let message = self.queue.pop_front().expect("message");
         match message.err {
             Some(CompErr::Eof) => self.last_block = true,
-            Some(e) => return Err(e),
+            Some(error) => return Err(error),
             None => {}
         }
         self.holding = true;
-        self.current = message.b;
+        self.current = message.data;
         self.roff = 0;
         Ok(())
     }
 
     // z.Read
-    fn pgzip_read(&mut self, p: &mut [u8]) -> Result<usize, CompErr> {
-        if let Some(e) = &self.err {
-            return Err(e.clone());
+    fn pgzip_read(&mut self, buffer: &mut [u8]) -> Result<usize, CompErr> {
+        if let Some(error) = &self.err {
+            return Err(error.clone());
         }
-        if p.is_empty() || (self.last_block && self.current.is_empty()) {
+        if buffer.is_empty() || (self.last_block && self.current.is_empty()) {
             return Ok(0);
         }
         self.started = true;
         if self.current.is_empty() && !self.last_block
-            && let Err(e) = self.next_message() {
-                self.err = Some(e.clone());
-                return Err(e);
+            && let Err(error) = self.next_message() {
+                self.err = Some(error.clone());
+                return Err(error);
             }
         let avail = &self.current[self.roff..];
-        let n = avail.len().min(p.len());
-        p[..n].copy_from_slice(&avail[..n]);
+        let n = avail.len().min(buffer.len());
+        buffer[..n].copy_from_slice(&avail[..n]);
         if n == avail.len() {
             self.current = Vec::new();
             self.roff = 0;
@@ -243,7 +255,7 @@ impl GzipReader {
 }
 
 impl Read for GzipReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.pgzip_read(p).map_err(CompErr::into_io)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.pgzip_read(buffer).map_err(CompErr::into_io)
     }
 }

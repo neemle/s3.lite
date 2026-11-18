@@ -30,9 +30,9 @@ impl LiteralString {
     pub fn capture(&mut self, values: &[String]) -> Result<()> {
         // Remove enclosing single quote
         let n = values[0].len();
-        let r = &values[0][1..n - 1];
+        let inner = &values[0][1..n - 1];
         // Translate doubled quotes
-        *self = LiteralString(r.replace("''", "'"));
+        *self = LiteralString(inner.replace("''", "'"));
         Ok(())
     }
 }
@@ -54,10 +54,10 @@ impl QuotedIdentifier {
     pub fn capture(&mut self, values: &[String]) -> Result<()> {
         // Remove enclosing quotes
         let n = values[0].len();
-        let r = &values[0][1..n - 1];
+        let inner = &values[0][1..n - 1];
 
         // Translate doubled quotes
-        *self = QuotedIdentifier(r.replace("\"\"", "\""));
+        *self = QuotedIdentifier(inner.replace("\"\"", "\""));
         Ok(())
     }
 }

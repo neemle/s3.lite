@@ -52,7 +52,7 @@ impl std::fmt::Debug for TransportHandle {
 /// Sends `req` through `tr`: reqwest request in, reqwest response out.
 pub(super) async fn perform_round_trip(tr: &dyn RoundTripper, req: reqwest::Request) -> Result<reqwest::Response> {
     let resp = tr.round_trip_streaming(to_http_request(req)?).await?;
-    Ok(reqwest::Response::from(resp.map(|b| reqwest::Body::wrap_stream(b.into_data_stream()))))
+    Ok(reqwest::Response::from(resp.map(|chunk| reqwest::Body::wrap_stream(chunk.into_data_stream()))))
 }
 
 fn to_http_request(req: reqwest::Request) -> Result<http::Request<ReqBody>> {

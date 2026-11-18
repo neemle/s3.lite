@@ -106,8 +106,8 @@ impl Credentials {
         let mut cached = inner.cached.lock();
         let mut force = inner.force_refresh.lock();
         if *force || cached.is_none() || inner.provider.is_expired() {
-            let v = inner.provider.retrieve()?;
-            *cached = Some(v);
+            let value = inner.provider.retrieve()?;
+            *cached = Some(value);
             *force = false;
         }
         Ok(cached.clone().unwrap_or_default())

@@ -19,28 +19,28 @@ impl Reader {
     /// Read - reads single record.
     /// Once Read is called the previous record should no longer be referenced.
     pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        let r = self;
-        r.advance_to_unread_record()?;
-        let csv_record = std::mem::take(&mut r.current[r.records_read]);
-        r.records_read += 1;
+        let reader = self;
+        reader.advance_to_unread_record()?;
+        let csv_record = std::mem::take(&mut reader.current[reader.records_read]);
+        reader.records_read += 1;
 
         // If no column names are set, use _(index)
-        if r.column_names.is_none() {
+        if reader.column_names.is_none() {
             let column_names: Vec<String> = (1..=csv_record.len()).map(|i| format!("_{i}")).collect();
-            r.column_names = Some(Arc::new(column_names));
+            reader.column_names = Some(Arc::new(column_names));
         }
 
         // If no index map, add that.
-        if r.name_index_map.is_none() {
-            let column_names = r.column_names.as_ref().unwrap();
+        if reader.name_index_map.is_none() {
+            let column_names = reader.column_names.as_ref().unwrap();
             let name_index_map: HashMap<String, i64> =
                 column_names.iter().enumerate().map(|(i, name)| (name.clone(), i as i64)).collect();
-            r.name_index_map = Some(Arc::new(name_index_map));
+            reader.name_index_map = Some(Arc::new(name_index_map));
         }
         let mut dst_rec = reuse_record(destination);
-        dst_rec.column_names = r.column_names.clone().unwrap();
+        dst_rec.column_names = reader.column_names.clone().unwrap();
         dst_rec.csv_record = csv_record;
-        dst_rec.name_index_map = r.name_index_map.clone().unwrap();
+        dst_rec.name_index_map = reader.name_index_map.clone().unwrap();
 
         Ok(dst_rec)
     }
@@ -48,40 +48,40 @@ impl Reader {
     // moves on to the next decoded block until an unread record is available;
     // records left in the current block are returned before any error.
     fn advance_to_unread_record(&mut self) -> Result<()> {
-        let r = self;
-        while r.current.len() <= r.records_read {
-            if let Some(e) = &r.err {
-                return Err(e.error());
+        let reader = self;
+        while reader.current.len() <= reader.records_read {
+            if let Some(error) = &reader.err {
+                return Err(error.error());
             }
             // Move to next block
-            let Ok(item) = r.queue.as_ref().unwrap().recv() else {
-                r.err = Some(Shared::new(io_eof()));
+            let Ok(item) = reader.queue.as_ref().unwrap().recv() else {
+                reader.err = Some(Shared::new(io_eof()));
                 return Err(io_eof());
             };
 
-            r.csv_dst_pool.put(std::mem::take(&mut r.current));
-            r.current = item.dst.1.recv().unwrap_or_default();
-            r.err = item.err.lock().take().map(Shared::new);
-            r.records_read = 0;
+            reader.csv_dst_pool.put(std::mem::take(&mut reader.current));
+            reader.current = item.dst.1.recv().unwrap_or_default();
+            reader.err = item.err.lock().take().map(Shared::new);
+            reader.records_read = 0;
         }
         Ok(())
     }
 
     /// Close - closes underlying reader.
     pub fn close(&mut self) -> Result<()> {
-        let r = self;
-        if r.close.is_some() {
-            drop(r.close.take()); // close(r.close)
-            if let Some(h) = r.reader_wg.take() {
-                let _ = h.join(); // r.readerWg.Wait()
+        let reader = self;
+        if reader.close.is_some() {
+            drop(reader.close.take()); // close(r.close)
+            if let Some(handle) = reader.reader_wg.take() {
+                let _ = handle.join(); // r.readerWg.Wait()
             }
-            r.close = None;
+            reader.close = None;
         }
-        r.records_read = r.current.len();
-        if r.err.is_none() {
-            r.err = Some(Shared::new(io_eof()));
+        reader.records_read = reader.current.len();
+        if reader.err.is_none() {
+            reader.err = Some(Shared::new(io_eof()));
         }
-        r.read_closer.lock().close()
+        reader.read_closer.lock().close()
     }
 
     /// nextSplit will attempt to skip a number of bytes and
@@ -95,16 +95,16 @@ impl Reader {
     /// and a number of workers based on GOMAXPROCS.
     /// If an error is returned no goroutines have been started and r.err will have been set.
     pub(crate) fn start_readers(&mut self, new_reader: NewCsvReader) -> Result<()> {
-        let r = self;
-        if r.args.file_header_info != NONE {
-            r.read_header(&new_reader)?;
+        let reader = self;
+        if reader.args.file_header_info != NONE {
+            reader.read_header(&new_reader)?;
         }
 
         // r.bufferPool.New = ...
-        Arc::get_mut(&mut r.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; CSV_SPLIT_SIZE + 1024]));
+        Arc::get_mut(&mut reader.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; CSV_SPLIT_SIZE + 1024]));
 
         // Return first block
-        let (next, next_err) = r.next_split(CSV_SPLIT_SIZE, r.buffer_pool.get_value());
+        let (next, next_err) = reader.next_split(CSV_SPLIT_SIZE, reader.buffer_pool.get_value());
         // Check if first block is valid.
         if std::str::from_utf8(&next).is_err() {
             return Err(Error::new(err_invalid_text_encoding_error()));
@@ -114,21 +114,21 @@ impl Reader {
         let gomaxprocs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
         let (queue_tx, queue_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
         let (input_tx, input_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
-        r.queue = Some(queue_rx);
-        r.input = Some(input_rx.clone());
+        reader.queue = Some(queue_rx);
+        reader.input = Some(input_rx.clone());
         let (close_tx, close_rx) = bounded::<()>(0);
-        r.close = Some(close_tx);
+        reader.close = Some(close_tx);
 
         // Start splitter
-        let splitter = Splitter { buf: r.buf.clone(), buffer_pool: r.buffer_pool.clone(), close_rx, queue_tx, input_tx };
-        r.reader_wg = Some(std::thread::spawn(move || splitter.run(next, next_err)));
+        let splitter = Splitter { buf: reader.buf.clone(), buffer_pool: reader.buffer_pool.clone(), close_rx, queue_tx, input_tx };
+        reader.reader_wg = Some(std::thread::spawn(move || splitter.run(next, next_err)));
 
         // Start parsers
         for _ in 0..gomaxprocs {
             let parser = BlockParser {
                 input_rx: input_rx.clone(),
-                buffer_pool: r.buffer_pool.clone(),
-                csv_dst_pool: r.csv_dst_pool.clone(),
+                buffer_pool: reader.buffer_pool.clone(),
+                csv_dst_pool: reader.csv_dst_pool.clone(),
                 new_reader: new_reader.clone(),
             };
             std::thread::spawn(move || parser.run());
@@ -140,14 +140,14 @@ impl Reader {
     fn read_header(&mut self, new_reader: &NewCsvReader) -> Result<()> {
         // Read column names
         // Get one line.
-        let (b, err) = self.next_split(0, Vec::new());
+        let (block, err) = self.next_split(0, Vec::new());
         if let Some(err) = err {
             return Err(self.fail_with(err));
         }
-        if std::str::from_utf8(&b).is_err() {
+        if std::str::from_utf8(&block).is_err() {
             return Err(Error::new(err_invalid_text_encoding_error()));
         }
-        let mut reader = new_reader(Box::new(std::io::Cursor::new(b)));
+        let mut reader = new_reader(Box::new(std::io::Cursor::new(block)));
         let record = match reader.read_into() {
             Ok(record) => record,
             Err(err) => return Err(self.fail_header_read(err)),
@@ -173,9 +173,9 @@ impl Reader {
         if is_eof(&err) {
             return self.fail_with(err);
         }
-        let e = err_csv_parsing_error(err);
-        self.err = Some(Shared::new(Error::new(e.clone())));
-        Error::new(e)
+        let error = err_csv_parsing_error(err);
+        self.err = Some(Shared::new(Error::new(error.clone())));
+        Error::new(error)
     }
 }
 
@@ -194,12 +194,12 @@ impl Splitter {
         loop {
             let next_err_v = next_err.take();
             let has_err = next_err_v.is_some();
-            let q = Arc::new(QueueItem {
+            let item = Arc::new(QueueItem {
                 input: PMutex::new(Some(std::mem::take(&mut next))),
                 dst: bounded(1),
                 err: PMutex::new(next_err_v),
             });
-            if !self.publish(q) || has_err {
+            if !self.publish(item) || has_err {
                 // Closed, or exit on any error.
                 return;
             }
@@ -208,14 +208,14 @@ impl Splitter {
     }
 
     // sends the block to the ordered queue and to the workers; false when the reader was closed meanwhile
-    fn publish(&self, q: Arc<QueueItem>) -> bool {
+    fn publish(&self, item: Arc<QueueItem>) -> bool {
         select! {
             recv(self.close_rx) -> _ => { return false; }
-            send(self.queue_tx, q.clone()) -> _ => {}
+            send(self.queue_tx, item.clone()) -> _ => {}
         }
         select! {
             recv(self.close_rx) -> _ => { return false; }
-            send(self.input_tx, q) -> _ => {}
+            send(self.input_tx, item) -> _ => {}
         }
         true
     }
@@ -234,7 +234,7 @@ impl BlockParser {
         while let Ok(in_) = self.input_rx.recv() {
             let input = in_.input.lock().take();
             let input = match input {
-                Some(v) if !v.is_empty() => v,
+                Some(block) if !block.is_empty() => block,
                 other => {
                     self.skip_empty_block(&in_, other);
                     continue;
@@ -253,9 +253,9 @@ impl BlockParser {
     // An empty block (this happens on oversized line errors where parsing is intentionally skipped):
     // return the empty pooled buffer as well and answer with no records.
     fn skip_empty_block(&self, in_: &QueueItem, input: Option<Vec<u8>>) {
-        if let Some(mut v) = input {
-            v.clear();
-            self.buffer_pool.put(v);
+        if let Some(mut block) = input {
+            block.clear();
+            self.buffer_pool.put(block);
         }
         let _ = in_.dst.0.send(Vec::new());
     }
@@ -312,7 +312,7 @@ pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: V
     // prefetched block so we enforce the 1 MiB record-size limit rather than a
     // smaller implicit block-size limit.
     let mut tail_len = destination.len();
-    if let Some(i) = destination.iter().rposition(|&b| b == b'\n') {
+    if let Some(i) = destination.iter().rposition(|&byte| byte == b'\n') {
         tail_len = destination.len() - i - 1;
     }
     let tail_start = destination.len() - tail_len;
@@ -383,7 +383,7 @@ pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, args: &Reade
 
     let (close_tx, close_rx) = bounded::<()>(0);
     drop(close_rx);
-    let mut r = Reader {
+    let mut reader = Reader {
         args: args.clone(),
         buf: Arc::new(PMutex::new(bufio_new_reader_size(csv_in, CSV_SPLIT_SIZE * 2))),
         read_closer: read_closer,
@@ -400,8 +400,8 @@ pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, args: &Reade
         reader_wg: None,
     };
 
-    r.start_readers(csv_parser_factory(args))?;
-    Ok(r)
+    reader.start_readers(csv_parser_factory(args))?;
+    Ok(reader)
 }
 
 // the raw input, with custom record delimiters translated to newlines
@@ -419,8 +419,8 @@ fn delimited_input(read_closer: &Arc<PMutex<Box<dyn IoReadCloser + Send>>>, args
 
 // Assume args are validated by ReaderArgs.UnmarshalXML()
 fn csv_parser_factory(args: Arc<ReaderArgs>) -> NewCsvReader {
-    Arc::new(move |r: Box<dyn Read + Send>| -> csv::Reader {
-        let mut ret = csv::new_reader(r);
+    Arc::new(move |reader: Box<dyn Read + Send>| -> csv::Reader {
+        let mut ret = csv::new_reader(reader);
         ret.comma = args.field_delimiter.chars().next().unwrap();
         ret.comment = args.comment_character.chars().next().unwrap();
         ret.quote = Vec::new();

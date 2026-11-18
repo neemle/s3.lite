@@ -58,34 +58,34 @@ impl FuncExpr {
 
     // evalSQLFnNode assumes that the FuncExpr is not an aggregation
     // function.
-    pub(crate) fn eval_sql_fn_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_sql_fn_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         let func_name = self.get_function_name();
         // Handle functions that have phrase arguments
-        if let Some(res) = self.eval_phrase_fn_node(&func_name, r, table_alias) {
+        if let Some(res) = self.eval_phrase_fn_node(&func_name, record, table_alias) {
             return res;
         }
 
         // For all simple argument functions, we evaluate the arguments here
         let mut arg_vals: Vec<Box<Value>> = Vec::with_capacity(self.s_func.as_ref().unwrap().args_list.len());
         for arg in self.s_func.as_ref().unwrap().args_list.iter() {
-            arg_vals.push(arg.eval_node(r, table_alias)?);
+            arg_vals.push(arg.eval_node(record, table_alias)?);
         }
         eval_simple_fn(&func_name, arg_vals)
     }
 
     // evalPhraseFnNode evaluates the functions that take phrase arguments (CAST, SUBSTRING, ...);
     // None means that `funcName` is not such a function.
-    fn eval_phrase_fn_node(&self, func_name: &str, r: Option<&dyn Record>, table_alias: &str) -> Option<Result<Box<Value>>> {
+    fn eval_phrase_fn_node(&self, func_name: &str, record: Option<&dyn Record>, table_alias: &str) -> Option<Result<Box<Value>>> {
         Some(match func_name {
             SQL_FN_CAST => {
                 let cast = self.cast.as_ref().unwrap();
-                cast.expr.as_ref().unwrap().cast_to(r, &cast.cast_type.to_uppercase(), table_alias)
+                cast.expr.as_ref().unwrap().cast_to(record, &cast.cast_type.to_uppercase(), table_alias)
             }
-            SQL_FN_SUBSTRING => handle_sql_substring(r, self.substring.as_ref().unwrap(), table_alias),
-            SQL_FN_EXTRACT => handle_sql_extract(r, self.extract.as_ref().unwrap(), table_alias),
-            SQL_FN_TRIM => handle_sql_trim(r, self.trim.as_ref().unwrap(), table_alias),
-            SQL_FN_DATE_ADD => handle_date_add(r, self.date_add.as_ref().unwrap(), table_alias),
-            SQL_FN_DATE_DIFF => handle_date_diff(r, self.date_diff.as_ref().unwrap(), table_alias),
+            SQL_FN_SUBSTRING => handle_sql_substring(record, self.substring.as_ref().unwrap(), table_alias),
+            SQL_FN_EXTRACT => handle_sql_extract(record, self.extract.as_ref().unwrap(), table_alias),
+            SQL_FN_TRIM => handle_sql_trim(record, self.trim.as_ref().unwrap(), table_alias),
+            SQL_FN_DATE_ADD => handle_date_add(record, self.date_add.as_ref().unwrap(), table_alias),
+            SQL_FN_DATE_DIFF => handle_date_diff(record, self.date_diff.as_ref().unwrap(), table_alias),
             _ => return None,
         })
     }
@@ -150,88 +150,88 @@ pub(crate) fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value
     Ok(v1)
 }
 
-pub(crate) fn charlen(v: &mut Value) -> Result<Box<Value>> {
-    infer_type_as_string(v);
-    let Some(s) = v.to_string() else {
+pub(crate) fn charlen(value: &mut Value) -> Result<Box<Value>> {
+    infer_type_as_string(value);
+    let Some(text) = value.to_string() else {
         let error = anyhow!("{SQL_FN_CHAR_LENGTH}/{SQL_FN_CHARACTER_LENGTH} expects a string argument");
         return Err(err_incorrect_sql_function_argument_type(error).into());
     };
-    Ok(from_int(s.chars().count() as i64))
+    Ok(from_int(text.chars().count() as i64))
 }
 
-pub(crate) fn lower_case(v: &mut Value) -> Result<Box<Value>> {
-    infer_type_as_string(v);
-    let Some(s) = v.to_string() else {
+pub(crate) fn lower_case(value: &mut Value) -> Result<Box<Value>> {
+    infer_type_as_string(value);
+    let Some(text) = value.to_string() else {
         let error = anyhow!("{SQL_FN_LOWER} expects a string argument");
         return Err(err_incorrect_sql_function_argument_type(error).into());
     };
-    Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_lowercase()))
+    Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&text).to_lowercase()))
 }
 
-pub(crate) fn upper_case(v: &mut Value) -> Result<Box<Value>> {
-    infer_type_as_string(v);
-    let Some(s) = v.to_string() else {
+pub(crate) fn upper_case(value: &mut Value) -> Result<Box<Value>> {
+    infer_type_as_string(value);
+    let Some(text) = value.to_string() else {
         let error = anyhow!("{SQL_FN_UPPER} expects a string argument");
         return Err(err_incorrect_sql_function_argument_type(error).into());
     };
-    Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_uppercase()))
+    Ok(from_string(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&text).to_uppercase()))
 }
 
-pub(crate) fn handle_date_add(r: Option<&dyn Record>, d: &DateAddFunc, table_alias: &str) -> Result<Box<Value>> {
-    let mut q = d.quantity.as_ref().unwrap().eval_node(r, table_alias)?;
-    let _ = infer_type_for_arith_op(&mut q); // Go ignores the returned error
-    let Some(qty) = q.to_float() else {
+pub(crate) fn handle_date_add(record: Option<&dyn Record>, func: &DateAddFunc, table_alias: &str) -> Result<Box<Value>> {
+    let mut quantity = func.quantity.as_ref().unwrap().eval_node(record, table_alias)?;
+    let _ = infer_type_for_arith_op(&mut quantity); // Go ignores the returned error
+    let Some(qty) = quantity.to_float() else {
         return Err(anyhow!("QUANTITY must be a numeric argument to {SQL_FN_DATE_ADD}()"));
     };
 
-    let mut ts = d.timestamp.as_ref().unwrap().eval_node(r, table_alias)?;
+    let mut ts = func.timestamp.as_ref().unwrap().eval_node(record, table_alias)?;
     infer_type_as_timestamp(&mut ts)?;
-    let Some(t) = ts.to_timestamp() else { return Err(anyhow!("{SQL_FN_DATE_ADD}() expects a timestamp argument")) };
+    let Some(time) = ts.to_timestamp() else { return Err(anyhow!("{SQL_FN_DATE_ADD}() expects a timestamp argument")) };
 
-    date_add(&d.date_part.to_uppercase(), qty, t)
+    date_add(&func.date_part.to_uppercase(), qty, time)
 }
 
-pub(crate) fn handle_date_diff(r: Option<&dyn Record>, d: &DateDiffFunc, table_alias: &str) -> Result<Box<Value>> {
-    let mut tval1 = d.timestamp1.as_ref().unwrap().eval_node(r, table_alias)?;
+pub(crate) fn handle_date_diff(record: Option<&dyn Record>, func: &DateDiffFunc, table_alias: &str) -> Result<Box<Value>> {
+    let mut tval1 = func.timestamp1.as_ref().unwrap().eval_node(record, table_alias)?;
     infer_type_as_timestamp(&mut tval1)?;
     let Some(ts1) = tval1.to_timestamp() else {
         return Err(anyhow!("{SQL_FN_DATE_DIFF}() expects two timestamp arguments"));
     };
 
-    let mut tval2 = d.timestamp2.as_ref().unwrap().eval_node(r, table_alias)?;
+    let mut tval2 = func.timestamp2.as_ref().unwrap().eval_node(record, table_alias)?;
     infer_type_as_timestamp(&mut tval2)?;
     let Some(ts2) = tval2.to_timestamp() else {
         return Err(anyhow!("{SQL_FN_DATE_DIFF}() expects two timestamp arguments"));
     };
 
-    date_diff(&d.date_part.to_uppercase(), ts1, ts2)
+    date_diff(&func.date_part.to_uppercase(), ts1, ts2)
 }
 
 pub(crate) fn handle_utc_now() -> Result<Box<Value>> {
     Ok(from_timestamp(Timestamp::now().fixed_offset()))
 }
 
-pub(crate) fn handle_sql_substring(r: Option<&dyn Record>, e: &SubstringFunc, table_alias: &str) -> Result<Box<Value>> {
+pub(crate) fn handle_sql_substring(record: Option<&dyn Record>, func: &SubstringFunc, table_alias: &str) -> Result<Box<Value>> {
     // Both forms `SUBSTRING('abc' FROM 2 FOR 1)` and
     // SUBSTRING('abc', 2, 1) are supported.
 
     // Evaluate the string argument
-    let mut v1 = e.expr.as_ref().unwrap().eval_node(r, table_alias)?;
+    let mut v1 = func.expr.as_ref().unwrap().eval_node(record, table_alias)?;
     infer_type_as_string(&mut v1);
-    let Some(s) = v1.to_string() else {
+    let Some(text) = v1.to_string() else {
         let error = anyhow!("Incorrect argument type passed to {SQL_FN_SUBSTRING}");
         return Err(err_incorrect_sql_function_argument_type(error).into());
     };
 
     // Assemble other arguments
-    let (mut arg2, mut arg3) = (e.from.as_ref(), e.for_.as_ref());
+    let (mut arg2, mut arg3) = (func.from.as_ref(), func.for_.as_ref());
     // Check if the second form of substring is being used
-    if e.from.is_none() {
-        (arg2, arg3) = (e.arg2.as_ref(), e.arg3.as_ref());
+    if func.from.is_none() {
+        (arg2, arg3) = (func.arg2.as_ref(), func.arg3.as_ref());
     }
 
     // Evaluate the FROM argument
-    let mut v2 = arg2.unwrap().eval_node(r, table_alias)?;
+    let mut v2 = arg2.unwrap().eval_node(record, table_alias)?;
     let _ = infer_type_for_arith_op(&mut v2); // Go ignores the returned error
     let Some(start_idx) = v2.to_int() else {
         let error = anyhow!("Incorrect type for start index argument in {SQL_FN_SUBSTRING}");
@@ -239,17 +239,17 @@ pub(crate) fn handle_sql_substring(r: Option<&dyn Record>, e: &SubstringFunc, ta
     };
 
     let length = match arg3 {
-        Some(arg3) => eval_substring_length(r, arg3, table_alias)?,
+        Some(arg3) => eval_substring_length(record, arg3, table_alias)?,
         None => -1,
     };
 
-    let res = eval_sql_substring(&s, start_idx, length)?;
+    let res = eval_sql_substring(&text, start_idx, length)?;
     Ok(from_string(&res))
 }
 
 // evalSubstringLength evaluates the optional FOR argument of SUBSTRING.
-fn eval_substring_length(r: Option<&dyn Record>, arg3: &Operand, table_alias: &str) -> Result<i64> {
-    let mut v3 = arg3.eval_node(r, table_alias)?;
+fn eval_substring_length(record: Option<&dyn Record>, arg3: &Operand, table_alias: &str) -> Result<i64> {
+    let mut v3 = arg3.eval_node(record, table_alias)?;
     let _ = infer_type_for_arith_op(&mut v3); // Go ignores the returned error
     let Some(length) = v3.to_int() else {
         let error = anyhow!("Incorrect type for length argument in {SQL_FN_SUBSTRING}");
@@ -262,33 +262,33 @@ fn eval_substring_length(r: Option<&dyn Record>, arg3: &Operand, table_alias: &s
     Ok(length)
 }
 
-pub(crate) fn handle_sql_trim(r: Option<&dyn Record>, e: &TrimFunc, table_alias: &str) -> Result<Box<Value>> {
+pub(crate) fn handle_sql_trim(record: Option<&dyn Record>, func: &TrimFunc, table_alias: &str) -> Result<Box<Value>> {
     let mut chars = String::new();
-    if e.trim_chars.is_some() {
-        let mut chars_v = e.trim_chars.as_ref().unwrap().eval_node(r, table_alias)?;
+    if func.trim_chars.is_some() {
+        let mut chars_v = func.trim_chars.as_ref().unwrap().eval_node(record, table_alias)?;
         infer_type_as_string(&mut chars_v);
         chars = match chars_v.to_string() {
-            Some(s) => s,
+            Some(text) => text,
             None => return Err(err_non_string_trim_arg()),
         };
     }
 
-    let mut from_v = e.trim_from.as_ref().unwrap().eval_node(r, table_alias)?;
+    let mut from_v = func.trim_from.as_ref().unwrap().eval_node(record, table_alias)?;
     infer_type_as_string(&mut from_v);
     let Some(from) = from_v.to_string() else { return Err(err_non_string_trim_arg()) };
 
-    let result = eval_sql_trim(e.trim_where.as_deref(), &chars, &from)?;
+    let result = eval_sql_trim(func.trim_where.as_deref(), &chars, &from)?;
     Ok(from_string(&result))
 }
 
-pub(crate) fn handle_sql_extract(r: Option<&dyn Record>, e: &ExtractFunc, table_alias: &str) -> Result<Box<Value>> {
-    let mut time_val = e.from.as_ref().unwrap().eval_node(r, table_alias)?;
+pub(crate) fn handle_sql_extract(record: Option<&dyn Record>, func: &ExtractFunc, table_alias: &str) -> Result<Box<Value>> {
+    let mut time_val = func.from.as_ref().unwrap().eval_node(record, table_alias)?;
 
     infer_type_as_timestamp(&mut time_val)?;
 
-    let Some(t) = time_val.to_timestamp() else { return Err(err_non_timestamp_arg()) };
+    let Some(time) = time_val.to_timestamp() else { return Err(err_non_timestamp_arg()) };
 
-    extract(&e.timeword.to_uppercase(), t)
+    extract(&func.timeword.to_uppercase(), time)
 }
 
 pub(crate) fn err_unsupported_cast(from_type: &str, to_type: &str) -> Error {
@@ -310,33 +310,33 @@ pub(crate) const CAST_NUMERIC: &str = "NUMERIC";
 pub(crate) const CAST_TIMESTAMP: &str = "TIMESTAMP";
 
 impl Expression {
-    pub(crate) fn cast_to(&self, r: Option<&dyn Record>, cast_type: &str, table_alias: &str) -> Result<Box<Value>> {
-        let v = self.eval_node(r, table_alias)?;
+    pub(crate) fn cast_to(&self, record: Option<&dyn Record>, cast_type: &str, table_alias: &str) -> Result<Box<Value>> {
+        let value = self.eval_node(record, table_alias)?;
 
         match cast_type {
             CAST_INT | CAST_INTEGER => {
-                let i = int_cast(&v)?;
+                let i = int_cast(&value)?;
                 Ok(from_int(i))
             }
 
             CAST_FLOAT => {
-                let f = float_cast(&v)?;
+                let f = float_cast(&value)?;
                 Ok(from_float(f))
             }
 
             CAST_STRING => {
-                let s = string_cast(&v)?;
-                Ok(from_string(&s))
+                let text = string_cast(&value)?;
+                Ok(from_string(&text))
             }
 
             CAST_TIMESTAMP => {
-                let t = timestamp_cast(&v)?;
-                Ok(from_timestamp(t))
+                let time = timestamp_cast(&value)?;
+                Ok(from_timestamp(time))
             }
 
             CAST_BOOL => {
-                let b = bool_cast(&v)?;
-                Ok(from_bool(b))
+                let flag = bool_cast(&value)?;
+                Ok(from_bool(flag))
             }
 
             CAST_DECIMAL | CAST_NUMERIC => Err(err_unimplemented_cast()),

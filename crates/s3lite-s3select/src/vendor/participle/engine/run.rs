@@ -32,7 +32,7 @@ enum Step {
 
 #[derive(Clone)]
 struct PCtx<'a> {
-    g: &'a Grammar,
+    grammar: &'a Grammar,
     toks: &'a [Token],
     ci: &'a HashSet<String>,
     cursor: usize,
@@ -51,27 +51,27 @@ const LOOKAHEAD: usize = 1;
 
 /// parse - Parser.ParseString after lexing: Ok when `toks` (ending with the EOF token) form a Select, else the exact
 /// error text of participle v0.7.1.
-pub fn parse(g: &Grammar, toks: &[Token], ci: &HashSet<String>) -> Result<(), String> {
-    let mut ctx = PCtx { g, toks, ci, cursor: 0, deepest: None, deepest_depth: 0, apply: Vec::new() };
-    let (out, error) = ctx.node(g.root);
-    if let Some(e) = error {
-        return Err(ctx.render(&e));
+pub fn parse(grammar: &Grammar, toks: &[Token], ci: &HashSet<String>) -> Result<(), String> {
+    let mut ctx = PCtx { grammar: grammar, toks, ci, cursor: 0, deepest: None, deepest_depth: 0, apply: Vec::new() };
+    let (out, error) = ctx.node(grammar.root);
+    if let Some(error) = error {
+        return Err(ctx.render(&error));
     }
     if out.is_none() {
-        let e = ctx.deepest_error(ctx.unexpected());
-        return Err(ctx.render(&e));
+        let error = ctx.deepest_error(ctx.unexpected());
+        return Err(ctx.render(&error));
     }
     if !ctx.peek().eof() {
-        let e = ctx.deepest_error(ctx.unexpected());
-        return Err(ctx.render(&e));
+        let error = ctx.deepest_error(ctx.unexpected());
+        return Err(ctx.render(&error));
     }
     Ok(())
 }
 
-fn append(out: &mut Out, v: &Out) {
-    if let Some(v) = v
-        && !v.is_empty() {
-            out.get_or_insert_with(Vec::new).extend(v.iter().cloned());
+fn append(out: &mut Out, source: &Out) {
+    if let Some(items) = source
+        && !items.is_empty() {
+            out.get_or_insert_with(Vec::new).extend(items.iter().cloned());
         }
 }
 
@@ -89,24 +89,24 @@ impl<'a> PCtx<'a> {
     }
 
     fn next(&mut self) -> Token {
-        let t = self.peek().clone();
+        let token = self.peek().clone();
         if self.cursor < self.n_real() {
             self.cursor += 1;
         }
-        t
+        token
     }
 
     fn unexpected(&self) -> PErr {
         PErr::Unexpected { tok: self.peek_idx(), expected: String::new() }
     }
 
-    fn render(&self, e: &PErr) -> String {
-        match e {
+    fn render(&self, parse_error: &PErr) -> String {
+        match parse_error {
             PErr::Unexpected { tok, expected } => {
-                let t = &self.toks[*tok];
-                let shown = if t.eof() { "<EOF>".to_string() } else { t.value.clone() };
+                let token = &self.toks[*tok];
+                let shown = if token.eof() { "<EOF>".to_string() } else { token.value.clone() };
                 let exp = if expected.is_empty() { String::new() } else { format!(" (expected {expected})") };
-                format_error(Some(t), &format!("unexpected token {}{}", quote(&shown), exp))
+                format_error(Some(token), &format!("unexpected token {}{}", quote(&shown), exp))
             }
             PErr::Msg { msg, tok } => format_error(tok.map(|i| &self.toks[i]), msg),
         }
@@ -120,9 +120,9 @@ impl<'a> PCtx<'a> {
     }
 
     fn branch(&self) -> PCtx<'a> {
-        let mut b = self.clone();
-        b.apply = Vec::new();
-        b
+        let mut fork = self.clone();
+        fork.apply = Vec::new();
+        fork
     }
 
     fn accept(&mut self, branch: PCtx<'a>) {
@@ -154,18 +154,18 @@ impl<'a> PCtx<'a> {
         false
     }
 
-    fn defer(&mut self, field: FieldRef, v: &[Val]) {
+    fn defer(&mut self, field: FieldRef, parts: &[Val]) {
         if field.conv == Conv::None {
             return;
         }
-        let values = v.iter().filter_map(|x| if let Val::Tok(s) = x { Some(s.clone()) } else { None }).collect();
+        let values = parts.iter().filter_map(|x| if let Val::Tok(text) = x { Some(text.clone()) } else { None }).collect();
         self.apply.push(StdDeferred { field, values });
     }
 
     // Apply: setField of every deferred capture; the first error aborts without clearing the list.
     fn apply_all(&mut self) -> Option<PErr> {
-        for d in &self.apply {
-            if let Err(message) = set_field(&d.field, &d.values) {
+        for deferred in &self.apply {
+            if let Err(message) = set_field(&deferred.field, &deferred.values) {
                 return Some(PErr::Msg { msg: message, tok: None });
             }
         }
@@ -174,24 +174,24 @@ impl<'a> PCtx<'a> {
     }
 
     fn node(&mut self, id: NodeId) -> PR {
-        let g = self.g;
-        match &g.nodes[id] {
+        let group = self.grammar;
+        match &group.nodes[id] {
             Node::Strct { expr, .. } => self.strct(*expr),
             Node::Group { expr, mode } => self.group(id, *expr, *mode),
             Node::Disj(alts) => self.disjunction(alts),
             Node::Seq { .. } => self.sequence(id),
             Node::Capture { field, node } => self.capture(*field, *node),
             Node::Reference { typ } => self.reference(typ),
-            Node::Literal { s, t } => self.literal(s, t.as_deref()),
+            Node::Literal { text, type_name } => self.literal(text, type_name.as_deref()),
         }
     }
 
     fn strct(&mut self, expr: NodeId) -> PR {
         let (out, error) = self.node(expr);
-        if let Some(e) = error {
+        if let Some(error) = error {
             let _ = self.apply_all();
-            self.maybe_update_error(&e);
-            return (Some(vec![Val::Other]), Some(e));
+            self.maybe_update_error(&error);
+            return (Some(vec![Val::Other]), Some(error));
         }
         if out.is_none() {
             return (None, None);
@@ -201,17 +201,17 @@ impl<'a> PCtx<'a> {
 
     fn capture(&mut self, field: FieldRef, node: Option<NodeId>) -> PR {
         let Some(node) = node else { return (None, None) };
-        let (v, error) = self.node(node);
-        if let Some(e) = error {
-            if let Some(v) = &v {
-                self.defer(field, v);
+        let (value, error) = self.node(node);
+        if let Some(error) = error {
+            if let Some(value) = &value {
+                self.defer(field, value);
             }
-            return (Some(vec![Val::Other]), Some(e));
+            return (Some(vec![Val::Other]), Some(error));
         }
-        match v {
+        match value {
             None => (None, None),
-            Some(v) => {
-                self.defer(field, &v);
+            Some(value) => {
+                self.defer(field, &value);
                 (Some(vec![Val::Other]), None)
             }
         }
@@ -221,14 +221,14 @@ impl<'a> PCtx<'a> {
         if self.peek().type_ != typ {
             return (None, None);
         }
-        let t = self.next();
-        (Some(vec![Val::Tok(t.value)]), None)
+        let token = self.next();
+        (Some(vec![Val::Tok(token.value)]), None)
     }
 
-    fn literal(&mut self, text: &str, t: Option<&str>) -> PR {
+    fn literal(&mut self, text: &str, token_type: Option<&str>) -> PR {
         let token = self.peek();
         let equal = if self.ci.contains(&token.type_) { equal_fold(&token.value, text) } else { token.value == text };
-        if equal && t.is_none_or(|t| t == token.type_) {
+        if equal && token_type.is_none_or(|wanted| wanted == token.type_) {
             let token = self.next();
             return (Some(vec![Val::Tok(token.value)]), None);
         }
@@ -236,11 +236,11 @@ impl<'a> PCtx<'a> {
     }
 
     fn sequence(&mut self, head: NodeId) -> PR {
-        let g = self.g;
+        let group = self.grammar;
         let mut out: Out = None;
         let mut current = Some(head);
         while let Some(n) = current {
-            let (node, next) = match &g.nodes[n] {
+            let (node, next) = match &group.nodes[n] {
                 Node::Seq { node, next } => (*node, *next),
                 _ => return (out, None),
             };
@@ -263,23 +263,23 @@ impl<'a> PCtx<'a> {
         if n == head {
             return (None, None);
         }
-        (out, Some(PErr::Unexpected { tok: self.peek_idx(), expected: stringer(self.g, n) }))
+        (out, Some(PErr::Unexpected { tok: self.peek_idx(), expected: stringer(self.grammar, n) }))
     }
 
     fn disjunction(&mut self, alts: &[NodeId]) -> PR {
         let mut deepest = 0usize;
         let mut first: Option<(PErr, Out)> = None;
-        for a in alts {
+        for alternative in alts {
             let mut branch = self.branch();
-            let (value, error) = branch.node(*a);
-            if let Some(r) = self.alt_step(error, value, branch, (&mut deepest, &mut first)) {
-                return r;
+            let (value, error) = branch.node(*alternative);
+            if let Some(outcome) = self.alt_step(error, value, branch, (&mut deepest, &mut first)) {
+                return outcome;
             }
         }
         match first {
-            Some((e, v)) => {
-                self.maybe_update_error(&e);
-                (v, Some(e))
+            Some((error, value)) => {
+                self.maybe_update_error(&error);
+                (value, Some(error))
             }
             None => (None, None),
         }
@@ -288,13 +288,13 @@ impl<'a> PCtx<'a> {
     // alt_step - one alternative of a disjunction: Some(result) ends the disjunction (an accepted branch, or an error that
     // went further than the lookahead allows), None tries the next alternative, remembering the closest error
     fn alt_step(&mut self, error: Option<PErr>, value: Out, branch: PCtx<'a>, closest: (&mut usize, &mut Option<(PErr, Out)>)) -> Option<PR> {
-        if let Some(e) = error {
+        if let Some(error) = error {
             let bcur = branch.cursor;
-            if self.stop(&e, branch) {
-                return Some((value, Some(e)));
+            if self.stop(&error, branch) {
+                return Some((value, Some(error)));
             }
             if bcur >= *closest.0 {
-                *closest.1 = Some((e, value));
+                *closest.1 = Some((error, value));
                 *closest.0 = bcur;
             }
             return None;
@@ -319,7 +319,7 @@ impl<'a> PCtx<'a> {
             return (out, error);
         }
         if matches < min {
-            let message = format!("sub-expression {} must match at least once", stringer(self.g, id));
+            let message = format!("sub-expression {} must match at least once", stringer(self.grammar, id));
             return (out, Some(PErr::Msg { msg: message, tok: Some(self.peek_idx()) }));
         }
         if min == 0 && out.is_none() {
@@ -335,21 +335,21 @@ impl<'a> PCtx<'a> {
         let mut matches = 0usize;
         while matches < max {
             let mut branch = self.branch();
-            let (v, error) = branch.node(expr);
-            append(&mut out, &v);
-            match self.repeat_step(error, v.is_some(), branch) {
+            let (value, error) = branch.node(expr);
+            append(&mut out, &value);
+            match self.repeat_step(error, value.is_some(), branch) {
                 Step::Next => matches += 1,
                 Step::Stop => break,
-                Step::Fail(e) => return (out, matches, Some(e)),
+                Step::Fail(error) => return (out, matches, Some(error)),
             }
         }
         (out, matches, None)
     }
 
     fn repeat_step(&mut self, error: Option<PErr>, matched: bool, branch: PCtx<'a>) -> Step {
-        if let Some(e) = error {
-            self.maybe_update_error(&e);
-            return if self.stop(&e, branch) { Step::Fail(e) } else { Step::Stop };
+        if let Some(error) = error {
+            self.maybe_update_error(&error);
+            return if self.stop(&error, branch) { Step::Fail(error) } else { Step::Stop };
         }
         self.accept(branch);
         if matched {
@@ -365,7 +365,7 @@ impl<'a> PCtx<'a> {
             return (out, error);
         }
         if out.as_ref().is_none_or(std::vec::Vec::is_empty) {
-            let message = format!("sub-expression {} cannot be empty", stringer(self.g, id));
+            let message = format!("sub-expression {} cannot be empty", stringer(self.grammar, id));
             return (out, Some(PErr::Msg { msg: message, tok: Some(self.peek_idx()) }));
         }
         (out, None)
@@ -375,31 +375,31 @@ impl<'a> PCtx<'a> {
 // lexer.FormatError: "[line:col:] message"
 fn format_error(tok: Option<&Token>, message: &str) -> String {
     match tok {
-        Some(t) if t.line != 0 || t.column != 0 => format!("{}:{}: {}", t.line, t.column, message),
+        Some(token) if token.line != 0 || token.column != 0 => format!("{}:{}: {}", token.line, token.column, message),
         _ => message.to_string(),
     }
 }
 
 // strings.EqualFold (simple folding of the characters keywords can contain)
-fn equal_fold(a: &str, b: &str) -> bool {
-    let fold = |c: char| match c {
+fn equal_fold(left: &str, right: &str) -> bool {
+    let fold = |character: char| match character {
         '\u{17F}' => 's',
         '\u{212A}' => 'k',
-        c => c.to_lowercase().next().unwrap_or(c),
+        character => character.to_lowercase().next().unwrap_or(character),
     };
-    a.chars().count() == b.chars().count() && a.chars().zip(b.chars()).all(|(x, y)| x == y || fold(x) == fold(y))
+    left.chars().count() == right.chars().count() && left.chars().zip(right.chars()).all(|(x, y)| x == y || fold(x) == fold(y))
 }
 
 // setField: only the conversions that can fail (ints and floats captured from tokens)
 fn set_field(field: &FieldRef, values: &[String]) -> Result<(), String> {
-    for v in values {
-        let r = match field.conv {
-            Conv::Int => parse_int_base0(v).map(|_| ()),
-            Conv::Float => check_float(v),
+    for value in values {
+        let converted = match field.conv {
+            Conv::Int => parse_int_base0(value).map(|_| ()),
+            Conv::Float => check_float(value),
             Conv::None => Ok(()),
         };
-        if let Err(e) = r {
-            return Err(format!("{}.{}: invalid integer {}: {}", field.strct, field.name, quote(v), e));
+        if let Err(error) = converted {
+            return Err(format!("{}.{}: invalid integer {}: {}", field.strct, field.name, quote(value), error));
         }
     }
     Ok(())

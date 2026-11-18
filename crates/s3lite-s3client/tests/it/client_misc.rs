@@ -1,4 +1,5 @@
 //! Remaining client paths: signature flavours of streaming uploads and the health check probe outcomes.
+use s3lite_s3client::{ObjectUpload, PayloadChecksums};
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
@@ -9,7 +10,7 @@ use std::time::Duration;
 async fn v2_clients_stream_the_body_without_chunk_signatures() {
     let s3 = MemS3::start().await;
     let c = client_with(&s3.fake, |o| o.creds = credentials::new_static_v2(AK, SK, ""));
-    c.put_object(&(), "bucket", "o", rd(b"v2 body".to_vec()), 7, PutObjectOptions::default()).await.unwrap();
+    c.put_object(&(), ObjectUpload::new("bucket", "o", rd(b"v2 body".to_vec()), 7), PutObjectOptions::default()).await.unwrap();
     let r = s3.fake.last();
     assert_eq!(r.body, b"v2 body");
     assert!(r.header("content-encoding").is_none());
@@ -21,7 +22,7 @@ async fn v2_clients_stream_the_body_without_chunk_signatures() {
 async fn anonymous_clients_send_unsigned_requests() {
     let s3 = MemS3::start().await;
     let c = client_with(&s3.fake, |o| o.creds = credentials::new_static_v4("", "", ""));
-    c.put_object(&(), "bucket", "o", rd(b"anon".to_vec()), 4, PutObjectOptions::default()).await.unwrap();
+    c.put_object(&(), ObjectUpload::new("bucket", "o", rd(b"anon".to_vec()), 4), PutObjectOptions::default()).await.unwrap();
     let r = s3.fake.last();
     assert!(r.header("authorization").is_none());
     assert_eq!(r.body, b"anon");
@@ -34,7 +35,7 @@ async fn a_caller_supplied_payload_hash_disables_the_chunk_chain() {
     let core = core(&s3.fake);
     let data = b"hashed by the caller".to_vec();
     let sha = s3lite_s3client::s3utils::sum_sha256_hex(&data);
-    core.put_object(&(), "bucket", "o", rd(data.clone()), data.len() as i64, "", &sha, PutObjectOptions::default()).await.unwrap();
+    core.put_object(&(), ObjectUpload::new("bucket", "o", rd(data.clone()), data.len() as i64), PayloadChecksums::new("", &sha), PutObjectOptions::default()).await.unwrap();
     // this path buffers the body only when md5 / checksums are asked for; otherwise it streams with the given hash
     let r = s3.fake.last();
     assert_eq!(r.header("x-amz-content-sha256"), Some(sha.as_str()));

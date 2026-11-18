@@ -27,47 +27,47 @@ impl std::fmt::Display for FErr {
         match self {
             FErr::Eof => f.write_str("EOF"),
             FErr::UnexpectedEof => f.write_str("unexpected EOF"),
-            FErr::Corrupt(o) => write!(f, "flate: corrupt input before offset {o}"),
-            FErr::Internal(m) => write!(f, "flate: internal error: {m}"),
-            FErr::Io(m) => f.write_str(m),
+            FErr::Corrupt(offset) => write!(f, "flate: corrupt input before offset {offset}"),
+            FErr::Internal(message) => write!(f, "flate: internal error: {message}"),
+            FErr::Io(message) => f.write_str(message),
         }
     }
 }
 
 // noEOF: io.EOF becomes io.ErrUnexpectedEOF
-fn no_eof(e: FErr) -> FErr {
-    if e == FErr::Eof {
+fn no_eof(error: FErr) -> FErr {
+    if error == FErr::Eof {
         FErr::UnexpectedEof
     } else {
-        e
+        error
     }
 }
 
 /// bufio.Reader.ReadByte
-pub(crate) fn read_byte(r: &mut Br) -> Result<u8, FErr> {
+pub(crate) fn read_byte(reader: &mut Br) -> Result<u8, FErr> {
     loop {
-        match r.fill_buf() {
+        match reader.fill_buf() {
             Ok([]) => return Err(FErr::Eof),
-            Ok(b) => {
-                let c = b[0];
-                r.consume(1);
-                return Ok(c);
+            Ok(buffer) => {
+                let byte = buffer[0];
+                reader.consume(1);
+                return Ok(byte);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(FErr::Io(e.to_string())),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(FErr::Io(error.to_string())),
         }
     }
 }
 
 /// io.ReadFull: (bytes read, error); io.EOF for nothing read, io.ErrUnexpectedEOF for a short read.
-pub(crate) fn read_full(r: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
+pub(crate) fn read_full(reader: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
     let mut n = 0;
     while n < buffer.len() {
-        match r.read(&mut buffer[n..]) {
+        match reader.read(&mut buffer[n..]) {
             Ok(0) => return (n, Some(if n == 0 { FErr::Eof } else { FErr::UnexpectedEof })),
             Ok(k) => n += k,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => return (n, Some(FErr::Io(e.to_string()))),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return (n, Some(FErr::Io(error.to_string()))),
         }
     }
     (n, None)
@@ -134,13 +134,13 @@ impl Huff {
         }
     }
 
-    fn lookup(&self, b: u32) -> (u16, u32) {
-        let mut chunk = self.chunks[(b as usize) & (NUM_CHUNKS - 1)];
+    fn lookup(&self, bits: u32) -> (u16, u32) {
+        let mut chunk = self.chunks[(bits as usize) & (NUM_CHUNKS - 1)];
         let mut n = (chunk & COUNT_MASK) as u32;
         if n > CHUNK_BITS {
             let link = self.links.get((chunk >> VALUE_SHIFT) as usize);
             chunk = link
-                .and_then(|l| l.get(((b >> CHUNK_BITS) & self.link_mask) as usize))
+                .and_then(|link| link.get(((bits >> CHUNK_BITS) & self.link_mask) as usize))
                 .copied()
                 .unwrap_or(0);
             n = (chunk & COUNT_MASK) as u32;
@@ -183,7 +183,7 @@ impl Huff {
             return false;
         }
         self.max_read = min as u32;
-        self.chunks.iter_mut().for_each(|c| *c = 0);
+        self.chunks.iter_mut().for_each(|chunk| *chunk = 0);
         self.make_links(max, &nextcode);
         self.fill(lengths, &mut nextcode);
         true
@@ -231,13 +231,13 @@ impl Huff {
 
 fn fixed_decoder() -> Huff {
     let mut bits = [0i32; 288];
-    bits[..144].iter_mut().for_each(|b| *b = 8);
-    bits[144..256].iter_mut().for_each(|b| *b = 9);
-    bits[256..280].iter_mut().for_each(|b| *b = 7);
-    bits[280..].iter_mut().for_each(|b| *b = 8);
-    let mut h = Huff::new();
-    h.init(&bits);
-    h
+    bits[..144].iter_mut().for_each(|length| *length = 8);
+    bits[144..256].iter_mut().for_each(|length| *length = 9);
+    bits[256..280].iter_mut().for_each(|length| *length = 7);
+    bits[280..].iter_mut().for_each(|length| *length = 8);
+    let mut huffman = Huff::new();
+    huffman.init(&bits);
+    huffman
 }
 
 /// dictDecoder: the 32 KiB sliding window.
@@ -274,8 +274,8 @@ impl Dict {
         self.hist.len() - self.wr_pos
     }
 
-    fn write_byte(&mut self, c: u8) {
-        self.hist[self.wr_pos] = c;
+    fn write_byte(&mut self, byte: u8) {
+        self.hist[self.wr_pos] = byte;
         self.wr_pos += 1;
     }
 
@@ -352,7 +352,7 @@ pub(crate) struct Inflate {
     use_fixed: bool,
     copy_len: usize,
     copy_dist: usize,
-    b: u32,
+    bit_buffer: u32,
     nb: u32,
     final_: bool,
 }
@@ -375,14 +375,14 @@ impl Inflate {
             use_fixed: false,
             copy_len: 0,
             copy_dist: 0,
-            b: 0,
+            bit_buffer: 0,
             nb: 0,
             final_: false,
         }
     }
 
     /// decompressor.Read: (bytes, error); the sticky error comes along with the last bytes.
-    pub fn read(&mut self, r: &mut Br, out: &mut [u8]) -> (usize, Option<FErr>) {
+    pub fn read(&mut self, reader: &mut Br, out: &mut [u8]) -> (usize, Option<FErr>) {
         loop {
             if self.to_read_pos < self.to_read.len() {
                 return self.copy_out(out);
@@ -390,10 +390,10 @@ impl Inflate {
             if self.err.is_some() {
                 return (0, self.err.clone());
             }
-            self.do_step(r);
+            self.do_step(reader);
             if self.err.is_some() && self.to_read_pos >= self.to_read.len() {
-                let v = self.dict.read_flush();
-                self.set_to_read(v);
+                let flushed = self.dict.read_flush();
+                self.set_to_read(flushed);
             }
         }
     }
@@ -408,12 +408,12 @@ impl Inflate {
     }
 
     /// io.ReadFull(decompressor, buf)
-    pub(crate) fn read_full(&mut self, r: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
+    pub(crate) fn read_full(&mut self, reader: &mut Br, buffer: &mut [u8]) -> (usize, Option<FErr>) {
         let (mut n, mut error) = (0, None);
         while n < buffer.len() && error.is_none() {
-            let (k, e) = self.read(r, &mut buffer[n..]);
+            let (k, read_error) = self.read(reader, &mut buffer[n..]);
             n += k;
-            error = e;
+            error = read_error;
         }
         if n >= buffer.len() {
             error = None;
@@ -431,72 +431,72 @@ impl Inflate {
         *self = fresh;
     }
 
-    fn set_to_read(&mut self, v: Vec<u8>) {
-        self.to_read = v;
+    fn set_to_read(&mut self, data: Vec<u8>) {
+        self.to_read = data;
         self.to_read_pos = 0;
     }
 
-    fn do_step(&mut self, r: &mut Br) {
+    fn do_step(&mut self, reader: &mut Br) {
         match self.step {
-            Step::CopyData => self.copy_data(r),
-            Step::NextBlock => self.next_block(r),
-            Step::Huffman => self.huffman_block(r),
+            Step::CopyData => self.copy_data(reader),
+            Step::NextBlock => self.next_block(reader),
+            Step::Huffman => self.huffman_block(reader),
         }
     }
 
-    fn more_bits(&mut self, r: &mut Br) -> Result<(), FErr> {
-        let c = read_byte(r).map_err(no_eof)?;
+    fn more_bits(&mut self, reader: &mut Br) -> Result<(), FErr> {
+        let byte = read_byte(reader).map_err(no_eof)?;
         self.roffset += 1;
-        self.b |= (c as u32) << (self.nb & 31);
+        self.bit_buffer |= (byte as u32) << (self.nb & 31);
         self.nb += 8;
         Ok(())
     }
 
-    fn need_bits(&mut self, r: &mut Br, n: u32) -> Result<(), FErr> {
+    fn need_bits(&mut self, reader: &mut Br, n: u32) -> Result<(), FErr> {
         while self.nb < n {
-            self.more_bits(r)?;
+            self.more_bits(reader)?;
         }
         Ok(())
     }
 
-    fn next_block(&mut self, r: &mut Br) {
-        if let Err(e) = self.need_bits(r, 3) {
-            self.err = Some(e);
+    fn next_block(&mut self, reader: &mut Br) {
+        if let Err(error) = self.need_bits(reader, 3) {
+            self.err = Some(error);
             return;
         }
-        self.final_ = self.b & 1 == 1;
-        self.b >>= 1;
-        let typ = self.b & 3;
-        self.b >>= 2;
+        self.final_ = self.bit_buffer & 1 == 1;
+        self.bit_buffer >>= 1;
+        let typ = self.bit_buffer & 3;
+        self.bit_buffer >>= 2;
         self.nb -= 3;
         match typ {
-            0 => self.data_block(r),
+            0 => self.data_block(reader),
             1 => {
                 self.use_fixed = true;
-                self.huffman_block(r);
+                self.huffman_block(reader);
             }
-            2 => match self.read_huffman(r) {
+            2 => match self.read_huffman(reader) {
                 Ok(()) => {
                     self.use_fixed = false;
-                    self.huffman_block(r);
+                    self.huffman_block(reader);
                 }
-                Err(e) => self.err = Some(e),
+                Err(error) => self.err = Some(error),
             },
             _ => self.err = Some(FErr::Corrupt(self.roffset)),
         }
     }
 
     // decode the code length code and the two trees of a dynamic block
-    fn read_huffman(&mut self, r: &mut Br) -> Result<(), FErr> {
-        let (nlit, ndist, nclen) = self.read_counts(r)?;
-        for (i, &o) in CODE_ORDER.iter().enumerate() {
-            let v = if i < nclen { self.take_bits(r, 3)? as i32 } else { 0 };
-            self.codebits[o] = v;
+    fn read_huffman(&mut self, reader: &mut Br) -> Result<(), FErr> {
+        let (nlit, ndist, nclen) = self.read_counts(reader)?;
+        for (i, &code) in CODE_ORDER.iter().enumerate() {
+            let length = if i < nclen { self.take_bits(reader, 3)? as i32 } else { 0 };
+            self.codebits[code] = length;
         }
         if !self.h1.init(&self.codebits) {
             return Err(FErr::Corrupt(self.roffset));
         }
-        self.read_lengths(r, nlit, ndist)?;
+        self.read_lengths(reader, nlit, ndist)?;
         let (lit, dist) = (self.bits[..nlit].to_vec(), self.bits[nlit..nlit + ndist].to_vec());
         if !self.h1.init(&lit) || !self.h2.init(&dist) {
             return Err(FErr::Corrupt(self.roffset));
@@ -509,37 +509,37 @@ impl Inflate {
     }
 
     // HLIT, HDIST and HCLEN of a dynamic block: (literal codes, distance codes, code length codes)
-    fn read_counts(&mut self, r: &mut Br) -> Result<(usize, usize, usize), FErr> {
-        self.need_bits(r, 14)?;
-        let nlit = (self.b & 0x1F) as usize + 257;
+    fn read_counts(&mut self, reader: &mut Br) -> Result<(usize, usize, usize), FErr> {
+        self.need_bits(reader, 14)?;
+        let nlit = (self.bit_buffer & 0x1F) as usize + 257;
         if nlit > MAX_NUM_LIT {
             return Err(FErr::Corrupt(self.roffset));
         }
-        let ndist = ((self.b >> 5) & 0x1F) as usize + 1;
+        let ndist = ((self.bit_buffer >> 5) & 0x1F) as usize + 1;
         if ndist as u32 > MAX_NUM_DIST {
             return Err(FErr::Corrupt(self.roffset));
         }
-        let nclen = ((self.b >> 10) & 0xF) as usize + 4;
-        self.b >>= 14;
+        let nclen = ((self.bit_buffer >> 10) & 0xF) as usize + 4;
+        self.bit_buffer >>= 14;
         self.nb -= 14;
         Ok((nlit, ndist, nclen))
     }
 
     // n bits (n <= 13) out of the bit buffer, reading what is missing
-    fn take_bits(&mut self, r: &mut Br, n: u32) -> Result<u32, FErr> {
-        self.need_bits(r, n)?;
-        let v = self.b & ((1u32 << n) - 1);
-        self.b >>= n;
+    fn take_bits(&mut self, reader: &mut Br, n: u32) -> Result<u32, FErr> {
+        self.need_bits(reader, n)?;
+        let bits = self.bit_buffer & ((1u32 << n) - 1);
+        self.bit_buffer >>= n;
         self.nb -= n;
-        Ok(v)
+        Ok(bits)
     }
 
     // HLIT + 257 and HDIST + 1 code lengths with the code length code
-    fn read_lengths(&mut self, r: &mut Br, nlit: usize, ndist: usize) -> Result<(), FErr> {
+    fn read_lengths(&mut self, reader: &mut Br, nlit: usize, ndist: usize) -> Result<(), FErr> {
         let n = nlit + ndist;
         let mut i = 0;
         while i < n {
-            let x = self.huff_sym(r, Which::Lit)?;
+            let x = self.huff_sym(reader, Which::Lit)?;
             if x < 16 {
                 self.bits[i] = x as i32;
                 i += 1;
@@ -552,22 +552,22 @@ impl Inflate {
                 18 => (11, 7, 0),
                 _ => return Err(FErr::Internal("unexpected length code")),
             };
-            let rep = rep + self.take_bits(r, nb)? as usize;
+            let rep = rep + self.take_bits(reader, nb)? as usize;
             if i + rep > n {
                 return Err(FErr::Corrupt(self.roffset));
             }
-            self.bits[i..i + rep].iter_mut().for_each(|b| *b = value);
+            self.bits[i..i + rep].iter_mut().for_each(|length| *length = value);
             i += rep;
         }
         Ok(())
     }
 
     // huffSym: the next symbol of the decoder `which` (h1 doubles as the code length code while the tables are read)
-    fn huff_sym(&mut self, r: &mut Br, which: Which) -> Result<usize, FErr> {
+    fn huff_sym(&mut self, reader: &mut Br, which: Which) -> Result<usize, FErr> {
         let mut n = self.decoder(which).max_read;
         loop {
-            self.need_bits(r, n)?;
-            let (chunk, cn) = self.decoder(which).lookup(self.b);
+            self.need_bits(reader, n)?;
+            let (chunk, cn) = self.decoder(which).lookup(self.bit_buffer);
             n = cn;
             if n <= self.nb {
                 return self.take_symbol(chunk, n);
@@ -580,7 +580,7 @@ impl Inflate {
         if n == 0 {
             return Err(FErr::Corrupt(self.roffset));
         }
-        self.b >>= n;
+        self.bit_buffer >>= n;
         self.nb -= n;
         Ok((chunk >> VALUE_SHIFT) as usize)
     }
@@ -594,19 +594,19 @@ impl Inflate {
     }
 
     // a stored block
-    fn data_block(&mut self, r: &mut Br) {
+    fn data_block(&mut self, reader: &mut Br) {
         let left = self.nb & 7;
         self.nb -= left;
-        self.b >>= left;
+        self.bit_buffer >>= left;
         let off_bytes = (self.nb >> 3) as usize;
-        let mut buffer = self.b.to_le_bytes();
+        let mut buffer = self.bit_buffer.to_le_bytes();
         self.roffset += off_bytes as i64;
         self.nb = 0;
-        self.b = 0;
-        let (nr, error) = read_full(r, &mut buffer[off_bytes..4]);
+        self.bit_buffer = 0;
+        let (nr, error) = read_full(reader, &mut buffer[off_bytes..4]);
         self.roffset += nr as i64;
-        if let Some(e) = error {
-            self.err = Some(no_eof(e));
+        if let Some(error) = error {
+            self.err = Some(no_eof(error));
             return;
         }
         let n = u16::from_le_bytes([buffer[0], buffer[1]]);
@@ -616,30 +616,30 @@ impl Inflate {
             return;
         }
         if n == 0 {
-            let v = self.dict.read_flush();
-            self.set_to_read(v);
+            let flushed = self.dict.read_flush();
+            self.set_to_read(flushed);
             self.finish_block();
             return;
         }
         self.copy_len = n as usize;
-        self.copy_data(r);
+        self.copy_data(reader);
     }
 
     // copyData: stored bytes from the input into the window
-    fn copy_data(&mut self, r: &mut Br) {
+    fn copy_data(&mut self, reader: &mut Br) {
         let end = self.dict.hist.len().min(self.dict.wr_pos + self.copy_len);
         let start = self.dict.wr_pos;
-        let (count, error) = read_full(r, &mut self.dict.hist[start..end]);
+        let (count, error) = read_full(reader, &mut self.dict.hist[start..end]);
         self.roffset += count as i64;
         self.copy_len -= count;
         self.dict.wr_pos += count;
-        if let Some(e) = error {
-            self.err = Some(no_eof(e));
+        if let Some(error) = error {
+            self.err = Some(no_eof(error));
             return;
         }
         if self.dict.avail_write() == 0 || self.copy_len > 0 {
-            let v = self.dict.read_flush();
-            self.set_to_read(v);
+            let flushed = self.dict.read_flush();
+            self.set_to_read(flushed);
             self.step = Step::CopyData;
             return;
         }
@@ -649,8 +649,8 @@ impl Inflate {
     fn finish_block(&mut self) {
         if self.final_ {
             if self.dict.avail_read() > 0 {
-                let v = self.dict.read_flush();
-                self.set_to_read(v);
+                let flushed = self.dict.read_flush();
+                self.set_to_read(flushed);
             }
             self.err = Some(FErr::Eof);
         }
@@ -658,31 +658,31 @@ impl Inflate {
     }
 
     // huffmanBlock: literals and (length, distance) pairs until the end of the block or a full window
-    fn huffman_block(&mut self, r: &mut Br) {
+    fn huffman_block(&mut self, reader: &mut Br) {
         self.step = Step::Huffman;
         if self.step_dict && !self.copy_history() {
             return;
         }
-        while self.next_symbol(r) {}
+        while self.next_symbol(reader) {}
     }
 
     // one more literal or match; false when the step has to return (a flush, the end of the block, an error)
-    fn next_symbol(&mut self, r: &mut Br) -> bool {
-        match self.read_symbol(r) {
+    fn next_symbol(&mut self, reader: &mut Br) -> bool {
+        match self.read_symbol(reader) {
             Ok(more) => more,
-            Err(e) => {
-                self.err = Some(e);
+            Err(error) => {
+                self.err = Some(error);
                 false
             }
         }
     }
 
     // one literal or match; Ok(true) goes on, Ok(false) means the step has to return (flush or end of block)
-    fn read_symbol(&mut self, r: &mut Br) -> Result<bool, FErr> {
+    fn read_symbol(&mut self, reader: &mut Br) -> Result<bool, FErr> {
         let hl = if self.use_fixed { Which::Fixed } else { Which::Lit };
-        let v = self.huff_sym(r, hl)?;
-        if v < 256 {
-            self.dict.write_byte(v as u8);
+        let symbol = self.huff_sym(reader, hl)?;
+        if symbol < 256 {
+            self.dict.write_byte(symbol as u8);
             if self.dict.avail_write() == 0 {
                 let f = self.dict.read_flush();
                 self.set_to_read(f);
@@ -691,12 +691,12 @@ impl Inflate {
             }
             return Ok(true);
         }
-        if v == 256 {
+        if symbol == 256 {
             self.finish_block();
             return Ok(false);
         }
-        let length = self.read_length(r, v)?;
-        let dist = self.read_dist(r)?;
+        let length = self.read_length(reader, symbol)?;
+        let dist = self.read_dist(reader)?;
         if dist as usize > self.dict.hist_size() {
             return Err(FErr::Corrupt(self.roffset));
         }
@@ -716,8 +716,8 @@ impl Inflate {
         }
         self.copy_len -= count;
         if self.dict.avail_write() == 0 || self.copy_len > 0 {
-            let v = self.dict.read_flush();
-            self.set_to_read(v);
+            let flushed = self.dict.read_flush();
+            self.set_to_read(flushed);
             self.step_dict = true;
             return false;
         }
@@ -725,28 +725,28 @@ impl Inflate {
     }
 
     // the match length of the symbol v (> 256)
-    fn read_length(&mut self, r: &mut Br, v: usize) -> Result<usize, FErr> {
-        if v < 265 {
-            return Ok(v - (257 - 3));
+    fn read_length(&mut self, reader: &mut Br, symbol: usize) -> Result<usize, FErr> {
+        if symbol < 265 {
+            return Ok(symbol - (257 - 3));
         }
-        if v >= MAX_NUM_LIT {
+        if symbol >= MAX_NUM_LIT {
             return Err(FErr::Corrupt(self.roffset));
         }
-        let (len, extra) = DEC_CODE_TO_LEN[v - 257];
-        let e = self.take_bits(r, extra as u32)?;
-        Ok(len as usize + 3 + e as usize)
+        let (len, extra) = DEC_CODE_TO_LEN[symbol - 257];
+        let extra_value = self.take_bits(reader, extra as u32)?;
+        Ok(len as usize + 3 + extra_value as usize)
     }
 
     // the match distance
-    fn read_dist(&mut self, r: &mut Br) -> Result<u32, FErr> {
+    fn read_dist(&mut self, reader: &mut Br) -> Result<u32, FErr> {
         let dist = if self.use_fixed {
-            self.need_bits(r, 5)?;
-            let d = ((self.b & 0x1F) << 3) as u8;
-            self.b >>= 5;
+            self.need_bits(reader, 5)?;
+            let code = ((self.bit_buffer & 0x1F) << 3) as u8;
+            self.bit_buffer >>= 5;
             self.nb -= 5;
-            d.reverse_bits() as u32
+            code.reverse_bits() as u32
         } else {
-            self.huff_sym(r, Which::Dist)? as u32
+            self.huff_sym(reader, Which::Dist)? as u32
         };
         if dist < 4 {
             return Ok(dist + 1);
@@ -756,7 +756,7 @@ impl Inflate {
         }
         let nb = (dist - 2) >> 1;
         let extra = (dist & 1) << nb;
-        let bits = self.take_bits(r, nb)?;
+        let bits = self.take_bits(reader, nb)?;
         Ok((1u32 << (nb + 1)) + 1 + (extra | bits))
     }
 }

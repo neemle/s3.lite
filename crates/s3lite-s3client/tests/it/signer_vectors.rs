@@ -26,7 +26,7 @@ fn sigv4_header_put_object() {
             ("x-amz-content-sha256".into(), payload_hash.into()),
         ],
     };
-    sign_v4(&mut request, AK, SK, "", "us-east-1", payload_hash, t());
+    sign_v4(&mut request, &SignParams::new(AK, SK, "", "us-east-1"), payload_hash, t());
     let auth = request.header("Authorization").unwrap();
     assert!(auth.contains("SignedHeaders=date;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class"), "{}", auth);
     assert!(auth.ends_with("Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"), "{}", auth);
@@ -37,7 +37,7 @@ fn sigv4_header_put_object() {
 #[test]
 fn sigv4_header_get_lifecycle() {
     let mut request = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/".into(), query: vec![("lifecycle".into(), String::new())], headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())] };
-    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut request, &SignParams::new(AK, SK, "", "us-east-1"), EMPTY_SHA256, t());
     assert!(request.header("Authorization").unwrap().ends_with("Signature=fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"));
 }
 
@@ -51,19 +51,19 @@ fn sigv4_header_list_objects() {
         query: vec![("max-keys".into(), "2".into()), ("prefix".into(), "J".into())],
         headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())],
     };
-    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut request, &SignParams::new(AK, SK, "", "us-east-1"), EMPTY_SHA256, t());
     assert!(request.header("Authorization").unwrap().ends_with("Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"));
 }
 
 #[test]
 fn sigv4_session_token_is_signed_and_anonymous_requests_stay_untouched() {
     let mut request = SignRequest { method: "GET".into(), host: "h".into(), path: "/".into(), ..Default::default() };
-    sign_v4(&mut request, AK, SK, "TOKEN", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut request, &SignParams::new(AK, SK, "TOKEN", "us-east-1"), EMPTY_SHA256, t());
     assert_eq!(request.header("x-amz-security-token"), Some("TOKEN"));
     assert!(request.header("Authorization").unwrap().contains("x-amz-security-token"));
     let mut anon = SignRequest { method: "GET".into(), host: "h".into(), path: "/".into(), ..Default::default() };
-    sign_v4(&mut anon, "", SK, "", "us-east-1", EMPTY_SHA256, t());
-    sign_v4(&mut anon, AK, "", "", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut anon, &SignParams::new("", SK, "", "us-east-1"), EMPTY_SHA256, t());
+    sign_v4(&mut anon, &SignParams::new(AK, "", "", "us-east-1"), EMPTY_SHA256, t());
     assert!(anon.headers.is_empty());
     sign_v2(&mut anon, "/", "", SK, t());
     assert!(anon.headers.is_empty());
@@ -163,17 +163,17 @@ fn encoding_helpers() {
     assert_eq!(r.headers.len(), 1);
     r.del_header("a");
     assert!(r.header("A").is_none());
-    let s = get_string_to_sign_v4(&t(), "us-east-1", "canonical", "s3");
+    let s = SigningScope::new("us-east-1", &t(), "s3").string_to_sign("canonical");
     assert!(s.starts_with("AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n"));
-    assert_eq!(get_scope("eu", &t(), "sts"), "20130524/eu/sts/aws4_request");
-    assert_eq!(get_signing_key(SK, "us-east-1", &t(), "s3").len(), 32);
+    assert_eq!(SigningScope::new("eu", &t(), "sts").scope(), "20130524/eu/sts/aws4_request");
+    assert_eq!(SigningScope::new("us-east-1", &t(), "s3").signing_key(SK).len(), 32);
 }
 
 #[test]
 fn a_host_header_in_the_header_list_does_not_change_the_signed_host() {
     let mut with_host = SignRequest { method: "GET".into(), host: "h.example.com".into(), path: "/".into(), query: vec![], headers: vec![("Host".into(), "other.example.com".into()), ("x-amz-content-sha256".into(), EMPTY_SHA256.into())] };
     let mut without = SignRequest { headers: vec![("x-amz-content-sha256".into(), EMPTY_SHA256.into())], ..with_host.clone() };
-    sign_v4(&mut with_host, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
-    sign_v4(&mut without, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut with_host, &SignParams::new(AK, SK, "", "us-east-1"), EMPTY_SHA256, t());
+    sign_v4(&mut without, &SignParams::new(AK, SK, "", "us-east-1"), EMPTY_SHA256, t());
     assert_eq!(with_host.header("Authorization"), without.header("Authorization"));
 }

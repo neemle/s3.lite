@@ -1,5 +1,6 @@
 //! `Options.Transport` (a `RoundTripper`) is honoured: every request of the client goes through it. It used to be
 //! dropped on the floor, so a transport wrapper of the caller never ran.
+use s3lite_s3client::{ObjectUpload};
 use crate::common::*;
 use crate::fake::Resp;
 use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
@@ -57,7 +58,7 @@ async fn a_streaming_put_goes_through_the_transport_with_its_body() {
     let c = s3lite_s3client::new(&fake.host(), o).unwrap();
     let data = vec![7u8; 300_000];
     let mut r = std::io::Cursor::new(data.clone());
-    c.put_object(&(), "bucket", "key", &mut r, data.len() as i64, Default::default()).await.unwrap();
+    c.put_object(&(), ObjectUpload::new("bucket", "key", &mut r, data.len() as i64), Default::default()).await.unwrap();
     assert!(calls.load(Ordering::SeqCst) >= 1);
     let put = fake.requests().into_iter().find(|q| q.method == "PUT").expect("put");
     assert_eq!(put.header("x-forwarded-for"), Some("203.0.113.7"));

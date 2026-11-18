@@ -276,7 +276,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     && let Ok(ondisk_timestamp) = parse_rfc3339_nano(&lhold_tm_str) {
                         dst_opts.internal.legalhold_timestamp = ondisk_timestamp;
                     }
-                let cerr = core.copy_object(ctx, &tgt.bucket, &object, &tgt.bucket, &object, get_copy_obj_metadata(&obj_info, &tgt.storage_class), src_opts, dst_opts).await.err();
+                let cerr = core.copy_object(ctx, s3lite_s3client::ObjectRef::new(&tgt.bucket, &object), s3lite_s3client::ObjectRef::new(&tgt.bucket, &object), s3lite_s3client::CopyObjectOptions { metadata: get_copy_obj_metadata(&obj_info, &tgt.storage_class), source: src_opts, destination: dst_opts }).await.err();
                 rinfo.err = cerr.map(Arc::new);
                 if let Some(error) = rinfo.err.clone() {
                     rinfo.replication_status = replication::FAILED.clone();
@@ -328,7 +328,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 if is_mp {
                     perr = replicate_object_with_multipart(&app.cfg, ctx, &core, &tgt.bucket, &object, &mut reader, &obj_info, put_opts).await.err();
                 } else {
-                    perr = core.put_object(ctx, &tgt.bucket, &object, &mut reader, size, "", "", put_opts).await.err();
+                    perr = core.put_object(ctx, s3lite_s3client::ObjectUpload::new(&tgt.bucket, &object, &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_opts).await.err();
                 }
                 rinfo.err = perr.map(Arc::new);
                 if let Some(error) = rinfo.err.clone() {

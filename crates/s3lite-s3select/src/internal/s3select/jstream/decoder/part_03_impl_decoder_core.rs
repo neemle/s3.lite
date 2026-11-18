@@ -15,9 +15,9 @@ impl DecoderCore {
 
         // skip allocating map if it will not be emitted
         let mut obj = (self.depth > self.emit_depth).then(serde_json::Map::new);
-        let err = self.object_members(|k, v| {
+        let err = self.object_members(|k, value| {
             if let Some(obj) = obj.as_mut() {
-                obj.insert(k, v);
+                obj.insert(k, value);
             }
         });
 
@@ -34,9 +34,9 @@ impl DecoderCore {
 
         // skip allocating map if it will not be emitted
         let mut object = (self.depth > self.emit_depth).then(|| KVS(Vec::new()));
-        let err = self.object_members(|k, v| {
+        let err = self.object_members(|k, value| {
             if let Some(object) = object.as_mut() {
-                object.0.push(KV { key: k, value: v });
+                object.0.push(KV { key: k, value: value });
             }
         });
 
@@ -48,36 +48,36 @@ impl DecoderCore {
     // the error that stopped decoding, if any
     fn object_members(&mut self, mut insert: impl FnMut(std::string::String, serde_json::Value)) -> Option<Error> {
         // if the object has no keys
-        let mut c = self.skip_spaces();
-        if c == b'}' {
+        let mut byte = self.skip_spaces();
+        if byte == b'}' {
             return None;
         }
 
         loop {
-            let (k, v) = match self.object_member(c) {
+            let (k, value) = match self.object_member(byte) {
                 Ok(member) => member,
                 Err(err) => return Some(err),
             };
-            insert(k, v);
+            insert(k, value);
 
             // next token must be ',' or '}'
             match self.skip_spaces() {
                 b'}' => return None,
-                b',' => c = self.skip_spaces(),
+                b',' => byte = self.skip_spaces(),
                 _ => return Some(self.mk_error(ERR_SYNTAX, Some("after object key:value pair"))),
             }
         }
     }
 
     // one key:value pair; `c` is the first character of the key
-    fn object_member(&mut self, c: u8) -> Result<(std::string::String, serde_json::Value)> {
+    fn object_member(&mut self, byte: u8) -> Result<(std::string::String, serde_json::Value)> {
         // read string key
-        if c != b'"' {
+        if byte != b'"' {
             return Err(self.mk_error(ERR_SYNTAX, Some("looking for beginning of object key string")));
         }
-        let (k, e) = self.string();
-        if let Some(e) = e {
-            return Err(e);
+        let (k, error) = self.string();
+        if let Some(error) = error {
+            return Err(error);
         }
 
         // read colon before value
@@ -87,45 +87,45 @@ impl DecoderCore {
 
         // read value
         self.skip_spaces();
-        let v = if self.emit_kv {
+        let value = if self.emit_kv {
             self.emit_key_value(&k)?
         } else {
-            let (v, e) = self.emit_any();
-            if let Some(e) = e {
-                return Err(e);
+            let (value, error) = self.emit_any();
+            if let Some(error) = error {
+                return Err(error);
             }
-            v
+            value
         };
-        Ok((k, v))
+        Ok((k, value))
     }
 
     // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
     fn emit_key_value(&mut self, key: &str) -> Result<serde_json::Value> {
-        let (v, t, e) = self.any();
-        if let Some(e) = e {
-            return Err(e);
+        let (value, value_type, error) = self.any();
+        if let Some(error) = error {
+            return Err(error);
         }
         if self.will_emit() {
             let _ = self.meta_ch.send(Box::new(MetaValue {
-                value: serde_json::json!({"key": key, "value": v.clone()}), // KV{k, v}
-                value_type: t,
+                value: serde_json::json!({"key": key, "value": value.clone()}), // KV{k, v}
+                value_type: value_type,
             }));
         }
-        Ok(v)
+        Ok(value)
     }
 
     /// returns the next char after white spaces
     pub(crate) fn skip_spaces(&mut self) -> u8 {
         while self.pos < self.end.load(Ordering::SeqCst) {
-            let c = self.next();
-            match c {
+            let byte = self.next();
+            match byte {
                 b'\n' => {
                     self.line_start = self.pos;
                     self.line_no += 1;
                     continue;
                 }
                 b' ' | b'\t' | b'\r' => continue,
-                _ => return c,
+                _ => return byte,
             }
         }
         0

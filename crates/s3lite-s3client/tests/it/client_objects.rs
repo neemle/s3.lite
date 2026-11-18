@@ -1,4 +1,5 @@
 //! Object calls: stat, get (lazy reader, ranges, seeking), remove, copy, tagging, retention.
+use s3lite_s3client::{CopyObjectOptions};
 use s3lite_time::Timestamp;
 use crate::common::*;
 use crate::fake::{Fake, Resp};
@@ -251,7 +252,7 @@ async fn copy_object_server_side() {
         encryption: Some(encrypt::sse_copy(encrypt::new_ssec(&[4u8; 32]).unwrap())),
         ..Default::default()
     };
-    let info = c.copy_object(&(), "src", "a b.txt", "dst", "copy.txt", metadata, source, destination).await.unwrap();
+    let info = c.copy_object(&(), ObjectRef::new("src", "a b.txt"), ObjectRef::new("dst", "copy.txt"), CopyObjectOptions { metadata: metadata, source: source, destination: destination }).await.unwrap();
     assert_eq!(info.key, "copy.txt");
     assert_eq!(info.e_tag, crate::memstore::md5_hex(b"payload"));
     assert_eq!(info.version_id, "v-copy");
@@ -276,11 +277,11 @@ async fn copy_object_server_side() {
     assert_eq!(s3.get("dst/copy.txt").unwrap(), b"payload");
     // argument errors and a failing source
     let none = Default::default;
-    assert!(c.copy_object(&(), "x", "o", "dst", "o", none(), CopySrcOptions::default(), PutObjectOptions::default()).await.is_err());
-    assert!(c.copy_object(&(), "src", "", "dst", "o", none(), CopySrcOptions::default(), PutObjectOptions::default()).await.is_err());
-    assert!(c.copy_object(&(), "src", "o", "x", "o", none(), CopySrcOptions::default(), PutObjectOptions::default()).await.is_err());
-    assert!(c.copy_object(&(), "src", "o", "dst", "", none(), CopySrcOptions::default(), PutObjectOptions::default()).await.is_err());
-    let e = c.copy_object(&(), "src", "missing", "dst", "o", none(), CopySrcOptions::default(), PutObjectOptions::default()).await.unwrap_err();
+    assert!(c.copy_object(&(), ObjectRef::new("x", "o"), ObjectRef::new("dst", "o"), CopyObjectOptions { metadata: none(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.is_err());
+    assert!(c.copy_object(&(), ObjectRef::new("src", ""), ObjectRef::new("dst", "o"), CopyObjectOptions { metadata: none(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.is_err());
+    assert!(c.copy_object(&(), ObjectRef::new("src", "o"), ObjectRef::new("x", "o"), CopyObjectOptions { metadata: none(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.is_err());
+    assert!(c.copy_object(&(), ObjectRef::new("src", "o"), ObjectRef::new("dst", ""), CopyObjectOptions { metadata: none(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.is_err());
+    let e = c.copy_object(&(), ObjectRef::new("src", "missing"), ObjectRef::new("dst", "o"), CopyObjectOptions { metadata: none(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.unwrap_err();
     assert_eq!(to_error_response(&e).code, "NoSuchKey");
 }
 
@@ -288,7 +289,7 @@ async fn copy_object_server_side() {
 async fn copy_reports_errors_delivered_in_a_200_response() {
     let fake = constant(Resp::xml(200, "<Error><Code>InternalError</Code><Message>mid copy failure</Message></Error>")).await;
     let c = core(&fake);
-    let e = c.copy_object(&(), "src", "o", "dst", "o", Default::default(), CopySrcOptions::default(), PutObjectOptions::default()).await.unwrap_err();
+    let e = c.copy_object(&(), ObjectRef::new("src", "o"), ObjectRef::new("dst", "o"), CopyObjectOptions { metadata: Default::default(), source: CopySrcOptions::default(), destination: PutObjectOptions::default() }).await.unwrap_err();
     let er = to_error_response(&e);
     assert_eq!((er.code.as_str(), er.message.as_str(), er.status_code, er.key.as_str()), ("InternalError", "mid copy failure", 200, "o"));
     let e = c.copy_object_part(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o"), upload_id: "up", part_id: 1, start_offset: 0, length: 10, metadata: Default::default() }).await.unwrap_err();
@@ -335,7 +336,7 @@ async fn object_tagging_calls() {
     let r = fake.last();
     assert_eq!((r.q("tagging"), r.q("versionId"), r.header("x-minio-source-proxy-request")), (Some(""), Some("v"), Some("yes")));
     let new = tags::map_to_object_tags(&[("a".to_string(), "b".to_string())].into()).unwrap();
-    c.put_object_tagging(&(), "bucket", "o", &new, s3lite_s3client::PutObjectTaggingOptions { version_id: "v2".into(), internal: s3lite_s3client::AdvancedObjectTaggingOptions { replication_proxy_request: "p".into() } }).await.unwrap();
+    c.put_object_tagging(&(), ObjectRef::new("bucket", "o"), &new, s3lite_s3client::PutObjectTaggingOptions { version_id: "v2".into(), internal: s3lite_s3client::AdvancedObjectTaggingOptions { replication_proxy_request: "p".into() } }).await.unwrap();
     let r = fake.last();
     assert_eq!((r.method.as_str(), r.q("versionId"), r.header("x-minio-source-proxy-request")), ("PUT", Some("v2"), Some("p")));
     assert!(r.body_str().contains("<Key>a</Key><Value>b</Value>"));
@@ -345,12 +346,12 @@ async fn object_tagging_calls() {
     // defaults carry no version or proxy header
     c.get_object_tagging(&(), "bucket", "o", Default::default()).await.unwrap();
     assert!(fake.last().header("x-minio-source-proxy-request").is_none());
-    c.put_object_tagging(&(), "bucket", "o", &new, Default::default()).await.unwrap();
+    c.put_object_tagging(&(), ObjectRef::new("bucket", "o"), &new, Default::default()).await.unwrap();
     c.remove_object_tagging(&(), "bucket", "o", Default::default()).await.unwrap();
     assert!(!fake.last().has_query("versionId"));
     for bad in [("x", "o"), ("bucket", "")] {
         assert!(c.get_object_tagging(&(), bad.0, bad.1, Default::default()).await.is_err());
-        assert!(c.put_object_tagging(&(), bad.0, bad.1, &new, Default::default()).await.is_err());
+        assert!(c.put_object_tagging(&(), ObjectRef::new(bad.0, bad.1), &new, Default::default()).await.is_err());
         assert!(c.remove_object_tagging(&(), bad.0, bad.1, Default::default()).await.is_err());
     }
     let invalid = constant(Resp::ok().body(b"<Tagging><TagSet><Tag><Key>#</Key><Value>v</Value></Tag></TagSet></Tagging>")).await;

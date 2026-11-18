@@ -25,11 +25,11 @@ impl DecoderError {
     /// Error returns a string representation of the error.
     pub fn error(&self) -> String {
         let loc = format!("{} [{},{}]", quote_char(self.at_char), self.pos[0], self.pos[1]);
-        let mut s = format!("{} {}: {}", self.msg, self.context, loc);
+        let mut message = format!("{} {}: {}", self.msg, self.context, loc);
         if let Some(reader_err) = &self.reader_err {
-            s += &("\nreader error: ".to_string() + &reader_err.to_string());
+            message += &("\nreader error: ".to_string() + &reader_err.to_string());
         }
-        s
+        message
     }
 }
 
@@ -42,24 +42,24 @@ impl std::fmt::Display for DecoderError {
 impl std::error::Error for DecoderError {}
 
 /// quoteChar formats c as a quoted character literal
-pub(crate) fn quote_char(c: u8) -> String {
+pub(crate) fn quote_char(byte: u8) -> String {
     // special cases - different from quoted strings
-    if c == b'\'' {
+    if byte == b'\'' {
         return "'\\''".to_string();
     }
-    if c == b'"' {
+    if byte == b'"' {
         return "'\"'".to_string();
     }
 
     // use quoted string with different quotation marks
     // strconv.Quote(string(c)): string(byte) is the rune U+00XX
-    let s = strconv_quote(c);
-    format!("'{}'", &s[1..s.len() - 1])
+    let quoted = strconv_quote(byte);
+    format!("'{}'", &quoted[1..quoted.len() - 1])
 }
 
 /// strconv.Quote for a single rune in the Latin-1 range
-fn strconv_quote(c: u8) -> String {
-    let body = match c {
+fn strconv_quote(byte: u8) -> String {
+    let body = match byte {
         0x07 => "\\a".to_string(),
         0x08 => "\\b".to_string(),
         0x0c => "\\f".to_string(),
@@ -69,9 +69,9 @@ fn strconv_quote(c: u8) -> String {
         0x0b => "\\v".to_string(),
         b'\\' => "\\\\".to_string(),
         b'"' => "\\\"".to_string(),
-        0x00..=0x1f | 0x7f => format!("\\x{c:02x}"),
-        0x80..=0xa0 | 0xad => format!("\\u{c:04x}"),
-        _ => (c as char).to_string(),
+        0x00..=0x1f | 0x7f => format!("\\x{byte:02x}"),
+        0x80..=0xa0 | 0xad => format!("\\u{byte:04x}"),
+        _ => (byte as char).to_string(),
     };
     format!("\"{body}\"")
 }

@@ -73,50 +73,50 @@ impl Node {
     pub(super) fn to_value(&self) -> serde_json::Value {
         match self {
             Node::Null => serde_json::Value::Null,
-            Node::Bool(b) => serde_json::Value::Bool(*b),
+            Node::Bool(flag) => serde_json::Value::Bool(*flag),
             Node::Int(i) => serde_json::Value::from(*i),
-            Node::Uint(u) => serde_json::Value::from(*u),
+            Node::Uint(number) => serde_json::Value::from(*number),
             Node::Float(f) => serde_json::Number::from_f64(*f).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null),
-            Node::Str(s) => serde_json::Value::String(s.clone()),
-            Node::Array(a) => serde_json::Value::Array(a.iter().map(|n| n.to_value()).collect()),
-            Node::Object(o) => {
-                let mut m = serde_json::Map::new();
-                for (k, v) in o.iter() {
-                    m.insert(k.clone(), v.to_value());
+            Node::Str(text) => serde_json::Value::String(text.clone()),
+            Node::Array(items) => serde_json::Value::Array(items.iter().map(|n| n.to_value()).collect()),
+            Node::Object(entries) => {
+                let mut map = serde_json::Map::new();
+                for (k, value) in entries.iter() {
+                    map.insert(k.clone(), value.to_value());
                 }
-                serde_json::Value::Object(m)
+                serde_json::Value::Object(map)
             }
         }
     }
 
     pub(super) fn marshal(&self, out: &mut Vec<u8>) {
         match self {
-            Node::Object(o) => Self::marshal_object(o, out),
-            Node::Array(a) => Self::marshal_array(a, out),
+            Node::Object(entries) => Self::marshal_object(entries, out),
+            Node::Array(items) => Self::marshal_array(items, out),
             other => out.extend_from_slice(serde_json::to_string(&other.to_value()).unwrap_or_default().as_bytes()),
         }
     }
 
-    fn marshal_object(o: &[(String, Arc<Node>)], out: &mut Vec<u8>) {
+    fn marshal_object(entries: &[(String, Arc<Node>)], out: &mut Vec<u8>) {
         out.push(b'{');
-        for (i, (k, v)) in o.iter().enumerate() {
+        for (i, (k, value)) in entries.iter().enumerate() {
             if i > 0 {
                 out.push(b',');
             }
             out.extend_from_slice(serde_json::to_string(k).unwrap_or_default().as_bytes());
             out.push(b':');
-            v.marshal(out);
+            value.marshal(out);
         }
         out.push(b'}');
     }
 
-    fn marshal_array(a: &[Arc<Node>], out: &mut Vec<u8>) {
+    fn marshal_array(items: &[Arc<Node>], out: &mut Vec<u8>) {
         out.push(b'[');
-        for (i, v) in a.iter().enumerate() {
+        for (i, value) in items.iter().enumerate() {
             if i > 0 {
                 out.push(b',');
             }
-            v.marshal(out);
+            value.marshal(out);
         }
         out.push(b']');
     }

@@ -17,21 +17,21 @@ type AnyVal = Arc<dyn std::any::Any + Send + Sync>;
 
 // jsonpathEval evaluates a JSON path and returns the value at the path.
 // If the value should be considered flat (from wildcards) any array returned should be considered individual values.
-pub(crate) fn jsonpath_eval(p: &[Arc<JSONPathElement>], v: &Any) -> Result<(Any, bool)> {
+pub(crate) fn jsonpath_eval(path: &[Arc<JSONPathElement>], value: &Any) -> Result<(Any, bool)> {
     // fmt.Printf("JPATHexpr: %v jsonobj: %v\n\n", p, v)
-    if p.is_empty() || v.is_none() {
-        return Ok((v.clone(), false));
+    if path.is_empty() || value.is_none() {
+        return Ok((value.clone(), false));
     }
-    let va = v.as_ref().unwrap();
-    let rest = &p[1..];
+    let va = value.as_ref().unwrap();
+    let rest = &path[1..];
 
-    if let Some(key) = p[0].key.as_ref() {
+    if let Some(key) = path[0].key.as_ref() {
         jsonpath_key_eval(&key.key_string(), rest, va)
-    } else if let Some(idx) = p[0].index {
+    } else if let Some(idx) = path[0].index {
         jsonpath_index_eval(idx as usize, rest, va)
-    } else if p[0].object_wildcard {
-        jsonpath_object_wildcard_eval(rest, v, va)
-    } else if p[0].array_wildcard {
+    } else if path[0].object_wildcard {
+        jsonpath_object_wildcard_eval(rest, value, va)
+    } else if path[0].array_wildcard {
         jsonpath_array_wildcard_eval(rest, va)
     } else {
         panic!("cannot reach here")
@@ -63,14 +63,14 @@ fn jsonpath_index_eval(index: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal)
     }
 }
 
-fn jsonpath_object_wildcard_eval(rest: &[Arc<JSONPathElement>], v: &Any, va: &AnyVal) -> Result<(Any, bool)> {
+fn jsonpath_object_wildcard_eval(rest: &[Arc<JSONPathElement>], value: &Any, va: &AnyVal) -> Result<(Any, bool)> {
     if va.downcast_ref::<jstream::KVS>().is_none() && va.downcast_ref::<simdjson::Object>().is_none() {
         return Err(err_wildcard_object_lookup());
     }
     if !rest.is_empty() {
         return Err(err_wildcard_object_usage_invalid());
     }
-    Ok((v.clone(), false))
+    Ok((value.clone(), false))
 }
 
 fn jsonpath_array_wildcard_eval(rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
@@ -79,10 +79,10 @@ fn jsonpath_array_wildcard_eval(rest: &[Arc<JSONPathElement>], va: &AnyVal) -> R
     // Lookup remainder of path in each array element and
     // make result array.
     let mut result: Vec<Any> = Vec::new();
-    for a in arr.iter() {
-        let (rval, flatten) = jsonpath_eval(rest, a)?;
+    for element in arr.iter() {
+        let (rval, flatten) = jsonpath_eval(rest, element)?;
         // Flatten if array.
-        if flatten && let Some(inner) = rval.as_ref().and_then(|r| r.downcast_ref::<Vec<Any>>()) {
+        if flatten && let Some(inner) = rval.as_ref().and_then(|value| value.downcast_ref::<Vec<Any>>()) {
             result.extend(inner.iter().cloned());
             continue;
         }

@@ -12,12 +12,12 @@ static ELB_AMAZON_CN_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"elb(
 
 // Regions that are unreachable: the rest are inferred from the endpoint name.
 fn region_from_endpoint_host(host: &str) -> String {
-    if let Some(c) = AMAZON_S3_CHINA_HOST.captures(host) {
-        return c.get(1).map(|m| m.as_str().to_string()).unwrap_or_default();
+    if let Some(captures) = AMAZON_S3_CHINA_HOST.captures(host) {
+        return captures.get(1).map(|matched| matched.as_str().to_string()).unwrap_or_default();
     }
-    if let Some(c) = AMAZON_S3_HOST.captures(host) {
-        let r = c.get(1).map(|m| m.as_str()).unwrap_or("");
-        return match r {
+    if let Some(captures) = AMAZON_S3_HOST.captures(host) {
+        let region = captures.get(1).map(|matched| matched.as_str()).unwrap_or("");
+        return match region {
             "" | "external-1" | "dualstack" => "us-east-1".to_string(),
             other => other.trim_start_matches("dualstack.").trim_start_matches("dualstack").trim_matches('.').to_string(),
         };
@@ -39,17 +39,17 @@ pub fn get_region_from_url(host: &str) -> String {
 
 // IsAmazonEndpoint - Match if it is exactly Amazon S3 endpoint.
 pub fn is_amazon_endpoint(host: &str) -> bool {
-    let h = host.split(':').next().unwrap_or("");
-    if h == "s3.amazonaws.com" || h == "s3-external-1.amazonaws.com" || h == "s3.cn-north-1.amazonaws.com.cn" {
+    let host_name = host.split(':').next().unwrap_or("");
+    if host_name == "s3.amazonaws.com" || host_name == "s3-external-1.amazonaws.com" || host_name == "s3.cn-north-1.amazonaws.com.cn" {
         return true;
     }
-    AMAZON_S3_HOST.is_match(h) || AMAZON_S3_CHINA_HOST.is_match(h)
+    AMAZON_S3_HOST.is_match(host_name) || AMAZON_S3_CHINA_HOST.is_match(host_name)
 }
 
 // IsAmazonFIPSGovCloudEndpoint - match if the endpoint is FIPS and GovCloud.
 pub fn is_amazon_fips_gov_cloud_endpoint(host: &str) -> bool {
-    let h = host.split(':').next().unwrap_or("");
-    h == "s3-fips-us-gov-west-1.amazonaws.com" || h == "s3-fips.us-gov-west-1.amazonaws.com" || h == "s3-fips.us-gov-east-1.amazonaws.com"
+    let host_name = host.split(':').next().unwrap_or("");
+    host_name == "s3-fips-us-gov-west-1.amazonaws.com" || host_name == "s3-fips.us-gov-west-1.amazonaws.com" || host_name == "s3-fips.us-gov-east-1.amazonaws.com"
 }
 
 // IsGoogleEndpoint - Match if it is exactly Google cloud storage endpoint.
@@ -86,22 +86,22 @@ pub fn encode_path(path_name: &str) -> String {
         return path_name.to_string();
     }
     let mut encoded_pathname = String::with_capacity(path_name.len() * 2);
-    for s in path_name.chars() {
-        if s.is_ascii_alphanumeric() {
+    for character in path_name.chars() {
+        if character.is_ascii_alphanumeric() {
             // §2.3 Unreserved characters (mark)
-            encoded_pathname.push(s);
+            encoded_pathname.push(character);
             continue;
         }
-        match s {
+        match character {
             '-' | '_' | '.' | '~' | '/' => {
                 // §2.3 Unreserved characters (mark)
-                encoded_pathname.push(s);
+                encoded_pathname.push(character);
                 continue;
             }
             _ => {
                 let mut buffer = [0u8; 4];
-                for b in s.encode_utf8(&mut buffer).as_bytes() {
-                    encoded_pathname.push_str(&format!("%{b:02X}"));
+                for byte in character.encode_utf8(&mut buffer).as_bytes() {
+                    encoded_pathname.push_str(&format!("%{byte:02X}"));
                 }
             }
         }
@@ -112,8 +112,8 @@ pub fn encode_path(path_name: &str) -> String {
 // QueryEncode - encodes query values in their URL encoded form. In
 // addition to the percent encoding performed by urlEncodePath() used
 // here, it also percent encodes '/' (forward slash)
-pub fn query_encode(v: &HashMap<String, Vec<String>>) -> String {
-    s3lite_urlkit::Values::from(v).encode_value().replace('+', "%20")
+pub fn query_encode(values: &HashMap<String, Vec<String>>) -> String {
+    s3lite_urlkit::Values::from(values).encode_value().replace('+', "%20")
 }
 
 // QueryEscape escapes the string so it can be safely placed
@@ -161,9 +161,9 @@ pub fn is_valid_object_prefix(object_name: &str) -> bool {
 pub fn sum_md5_base64(data: &[u8]) -> String {
     use base64::Engine as _;
     use md5::Digest;
-    let mut h = md5::Md5::new();
-    h.update(data);
-    base64::engine::general_purpose::STANDARD.encode(h.finalize())
+    let mut hasher = md5::Md5::new();
+    hasher.update(data);
+    base64::engine::general_purpose::STANDARD.encode(hasher.finalize())
 }
 
 // SumSHA256Hex calculate SHA256 of data, hex encoded.

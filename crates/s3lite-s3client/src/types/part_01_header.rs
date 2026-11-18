@@ -61,8 +61,8 @@ pub const CHECKSUM_FULL_OBJECT_CRC32: ChecksumType = ChecksumType(CHECKSUM_CRC32
 
 impl ChecksumType {
     /// Is returns if c is all of t.
-    pub fn is(&self, t: ChecksumType) -> bool {
-        self.0 & t.0 == t.0
+    pub fn is(&self, checksum_type: ChecksumType) -> bool {
+        self.0 & checksum_type.0 == checksum_type.0
     }
 
     /// Base returns the checksum algorithm without flags.
@@ -239,8 +239,8 @@ impl ErrorResponse {
 ///   ...
 pub fn to_error_response(err: &anyhow::Error) -> ErrorResponse {
     for cause in err.chain() {
-        if let Some(e) = s3lite_errkit::find::<_, ErrorResponse>(&cause) {
-            return e.clone();
+        if let Some(error) = s3lite_errkit::find::<_, ErrorResponse>(&cause) {
+            return error.clone();
         }
     }
     ErrorResponse::default()
@@ -288,44 +288,44 @@ pub struct URL {
 
 impl URL {
     pub fn hostname(&self) -> String {
-        let h = self.host.as_str();
-        if let Some(rest) = h.strip_prefix('[') {
+        let host = self.host.as_str();
+        if let Some(rest) = host.strip_prefix('[') {
             // a bracketed host is an IPv6 literal; without the closing bracket it is not a host:port pair
             return match rest.find(']') {
                 Some(end) => rest[..end].to_string(),
-                None => h.to_string(),
+                None => host.to_string(),
             };
         }
-        match h.rfind(':') {
-            Some(i) if !h[i + 1..].is_empty() && h[i + 1..].chars().all(|c| c.is_ascii_digit()) => h[..i].to_string(),
-            _ => h.to_string(),
+        match host.rfind(':') {
+            Some(i) if !host[i + 1..].is_empty() && host[i + 1..].chars().all(|character| character.is_ascii_digit()) => host[..i].to_string(),
+            _ => host.to_string(),
         }
     }
 
     pub fn port(&self) -> String {
-        let h = self.host.as_str();
-        if h.starts_with('[') && !h.contains(']') {
+        let host = self.host.as_str();
+        if host.starts_with('[') && !host.contains(']') {
             return String::new();
         }
-        match h.rfind(':') {
-            Some(i) if !h[i + 1..].is_empty() && h[i + 1..].chars().all(|c| c.is_ascii_digit()) => h[i + 1..].to_string(),
+        match host.rfind(':') {
+            Some(i) if !host[i + 1..].is_empty() && host[i + 1..].chars().all(|character| character.is_ascii_digit()) => host[i + 1..].to_string(),
             _ => String::new(),
         }
     }
 
     pub fn string(&self) -> String {
-        let mut s = String::new();
+        let mut text = String::new();
         if self.scheme != "" {
-            s.push_str(&self.scheme);
-            s.push_str("://");
+            text.push_str(&self.scheme);
+            text.push_str("://");
         }
-        s.push_str(&self.host);
-        s.push_str(&self.path);
+        text.push_str(&self.host);
+        text.push_str(&self.path);
         if self.raw_query != "" {
-            s.push('?');
-            s.push_str(&self.raw_query);
+            text.push('?');
+            text.push_str(&self.raw_query);
         }
-        s
+        text
     }
 }
 
@@ -354,8 +354,8 @@ impl URL {
 }
 
 impl From<&URL> for s3lite_urlkit::URL {
-    fn from(u: &URL) -> Self {
-        u.to_net_url()
+    fn from(url: &URL) -> Self {
+        url.to_net_url()
     }
 }
 

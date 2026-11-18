@@ -4,7 +4,7 @@
 //! signed with the root credentials passes the authentication.
 use axum::body::Body;
 use s3lite_api::cmd::*;
-use s3lite_s3client::signer::{SignRequest, sign_v4, EMPTY_SHA256};
+use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4, EMPTY_SHA256};
 use s3lite_time::Timestamp;
 use tower::ServiceExt;
 
@@ -48,7 +48,7 @@ fn signed(method: &str, uri: &str, secret: &str) -> http::Request<Body> {
         query: pairs.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         headers: vec![("X-Amz-Content-Sha256".to_string(), EMPTY_SHA256.to_string())],
     };
-    sign_v4(&mut sr, ACCESS, secret, "", "us-east-1", EMPTY_SHA256, Timestamp::now());
+    sign_v4(&mut sr, &SignParams::new(ACCESS, secret, "", "us-east-1"), EMPTY_SHA256, Timestamp::now());
     let mut req = unsigned(method, uri);
     for (k, v) in &sr.headers {
         req.headers_mut().insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());

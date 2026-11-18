@@ -40,7 +40,7 @@ impl Header {
     /// Get gets the first value associated with the given key ("" if none).
     pub fn get_value<K: AsRef<str>>(&self, key: K) -> String {
         match self.0.get(&canonical_mime_key(key.as_ref())) {
-            Some(v) if !v.is_empty() => v[0].clone(),
+            Some(values) if !values.is_empty() => values[0].clone(),
             _ => String::new(),
         }
     }
@@ -68,8 +68,8 @@ impl From<HashMap<String, Vec<String>>> for Header {
 }
 
 impl From<Header> for HashMap<String, Vec<String>> {
-    fn from(h: Header) -> Self {
-        h.0
+    fn from(header: Header) -> Self {
+        header.0
     }
 }
 

@@ -11,7 +11,7 @@ impl Array {
     /// Interface returns the array as a Vec of generic values.
     pub fn interface(&self) -> Result<Vec<crate::internal::s3select::sql::Any>> {
         match self.node.as_deref() {
-            Some(Node::Array(a)) => a.iter().map(|n| node_to_any(n)).collect(),
+            Some(Node::Array(items)) => items.iter().map(|n| node_to_any(n)).collect(),
             _ => Ok(Vec::new()),
         }
     }

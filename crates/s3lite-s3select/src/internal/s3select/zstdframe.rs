@@ -34,12 +34,12 @@ struct Frame {
 // a frame header (magic, no flags, window descriptor) for a window of at least `window` bytes
 fn libzstd_header(window: u64) -> Vec<u8> {
     let wd = (0u8..32)
-        .flat_map(|e| (0u8..8).map(move |m| (e, m)))
-        .find(|&(e, m)| {
-            let base = 1u64 << (10 + e as u32);
-            base + (base / 8) * m as u64 >= window
+        .flat_map(|exponent| (0u8..8).map(move |mantissa| (exponent, mantissa)))
+        .find(|&(exponent, mantissa)| {
+            let base = 1u64 << (10 + exponent as u32);
+            base + (base / 8) * mantissa as u64 >= window
         })
-        .map_or(0xff, |(e, m)| e << 3 | m);
+        .map_or(0xff, |(exponent, mantissa)| exponent << 3 | mantissa);
     vec![0x28, 0xb5, 0x2f, 0xfd, 0x00, wd]
 }
 
@@ -87,7 +87,7 @@ impl Hdr {
             return Err(CompErr::ZstdWindowSizeTooSmall);
         }
         // setDict: only a non zero id is an error, there are no dictionaries
-        if self.dict.iter().any(|&b| b != 0) {
+        if self.dict.iter().any(|&byte| byte != 0) {
             return Err(CompErr::ZstdUnknownDictionary);
         }
         if window > MAX_WINDOW {
@@ -107,7 +107,7 @@ impl Hdr {
 
 /// A zstd stream reader with klauspost's framing.
 pub struct ZstdReader<R: Read> {
-    r: R,
+    inner: R,
     dec: zstd::stream::raw::Decoder<'static>,
     frame: Option<Frame>,
     out: Vec<u8>,
@@ -118,14 +118,14 @@ pub struct ZstdReader<R: Read> {
 }
 
 // libzstd text -> klauspost's error
-fn zstd_err(e: &std::io::Error) -> CompErr {
-    match e.to_string().as_str() {
+fn zstd_err(error: &std::io::Error) -> CompErr {
+    match error.to_string().as_str() {
         "Unknown frame descriptor" => CompErr::ZstdMagicMismatch,
         "Frame requires too much memory for decoding" | "Window size larger than maximum allowed" => {
             CompErr::ZstdWindowSizeExceeded
         }
         "Dictionary mismatch" => CompErr::ZstdUnknownDictionary,
-        m => CompErr::Other(m.to_string()),
+        message => CompErr::Other(message.to_string()),
     }
 }
 
@@ -135,7 +135,7 @@ impl<R: Read> ZstdReader<R> {
         let mut dec = zstd::stream::raw::Decoder::new()?;
         dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26))?;
         Ok(ZstdReader {
-            r: reader,
+            inner: reader,
             dec,
             frame: None,
             out: Vec::new(),
@@ -150,14 +150,14 @@ impl<R: Read> ZstdReader<R> {
         let mut buffer = vec![0u8; n];
         let mut got = 0;
         while got < n {
-            match self.r.read(&mut buffer[got..]) {
+            match self.inner.read(&mut buffer[got..]) {
                 Ok(0) => return Err(CompErr::UnexpectedEof),
                 Ok(k) => got += k,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => {
-                    return Err(CompErr::from_io(&e)
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    return Err(CompErr::from_io(&error)
                         .cloned()
-                        .unwrap_or_else(|| CompErr::Other(e.to_string())))
+                        .unwrap_or_else(|| CompErr::Other(error.to_string())))
                 }
             }
         }
@@ -254,9 +254,9 @@ impl<R: Read> ZstdReader<R> {
         let (mut out, mut obuf) = (Vec::new(), vec![0u8; MAX_COMPRESSED_BLOCK + 1]);
         let mut input = InBuffer::around(bytes);
         loop {
-            let mut o = OutBuffer::around(&mut obuf[..]);
-            self.dec.run(&mut input, &mut o).map_err(|e| zstd_err(&e))?;
-            let n = o.pos();
+            let mut output = OutBuffer::around(&mut obuf[..]);
+            self.dec.run(&mut input, &mut output).map_err(|error| zstd_err(&error))?;
+            let n = output.pos();
             out.extend_from_slice(&obuf[..n]);
             if input.pos >= bytes.len() && n < obuf.len() {
                 return Ok(out);
@@ -269,8 +269,8 @@ impl<R: Read> ZstdReader<R> {
         if !(last && self.frame.as_ref().expect("frame").has_crc) {
             return Ok(None);
         }
-        let c = self.read_small(4)?;
-        Ok(Some(u32::from_le_bytes([c[0], c[1], c[2], c[3]])))
+        let checksum = self.read_small(4)?;
+        Ok(Some(u32::from_le_bytes([checksum[0], checksum[1], checksum[2], checksum[3]])))
     }
 
     // one block: its data and the error that follows it
@@ -283,18 +283,18 @@ impl<R: Read> ZstdReader<R> {
         let want_crc = self.read_checksum(last)?;
         let out = match self.decode_block(window, bytes) {
             Ok(out) => out,
-            Err(e) => {
+            Err(error) => {
                 if last {
                     self.frame = None;
                 }
                 self.drain();
-                return Err(e);
+                return Err(error);
             }
         };
         let error = self.check_block(&out, last, want_crc);
         if last {
             self.frame = None;
-            self.dec.reinit().map_err(|e| zstd_err(&e))?;
+            self.dec.reinit().map_err(|error| zstd_err(&error))?;
         }
         if error.is_some() {
             self.drain();
@@ -371,34 +371,34 @@ impl<R: Read> ZstdReader<R> {
 impl<R: Read> ZstdReader<R> {
     // what the reader says once the data is used up: the error that follows it (kept from then on), or the end of the
     // input
-    fn finish(&mut self, e: CompErr) -> std::io::Result<usize> {
-        self.sticky = Some(e.clone());
-        if e == CompErr::Eof {
+    fn finish(&mut self, error: CompErr) -> std::io::Result<usize> {
+        self.sticky = Some(error.clone());
+        if error == CompErr::Eof {
             Ok(0)
         } else {
-            Err(e.into_io())
+            Err(error.into_io())
         }
     }
 }
 
 impl<R: Read> Read for ZstdReader<R> {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if p.is_empty() {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if buffer.is_empty() {
             return Ok(0);
         }
         loop {
             if self.pos < self.out.len() {
-                let n = p.len().min(self.out.len() - self.pos);
-                p[..n].copy_from_slice(&self.out[self.pos..self.pos + n]);
+                let n = buffer.len().min(self.out.len() - self.pos);
+                buffer[..n].copy_from_slice(&self.out[self.pos..self.pos + n]);
                 self.pos += n;
                 return Ok(n);
             }
-            if let Some(e) = self.pending.take().or_else(|| self.sticky.clone()) {
-                return self.finish(e);
+            if let Some(error) = self.pending.take().or_else(|| self.sticky.clone()) {
+                return self.finish(error);
             }
             match self.next_block() {
                 Ok((data, error)) => (self.out, self.pos, self.pending) = (data, 0, error),
-                Err(e) => self.pending = Some(e),
+                Err(error) => self.pending = Some(error),
             }
         }
     }

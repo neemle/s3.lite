@@ -1,4 +1,5 @@
 //! Panic paths: user supplied callbacks and readers that panic must not poison the client or its credentials.
+use s3lite_s3client::{ObjectUpload};
 use crate::common::*;
 use crate::memstore::MemS3;
 use s3lite_s3client::credentials::{self, Provider, Value};
@@ -66,12 +67,12 @@ async fn a_panicking_reader_stays_inside_the_calling_task() {
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let c2 = c.clone();
-    let join = tokio::spawn(async move { c2.put_object(&(), "bucket", "o", boxed(Bomb), 10, PutObjectOptions::default()).await });
+    let join = tokio::spawn(async move { c2.put_object(&(), ObjectUpload::new("bucket", "o", boxed(Bomb), 10), PutObjectOptions::default()).await });
     let error = join.await.unwrap_err();
     assert!(error.is_panic());
     assert_eq!(panic_message(error.into_panic().as_ref()), "reader exploded");
     // the client is shared state: it keeps working after the panic
-    c.put_object(&(), "bucket", "ok", rd(b"fine".to_vec()), 4, PutObjectOptions::default()).await.unwrap();
+    c.put_object(&(), ObjectUpload::new("bucket", "ok", rd(b"fine".to_vec()), 4), PutObjectOptions::default()).await.unwrap();
     assert_eq!(s3.get("bucket/ok").unwrap(), b"fine");
     assert!(c.bucket_exists(&(), "bucket").await.unwrap());
 }
@@ -81,7 +82,7 @@ async fn a_panic_during_an_unknown_size_upload_leaves_the_upload_for_the_server_
     let s3 = MemS3::start().await;
     let c = client(&s3.fake);
     let c2 = c.clone();
-    let join = tokio::spawn(async move { c2.put_object(&(), "bucket", "o", boxed(Bomb), -1, PutObjectOptions::default()).await });
+    let join = tokio::spawn(async move { c2.put_object(&(), ObjectUpload::new("bucket", "o", boxed(Bomb), -1), PutObjectOptions::default()).await });
     assert!(join.await.unwrap_err().is_panic());
     // there is no cleanup on unwinding: the multipart upload that was initiated stays open
     assert_eq!(s3.state.lock().unwrap().uploads.len(), 1);

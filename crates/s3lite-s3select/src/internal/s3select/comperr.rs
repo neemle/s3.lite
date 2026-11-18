@@ -44,7 +44,7 @@ impl std::fmt::Display for CompErr {
             CompErr::ZstdUnknownDictionary => f.write_str("unknown dictionary"),
             CompErr::ZstdBlockTooSmall => f.write_str("block too small"),
             CompErr::ZstdWindowSizeTooSmall => f.write_str("invalid input: window size was too small"),
-            CompErr::Flate(m) | CompErr::Other(m) | CompErr::Listed(m) => f.write_str(m),
+            CompErr::Flate(message) | CompErr::Other(message) | CompErr::Listed(message) => f.write_str(message),
         }
     }
 }
@@ -63,8 +63,8 @@ impl CompErr {
     }
 
     /// The `CompErr` inside an io::Error, if it carries one.
-    pub fn from_io(e: &std::io::Error) -> Option<&CompErr> {
-        e.get_ref().and_then(|i| i.downcast_ref::<CompErr>())
+    pub fn from_io(error: &std::io::Error) -> Option<&CompErr> {
+        error.get_ref().and_then(|i| i.downcast_ref::<CompErr>())
     }
 
     /// errors.Is(err, one of the sentinels of select.go's list) for the gzip and zstd readers.

@@ -14,17 +14,17 @@ pub struct Node {
 impl Node {
     /// First child with the given name.
     pub fn child(&self, name: &str) -> Option<&Node> {
-        self.children.iter().find(|c| c.name == name)
+        self.children.iter().find(|child| child.name == name)
     }
 
     /// All children with the given name.
     pub fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
-        self.children.iter().filter(move |c| c.name == name)
+        self.children.iter().filter(move |child| child.name == name)
     }
 
     /// Text of the first child with the given name ("" if absent).
     pub fn text_of(&self, name: &str) -> String {
-        self.child(name).map(|c| c.text.clone()).unwrap_or_default()
+        self.child(name).map(|child| child.text.clone()).unwrap_or_default()
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -40,7 +40,7 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
     let mut buffer = Vec::new();
     loop {
         match reader.read_event_into(&mut buffer) {
-            Err(e) => return Err(format!("XML syntax error at position {}: {}", reader.buffer_position(), e)),
+            Err(error) => return Err(format!("XML syntax error at position {}: {}", reader.buffer_position(), error)),
             Ok(Event::Eof) => break,
             Ok(ev) => handle_event(ev, &mut stack, &mut root)?,
         }
@@ -52,8 +52,8 @@ pub fn parse(data: &[u8]) -> Result<Node, String> {
 /// Applies one tokenizer event to the open-element stack (and the finished root).
 fn handle_event(ev: Event<'_>, stack: &mut Vec<Node>, root: &mut Option<Node>) -> Result<(), String> {
     match ev {
-        Event::Start(e) => stack.push(element_of(&e)),
-        Event::Empty(e) => attach(stack, root, element_of(&e)),
+        Event::Start(start) => stack.push(element_of(&start)),
+        Event::Empty(empty) => attach(stack, root, element_of(&empty)),
         Event::End(_) => {
             // the reader checks that end tags match, so the stack is never empty here; popping through a
             // `for` keeps the closing of the root element free of an unreachable "nothing to close" branch
@@ -61,11 +61,11 @@ fn handle_event(ev: Event<'_>, stack: &mut Vec<Node>, root: &mut Option<Node>) -
                 attach(stack, root, n);
             }
         }
-        Event::Text(t) => append_text(stack, &t.into_inner()),
-        Event::CData(t) => append_text(stack, &t.into_inner()),
-        Event::GeneralRef(r) => {
+        Event::Text(text) => append_text(stack, &text.into_inner()),
+        Event::CData(text) => append_text(stack, &text.into_inner()),
+        Event::GeneralRef(reference) => {
             if let Some(top) = stack.last_mut() {
-                let text = s3lite_xmlio::ref_text(&r).map_err(|e| format!("XML text error: {e}"))?;
+                let text = s3lite_xmlio::ref_text(&reference).map_err(|error| format!("XML text error: {error}"))?;
                 top.text.push_str(&text);
             }
         }
@@ -74,14 +74,14 @@ fn handle_event(ev: Event<'_>, stack: &mut Vec<Node>, root: &mut Option<Node>) -
     Ok(())
 }
 
-fn element_of(e: &quick_xml::events::BytesStart<'_>) -> Node {
-    Node { name: e.local_name().as_ref().to_string(), text: String::new(), children: Vec::new() }
+fn element_of(start: &quick_xml::events::BytesStart<'_>) -> Node {
+    Node { name: start.local_name().as_ref().to_string(), text: String::new(), children: Vec::new() }
 }
 
 /// Adds a finished element to its parent; without a parent it is the document root.
 fn attach(stack: &mut [Node], root: &mut Option<Node>, n: Node) {
     match stack.last_mut() {
-        Some(p) => p.children.push(n),
+        Some(parent) => parent.children.push(n),
         None => *root = Some(n),
     }
 }
@@ -95,8 +95,8 @@ fn append_text(stack: &mut [Node], text: &str) {
 /// Escape character data / attribute values.
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
@@ -105,7 +105,7 @@ pub fn escape(text: &str) -> String {
             '\t' => out.push_str("&#x9;"),
             '\n' => out.push_str("&#xA;"),
             '\r' => out.push_str("&#xD;"),
-            c => out.push(c),
+            character => out.push(character),
         }
     }
     out

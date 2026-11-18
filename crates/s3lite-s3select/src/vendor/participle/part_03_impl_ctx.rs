@@ -12,10 +12,10 @@ impl<'a> Ctx<'a> {
         let left = self.p_unary_term()?;
         let mut right: Vec<Box<OpUnaryTerm>> = Vec::new();
         loop {
-            let n = self.attempt(|c| {
-                let op = c.lit_any(&["*", "/", "%"])?;
-                let r = c.p_unary_term()?;
-                Some(OpUnaryTerm { op: op, right: Some(Box::new(r)) })
+            let n = self.attempt(|ctx| {
+                let op = ctx.lit_any(&["*", "/", "%"])?;
+                let term = ctx.p_unary_term()?;
+                Some(OpUnaryTerm { op: op, right: Some(Box::new(term)) })
             });
             match n {
                 Some(f) => right.push(Box::new(f)),
@@ -27,38 +27,38 @@ impl<'a> Ctx<'a> {
 
     //   @@ | @@
     pub(super) fn p_unary_term(&mut self) -> Option<UnaryTerm> {
-        if let Some(t) = self.attempt(|c| {
-            c.lit("-")?;
-            c.p_primary_term()
+        if let Some(sign) = self.attempt(|ctx| {
+            ctx.lit("-")?;
+            ctx.p_primary_term()
         }) {
             return Some(UnaryTerm {
-                negated: Some(Box::new(NegatedTerm { term: Some(Box::new(t)) })),
+                negated: Some(Box::new(NegatedTerm { term: Some(Box::new(sign)) })),
                 primary: None,
             });
         }
-        let p = self.attempt(super::part_01_lexer::Ctx::p_primary_term)?;
-        Some(UnaryTerm { negated: None, primary: Some(Box::new(p)) })
+        let primary = self.attempt(super::part_01_lexer::Ctx::p_primary_term)?;
+        Some(UnaryTerm { negated: None, primary: Some(Box::new(primary)) })
     }
 
     //   @@ | @@ | @@ | "(" @@ ")" | @@
     pub(super) fn p_primary_term(&mut self) -> Option<PrimaryTerm> {
-        if let Some(v) = self.attempt(super::part_01_lexer::Ctx::p_lit_value) {
-            return Some(PrimaryTerm { value: Some(Box::new(v)), ..Default::default() });
+        if let Some(literal) = self.attempt(super::part_01_lexer::Ctx::p_lit_value) {
+            return Some(PrimaryTerm { value: Some(Box::new(literal)), ..Default::default() });
         }
         if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
             return Some(PrimaryTerm { j_path_expr: Some(Box::new(j)), ..Default::default() });
         }
         // ListExpr precedes the parenthesised sub-expression in the grammar (and subsumes it).
-        if let Some(l) = self.attempt(super::part_01_lexer::Ctx::p_list_expr) {
-            return Some(PrimaryTerm { list_expr: Some(Box::new(l)), ..Default::default() });
+        if let Some(list) = self.attempt(super::part_01_lexer::Ctx::p_list_expr) {
+            return Some(PrimaryTerm { list_expr: Some(Box::new(list)), ..Default::default() });
         }
-        if let Some(e) = self.attempt(|c| {
-            c.lit("(")?;
-            let e = c.p_expression()?;
-            c.lit(")")?;
-            Some(e)
+        if let Some(expression) = self.attempt(|ctx| {
+            ctx.lit("(")?;
+            let expression = ctx.p_expression()?;
+            ctx.lit(")")?;
+            Some(expression)
         }) {
-            return Some(PrimaryTerm { sub_expression: Some(Box::new(e)), ..Default::default() });
+            return Some(PrimaryTerm { sub_expression: Some(Box::new(expression)), ..Default::default() });
         }
         let f = self.attempt(super::part_01_lexer::Ctx::p_func_expr)?;
         Some(PrimaryTerm { func_call: Some(Box::new(f)), ..Default::default() })
@@ -111,26 +111,26 @@ impl<'a> Ctx<'a> {
     pub(super) fn p_count_func(&mut self) -> Option<CountFunc> {
         self.lit("COUNT")?;
         self.lit("(")?;
-        let star = self.attempt(|c| c.lit("*")).is_some();
-        let e = self.attempt(super::part_01_lexer::Ctx::p_expression);
-        if !star && e.is_none() {
+        let star = self.attempt(|ctx| ctx.lit("*")).is_some();
+        let expression = self.attempt(super::part_01_lexer::Ctx::p_expression);
+        if !star && expression.is_none() {
             // non-empty group required
             self.note_fail();
             return None;
         }
         self.lit(")")?;
-        Some(CountFunc { star_arg: star, expr_arg: e.map(Box::new) })
+        Some(CountFunc { star_arg: star, expr_arg: expression.map(Box::new) })
     }
 
     // "CAST" "(" @@ "AS" @( "BOOL" | ... ) ")"
     pub(super) fn p_cast_func(&mut self) -> Option<CastFunc> {
         self.lit("CAST")?;
         self.lit("(")?;
-        let e = self.p_expression()?;
+        let expression = self.p_expression()?;
         self.lit("AS")?;
-        let t = self.lit_any(&["BOOL", "INT", "INTEGER", "STRING", "FLOAT", "DECIMAL", "NUMERIC", "TIMESTAMP"])?;
+        let type_name = self.lit_any(&["BOOL", "INT", "INTEGER", "STRING", "FLOAT", "DECIMAL", "NUMERIC", "TIMESTAMP"])?;
         self.lit(")")?;
-        Some(CastFunc { expr: Some(Box::new(e)), cast_type: t })
+        Some(CastFunc { expr: Some(Box::new(expression)), cast_type: type_name })
     }
 
     // "SUBSTRING" "(" @@ ( "FROM" @@ ("FOR" @@)? ")" | "," @@ ("," @@)? ")" )
@@ -154,9 +154,9 @@ impl<'a> Ctx<'a> {
     fn p_substring_from_form(&mut self) -> Option<(Operand, Option<Operand>)> {
         self.lit("FROM")?;
         let from = self.p_operand()?;
-        let for_ = self.attempt(|c| {
-            c.lit("FOR")?;
-            c.p_operand()
+        let for_ = self.attempt(|ctx| {
+            ctx.lit("FOR")?;
+            ctx.p_operand()
         });
         self.lit(")")?;
         Some((from, for_))
@@ -166,9 +166,9 @@ impl<'a> Ctx<'a> {
     fn p_substring_args_form(&mut self) -> Option<(Operand, Option<Operand>)> {
         self.lit(",")?;
         let a2 = self.p_operand()?;
-        let a3 = self.attempt(|c| {
-            c.lit(",")?;
-            c.p_operand()
+        let a3 = self.attempt(|ctx| {
+            ctx.lit(",")?;
+            ctx.p_operand()
         });
         self.lit(")")?;
         Some((a2, a3))
@@ -192,10 +192,10 @@ impl<'a> Ctx<'a> {
     pub(super) fn p_trim_func(&mut self) -> Option<TrimFunc> {
         self.lit("TRIM")?;
         self.lit("(")?;
-        let grp = self.attempt(|c| {
-            let w = c.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
-            let chars = c.attempt(super::part_01_lexer::Ctx::p_primary_term);
-            c.lit("FROM")?;
+        let grp = self.attempt(|ctx| {
+            let w = ctx.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
+            let chars = ctx.attempt(super::part_01_lexer::Ctx::p_primary_term);
+            ctx.lit("FROM")?;
             Some((w, chars))
         });
         let from = self.p_primary_term()?;
@@ -214,11 +214,11 @@ impl<'a> Ctx<'a> {
         self.lit("(")?;
         let part = self.lit_any_t(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"], "Timeword")?;
         self.lit(",")?;
-        let q = self.p_operand()?;
+        let quantity = self.p_operand()?;
         self.lit(",")?;
         let ts = self.p_primary_term()?;
         self.lit(")")?;
-        Some(DateAddFunc { date_part: part, quantity: Some(Box::new(q)), timestamp: Some(Box::new(ts)) })
+        Some(DateAddFunc { date_part: part, quantity: Some(Box::new(quantity)), timestamp: Some(Box::new(ts)) })
     }
 
     // "DATE_DIFF" "(" @( "YEAR":Timeword | ... ) "," @@ "," @@ ")"
@@ -237,52 +237,52 @@ impl<'a> Ctx<'a> {
     // ---- literals ----------------------------------------------------------------------------
     // (  @Float | @Int | @LitString | @("TRUE" | "FALSE") | @"NULL" | @"MISSING")
     pub(super) fn p_lit_value(&mut self) -> Option<LitValue> {
-        let mut v = LitValue::default();
-        if let Some(s) = self.tok("Float") {
-            v.float = Some(s.parse::<f64>().ok()?);
-            return Some(v);
+        let mut value = LitValue::default();
+        if let Some(token) = self.tok("Float") {
+            value.float = Some(token.parse::<f64>().ok()?);
+            return Some(value);
         }
-        if let Some(s) = self.tok("Int") {
-            v.int = Some(s.parse::<f64>().ok()?);
-            return Some(v);
+        if let Some(token) = self.tok("Int") {
+            value.int = Some(token.parse::<f64>().ok()?);
+            return Some(value);
         }
-        if let Some(s) = self.tok("LitString") {
-            let mut l = LiteralString::default();
-            l.capture(&[s]).ok()?;
-            v.string = Some(l);
-            return Some(v);
+        if let Some(token) = self.tok("LitString") {
+            let mut string = LiteralString::default();
+            string.capture(&[token]).ok()?;
+            value.string = Some(string);
+            return Some(value);
         }
-        if let Some(s) = self.lit_any(&["TRUE", "FALSE"]) {
-            let mut b = Boolean::default();
-            b.capture(&[s]).ok()?;
-            v.boolean = Some(b);
-            return Some(v);
+        if let Some(token) = self.lit_any(&["TRUE", "FALSE"]) {
+            let mut boolean = Boolean::default();
+            boolean.capture(&[token]).ok()?;
+            value.boolean = Some(boolean);
+            return Some(value);
         }
         if self.lit("NULL").is_some() {
-            v.null = true;
-            return Some(v);
+            value.null = true;
+            return Some(value);
         }
         if self.lit("MISSING").is_some() {
-            v.missing = true;
-            return Some(v);
+            value.missing = true;
+            return Some(value);
         }
         None
     }
 
     //   @Ident | @QuotIdent
     pub(super) fn p_identifier(&mut self) -> Option<Identifier> {
-        if let Some(v) = self.tok("Ident") {
-            return Some(Identifier { unquoted: Some(v), quoted: None });
+        if let Some(token) = self.tok("Ident") {
+            return Some(Identifier { unquoted: Some(token), quoted: None });
         }
-        let v = self.tok("QuotIdent")?;
-        let mut q = QuotedIdentifier::default();
-        q.capture(&[v]).ok()?;
-        Some(Identifier { unquoted: None, quoted: Some(q) })
+        let token = self.tok("QuotIdent")?;
+        let mut identifier = QuotedIdentifier::default();
+        identifier.capture(&[token]).ok()?;
+        Some(Identifier { unquoted: None, quoted: Some(identifier) })
     }
 }
 
 impl Grammar for Select {
-    fn parse_root(p: &mut Ctx) -> Option<Self> {
-        p.p_select()
+    fn parse_root(ctx: &mut Ctx) -> Option<Self> {
+        ctx.p_select()
     }
 }

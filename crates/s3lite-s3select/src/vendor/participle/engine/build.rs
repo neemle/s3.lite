@@ -50,7 +50,7 @@ pub enum Node {
     Seq { node: NodeId, next: Option<NodeId> },
     Capture { field: FieldRef, node: Option<NodeId> },
     Reference { typ: String },
-    Literal { s: String, t: Option<String> },
+    Literal { text: String, type_name: Option<String> },
 }
 
 #[derive(Debug)]
@@ -69,26 +69,26 @@ impl SLex {
     fn new(def: &StructDef) -> Result<SLex, String> {
         let mut toks = Vec::new();
         for (i, f) in def.fields.iter().enumerate() {
-            for t in lex_tag(f.tag)? {
-                toks.push((t, i));
+            for token in lex_tag(f.tag)? {
+                toks.push((token, i));
             }
         }
         Ok(SLex { toks, pos: 0, last_field: 0 })
     }
 
     fn peek(&self) -> Option<&Tk> {
-        self.toks.get(self.pos).map(|t| &t.0)
+        self.toks.get(self.pos).map(|token| &token.0)
     }
 
     fn next(&mut self) -> Option<Tk> {
-        let t = self.toks.get(self.pos)?.clone();
+        let token = self.toks.get(self.pos)?.clone();
         self.pos += 1;
-        self.last_field = t.1;
-        Some(t.0)
+        self.last_field = token.1;
+        Some(token.0)
     }
 
-    fn is_ch(&self, c: char) -> bool {
-        self.peek() == Some(&Tk::Ch(c))
+    fn is_ch(&self, character: char) -> bool {
+        self.peek() == Some(&Tk::Ch(character))
     }
 }
 
@@ -102,9 +102,9 @@ struct Builder<'a> {
 impl Grammar {
     /// build - compiles the struct `root` of `defs`; `symbols` are the lexer's token type names.
     pub fn build(root: &'static str, defs: &[StructDef], symbols: &[&str]) -> Result<Grammar, String> {
-        let mut b = Builder { defs, nodes: Vec::new(), memo: HashMap::new(), symbols };
-        let root = b.parse_type(root)?;
-        Ok(Grammar { nodes: b.nodes, root })
+        let mut builder = Builder { defs, nodes: Vec::new(), memo: HashMap::new(), symbols };
+        let root = builder.parse_type(root)?;
+        Ok(Grammar { nodes: builder.nodes, root })
     }
 }
 
@@ -115,7 +115,7 @@ impl<'a> Builder<'a> {
     }
 
     fn def(&self, name: &str) -> Result<&'a StructDef, String> {
-        self.defs.iter().find(|d| d.name == name).ok_or_else(|| format!("unknown struct {name}"))
+        self.defs.iter().find(|definition| definition.name == name).ok_or_else(|| format!("unknown struct {name}"))
     }
 
     fn parse_type(&mut self, name: &str) -> Result<NodeId, String> {
@@ -126,11 +126,11 @@ impl<'a> Builder<'a> {
         let mut sl = SLex::new(def)?;
         let id = self.push(Node::Strct { name: def.name, expr: usize::MAX });
         self.memo.insert(def.name, id);
-        let e = self.parse_disjunction(&mut sl, def)?.ok_or_else(|| format!("no grammar found in {name}"))?;
+        let error = self.parse_disjunction(&mut sl, def)?.ok_or_else(|| format!("no grammar found in {name}"))?;
         if sl.peek().is_some() {
             return Err(format!("unexpected input in {name}"));
         }
-        self.nodes[id] = Node::Strct { name: def.name, expr: e };
+        self.nodes[id] = Node::Strct { name: def.name, expr: error };
         Ok(id)
     }
 
@@ -154,7 +154,7 @@ impl<'a> Builder<'a> {
         let mut terms = Vec::new();
         while sl.peek().is_some() {
             match self.parse_term(sl, def)? {
-                Some(t) => terms.push(t),
+                Some(token) => terms.push(token),
                 None => break,
             }
         }
@@ -163,8 +163,8 @@ impl<'a> Builder<'a> {
         }
         let mut next: Option<NodeId> = None;
         let mut head = 0;
-        for t in terms.iter().rev() {
-            head = self.push(Node::Seq { node: *t, next });
+        for token in terms.iter().rev() {
+            head = self.push(Node::Seq { node: *token, next });
             next = Some(head);
         }
         // a single element is the node itself (grammar.go parseSequence)
@@ -172,16 +172,16 @@ impl<'a> Builder<'a> {
     }
 
     fn parse_term(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<Option<NodeId>, String> {
-        let t = self.parse_term_no_modifiers(sl, def)?;
+        let token = self.parse_term_no_modifiers(sl, def)?;
         let mode = match sl.peek() {
             Some(Tk::Ch('!')) => Mode::NonEmpty,
             Some(Tk::Ch('+')) => Mode::OneOrMore,
             Some(Tk::Ch('*')) => Mode::ZeroOrMore,
             Some(Tk::Ch('?')) => Mode::ZeroOrOne,
-            _ => return Ok(t),
+            _ => return Ok(token),
         };
         sl.next();
-        let expr = t.ok_or("modifier without a term")?;
+        let expr = token.ok_or("modifier without a term")?;
         Ok(Some(self.push(Node::Group { expr, mode })))
     }
 
@@ -233,18 +233,18 @@ impl<'a> Builder<'a> {
     }
 
     fn parse_literal(&mut self, sl: &mut SLex) -> Result<NodeId, String> {
-        let s = match sl.next() {
-            Some(Tk::Str(s)) => s,
+        let text = match sl.next() {
+            Some(Tk::Str(text)) => text,
             other => return Err(format!("expected quoted string but got {other:?}")),
         };
-        let mut t = None;
+        let mut token = None;
         if sl.is_ch(':') {
             sl.next();
             match sl.next() {
-                Some(Tk::Ident(n)) if self.symbols.contains(&n.as_str()) => t = Some(n),
+                Some(Tk::Ident(n)) if self.symbols.contains(&n.as_str()) => token = Some(n),
                 other => return Err(format!("bad literal type constraint {other:?}")),
             }
         }
-        Ok(self.push(Node::Literal { s, t }))
+        Ok(self.push(Node::Literal { text, type_name: token }))
     }
 }

@@ -6,73 +6,73 @@ use crate::vendor::simdjson;
 use super::*;
 
 // jsonScalarToValue converts the scalar json types (string, numbers, bool).
-fn json_scalar_to_value(a: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>> {
-    if let Some(rval) = a.downcast_ref::<String>() {
+fn json_scalar_to_value(scalar: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>> {
+    if let Some(rval) = scalar.downcast_ref::<String>() {
         Some(from_string(rval))
-    } else if let Some(rval) = a.downcast_ref::<f64>() {
+    } else if let Some(rval) = scalar.downcast_ref::<f64>() {
         Some(from_float(*rval))
-    } else if let Some(rval) = a.downcast_ref::<i64>() {
+    } else if let Some(rval) = scalar.downcast_ref::<i64>() {
         Some(from_int(*rval))
-    } else if let Some(rval) = a.downcast_ref::<u64>() {
+    } else if let Some(rval) = scalar.downcast_ref::<u64>() {
         Some(match i64::try_from(*rval) {
             Ok(i) => from_int(i),
             Err(_) => from_float(*rval as f64),
         })
     } else {
-        a.downcast_ref::<bool>().map(|rval| from_bool(*rval))
+        scalar.downcast_ref::<bool>().map(|rval| from_bool(*rval))
     }
 }
 
 // jsonToValue will convert the json value to an internal value.
 pub(crate) fn json_to_value(result: &Any) -> Result<Box<Value>> {
-    let Some(a) = result else { return Ok(from_null()) };
-    if let Some(v) = json_scalar_to_value(&**a) {
-        return Ok(v);
+    let Some(node) = result else { return Ok(from_null()) };
+    if let Some(value) = json_scalar_to_value(&**node) {
+        return Ok(value);
     }
-    if let Some(kvs) = a.downcast_ref::<jstream::KVS>() {
+    if let Some(kvs) = node.downcast_ref::<jstream::KVS>() {
         let bs = kvs.marshal_json()?;
         return Ok(from_bytes(bs));
-    } else if let Some(rval) = a.downcast_ref::<Vec<Any>>() {
+    } else if let Some(rval) = node.downcast_ref::<Vec<Any>>() {
         let mut destination: Vec<Value> = vec![Value::default(); rval.len()];
         for i in 0..rval.len() {
-            let v = json_to_value(&rval[i])?;
-            destination[i] = *v;
+            let value = json_to_value(&rval[i])?;
+            destination[i] = *value;
         }
         return Ok(from_array(destination));
-    } else if let Some(o) = a.downcast_ref::<simdjson::Object>() {
-        let elems = o.parse_text(None)?;
+    } else if let Some(object) = node.downcast_ref::<simdjson::Object>() {
+        let elems = object.parse_text(None)?;
         let bs = elems.marshal_json()?;
         return Ok(from_bytes(bs));
-    } else if let Some(rval) = a.downcast_ref::<Vec<Value>>() {
+    } else if let Some(rval) = node.downcast_ref::<Vec<Value>>() {
         return Ok(from_array(rval.clone()));
-    } else if a.downcast_ref::<Missing>().is_some() {
+    } else if node.downcast_ref::<Missing>().is_some() {
         return Ok(from_missing());
     }
-    Err(anyhow!("Unhandled value type: {:?}", (**a).type_id()))
+    Err(anyhow!("Unhandled value type: {:?}", (**node).type_id()))
 }
 
 impl PrimaryTerm {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         if self.value.is_some() {
-            return self.value.as_ref().unwrap().eval_node(r);
+            return self.value.as_ref().unwrap().eval_node(record);
         } else if self.j_path_expr.is_some() {
-            return self.j_path_expr.as_ref().unwrap().eval_node(r, table_alias);
+            return self.j_path_expr.as_ref().unwrap().eval_node(record, table_alias);
         } else if self.list_expr.is_some() {
-            return self.list_expr.as_ref().unwrap().eval_node(r, table_alias);
+            return self.list_expr.as_ref().unwrap().eval_node(record, table_alias);
         } else if self.sub_expression.is_some() {
-            return self.sub_expression.as_ref().unwrap().eval_node(r, table_alias);
+            return self.sub_expression.as_ref().unwrap().eval_node(record, table_alias);
         } else if self.func_call.is_some() {
-            return self.func_call.as_ref().unwrap().eval_node(r, table_alias);
+            return self.func_call.as_ref().unwrap().eval_node(record, table_alias);
         }
         Err(err_invalid_ast_node())
     }
 }
 
 impl FuncExpr {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         match self.get_function_name().as_str() {
             AGG_FN_COUNT | AGG_FN_AVG | AGG_FN_MAX | AGG_FN_MIN | AGG_FN_SUM => self.get_aggregate(),
-            _ => self.eval_sql_fn_node(r, table_alias),
+            _ => self.eval_sql_fn_node(record, table_alias),
         }
     }
 }

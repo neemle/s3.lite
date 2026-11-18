@@ -49,13 +49,13 @@ impl ReaderArgs {
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match decoder.token() {
-                Ok(t) => t,
+            let token = match decoder.token() {
+                Ok(token) => token,
                 Err(XmlErr::Eof) => break,
                 Err(error) => return Err(error.into()),
             };
 
-            if let Token::StartElement(se) = t {
+            if let Token::StartElement(se) = token {
                 args.element(decoder, &se)?;
             }
         }
@@ -88,14 +88,14 @@ impl ReaderArgs {
             self.allow_quoted_record_delimiter = decoder.decode_bool()?;
             return Ok(());
         }
-        let s = decoder.decode_string()?;
+        let text = decoder.decode_string()?;
         match se.name.local.as_str() {
-            "FileHeaderInfo" => self.set_file_header_info(s),
-            "RecordDelimiter" => Ok(set_if_nonempty(&mut self.record_delimiter, Some(s))),
-            "FieldDelimiter" => Ok(set_if_nonempty(&mut self.field_delimiter, Some(s))),
-            "QuoteCharacter" => self.set_quote_character(s),
-            "QuoteEscapeCharacter" => self.set_quote_escape_character(s),
-            "Comments" => Ok(set_if_nonempty(&mut self.comment_character, Some(s))),
+            "FileHeaderInfo" => self.set_file_header_info(text),
+            "RecordDelimiter" => Ok(set_if_nonempty(&mut self.record_delimiter, Some(text))),
+            "FieldDelimiter" => Ok(set_if_nonempty(&mut self.field_delimiter, Some(text))),
+            "QuoteCharacter" => self.set_quote_character(text),
+            "QuoteEscapeCharacter" => self.set_quote_escape_character(text),
+            "Comments" => Ok(set_if_nonempty(&mut self.comment_character, Some(text))),
             _ => Err(anyhow!("unrecognized option")),
         }
     }
@@ -110,20 +110,20 @@ impl ReaderArgs {
 
     // applies the options of a serde-decoded <CSV> element on top of the defaults
     fn apply_sub(&mut self, sub: SubReaderArgsDe) -> Result<()> {
-        if let Some(s) = sub.file_header_info {
-            self.set_file_header_info(s)?;
+        if let Some(info) = sub.file_header_info {
+            self.set_file_header_info(info)?;
         }
         set_if_nonempty(&mut self.record_delimiter, sub.record_delimiter);
         set_if_nonempty(&mut self.field_delimiter, sub.field_delimiter);
-        if let Some(s) = sub.quote_character {
-            self.set_quote_character(s)?;
+        if let Some(quote) = sub.quote_character {
+            self.set_quote_character(quote)?;
         }
-        if let Some(s) = sub.quote_escape_character {
-            self.set_quote_escape_character(s)?;
+        if let Some(escape) = sub.quote_escape_character {
+            self.set_quote_escape_character(escape)?;
         }
         set_if_nonempty(&mut self.comment_character, sub.comments);
-        if let Some(b) = sub.allow_quoted_record_delimiter {
-            self.allow_quoted_record_delimiter = b;
+        if let Some(allowed) = sub.allow_quoted_record_delimiter {
+            self.allow_quoted_record_delimiter = allowed;
         }
         Ok(())
     }
@@ -147,10 +147,10 @@ impl ReaderArgs {
 
 // the new value when it is present and not empty, otherwise `dst` keeps what it has
 fn set_if_nonempty(destination: &mut String, value: Option<String>) {
-    if let Some(s) = value
-        && !s.is_empty()
+    if let Some(text) = value
+        && !text.is_empty()
     {
-        *destination = s;
+        *destination = text;
     }
 }
 
@@ -189,15 +189,15 @@ impl WriterArgs {
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match decoder.token() {
-                Ok(t) => t,
+            let token = match decoder.token() {
+                Ok(token) => token,
                 Err(XmlErr::Eof) => break,
                 Err(error) => return Err(error.into()),
             };
 
-            if let Token::StartElement(se) = t {
-                let s = decoder.decode_string()?;
-                args.element(&se.name.local, s)?;
+            if let Token::StartElement(se) = token {
+                let text = decoder.decode_string()?;
+                args.element(&se.name.local, text)?;
             }
         }
 
@@ -238,20 +238,20 @@ impl WriterArgs {
 
     // applies the options of a serde-decoded <CSV> element on top of the defaults
     fn apply_sub(&mut self, sub: SubWriterArgsDe) -> Result<()> {
-        if let Some(s) = sub.quote_fields {
-            self.element("QuoteFields", s)?;
+        if let Some(policy) = sub.quote_fields {
+            self.element("QuoteFields", policy)?;
         }
-        if let Some(s) = sub.record_delimiter {
-            self.record_delimiter = s;
+        if let Some(delimiter) = sub.record_delimiter {
+            self.record_delimiter = delimiter;
         }
-        if let Some(s) = sub.field_delimiter {
-            self.field_delimiter = s;
+        if let Some(delimiter) = sub.field_delimiter {
+            self.field_delimiter = delimiter;
         }
-        if let Some(s) = sub.quote_character {
-            self.element("QuoteCharacter", s)?;
+        if let Some(quote) = sub.quote_character {
+            self.element("QuoteCharacter", quote)?;
         }
-        if let Some(s) = sub.quote_escape_character {
-            self.element("QuoteEscapeCharacter", s)?;
+        if let Some(escape) = sub.quote_escape_character {
+            self.element("QuoteEscapeCharacter", escape)?;
         }
         Ok(())
     }
@@ -260,10 +260,10 @@ impl WriterArgs {
 // serde based decoding (used through the select request decoder; mirrors UnmarshalXML above).
 // goBool - encoding/xml's bool decoding: empty text is false, anything else goes through strconv.ParseBool
 fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<bool>, D::Error> {
-    let Some(s) = Option::<String>::deserialize(deserializer)? else {
+    let Some(text) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
-    match s.trim() {
+    match text.trim() {
         "" => Ok(Some(false)),
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(Some(true)),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(Some(false)),
@@ -295,7 +295,7 @@ impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubReaderArgsDe::deserialize(deserializer)?;
         let mut args = ReaderArgs { unmarshaled: true, ..ReaderArgs::defaults() };
-        args.apply_sub(sub).map_err(|e| <D::Error as serde::de::Error>::custom(e.to_string()))?;
+        args.apply_sub(sub).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
         Ok(args)
     }
 }
@@ -320,7 +320,7 @@ impl<'de> Deserialize<'de> for WriterArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubWriterArgsDe::deserialize(deserializer)?;
         let mut args = WriterArgs { unmarshaled: true, ..WriterArgs::defaults() };
-        args.apply_sub(sub).map_err(|e| <D::Error as serde::de::Error>::custom(e.to_string()))?;
+        args.apply_sub(sub).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
         Ok(args)
     }
 }

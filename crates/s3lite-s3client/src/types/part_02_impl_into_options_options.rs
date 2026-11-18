@@ -97,12 +97,12 @@ impl GetObjectOptions {
     /// Header returns the http.Header representation of the GET options.
     pub fn header(&self) -> HashMap<String, Vec<String>> {
         let mut headers: HashMap<String, Vec<String>> = HashMap::new();
-        for (k, v) in self.headers.iter() {
-            headers.entry(k.clone()).or_default().push(v.clone());
+        for (k, value) in self.headers.iter() {
+            headers.entry(k.clone()).or_default().push(value.clone());
         }
         if let Some(sse) = &self.server_side_encryption {
-            sse.marshal_to(|k, v| {
-                headers.entry(k.to_string()).or_default().push(v.to_string());
+            sse.marshal_to(|k, value| {
+                headers.entry(k.to_string()).or_default().push(value.to_string());
             });
         }
         headers
@@ -198,28 +198,28 @@ impl PutObjectOptions {
     /// PutObjectOptions struct
     pub fn header(&self) -> HashMap<String, Vec<String>> {
         let mut header: HashMap<String, Vec<String>> = HashMap::new();
-        let mut set = |k: &str, v: &str| {
-            header.insert(k.to_string(), vec![v.to_string()]);
+        let mut set = |k: &str, text: &str| {
+            header.insert(k.to_string(), vec![text.to_string()]);
         };
 
         let content_type = if self.content_type == "" { "application/octet-stream" } else { self.content_type.as_str() };
         set("Content-Type", content_type);
-        for (k, v) in self.plain_headers() {
-            set(k, &v);
+        for (k, value) in self.plain_headers() {
+            set(k, &value);
         }
-        for (k, v) in self.user_metadata.iter() {
-            set(&user_metadata_header(k), v);
+        for (k, value) in self.user_metadata.iter() {
+            set(&user_metadata_header(k), value);
         }
         // s3.lite internal (replication) headers, as S3 client PutObjectOptions.Header().
-        for (k, v) in self.internal.headers() {
-            set(k, &v);
+        for (k, value) in self.internal.headers() {
+            set(k, &value);
         }
-        for (k, v) in self.custom_headers.iter() {
-            header.insert(k.clone(), v.clone());
+        for (k, value) in self.custom_headers.iter() {
+            header.insert(k.clone(), value.clone());
         }
         if let Some(sse) = &self.server_side_encryption {
-            sse.marshal_to(|k, v| {
-                header.insert(k.to_string(), vec![v.to_string()]);
+            sse.marshal_to(|k, value| {
+                header.insert(k.to_string(), vec![value.to_string()]);
             });
         }
         header
@@ -228,7 +228,7 @@ impl PutObjectOptions {
     /// The headers of the plain options that are set (empty ones are left out): content headers, object lock,
     /// storage class, website redirect and tags.
     fn plain_headers(&self) -> Vec<(&'static str, String)> {
-        let http_time = |t: &Timestamp, format: &str| if t.is_zero() { String::new() } else { t.format(format).to_string() };
+        let http_time = |timestamp: &Timestamp, format: &str| if timestamp.is_zero() { String::new() } else { timestamp.format(format).to_string() };
         let candidates = [
             ("Content-Encoding", self.content_encoding.clone()),
             ("Content-Disposition", self.content_disposition.clone()),
@@ -243,15 +243,15 @@ impl PutObjectOptions {
             // Tag keys/values are validated server side.
             ("X-Amz-Tagging", encode_user_tags(&self.user_tags)),
         ];
-        candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
+        candidates.into_iter().filter(|(_, value)| !value.is_empty()).collect()
     }
 }
 
 impl AdvancedPutOptions {
     /// The s3.lite internal (replication) headers that are set.
     fn headers(&self) -> Vec<(&'static str, String)> {
-        let time = |t: &Timestamp| if t.is_zero() { String::new() } else { t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true) };
-        let flag = |b: bool| if b { "true".to_string() } else { String::new() };
+        let time = |timestamp: &Timestamp| if timestamp.is_zero() { String::new() } else { timestamp.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true) };
+        let flag = |flag: bool| if flag { "true".to_string() } else { String::new() };
         let candidates = [
             ("X-Amz-Replication-Status", self.replication_status.0.to_string()),
             ("X-Minio-Source-Mtime", time(&self.source_m_time)),
@@ -262,7 +262,7 @@ impl AdvancedPutOptions {
             ("X-Minio-Source-Replication-Retention-Timestamp", time(&self.retention_timestamp)),
             ("X-Minio-Source-Replication-Tagging-Timestamp", time(&self.tagging_timestamp)),
         ];
-        candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
+        candidates.into_iter().filter(|(_, value)| !value.is_empty()).collect()
     }
 }
 
@@ -271,8 +271,8 @@ pub(crate) fn encode_user_tags(tags: &HashMap<String, String>) -> String {
     let mut pairs: Vec<(&String, &String)> = tags.iter().collect();
     pairs.sort();
     let mut ser = url::form_urlencoded::Serializer::new(String::new());
-    for (k, v) in pairs {
-        ser.append_pair(k, v);
+    for (k, value) in pairs {
+        ser.append_pair(k, value);
     }
     ser.finish()
 }

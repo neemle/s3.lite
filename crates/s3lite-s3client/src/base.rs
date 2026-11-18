@@ -10,6 +10,6 @@ pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// True for Go's io.EOF.
-pub fn is_eof(e: &anyhow::Error) -> bool {
-    s3lite_errkit::is_stream_end(e)
+pub fn is_eof(error: &anyhow::Error) -> bool {
+    s3lite_errkit::is_stream_end(error)
 }

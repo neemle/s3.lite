@@ -6,15 +6,15 @@ use super::*;
 
 /// Read call to implement io.Reader
 impl Read for ObjectReadSeekCloser {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let rsc = self;
         if rsc.reader.is_none() {
             match (rsc.segment_reader)(rsc.offset) {
-                Ok(r) => rsc.reader = Some(r),
+                Ok(reader) => rsc.reader = Some(reader),
                 Err(err) => return Err(std::io::Error::new(std::io::ErrorKind::Other, err.to_string())),
             }
         }
-        rsc.reader.as_mut().unwrap().read(p)
+        rsc.reader.as_mut().unwrap().read(buffer)
     }
 }
 
@@ -27,13 +27,13 @@ impl IoCloser for ObjectReadSeekCloser {
         let reader = &mut rsc.reader;
         let closer_err = &mut rsc.closer_err;
         rsc.closer_once.call_once(|| {
-            if let Some(mut r) = reader.take() {
-                *closer_err = r.close().err().map(s3lite_errkit::Shared::new);
+            if let Some(mut reader) = reader.take() {
+                *closer_err = reader.close().err().map(s3lite_errkit::Shared::new);
             }
         });
         match &rsc.closer_err {
             None => Ok(()),
-            Some(e) => Err(e.error()),
+            Some(error) => Err(error.error()),
         }
     }
 }

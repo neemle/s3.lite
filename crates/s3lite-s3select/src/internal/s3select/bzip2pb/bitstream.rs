@@ -32,11 +32,11 @@ fn second_word_map(magic: &[u8; 6]) -> HashMap<u32, u8> {
     let mut second = HashMap::with_capacity(256 * 256 * 8);
     for i in 0..256usize {
         for j in 0..256usize {
-            let mut b = [0, magic[3], magic[4], magic[5], i as u8, j as u8];
-            second.insert(le32(&b[2..]), 0u8);
-            for s in 1..8u8 {
-                shift_right(&mut b);
-                second.insert(le32(&b[2..]), s);
+            let mut word = [0, magic[3], magic[4], magic[5], i as u8, j as u8];
+            second.insert(le32(&word[2..]), 0u8);
+            for shift in 1..8u8 {
+                shift_right(&mut word);
+                second.insert(le32(&word[2..]), shift);
             }
         }
     }
@@ -45,15 +45,15 @@ fn second_word_map(magic: &[u8; 6]) -> HashMap<u32, u8> {
 
 fn first_word_map(magic: &[u8; 6]) -> HashMap<u32, u8> {
     let mut first = HashMap::with_capacity(257);
-    let mut b = [magic[0], magic[1], magic[2], magic[3], 0, 0];
-    first.insert(le32(&b[..4]), 0u8);
+    let mut word = [magic[0], magic[1], magic[2], magic[3], 0, 0];
+    first.insert(le32(&word[..4]), 0u8);
     let (mut to, mut mask) = (2u32, 0xffu8);
     for shift in 1..=7u8 {
-        shift_right(&mut b);
+        shift_right(&mut word);
         mask >>= 1;
         for j in 0..to {
-            b[0] = (b[0] & mask) | ((j as u8) << (8 - shift));
-            first.insert(le32(&b[..4]), shift);
+            word[0] = (word[0] & mask) | ((j as u8) << (8 - shift));
+            first.insert(le32(&word[..4]), shift);
         }
         to <<= 1;
     }
@@ -90,23 +90,23 @@ fn next_word(input: &[u8], pos: usize) -> u32 {
 
 /// Scan: (byte offset, bit offset) of the first occurrence of the block magic, (-1, -1) if there is none.
 pub fn scan(input: &[u8]) -> (i64, i64) {
-    let t = tables();
+    let tables = tables();
     let (mut pos, il) = (1usize, input.len());
     while pos + 4 <= il {
-        if !t.pretest[input[pos] as usize] {
+        if !tables.pretest[input[pos] as usize] {
             pos += 1;
             continue;
         }
         pos -= 1;
-        let Some(&shift) = t.first.get(&le32(&input[pos..pos + 4])) else {
+        let Some(&shift) = tables.first.get(&le32(&input[pos..pos + 4])) else {
             pos += 2;
             continue;
         };
         let rpos = pos + 1;
         pos += 4;
         let nv = next_word(input, pos);
-        match t.second.get(&nv) {
-            Some(&s) if s == shift => return (rpos as i64 - 1, shift as i64),
+        match tables.second.get(&nv) {
+            Some(&second_shift) if second_shift == shift => return (rpos as i64 - 1, shift as i64),
             _ => pos = rpos + 1,
         }
     }
@@ -115,22 +115,22 @@ pub fn scan(input: &[u8]) -> (i64, i64) {
 
 /// FindTrailingMagicAndCRC: (crc, length, offset in bits); length -1 when there is no trailer.
 pub(crate) fn find_trailing_magic_and_crc(buffer: &[u8], trailer: &[u8]) -> (Vec<u8>, i64, i64) {
-    let l = buffer.len();
-    if l < 10 {
+    let length = buffer.len();
+    if length < 10 {
         return (Vec::new(), -1, -1);
     }
-    let aligned = &buffer[l - 10..];
+    let aligned = &buffer[length - 10..];
     if aligned.starts_with(trailer) {
         return (aligned[6..10].to_vec(), 10, 0);
     }
-    if l < 11 {
+    if length < 11 {
         return (Vec::new(), -1, -1);
     }
-    let mut unaligned = buffer[l - 11..].to_vec();
-    for p in 0..7 {
+    let mut unaligned = buffer[length - 11..].to_vec();
+    for offset in 0..7 {
         shift_right(&mut unaligned);
         if unaligned[1..].starts_with(trailer) {
-            return (unaligned[7..11].to_vec(), 10, 7 - p);
+            return (unaligned[7..11].to_vec(), 10, 7 - offset);
         }
     }
     (Vec::new(), -1, -1)

@@ -33,18 +33,18 @@ fn plain(text: String) -> CompErr {
 }
 
 // Go's io.ErrUnexpectedEOF for an end of input where more is needed
-fn unexpected_eof(e: CompErr) -> CompErr {
-    if e == CompErr::Eof {
+fn unexpected_eof(error: CompErr) -> CompErr {
+    if error == CompErr::Eof {
         CompErr::UnexpectedEof
     } else {
-        e
+        error
     }
 }
 
 /// XXH32 with seed 0 (internal/xxh32).
 #[derive(Clone)]
 pub(crate) struct Xxh32 {
-    v: [u32; 4],
+    state: [u32; 4],
     total: u64,
     buf: [u8; 16],
     used: usize,
@@ -56,8 +56,8 @@ const P3: u32 = 3266489917;
 const P4: u32 = 668265263;
 const P5: u32 = 374761393;
 
-fn round(v: u32, w: u32) -> u32 {
-    v.wrapping_add(w.wrapping_mul(P2)).rotate_left(13).wrapping_mul(P1)
+fn round(accumulator: u32, w: u32) -> u32 {
+    accumulator.wrapping_add(w.wrapping_mul(P2)).rotate_left(13).wrapping_mul(P1)
 }
 
 fn word(bytes: &[u8]) -> u32 {
@@ -67,7 +67,7 @@ fn word(bytes: &[u8]) -> u32 {
 impl Xxh32 {
     pub fn new() -> Xxh32 {
         Xxh32 {
-            v: [P1.wrapping_add(P2), P2, 0, 0u32.wrapping_sub(P1)],
+            state: [P1.wrapping_add(P2), P2, 0, 0u32.wrapping_sub(P1)],
             total: 0,
             buf: [0; 16],
             used: 0,
@@ -82,11 +82,11 @@ impl Xxh32 {
             return;
         }
         if self.used > 0 {
-            let c = 16 - self.used;
-            self.buf[self.used..].copy_from_slice(&input[..c]);
-            let b = self.buf;
-            self.block(&b);
-            input = &input[c..];
+            let room = 16 - self.used;
+            self.buf[self.used..].copy_from_slice(&input[..room]);
+            let buffered = self.buf;
+            self.block(&buffered);
+            input = &input[room..];
             self.used = 0;
         }
         while input.len() >= 16 {
@@ -99,45 +99,45 @@ impl Xxh32 {
 
     fn block(&mut self, bytes: &[u8]) {
         for i in 0..4 {
-            self.v[i] = round(self.v[i], word(&bytes[i * 4..]));
+            self.state[i] = round(self.state[i], word(&bytes[i * 4..]));
         }
     }
 
     pub(crate) fn sum32(&self) -> u32 {
-        let v = &self.v;
-        let lanes = v[0].rotate_left(1).wrapping_add(v[1].rotate_left(7));
+        let state = &self.state;
+        let lanes = state[0].rotate_left(1).wrapping_add(state[1].rotate_left(7));
         let lanes = lanes
-            .wrapping_add(v[2].rotate_left(12))
-            .wrapping_add(v[3].rotate_left(18));
-        let h = (self.total as u32).wrapping_add(if self.total >= 16 { lanes } else { P5 });
-        avalanche(mix_tail(h, &self.buf[..self.used]))
+            .wrapping_add(state[2].rotate_left(12))
+            .wrapping_add(state[3].rotate_left(18));
+        let hash = (self.total as u32).wrapping_add(if self.total >= 16 { lanes } else { P5 });
+        avalanche(mix_tail(hash, &self.buf[..self.used]))
     }
 }
 
 // the 4 byte words and the single bytes that are left
-fn mix_tail(mut h: u32, tail: &[u8]) -> u32 {
+fn mix_tail(mut hash: u32, tail: &[u8]) -> u32 {
     let words = tail.len() / 4;
     for i in 0..words {
-        h = h
+        hash = hash
             .wrapping_add(word(&tail[i * 4..]).wrapping_mul(P3))
             .rotate_left(17)
             .wrapping_mul(P4);
     }
-    for &b in &tail[words * 4..] {
-        h = h
-            .wrapping_add((b as u32).wrapping_mul(P5))
+    for &byte in &tail[words * 4..] {
+        hash = hash
+            .wrapping_add((byte as u32).wrapping_mul(P5))
             .rotate_left(11)
             .wrapping_mul(P1);
     }
-    h
+    hash
 }
 
-fn avalanche(mut h: u32) -> u32 {
-    h ^= h >> 15;
-    h = h.wrapping_mul(P2);
-    h ^= h >> 13;
-    h = h.wrapping_mul(P3);
-    h ^ (h >> 16)
+fn avalanche(mut hash: u32) -> u32 {
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(P2);
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(P3);
+    hash ^ (hash >> 16)
 }
 
 /// xxh32.ChecksumZero
@@ -167,8 +167,8 @@ fn decode_block(source: &[u8], destination: &mut [u8], dict: &[u8]) -> Result<us
         }
         let offset = source
             .get(si..si + 2)
-            .map(|o| u16::from_le_bytes([o[0], o[1]]) as usize)
-            .filter(|&o| o != 0)
+            .map(|offset| u16::from_le_bytes([offset[0], offset[1]]) as usize)
+            .filter(|&offset| offset != 0)
             .ok_or(())?;
         si += 2;
         let mlen = read_len(source, &mut si, token & 0xF)? + 4;
@@ -179,18 +179,18 @@ fn decode_block(source: &[u8], destination: &mut [u8], dict: &[u8]) -> Result<us
 
 // a length with the 0xF continuation bytes
 fn read_len(source: &[u8], si: &mut usize, base: usize) -> Result<usize, ()> {
-    let mut l = base;
+    let mut length = base;
     if base == 0xF {
         loop {
             let x = *source.get(*si).ok_or(())? as usize;
             *si += 1;
-            l += x;
+            length += x;
             if x != 0xFF {
                 break;
             }
         }
     }
-    Ok(l)
+    Ok(length)
 }
 
 // the match copy, with the first part possibly in the dictionary
@@ -284,8 +284,8 @@ enum Blk {
 }
 
 impl From<CompErr> for Blk {
-    fn from(e: CompErr) -> Blk {
-        Blk::Err(e)
+    fn from(error: CompErr) -> Blk {
+        Blk::Err(error)
     }
 }
 
@@ -341,11 +341,11 @@ impl<R: Read> Lz4Reader<R> {
             match self.src.read(&mut buffer[got..]) {
                 Ok(0) => return Err(if got == 0 { CompErr::Eof } else { CompErr::UnexpectedEof }),
                 Ok(k) => got += k,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => {
-                    return Err(CompErr::from_io(&e)
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    return Err(CompErr::from_io(&error)
                         .cloned()
-                        .unwrap_or_else(|| CompErr::Other(e.to_string())))
+                        .unwrap_or_else(|| CompErr::Other(error.to_string())))
                 }
             }
         }
@@ -370,11 +370,11 @@ impl<R: Read> Lz4Reader<R> {
     fn parse_headers(&mut self) -> Result<(), CompErr> {
         loop {
             self.frame.magic = self.read_u32()?;
-            let m = self.frame.magic;
-            if m == MAGIC || m == MAGIC_LEGACY {
+            let magic = self.frame.magic;
+            if magic == MAGIC || magic == MAGIC_LEGACY {
                 break;
             }
-            if m >> 8 != SKIP_MAGIC >> 8 {
+            if magic >> 8 != SKIP_MAGIC >> 8 {
                 return Err(listed(ERR_BAD_MAGIC.to_string()));
             }
             let skip = self.read_u32().map_err(unexpected_eof)?;
@@ -404,10 +404,10 @@ impl<R: Read> Lz4Reader<R> {
         }
         let stored = buffer[buffer.len() - 1];
         let body = &buffer[..buffer.len() - 1];
-        let c = (checksum_zero(body) >> 8) as u8;
-        if stored != c {
+        let checksum = (checksum_zero(body) >> 8) as u8;
+        if stored != checksum {
             return Err(listed(format!(
-                "{ERR_HEADER_CHECKSUM}: got {c:x}; expected {stored:x}"
+                "{ERR_HEADER_CHECKSUM}: got {checksum:x}; expected {stored:x}"
             )));
         }
         self.check_flags(body)
@@ -455,8 +455,8 @@ impl<R: Read> Lz4Reader<R> {
         }
         match self.read_full(1) {
             Err(CompErr::Eof) => Err(Blk::EndOfStream),
-            Err(e) => Err(Blk::Err(e)),
-            Ok(b) => Ok((x, Some(b[0]))),
+            Err(error) => Err(Blk::Err(error)),
+            Ok(buffer) => Ok((x, Some(buffer[0]))),
         }
     }
 
@@ -465,8 +465,8 @@ impl<R: Read> Lz4Reader<R> {
         let legacy = self.frame.legacy();
         let x = match self.read_u32() {
             Ok(x) => x,
-            Err(e) if legacy => return Err(Blk::Err(e)),
-            Err(e) => return Err(Blk::Err(unexpected_eof(e))),
+            Err(error) if legacy => return Err(Blk::Err(error)),
+            Err(error) => return Err(Blk::Err(unexpected_eof(error))),
         };
         let (x, first) = if legacy {
             self.legacy_start(x)?
@@ -503,11 +503,11 @@ impl<R: Read> Lz4Reader<R> {
             decode_block(&self.comp, destination, &self.dict).map_err(|_| listed(ERR_INVALID_SOURCE.to_string()))?
         };
         if self.frame.block_checksum() {
-            let c = checksum_zero(&self.comp);
-            if c != self.comp_sum {
+            let checksum = checksum_zero(&self.comp);
+            if checksum != self.comp_sum {
                 return Err(listed(format!(
                     "{}: got {:x}; expected {:x}",
-                    ERR_BLOCK_CHECKSUM, c, self.comp_sum
+                    ERR_BLOCK_CHECKSUM, checksum, self.comp_sum
                 )));
             }
         }
@@ -560,10 +560,10 @@ impl<R: Read> Lz4Reader<R> {
         }
         if self.frame.content_checksum() {
             let want = self.read_u32().map_err(unexpected_eof)?;
-            let c = self.frame.checksum.sum32();
-            if c != want {
+            let checksum = self.frame.checksum.sum32();
+            if checksum != want {
                 return Err(listed(format!(
-                    "{ERR_FRAME_CHECKSUM}: got {c:x}; expected {want:x}"
+                    "{ERR_FRAME_CHECKSUM}: got {checksum:x}; expected {want:x}"
                 )));
             }
         }
@@ -587,9 +587,9 @@ impl<R: Read> Lz4Reader<R> {
     }
 
     // _State.next / check: the sticky error of the reader
-    fn fail(&mut self, e: &CompErr, tmpl: &str) {
-        let text = tmpl.replace("{}", &e.to_string());
-        self.sticky = Some(match e {
+    fn fail(&mut self, error: &CompErr, tmpl: &str) {
+        let text = tmpl.replace("{}", &error.to_string());
+        self.sticky = Some(match error {
             CompErr::Eof => CompErr::Eof,
             CompErr::Listed(_) => CompErr::Listed(text),
             _ => CompErr::Other(text),
@@ -599,8 +599,8 @@ impl<R: Read> Lz4Reader<R> {
 
     // after the end of a frame: its trailer and the next frame's header
     fn next_frame(&mut self) -> Result<(), CompErr> {
-        self.close_frame().inspect_err(|e| {
-            self.fail(e, "{}[readState]");
+        self.close_frame().inspect_err(|error| {
+            self.fail(error, "{}[readState]");
         })?;
         self.reset_frame();
         self.start()
@@ -613,9 +613,9 @@ impl<R: Read> Lz4Reader<R> {
                 self.st = St::Read;
                 Ok(())
             }
-            Err(e) => {
-                self.fail(&e, "newState: {}");
-                Err(e)
+            Err(error) => {
+                self.fail(&error, "newState: {}");
+                Err(error)
             }
         }
     }
@@ -627,15 +627,15 @@ impl<R: Read> Lz4Reader<R> {
                 Ok(k) => return Ok(k),
                 Err(Blk::EndOfStream) => self.next_frame()?,
                 Err(Blk::Err(CompErr::Eof)) => {
-                    let r = self.close_frame();
+                    let result = self.close_frame();
                     self.reset_frame();
-                    let e = r.err().unwrap_or(CompErr::Eof);
-                    self.fail(&e, "{}[readState]");
-                    return Err(e);
+                    let error = result.err().unwrap_or(CompErr::Eof);
+                    self.fail(&error, "{}[readState]");
+                    return Err(error);
                 }
-                Err(Blk::Err(e)) => {
-                    self.fail(&e, "{}[readState]");
-                    return Err(e);
+                Err(Blk::Err(error)) => {
+                    self.fail(&error, "{}[readState]");
+                    return Err(error);
                 }
             }
         }
@@ -659,8 +659,8 @@ impl<R: Read> Lz4Reader<R> {
             return (0, self.sticky.clone());
         }
         if self.st == St::New
-            && let Err(e) = self.start() {
-                return (0, Some(e));
+            && let Err(error) = self.start() {
+                return (0, Some(error));
             }
         let mut n = 0;
         while n < buffer.len() {
@@ -668,7 +668,7 @@ impl<R: Read> Lz4Reader<R> {
             if self.idx == 0 {
                 match self.fill_once(buffer, n) {
                     Ok(k) => bn = k,
-                    Err(e) => return (n, Some(e)),
+                    Err(error) => return (n, Some(error)),
                 }
             }
             if bn == 0 {
@@ -681,15 +681,15 @@ impl<R: Read> Lz4Reader<R> {
 }
 
 impl<R: Read> Read for Lz4Reader<R> {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if let Some(e) = self.pending.take() {
-            return if e == CompErr::Eof { Ok(0) } else { Err(e.into_io()) };
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(error) = self.pending.take() {
+            return if error == CompErr::Eof { Ok(0) } else { Err(error.into_io()) };
         }
-        match self.read_go(p) {
+        match self.read_go(buffer) {
             (0, Some(CompErr::Eof)) => Ok(0),
-            (0, Some(e)) => Err(e.into_io()),
-            (n, Some(e)) => {
-                self.pending = Some(e);
+            (0, Some(error)) => Err(error.into_io()),
+            (n, Some(error)) => {
+                self.pending = Some(error);
                 Ok(n)
             }
             (n, None) => Ok(n),

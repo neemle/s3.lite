@@ -242,7 +242,7 @@ impl Clone for ObjectInfo {
             restore: self.restore.clone(),
             internal: None,
             // anyhow::Error is not Clone: keep the message.
-            err: self.err.as_ref().map(|e| anyhow::anyhow!("{e}")),
+            err: self.err.as_ref().map(|error| anyhow::anyhow!("{error}")),
             ..self.checksums_only()
         }
     }

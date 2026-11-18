@@ -37,7 +37,7 @@ pub(super) fn new_http_client_with_timeout(secure: bool, timeout: Duration) -> R
 }
 
 fn new_http_client_builder(secure: bool, tls: &TlsOptions) -> Result<reqwest::ClientBuilder> {
-    let mut b = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(30))
         .pool_idle_timeout(Duration::from_secs(90))
@@ -45,15 +45,15 @@ fn new_http_client_builder(secure: bool, tls: &TlsOptions) -> Result<reqwest::Cl
         .pool_max_idle_per_host(16);
     if secure {
         for der in tls.root_c_as.iter() {
-            if let Ok(c) = reqwest::Certificate::from_der(der) {
-                b = b.add_root_certificate(c);
+            if let Ok(certificate) = reqwest::Certificate::from_der(der) {
+                builder = builder.add_root_certificate(certificate);
             }
         }
         if tls.insecure_skip_verify {
-            b = b.danger_accept_invalid_certs(true);
+            builder = builder.danger_accept_invalid_certs(true);
         }
     }
-    Ok(b)
+    Ok(builder)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -71,8 +71,8 @@ impl<'a> Signing<'a> {
 
     /// No key pair (or an anonymous signer): the request is sent unsigned.
     pub(crate) fn is_anonymous(&self) -> bool {
-        let c = self.creds;
-        c.access_key_id == "" || c.secret_access_key == "" || c.signer_type.is_anonymous()
+        let credentials = self.creds;
+        credentials.access_key_id == "" || credentials.secret_access_key == "" || credentials.signer_type.is_anonymous()
     }
 
     fn params(&self) -> signer::SignParams<'a> {
@@ -138,9 +138,9 @@ impl ClientInner {
 
     pub fn user_agent(&self) -> String {
         let mut ua = format!("s3.lite ({}; {}) s3client/v{}", std::env::consts::OS, std::env::consts::ARCH, LIBRARY_VERSION);
-        let (n, v) = (self.app_name.lock().clone(), self.app_version.lock().clone());
-        if n != "" && v != "" {
-            ua.push_str(&format!(" {n}/{v}"));
+        let (n, version) = (self.app_name.lock().clone(), self.app_version.lock().clone());
+        if n != "" && version != "" {
+            ua.push_str(&format!(" {n}/{version}"));
         }
         ua
     }
@@ -217,12 +217,12 @@ impl ClientInner {
     }
 
     pub(crate) fn make_url(&self, host: &str, path: &str, query: &[(String, String)]) -> String {
-        let mut u = format!("{}://{}{}", self.endpoint_url.scheme, host, path);
+        let mut url = format!("{}://{}{}", self.endpoint_url.scheme, host, path);
         if !query.is_empty() {
-            u.push('?');
-            u.push_str(&signer::canonical_query(query));
+            url.push('?');
+            url.push_str(&signer::canonical_query(query));
         }
-        u
+        url
     }
 
     // ---- region -----------------------------------------------------------------------------
@@ -236,22 +236,22 @@ impl ClientInner {
             return Ok(DEFAULT_REGION.to_string());
         }
         if s3utils::is_amazon_endpoint(&self.endpoint_url.host) && self.endpoint_url.hostname() != "s3.amazonaws.com" {
-            let r = s3utils::get_region_from_url(&self.endpoint_url.host);
-            if r != "" {
-                return Ok(r);
+            let region = s3utils::get_region_from_url(&self.endpoint_url.host);
+            if region != "" {
+                return Ok(region);
             }
         }
-        if let Some(r) = self.bucket_loc.lock().get(bucket) {
-            return Ok(r.clone());
+        if let Some(region) = self.bucket_loc.lock().get(bucket) {
+            return Ok(region.clone());
         }
         match self.lookup_location(bucket).await {
             Ok(loc) => {
                 self.bucket_loc.lock().insert(bucket.to_string(), loc.clone());
                 Ok(loc)
             }
-            Err(e) => {
-                if to_error_response(&e).code == "NoSuchBucket" || is_network_or_host_down(&e, false) {
-                    return Err(e);
+            Err(error) => {
+                if to_error_response(&error).code == "NoSuchBucket" || is_network_or_host_down(&error, false) {
+                    return Err(error);
                 }
                 Ok(DEFAULT_REGION.to_string())
             }
@@ -264,9 +264,9 @@ impl ClientInner {
             return self.opts.region.clone();
         }
         if s3utils::is_amazon_endpoint(&self.endpoint_url.host) && self.endpoint_url.hostname() != "s3.amazonaws.com" {
-            let r = s3utils::get_region_from_url(&self.endpoint_url.host);
-            if r != "" {
-                return r;
+            let region = s3utils::get_region_from_url(&self.endpoint_url.host);
+            if region != "" {
+                return region;
             }
         }
         self.bucket_loc.lock().get(bucket).cloned().unwrap_or_else(|| DEFAULT_REGION.to_string())
@@ -278,10 +278,10 @@ impl ClientInner {
         let (url, headers) = self.prepare("GET", &metadata, &Signing::new(DEFAULT_REGION, &creds), signer::EMPTY_SHA256);
         let response = self.send("GET", &url, &headers, Bytes::new()).await?;
         let status = response.status().as_u16();
-        let h = response.headers().clone();
+        let headers = response.headers().clone();
         let body = response.bytes().await.map_err(anyhow::Error::new)?;
         if status != 200 {
-            return Err(anyhow::Error::new(resp_to_error(status, &h, &body, bucket, "")));
+            return Err(anyhow::Error::new(resp_to_error(status, &headers, &body, bucket, "")));
         }
         let loc = match xml::parse(&body) {
             Ok(n) => n.text.trim().to_string(),
@@ -290,7 +290,7 @@ impl ClientInner {
         Ok(match loc.as_str() {
             "" => DEFAULT_REGION.to_string(),
             "EU" => "eu-west-1".to_string(),
-            l => l.to_string(),
+            location => location.to_string(),
         })
     }
 
@@ -304,17 +304,17 @@ impl ClientInner {
     }
 
     pub(crate) fn request_builder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
-        let m = reqwest::Method::from_bytes(method.as_bytes())?;
+        let method = reqwest::Method::from_bytes(method.as_bytes())?;
         if std::env::var_os("S3LITE_S3CLIENT_TRACE").is_some() {
             eprintln!("s3client> {method} {url}");
-            for (k, v) in headers {
-                eprintln!("s3client>   {k}: {v}");
+            for (k, value) in headers {
+                eprintln!("s3client>   {k}: {value}");
             }
         }
         let client = self.http.lock().clone();
-        let mut rb = client.request(m, url);
-        for (k, v) in headers {
-            rb = rb.header(k.as_str(), v.as_str());
+        let mut rb = client.request(method, url);
+        for (k, value) in headers {
+            rb = rb.header(k.as_str(), value.as_str());
         }
         Ok(rb)
     }
@@ -325,16 +325,16 @@ impl ClientInner {
             None => rb.send().await.map_err(anyhow::Error::new),
             Some(tr) => match rb.build() {
                 Ok(request) => crate::transport::perform_round_trip(&*tr, request).await,
-                Err(e) => Err(anyhow::Error::new(e)),
+                Err(error) => Err(anyhow::Error::new(error)),
             },
         };
         match sent {
-            Ok(r) => Ok(r),
-            Err(e) => {
-                if is_network_or_host_down(&e, false) {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                if is_network_or_host_down(&error, false) {
                     self.mark_offline();
                 }
-                Err(e)
+                Err(error)
             }
         }
     }
@@ -370,9 +370,9 @@ impl ClientInner {
             }
             match self.attempt(method, &metadata).await? {
                 Attempt::Done(resp) => return Ok(resp),
-                Attempt::Retry(e) => last_err = e,
-                Attempt::RegionLearned(e) => {
-                    last_err = e;
+                Attempt::Retry(error) => last_err = error,
+                Attempt::RegionLearned(region) => {
+                    last_err = region;
                     attempt -= 1;
                 }
             }
@@ -386,17 +386,17 @@ impl ClientInner {
         let payload_hash = self.buffered_payload_hash(metadata);
         let (url, headers) = self.prepare(method, metadata, &Signing::new(&region, &creds), &payload_hash);
         let response = match self.send(method, &url, &headers, metadata.body.clone()).await {
-            Ok(r) => r,
-            Err(e) if is_request_error_retryable(&e) => return Ok(Attempt::Retry(e)),
-            Err(e) => return Err(e),
+            Ok(response) => response,
+            Err(error) if is_request_error_retryable(&error) => return Ok(Attempt::Retry(error)),
+            Err(error) => return Err(error),
         };
         let status = response.status().as_u16();
         if (200..300).contains(&status) {
             return Ok(Attempt::Done(response));
         }
-        let h = response.headers().clone();
+        let headers = response.headers().clone();
         let body = response.bytes().await.unwrap_or_default();
-        self.failed_attempt(resp_to_error(status, &h, &body, &metadata.bucket, &metadata.object), metadata)
+        self.failed_attempt(resp_to_error(status, &headers, &body, &metadata.bucket, &metadata.object), metadata)
     }
 
     /// Decides what an error response means: a learned region, a retryable failure or a final error.
@@ -419,7 +419,7 @@ impl ClientInner {
         if !mismatch || err_resp.region == "" || metadata.location != "" || self.opts.region != "" {
             return false;
         }
-        self.bucket_loc.lock().insert(metadata.bucket.clone(), err_resp.region.clone()).map(|o| o != err_resp.region).unwrap_or(true)
+        self.bucket_loc.lock().insert(metadata.bucket.clone(), err_resp.region.clone()).map(|previous| previous != err_resp.region).unwrap_or(true)
     }
 
     /// Streaming PUT (single attempt, no retry): sends `size` bytes read from `reader`.
@@ -455,7 +455,7 @@ impl ClientInner {
     /// Sends the request while a pump task feeds its body from `reader`; a non 2xx answer becomes an error.
     async fn pump_and_send<R: tokio::io::AsyncRead + Unpin + Send>(&self, job: PumpJob, reader: &mut R, metadata: &ReqMeta) -> Result<reqwest::Response> {
         let (sender, receiver) = tokio::sync::mpsc::channel::<BodyChunk>(4);
-        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|v| (v, receiver)) });
+        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) });
         let mut rb = self.request_builder("PUT", &job.url, &job.headers)?;
         rb = rb.header("Content-Length", job.content_length.to_string()).body(reqwest::Body::wrap_stream(SyncStream(std::sync::Mutex::new(Box::pin(stream)))));
         let pump = Pump { reader, size: job.size, chunker: job.chunker, tx: sender, bucket: metadata.bucket.clone(), object: metadata.object.clone() };
@@ -466,9 +466,9 @@ impl ClientInner {
         if (200..300).contains(&status) {
             return Ok(resp);
         }
-        let h = resp.headers().clone();
+        let headers = resp.headers().clone();
         let body = resp.bytes().await.unwrap_or_default();
-        Err(anyhow::Error::new(resp_to_error(status, &h, &body, &metadata.bucket, &metadata.object)))
+        Err(anyhow::Error::new(resp_to_error(status, &headers, &body, &metadata.bucket, &metadata.object)))
     }
 }
 
@@ -537,8 +537,8 @@ impl<R: tokio::io::AsyncRead + Unpin + Send> Pump<'_, R> {
         if total != self.size {
             return Err(report_eof(&self.tx, (self.size, &self.bucket, &self.object), total).await);
         }
-        if let Some(c) = self.chunker.as_mut() {
-            let _ = self.tx.send(Ok(Bytes::from(c.chunk(&[])))).await;
+        if let Some(chunker) = self.chunker.as_mut() {
+            let _ = self.tx.send(Ok(Bytes::from(chunker.chunk(&[])))).await;
         }
         Ok(total)
     }
@@ -550,10 +550,10 @@ impl<R: tokio::io::AsyncRead + Unpin + Send> Pump<'_, R> {
             match read_some(&mut *self.reader, &mut destination[got..]).await {
                 Ok(0) => break,
                 Ok(n) => got += n,
-                Err(e) => {
-                    let message = e.to_string();
+                Err(error) => {
+                    let message = error.to_string();
                     let _ = self.tx.send(Err(std::io::Error::new(std::io::ErrorKind::Other, message))).await;
-                    return Err(e);
+                    return Err(error);
                 }
             }
         }
@@ -562,7 +562,7 @@ impl<R: tokio::io::AsyncRead + Unpin + Send> Pump<'_, R> {
 
     fn frame(&mut self, data: &[u8]) -> Bytes {
         match self.chunker.as_mut() {
-            Some(c) => Bytes::from(c.chunk(data)),
+            Some(chunker) => Bytes::from(chunker.chunk(data)),
             None => Bytes::copy_from_slice(data),
         }
     }
@@ -570,16 +570,16 @@ impl<R: tokio::io::AsyncRead + Unpin + Send> Pump<'_, R> {
 
 /// The reader ended after `total` of the announced bytes (`size`, bucket, key): tells the sender and returns the error.
 async fn report_eof(sender: &tokio::sync::mpsc::Sender<BodyChunk>, (size, bucket, object): (i64, &str, &str), total: i64) -> anyhow::Error {
-    let e = err_unexpected_eof(total, size, bucket, object);
-    let _ = sender.send(Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, e.message.clone()))).await;
-    anyhow::Error::new(e)
+    let error = err_unexpected_eof(total, size, bucket, object);
+    let _ = sender.send(Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, error.message.clone()))).await;
+    anyhow::Error::new(error)
 }
 
 // ---- error responses --------------------------------------------------------------------
 
 /// A header value as text ("" when absent or not text).
 pub(super) fn header_str(headers: &reqwest::header::HeaderMap, key: &str) -> String {
-    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    headers.get(key).and_then(|value| value.to_str().ok()).unwrap_or("").to_string()
 }
 
 pub(super) fn resp_to_error(status: u16, headers: &reqwest::header::HeaderMap, body: &[u8], bucket: &str, object: &str) -> ErrorResponse {
@@ -631,7 +631,7 @@ fn fill_from_status(err_resp: &mut ErrorResponse, status: u16, body: &[u8], buck
 
 /// Any other status: the HTTP reason is the code, the (cut) body is the message.
 fn fill_from_reason(err_resp: &mut ErrorResponse, status: u16, body: &[u8], bucket: &str) {
-    let reason = reqwest::StatusCode::from_u16(status).ok().map(|s| format!("{} {}", status, s.canonical_reason().unwrap_or(""))).unwrap_or_else(|| status.to_string());
+    let reason = reqwest::StatusCode::from_u16(status).ok().map(|code| format!("{} {}", status, code.canonical_reason().unwrap_or(""))).unwrap_or_else(|| status.to_string());
     err_resp.message = if body.is_empty() { reason.trim().to_string() } else { cut_body(body) };
     err_resp.code = reason.trim().to_string();
     err_resp.bucket_name = bucket.to_string();
@@ -643,7 +643,7 @@ fn cut_body(body: &[u8]) -> String {
     if message.len() <= 1024 {
         return message;
     }
-    let end = message.char_indices().take_while(|(i, _)| *i < 1024).last().map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
+    let end = message.char_indices().take_while(|(i, _)| *i < 1024).last().map(|(i, character)| i + character.len_utf8()).unwrap_or(0);
     format!("{}...", &message[..end])
 }
 
@@ -677,8 +677,8 @@ struct SyncStream(std::sync::Mutex<std::pin::Pin<Box<dyn futures::Stream<Item = 
 impl futures::Stream for SyncStream {
     type Item = std::result::Result<Bytes, std::io::Error>;
     fn poll_next(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
-        let mut g = self.0.lock().unwrap();
-        g.as_mut().poll_next(cx)
+        let mut guard = self.0.lock().unwrap();
+        guard.as_mut().poll_next(cx)
     }
 }
 
@@ -705,38 +705,38 @@ impl ReqMeta {
         ReqMeta { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }
     }
 
-    pub fn q(mut self, key: &str, v: &str) -> ReqMeta {
-        self.query.push((key.to_string(), v.to_string()));
+    pub fn query(mut self, key: &str, text: &str) -> ReqMeta {
+        self.query.push((key.to_string(), text.to_string()));
         self
     }
 
     /// `q` when `cond` holds.
-    pub(crate) fn q_if(self, cond: bool, key: &str, v: &str) -> ReqMeta {
-        if cond { self.q(key, v) } else { self }
+    pub(crate) fn query_if(self, cond: bool, key: &str, text: &str) -> ReqMeta {
+        if cond { self.query(key, text) } else { self }
     }
 
     /// Sets a header (Go `Header.Set`: an earlier value of the same name is replaced; a request with the same header
     /// twice is refused by the S3 servers that parse headers into typed fields, e.g. a second Content-Type).
-    pub fn h(mut self, key: &str, v: &str) -> ReqMeta {
+    pub fn header(mut self, key: &str, text: &str) -> ReqMeta {
         self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(key));
-        self.headers.push((key.to_string(), v.to_string()));
+        self.headers.push((key.to_string(), text.to_string()));
         self
     }
 
     /// `h` when `cond` holds.
-    pub(crate) fn h_if(self, cond: bool, key: &str, v: &str) -> ReqMeta {
-        if cond { self.h(key, v) } else { self }
+    pub(crate) fn header_if(self, cond: bool, key: &str, text: &str) -> ReqMeta {
+        if cond { self.header(key, text) } else { self }
     }
 
     /// Sets a header to an RFC 3339 time unless the time is the zero time.
-    pub(crate) fn h_time(self, key: &str, t: &Timestamp) -> ReqMeta {
-        self.h_if(!t.is_zero(), key, &format_rfc3339_nano(t))
+    pub(crate) fn header_time(self, key: &str, timestamp: &Timestamp) -> ReqMeta {
+        self.header_if(!timestamp.is_zero(), key, &format_rfc3339_nano(timestamp))
     }
 
     /// Adds the encryption headers of a server side encryption descriptor (no replacement of earlier headers).
     pub(crate) fn with_sse(mut self, sse: &Option<super::pkg::encrypt::ServerSide>) -> ReqMeta {
         if let Some(sse) = sse {
-            sse.marshal_to(|k, v| self.headers.push((k.to_string(), v.to_string())));
+            sse.marshal_to(|k, value| self.headers.push((k.to_string(), value.to_string())));
         }
         self
     }
@@ -749,13 +749,13 @@ impl ReqMeta {
         self
     }
 
-    pub(crate) fn header_map(mut self, h: &HashMap<String, Vec<String>>) -> ReqMeta {
-        let mut keys: Vec<&String> = h.keys().collect();
+    pub(crate) fn header_map(mut self, headers: &HashMap<String, Vec<String>>) -> ReqMeta {
+        let mut keys: Vec<&String> = headers.keys().collect();
         keys.sort();
         for k in keys {
             self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(k));
-            for v in h[k].iter() {
-                self.headers.push((k.clone(), v.clone()));
+            for value in headers[k].iter() {
+                self.headers.push((k.clone(), value.clone()));
             }
         }
         self
@@ -851,11 +851,11 @@ pub(super) fn err_invalid_object_name(msg: &str) -> anyhow::Error {
 }
 
 pub(super) fn check_bucket(bucket: &str) -> Result<()> {
-    s3utils::check_valid_bucket_name(bucket).map_err(|e| err_invalid_bucket_name(&e.to_string()))
+    s3utils::check_valid_bucket_name(bucket).map_err(|error| err_invalid_bucket_name(&error.to_string()))
 }
 
 pub(super) fn check_object(object: &str) -> Result<()> {
-    s3utils::check_valid_object_name(object).map_err(|e| err_invalid_object_name(&e.to_string()))
+    s3utils::check_valid_object_name(object).map_err(|error| err_invalid_object_name(&error.to_string()))
 }
 
 pub(super) fn trim_etag(etag: &str) -> String {
@@ -867,39 +867,39 @@ pub(super) fn parse_http_time(text: &str) -> Option<Timestamp> {
     if text == "" {
         return None;
     }
-    if let Ok(t) = DateTime::parse_from_rfc2822(text) {
-        return Some(Timestamp(t.with_timezone(&Utc)));
+    if let Ok(parsed) = DateTime::parse_from_rfc2822(text) {
+        return Some(Timestamp(parsed.with_timezone(&Utc)));
     }
-    if let Ok(t) = chrono::NaiveDateTime::parse_from_str(text, "%A, %d-%b-%y %H:%M:%S GMT") {
-        return Some(Timestamp(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc)));
+    if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(text, "%A, %d-%b-%y %H:%M:%S GMT") {
+        return Some(Timestamp(DateTime::<Utc>::from_naive_utc_and_offset(parsed, Utc)));
     }
-    if let Ok(t) = chrono::NaiveDateTime::parse_from_str(text, "%a %b %e %H:%M:%S %Y") {
-        return Some(Timestamp(DateTime::<Utc>::from_naive_utc_and_offset(t, Utc)));
+    if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(text, "%a %b %e %H:%M:%S %Y") {
+        return Some(Timestamp(DateTime::<Utc>::from_naive_utc_and_offset(parsed, Utc)));
     }
     parse_iso_time(text)
 }
 
 pub(super) fn parse_iso_time(text: &str) -> Option<Timestamp> {
-    DateTime::parse_from_rfc3339(text.trim()).ok().map(|t| Timestamp(t.with_timezone(&Utc)))
+    DateTime::parse_from_rfc3339(text.trim()).ok().map(|parsed| Timestamp(parsed.with_timezone(&Utc)))
 }
 
 pub(super) fn go_time0() -> Timestamp {
     Timestamp::default()
 }
 
-pub(super) fn format_http_time(t: &Timestamp) -> String {
-    t.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+pub(super) fn format_http_time(timestamp: &Timestamp) -> String {
+    timestamp.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
-pub(super) fn format_rfc3339_nano(t: &Timestamp) -> String {
-    t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+pub(super) fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
+    timestamp.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
 
 /// Builds the ObjectInfo of a HEAD / GET response (S3 client ToObjectInfo).
 pub(super) fn to_object_info(bucket_name: &str, object_name: &str, headers: &reqwest::header::HeaderMap) -> Result<ObjectInfo> {
     let mk_err = |message: String| header_error(bucket_name, object_name, headers, message);
     let cl = header_str(headers, "content-length");
-    let size = if cl == "" { -1 } else { cl.parse::<i64>().map_err(|e| mk_err(format!("Content-Length is not an integer, failed with {e}")))? };
+    let size = if cl == "" { -1 } else { cl.parse::<i64>().map_err(|error| mk_err(format!("Content-Length is not an integer, failed with {error}")))? };
     let lm = header_str(headers, "last-modified");
     let mtime = if lm == "" {
         go_time0()
@@ -949,7 +949,7 @@ fn apply_metadata_headers(oi: &mut ObjectInfo, headers: &reqwest::header::Header
     oi.metadata = metadata;
     oi.user_metadata = user_metadata;
     oi.user_tags = match header_str(headers, "x-amz-tagging") {
-        s if s != "" => super::pkg::tags::parse_object_tags(&s).map(|t| t.to_map()).unwrap_or_default(),
+        tagging if tagging != "" => super::pkg::tags::parse_object_tags(&tagging).map(|tags| tags.to_map()).unwrap_or_default(),
         _ => HashMap::new(),
     };
     oi.user_tag_count = header_str(headers, "x-amz-tagging-count").parse::<i32>().unwrap_or(0);
@@ -969,10 +969,10 @@ fn apply_checksum_headers(oi: &mut ObjectInfo, headers: &reqwest::header::Header
 fn collect_metadata(headers: &reqwest::header::HeaderMap) -> (HashMap<String, Vec<String>>, HashMap<String, String>) {
     let mut metadata: HashMap<String, Vec<String>> = HashMap::new();
     let mut user_metadata: HashMap<String, String> = HashMap::new();
-    for (k, v) in headers.iter() {
+    for (k, value) in headers.iter() {
         let lk = k.as_str().to_lowercase();
         let ck = canonical_header_key(&lk);
-        let value = v.to_str().unwrap_or("").to_string();
+        let value = value.to_str().unwrap_or("").to_string();
         if is_kept_header(&lk) {
             metadata.entry(ck.clone()).or_default().push(value.clone());
         }
@@ -992,9 +992,9 @@ fn is_kept_header(lk: &str) -> bool {
 pub(super) fn canonical_header_key(lk: &str) -> String {
     let mut out = String::with_capacity(lk.len());
     let mut upper = true;
-    for c in lk.chars() {
-        out.push(if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() });
-        upper = c == '-';
+    for character in lk.chars() {
+        out.push(if upper { character.to_ascii_uppercase() } else { character.to_ascii_lowercase() });
+        upper = character == '-';
     }
     out
 }
@@ -1009,8 +1009,8 @@ fn amz_expiration_to_expiry_date_rule_id(text: &str) -> (Timestamp, String) {
     if let Some(i) = text.find("expiry-date=\"") {
         let rest = &text[i + "expiry-date=\"".len()..];
         if let Some(j) = rest.find('"')
-            && let Some(t) = parse_http_time(&rest[..j]) {
-                date = t;
+            && let Some(parsed) = parse_http_time(&rest[..j]) {
+                date = parsed;
             }
     }
     if let Some(i) = text.find("rule-id=\"") {
@@ -1032,8 +1032,8 @@ fn parse_restore(text: &str) -> Option<RestoreInfo> {
     if let Some(i) = text.find("expiry-date=\"") {
         let rest = &text[i + "expiry-date=\"".len()..];
         if let Some(j) = rest.find('"')
-            && let Some(t) = parse_http_time(&rest[..j]) {
-                expiry = t;
+            && let Some(parsed) = parse_http_time(&rest[..j]) {
+                expiry = parsed;
             }
     }
     Some(RestoreInfo { ongoing_restore: ongoing, expiry_time: expiry })
@@ -1041,8 +1041,8 @@ fn parse_restore(text: &str) -> Option<RestoreInfo> {
 
 pub(super) fn header_map_of(headers: &reqwest::header::HeaderMap) -> Header {
     let mut out = Header::default();
-    for (k, v) in headers.iter() {
-        out.add_entry(canonical_header_key(k.as_str()), v.to_str().unwrap_or(""));
+    for (k, value) in headers.iter() {
+        out.add_entry(canonical_header_key(k.as_str()), value.to_str().unwrap_or(""));
     }
     out
 }
@@ -1054,9 +1054,9 @@ pub(super) async fn read_some<R: tokio::io::AsyncRead + Unpin + Send + ?Sized>(r
     }
     match tokio::io::AsyncReadExt::read(reader, buffer).await {
         Ok(n) => Ok(n),
-        Err(e) => {
-            let e = anyhow::Error::from(e);
-            if super::base::is_eof(&e) { Ok(0) } else { Err(e) }
+        Err(error) => {
+            let error = anyhow::Error::from(error);
+            if super::base::is_eof(&error) { Ok(0) } else { Err(error) }
         }
     }
 }

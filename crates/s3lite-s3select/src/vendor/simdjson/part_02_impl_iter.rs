@@ -31,17 +31,17 @@ impl Iter {
         }
         match self.node.clone() {
             Some(n) => match &*n {
-                Node::Array(a) => {
-                    if self.idx < a.len() {
-                        *destination = Iter::of(a[self.idx].clone());
+                Node::Array(items) => {
+                    if self.idx < items.len() {
+                        *destination = Iter::of(items[self.idx].clone());
                         self.idx += 1;
                         return Ok(destination.type_());
                     }
                     Ok(Type::None)
                 }
-                Node::Object(o) => {
-                    if self.idx < o.len() {
-                        *destination = Iter::of(o[self.idx].1.clone());
+                Node::Object(entries) => {
+                    if self.idx < entries.len() {
+                        *destination = Iter::of(entries[self.idx].1.clone());
                         self.idx += 1;
                         return Ok(destination.type_());
                     }
@@ -59,11 +59,11 @@ impl Iter {
             return Err(anyhow!("value is not a root element"));
         }
         let inner = Iter { node: self.node.clone(), roots: None, idx: 0, is_root: false };
-        let t = inner.type_();
-        if let Some(d) = destination {
-            *d = inner.clone();
+        let value_type = inner.type_();
+        if let Some(target) = destination {
+            *target = inner.clone();
         }
-        Ok((t, Some(inner)))
+        Ok((value_type, Some(inner)))
     }
 
     pub(super) fn n(&self) -> Result<&Arc<Node>> {
@@ -73,7 +73,7 @@ impl Iter {
     /// String returns a string value.
     pub fn string(&self) -> Result<String> {
         match &**self.n()? {
-            Node::Str(s) => Ok(s.clone()),
+            Node::Str(text) => Ok(text.clone()),
             _ => Err(anyhow!("value is not string")),
         }
     }
@@ -82,11 +82,11 @@ impl Iter {
     pub fn int(&self) -> Result<i64> {
         match &**self.n()? {
             Node::Int(i) => Ok(*i),
-            Node::Uint(u) => {
-                if *u > i64::MAX as u64 {
-                    Err(anyhow!("value {u} overflows int64"))
+            Node::Uint(number) => {
+                if *number > i64::MAX as u64 {
+                    Err(anyhow!("value {number} overflows int64"))
                 } else {
-                    Ok(*u as i64)
+                    Ok(*number as i64)
                 }
             }
             Node::Float(f) => {
@@ -103,7 +103,7 @@ impl Iter {
     /// Uint returns the unsigned integer value.
     pub fn uint(&self) -> Result<u64> {
         match &**self.n()? {
-            Node::Uint(u) => Ok(*u),
+            Node::Uint(number) => Ok(*number),
             Node::Int(i) => {
                 if *i < 0 {
                     Err(anyhow!("value {i} overflows uint64"))
@@ -127,7 +127,7 @@ impl Iter {
         match &**self.n()? {
             Node::Float(f) => Ok(*f),
             Node::Int(i) => Ok(*i as f64),
-            Node::Uint(u) => Ok(*u as f64),
+            Node::Uint(number) => Ok(*number as f64),
             _ => Err(anyhow!("value is not number")),
         }
     }
@@ -135,7 +135,7 @@ impl Iter {
     /// Bool returns the bool value.
     pub fn bool(&self) -> Result<bool> {
         match &**self.n()? {
-            Node::Bool(b) => Ok(*b),
+            Node::Bool(flag) => Ok(*flag),
             _ => Err(anyhow!("value is not bool")),
         }
     }
@@ -144,11 +144,11 @@ impl Iter {
     pub fn object(&self, destination: Option<&mut Object>) -> Result<Object> {
         match &**self.n()? {
             Node::Object(_) => {
-                let o = Object { node: self.node.clone() };
-                if let Some(d) = destination {
-                    *d = o.clone();
+                let object = Object { node: self.node.clone() };
+                if let Some(target) = destination {
+                    *target = object.clone();
                 }
-                Ok(o)
+                Ok(object)
             }
             _ => Err(anyhow!("value is not object")),
         }
@@ -158,11 +158,11 @@ impl Iter {
     pub fn array(&self, destination: Option<&mut Array>) -> Result<Array> {
         match &**self.n()? {
             Node::Array(_) => {
-                let a = Array { node: self.node.clone() };
-                if let Some(d) = destination {
-                    *d = a.clone();
+                let array = Array { node: self.node.clone() };
+                if let Some(target) = destination {
+                    *target = array.clone();
                 }
-                Ok(a)
+                Ok(array)
             }
             _ => Err(anyhow!("value is not array")),
         }
@@ -188,15 +188,15 @@ impl Iter {
 pub(super) fn node_to_any(n: &Arc<Node>) -> Result<crate::internal::s3select::sql::Any> {
     Ok(match &**n {
         Node::Null => None,
-        Node::Bool(b) => Some(Arc::new(*b)),
+        Node::Bool(flag) => Some(Arc::new(*flag)),
         Node::Int(i) => Some(Arc::new(*i)),
-        Node::Uint(u) => Some(Arc::new(*u)),
+        Node::Uint(number) => Some(Arc::new(*number)),
         Node::Float(f) => Some(Arc::new(*f)),
-        Node::Str(s) => Some(Arc::new(s.clone())),
-        Node::Array(a) => {
-            let mut destination: Vec<crate::internal::s3select::sql::Any> = Vec::with_capacity(a.len());
-            for e in a.iter() {
-                destination.push(node_to_any(e)?);
+        Node::Str(text) => Some(Arc::new(text.clone())),
+        Node::Array(items) => {
+            let mut destination: Vec<crate::internal::s3select::sql::Any> = Vec::with_capacity(items.len());
+            for element in items.iter() {
+                destination.push(node_to_any(element)?);
             }
             Some(Arc::new(destination))
         }
@@ -226,13 +226,13 @@ impl Elements {
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
         out.push(b'{');
-        for (i, e) in self.elements.iter().enumerate() {
+        for (i, element) in self.elements.iter().enumerate() {
             if i > 0 {
                 out.push(b',');
             }
-            out.extend_from_slice(serde_json::to_string(&e.name)?.as_bytes());
+            out.extend_from_slice(serde_json::to_string(&element.name)?.as_bytes());
             out.push(b':');
-            if let Some(n) = &e.iter.node {
+            if let Some(n) = &element.iter.node {
                 n.marshal(&mut out);
             } else {
                 out.extend_from_slice(b"null");
@@ -244,11 +244,11 @@ impl Elements {
 
     /// Map returns the elements as a generic map.
     pub fn map(&self) -> Result<HashMap<String, crate::internal::s3select::sql::Any>> {
-        let mut m = HashMap::with_capacity(self.elements.len());
-        for e in self.elements.iter() {
-            m.insert(e.name.clone(), e.iter.interface()?);
+        let mut map = HashMap::with_capacity(self.elements.len());
+        for element in self.elements.iter() {
+            map.insert(element.name.clone(), element.iter.interface()?);
         }
-        Ok(m)
+        Ok(map)
     }
 }
 
@@ -261,19 +261,19 @@ pub struct Object {
 impl Object {
     pub(super) fn entries(&self) -> &[(String, Arc<Node>)] {
         match self.node.as_deref() {
-            Some(Node::Object(o)) => o,
+            Some(Node::Object(entries)) => entries,
             _ => &[],
         }
     }
 
     /// FindKey will return a single named element (the last one if a key is duplicated).
     pub(crate) fn find_key(&self, key: &str, destination: Option<&mut Element>) -> Option<Element> {
-        let (k, v) = self.entries().iter().rev().find(|(k, _)| k == key)?;
-        let e = Element { name: k.clone(), iter: Iter::of(v.clone()) };
-        if let Some(d) = destination {
-            *d = e.clone();
+        let (k, node) = self.entries().iter().rev().find(|(k, _)| k == key)?;
+        let element = Element { name: k.clone(), iter: Iter::of(node.clone()) };
+        if let Some(target) = destination {
+            *target = element.clone();
         }
-        Some(e)
+        Some(element)
     }
 
     /// Parse all elements of the object.
@@ -281,9 +281,9 @@ impl Object {
         let mut out = destination.unwrap_or_default();
         out.elements.clear();
         out.index.clear();
-        for (i, (k, v)) in self.entries().iter().enumerate() {
+        for (i, (k, node)) in self.entries().iter().enumerate() {
             out.index.insert(k.clone(), i);
-            out.elements.push(Element { name: k.clone(), iter: Iter::of(v.clone()) });
+            out.elements.push(Element { name: k.clone(), iter: Iter::of(node.clone()) });
         }
         Ok(out)
     }

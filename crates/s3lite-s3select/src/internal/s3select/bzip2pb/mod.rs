@@ -87,18 +87,18 @@ impl Bzip2Reader {
     // the data of the next block in order; None at the end of the stream
     fn next_block(&mut self) -> Result<Option<Vec<u8>>, CompErr> {
         self.run_ahead(SCAN_AHEAD);
-        if let Some(e) = &self.sticky {
-            return Err(e.clone());
+        if let Some(error) = &self.sticky {
+            return Err(error.clone());
         }
         let Some(mut min) = self.queue.pop_front() else {
             return Ok(None);
         };
-        let mut d = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
-        if let Some(error) = d.err.clone() {
+        let mut decompressed = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
+        if let Some(error) = decompressed.err.clone() {
             if !self.try_merge(&mut min) {
                 return Err(CompErr::Other(error));
             }
-            d = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
+            decompressed = decompress_block(min.stream_block_size, &min.data, min.bit_offset as u32);
         }
         self.stream_crc = update_stream_crc(self.stream_crc, min.crc);
         if min.eos {
@@ -110,33 +110,33 @@ impl Bzip2Reader {
             }
             self.stream_crc = 0;
         }
-        Ok(Some(d.data))
+        Ok(Some(decompressed.data))
     }
 }
 
 impl Bzip2Reader {
     // the error of the reader from now on
-    fn fail(&mut self, e: CompErr) -> std::io::Error {
-        self.sticky = Some(e.clone());
-        e.into_io()
+    fn fail(&mut self, error: CompErr) -> std::io::Error {
+        self.sticky = Some(error.clone());
+        error.into_io()
     }
 }
 
 impl Read for Bzip2Reader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         self.run_ahead(SCAN_AHEAD);
-        if let Some(e) = self.sticky.clone() {
-            return Err(e.into_io());
+        if let Some(error) = self.sticky.clone() {
+            return Err(error.into_io());
         }
         loop {
             if self.pos < self.cur.len() {
-                let n = p.len().min(self.cur.len() - self.pos);
-                p[..n].copy_from_slice(&self.cur[self.pos..self.pos + n]);
+                let n = buffer.len().min(self.cur.len() - self.pos);
+                buffer[..n].copy_from_slice(&self.cur[self.pos..self.pos + n]);
                 self.pos += n;
                 return Ok(n);
             }
-            if let Some(e) = self.pending.take() {
-                return Err(self.fail(CompErr::Other(e)));
+            if let Some(error) = self.pending.take() {
+                return Err(self.fail(CompErr::Other(error)));
             }
             match self.next_block() {
                 Ok(Some(data)) => {
@@ -144,7 +144,7 @@ impl Read for Bzip2Reader {
                     self.pos = 0;
                 }
                 Ok(None) => return Ok(0),
-                Err(e) => return Err(self.fail(e)),
+                Err(error) => return Err(self.fail(error)),
             }
         }
     }

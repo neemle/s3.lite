@@ -3,7 +3,7 @@
 //! which is independent of the verifier.
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use s3lite_ctx::Ctx;
-use s3lite_s3client::signer::{SignRequest, EMPTY_SHA256, sign_v4_with_service_type};
+use s3lite_s3client::signer::{SignParams, SignRequest, EMPTY_SHA256, sign_v4_with};
 use s3lite_services::cmd::sigv4_verify::{Payload, Scope, signed_region, verify_header_v4};
 use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
@@ -55,7 +55,7 @@ impl<'a> Sign<'a> {
             request.headers.push(("X-Amz-Content-Sha256".to_string(), hash.clone()));
         }
         let declared = request.header("x-amz-content-sha256").unwrap_or(&hash).to_string();
-        sign_v4_with_service_type(&mut request, ACCESS, self.secret, "", self.region, self.service, &declared, self.at.clone());
+        sign_v4_with(&mut request, &SignParams::new(ACCESS, self.secret, "", self.region), self.service, &declared, self.at.clone());
         head_of(self.method, self.uri, &request.headers)
     }
 }

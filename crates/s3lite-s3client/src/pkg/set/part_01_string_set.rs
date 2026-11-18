@@ -61,7 +61,7 @@ impl IntoStringVec for Vec<&String> {
 }
 impl IntoStringVec for &[&String] {
     fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(|s| (*s).clone()).collect()
+        self.iter().map(|element| (*element).clone()).collect()
     }
 }
 impl<const N: usize> IntoStringVec for [&str; N] {
@@ -151,18 +151,18 @@ pub fn copy_string_set(set: &StringSet) -> StringSet {
 
 impl StringSet {
     /// Add - adds string to the set.
-    pub fn add_entry<S: Into<String>>(&mut self, s: S) {
-        self.0.insert(s.into());
+    pub fn add_entry<S: Into<String>>(&mut self, element: S) {
+        self.0.insert(element.into());
     }
 
     /// Remove - removes string in the set. It does nothing if string does not exist in the set.
-    pub fn remove_entries<S: AsRef<str>>(&mut self, s: S) {
-        self.0.remove(s.as_ref());
+    pub fn remove_entries<S: AsRef<str>>(&mut self, element: S) {
+        self.0.remove(element.as_ref());
     }
 
     /// Contains - checks if string is in the set.
-    pub fn includes<S: AsRef<str>>(&self, s: S) -> bool {
-        self.0.contains(s.as_ref())
+    pub fn includes<S: AsRef<str>>(&self, element: S) -> bool {
+        self.0.contains(element.as_ref())
     }
 
     /// IsEmpty - checks whether the set is empty or not.
@@ -249,7 +249,7 @@ impl StringSet {
 
     /// PrefixMatch - returns the elements having the given prefix.
     pub fn prefix_match(&self, prefix: &str) -> StringSet {
-        self.func_match(|set_elem, p| set_elem.starts_with(p), prefix)
+        self.func_match(|set_elem, prefix| set_elem.starts_with(prefix), prefix)
     }
 
     /// ToSlice - returns StringSet as string slice (sorted).
@@ -277,20 +277,20 @@ impl StringSet {
     /// If 'data' contains JSON string, the set contains the string as one element.
     /// If 'data' contains Other JSON types, JSON parse error is returned.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let v: serde_json::Value = serde_json::from_slice(data)?;
-        *self = string_set_from_value(v)?;
+        let value: serde_json::Value = serde_json::from_slice(data)?;
+        *self = string_set_from_value(value)?;
         Ok(())
     }
 }
 
-pub(super) fn string_set_from_value(v: serde_json::Value) -> Result<StringSet> {
-    match v {
-        serde_json::Value::String(s) => Ok(create_string_set(vec![s])),
-        serde_json::Value::Array(a) => {
+pub(super) fn string_set_from_value(value: serde_json::Value) -> Result<StringSet> {
+    match value {
+        serde_json::Value::String(text) => Ok(create_string_set(vec![text])),
+        serde_json::Value::Array(items) => {
             let mut set = new_string_set();
-            for e in a {
-                match e {
-                    serde_json::Value::String(s) => set.add_entry(s),
+            for element in items {
+                match element {
+                    serde_json::Value::String(text) => set.add_entry(text),
                     other => return Err(anyhow!("json: cannot unmarshal {other} into Go value of type string")),
                 }
             }
@@ -302,15 +302,15 @@ pub(super) fn string_set_from_value(v: serde_json::Value) -> Result<StringSet> {
 }
 
 pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
+    let pattern_chars: Vec<char> = pattern.chars().collect();
     let n: Vec<char> = name.chars().collect();
     let (mut pi, mut ni) = (0usize, 0usize);
     let (mut star, mut mark) = (usize::MAX, 0usize);
     while ni < n.len() {
-        if pi < p.len() && (p[pi] == '?' || p[pi] == n[ni]) {
+        if pi < pattern_chars.len() && (pattern_chars[pi] == '?' || pattern_chars[pi] == n[ni]) {
             pi += 1;
             ni += 1;
-        } else if pi < p.len() && p[pi] == '*' {
+        } else if pi < pattern_chars.len() && pattern_chars[pi] == '*' {
             star = pi;
             mark = ni;
             pi += 1;
@@ -322,10 +322,10 @@ pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
             return false;
         }
     }
-    while pi < p.len() && p[pi] == '*' {
+    while pi < pattern_chars.len() && pattern_chars[pi] == '*' {
         pi += 1;
     }
-    pi == p.len()
+    pi == pattern_chars.len()
 }
 
 impl std::fmt::Display for StringSet {
@@ -365,13 +365,13 @@ impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
     fn visit_none<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
         Ok(new_string_set())
     }
-    fn visit_some<D2: serde::Deserializer<'de>>(self, d: D2) -> std::result::Result<StringSet, D2::Error> {
-        d.deserialize_any(StringSetVisitor)
+    fn visit_some<D2: serde::Deserializer<'de>>(self, deserializer: D2) -> std::result::Result<StringSet, D2::Error> {
+        deserializer.deserialize_any(StringSetVisitor)
     }
     fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<StringSet, A::Error> {
         let mut set = new_string_set();
-        while let Some(s) = seq.next_element::<String>()? {
-            set.add_entry(s);
+        while let Some(entry) = seq.next_element::<String>()? {
+            set.add_entry(entry);
         }
         Ok(set)
     }

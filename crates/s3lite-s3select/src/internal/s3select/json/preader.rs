@@ -58,10 +58,10 @@ impl PReader {
     /// Read - reads single record.
     /// Once Read is called the previous record should no longer be referenced.
     pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        let r = self;
-        r.advance_to_unread_record()?;
-        let kv_record = std::mem::take(&mut r.current[r.records_read]);
-        r.records_read += 1;
+        let reader = self;
+        reader.advance_to_unread_record()?;
+        let kv_record = std::mem::take(&mut reader.current[reader.records_read]);
+        reader.records_read += 1;
 
         let mut dst_rec = reuse_record(destination);
         dst_rec.kvs = kv_record;
@@ -72,67 +72,67 @@ impl PReader {
     // moves on to the next decoded block until an unread record is available;
     // records left in the current block are returned before any error.
     fn advance_to_unread_record(&mut self) -> Result<()> {
-        let r = self;
-        while r.current.len() <= r.records_read {
-            if let Some(e) = &r.err {
-                return Err(e.error());
+        let reader = self;
+        while reader.current.len() <= reader.records_read {
+            if let Some(error) = &reader.err {
+                return Err(error.error());
             }
             // Move to next block
-            let Ok(item) = r.queue.as_ref().unwrap().recv() else {
-                r.err = Some(s3lite_errkit::Shared::new(io_eof()));
+            let Ok(item) = reader.queue.as_ref().unwrap().recv() else {
+                reader.err = Some(s3lite_errkit::Shared::new(io_eof()));
                 return Err(io_eof());
             };
-            r.kv_dst_pool.put(std::mem::take(&mut r.current));
-            r.current = item.dst.1.recv().unwrap_or_default();
-            r.err = item.err.lock().take().map(s3lite_errkit::Shared::new);
-            r.records_read = 0;
+            reader.kv_dst_pool.put(std::mem::take(&mut reader.current));
+            reader.current = item.dst.1.recv().unwrap_or_default();
+            reader.err = item.err.lock().take().map(s3lite_errkit::Shared::new);
+            reader.records_read = 0;
         }
         Ok(())
     }
 
     /// Close - closes underlying reader.
     pub fn close(&mut self) -> Result<()> {
-        let r = self;
-        if r.close.is_some() {
-            drop(r.close.take()); // close(r.close)
-            if let Some(h) = r.reader_wg.take() {
-                let _ = h.join(); // r.readerWg.Wait()
+        let reader = self;
+        if reader.close.is_some() {
+            drop(reader.close.take()); // close(r.close)
+            if let Some(handle) = reader.reader_wg.take() {
+                let _ = handle.join(); // r.readerWg.Wait()
             }
-            r.close = None;
+            reader.close = None;
         }
-        r.records_read = r.current.len();
-        if r.err.is_none() {
-            r.err = Some(s3lite_errkit::Shared::new(io_eof()));
+        reader.records_read = reader.current.len();
+        if reader.err.is_none() {
+            reader.err = Some(s3lite_errkit::Shared::new(io_eof()));
         }
-        r.read_closer.lock().close()
+        reader.read_closer.lock().close()
     }
 
     /// startReaders will read the header if needed and spin up a parser
     /// and a number of workers based on GOMAXPROCS.
     /// If an error is returned no goroutines have been started and r.err will have been set.
     pub(crate) fn start_readers(&mut self) {
-        let r = self;
-        Arc::get_mut(&mut r.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; JSON_SPLIT_SIZE + 1024]));
+        let reader = self;
+        Arc::get_mut(&mut reader.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; JSON_SPLIT_SIZE + 1024]));
 
         // Create queue
         let gomaxprocs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
         let (queue_tx, queue_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
         let (input_tx, input_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
-        r.queue = Some(queue_rx);
-        r.input = Some(input_rx.clone());
+        reader.queue = Some(queue_rx);
+        reader.input = Some(input_rx.clone());
         let (close_tx, close_rx) = bounded::<()>(0);
-        r.close = Some(close_tx);
+        reader.close = Some(close_tx);
 
         // Start splitter
-        let splitter = Splitter { buf: r.buf.clone(), buffer_pool: r.buffer_pool.clone(), close_rx, queue_tx, input_tx };
-        r.reader_wg = Some(std::thread::spawn(move || splitter.run()));
+        let splitter = Splitter { buf: reader.buf.clone(), buffer_pool: reader.buffer_pool.clone(), close_rx, queue_tx, input_tx };
+        reader.reader_wg = Some(std::thread::spawn(move || splitter.run()));
 
         // Start parsers
         for _ in 0..gomaxprocs {
             let parser = BlockParser {
                 input_rx: input_rx.clone(),
-                buffer_pool: r.buffer_pool.clone(),
-                kv_dst_pool: r.kv_dst_pool.clone(),
+                buffer_pool: reader.buffer_pool.clone(),
+                kv_dst_pool: reader.kv_dst_pool.clone(),
             };
             std::thread::spawn(move || parser.run());
         }
@@ -154,8 +154,8 @@ impl Splitter {
         loop {
             let (next, error) = next_split(&self.buf, JSON_SPLIT_SIZE, self.buffer_pool.get_value());
             let has_err = error.is_some();
-            let q = Arc::new(QueueItem { input: PMutex::new(Some(next)), dst: bounded(1), err: PMutex::new(error) });
-            if !self.publish(q) || has_err {
+            let item = Arc::new(QueueItem { input: PMutex::new(Some(next)), dst: bounded(1), err: PMutex::new(error) });
+            if !self.publish(item) || has_err {
                 // Closed, or exit on any error.
                 return;
             }
@@ -163,14 +163,14 @@ impl Splitter {
     }
 
     // sends the block to the ordered queue and to the workers; false when the reader was closed meanwhile
-    fn publish(&self, q: Arc<QueueItem>) -> bool {
+    fn publish(&self, item: Arc<QueueItem>) -> bool {
         select! {
             recv(self.close_rx) -> _ => { return false; }
-            send(self.queue_tx, q.clone()) -> _ => {}
+            send(self.queue_tx, item.clone()) -> _ => {}
         }
         select! {
             recv(self.close_rx) -> _ => { return false; }
-            send(self.input_tx, q) -> _ => {}
+            send(self.input_tx, item) -> _ => {}
         }
         true
     }
@@ -188,7 +188,7 @@ impl BlockParser {
         while let Ok(in_) = self.input_rx.recv() {
             let input = in_.input.lock().take();
             let input = match input {
-                Some(v) if !v.is_empty() => v,
+                Some(block) if !block.is_empty() => block,
                 other => {
                     self.skip_empty_block(&in_, other);
                     continue;
@@ -206,9 +206,9 @@ impl BlockParser {
 
     // An empty block: return the empty pooled buffer and answer with no records.
     fn skip_empty_block(&self, in_: &QueueItem, input: Option<Vec<u8>>) {
-        if let Some(mut v) = input {
-            v.clear();
-            self.buffer_pool.put(v);
+        if let Some(mut block) = input {
+            block.clear();
+            self.buffer_pool.put(block);
         }
         let _ = in_.dst.0.send(Vec::new());
     }
@@ -222,11 +222,11 @@ impl BlockParser {
 
         // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
         // buffer is moved into the decoder and not returned to bufferPool.
-        let mut d = jstream::new_decoder(Box::new(std::io::Cursor::new(input)), 0).settle_fills().object_as_kvs().max_depth(100);
-        let stream = d.stream();
+        let mut decoder = jstream::new_decoder(Box::new(std::io::Cursor::new(input)), 0).settle_fills().object_as_kvs().max_depth(100);
+        let stream = decoder.stream();
         let mut all: Vec<jstream::KVS> = Vec::with_capacity(destination.capacity());
         all.extend(stream.iter().map(|mv| kvs_of_value(&mv)));
-        let err = d.err().map(|err| Error::new(err_json_parsing_error(err)));
+        let err = decoder.err().map(|err| Error::new(err_json_parsing_error(err)));
         (all, err)
     }
 }
@@ -260,7 +260,7 @@ pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: V
     }
 
     let mut tail_len = destination.len();
-    if let Some(i) = destination.iter().rposition(|&b| b == b'\n') {
+    if let Some(i) = destination.iter().rposition(|&byte| byte == b'\n') {
         tail_len = destination.len() - i - 1;
     }
     let tail_start = destination.len() - tail_len;
@@ -323,7 +323,7 @@ pub(crate) const MAX_CHARS_PER_RECORD: usize = 1 << 20;
 /// Should only be used for LINES types.
 pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
     let read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(read_closer));
-    let mut r = PReader {
+    let mut reader = PReader {
         buf: Arc::new(PMutex::new(bufio_new_reader_size(Box::new(SharedRC(read_closer.clone())), JSON_SPLIT_SIZE * 2))),
         read_closer: read_closer,
         current: Vec::new(),
@@ -336,6 +336,6 @@ pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &Re
         close: None, // make(chan struct{}) - created by startReaders
         reader_wg: None,
     };
-    r.start_readers();
-    r
+    reader.start_readers();
+    reader
 }

@@ -86,8 +86,8 @@ impl Options {
         if ts == "" {
             return Ok(tags);
         }
-        for (k, v) in url::form_urlencoded::parse(ts.as_bytes()) {
-            tags.push(Tag { key: k.into_owned(), value: v.into_owned() });
+        for (k, value) in url::form_urlencoded::parse(ts.as_bytes()) {
+            tags.push(Tag { key: k.into_owned(), value: value.into_owned() });
         }
         Ok(tags)
     }
@@ -281,11 +281,11 @@ impl Config {
 
     /// No other rule has the ID or the priority of the new rule.
     fn check_rule_is_new(&self, new_rule: &Rule) -> Result<()> {
-        for r in self.rules.iter() {
-            if r.id == new_rule.id {
+        for rule in self.rules.iter() {
+            if rule.id == new_rule.id {
                 return Err(Error::new("a rule exists with this ID").into());
             }
-            if r.priority == new_rule.priority {
+            if rule.priority == new_rule.priority {
                 return Err(Error::new("a rule exists with this priority").into());
             }
         }
@@ -312,11 +312,11 @@ impl Config {
         if opts.id == "" {
             return Err(Error::new("rule ID missing").into());
         }
-        let Some(r_idx) = self.rules.iter().position(|r| r.id == opts.id) else {
+        let Some(r_idx) = self.rules.iter().position(|rule| rule.id == opts.id) else {
             return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.id)).into());
         };
         let new_priority = if opts.priority != "" { priority_of(&opts.priority)? } else { self.rules[r_idx].priority };
-        if self.rules.iter().enumerate().any(|(i, r)| i != r_idx && r.priority == new_priority) {
+        if self.rules.iter().enumerate().any(|(i, rule)| i != r_idx && rule.priority == new_priority) {
             return Err(Error::new("a rule exists with this priority").into());
         }
         let mut rule = self.rules[r_idx].clone();
@@ -350,7 +350,7 @@ impl Config {
             return Err(Error::new("rule ID missing").into());
         }
         let before = self.rules.len();
-        self.rules.retain(|r| r.id != opts.id);
+        self.rules.retain(|rule| rule.id != opts.id);
         if self.rules.len() == before {
             return Err(Error::new("rule with given ID not found").into());
         }
@@ -362,25 +362,25 @@ impl Config {
 }
 
 fn apply_toggles(rule: &mut Rule, opts: &Options) -> Result<()> {
-    let to_status = |v: &str| -> Result<Option<String>> {
-        match v.to_lowercase().as_str() {
+    let to_status = |text: &str| -> Result<Option<String>> {
+        match text.to_lowercase().as_str() {
             "" => Ok(None),
             "enable" | "enabled" => Ok(Some(ENABLED.to_string())),
             "disable" | "disabled" => Ok(Some(DISABLED.to_string())),
             other => Err(anyhow::Error::new(Error::new(&format!("invalid value {other}: should be enable or disable")))),
         }
     };
-    if let Some(s) = to_status(&opts.replicate_deletes)? {
-        rule.delete_replication.status = s;
+    if let Some(status) = to_status(&opts.replicate_deletes)? {
+        rule.delete_replication.status = status;
     }
-    if let Some(s) = to_status(&opts.replicate_delete_markers)? {
-        rule.delete_marker_replication.status = s;
+    if let Some(status) = to_status(&opts.replicate_delete_markers)? {
+        rule.delete_marker_replication.status = status;
     }
-    if let Some(s) = to_status(&opts.replica_sync)? {
-        rule.source_selection_criteria.replica_modifications.status = s;
+    if let Some(status) = to_status(&opts.replica_sync)? {
+        rule.source_selection_criteria.replica_modifications.status = status;
     }
-    if let Some(s) = to_status(&opts.existing_object_replicate)? {
-        rule.existing_object_replication.status = s;
+    if let Some(status) = to_status(&opts.existing_object_replicate)? {
+        rule.existing_object_replication.status = status;
     }
     Ok(())
 }

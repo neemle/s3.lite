@@ -49,7 +49,7 @@ pub(crate) mod lexer {
                 let rest = &input[pos.offset..];
                 let (ttype, mlen) = self.match_token(rest, &pos)?;
                 let text = &rest[..mlen];
-                out.extend(ttype.map(|t| Token { type_: t, value: text.to_string(), offset: pos.offset, line: pos.line, column: pos.col }));
+                out.extend(ttype.map(|token_type| Token { type_: token_type, value: text.to_string(), offset: pos.offset, line: pos.line, column: pos.col }));
                 pos.advance(text);
             }
             out.push(Token { type_: "EOF".to_string(), value: String::new(), offset: pos.offset, line: pos.line, column: pos.col });
@@ -64,7 +64,7 @@ pub(crate) mod lexer {
             };
             let Some(caps) = self.re.captures(rest) else { return Err(invalid()) };
             // first matched group decides the token type.
-            let (ttype, mlen) = match (1..caps.len()).find_map(|i| caps.get(i).map(|m| (i, m.end()))) {
+            let (ttype, mlen) = match (1..caps.len()).find_map(|i| caps.get(i).map(|matched| (i, matched.end()))) {
                 Some((i, end)) => ((!self.names[i].is_empty()).then(|| self.names[i].clone()), end),
                 None => (None, caps.get(0).unwrap().end()),
             };
@@ -86,7 +86,7 @@ pub(crate) mod lexer {
         fn advance(&mut self, text: &str) {
             if text.contains('\n') {
                 self.line += text.matches('\n').count();
-                self.col = 1 + text.chars().rev().take_while(|c| *c != '\n').count();
+                self.col = 1 + text.chars().rev().take_while(|character| *character != '\n').count();
             } else {
                 self.col += text.chars().count();
             }
@@ -98,7 +98,7 @@ pub(crate) mod lexer {
     /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
     /// will be matched and discarded.
     pub(crate) fn regexp(pattern: &str) -> Result<Definition> {
-        let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|e| anyhow!("{e}"))?;
+        let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|error| anyhow!("{error}"))?;
         let names: Vec<String> = re.capture_names().map(|n| n.unwrap_or("").to_string()).collect();
         Ok(Definition { re: StdArc::new(re), names: StdArc::new(names) })
     }
@@ -106,8 +106,8 @@ pub(crate) mod lexer {
     /// lexer.Must panics if the definition could not be built.
     pub fn must(def: Result<Definition>) -> Definition {
         match def {
-            Ok(d) => d,
-            Err(e) => panic!("{}", e),
+            Ok(definition) => definition,
+            Err(error) => panic!("{}", error),
         }
     }
 }
@@ -118,7 +118,7 @@ pub(crate) mod lexer {
 
 /// A grammar root that the hand-written recursive-descent parser can produce.
 pub trait Grammar: Sized + Default {
-    fn parse_root(p: &mut Ctx) -> Option<Self>;
+    fn parse_root(ctx: &mut Ctx) -> Option<Self>;
 }
 
 /// participle.Option
@@ -140,8 +140,8 @@ pub(crate) fn case_insensitive(tokens: &str) -> ParserOption {
     ParserOption::CaseInsensitive(vec![tokens.to_string()])
 }
 
-pub fn engine(g: StdArc<engine::Grammar>) -> ParserOption {
-    ParserOption::Engine(g)
+pub fn engine(group: StdArc<engine::Grammar>) -> ParserOption {
+    ParserOption::Engine(group)
 }
 
 /// participle.Parser
@@ -157,13 +157,13 @@ pub fn build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
     let mut def: Option<lexer::Definition> = None;
     let mut ci: HashSet<String> = HashSet::new();
     let mut eng = None;
-    for o in options {
-        match o {
-            ParserOption::Engine(g) => eng = Some(g),
-            ParserOption::Lexer(d) => def = Some(d),
-            ParserOption::CaseInsensitive(v) => {
-                for t in v {
-                    ci.insert(t);
+    for option in options {
+        match option {
+            ParserOption::Engine(group) => eng = Some(group),
+            ParserOption::Lexer(definition) => def = Some(definition),
+            ParserOption::CaseInsensitive(types) => {
+                for type_name in types {
+                    ci.insert(type_name);
                 }
             }
             _ => {}
@@ -176,27 +176,27 @@ pub fn build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
 /// participle.MustBuild
 pub(crate) fn must_build<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
     match build::<T>(options) {
-        Ok(p) => p,
-        Err(e) => panic!("{}", e),
+        Ok(parser) => parser,
+        Err(error) => panic!("{}", error),
     }
 }
 
 impl<T: Grammar> Parser<T> {
     /// ParseString parses s into v.
-    pub fn parse_string(&self, text: &str, v: &mut T) -> Result<()> {
+    pub fn parse_string(&self, text: &str, target: &mut T) -> Result<()> {
         let toks = self.lexer.lex(text)?;
         check_nesting(&toks)?;
-        if let Some(g) = &self.engine {
-            engine::parse(g, &toks, &self.case_insensitive).map_err(|m| anyhow!("{m}"))?;
+        if let Some(group) = &self.engine {
+            engine::parse(group, &toks, &self.case_insensitive).map_err(|message| anyhow!("{message}"))?;
         }
         let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.case_insensitive };
         match T::parse_root(&mut ctx) {
-            Some(r) => {
+            Some(result) => {
                 if !ctx.peek().eof() {
                     ctx.note_fail();
                     return Err(ctx.error());
                 }
-                *v = r;
+                *target = result;
                 Ok(())
             }
             None => Err(ctx.error()),
@@ -204,15 +204,15 @@ impl<T: Grammar> Parser<T> {
     }
 
     /// ParseBytes parses b into v.
-    pub fn parse_bytes(&self, bytes: &[u8], v: &mut T) -> Result<()> {
-        self.parse_string(&String::from_utf8_lossy(bytes), v)
+    pub fn parse_bytes(&self, bytes: &[u8], target: &mut T) -> Result<()> {
+        self.parse_string(&String::from_utf8_lossy(bytes), target)
     }
 
     /// Parse reads all of r and parses it into v.
-    pub fn parse_text(&self, r: &mut dyn std::io::Read, v: &mut T) -> Result<()> {
-        let mut s = String::new();
-        r.read_to_string(&mut s)?;
-        self.parse_string(&s, v)
+    pub fn parse_text(&self, reader: &mut dyn std::io::Read, target: &mut T) -> Result<()> {
+        let mut text = String::new();
+        reader.read_to_string(&mut text)?;
+        self.parse_string(&text, target)
     }
 }
 
@@ -238,15 +238,15 @@ pub(crate) const MAX_NOT_RUN: usize = 200;
 /// is also what keeps the backtracking parser away from pathological input.
 fn check_nesting(toks: &[lexer::Token]) -> Result<()> {
     let (mut depth, mut not_run) = (0usize, 0usize);
-    for t in toks {
-        match t.value.as_str() {
+    for token in toks {
+        match token.value.as_str() {
             "(" | "[" => depth += 1,
             ")" | "]" => depth = depth.saturating_sub(1),
             _ => {}
         }
-        not_run = if t.value.eq_ignore_ascii_case("not") { not_run + 1 } else { 0 };
+        not_run = if token.value.eq_ignore_ascii_case("not") { not_run + 1 } else { 0 };
         if depth > MAX_NESTING || not_run > MAX_NOT_RUN {
-            return Err(anyhow!("{}:{}: expression is nested too deeply", t.line, t.column));
+            return Err(anyhow!("{}:{}: expression is nested too deeply", token.line, token.column));
         }
     }
     Ok(())

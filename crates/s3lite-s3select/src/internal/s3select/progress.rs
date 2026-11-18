@@ -35,14 +35,14 @@ pub(crate) struct CountUpReader {
 }
 
 impl CountUpReader {
-    pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
-        let r = self.reader.lock().read(p);
-        let n = match &r {
+    pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let result = self.reader.lock().read(buffer);
+        let n = match &result {
             Ok(n) => *n,
             Err(_) => 0,
         };
         self.bytes_read.fetch_add(n as i64, Ordering::SeqCst);
-        r
+        result
     }
 
     pub(crate) fn bytes_read(&self) -> i64 {
@@ -51,10 +51,10 @@ impl CountUpReader {
 }
 
 /// BytesRead on a possibly-nil *countUpReader
-pub(crate) fn count_up_reader_bytes_read(r: &Option<Arc<CountUpReader>>) -> i64 {
-    match r {
+pub(crate) fn count_up_reader_bytes_read(reader: &Option<Arc<CountUpReader>>) -> i64 {
+    match reader {
         None => 0,
-        Some(r) => r.bytes_read(),
+        Some(reader) => reader.bytes_read(),
     }
 }
 
@@ -62,8 +62,8 @@ pub(crate) fn count_up_reader_bytes_read(r: &Option<Arc<CountUpReader>>) -> i64 
 pub(crate) struct CountUpReaderHandle(pub Arc<CountUpReader>);
 
 impl Read for CountUpReaderHandle {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read_into(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_into(buffer)
     }
 }
 
@@ -78,8 +78,8 @@ pub(crate) fn new_count_up_reader(reader: Box<dyn Read + Send>) -> Arc<CountUpRe
 pub(crate) struct SharedReadCloser(pub Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
 impl Read for SharedReadCloser {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.lock().read(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.lock().read(buffer)
     }
 }
 
@@ -98,14 +98,14 @@ pub struct ProgressReader {
 }
 
 impl ProgressReader {
-    pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
         // This ensures that Close will block until Read has completed.
         // This allows another goroutine to close the reader.
         let state = self.closed_mu.lock();
         if state.closed {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "progressReader: read after Close"));
         }
-        self.processed_reader.as_ref().unwrap().read_into(p)
+        self.processed_reader.as_ref().unwrap().read_into(buffer)
     }
 
     pub fn close(&self) -> Result<()> {
@@ -129,8 +129,8 @@ impl ProgressReader {
 pub struct ProgressReaderHandle(pub Arc<ProgressReader>);
 
 impl Read for ProgressReaderHandle {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read_into(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_into(buffer)
     }
 }
 
@@ -150,8 +150,8 @@ pub fn new_progress_reader(rc: Option<Box<dyn IoReadCloser + Send>>, comp_type: 
         processed_reader: None,
         closed_mu: PMutex::new(ProgressReaderState { closer: None, closed: false }),
     };
-    let r = decompress_reader(&pr, CountUpReaderHandle(scanned_reader), comp_type)?;
-    pr.processed_reader = Some(new_count_up_reader(r));
+    let reader = decompress_reader(&pr, CountUpReaderHandle(scanned_reader), comp_type)?;
+    pr.processed_reader = Some(new_count_up_reader(reader));
 
     Ok(Arc::new(pr))
 }
@@ -201,9 +201,9 @@ fn gzip_reader(pr: &ProgressReader, source: CountUpReaderHandle, comp_type: Comp
 fn bzip2_reader(pr: &ProgressReader, source: CountUpReaderHandle) -> Box<dyn Read + Send> {
     let cancel = CancellationToken::new();
     // TODO(port): pbzip2.NewReader(ctx, scannedReader, DecompressionOptions(BZConcurrency, BZConcurrencyPool(bz2Limiter)))
-    let r = Box::new(Bzip2Reader::new(Box::new(source)));
+    let reader = Box::new(Bzip2Reader::new(Box::new(source)));
     pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
-    r
+    reader
 }
 
 fn zstd_reader(pr: &ProgressReader, source: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {

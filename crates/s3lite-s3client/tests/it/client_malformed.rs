@@ -1,4 +1,5 @@
 //! Malformed or unusual server answers: every parser reports garbage as an error, optional parts may be missing.
+use s3lite_s3client::{ObjectUpload, CopyObjectOptions};
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use s3lite_s3client::{CopyPartArgs, ObjectRef, UploadRef};
@@ -17,11 +18,11 @@ async fn xml_answers_that_do_not_parse_are_errors() {
     assert!(c.get_object_lock_config(&(), "bucket").await.is_err());
     assert!(c.get_object_retention(&(), "bucket", "o", "").await.is_err());
     assert!(c.get_object_legal_hold(&(), "bucket", "o", "").await.is_err());
-    assert!(core.copy_object(&(), "src", "o", "dst", "o", Default::default(), Default::default(), PutObjectOptions::default()).await.is_err());
+    assert!(core.copy_object(&(), ObjectRef::new("src", "o"), ObjectRef::new("dst", "o"), CopyObjectOptions { metadata: Default::default(), source: Default::default(), destination: PutObjectOptions::default() }).await.is_err());
     assert!(core.copy_object_part(&(), CopyPartArgs { src: ObjectRef::new("src", "o"), dest: ObjectRef::new("dst", "o"), upload_id: "u", part_id: 1, start_offset: 0, length: 1, metadata: Default::default() }).await.is_err());
     assert!(core.list_object_parts(&(), UploadRef::new("bucket", "o", "u"), 0, 0).await.is_err());
     assert!(core.new_multipart_upload(&(), "bucket", "o", PutObjectOptions::default()).await.is_err());
-    assert!(core.complete_multipart_upload(&(), "bucket", "o", "u", vec![], PutObjectOptions::default()).await.is_err());
+    assert!(core.complete_multipart_upload(&(), UploadRef::new("bucket", "o", "u"), vec![], PutObjectOptions::default()).await.is_err());
     assert!(c.get_bucket_versioning(&(), "bucket").await.is_err());
 }
 
@@ -45,7 +46,7 @@ async fn lifecycle_headers_are_read_piece_by_piece() {
         let r = i.restore.unwrap();
         assert!(r.ongoing_restore && r.expiry_time.is_zero());
         // the same header on an upload response
-        let up = client(&fake).put_object(&(), "bucket", "o", rd(b"x".to_vec()), 1, PutObjectOptions::default()).await.unwrap();
+        let up = client(&fake).put_object(&(), ObjectUpload::new("bucket", "o", rd(b"x".to_vec()), 1), PutObjectOptions::default()).await.unwrap();
         assert_eq!(up.expiration_rule_id, rule, "{expiration}");
     }
     let restore = constant(Resp::ok().header("Content-Length", "1").header("x-amz-restore", "ongoing-request=\"false\", expiry-date=\"nope")).await;

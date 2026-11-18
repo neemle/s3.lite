@@ -180,7 +180,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             if is_mp {
                 perr = replicate_object_with_multipart(&app.cfg, ctx, &core, &tgt.bucket, &object, &mut reader, &obj_info, put_opts).await.err();
             } else {
-                perr = core.put_object(ctx, &tgt.bucket, &object, &mut reader, size, "", "", put_opts).await.err();
+                perr = core.put_object(ctx, s3lite_s3client::ObjectUpload::new(&tgt.bucket, &object, &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_opts).await.err();
             }
             rinfo.err = perr.map(Arc::new);
             if let Some(error) = rinfo.err.clone() {

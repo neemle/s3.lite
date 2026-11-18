@@ -25,24 +25,24 @@ impl Scratch {
     }
 
     /// append single byte to scratch buffer
-    pub fn add(&mut self, c: u8) {
+    pub fn add(&mut self, byte: u8) {
         if self.fill + 1 >= self.data.len() {
             self.grow();
         }
 
-        self.data[self.fill] = c;
+        self.data[self.fill] = byte;
         self.fill += 1;
     }
 
     /// append encoded rune to scratch buffer
-    pub(crate) fn add_rune(&mut self, r: i32) -> usize {
+    pub(crate) fn add_rune(&mut self, rune: i32) -> usize {
         if self.fill + 4 >= self.data.len() {
             // utf8.UTFMax
             self.grow();
         }
 
         // utf8.EncodeRune: invalid runes (surrogates, out of range) are encoded as U+FFFD
-        let ch = u32::try_from(r).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}');
+        let ch = u32::try_from(rune).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}');
         let n = ch.encode_utf8(&mut self.data[self.fill..]).len();
         self.fill += n;
         n

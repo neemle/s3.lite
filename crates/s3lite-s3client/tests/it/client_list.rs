@@ -1,4 +1,5 @@
 //! Listing and multi-object delete.
+use s3lite_s3client::{ListV2Args};
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
@@ -150,16 +151,16 @@ async fn core_listing_returns_raw_pages() {
     assert_eq!(v1.common_prefixes.len(), 0);
     let r = s3.fake.last();
     assert_eq!((r.q("prefix"), r.q("delimiter"), r.q("max-keys"), r.q("marker")), (Some("dir/"), Some("/"), Some("2"), Some("")));
-    let v2 = core.list_objects_v2("bucket", "", "", "", "/", 0).await.unwrap();
+    let v2 = core.list_objects_v2("bucket", ListV2Args { prefix: "", start_after: "", continuation_token: "", delimiter: "/", max_keys: 0 }).await.unwrap();
     assert_eq!(v2.name, "b");
     assert_eq!(v2.encoding_type, "url");
     assert_eq!(v2.common_prefixes.iter().map(|p| p.prefix.as_str()).collect::<Vec<_>>(), ["dir/", "z/"]);
-    let page = core.list_objects_v2("bucket", "", "a.txt", "a.txt", "", 1).await.unwrap();
+    let page = core.list_objects_v2("bucket", ListV2Args { prefix: "", start_after: "a.txt", continuation_token: "a.txt", delimiter: "", max_keys: 1 }).await.unwrap();
     let r = s3.fake.last();
     assert_eq!((r.q("continuation-token"), r.q("start-after"), r.q("max-keys")), (Some("a.txt"), Some("a.txt"), Some("1")));
     assert!(page.is_truncated);
     assert!(core.list_objects("x", ListArgs { prefix: "", marker: "", delimiter: "", max_keys: 0 }).await.is_err());
-    assert!(core.list_objects_v2("x", "", "", "", "", 0).await.is_err());
+    assert!(core.list_objects_v2("x", ListV2Args { prefix: "", start_after: "", continuation_token: "", delimiter: "", max_keys: 0 }).await.is_err());
     // decoding of url encoded keys, v1 NextMarker fallback to the last key or prefix
     let enc = constant(Resp::xml(200, "<ListBucketResult><EncodingType>url</EncodingType><Prefix>a%2B+b</Prefix><Delimiter>%2F</Delimiter><StartAfter>s%20t</StartAfter><IsTruncated>true</IsTruncated><Contents><Key>a%20b%2Bc</Key></Contents><CommonPrefixes><Prefix>zz%2F</Prefix></CommonPrefixes></ListBucketResult>")).await;
     let core = s3lite_s3client::new_core(&enc.host(), s3lite_s3client::Options::<()> { creds: s3lite_s3client::credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), ..Default::default() }).unwrap();

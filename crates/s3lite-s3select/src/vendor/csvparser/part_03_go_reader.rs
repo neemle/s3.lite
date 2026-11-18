@@ -15,8 +15,8 @@ fn decode_rune(bytes: &[u8]) -> (u32, usize) {
         0xF0..=0xF4 => 4,
         _ => return (0xFFFD, 1),
     };
-    match bytes.get(..n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
-        Some(c) => (c as u32, n),
+    match bytes.get(..n).and_then(|text| std::str::from_utf8(text).ok()).and_then(|text| text.chars().next()) {
+        Some(character) => (character as u32, n),
         None => (0xFFFD, 1),
     }
 }
@@ -38,21 +38,21 @@ fn rune_count(bytes: &[u8]) -> usize {
     n
 }
 
-fn rune_len(c: char) -> usize {
-    c.len_utf8()
+fn rune_len(character: char) -> usize {
+    character.len_utf8()
 }
 
 // validDelim: not NUL, quote, CR, LF or an invalid rune
-fn valid_delim(c: char) -> bool {
-    c != '\0' && c != '"' && c != '\r' && c != '\n' && c != '\u{FFFD}'
+fn valid_delim(character: char) -> bool {
+    character != '\0' && character != '"' && character != '\r' && character != '\n' && character != '\u{FFFD}'
 }
 
 // bytes.IndexAny(line, chars)
 fn index_any(line: &[u8], chars: &[char]) -> Option<usize> {
     let mut i = 0;
     while i < line.len() {
-        let (r, n) = decode_rune(&line[i..]);
-        if chars.iter().any(|c| *c as u32 == r) {
+        let (rune, n) = decode_rune(&line[i..]);
+        if chars.iter().any(|character| *character as u32 == rune) {
             return Some(i);
         }
         i += n.max(1);
@@ -61,17 +61,17 @@ fn index_any(line: &[u8], chars: &[char]) -> Option<usize> {
 }
 
 // bytes.IndexRune(line, c)
-fn index_rune(line: &[u8], c: char) -> Option<usize> {
-    index_any(line, &[c])
+fn index_rune(line: &[u8], character: char) -> Option<usize> {
+    index_any(line, &[character])
 }
 
 // TrimLeftFunc(line, unicode.IsSpace)
 fn trim_left_space(line: &[u8]) -> usize {
     let mut i = 0;
     while i < line.len() {
-        let (r, n) = decode_rune(&line[i..]);
-        match char::from_u32(r) {
-            Some(c) if c.is_whitespace() && n > 0 => i += n,
+        let (rune, n) = decode_rune(&line[i..]);
+        match char::from_u32(rune) {
+            Some(character) if character.is_whitespace() && n > 0 => i += n,
             _ => break,
         }
     }
@@ -100,13 +100,13 @@ impl Reader {
     /// with a trailing '\r' dropped. "\r\n" becomes "\n".
     pub(super) fn read_line(&mut self) -> (Vec<u8>, Option<Error>) {
         let mut line: Vec<u8> = Vec::new();
-        let err = match self.r.read_until(b'\n', &mut line) {
+        let err = match self.reader.read_until(b'\n', &mut line) {
             Ok(0) => Some(io_eof()),
             Ok(n) => {
                 self.offset += n as i64;
                 None
             }
-            Err(e) => Some(Error::new(e)),
+            Err(error) => Some(Error::new(error)),
         };
         let mut err = err;
         if !line.is_empty() && err.as_ref().is_some_and(is_eof) {
@@ -139,7 +139,7 @@ impl Reader {
             error = count_err;
         }
         match error {
-            Some(e) => Err(e),
+            Some(error) => Err(error),
             None => Ok(record),
         }
     }
@@ -184,7 +184,7 @@ impl Reader {
             match step {
                 Field::Next => continue,
                 Field::Done => return None,
-                Field::Fail(e) => return Some(e),
+                Field::Fail(error) => return Some(error),
             }
         }
     }
@@ -199,7 +199,7 @@ impl Reader {
         };
         // check to make sure a quote does not appear in field
         if !self.lazy_quotes
-            && let Some(j) = self.quote.first().and_then(|q| index_rune(field, *q)) {
+            && let Some(j) = self.quote.first().and_then(|quote| index_rune(field, *quote)) {
                 let col = rune_count(&state.line[..state.pos + j]);
                 return Field::Fail(perr(state.rec_line, self.num_line, col, ERR_BARE_QUOTE));
             }
@@ -258,7 +258,7 @@ impl Reader {
         let (line, error) = self.read_line();
         state.line = line;
         state.pos = 0;
-        state.err_read = error.filter(|e| !is_eof(e));
+        state.err_read = error.filter(|error| !is_eof(error));
     }
 
     // the rune after a quote (or an escape) inside a quoted field; None: the field goes on
@@ -305,8 +305,8 @@ impl Reader {
 }
 
 // utf8.EncodeRune of a rune read by nextRune (RuneError for an invalid sequence)
-fn encode_rune(r: u32) -> Vec<u8> {
-    char::from_u32(r).unwrap_or('\u{FFFD}').to_string().into_bytes()
+fn encode_rune(rune: u32) -> Vec<u8> {
+    char::from_u32(rune).unwrap_or('\u{FFFD}').to_string().into_bytes()
 }
 
 // the fields of the record: slices of the record buffer at the recorded end indexes

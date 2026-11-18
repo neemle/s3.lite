@@ -62,12 +62,12 @@ impl std::fmt::Debug for Object {
 }
 
 pub(super) fn body_stream(resp: reqwest::Response) -> BodyStream {
-    Box::pin(resp.bytes_stream().map(|r| r.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))))
+    Box::pin(resp.bytes_stream().map(|chunk| chunk.map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))))
 }
 
-fn io_err(e: anyhow::Error) -> std::io::Error {
+fn io_err(error: anyhow::Error) -> std::io::Error {
     // Keep the typed error reachable through the source chain (ErrorResponse, reqwest, ...).
-    std::io::Error::new(std::io::ErrorKind::Other, e)
+    std::io::Error::new(std::io::ErrorKind::Other, error)
 }
 
 /// Parses the object size from `Content-Range: bytes a-b/total`.
@@ -111,7 +111,7 @@ async fn fill_from_stream(mut stream: BodyStream, bytes: &mut [u8]) -> Result<us
                 bytes[n..n + take].copy_from_slice(&chunk[..take]);
                 n += take;
             }
-            Some(Err(e)) => return Err(anyhow::Error::new(e)),
+            Some(Err(error)) => return Err(anyhow::Error::new(error)),
             None => break,
         }
     }
@@ -161,7 +161,7 @@ impl Object {
                     return Ok(info.clone());
                 }
             match &st.client {
-                Some(c) => (c.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone()),
+                Some(client) => (client.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone()),
                 None => return Ok(st.info.clone().unwrap_or_default()),
             }
         };
@@ -216,8 +216,8 @@ impl Object {
         options.headers.insert("Range".to_string(), format!("bytes={}-{}", off, off + bytes.len() as i64 - 1));
         let fetched = match client.get_object_raw(&bucket, &key, &options).await {
             Ok(f) => f,
-            Err(e) if to_error_response(&e).code == "InvalidRange" => return Ok(0),
-            Err(e) => return Err(e),
+            Err(error) if to_error_response(&error).code == "InvalidRange" => return Ok(0),
+            Err(error) => return Err(error),
         };
         fill_from_stream(fetched.stream, bytes).await
     }
@@ -229,7 +229,7 @@ impl Object {
             return Err(anyhow!("Object is already closed. Bad file descriptor."));
         }
         match &st.client {
-            Some(c) => Ok((c.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone())),
+            Some(client) => Ok((client.clone(), st.bucket.clone(), st.key.clone(), st.opts.clone())),
             None => Err(anyhow!("object stream is not seekable")),
         }
     }
@@ -249,8 +249,8 @@ impl Object {
 /// Sync `io.ReadCloser` view of an object handle (the handle shares its state across clones).
 impl s3lite_rt::io::ReadCloser for Object {
     fn read_into(&self, p: &mut [u8]) -> Result<usize> {
-        let mut o = self.clone();
-        Ok(std::io::Read::read(&mut o, p)?)
+        let mut copy = self.clone();
+        Ok(std::io::Read::read(&mut copy, p)?)
     }
     fn close(&self) -> Result<()> {
         Object::close(self)
@@ -323,9 +323,9 @@ fn poll_fetch(state: &mut ObjectState, cx: &mut Context<'_>) -> ReadStep {
     };
     match f.as_mut().poll(cx) {
         Poll::Pending => ControlFlow::Break(Poll::Pending),
-        Poll::Ready(Err(e)) => {
+        Poll::Ready(Err(error)) => {
             state.body = BodyState::Idle;
-            ControlFlow::Break(Poll::Ready(Err(io_err(e))))
+            ControlFlow::Break(Poll::Ready(Err(io_err(error))))
         }
         Poll::Ready(Ok(fetched)) => {
             if state.total < 0 || state.offset == 0 {
@@ -354,13 +354,13 @@ fn poll_stream(state: &mut ObjectState, cx: &mut Context<'_>, buffer: &mut ReadB
     }
     match stream.as_mut().poll_next(cx) {
         Poll::Pending => ControlFlow::Break(Poll::Pending),
-        Poll::Ready(Some(Ok(b))) => {
-            *leftover = b;
+        Poll::Ready(Some(Ok(bytes))) => {
+            *leftover = bytes;
             ControlFlow::Continue(())
         }
-        Poll::Ready(Some(Err(e))) => {
+        Poll::Ready(Some(Err(error))) => {
             state.body = BodyState::Idle;
-            ControlFlow::Break(Poll::Ready(Err(e)))
+            ControlFlow::Break(Poll::Ready(Err(error)))
         }
         Poll::Ready(None) => {
             state.body = BodyState::Eof;
@@ -378,9 +378,9 @@ impl ClientInner {
         let response = self.execute("GET", metadata).await?;
         let status = response.status().as_u16();
         if status != 200 && status != 206 {
-            let h = response.headers().clone();
+            let headers = response.headers().clone();
             let body = response.bytes().await.unwrap_or_default();
-            return Err(anyhow::Error::new(resp_to_error(status, &h, &body, bucket, object)));
+            return Err(anyhow::Error::new(resp_to_error(status, &headers, &body, bucket, object)));
         }
         let info = to_object_info(bucket, object, response.headers())?;
         let total = total_from_content_range(response.headers()).unwrap_or(info.size);
@@ -400,35 +400,35 @@ impl ClientInner {
 pub(super) fn get_meta(bucket: &str, object: &str, options: &GetObjectOptions) -> ReqMeta {
     let mut metadata = ReqMeta::new(bucket, object);
     if options.version_id != "" {
-        metadata = metadata.q("versionId", &options.version_id);
+        metadata = metadata.query("versionId", &options.version_id);
     }
     if options.part_number > 0 {
-        metadata = metadata.q("partNumber", &options.part_number.to_string());
+        metadata = metadata.query("partNumber", &options.part_number.to_string());
     }
     let mut keys: Vec<&String> = options.req_params.keys().collect();
     keys.sort();
     for k in keys {
-        for v in options.req_params[k].iter() {
-            metadata = metadata.q(k, v);
+        for value in options.req_params[k].iter() {
+            metadata = metadata.query(k, value);
         }
     }
     metadata.header_map(&get_object_header(options))
 }
 
 /// GetObjectOptions.Header with the s3.lite internal (replication) headers.
-pub(super) fn get_object_header(o: &GetObjectOptions) -> HashMap<String, Vec<String>> {
-    let mut headers = o.header();
-    if o.checksum {
+pub(super) fn get_object_header(options: &GetObjectOptions) -> HashMap<String, Vec<String>> {
+    let mut headers = options.header();
+    if options.checksum {
         headers.insert("X-Amz-Checksum-Mode".to_string(), vec!["ENABLED".to_string()]);
     }
-    if o.internal.replication_delete_marker {
+    if options.internal.replication_delete_marker {
         headers.insert("X-Minio-Source-DeleteMarker".to_string(), vec!["true".to_string()]);
     }
-    if o.internal.is_replication_ready_for_delete_marker {
+    if options.internal.is_replication_ready_for_delete_marker {
         headers.insert("X-Minio-Check-Replication-Ready".to_string(), vec!["true".to_string()]);
     }
-    if o.internal.replication_proxy_request != "" {
-        headers.insert("X-Minio-Source-Proxy-Request".to_string(), vec![o.internal.replication_proxy_request.clone()]);
+    if options.internal.replication_proxy_request != "" {
+        headers.insert("X-Minio-Source-Proxy-Request".to_string(), vec![options.internal.replication_proxy_request.clone()]);
     }
     headers
 }

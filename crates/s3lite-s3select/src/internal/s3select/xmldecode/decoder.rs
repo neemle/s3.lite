@@ -52,7 +52,7 @@ impl std::fmt::Display for XmlErr {
         match self {
             XmlErr::Eof => f.write_str("EOF"),
             XmlErr::Syntax { msg, line } => write!(f, "XML syntax error on line {line}: {msg}"),
-            XmlErr::Other(m) => f.write_str(m),
+            XmlErr::Other(message) => f.write_str(message),
         }
     }
 }
@@ -60,12 +60,12 @@ impl std::fmt::Display for XmlErr {
 // XmlErr turns into the error values the rest of the port knows: io.EOF, *xml.SyntaxError (which toAPIError maps to
 // MalformedXML) and plain errors. (No std::error::Error impl: anyhow would take the blanket `From` for it.)
 impl From<XmlErr> for anyhow::Error {
-    fn from(e: XmlErr) -> anyhow::Error {
-        match e {
+    fn from(xml_err: XmlErr) -> anyhow::Error {
+        match xml_err {
             // io.EOF: errors.Is(err, io.EOF) compares the text
             XmlErr::Eof => anyhow::anyhow!("EOF"),
             XmlErr::Syntax { msg, line } => anyhow::Error::new(s3lite_xmlio::SyntaxError { msg, line }),
-            XmlErr::Other(m) => anyhow::anyhow!("{m}"),
+            XmlErr::Other(message) => anyhow::anyhow!("{message}"),
         }
     }
 }
@@ -136,12 +136,12 @@ impl<'a> Decoder<'a> {
         if self.eof_on_top() {
             return Err(XmlErr::Eof);
         }
-        let t = match self.raw_token() {
-            Ok(t) => t,
+        let token = match self.raw_token() {
+            Ok(token) => token,
             Err(XmlErr::Eof) if !self.stk.is_empty() => return Err(self.syntax_error("unexpected EOF")),
-            Err(e) => return Err(e),
+            Err(error) => return Err(error),
         };
-        match t {
+        match token {
             Token::StartElement(se) => Ok(Token::StartElement(self.start_element(se))),
             Token::EndElement(ee) => self.end_element(ee),
             other => Ok(other),
@@ -150,12 +150,12 @@ impl<'a> Decoder<'a> {
 
     // the name space declarations of the attributes apply to the element name and the other attribute names
     fn start_element(&mut self, mut t1: StartElement) -> StartElement {
-        for a in &t1.attr {
-            if a.name.space == XMLNS {
-                self.set_ns(&a.name.local, &a.value);
+        for attribute in &t1.attr {
+            if attribute.name.space == XMLNS {
+                self.set_ns(&attribute.name.local, &attribute.value);
             }
-            if a.name.space.is_empty() && a.name.local == XMLNS {
-                self.set_ns("", &a.value);
+            if attribute.name.space.is_empty() && attribute.name.local == XMLNS {
+                self.set_ns("", &attribute.value);
             }
         }
         self.stk.push(Frame::Start(t1.name.clone()));
@@ -193,31 +193,31 @@ impl<'a> Decoder<'a> {
         } else if n.space.is_empty() && n.local == XMLNS {
             return;
         }
-        if let Some(v) = self.ns.get(&n.space) {
-            n.space = v.clone();
+        if let Some(namespace) = self.ns.get(&n.space) {
+            n.space = namespace.clone();
         }
     }
 
     // Record that we are ending an element: it must match the element on top of the stack; afterwards the name space
     // translations from before that element are restored.
-    fn pop_element(&mut self, t: &mut EndElement) -> bool {
+    fn pop_element(&mut self, end: &mut EndElement) -> bool {
         let top = self.stk.pop();
-        let s = match top {
+        let open = match top {
             Some(Frame::Start(n)) => n,
             other => {
                 if let Some(f) = other {
                     self.stk.push(f);
                 }
-                self.err = Some(self.syntax_error(&format!("unexpected end element </{}>", t.name.local)));
+                self.err = Some(self.syntax_error(&format!("unexpected end element </{}>", end.name.local)));
                 return false;
             }
         };
         self.depth -= 1;
-        if let Some(e) = self.mismatch(&s, &t.name) {
-            self.err = Some(e);
+        if let Some(mismatch) = self.mismatch(&open, &end.name) {
+            self.err = Some(mismatch);
             return false;
         }
-        self.translate(&mut t.name, true);
+        self.translate(&mut end.name, true);
         self.undo_ns();
         true
     }
@@ -228,8 +228,8 @@ impl<'a> Decoder<'a> {
         }
         if open.space != close.space {
             let ns = if close.space.is_empty() { "\"\"" } else { close.space.as_str() };
-            let m = format!("element <{}> in space {} closed by </{}> in space {}", open.local, open.space, close.local, ns);
-            return Some(self.syntax_error(&m));
+            let message = format!("element <{}> in space {} closed by </{}> in space {}", open.local, open.space, close.local, ns);
+            return Some(self.syntax_error(&message));
         }
         None
     }

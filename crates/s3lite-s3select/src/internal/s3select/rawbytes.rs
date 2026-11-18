@@ -12,9 +12,9 @@ pub(crate) fn byte_char(byte: u8) -> char {
 }
 
 /// The byte a char stands for, if it is one of the stand-ins.
-pub(crate) fn char_byte(c: char) -> Option<u8> {
-    let u = c as u32;
-    (BASE + 0x80..=BASE + 0xFF).contains(&u).then(|| (u - BASE) as u8)
+pub(crate) fn char_byte(character: char) -> Option<u8> {
+    let code_point = character as u32;
+    (BASE + 0x80..=BASE + 0xFF).contains(&code_point).then(|| (code_point - BASE) as u8)
 }
 
 /// bytes -> String: valid sequences stay, each invalid byte becomes its stand-in.
@@ -22,12 +22,12 @@ pub(crate) fn bytes_to_string(mut bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len());
     loop {
         match std::str::from_utf8(bytes) {
-            Ok(s) => {
-                out.push_str(s);
+            Ok(text) => {
+                out.push_str(text);
                 return out;
             }
-            Err(e) => {
-                let (good, rest) = bytes.split_at(e.valid_up_to());
+            Err(error) => {
+                let (good, rest) = bytes.split_at(error.valid_up_to());
                 out.push_str(std::str::from_utf8(good).expect("valid prefix"));
                 out.push(byte_char(rest[0]));
                 bytes = &rest[1..];
@@ -39,7 +39,7 @@ pub(crate) fn bytes_to_string(mut bytes: &[u8]) -> String {
 /// strings.ToLower / ToUpper see an invalid byte as utf8.RuneError and write U+FFFD for it.
 pub(crate) fn stand_ins_to_replacement(text: &str) -> String {
     text.chars()
-        .map(|c| if char_byte(c).is_some() { '\u{FFFD}' } else { c })
+        .map(|character| if char_byte(character).is_some() { '\u{FFFD}' } else { character })
         .collect()
 }
 
@@ -48,7 +48,7 @@ fn stand_in_at(bytes: &[u8], i: usize) -> Option<u8> {
     if bytes[i] == 0xF4 && i + 4 <= bytes.len() && bytes[i + 1] == 0x8F && (bytes[i + 2] == 0xBE || bytes[i + 2] == 0xBF) {
         std::str::from_utf8(&bytes[i..i + 4])
             .ok()
-            .and_then(|s| s.chars().next())
+            .and_then(|text| text.chars().next())
             .and_then(char_byte)
     } else {
         None

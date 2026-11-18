@@ -10,10 +10,10 @@ use super::*;
 /// decodeRequest is `xml.NewDecoder(r).Decode(&S3Select{})` up to (and including) the checks of S3Select.UnmarshalXML
 /// that run before the semantic validation of `fromSub`.
 pub(super) fn decode_request(data: &[u8]) -> Result<SubS3Select> {
-    let mut d = Decoder::new(data);
-    let start = d.first_start()?;
+    let mut decoder = Decoder::new(data);
+    let start = decoder.first_start()?;
     let mut sub = SubS3Select::default();
-    d.unmarshal_interface(|d| unmarshal_select(d, start, &mut sub))?;
+    decoder.unmarshal_interface(|decoder| unmarshal_select(decoder, start, &mut sub))?;
     Ok(sub)
 }
 
@@ -25,7 +25,7 @@ fn unmarshal_select(decoder: &mut Decoder, mut start: StartElement, out: &mut Su
     }
     match decode_select_element(decoder, &start, out) {
         Err(error) if s3lite_errkit::find::<_, S3Error>(&error).is_none() => Err(err_malformed_xml(Some(error)).into()),
-        r => r,
+        outcome => outcome,
     }
 }
 
@@ -74,11 +74,11 @@ fn scan_range_field(decoder: &mut Decoder, se: &StartElement, out: &mut ScanRang
 impl CompressionType {
     /// UnmarshalXML - decodes XML data (token stream version).
     pub(super) fn unmarshal_tok(&mut self, decoder: &mut Decoder) -> Result<()> {
-        let s = match decoder.decode_string() {
-            Ok(s) => s,
+        let text = match decoder.decode_string() {
+            Ok(text) => text,
             Err(error) => return Err(err_malformed_xml(Some(error)).into()),
         };
-        *self = CompressionType::from_string(&s)?;
+        *self = CompressionType::from_string(&text)?;
         Ok(())
     }
 }

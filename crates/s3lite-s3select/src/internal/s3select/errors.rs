@@ -33,23 +33,23 @@ pub trait SelectError {
 /// AsSelectError is `errors.As(err, &serr)` for `var serr SelectError`: Go's per-package `s3Error` types all satisfy the
 /// SelectError interface; in Rust they are distinct structs, so every one of them is tried. Returns (code, message, status).
 pub fn as_select_error(err: &Error) -> Option<(String, String, i32)> {
-    if let Some(e) = s3lite_errkit::find::<_, S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code()));
+    if let Some(error) = s3lite_errkit::find::<_, S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code()));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::sql::S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code()));
+    if let Some(error) = s3lite_errkit::find::<_, super::sql::S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code()));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::csv::S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
+    if let Some(error) = s3lite_errkit::find::<_, super::csv::S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::json::S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
+    if let Some(error) = s3lite_errkit::find::<_, super::json::S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::parquet::S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
+    if let Some(error) = s3lite_errkit::find::<_, super::parquet::S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::simdj::S3Error>(&err) {
-        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
+    if let Some(error) = s3lite_errkit::find::<_, super::simdj::S3Error>(&err) {
+        return Some((error.error_code(), error.error_message(), error.http_status_code() as i32));
     }
     None
 }
@@ -133,10 +133,10 @@ pub(crate) fn err_invalid_compression_format(err: Option<Error>) -> S3Error {
     }
 }
 
-pub(crate) fn err_invalid_compression(err: Option<Error>, t: CompressionType) -> S3Error {
+pub(crate) fn err_invalid_compression(err: Option<Error>, compression_type: CompressionType) -> S3Error {
     S3Error {
         code: "InvalidCompressionFormat".to_string(),
-        message: t.0.to_uppercase() + " is not applicable to the queried object. Please correct the request and try again.",
+        message: compression_type.0.to_uppercase() + " is not applicable to the queried object. Please correct the request and try again.",
         status_code: 400,
         cause: err,
     }

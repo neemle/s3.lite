@@ -18,14 +18,14 @@ impl ScanRangeNilable for Option<ScanRange> {
     fn ensure_valid(&self) -> Result<()> {
         match self {
             None => Ok(()),
-            Some(s) => s.ensure_valid(),
+            Some(range) => range.ensure_valid(),
         }
     }
 
     fn start_len(&self) -> Result<(i64, i64)> {
         match self {
             None => Ok((0, -1)),
-            Some(s) => s.start_len(),
+            Some(range) => range.start_len(),
         }
     }
 }
@@ -33,16 +33,16 @@ impl ScanRangeNilable for Option<ScanRange> {
 impl ScanRange {
     /// Validate if the scan range is valid.
     pub fn ensure_valid(&self) -> Result<()> {
-        let s = self;
-        if s.start.is_none() && s.end.is_none() {
+        let range = self;
+        if range.start.is_none() && range.end.is_none() {
             // This parameter is optional, but when specified, it must not be empty.
             // Ref: https://docs.aws.amazon.com/AmazonS3/latest/API/API_SelectObjectContent.html#AmazonS3-SelectObjectContent-request-ScanRange
             return Err(anyhow!("ScanRange: No Start or End specified"));
         }
-        if s.start.is_none() || s.end.is_none() {
+        if range.start.is_none() || range.end.is_none() {
             return Ok(());
         }
-        if s.start.unwrap() > s.end.unwrap() {
+        if range.start.unwrap() > range.end.unwrap() {
             return Err(anyhow!("ScanRange: Start cannot be after end"));
         }
         Ok(())
@@ -50,31 +50,31 @@ impl ScanRange {
 
     /// StartLen returns start offset plus length from range.
     pub(crate) fn start_len(&self) -> Result<(i64, i64)> {
-        let s = self;
-        s.ensure_valid()?;
+        let range = self;
+        range.ensure_valid()?;
 
-        if s.end.is_none() && s.start.is_none() {
+        if range.end.is_none() && range.start.is_none() {
             // Not valid, but should be caught above.
             return Ok((0, -1));
         }
-        if s.end.is_none() {
-            let start = s.start.unwrap() as i64;
+        if range.end.is_none() {
+            let start = range.start.unwrap() as i64;
             if start < 0 {
                 return Err(anyhow!("ScanRange: Start after EOF"));
             }
             return Ok((start, -1));
         }
-        if s.start.is_none() {
+        if range.start.is_none() {
             // Suffix length
-            let end = s.end.unwrap() as i64;
+            let end = range.end.unwrap() as i64;
             if end < 0 {
                 return Err(anyhow!("ScanRange: End bigger than file"));
             }
             // Suffix length
             return Ok((-end, -1));
         }
-        let start = s.start.unwrap() as i64;
-        let end = s.end.unwrap() as i64;
+        let start = range.start.unwrap() as i64;
+        let end = range.end.unwrap() as i64;
         Ok((start, end - start + 1))
     }
 }
@@ -234,7 +234,7 @@ impl S3Select {
         self.open_progress_reader(rsc, start, length)?;
 
         match csv::new_reader(self.progress_input(), &self.input.csv_args) {
-            Ok(r) => self.record_reader = Some(PMutex::new(Box::new(r))),
+            Ok(reader) => self.record_reader = Some(PMutex::new(Box::new(reader))),
             Err(error) => {
                 self.record_reader = None;
                 return Err(self.close_after_csv_reader_error(error));
@@ -287,8 +287,8 @@ impl S3Select {
             return Err(anyhow!("parquet format does not support offsets"));
         }
         match new_parquet_reader(rsc, &self.input.parquet_args) {
-            Ok(r) => {
-                self.record_reader = Some(PMutex::new(r));
+            Ok(reader) => {
+                self.record_reader = Some(PMutex::new(reader));
                 Ok(())
             }
             Err(error) => {
@@ -341,7 +341,7 @@ impl S3Select {
 
     fn csv_write_opts(&self) -> Result<sql::WriteCSVOpts> {
         // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
-        let first = |s: &str| s.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
+        let first = |text: &str| text.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
         Ok(sql::WriteCSVOpts {
             field_delimiter: first(&self.output.csv_args.field_delimiter)?,
             quote: first(&self.output.csv_args.quote_character)?,

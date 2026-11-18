@@ -90,10 +90,10 @@ pub(crate) fn format_float_g(f: f64) -> String {
     if let Some(special) = format_float_special(f) {
         return special;
     }
-    let s = format!("{:e}", f.abs());
-    let (mant, exp) = s.split_once('e').unwrap();
+    let text = format!("{:e}", f.abs());
+    let (mant, exp) = text.split_once('e').unwrap();
     let exp: i32 = exp.parse().unwrap();
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let digits: String = mant.chars().filter(|character| *character != '.').collect();
     let eprec = 6;
     let body = if exp < -4 || exp >= eprec {
         format_float_exp(&digits, exp)
@@ -106,13 +106,13 @@ pub(crate) fn format_float_g(f: f64) -> String {
 }
 
 // marshalArrayJSON marshals the elements as a JSON array.
-fn marshal_array_json(a: &[Value]) -> Result<Vec<u8>> {
+fn marshal_array_json(items: &[Value]) -> Result<Vec<u8>> {
     let mut out = vec![b'['];
-    for (i, e) in a.iter().enumerate() {
+    for (i, element) in items.iter().enumerate() {
         if i > 0 {
             out.push(b',');
         }
-        out.extend(e.marshal_json()?);
+        out.extend(element.marshal_json()?);
     }
     out.push(b']');
     Ok(out)
@@ -126,25 +126,25 @@ fn repr_array(x: &[Value]) -> String {
 impl Value {
     // MarshalJSON provides json marshaling of values.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        if let Some(b) = self.to_bytes() {
-            return Ok(b);
+        if let Some(byte) = self.to_bytes() {
+            return Ok(byte);
         }
         // json.Marshal(v.value)
         match &self.value {
             ValueData::Nil => Ok(b"null".to_vec()),
-            ValueData::Bool(b) => Ok(serde_json::to_vec(b)?),
-            ValueData::String(s) => {
+            ValueData::Bool(byte) => Ok(serde_json::to_vec(byte)?),
+            ValueData::String(text) => {
                 let mut out = Vec::new();
-                crate::internal::s3select::jstream::go_marshal_string(s, &mut out);
+                crate::internal::s3select::jstream::go_marshal_string(text, &mut out);
                 Ok(out)
             }
             ValueData::Int64(i) => Ok(serde_json::to_vec(i)?),
             // json.Marshal refuses NaN and the infinities
             ValueData::Float64(f) if !f.is_finite() => Err(anyhow!("json: unsupported value: {}", if f.is_nan() { "NaN" } else if *f > 0.0 { "+Inf" } else { "-Inf" })),
             ValueData::Float64(f) => Ok(crate::internal::s3select::json::json_float(*f).into_bytes()),
-            ValueData::Time(t) => Ok(serde_json::to_vec(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
-            ValueData::Bytes(b) => Ok(b.clone()),
-            ValueData::Array(a) => marshal_array_json(a),
+            ValueData::Time(time) => Ok(serde_json::to_vec(&time.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
+            ValueData::Bytes(byte) => Ok(byte.clone()),
+            ValueData::Array(items) => marshal_array_json(items),
             ValueData::Missing => Ok(b"{}".to_vec()),
         }
     }
@@ -196,8 +196,8 @@ pub(crate) fn from_string(str: &str) -> Box<Value> {
 }
 
 // FromBool creates a Value from a bool
-pub(crate) fn from_bool(b: bool) -> Box<Value> {
-    Box::new(Value { value: ValueData::Bool(b) })
+pub(crate) fn from_bool(flag: bool) -> Box<Value> {
+    Box::new(Value { value: ValueData::Bool(flag) })
 }
 
 // FromTimestamp creates a Value from a timestamp
@@ -216,11 +216,11 @@ pub(crate) fn from_missing() -> Box<Value> {
 }
 
 // FromBytes creates a Value from a []byte
-pub(crate) fn from_bytes(b: Vec<u8>) -> Box<Value> {
-    Box::new(Value { value: ValueData::Bytes(b) })
+pub(crate) fn from_bytes(bytes: Vec<u8>) -> Box<Value> {
+    Box::new(Value { value: ValueData::Bytes(bytes) })
 }
 
 // FromArray creates a Value from an array of values.
-pub(crate) fn from_array(a: Vec<Value>) -> Box<Value> {
-    Box::new(Value { value: ValueData::Array(a) })
+pub(crate) fn from_array(items: Vec<Value>) -> Box<Value> {
+    Box::new(Value { value: ValueData::Array(items) })
 }

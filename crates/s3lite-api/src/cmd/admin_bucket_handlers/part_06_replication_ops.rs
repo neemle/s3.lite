@@ -181,7 +181,7 @@ async fn probe_permissions(call: &AdminCall, bucket: &str, clnt: &TargetClient, 
     let core = s3c::Core { client: clnt.client.clone() };
     let reader = std::io::Cursor::new(buffer.clone());
     let size = buffer.len() as i64;
-    let ui = match core.put_object(&call.ctx, &clnt.bucket, object, reader, size, "", "", probe_put_options()).await {
+    let ui = match core.put_object(&call.ctx, s3lite_s3client::ObjectUpload::new(&clnt.bucket, object, reader, size), s3lite_s3client::PayloadChecksums::new("", ""), probe_put_options()).await {
         Ok(ui) => ui,
         Err(error) => {
             probe_failure(call, (bucket, object), &error, "s3:ReplicateObject permissions missing for replication user")?;

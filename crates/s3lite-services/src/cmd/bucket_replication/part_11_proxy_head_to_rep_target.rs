@@ -284,7 +284,7 @@ pub async fn proxy_tagging_to_rep_target(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: 
     let write_errs: Vec<Option<Error>> = futures::future::join_all(targets.iter().map(|target| async move {
         let tgt = &target.client;
         if let Some(tags_) = tags_ {
-            tgt.put_object_tagging(ctx, &tgt.bucket, object, tags_, s3c::PutObjectTaggingOptions {
+            tgt.put_object_tagging(ctx, s3lite_s3client::ObjectRef::new(&tgt.bucket, object), tags_, s3c::PutObjectTaggingOptions {
                 version_id: options.version_id.clone(),
                 internal: s3c::AdvancedObjectTaggingOptions { replication_proxy_request: "true".to_string(), ..Default::default() },
                 ..Default::default()

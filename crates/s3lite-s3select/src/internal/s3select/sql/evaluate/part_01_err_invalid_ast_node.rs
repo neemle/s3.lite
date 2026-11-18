@@ -24,71 +24,71 @@ pub(crate) fn err_not_implemented() -> Error { anyhow!("not implemented") }
 // processed, and the `getAggregate` function is called.
 
 impl AliasedExpression {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        self.expression.as_ref().unwrap().eval_node(r, table_alias)
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        self.expression.as_ref().unwrap().eval_node(record, table_alias)
     }
 }
 
 impl Expression {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         if self.and.len() == 1 {
             // In this case, result is not required to be boolean
             // type.
-            return self.and[0].eval_node(r, table_alias);
+            return self.and[0].eval_node(record, table_alias);
         }
 
         // Compute OR of conditions
         let mut result = false;
         for ex in self.and.iter() {
-            let res = ex.eval_node(r, table_alias)?;
-            let Some(b) = res.to_bool() else { return Err(err_expected_bool()) };
-            if b {
+            let res = ex.eval_node(record, table_alias)?;
+            let Some(truth) = res.to_bool() else { return Err(err_expected_bool()) };
+            if truth {
                 return Ok(from_bool(true));
             }
-            result = result || b;
+            result = result || truth;
         }
         Ok(from_bool(result))
     }
 }
 
 impl AndCondition {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         if self.condition.len() == 1 {
             // In this case, result does not have to be boolean
-            return self.condition[0].eval_node(r, table_alias);
+            return self.condition[0].eval_node(record, table_alias);
         }
 
         // Compute AND of conditions
         let mut result = true;
         for ex in self.condition.iter() {
-            let res = ex.eval_node(r, table_alias)?;
-            let Some(b) = res.to_bool() else { return Err(err_expected_bool()) };
-            if !b {
+            let res = ex.eval_node(record, table_alias)?;
+            let Some(truth) = res.to_bool() else { return Err(err_expected_bool()) };
+            if !truth {
                 return Ok(from_bool(false));
             }
-            result = result && b;
+            result = result && truth;
         }
         Ok(from_bool(result))
     }
 }
 
 impl Condition {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         if self.operand.is_some() {
             // In this case, result does not have to be boolean
-            return self.operand.as_ref().unwrap().eval_node(r, table_alias);
+            return self.operand.as_ref().unwrap().eval_node(record, table_alias);
         }
 
         // Compute NOT of condition
-        let res = self.not.as_ref().unwrap().eval_node(r, table_alias)?;
-        let Some(b) = res.to_bool() else { return Err(err_expected_bool()) };
-        Ok(from_bool(!b))
+        let res = self.not.as_ref().unwrap().eval_node(record, table_alias)?;
+        let Some(truth) = res.to_bool() else { return Err(err_expected_bool()) };
+        Ok(from_bool(!truth))
     }
 }
 
 impl ConditionOperand {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        let mut op_val = self.operand.as_ref().unwrap().eval_node(r, table_alias)?;
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        let mut op_val = self.operand.as_ref().unwrap().eval_node(record, table_alias)?;
         if self.condition_rhs.is_none() {
             return Ok(op_val);
         }
@@ -96,16 +96,16 @@ impl ConditionOperand {
 
         // Need to evaluate the ConditionRHS
         if rhs.compare.is_some() {
-            let mut cmp_right = rhs.compare.as_ref().unwrap().operand.as_ref().unwrap().eval_node(r, table_alias)?;
+            let mut cmp_right = rhs.compare.as_ref().unwrap().operand.as_ref().unwrap().eval_node(record, table_alias)?;
 
-            let b = op_val.compare_op(&rhs.compare.as_ref().unwrap().operator.to_uppercase(), &mut cmp_right)?;
-            Ok(from_bool(b))
+            let matched = op_val.compare_op(&rhs.compare.as_ref().unwrap().operator.to_uppercase(), &mut cmp_right)?;
+            Ok(from_bool(matched))
         } else if rhs.between.is_some() {
-            rhs.between.as_ref().unwrap().eval_between_node(r, &mut op_val, table_alias)
+            rhs.between.as_ref().unwrap().eval_between_node(record, &mut op_val, table_alias)
         } else if rhs.like.is_some() {
-            rhs.like.as_ref().unwrap().eval_like_node(r, &mut op_val, table_alias)
+            rhs.like.as_ref().unwrap().eval_like_node(record, &mut op_val, table_alias)
         } else if rhs.in_.is_some() {
-            rhs.in_.as_ref().unwrap().eval_in_node(r, &mut op_val, table_alias)
+            rhs.in_.as_ref().unwrap().eval_in_node(record, &mut op_val, table_alias)
         } else {
             Err(err_invalid_ast_node())
         }
@@ -113,10 +113,10 @@ impl ConditionOperand {
 }
 
 impl Between {
-    pub(crate) fn eval_between_node(&self, r: Option<&dyn Record>, arg: &mut Value, table_alias: &str) -> Result<Box<Value>> {
-        let mut st_val = self.start.as_ref().unwrap().eval_node(r, table_alias)?;
+    pub(crate) fn eval_between_node(&self, record: Option<&dyn Record>, arg: &mut Value, table_alias: &str) -> Result<Box<Value>> {
+        let mut st_val = self.start.as_ref().unwrap().eval_node(record, table_alias)?;
 
-        let mut end_val = self.end.as_ref().unwrap().eval_node(r, table_alias)?;
+        let mut end_val = self.end.as_ref().unwrap().eval_node(record, table_alias)?;
 
         let part1 = st_val.compare_op(OP_LTE, arg)?;
 
@@ -132,15 +132,15 @@ impl Between {
 }
 
 impl Like {
-    pub(crate) fn eval_like_node(&self, r: Option<&dyn Record>, arg: &mut Value, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_like_node(&self, record: Option<&dyn Record>, arg: &mut Value, table_alias: &str) -> Result<Box<Value>> {
         infer_type_as_string(arg);
 
-        let Some(s) = arg.to_string() else {
+        let Some(text) = arg.to_string() else {
             let error = err_like_non_str_arg();
             return Err(err_like_invalid_inputs(error).into());
         };
 
-        let mut pattern = self.pattern.as_ref().unwrap().eval_node(r, table_alias)?;
+        let mut pattern = self.pattern.as_ref().unwrap().eval_node(record, table_alias)?;
 
         // Infer pattern as string (in case it is untyped)
         infer_type_as_string(&mut pattern);
@@ -152,7 +152,7 @@ impl Like {
 
         let escape = RUNE_ZERO;
         if self.escape_char.is_some() {
-            let mut escape_val = self.escape_char.as_ref().unwrap().eval_node(r, table_alias)?;
+            let mut escape_val = self.escape_char.as_ref().unwrap().eval_node(record, table_alias)?;
 
             infer_type_as_string(&mut escape_val);
 
@@ -167,7 +167,7 @@ impl Like {
             }
         }
 
-        let mut match_result = eval_sql_like(&s, &pattern_str, escape)?;
+        let mut match_result = eval_sql_like(&text, &pattern_str, escape)?;
 
         if self.not {
             match_result = !match_result;
@@ -178,15 +178,15 @@ impl Like {
 }
 
 impl ListExpr {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         let mut res: Vec<Value> = vec![Value::default(); self.elements.len()];
         if self.elements.len() == 1 {
             // If length 1, treat as single value.
-            return self.elements[0].eval_node(r, table_alias);
+            return self.elements[0].eval_node(record, table_alias);
         }
         for (i, elt) in self.elements.iter().enumerate() {
-            let v = elt.eval_node(r, table_alias)?;
-            res[i] = *v;
+            let value = elt.eval_node(record, table_alias)?;
+            res[i] = *value;
         }
         Ok(from_array(res))
     }
@@ -195,32 +195,32 @@ impl ListExpr {
 pub(crate) const FLOAT_CMP_TOLERANCE: f64 = 0.000001;
 
 // inElementEquals compares two values in terms of in-ness.
-fn in_element_equals(mut a: Value, mut b: Value) -> bool {
+fn in_element_equals(mut left: Value, mut right: Value) -> bool {
     // Convert if needed.
-    let _ = infer_types_for_cmp(&mut a, &mut b); // Go ignores the returned error
+    let _ = infer_types_for_cmp(&mut left, &mut right); // Go ignores the returned error
 
-    if a.equals(&b) {
+    if left.equals(&right) {
         return true;
     }
 
     // If elements, compare each.
-    if let (Some(a_a), Some(b_a)) = (a.to_array(), b.to_array()) {
+    if let (Some(a_a), Some(b_a)) = (left.to_array(), right.to_array()) {
         return a_a.len() == b_a.len() && a_a.iter().zip(b_a.iter()).all(|(x, y)| in_element_equals(x.clone(), y.clone()));
     }
     // Try as numbers
-    let a_f = a.to_float();
-    let b_f = b.to_float();
+    let a_f = left.to_float();
+    let b_f = right.to_float();
 
     let diff = (a_f.unwrap_or(0.0) - b_f.unwrap_or(0.0)).abs();
     a_f.is_some() && b_f.is_some() && diff < FLOAT_CMP_TOLERANCE
 }
 
 impl In {
-    pub(crate) fn eval_in_node(&self, r: Option<&dyn Record>, lhs: &mut Value, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_in_node(&self, record: Option<&dyn Record>, lhs: &mut Value, table_alias: &str) -> Result<Box<Value>> {
         let elt_val = if let Some(jp) = self.j_path_expr.as_ref() {
-            jp.eval_node(r, table_alias)?
+            jp.eval_node(record, table_alias)?
         } else if let Some(list) = self.list_expr.as_ref() {
-            list.eval_node(r, table_alias)?
+            list.eval_node(record, table_alias)?
         } else {
             return Err(err_invalid_ast_node());
         };
@@ -237,8 +237,8 @@ impl In {
 }
 
 impl Operand {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        let mut lval = self.left.as_ref().unwrap().eval_node(r, table_alias)?;
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        let mut lval = self.left.as_ref().unwrap().eval_node(record, table_alias)?;
         if self.right.is_empty() {
             return Ok(lval);
         }
@@ -248,7 +248,7 @@ impl Operand {
         // symbols.
         for right_term in self.right.iter() {
             let op = &right_term.op;
-            let mut rval = right_term.right.as_ref().unwrap().eval_node(r, table_alias)?;
+            let mut rval = right_term.right.as_ref().unwrap().eval_node(record, table_alias)?;
             lval.arith_op(op, &mut rval)?;
         }
         Ok(lval)
@@ -256,8 +256,8 @@ impl Operand {
 }
 
 impl MultOp {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        let mut lval = self.left.as_ref().unwrap().eval_node(r, table_alias)?;
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        let mut lval = self.left.as_ref().unwrap().eval_node(record, table_alias)?;
         if self.right.is_empty() {
             return Ok(lval);
         }
@@ -266,7 +266,7 @@ impl MultOp {
         // AST node is for terms separated by *, / or % symbols.
         for right_term in self.right.iter() {
             let op = &right_term.op;
-            let mut rval = right_term.right.as_ref().unwrap().eval_node(r, table_alias)?;
+            let mut rval = right_term.right.as_ref().unwrap().eval_node(record, table_alias)?;
 
             lval.arith_op(op, &mut rval)?;
         }
@@ -275,32 +275,32 @@ impl MultOp {
 }
 
 impl UnaryTerm {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         if self.negated.is_none() {
-            return self.primary.as_ref().unwrap().eval_node(r, table_alias);
+            return self.primary.as_ref().unwrap().eval_node(record, table_alias);
         }
 
-        let mut v = self.negated.as_ref().unwrap().term.as_ref().unwrap().eval_node(r, table_alias)?;
+        let mut value = self.negated.as_ref().unwrap().term.as_ref().unwrap().eval_node(record, table_alias)?;
 
-        let _ = infer_type_for_arith_op(&mut v); // Go ignores the returned error
-        v.negate();
-        if v.is_numeric() {
-            return Ok(v);
+        let _ = infer_type_for_arith_op(&mut value); // Go ignores the returned error
+        value.negate();
+        if value.is_numeric() {
+            return Ok(value);
         }
         Err(err_arith_mismatched_types())
     }
 }
 
 impl JSONPath {
-    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         let mut alias = table_alias;
         if table_alias == "" {
             alias = BASE_TABLE_NAME;
         }
         let mut path_expr = self.strip_table_alias(alias);
-        let (_, raw_val) = r.unwrap().raw();
-        let is_obj = raw_val.as_ref().is_some_and(|a| {
-            a.downcast_ref::<jstream::KVS>().is_some() || a.downcast_ref::<simdjson::Object>().is_some()
+        let (_, raw_val) = record.unwrap().raw();
+        let is_obj = raw_val.as_ref().is_some_and(|value| {
+            value.downcast_ref::<jstream::KVS>().is_some() || value.downcast_ref::<simdjson::Object>().is_some()
         });
         if is_obj {
             let row_val = raw_val;
@@ -319,10 +319,10 @@ impl JSONPath {
                 return Err(err_invalid_keypath());
             }
             // NOTE: Go returns the (possibly nil) *Value as is.
-            r
+            record
                 .unwrap()
                 .get_value(&path_expr[path_expr.len() - 1].key.as_ref().unwrap().key_string())
-                .map(|o| o.expect("nil *Value"))
+                .map(|value| value.expect("nil *Value"))
         }
     }
 }

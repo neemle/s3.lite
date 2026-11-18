@@ -44,18 +44,18 @@ fn layout_parts_of(layout: &str) -> LayoutParts {
     LayoutParts { has_month, has_day, has_time, has_sec }
 }
 
-fn layout_pattern(p: LayoutParts) -> String {
+fn layout_pattern(parts: LayoutParts) -> String {
     let mut pat = String::from(r"^(\d{4})");
-    if p.has_month {
+    if parts.has_month {
         pat.push_str(r"-(\d{2})");
     }
-    if p.has_day {
+    if parts.has_day {
         pat.push_str(r"-(\d{2})");
     }
     pat.push('T');
-    if p.has_time {
+    if parts.has_time {
         pat.push_str(r"(\d{2}):(\d{2})");
-        if p.has_sec {
+        if parts.has_sec {
             pat.push_str(r":(\d{2})");
             // Go accepts fractional seconds even if the layout has none.
             pat.push_str(r"(?:[.,](\d{1,9}))?");
@@ -110,43 +110,43 @@ fn parse_zone_offset(z: &str) -> Result<i32> {
 }
 
 // parseClock reads the time of day (and zone) groups into `t`.
-fn parse_clock(has_sec: bool, groups: &mut CaptureGroups<'_>, t: &mut ParsedTime) -> Result<()> {
-    t.hour = next_num(groups)?;
-    t.min = next_num(groups)?;
+fn parse_clock(has_sec: bool, groups: &mut CaptureGroups<'_>, parsed_time: &mut ParsedTime) -> Result<()> {
+    parsed_time.hour = next_num(groups)?;
+    parsed_time.min = next_num(groups)?;
     if has_sec {
-        t.sec = next_num(groups)?;
+        parsed_time.sec = next_num(groups)?;
         if let Some(f) = groups.next().flatten() {
-            t.nsec = parse_fraction(f.as_str())?;
+            parsed_time.nsec = parse_fraction(f.as_str())?;
         }
     }
-    t.offset = parse_zone_offset(groups.next().flatten().unwrap().as_str())?;
+    parsed_time.offset = parse_zone_offset(groups.next().flatten().unwrap().as_str())?;
     Ok(())
 }
 
-fn parse_captures(p: LayoutParts, caps: &regex::Captures<'_>) -> Result<ParsedTime> {
+fn parse_captures(parts: LayoutParts, caps: &regex::Captures<'_>) -> Result<ParsedTime> {
     let mut groups = caps.iter().skip(1);
-    let mut t = ParsedTime { year: 0, month: 1, day: 1, hour: 0, min: 0, sec: 0, nsec: 0, offset: 0 };
-    t.year = next_num(&mut groups)?;
-    if p.has_month {
-        t.month = next_num(&mut groups)?;
+    let mut parsed = ParsedTime { year: 0, month: 1, day: 1, hour: 0, min: 0, sec: 0, nsec: 0, offset: 0 };
+    parsed.year = next_num(&mut groups)?;
+    if parts.has_month {
+        parsed.month = next_num(&mut groups)?;
     }
-    if p.has_day {
-        t.day = next_num(&mut groups)?;
+    if parts.has_day {
+        parsed.day = next_num(&mut groups)?;
     }
-    if p.has_time {
-        parse_clock(p.has_sec, &mut groups, &mut t)?;
+    if parts.has_time {
+        parse_clock(parts.has_sec, &mut groups, &mut parsed)?;
     }
-    Ok(t)
+    Ok(parsed)
 }
 
-fn time_from_parsed(t: &ParsedTime, text: &str) -> Result<Time> {
-    let tz = chrono::FixedOffset::east_opt(t.offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
-    let nd = chrono::NaiveDate::from_ymd_opt(t.year, t.month, t.day)
+fn time_from_parsed(parsed: &ParsedTime, text: &str) -> Result<Time> {
+    let tz = chrono::FixedOffset::east_opt(parsed.offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
+    let nd = chrono::NaiveDate::from_ymd_opt(parsed.year, parsed.month, parsed.day)
         .ok_or_else(|| anyhow!("parsing time \"{text}\": day out of range"))?;
-    let nt = chrono::NaiveTime::from_hms_nano_opt(t.hour, t.min, t.sec, t.nsec)
+    let nt = chrono::NaiveTime::from_hms_nano_opt(parsed.hour, parsed.min, parsed.sec, parsed.nsec)
         .ok_or_else(|| anyhow!("parsing time \"{text}\": hour out of range"))?;
     match tz.from_local_datetime(&nd.and_time(nt)).single() {
-        Some(t) => Ok(t),
+        Some(time) => Ok(time),
         None => Err(anyhow!("parsing time \"{text}\": invalid")),
     }
 }
@@ -158,7 +158,7 @@ fn go_time_parse(layout: &str, text: &str) -> Result<Time> {
     let re = regex::Regex::new(&layout_pattern(parts)).unwrap();
     let Some(caps) = re.captures(text) else {
         return Err(match crate::vendor::time::parse_text(layout, text) {
-            Err(e) => e,
+            Err(error) => error,
             Ok(_) => anyhow!("parsing time \"{text}\" as \"{layout}\": cannot parse"),
         })
     };
@@ -173,8 +173,8 @@ fn go_time_format(timestamp: &Time, layout: &str) -> String {
             "Z".to_string()
         } else {
             let sign = if off < 0 { '-' } else { '+' };
-            let a = off.abs();
-            format!("{}{:02}:{:02}", sign, a / 3600, (a % 3600) / 60)
+            let magnitude = off.abs();
+            format!("{}{:02}:{:02}", sign, magnitude / 3600, (magnitude % 3600) / 60)
         }
     };
     match layout {
@@ -196,8 +196,8 @@ pub(crate) fn parse_sql_timestamp(text: &str) -> Result<Time> {
     let mut last: Option<Error> = None;
     for f in TFORMATS.iter() {
         match go_time_parse(f, text) {
-            Ok(t) => return Ok(t),
-            Err(e) => last = Some(e),
+            Ok(token) => return Ok(token),
+            Err(error) => last = Some(error),
         }
     }
     Err(last.unwrap())
@@ -265,8 +265,8 @@ pub fn extract(what: &str, timestamp: Time) -> Result<Box<Value>> {
 fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Time {
     let total = (timestamp.year() + years) as i64 * 12 + (timestamp.month0() as i64) + months as i64;
     let y = total.div_euclid(12) as i32;
-    let m = total.rem_euclid(12) as u32;
-    let first = chrono::NaiveDate::from_ymd_opt(y, m + 1, 1).unwrap();
+    let month = total.rem_euclid(12) as u32;
+    let first = chrono::NaiveDate::from_ymd_opt(y, month + 1, 1).unwrap();
     let date = first + chrono::Duration::days(timestamp.day() as i64 - 1 + days as i64);
     let naive = date.and_time(timestamp.time());
     timestamp.timezone().from_local_datetime(&naive).single().unwrap()
@@ -292,9 +292,9 @@ pub(crate) fn date_add(time_part: &str, qty: f64, timestamp: Time) -> Result<Box
 // including timezone is ignored.
 pub(crate) fn date_diff(time_part: &str, ts1: Time, ts2: Time) -> Result<Box<Value>> {
     if ts2 < ts1 {
-        let mut v = date_diff(time_part, ts2, ts1)?;
-        v.negate();
-        return Ok(v);
+        let mut difference = date_diff(time_part, ts2, ts1)?;
+        difference.negate();
+        return Ok(difference);
     }
 
     let duration = ts2.signed_duration_since(ts1);

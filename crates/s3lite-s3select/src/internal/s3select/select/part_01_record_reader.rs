@@ -142,9 +142,9 @@ impl BufioWriter {
 }
 
 impl Write for BufioWriter {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.buf.extend_from_slice(p);
-        Ok(p.len())
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(bytes);
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -167,9 +167,9 @@ thread_local! {
 }
 
 pub(super) fn stash_s3_error(err: Error) -> String {
-    let s = err.to_string();
-    LAST_S3_ERROR.with(|l| *l.borrow_mut() = Some(err));
-    s
+    let message = err.to_string();
+    LAST_S3_ERROR.with(|slot| *slot.borrow_mut() = Some(err));
+    message
 }
 
 impl CompressionType {
@@ -197,9 +197,9 @@ impl CompressionType {
 
 impl<'de> Deserialize<'de> for CompressionType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
+        let name = String::deserialize(deserializer)?;
         // InputSerialization.UnmarshalXML wraps the error of the nested CompressionType decode in errMalformedXML
-        CompressionType::from_string(&s).map_err(|e| D::Error::custom(stash_s3_error(err_malformed_xml(Some(e)).into())))
+        CompressionType::from_string(&name).map_err(|error| D::Error::custom(stash_s3_error(err_malformed_xml(Some(error)).into())))
     }
 }
 
@@ -288,7 +288,7 @@ impl<'de> Deserialize<'de> for InputSerialization {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubInputSerialization::deserialize(deserializer)?;
         let mut input = InputSerialization::default();
-        input.from_sub(sub).map_err(|e| D::Error::custom(stash_s3_error(e)))?;
+        input.from_sub(sub).map_err(|error| D::Error::custom(stash_s3_error(error)))?;
         Ok(input)
     }
 }
@@ -351,7 +351,7 @@ impl<'de> Deserialize<'de> for OutputSerialization {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubOutputSerialization::deserialize(deserializer)?;
         let mut output = OutputSerialization::default();
-        output.from_sub(sub).map_err(|e| D::Error::custom(stash_s3_error(e)))?;
+        output.from_sub(sub).map_err(|error| D::Error::custom(stash_s3_error(error)))?;
         Ok(output)
     }
 }

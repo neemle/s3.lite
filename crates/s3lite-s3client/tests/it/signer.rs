@@ -20,7 +20,7 @@ fn sigv4_header_get_object() {
         query: vec![],
         headers: vec![("Range".into(), "bytes=0-9".into()), ("X-Amz-Content-Sha256".into(), EMPTY_SHA256.into())],
     };
-    sign_v4(&mut request, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
+    sign_v4(&mut request, &SignParams::new(AK, SK, "", "us-east-1"), EMPTY_SHA256, t());
     let auth = request.header("Authorization").unwrap();
     assert!(auth.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), "{}", auth);
     assert!(auth.contains("SignedHeaders=host;range;x-amz-content-sha256;x-amz-date"), "{}", auth);

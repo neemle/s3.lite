@@ -46,7 +46,7 @@ pub fn parse_select_statement(text: &str) -> Result<SelectStatement> {
 
     // Check the parsed limit value
     stmt.limit_value = match parse_limit(select_ast.limit.as_deref()) {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(err) => {
             return Err(err_query_analysis_failure(err).into());
         }
@@ -71,7 +71,7 @@ pub fn parse_select_statement(text: &str) -> Result<SelectStatement> {
     strip_alias_quotes(&mut select_ast);
     stmt.select_ast = Some(Box::new(select_ast));
     match err {
-        Some(e) => Err(e),
+        Some(error) => Err(error),
         None => Ok(stmt),
     }
 }
@@ -134,18 +134,18 @@ pub(crate) fn validate_table_name(from: &TableExpression) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn parse_limit(v: Option<&LitValue>) -> Result<i64> {
-    match v {
+pub(crate) fn parse_limit(limit: Option<&LitValue>) -> Result<i64> {
+    match limit {
         None => Ok(-1),
-        Some(v) if v.int.is_none() => Err(err_bad_limit_specified()),
-        Some(v) => {
+        Some(limit) if limit.int.is_none() => Err(err_bad_limit_specified()),
+        Some(limit) => {
             // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64)
-            let f = v.int.unwrap();
-            let r = if (-9.223372036854775808e18..9.223372036854775808e18).contains(&f) { f as i64 } else { i64::MIN };
-            if r < 0 {
+            let f = limit.int.unwrap();
+            let bounded = if (-9.223372036854775808e18..9.223372036854775808e18).contains(&f) { f as i64 } else { i64::MIN };
+            if bounded < 0 {
                 return Err(err_bad_limit_specified());
             }
-            Ok(r)
+            Ok(bounded)
         }
     }
 }
@@ -164,10 +164,10 @@ fn records_from_array(input: &dyn Record, arr: &[Any]) -> Result<Vec<Box<dyn Rec
 fn eval_from_kvs(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
     let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
 
-    let kvs = if let Some(v) = txed_rec.as_ref().and_then(|a| a.downcast_ref::<jstream::KVS>()) {
-        v.clone()
-    } else if let Some(v) = txed_rec.as_ref().and_then(|a| a.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, v);
+    let kvs = if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<jstream::KVS>()) {
+        found.clone()
+    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
+        return records_from_array(&*input, found);
     } else {
         let mut k = jstream::KVS::default();
         k.0.push(jstream::KV { key: "_1".to_string(), value: any_to_json(&txed_rec) });
@@ -181,10 +181,10 @@ fn eval_from_kvs(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_
 fn eval_from_object(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
     let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
 
-    if txed_rec.as_ref().is_some_and(|a| a.downcast_ref::<simdjson::Object>().is_some()) {
+    if txed_rec.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some()) {
         input.replace(txed_rec.clone())?;
-    } else if let Some(v) = txed_rec.as_ref().and_then(|a| a.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, v);
+    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
+        return records_from_array(&*input, found);
     } else {
         input.reset();
         // Go: &Value{value: v}; here the dynamic value is converted via jsonToValue.
@@ -207,8 +207,8 @@ impl SelectStatement {
             return Err(err_data_source(anyhow!("path not supported")).into());
         }
         let path_expr = &from.table.as_ref().unwrap().path_expr;
-        let is_kvs = raw_val.as_ref().is_some_and(|a| a.downcast_ref::<jstream::KVS>().is_some());
-        let is_obj = raw_val.as_ref().is_some_and(|a| a.downcast_ref::<simdjson::Object>().is_some());
+        let is_kvs = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<jstream::KVS>().is_some());
+        let is_obj = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some());
         if is_kvs {
             eval_from_kvs(input, &path_expr[1..], &raw_val)
         } else if is_obj {
@@ -229,11 +229,11 @@ impl SelectStatement {
     pub(crate) fn aggregate_result(&self, output: Box<dyn Record>) -> Result<Box<dyn Record>> {
         let mut output = output;
         for (i, expr) in self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().expressions.iter().enumerate() {
-            let v = expr.eval_node(None, &self.table_alias)?;
+            let value = expr.eval_node(None, &self.table_alias)?;
             if expr.as_ != "" {
-                output = output.set(&expr.as_, v)?;
+                output = output.set(&expr.as_, value)?;
             } else {
-                output = output.set(&format!("_{}", i + 1), v)?;
+                output = output.set(&format!("_{}", i + 1), value)?;
             }
         }
         Ok(output)
@@ -246,7 +246,7 @@ impl SelectStatement {
         let value = self.select_ast.as_ref().unwrap().where_.as_ref().unwrap().eval_node(Some(input), &self.table_alias)?;
 
         match value.to_bool() {
-            Some(b) => Ok(b),
+            Some(passing) => Ok(passing),
             None => Err(anyhow!("WHERE expression did not return bool")),
         }
     }
@@ -288,16 +288,16 @@ impl SelectStatement {
         }
 
         for (i, expr) in self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().expressions.iter().enumerate() {
-            let v = expr.eval_node(Some(input), &self.table_alias)?;
+            let value = expr.eval_node(Some(input), &self.table_alias)?;
 
             // Pick output column names
             let (comp, okc) = get_last_keypath_component(expr.expression.as_ref().unwrap());
             if expr.as_ != "" {
-                output = output.set(&expr.as_, v)?;
+                output = output.set(&expr.as_, value)?;
             } else if okc {
-                output = output.set(&comp, v)?;
+                output = output.set(&comp, value)?;
             } else {
-                output = output.set(&format!("_{}", i + 1), v)?;
+                output = output.set(&format!("_{}", i + 1), value)?;
             }
         }
 

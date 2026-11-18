@@ -68,7 +68,7 @@ impl WarmBackendRemote {
 impl WarmBackend for WarmBackendRemote {
     async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let part_size = optimal_part_size(length)?;
-        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, &self.warm_backend_s3.bucket, &self.get_dest(object), reader, length, s3c::PutObjectOptions {
+        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, s3lite_s3client::ObjectUpload::new(&self.warm_backend_s3.bucket, &self.get_dest(object), reader, length), s3c::PutObjectOptions {
             storage_class: self.warm_backend_s3.storage_class.clone(),
             part_size: part_size as u64,
             disable_content_sha256: true,

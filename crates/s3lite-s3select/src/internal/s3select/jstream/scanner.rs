@@ -30,10 +30,10 @@ pub struct Scanner {
     pub settle: bool,
 }
 
-pub(crate) fn new_scanner(r: Box<dyn Read + Send>) -> Scanner {
+pub(crate) fn new_scanner(reader: Box<dyn Read + Send>) -> Scanner {
     let (fill_req_tx, fill_req_rx) = bounded::<()>(0);
     let (fill_ready_tx, fill_ready_rx) = bounded::<i64>(0);
-    let worker = FillWorker::new(r, fill_req_rx, fill_ready_tx);
+    let worker = FillWorker::new(reader, fill_req_rx, fill_ready_tx);
     let sr = Scanner {
         pos: 0,
         ipos: 0,
@@ -58,7 +58,7 @@ pub(crate) fn new_scanner(r: Box<dyn Read + Send>) -> Scanner {
 
 // the fill goroutine: reads the underlying reader into `nbuf` whenever a fill is requested
 struct FillWorker {
-    r: Box<dyn Read + Send>,
+    reader: Box<dyn Read + Send>,
     nbuf: Arc<PMutex<Vec<u8>>>,
     reader_err: Arc<PMutex<Option<std::sync::Arc<Error>>>>,
     end: Arc<AtomicI64>,
@@ -68,9 +68,9 @@ struct FillWorker {
 }
 
 impl FillWorker {
-    fn new(r: Box<dyn Read + Send>, fill_req_rx: Receiver<()>, fill_ready_tx: Sender<i64>) -> FillWorker {
+    fn new(reader: Box<dyn Read + Send>, fill_req_rx: Receiver<()>, fill_ready_tx: Sender<i64>) -> FillWorker {
         FillWorker {
-            r,
+            reader: reader,
             nbuf: Arc::new(PMutex::new(vec![0u8; CHUNK])),
             reader_err: Arc::new(PMutex::new(None)),
             end: Arc::new(AtomicI64::new(MAX_INT)),
@@ -97,17 +97,17 @@ impl FillWorker {
             // scan:
             let res = {
                 let mut nb = self.nbuf.lock();
-                self.r.read(&mut nb[..])
+                self.reader.read(&mut nb[..])
             };
             match res {
                 // reader is exhausted (io.EOF)
                 Ok(0) => return self.stop(*rpos),
                 Ok(n) => return self.block_ready(n, rpos),
                 // no data and no error, retry fill
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => {
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
                     // unexpected reader error
-                    *self.reader_err.lock() = Some(std::sync::Arc::new(Error::new(e)));
+                    *self.reader_err.lock() = Some(std::sync::Arc::new(Error::new(error)));
                     return self.stop(*rpos);
                 }
             }

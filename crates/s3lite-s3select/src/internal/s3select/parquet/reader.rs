@@ -14,7 +14,7 @@ use crate::internal::s3select::sql;
 // Reader implements reading records from parquet input.
 pub struct Reader {
     pub closer: Box<dyn crate::internal::s3select::ReadSeekCloser>,
-    pub(crate) r: parquetgo::FileReader,
+    pub(crate) file_reader: parquetgo::FileReader,
 }
 
 // NewParquetReader creates a Reader2 from a io.ReadSeekCloser.
@@ -31,7 +31,7 @@ pub(crate) fn new_parquet_reader(rsc: Box<dyn crate::internal::s3select::ReadSee
         Err(error) => return Err(err_parquet_parsing_error(error).into()),
     };
 
-    Ok(Reader { closer: rsc, r: fr })
+    Ok(Reader { closer: rsc, file_reader: fr })
 }
 
 impl Reader {
@@ -41,8 +41,8 @@ impl Reader {
 
     // Read returns io.EOF (as an anyhow error, see s3lite_rt::io::EOF) at end of input.
     pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        let next_row = match self.r.next_row() {
-            Ok(r) => r,
+        let next_row = match self.file_reader.next_row() {
+            Ok(reader) => reader,
             Err(error) if s3lite_errkit::is_stream_end(&error) => return Err(error),
             Err(error) => return Err(err_parquet_parsing_error(error).into()),
         };
@@ -59,10 +59,10 @@ impl Reader {
     // the record of one row: every column in schema order, null for the columns the row has no value for
     fn row_to_kvs(&self, next_row: &HashMap<String, parquetgo::Value>) -> Result<jstream::KVS> {
         let mut kvs = jstream::KVS::default();
-        for col in self.r.columns() {
+        for col in self.file_reader.columns() {
             let mut value: sql::Any = None;
-            if let Some(v) = next_row.get(&col.flat_name()) {
-                value = convert_from_annotation(col.element(), v).map_err(err_parquet_parsing_error)?;
+            if let Some(column_value) = next_row.get(&col.flat_name()) {
+                value = convert_from_annotation(col.element(), column_value).map_err(err_parquet_parsing_error)?;
             }
             kvs.0.push(jstream::KV { key: col.flat_name(), value: sql::any_to_json(&value) });
         }
@@ -74,10 +74,10 @@ impl Reader {
 // annotations. LogicalType annotations if present override the deprecated
 // ConvertedType annotations. Ref:
 // https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
-pub(crate) fn convert_from_annotation(se: Option<&parquettypes::SchemaElement>, v: &parquetgo::Value) -> Result<sql::Any> {
-    let Some(se) = se else { return Ok(v.to_any()) };
+pub(crate) fn convert_from_annotation(se: Option<&parquettypes::SchemaElement>, value: &parquetgo::Value) -> Result<sql::Any> {
+    let Some(se) = se else { return Ok(value.to_any()) };
 
-    match v {
+    match value {
         // TODO: only strings are supported in s3select output (not
         // binary arrays) - perhaps we need to check the annotation to
         // ensure it's UTF8 encoded.
@@ -89,7 +89,7 @@ pub(crate) fn convert_from_annotation(se: Option<&parquettypes::SchemaElement>, 
         parquetgo::Value::Int32(val) => Ok(convert_int32(se, *val as i64)),
         parquetgo::Value::Int64(val) => convert_int64(se, *val),
         parquetgo::Value::Float32(val) => Ok(Some(Arc::new(*val as f64))),
-        _ => Ok(v.to_any()),
+        _ => Ok(value.to_any()),
     }
 }
 

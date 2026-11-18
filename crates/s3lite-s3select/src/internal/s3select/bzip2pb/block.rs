@@ -27,21 +27,21 @@ impl<'a> BitReader<'a> {
     }
 
     fn next_byte(&mut self) -> Option<u8> {
-        let b = self.data.get(self.pos).copied();
-        self.pos += usize::from(b.is_some());
-        b
+        let byte = self.data.get(self.pos).copied();
+        self.pos += usize::from(byte.is_some());
+        byte
     }
 
     // ReadBits64: 0 when the data is used up
     fn read_bits64(&mut self, bits: u32) -> u64 {
         while bits > self.bits {
-            let Some(b) = self.next_byte() else { return 0 };
-            self.n = (self.n << 8) | b as u64;
+            let Some(byte) = self.next_byte() else { return 0 };
+            self.n = (self.n << 8) | byte as u64;
             self.bits += 8;
         }
-        let v = (self.n >> (self.bits - bits)) & ((1u64 << bits) - 1);
+        let value = (self.n >> (self.bits - bits)) & ((1u64 << bits) - 1);
         self.bits -= bits;
-        v
+        value
     }
 
     fn read_bits(&mut self, bits: u32) -> usize {
@@ -55,8 +55,8 @@ impl<'a> BitReader<'a> {
     // PrefetchBytes: stops at the end of the data
     fn prefetch(&mut self, n: u32) {
         for _ in 0..n {
-            let Some(b) = self.next_byte() else { return };
-            self.n = (self.n << 8) | b as u64;
+            let Some(byte) = self.next_byte() else { return };
+            self.n = (self.n << 8) | byte as u64;
             self.bits += 8;
         }
     }
@@ -101,8 +101,8 @@ impl Tree {
         }
         let mut node_index = 0u16;
         if br.bits >= 8 {
-            let b = ((br.n >> ((br.bits - 8) & 63)) & 0xff) as usize;
-            let se = self.shortcut[b];
+            let peek = ((br.n >> ((br.bits - 8) & 63)) & 0xff) as usize;
+            let se = self.shortcut[peek];
             if se & 0x8 != 0 {
                 br.bits -= (se & 0x7) as u32 + 1;
                 return se >> 4;
@@ -127,12 +127,12 @@ impl Tree {
     }
 
     // the shortcut of a byte: the symbol its first bits decode to, or the node they lead to
-    fn shortcut_entry(&self, b: usize) -> u16 {
-        let (mut n, mut bi) = (0u16, b);
+    fn shortcut_entry(&self, index: usize) -> u16 {
+        let (mut n, mut bi) = (0u16, index);
         for i in 0..8u16 {
-            let (next, v) = self.nodes[n as usize].pick(bi & 128 != 0);
+            let (next, value) = self.nodes[n as usize].pick(bi & 128 != 0);
             if next == FINAL_INVALID {
-                return (v << 4) | 0x8 | i;
+                return (value << 4) | 0x8 | i;
             }
             (n, bi) = (next, bi << 1);
         }
@@ -140,15 +140,15 @@ impl Tree {
     }
 
     fn build_shortcut(&mut self) {
-        for b in 0..256usize {
-            self.shortcut[b] = self.shortcut_entry(b);
+        for index in 0..256usize {
+            self.shortcut[index] = self.shortcut_entry(index);
         }
     }
 
     fn build_node(&mut self, codes: &[Code], level: u32) -> Result<u16, String> {
         let first_right = codes
             .iter()
-            .position(|c| c.code & (1u32 << (31 - level)) != 0)
+            .position(|entry| entry.code & (1u32 << (31 - level)) != 0)
             .unwrap_or(codes.len());
         let (left, right) = codes.split_at(first_right);
         if left.is_empty() || right.is_empty() {
@@ -184,7 +184,7 @@ impl Tree {
 
 // newHuffmanTree
 fn new_huffman_tree(lengths: &[u8]) -> Result<Tree, String> {
-    let mut pairs: Vec<(u8, u16)> = lengths.iter().enumerate().map(|(i, &l)| (l, i as u16)).collect();
+    let mut pairs: Vec<(u8, u16)> = lengths.iter().enumerate().map(|(i, &length)| (length, i as u16)).collect();
     pairs.sort();
     let (mut code, mut length) = (0u32, 32u8);
     let mut codes = vec![Code::default(); lengths.len()];
@@ -196,15 +196,15 @@ fn new_huffman_tree(lengths: &[u8]) -> Result<Tree, String> {
         };
         code = code.wrapping_add(1u32.wrapping_shl(32 - length as u32));
     }
-    codes.sort_by_key(|c| c.code);
-    let mut t = Tree {
+    codes.sort_by_key(|entry| entry.code);
+    let mut tree = Tree {
         nodes: vec![Node::default(); codes.len()],
         next_node: 0,
         shortcut: [0; 256],
     };
-    let r = t.build_node(&codes, 0);
-    t.build_shortcut();
-    r.map(|_| t)
+    let root = tree.build_node(&codes, 0);
+    tree.build_shortcut();
+    root.map(|_| tree)
 }
 
 /// moveToFrontDecoder
@@ -212,10 +212,10 @@ struct Mtf(Vec<u8>);
 
 impl Mtf {
     fn decode(&mut self, n: usize) -> u8 {
-        let b = self.0[n];
+        let value = self.0[n];
         self.0.copy_within(0..n, 1);
-        self.0[0] = b;
-        b
+        self.0[0] = value;
+        value
     }
 }
 
@@ -227,11 +227,11 @@ struct Crc {
 
 // the table entry of a byte (polynomial 0x04c11db7, most significant bit first)
 fn crc_entry(i: u32) -> u32 {
-    (0..8).fold(i << 24, |c, _| {
-        if c & 0x8000_0000 != 0 {
-            (c << 1) ^ 0x04c1_1db7
+    (0..8).fold(i << 24, |crc, _| {
+        if crc & 0x8000_0000 != 0 {
+            (crc << 1) ^ 0x04c1_1db7
         } else {
-            c << 1
+            crc << 1
         }
     })
 }
@@ -239,27 +239,27 @@ fn crc_entry(i: u32) -> u32 {
 fn crc_table() -> &'static [u32; 256] {
     static T: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
     T.get_or_init(|| {
-        let mut t = [0u32; 256];
-        t.iter_mut().enumerate().for_each(|(i, e)| *e = crc_entry(i as u32));
-        t
+        let mut table = [0u32; 256];
+        table.iter_mut().enumerate().for_each(|(i, entry)| *entry = crc_entry(i as u32));
+        table
     })
 }
 
 impl Crc {
     fn update(&mut self, buffer: &[u8]) {
-        let t = crc_table();
-        let mut c = !self.val;
-        for &b in buffer {
-            c = (c << 8) ^ t[((c >> 24) as u8 ^ b) as usize];
+        let table = crc_table();
+        let mut crc = !self.val;
+        for &byte in buffer {
+            crc = (crc << 8) ^ table[((crc >> 24) as u8 ^ byte) as usize];
         }
-        self.val = !c;
+        self.val = !crc;
     }
 }
 
 // the entropy decoded block before the inverse BWT
 struct Block {
     tt: Vec<u32>,
-    c: [usize; 256],
+    counts: [usize; 256],
     orig_ptr: usize,
     want_crc: u32,
 }
@@ -272,8 +272,8 @@ fn read_symbols(br: &mut BitReader) -> Result<Vec<u8>, String> {
         if range_used & (1 << (15 - sym_range)) != 0 {
             let bits = br.read_bits(16);
             (0..16usize)
-                .filter(|s| bits & (1 << (15 - s)) != 0)
-                .for_each(|s| symbols.push((16 * sym_range + s) as u8));
+                .filter(|symbol| bits & (1 << (15 - symbol)) != 0)
+                .for_each(|symbol| symbols.push((16 * sym_range + symbol) as u8));
         }
     }
     if symbols.is_empty() {
@@ -287,14 +287,14 @@ fn read_selectors(br: &mut BitReader, num_trees: usize) -> Result<Vec<u8>, Strin
     let mut mtf = Mtf((0..num_trees as u8).collect());
     let mut index = Vec::with_capacity(num_selectors);
     for _ in 0..num_selectors {
-        let mut c = 0;
+        let mut count = 0;
         while br.read_bit() {
-            c += 1;
+            count += 1;
         }
-        if c >= num_trees {
+        if count >= num_trees {
             return Err(structural("tree index too large"));
         }
-        index.push(mtf.decode(c));
+        index.push(mtf.decode(count));
     }
     Ok(index)
 }
@@ -305,8 +305,8 @@ fn read_trees(br: &mut BitReader, num_trees: usize, alphabet: usize) -> Result<V
     for _ in 0..num_trees {
         // the code lengths are delta encoded from a 5 bit base value
         let mut length = br.read_bits(5) as i64;
-        for l in lengths.iter_mut() {
-            *l = next_length(br, &mut length)?;
+        for slot in lengths.iter_mut() {
+            *slot = next_length(br, &mut length)?;
         }
         trees.push(new_huffman_tree(&lengths)?);
     }
@@ -334,42 +334,42 @@ struct Entropy<'a> {
     block_size: usize,
 }
 
-fn decode_symbols(br: &mut BitReader, e: &Entropy, mtf: &mut Mtf, blk: &mut Block) -> Result<usize, String> {
-    let mut current = &e.trees[e.selectors[0] as usize];
+fn decode_symbols(br: &mut BitReader, entropy: &Entropy, mtf: &mut Mtf, blk: &mut Block) -> Result<usize, String> {
+    let mut current = &entropy.trees[entropy.selectors[0] as usize];
     let (mut selector_index, mut decoded) = (1usize, 0usize);
     let (mut repeat, mut repeat_power, mut buf_index) = (0usize, 0usize, 0usize);
     loop {
         if decoded == 50 {
-            current = next_tree(e, selector_index)?;
+            current = next_tree(entropy, selector_index)?;
             selector_index += 1;
             decoded = 0;
         }
-        let v = current.decode(br) as usize;
+        let symbol = current.decode(br) as usize;
         decoded += 1;
-        if v < 2 {
-            add_run(&mut repeat, &mut repeat_power, v)?;
+        if symbol < 2 {
+            add_run(&mut repeat, &mut repeat_power, symbol)?;
             continue;
         }
-        buf_index = flush_run(e, mtf, blk, buf_index, std::mem::take(&mut repeat))?;
-        if v == e.num_symbols - 1 {
+        buf_index = flush_run(entropy, mtf, blk, buf_index, std::mem::take(&mut repeat))?;
+        if symbol == entropy.num_symbols - 1 {
             return Ok(buf_index);
         }
-        let b = mtf.decode(v - 1);
-        if buf_index >= e.block_size {
+        let byte = mtf.decode(symbol - 1);
+        if buf_index >= entropy.block_size {
             return Err(structural("data exceeds block size"));
         }
-        blk.tt[buf_index] = b as u32;
-        blk.c[b as usize] += 1;
+        blk.tt[buf_index] = byte as u32;
+        blk.counts[byte as usize] += 1;
         buf_index += 1;
     }
 }
 
 // RUNA / RUNB: the bits of the run length
-fn add_run(repeat: &mut usize, power: &mut usize, v: usize) -> Result<(), String> {
+fn add_run(repeat: &mut usize, power: &mut usize, symbol: usize) -> Result<(), String> {
     if *repeat == 0 {
         *power = 1;
     }
-    *repeat += *power << v;
+    *repeat += *power << symbol;
     *power <<= 1;
     // the limit of 2 million comes from the bzip2 source
     if *repeat > 2 * 1024 * 1024 {
@@ -379,28 +379,28 @@ fn add_run(repeat: &mut usize, power: &mut usize, v: usize) -> Result<(), String
 }
 
 // the tree of the next group of 50 symbols
-fn next_tree<'a>(e: &Entropy<'a>, selector_index: usize) -> Result<&'a Tree, String> {
-    let Some(&sel) = e.selectors.get(selector_index) else {
+fn next_tree<'a>(entropy: &Entropy<'a>, selector_index: usize) -> Result<&'a Tree, String> {
+    let Some(&sel) = entropy.selectors.get(selector_index) else {
         return Err(structural("insufficient selector indices for number of symbols"));
     };
-    e.trees
+    entropy.trees
         .get(sel as usize)
         .ok_or_else(|| structural("tree selector out of range"))
 }
 
 // a complete run length: the last output symbol is replicated
-fn flush_run(e: &Entropy, mtf: &Mtf, blk: &mut Block, buf_index: usize, repeat: usize) -> Result<usize, String> {
+fn flush_run(entropy: &Entropy, mtf: &Mtf, blk: &mut Block, buf_index: usize, repeat: usize) -> Result<usize, String> {
     if repeat == 0 {
         return Ok(buf_index);
     }
-    if repeat > e.block_size - buf_index {
+    if repeat > entropy.block_size - buf_index {
         return Err(structural("repeats past end of block"));
     }
-    let b = mtf.0[0];
-    blk.c[b as usize] += repeat;
+    let byte = mtf.0[0];
+    blk.counts[byte as usize] += repeat;
     blk.tt[buf_index..buf_index + repeat]
         .iter_mut()
-        .for_each(|t| *t = b as u32);
+        .for_each(|entry| *entry = byte as u32);
     Ok(buf_index + repeat)
 }
 
@@ -426,22 +426,22 @@ fn read_block(br: &mut BitReader, block_size: usize) -> Result<(Block, usize), S
     let trees = read_trees(br, num_trees, num_symbols)?;
     match selectors.first() {
         None => return Err(structural("no tree selectors given")),
-        Some(&s) if s as usize >= trees.len() => return Err(structural("tree selector out of range")),
+        Some(&selector) if selector as usize >= trees.len() => return Err(structural("tree selector out of range")),
         _ => {}
     }
     let mut blk = Block {
         tt: vec![0u32; block_size],
-        c: [0; 256],
+        counts: [0; 256],
         orig_ptr,
         want_crc,
     };
-    let e = Entropy {
+    let entropy = Entropy {
         trees: &trees,
         selectors: &selectors,
         num_symbols,
         block_size,
     };
-    let n = decode_symbols(br, &e, &mut Mtf(symbols), &mut blk)?;
+    let n = decode_symbols(br, &entropy, &mut Mtf(symbols), &mut blk)?;
     if orig_ptr >= n {
         return Err(structural("origPtr out of bounds"));
     }
@@ -449,16 +449,16 @@ fn read_block(br: &mut BitReader, block_size: usize) -> Result<(Block, usize), S
 }
 
 // inverseBWT: the index of the first byte
-fn inverse_bwt(tt: &mut [u32], orig_ptr: usize, c: &mut [usize; 256]) -> u32 {
+fn inverse_bwt(tt: &mut [u32], orig_ptr: usize, counts: &mut [usize; 256]) -> u32 {
     let mut sum = 0;
-    for e in c.iter_mut() {
-        sum += *e;
-        *e = sum - *e;
+    for count in counts.iter_mut() {
+        sum += *count;
+        *count = sum - *count;
     }
     for i in 0..tt.len() {
-        let b = (tt[i] & 0xff) as usize;
-        tt[c[b]] |= (i as u32) << 8;
-        c[b] += 1;
+        let byte = (tt[i] & 0xff) as usize;
+        tt[counts[byte]] |= (i as u32) << 8;
+        counts[byte] += 1;
     }
     tt[orig_ptr] >> 8
 }
@@ -467,24 +467,24 @@ fn inverse_bwt(tt: &mut [u32], orig_ptr: usize, c: &mut [usize; 256]) -> u32 {
 fn run_length_decode(tt: &[u32], mut t_pos: u32) -> Vec<u8> {
     let (mut out, mut byte_repeats, mut last): (Vec<u8>, u32, i32) = (Vec::new(), 0, -1);
     for _ in 0..tt.len() {
-        let v = tt[t_pos as usize];
-        let b = v as u8;
-        t_pos = v >> 8;
+        let value = tt[t_pos as usize];
+        let byte = value as u8;
+        t_pos = value >> 8;
         if byte_repeats == 3 {
             byte_repeats = 0;
-            if b > 0 {
-                out.extend(std::iter::repeat_n(last as u8, b as usize));
+            if byte > 0 {
+                out.extend(std::iter::repeat_n(last as u8, byte as usize));
                 last = -1;
             }
             continue;
         }
-        if last == b as i32 {
+        if last == byte as i32 {
             byte_repeats += 1;
         } else {
-            last = b as i32;
+            last = byte as i32;
             byte_repeats = 0;
         }
-        out.push(b);
+        out.push(byte);
     }
     out
 }
@@ -507,14 +507,14 @@ pub(crate) fn decompress_block(block_size: usize, source: &[u8], start: u32) -> 
     br.read_bits64(start);
     let (mut blk, n) = match read_block(&mut br, block_size) {
         Ok(x) => x,
-        Err(e) => {
+        Err(error) => {
             return Decoded {
                 data: Vec::new(),
-                err: Some(e),
+                err: Some(error),
             }
         }
     };
-    let t_pos = inverse_bwt(&mut blk.tt[..n], blk.orig_ptr, &mut blk.c);
+    let t_pos = inverse_bwt(&mut blk.tt[..n], blk.orig_ptr, &mut blk.counts);
     let data = run_length_decode(&blk.tt[..n], t_pos);
     let mut crc = Crc::default();
     crc.update(&data);

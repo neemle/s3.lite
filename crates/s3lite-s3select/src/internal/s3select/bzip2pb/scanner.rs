@@ -54,17 +54,17 @@ fn trim_empty_file(buffer: &[u8]) -> Option<&[u8]> {
         return None;
     }
     let off = 14 + usize::from(offset > 0);
-    let l = buffer.len();
-    if l < off || parse_header(&buffer[l - off..]).is_err() {
+    let length = buffer.len();
+    if length < off || parse_header(&buffer[length - off..]).is_err() {
         return None;
     }
-    Some(&buffer[..l - off])
+    Some(&buffer[..length - off])
 }
 
 fn trim_trailing_empty_files(mut buffer: &[u8]) -> (&[u8], usize) {
     let mut n = 0;
-    while let Some(b) = trim_empty_file(buffer) {
-        buffer = b;
+    while let Some(trimmed) = trim_empty_file(buffer) {
+        buffer = trimmed;
         n += 1;
     }
     (buffer, n)
@@ -75,9 +75,9 @@ fn handle_skipped_eos(buffer: &[u8], byte_offset: usize) -> Option<(usize, u32, 
     if byte_offset <= 4 {
         return None;
     }
-    let l = buffer.len();
-    let new_size = parse_header(&buffer[l - 4..]).ok()?;
-    let (trimmed, n) = trim_trailing_empty_files(&buffer[..l - 4]);
+    let length = buffer.len();
+    let new_size = parse_header(&buffer[length - 4..]).ok()?;
+    let (trimmed, n) = trim_trailing_empty_files(&buffer[..length - 4]);
     let (trailer, size, offset) = bitstream::find_trailing_magic_and_crc(trimmed, &EOS_MAGIC);
     if size != 10 {
         return None;
@@ -133,8 +133,8 @@ impl<R: Read> Scanner<R> {
                 return false;
             }
             Ok(n) => n,
-            Err(e) => {
-                self.err = Some(format!("failed to read stream header: {e}"));
+            Err(error) => {
+                self.err = Some(format!("failed to read stream header: {error}"));
                 return false;
             }
         };
@@ -144,8 +144,8 @@ impl<R: Read> Scanner<R> {
         }
         match parse_header(&header) {
             Ok(size) => self.stream_block_size = size,
-            Err(e) => {
-                self.err = Some(e);
+            Err(error) => {
+                self.err = Some(error);
                 return false;
             }
         }
@@ -168,10 +168,10 @@ impl<R: Read> Scanner<R> {
                     self.src_eof = true;
                 }
                 Ok(n) => self.buf.truncate(old + n),
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => self.buf.truncate(old),
-                Err(e) => {
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => self.buf.truncate(old),
+                Err(error) => {
                     self.buf.truncate(old);
-                    self.err = Some(e.to_string());
+                    self.err = Some(error.to_string());
                     return false;
                 }
             }

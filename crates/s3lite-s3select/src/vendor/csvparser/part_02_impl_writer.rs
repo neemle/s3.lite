@@ -3,9 +3,9 @@ use crate::prelude::*;
 use super::*;
 
 impl<'a> Writer<'a> {
-    pub(super) fn put(&mut self, c: char) {
-        let mut t = [0u8; 4];
-        self.buf.extend_from_slice(c.encode_utf8(&mut t).as_bytes());
+    pub(super) fn put(&mut self, character: char) {
+        let mut buffer = [0u8; 4];
+        self.buf.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
     }
 
     /// Write writes a single CSV record to w along with any necessary quoting.
@@ -39,24 +39,24 @@ impl<'a> Writer<'a> {
     fn write_quoted(&mut self, field: &str) {
         // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
         self.put(self.quote);
-        for c in field.chars() {
-            self.put_quoted_char(c);
+        for character in field.chars() {
+            self.put_quoted_char(character);
         }
         self.put(self.quote);
     }
 
-    fn put_quoted_char(&mut self, c: char) {
-        if c == self.quote {
+    fn put_quoted_char(&mut self, character: char) {
+        if character == self.quote {
             self.put(self.quote_escape);
-            self.put(c);
-        } else if c == '\r' {
+            self.put(character);
+        } else if character == '\r' {
             if !self.use_crlf {
-                self.put(c);
+                self.put(character);
             }
-        } else if c == '\n' && self.use_crlf {
+        } else if character == '\n' && self.use_crlf {
             self.buf.extend_from_slice(b"\r\n");
         } else {
-            self.put(c);
+            self.put(character);
         }
     }
 
@@ -64,10 +64,10 @@ impl<'a> Writer<'a> {
     /// To check if an error occurred during the Flush, call Error.
     pub fn flush_pending(&mut self) {
         if self.err.is_none() && !self.buf.is_empty() {
-            if let Err(e) = self.w.write_all(&self.buf) {
-                self.err = Some(e);
-            } else if let Err(e) = self.w.flush() {
-                self.err = Some(e);
+            if let Err(error) = self.w.write_all(&self.buf) {
+                self.err = Some(error);
+            } else if let Err(error) = self.w.flush() {
+                self.err = Some(error);
             }
         }
         self.buf.clear();
@@ -76,7 +76,7 @@ impl<'a> Writer<'a> {
     /// Error reports any error that has occurred during a previous Write or Flush.
     pub fn error(&mut self) -> Result<()> {
         match self.err.take() {
-            Some(e) => Err(Error::new(e)),
+            Some(error) => Err(Error::new(error)),
             None => Ok(()),
         }
     }

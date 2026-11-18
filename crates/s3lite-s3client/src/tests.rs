@@ -12,14 +12,14 @@ fn utc(text: &str) -> Timestamp {
 
 #[test]
 fn retryable_statuses_and_codes() {
-    for s in [408u16, 429, 499, 500, 502, 503, 504, 520] {
-        assert!(is_http_status_retryable(s), "{}", s);
+    for status in [408u16, 429, 499, 500, 502, 503, 504, 520] {
+        assert!(is_http_status_retryable(status), "{}", status);
     }
-    for s in [200u16, 301, 400, 403, 404, 409, 501, 505] {
-        assert!(!is_http_status_retryable(s), "{}", s);
+    for status in [200u16, 301, 400, 403, 404, 409, 501, 505] {
+        assert!(!is_http_status_retryable(status), "{}", status);
     }
-    for c in ["RequestError", "RequestTimeout", "Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestThrottled", "InternalError", "ExpiredToken", "ExpiredTokenException", "SlowDown"] {
-        assert!(is_s3_code_retryable(c), "{}", c);
+    for code in ["RequestError", "RequestTimeout", "Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestThrottled", "InternalError", "ExpiredToken", "ExpiredTokenException", "SlowDown"] {
+        assert!(is_s3_code_retryable(code), "{}", code);
     }
     assert!(!is_s3_code_retryable("AccessDenied"));
     assert!(!is_s3_code_retryable(""));
@@ -39,8 +39,8 @@ fn request_errors_are_classified_by_kind() {
 
 #[test]
 fn request_errors_are_classified_by_message() {
-    for m in ["connection closed before message completed", "Connection reset by peer", "unexpected EOF", "broken pipe", "request timed out", "TLS handshake timeout"] {
-        assert!(is_request_error_retryable(&anyhow::anyhow!(m)), "{}", m);
+    for message in ["connection closed before message completed", "Connection reset by peer", "unexpected EOF", "broken pipe", "request timed out", "TLS handshake timeout"] {
+        assert!(is_request_error_retryable(&anyhow::anyhow!(message)), "{}", message);
     }
     assert!(!is_request_error_retryable(&anyhow::anyhow!("context canceled while reading")));
     assert!(!is_request_error_retryable(&anyhow::anyhow!("context deadline exceeded: timed out")));
@@ -53,19 +53,19 @@ fn request_errors_are_classified_by_message() {
 #[tokio::test]
 async fn reqwest_errors_are_classified_by_their_flags() {
     // builder error: never retried
-    let e = reqwest::Client::new().get("http://[bad").build().unwrap_err();
-    assert!(!is_request_error_retryable(&anyhow::Error::new(e)));
+    let error = reqwest::Client::new().get("http://[bad").build().unwrap_err();
+    assert!(!is_request_error_retryable(&anyhow::Error::new(error)));
     // timeout: retried (a listener that accepts and never answers)
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/", l.local_addr().unwrap());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
     let keep = tokio::spawn(async move {
-        let (s, _) = l.accept().await.unwrap();
+        let (stream, _) = listener.accept().await.unwrap();
         tokio::time::sleep(Duration::from_secs(5)).await;
-        drop(s);
+        drop(stream);
     });
-    let e = reqwest::Client::builder().timeout(Duration::from_millis(100)).build().unwrap().get(&url).send().await.unwrap_err();
-    assert!(e.is_timeout());
-    assert!(is_request_error_retryable(&anyhow::Error::new(e)));
+    let error = reqwest::Client::builder().timeout(Duration::from_millis(100)).build().unwrap().get(&url).send().await.unwrap_err();
+    assert!(error.is_timeout());
+    assert!(is_request_error_retryable(&anyhow::Error::new(error)));
     keep.abort();
 }
 
@@ -124,23 +124,23 @@ fn header_keys_are_canonicalised() {
 
 #[test]
 fn argument_errors_are_error_responses() {
-    for (e, code, status) in [(err_invalid_argument("x"), "InvalidArgument", 400), (err_invalid_bucket_name("x"), "InvalidBucketName", 400), (err_invalid_object_name("x"), "NoSuchKey", 404)] {
-        let er = to_error_response(&e);
+    for (element, code, status) in [(err_invalid_argument("x"), "InvalidArgument", 400), (err_invalid_bucket_name("x"), "InvalidBucketName", 400), (err_invalid_object_name("x"), "NoSuchKey", 404)] {
+        let er = to_error_response(&element);
         assert_eq!((er.code.as_str(), er.status_code, er.message.as_str(), er.request_id.as_str()), (code, status, "x", "s3.lite"));
     }
-    let u = err_unexpected_eof(3, 10, "b", "o");
-    assert_eq!((u.code.as_str(), u.status_code, u.bucket_name.as_str(), u.key.as_str()), ("UnexpectedEOF", 400, "b", "o"));
-    assert_eq!(u.message, "Data read 3 is not equal to the size 10 of the input Reader.");
+    let error = err_unexpected_eof(3, 10, "b", "o");
+    assert_eq!((error.code.as_str(), error.status_code, error.bucket_name.as_str(), error.key.as_str()), ("UnexpectedEOF", 400, "b", "o"));
+    assert_eq!(error.message, "Data read 3 is not equal to the size 10 of the input Reader.");
     assert!(check_bucket("ab").is_err() && check_bucket("abc").is_ok());
     assert!(check_object("").is_err() && check_object("o").is_ok());
 }
 
 #[test]
 fn object_info_rejects_a_bad_content_length() {
-    let mut h = reqwest::header::HeaderMap::new();
-    h.insert("content-length", "12x".parse().unwrap());
-    let e = to_object_info("b", "o", &h).unwrap_err();
-    let er = to_error_response(&e);
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("content-length", "12x".parse().unwrap());
+    let error = to_object_info("b", "o", &headers).unwrap_err();
+    let er = to_error_response(&error);
     assert_eq!((er.code.as_str(), er.bucket_name.as_str(), er.key.as_str()), ("InternalError", "b", "o"));
     assert!(er.message.starts_with("Content-Length is not an integer"), "{}", er.message);
     // no headers at all: size is unknown
@@ -148,7 +148,7 @@ fn object_info_rejects_a_bad_content_length() {
     assert_eq!(i.size, -1);
     assert!(i.last_modified.is_zero());
     assert!(i.restore.is_none());
-    let hm = header_map_of(&h);
+    let hm = header_map_of(&headers);
     assert_eq!(hm.get_value("Content-Length"), "12x");
 }
 
@@ -157,19 +157,19 @@ fn request_meta_builders_accumulate() {
     let mut hm = std::collections::HashMap::new();
     hm.insert("B".to_string(), vec!["2".to_string(), "3".to_string()]);
     hm.insert("A".to_string(), vec!["1".to_string()]);
-    let m = ReqMeta::new("bucket", "obj").q("k", "v").h("H", "x").header_map(&hm).xml_body(b"<a/>".to_vec());
-    assert_eq!((m.bucket.as_str(), m.object.as_str()), ("bucket", "obj"));
-    assert_eq!(m.query, vec![("k".to_string(), "v".to_string())]);
-    assert_eq!(m.headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>(), ["H=x", "A=1", "B=2", "B=3"]);
-    assert_eq!(m.md5, "8BnumgOXiv+fm3jQ3fPttw==");
-    assert_eq!(m.sha256.len(), 64);
-    assert_eq!(&m.body[..], b"<a/>");
+    let meta = ReqMeta::new("bucket", "obj").query("k", "v").header("H", "x").header_map(&hm).xml_body(b"<a/>".to_vec());
+    assert_eq!((meta.bucket.as_str(), meta.object.as_str()), ("bucket", "obj"));
+    assert_eq!(meta.query, vec![("k".to_string(), "v".to_string())]);
+    assert_eq!(meta.headers.iter().map(|(k, value)| format!("{k}={value}")).collect::<Vec<_>>(), ["H=x", "A=1", "B=2", "B=3"]);
+    assert_eq!(meta.md5, "8BnumgOXiv+fm3jQ3fPttw==");
+    assert_eq!(meta.sha256.len(), 64);
+    assert_eq!(&meta.body[..], b"<a/>");
 }
 
 fn inner(endpoint: &str, secure: bool, region: &str, lookup: BucketLookupType) -> ClientInner {
     let (scheme, host) = (if secure { "https" } else { "http" }, endpoint);
     let (host, path) = match host.split_once('/') {
-        Some((h, p)) => (h.to_string(), format!("/{p}")),
+        Some((host, port)) => (host.to_string(), format!("/{port}")),
         None => (host.to_string(), String::new()),
     };
     ClientInner::new(
@@ -207,11 +207,11 @@ fn static_creds() -> credentials::Value {
 }
 
 /// Signs `GET bkt/o` with the `us-east-1` V4 signer; returns the URL and the Authorization header.
-fn signed_get(c: &ClientInner) -> (String, Option<String>) {
+fn signed_get(client: &ClientInner) -> (String, Option<String>) {
     let creds = static_creds();
     let metadata = ReqMeta::new("bkt", "o");
-    let (url, headers) = c.prepare("GET", &metadata, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
-    (url, headers.into_iter().find(|(k, _)| k == "Authorization").map(|(_, v)| v))
+    let (url, headers) = client.prepare("GET", &metadata, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
+    (url, headers.into_iter().find(|(k, _)| k == "Authorization").map(|(_, value)| value))
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn signing_covers_the_payload_hash_header_over_https() {
     assert_eq!(url, "https://example.com:443/bkt/o");
     let auth = headers.iter().find(|(k, _)| k == "Authorization").unwrap();
     assert!(auth.1.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"), "{}", auth.1);
-    assert!(headers.iter().any(|(k, v)| k == "X-Amz-Content-Sha256" && v == "UNSIGNED-PAYLOAD"));
+    assert!(headers.iter().any(|(k, value)| k == "X-Amz-Content-Sha256" && value == "UNSIGNED-PAYLOAD"));
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn v2_signing_uses_the_resource_path_with_the_bucket_for_virtual_host_style() {
     let virt = inner("s3.amazonaws.com", true, "us-east-1", BUCKET_LOOKUP_AUTO);
     let (url, headers) = virt.prepare("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &v2), "");
     assert_eq!(url, "https://bkt.s3.amazonaws.com/o");
-    assert!(headers.iter().any(|(k, v)| k == "Authorization" && v.starts_with("AWS AK:")));
+    assert!(headers.iter().any(|(k, value)| k == "Authorization" && value.starts_with("AWS AK:")));
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn an_md5_on_the_meta_becomes_a_header() {
     let creds = static_creds();
     let mut with_md5 = ReqMeta::new("bkt", "o");
     with_md5.md5 = "abc".into();
-    assert!(https.prepare("PUT", &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, v)| k == "Content-Md5" && v == "abc"));
+    assert!(https.prepare("PUT", &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, value)| k == "Content-Md5" && value == "abc"));
 }
 
 #[test]
@@ -310,9 +310,9 @@ fn checksum_of_an_unknown_type_is_empty() {
 #[test]
 fn list_results_decode_url_encoding_and_synthesise_markers() {
     let body = b"<ListBucketResult><EncodingType>url</EncodingType><IsTruncated>true</IsTruncated><Contents><Key>b%20c</Key></Contents><CommonPrefixes><Prefix>a%2F</Prefix></CommonPrefixes></ListBucketResult>";
-    let r = parse_list_result(body, "bkt", false).unwrap();
-    assert_eq!(r.contents[0].key, "b c");
-    assert_eq!(r.next_continuation_token, "b c", "greater of last key and last prefix");
+    let result = parse_list_result(body, "bkt", false).unwrap();
+    assert_eq!(result.contents[0].key, "b c");
+    assert_eq!(result.next_continuation_token, "b c", "greater of last key and last prefix");
     let v2 = parse_list_result(body, "bkt", true).unwrap();
     assert_eq!(v2.next_continuation_token, "");
     let plain = parse_list_result(b"<ListBucketResult><Contents><Key>b%20c</Key></Contents></ListBucketResult>", "bkt", true).unwrap();
@@ -325,11 +325,11 @@ fn list_results_decode_url_encoding_and_synthesise_markers() {
 #[test]
 fn part_number_and_kms_header_helpers() {
     assert!(check_part_number(1).is_ok() && check_part_number(10000).is_ok());
-    let e = check_part_number(10001).unwrap_err();
-    assert_eq!(to_error_response(&e).message, "Too many parts for the multipart upload");
-    let mut h = vec![("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id".to_string(), "k".to_string()), ("X-Other".to_string(), "v".to_string())];
-    drop_kms_key_for_amazon("s3.amazonaws.com", &mut h);
-    assert_eq!(h, vec![("X-Other".to_string(), "v".to_string())]);
+    let error = check_part_number(10001).unwrap_err();
+    assert_eq!(to_error_response(&error).message, "Too many parts for the multipart upload");
+    let mut headers = vec![("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id".to_string(), "k".to_string()), ("X-Other".to_string(), "v".to_string())];
+    drop_kms_key_for_amazon("s3.amazonaws.com", &mut headers);
+    assert_eq!(headers, vec![("X-Other".to_string(), "v".to_string())]);
     let mut kept = vec![("x-amz-server-side-encryption-aws-kms-key-id".to_string(), "k".to_string())];
     drop_kms_key_for_amazon("play.example.com:9000", &mut kept);
     assert_eq!(kept.len(), 1, "only amazon endpoints reject the key id");
@@ -337,10 +337,10 @@ fn part_number_and_kms_header_helpers() {
 
 #[tokio::test]
 async fn reading_into_an_empty_buffer_reads_nothing() {
-    let mut r = std::io::Cursor::new(vec![1u8, 2, 3]);
-    assert_eq!(read_some(&mut r, &mut []).await.unwrap(), 0);
+    let mut reader = std::io::Cursor::new(vec![1u8, 2, 3]);
+    assert_eq!(read_some(&mut reader, &mut []).await.unwrap(), 0);
     let mut one = [0u8; 1];
-    assert_eq!(read_some(&mut r, &mut one).await.unwrap(), 1);
+    assert_eq!(read_some(&mut reader, &mut one).await.unwrap(), 1);
     let mut empty = std::io::Cursor::new(Vec::<u8>::new());
     assert_eq!(read_some(&mut empty, &mut one).await.unwrap(), 0, "end of stream reads as zero bytes");
 }
@@ -350,21 +350,21 @@ fn helper_thread_panics_become_errors() {
     use crate::pkg::credentials::{on_helper_thread, HttpResp};
     let ok = || HttpResp { status: 204, body: vec![] };
     assert_eq!(on_helper_thread(Box::new(move || Ok(ok()))).unwrap().status, 204);
-    let e = on_helper_thread(Box::new(|| panic!("static message"))).unwrap_err();
-    assert!(e.to_string().contains("helper thread panicked: static message"), "{}", e);
+    let error = on_helper_thread(Box::new(|| panic!("static message"))).unwrap_err();
+    assert!(error.to_string().contains("helper thread panicked: static message"), "{}", error);
     let seven = std::hint::black_box(7);
-    let e = on_helper_thread(Box::new(move || panic!("formatted {seven}"))).unwrap_err();
-    assert!(e.to_string().contains("formatted 7"), "{}", e);
-    let e = on_helper_thread(Box::new(|| std::panic::panic_any(42u8))).unwrap_err();
-    assert!(e.to_string().contains("non-string panic payload"), "{}", e);
+    let error = on_helper_thread(Box::new(move || panic!("formatted {seven}"))).unwrap_err();
+    assert!(error.to_string().contains("formatted 7"), "{}", error);
+    let error = on_helper_thread(Box::new(|| std::panic::panic_any(42u8))).unwrap_err();
+    assert!(error.to_string().contains("non-string panic payload"), "{}", error);
     assert_eq!(on_helper_thread(Box::new(|| Err(anyhow::anyhow!("job error")))).unwrap_err().to_string(), "job error");
 }
 
 #[test]
 fn error_responses_for_statuses_outside_the_http_range() {
-    let e = resp_to_error(42, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
-    assert_eq!((e.code.as_str(), e.message.as_str(), e.status_code, e.bucket_name.as_str()), ("42", "42", 42, "bkt"));
+    let error = resp_to_error(42, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    assert_eq!((error.code.as_str(), error.message.as_str(), error.status_code, error.bucket_name.as_str()), ("42", "42", 42, "bkt"));
     // a valid status without a canonical reason keeps the bare number in front
-    let e = resp_to_error(299, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
-    assert_eq!(e.code, "299");
+    let error = resp_to_error(299, &reqwest::header::HeaderMap::new(), b"", "bkt", "");
+    assert_eq!(error.code, "299");
 }

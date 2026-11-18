@@ -9,14 +9,14 @@ use std::io::Read;
 // (GNU AGPLv3, see original source header)
 
 /// bytes.Index
-fn bytes_index(s: &[u8], sep: &[u8]) -> isize {
+fn bytes_index(bytes: &[u8], sep: &[u8]) -> isize {
     if sep.is_empty() {
         return 0;
     }
-    if s.len() < sep.len() {
+    if bytes.len() < sep.len() {
         return -1;
     }
-    match s.windows(sep.len()).position(|w| w == sep) {
+    match bytes.windows(sep.len()).position(|w| w == sep) {
         Some(i) => i as isize,
         None => -1,
     }
@@ -33,9 +33,9 @@ pub(crate) struct RecordTransform {
 
 impl Read for RecordTransform {
     /// Read: Go's (n, err) pair maps to Ok(n) / Err(err); io.EOF is Ok(0).
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let rr = self;
-        let n = rr.fill(p)?;
+        let n = rr.fill(buffer)?;
         if n == 0 {
             // err != nil (io.EOF): return n, err
             return Ok(n);
@@ -48,30 +48,30 @@ impl Read for RecordTransform {
 
         // Change record delimiters to newline.
         if rr.record_delimiter.len() == 1 {
-            replace_delimiter(p, &rr.record_delimiter);
+            replace_delimiter(buffer, &rr.record_delimiter);
             return Ok(n);
         }
 
         // 2 characters...
-        let n = collapse_delimiter(p, &rr.record_delimiter, n);
-        Ok(rr.finish_split_delimiter(p, n))
+        let n = collapse_delimiter(buffer, &rr.record_delimiter, n);
+        Ok(rr.finish_split_delimiter(buffer, n))
     }
 }
 
 impl RecordTransform {
     // reads the next bytes of the input into `p`, after the byte kept from the previous read (if any)
-    fn fill(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+    fn fill(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if !self.use_one_byte {
-            return self.reader.read(p);
+            return self.reader.read(buffer);
         }
-        p[0] = self.one_byte[0];
+        buffer[0] = self.one_byte[0];
         self.use_one_byte = false;
-        Ok(self.reader.read(&mut p[1..])? + 1)
+        Ok(self.reader.read(&mut buffer[1..])? + 1)
     }
 
     // A two-byte delimiter may be cut in half at the end of the block: look at the next byte to find out.
-    fn finish_split_delimiter(&mut self, p: &mut [u8], n: usize) -> usize {
-        if p[n - 1] != self.record_delimiter[0] {
+    fn finish_split_delimiter(&mut self, buffer: &mut [u8], n: usize) -> usize {
+        if buffer[n - 1] != self.record_delimiter[0] {
             return n;
         }
 
@@ -82,7 +82,7 @@ impl RecordTransform {
         }
 
         if self.one_byte[0] == self.record_delimiter[1] {
-            p[n - 1] = b'\n';
+            buffer[n - 1] = b'\n';
             return n;
         }
 
@@ -92,32 +92,32 @@ impl RecordTransform {
 }
 
 // every occurrence of the one-byte record delimiter becomes a newline
-fn replace_delimiter(p: &mut [u8], delimiter: &[u8]) {
+fn replace_delimiter(buffer: &mut [u8], delimiter: &[u8]) {
     let mut index: usize = 0;
-    while index < p.len() {
-        let i = bytes_index(&p[index..], delimiter);
+    while index < buffer.len() {
+        let i = bytes_index(&buffer[index..], delimiter);
         if i < 0 {
             break;
         }
         index += i as usize;
-        p[index] = b'\n';
+        buffer[index] = b'\n';
     }
 }
 
 // every two-byte record delimiter becomes one newline; returns the shortened length `n` of the data.
 // p = append(p[:idx+1], p[idx+2:]...) shrinks the slice in place; plen tracks len(p).
-fn collapse_delimiter(p: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
-    let mut plen: usize = p.len();
+fn collapse_delimiter(buffer: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
+    let mut plen: usize = buffer.len();
     let mut index: usize = 0;
     while index < plen {
-        let i = bytes_index(&p[index..plen], delimiter);
+        let i = bytes_index(&buffer[index..plen], delimiter);
         if i < 0 {
             break;
         }
         index += i as usize;
 
-        p[index] = b'\n';
-        p.copy_within(index + 2..plen, index + 1);
+        buffer[index] = b'\n';
+        buffer.copy_within(index + 2..plen, index + 1);
         plen -= 1;
         n -= 1;
     }
