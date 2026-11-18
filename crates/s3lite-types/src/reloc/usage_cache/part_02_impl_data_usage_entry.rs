@@ -175,19 +175,21 @@ impl DataUsageCache {
     }
 
     // compactLeaves compacts the leaves with the fewest objects first until `remove` children are gone.
-    fn compact_leaves(&mut self, mut leaves: Vec<CompactLeaf>, path: &DataUsageHash, mut remove: i64, compact_self: bool) {
+    fn compact_leaves(&mut self, leaves: Vec<CompactLeaf>, path: &DataUsageHash, mut remove: i64, compact_self: bool) {
         let data_usage_cache = self;
-        while remove > 0 && leaves.len() > 0 {
-            // Remove top entry.
-            let candidate = leaves[0].path.clone();
+        for leaf in leaves {
+            if remove <= 0 {
+                break;
+            }
+            let candidate = leaf.path;
             if candidate == *path && !compact_self {
                 // We should be the biggest,
                 // if we cannot compact ourself, we are done.
                 break;
             }
             let removing = data_usage_cache.total_children_rec(&candidate.key());
+            // An earlier compaction may have removed this entry together with its parent.
             let Some(mut flat) = data_usage_cache.size_recursive(&candidate.key()) else {
-                leaves.remove(0);
                 continue;
             };
             // Appears to be printed with _S3LITE_SERVER_DEBUG=off
@@ -197,9 +199,8 @@ impl DataUsageCache {
             data_usage_cache.delete_recursive(&candidate);
             data_usage_cache.replace_hashed(&candidate, None, flat);
 
-            // Remove top entry and subtract removed children.
+            // Subtract removed children.
             remove -= removing as i64;
-            leaves.remove(0);
         }
     }
 

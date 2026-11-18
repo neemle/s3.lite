@@ -189,19 +189,12 @@ impl DataUsageEntry {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let z = self;
         let mut remaining = bytes;
-        let mut zb0001_len: u32 = 9;
-        let omit_all_tier_stats = z.all_tier_stats.is_none();
-        if omit_all_tier_stats {
-            zb0001_len -= 1;
-        }
-        remaining = msgp::append_map_header(remaining, zb0001_len);
+        // "ats" is omitted while there are no tier statistics
+        remaining = msgp::append_map_header(remaining, if z.all_tier_stats.is_some() { 9 } else { 8 });
         remaining = z.marshal_counters(remaining);
-        if !omit_all_tier_stats {
+        if let Some(tier_stats) = z.all_tier_stats.as_ref() {
             remaining = msgp::append_string(remaining, "ats");
-            remaining = match z.all_tier_stats.as_ref() {
-                None => msgp::append_nil(remaining),
-                Some(zv2) => zv2.marshal_msg(remaining),
-            };
+            remaining = tier_stats.marshal_msg(remaining);
         }
         remaining = msgp::append_string(remaining, "c");
         remaining = msgp::append_bool(remaining, *(&z.compacted));
@@ -246,7 +239,7 @@ impl DataUsageEntry {
             "vh" => msgp::wrap(z.obj_versions.unmarshal_msg(bytes), &["ObjVersions"]),
             "ats" => {
                 seen_all_tier_stats = true;
-                z.read_all_tier_stats(bytes)
+                msgp::read_opt_box(bytes, &mut z.all_tier_stats, &["AllTierStats"], AllTierStats::unmarshal_msg)
             }
             "c" => read_field(bytes, &["Compacted"], msgp::read_bool_bytes, |value| z.compacted = value),
             _ => msgp::wrap(msgp::skip(bytes), &[]),
@@ -257,27 +250,6 @@ impl DataUsageEntry {
         }
         Ok(bytes)
     }
-
-    fn read_all_tier_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        if msgp::is_nil(bytes) {
-            let rest = msgp::read_nil_bytes(bytes)?;
-            self.all_tier_stats = None;
-            return Ok(rest);
-        }
-        let mut zv4 = msgp::opt_box_default(&self.all_tier_stats);
-        let rest = msgp::wrap(zv4.unmarshal_msg(bytes), &["AllTierStats"])?;
-        self.all_tier_stats = Some(Box::new(zv4));
-        Ok(rest)
-    }
-}
-
-impl DataUsageHash {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
-        let mut remaining = bytes;
-        remaining = msgp::append_string(remaining, &self.0);
-        remaining
-    }
-
 }
 
 impl SizeHistogram {
@@ -438,8 +410,6 @@ impl DataUsageEntryV6 {
 impl DataUsageEntryV7 {
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        // clearomitted: a key that is absent decodes as the zero value (the allTierStats pointer is `omitempty`)
-        z.all_tier_stats = None;
         read_map_fields(bytes, |field, bytes| match field {
             "ch" => usage_read_children(bytes).map(|(value, rest)| {
                 z.children = value;
@@ -448,25 +418,11 @@ impl DataUsageEntryV7 {
             "sz" => read_field(bytes, &["Size"], msgp::read_int64_bytes, |value| z.size = value),
             "os" => read_field(bytes, &["Objects"], msgp::read_uint64_bytes, |value| z.objects = value),
             "vs" => read_field(bytes, &["Versions"], msgp::read_uint64_bytes, |version| z.versions = version),
-            "dms" => read_field(bytes, &["DeleteMarkers"], msgp::read_uint64_bytes, |value| z.delete_markers = value),
             "szs" => msgp::wrap(z.obj_sizes.unmarshal_msg(bytes), &["ObjSizes"]),
-            "vh" => msgp::wrap(z.obj_versions.unmarshal_msg(bytes), &["ObjVersions"]),
-            "ats" => z.read_all_tier_stats(bytes),
             "c" => read_field(bytes, &["Compacted"], msgp::read_bool_bytes, |value| z.compacted = value),
+            // "dms", "vh" and "ats" are not migrated (see DataUsageEntryV7)
             _ => msgp::wrap(msgp::skip(bytes), &[]),
         })
-    }
-
-    fn read_all_tier_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        if msgp::is_nil(bytes) {
-            let rest = msgp::wrap(msgp::read_nil_bytes(bytes), &["AllTierStats"])?;
-            self.all_tier_stats = None;
-            return Ok(rest);
-        }
-        let mut all_tier_stats = AllTierStats::default();
-        let rest = msgp::wrap(all_tier_stats.unmarshal_msg(bytes), &["AllTierStats"])?;
-        self.all_tier_stats = Some(Box::new(all_tier_stats));
-        Ok(rest)
     }
 }
 

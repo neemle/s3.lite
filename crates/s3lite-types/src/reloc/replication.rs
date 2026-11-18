@@ -544,10 +544,13 @@ impl XferStats {
     }
 }
 
+// The number of samples the average rate of a transfer statistic covers.
+const XFER_RATE_WINDOW: i64 = 50;
+
 pub fn new_xfer_stats() -> XferStats {
     XferStats {
         measure: Some(new_rate_measurement(Timestamp::now())),
-        sma: Some(new_sma(50)),
+        sma: Some(new_sma(XFER_RATE_WINDOW)),
         ..Default::default()
     }
 }
@@ -559,11 +562,7 @@ impl XferStats {
     }
 
     pub fn curr(&self) -> f64 {
-        let receiver = self;
-        if receiver.measure.is_none() {
-            return 0.0;
-        }
-        receiver.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second()
+        self.measure.as_ref().map_or(0.0, |measure| measure.get_exp_moving_avg_bytes_per_second())
     }
 
     pub fn merge(&self, other: &XferStats) -> XferStats {
@@ -605,13 +604,13 @@ impl XferStats {
     // Add a new transfer
     pub fn add_size(&mut self, size: i64, _t: Duration) {
         let receiver = self;
-        if receiver.measure.is_none() {
-            receiver.measure = Some(new_rate_measurement(Timestamp::now()));
-        }
-        receiver.measure.as_ref().unwrap().increment_bytes(size as u64);
-        receiver.curr = receiver.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second();
-        receiver.sma.as_mut().unwrap().add_sample(receiver.curr);
-        receiver.avg = receiver.sma.as_ref().unwrap().simple_moving_avg();
+        // Statistics that came from a peer or from a merge have neither: they start here.
+        let measure = receiver.measure.get_or_insert_with(|| new_rate_measurement(Timestamp::now()));
+        measure.increment_bytes(size as u64);
+        receiver.curr = measure.get_exp_moving_avg_bytes_per_second();
+        let sma = receiver.sma.get_or_insert_with(|| new_sma(XFER_RATE_WINDOW));
+        sma.add_sample(receiver.curr);
+        receiver.avg = sma.simple_moving_avg();
         if receiver.curr > receiver.peak {
             receiver.peak = receiver.curr;
         }
@@ -634,16 +633,13 @@ pub struct ReplicationMRFStats {
 }
 
 // SMA struct for calculating simple moving average
-#[derive(Default, Clone, Serialize, Deserialize)]
+#[derive(Default, Clone)]
 pub struct SMA {
     pub buf: Vec<f64>,
     pub window: usize, // len of buf
     pub idx: usize, // current index in buf
-    #[serde(rename = "CAvg")]
     pub c_avg: f64, // cumulative average
-    #[serde(rename = "prevSMA")]
     pub prev_sma: f64,
-    #[serde(rename = "filledBuf")]
     pub filled_buf: bool,
 }
 

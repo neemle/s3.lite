@@ -60,6 +60,14 @@ mod latency_tests;
 #[cfg(test)]
 mod usage_tests;
 #[cfg(test)]
+mod usage_cache_tests;
+#[cfg(test)]
+mod replication_vocab_tests;
+#[cfg(test)]
+mod reloc_vocab_tests;
+#[cfg(test)]
+mod bucket_vocab_tests;
+#[cfg(test)]
 mod datatype_tests;
 #[cfg(test)]
 mod replication_tests;

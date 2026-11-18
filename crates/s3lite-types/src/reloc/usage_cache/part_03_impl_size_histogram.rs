@@ -63,13 +63,9 @@ impl VersionsHistogram {
     // add a version count to the histogram.
     pub fn add(&mut self, versions: u64) {
         let versions_histogram = self;
-        // Fetch the histogram interval corresponding
-        // to the passed object size.
-        for (i, interval) in OBJECTS_VERSION_COUNT_INTERVALS.iter().enumerate() {
-            if versions >= interval.start as u64 && versions <= interval.end as u64 {
-                versions_histogram.0[i] += 1;
-                break;
-            }
+        // The intervals follow each other from zero: the first one that ends at or after the count holds it.
+        if let Some(index) = OBJECTS_VERSION_COUNT_INTERVALS.iter().position(|interval| versions <= interval.end as u64) {
+            versions_histogram.0[index] += 1;
         }
     }
 

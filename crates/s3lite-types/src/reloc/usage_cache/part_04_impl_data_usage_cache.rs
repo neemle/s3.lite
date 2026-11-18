@@ -10,12 +10,8 @@ impl DataUsageCache {
         // Add version and compress.
         destination.write_all(&[DATA_USAGE_CACHE_VER_CURRENT])?;
         // TODO(port): zstd.WithEncoderLevel(SpeedFastest), WithWindowSize(1<<20), WithEncoderConcurrency(2)
-        let mut enc = zstd::stream::write::Encoder::new(destination, 1)?;
         // d.EncodeMsg(mEnc): same bytes as MarshalMsg
-        enc.write_all(&self.marshal_msg(Vec::new()))?;
-        enc.flush()?;
-        enc.finish()?;
-        Ok(())
+        Ok(zstd::stream::copy_encode(&self.marshal_msg(Vec::new())[..], destination, 1)?)
     }
 
     // deserialize the supplied byte slice into the cache.
@@ -27,8 +23,7 @@ impl DataUsageCache {
 
     fn deserialize_unguarded(&mut self, reader: &mut dyn Read) -> Result<()> {
         let mut version_byte = [0u8; 1];
-        let n = reader.read(&mut version_byte[..]).unwrap_or(0);
-        if n != 1 {
+        if reader.read(&mut version_byte[..]).unwrap_or(0) != 1 {
             return Err(anyhow!("unexpected EOF"));
         }
         let ver = version_byte[0];
@@ -63,10 +58,7 @@ impl DataUsageCache {
 // readZstdPayload returns the decompressed rest of the cache file.
 fn read_zstd_payload(reader: &mut dyn Read) -> Result<Vec<u8>> {
     // Zstd compressed.
-    let mut dec = zstd::stream::read::Decoder::new(reader)?;
-    let mut raw = Vec::new();
-    dec.read_to_end(&mut raw)?;
-    Ok(raw)
+    Ok(zstd::stream::decode_all(reader)?)
 }
 
 // LegacyUsageCache - a cache file layout of an older version (decode only), migrated to the current dataUsageCache.
@@ -162,23 +154,11 @@ impl LegacyUsageCache for DataUsageCacheV7 {
     }
 }
 
-// Trim this from start+end of hashes.
-pub static HASH_PATH_CUT_SET: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    // func init()
-    let mut cutset = DATA_USAGE_ROOT.to_string();
-    if DATA_USAGE_ROOT != std::path::MAIN_SEPARATOR.to_string() {
-        cutset = format!("{}{}", DATA_USAGE_ROOT, std::path::MAIN_SEPARATOR);
-    }
-    cutset
-});
-
-// hashPath calculates a hash of the provided string.
+// hashPath calculates a hash of the provided string: the root stays the root, any other path loses the slashes at its
+// start and end.
 pub fn hash_path(data: &str) -> DataUsageHash {
-    let mut data = data.to_string();
-    if data != DATA_USAGE_ROOT {
-        data = data.trim_matches(|character: char| HASH_PATH_CUT_SET.contains(character)).to_string();
-    }
-    DataUsageHash(pathx::clean(&data))
+    let trimmed = if data == DATA_USAGE_ROOT { data } else { data.trim_matches('/') };
+    DataUsageHash(pathx::clean(trimmed))
 }
 
 //msgp:ignore dataUsageHashMap
