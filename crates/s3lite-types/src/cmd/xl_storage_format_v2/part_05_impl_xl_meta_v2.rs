@@ -157,9 +157,9 @@ impl XlMetaV2 {
             return Err(StorageError::FileVersionNotFound.into());
         }
         let sys = &marker.unwrap().meta_sys;
-        if bstr(sys, META_TIER_NAME.as_str()) != file_info.transition_tier
-            || bstr(sys, META_TIER_OBJ_NAME.as_str()) != file_info.transitioned_obj_name
-            || bstr(sys, META_TIER_VERSION_ID.as_str()) != file_info.transition_version_id
+        if sys_string(sys, META_TIER_NAME.as_str()) != file_info.transition_tier
+            || sys_string(sys, META_TIER_OBJ_NAME.as_str()) != file_info.transitioned_obj_name
+            || sys_string(sys, META_TIER_VERSION_ID.as_str()) != file_info.transition_version_id
         {
             return Err(StorageError::FileVersionNotFound.into());
         }
@@ -172,7 +172,7 @@ impl XlMetaV2 {
         // Check the stored type and transition before any marker, legacy or
         // replication mutation. Only completed tiered objects own a cache.
         if ver.type_ != OBJECT_TYPE
-            || bstr(&ver.object_v2.as_ref().unwrap().meta_sys, META_TIER_STATUS.as_str()) != lifecycle::TRANSITION_COMPLETE
+            || sys_string(&ver.object_v2.as_ref().unwrap().meta_sys, META_TIER_STATUS.as_str()) != lifecycle::TRANSITION_COMPLETE
         {
             return Ok(String::new());
         }

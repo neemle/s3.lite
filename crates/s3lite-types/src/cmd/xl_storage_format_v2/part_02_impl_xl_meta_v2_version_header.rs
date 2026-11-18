@@ -265,9 +265,9 @@ impl XlMetaV2DeleteMarker {
         file_info.replication_state = get_internal_replication_state(&sys);
         if j.free_version() {
             file_info.set_tier_free_version();
-            file_info.transition_tier = bstr(&j.meta_sys, META_TIER_NAME.as_str());
-            file_info.transitioned_obj_name = bstr(&j.meta_sys, META_TIER_OBJ_NAME.as_str());
-            file_info.transition_version_id = bstr(&j.meta_sys, META_TIER_VERSION_ID.as_str());
+            file_info.transition_tier = sys_string(&j.meta_sys, META_TIER_NAME.as_str());
+            file_info.transitioned_obj_name = sys_string(&j.meta_sys, META_TIER_OBJ_NAME.as_str());
+            file_info.transition_version_id = sys_string(&j.meta_sys, META_TIER_VERSION_ID.as_str());
         }
 
         Ok(file_info)

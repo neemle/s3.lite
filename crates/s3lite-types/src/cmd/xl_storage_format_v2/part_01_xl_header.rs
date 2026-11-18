@@ -70,7 +70,7 @@ pub(crate) fn sys_has(map: &IndexMap<String, Vec<u8>>, key: &str) -> bool {
     sys_get(map, key).is_some()
 }
 
-pub(super) fn bstr(map: &IndexMap<String, Vec<u8>>, key: &str) -> String {
+pub(super) fn sys_string(map: &IndexMap<String, Vec<u8>>, key: &str) -> String {
     sys_get(map, key).map_or_else(String::new, |value| String::from_utf8_lossy(value).to_string())
 }
 
