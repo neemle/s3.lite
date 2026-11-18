@@ -83,7 +83,8 @@ EOF
   *) echo "cov_run: mode must be slice|pkg|lib" >&2; exit 2 ;;
 esac
 LCOV_CMD=""
-if [[ $LCOV == 1 ]]; then LCOV_CMD="${CARGO[*]} report --lcov --output-path /work/$OUT/$NAME.lcov --ignore-filename-regex '$IGNORE'"; fi
+REPORT_SEL=(); [[ "$MODE" == pkg ]] && REPORT_SEL=(-p "$NAME")  # report alone ignores every workspace crate
+if [[ $LCOV == 1 ]]; then LCOV_CMD="${CARGO[*]} report ${REPORT_SEL[*]} --lcov --output-path /work/$OUT/$NAME.lcov --ignore-filename-regex '$IGNORE'"; fi
 if [[ $HTML == 1 ]]; then COVFLAGS=(--html --output-dir "/work/$OUT/$NAME/html" --ignore-filename-regex "$IGNORE"); fi
 
 cleanup() {
