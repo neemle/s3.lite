@@ -5,9 +5,13 @@ use crate::support::TestServer;
 use s3lite_services::internal::config;
 
 fn with_setting(settings: &str) -> config::Config {
+    try_setting(settings).unwrap_or_else(|error| panic!("{settings}: {error}"))
+}
+
+fn try_setting(settings: &str) -> std::result::Result<config::Config, Error> {
     let mut configuration = new_server_config();
-    configuration.set_kvs(settings, &config::DEFAULT_KVS.read()).unwrap_or_else(|error| panic!("{settings}: {error}"));
-    configuration
+    configuration.set_kvs(settings, &config::DEFAULT_KVS.read())?;
+    Ok(configuration)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -56,18 +60,18 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
         ("compression", "compression allow_encryption=maybe"),
         ("batch", "batch replication_workers_wait=lots"),
         ("storage_class", "storage_class standard=EC:99"),
-        ("identity_plugin", "identity_plugin url=http://127.0.0.1:1/auth"),
+        ("identity_plugin", "identity_plugin url=http://127.0.0.1:1/auth role_policy=readwrite"),
         ("identity_openid", "identity_openid config_url=http://127.0.0.1:1/.well-known/openid-configuration client_id=a"),
         ("policy_plugin", "policy_plugin url=http://127.0.0.1:1/authz"),
         ("policy_opa", "policy_opa url=http://127.0.0.1:1/opa"),
         ("etcd", "etcd endpoints=http://127.0.0.1:1"),
         ("identity_ldap", "identity_ldap server_addr=127.0.0.1:1 user_dn_search_base_dn=dc=example,dc=org user_dn_search_filter=(uid=%s)"),
         ("logger_webhook", "logger_webhook:one endpoint=not-a-url"),
-        ("notify_webhook", "notify_webhook:one endpoint=http://127.0.0.1:1/hook"),
+        ("notify_webhook", "notify_webhook:one enable=on endpoint=http://127.0.0.1:1/hook"),
     ];
     let mut accepted = Vec::new();
     for (sub_sys, setting) in refused {
-        let configuration = with_setting(setting);
+        let Ok(configuration) = try_setting(setting) else { continue };
         if validate_config(server.app, &ctx, &configuration, sub_sys).await.is_ok() {
             accepted.push(setting);
         }

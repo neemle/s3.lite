@@ -27,13 +27,12 @@ impl RemoteVersion {
     }
 }
 
-/// A failure the endpoint answers in place of the call: the next `count` calls of `method` (all when `count` is none).
+/// A failure the endpoint answers in place of every call of `method` whose path contains the text.
 struct Injected {
     method: &'static str,
     path_contains: &'static str,
     status: u16,
     code: &'static str,
-    remaining: Option<usize>,
 }
 
 struct Upload {
@@ -91,22 +90,13 @@ impl RemoteS3 {
         version_id
     }
 
-    /// The next `count` calls of the method whose path contains the text are answered with the error.
-    pub fn fail_next(&self, method: &'static str, path_contains: &'static str, count: usize, status: u16, code: &'static str) {
-        self.state.lock().injected.push(Injected { method, path_contains, status, code, remaining: Some(count) });
-    }
-
     /// Every later call of the method whose path contains the text is answered with the error.
     pub fn fail_always(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str) {
-        self.state.lock().injected.push(Injected { method, path_contains, status, code, remaining: None });
+        self.state.lock().injected.push(Injected { method, path_contains, status, code });
     }
 
     pub fn clear_failures(&self) {
         self.state.lock().injected.clear();
-    }
-
-    pub fn requests(&self, method: &str) -> Vec<Req> {
-        self.fake.requests().into_iter().filter(|request| request.method == method).collect()
     }
 }
 
@@ -163,11 +153,7 @@ fn handle(state: &Arc<Mutex<RemoteState>>, request: &Req) -> Resp {
 }
 
 fn take_injected(state: &mut RemoteState, request: &Req) -> Option<Resp> {
-    let position = state.injected.iter().position(|injected| injected.method == request.method && request.path.contains(injected.path_contains) && injected.remaining != Some(0))?;
-    let injected = &mut state.injected[position];
-    if let Some(remaining) = &mut injected.remaining {
-        *remaining -= 1;
-    }
+    let injected = state.injected.iter().find(|injected| injected.method == request.method && request.path.contains(injected.path_contains))?;
     Some(error(injected.status, injected.code, "injected failure"))
 }
 

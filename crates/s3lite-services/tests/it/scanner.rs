@@ -146,6 +146,6 @@ async fn the_scanner_runs_cycles_resumes_the_count_and_records_the_scan_mode_it_
     let before = u64::from_le_bytes(stored[..8].try_into().unwrap());
     run_until_cycle(&server, before + 1).await;
     let info = heal_info(&server).await;
-    assert_eq!(info["currentScanMode"], serde_json::to_value(HEAL_DEEP_SCAN).unwrap());
+    assert_eq!(info["currentScanMode"], serde_json::to_value(HEAL_DEEP_SCAN).unwrap(), "{info} after cycle {before}");
     assert!(info["bitrotStartCycle"].as_u64().unwrap() >= before);
 }

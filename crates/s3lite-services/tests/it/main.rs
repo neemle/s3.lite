@@ -18,6 +18,7 @@ mod remote_s3;
 mod replication;
 mod replication_proxy;
 mod replication_resync;
+mod replication_stats;
 mod replication_targets;
 mod scanner;
 mod scanner_lifecycle;

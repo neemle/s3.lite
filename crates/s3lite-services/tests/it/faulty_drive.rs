@@ -9,12 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-/// One armed fault: the named call fails with the error until `remaining` calls were failed (forever when it is none).
+/// One armed fault: every call of the name fails with the error.
 struct Fault {
     call: &'static str,
     error: Arc<dyn Fn() -> Error + Send + Sync>,
-    skip: usize,
-    remaining: Option<usize>,
 }
 
 /// Changes the drive info the drive reports (a drive that is healing, one that is being scanned).
@@ -38,22 +36,12 @@ impl FaultyDrive {
 
     /// Every later call of that name fails with the error.
     pub fn fail(&self, call: &'static str, error: fn() -> StorageError) {
-        self.faults.lock().push(Fault { call, error: Arc::new(move || error().into()), skip: 0, remaining: None });
-    }
-
-    /// The next `count` calls of that name fail, the ones after them are real again.
-    pub fn fail_next(&self, call: &'static str, error: fn() -> StorageError, count: usize) {
-        self.faults.lock().push(Fault { call, error: Arc::new(move || error().into()), skip: 0, remaining: Some(count) });
-    }
-
-    /// The first `skip` calls of that name are real, the next `count` fail.
-    pub fn fail_after(&self, call: &'static str, error: fn() -> StorageError, skip: usize, count: usize) {
-        self.faults.lock().push(Fault { call, error: Arc::new(move || error().into()), skip, remaining: Some(count) });
+        self.faults.lock().push(Fault { call, error: Arc::new(move || error().into()) });
     }
 
     /// Every later call of that name fails with whatever error the function makes.
     pub fn fail_with(&self, call: &'static str, error: impl Fn() -> Error + Send + Sync + 'static) {
-        self.faults.lock().push(Fault { call, error: Arc::new(error), skip: 0, remaining: None });
+        self.faults.lock().push(Fault { call, error: Arc::new(error) });
     }
 
     /// Every later call of that name waits that long before it goes on.
@@ -109,20 +97,10 @@ impl FaultyDrive {
         if self.offline.load(Ordering::SeqCst) {
             return Err(StorageError::DiskNotFound.into());
         }
-        let mut faults = self.faults.lock();
-        for fault in faults.iter_mut().filter(|fault| fault.call == call) {
-            if fault.skip > 0 {
-                fault.skip -= 1;
-                continue;
-            }
-            match &mut fault.remaining {
-                Some(0) => continue,
-                Some(remaining) => *remaining -= 1,
-                None => {}
-            }
-            return Err((fault.error)());
+        match self.faults.lock().iter().find(|fault| fault.call == call) {
+            Some(fault) => Err((fault.error)()),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 
