@@ -257,7 +257,7 @@ impl ErasureServerPools {
     // process started, which a restart empties), then applies the S3 prefix, delimiter, marker and page rules once.
     pub async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         let ListUploadsArgs { bucket, prefix, key_marker, upload_id_marker, delimiter, max_uploads } = args;
-        check_list_multipart_args(ctx, self.sys(), bucket, prefix, key_marker, upload_id_marker, delimiter)?;
+        check_list_multipart_args(self.sys(), bucket, prefix, key_marker, upload_id_marker)?;
         if let Err(error) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
             return Err(to_object_err(error, &[bucket]));
         }

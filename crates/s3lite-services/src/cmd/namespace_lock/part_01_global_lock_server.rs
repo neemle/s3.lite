@@ -43,49 +43,58 @@ pub struct NsLockMap {
 }
 
 
-impl NsLockMap {
-    /// Lock the namespace resource.
-    pub async fn lock(&self, ctx: &Ctx, volume: &str, path: &str, lock_source: &str, ops_id: &str, read_lock: bool, timeout: Duration) -> bool {
-        let n = self;
-        let resource = path_join(&[volume, path]);
+/// One request for a namespace lock: the resource, who asks for it and for how long.
+pub struct LockRequest<'a> {
+    pub volume: &'a str,
+    pub path: &'a str,
+    pub lock_source: &'a str,
+    pub ops_id: &'a str,
+    pub read_lock: bool,
+    pub timeout: Duration,
+}
 
-        let ns_lk = {
-            let mut lock_map = n.lock_map.lock();
-            let ns_lk = match lock_map.get(&resource) {
-                Some(ns_lk) => ns_lk.clone(),
-                None => {
-                    // Add a count to indicate that a parallel unlock doesn't clear this entry.
-                    Arc::new(NsLock {
-                        r#ref: AtomicI32::new(0),
-                        lrw_mutex: lsync::new_lrw_mutex(),
-                    })
-                }
-            };
-            ns_lk.r#ref.fetch_add(1, Ordering::SeqCst);
-            lock_map.insert(resource.clone(), ns_lk.clone());
-            ns_lk
-        };
+impl NsLockMap {
+    /// Takes a reference to the entry of the resource, creating it when it is not there.
+    fn acquire_entry(&self, resource: &str) -> Arc<NsLock> {
+        let mut lock_map = self.lock_map.lock();
+        // Add a count to indicate that a parallel unlock doesn't clear this entry.
+        let ns_lock = lock_map
+            .get(resource)
+            .cloned()
+            .unwrap_or_else(|| Arc::new(NsLock { r#ref: AtomicI32::new(0), lrw_mutex: lsync::new_lrw_mutex() }));
+        ns_lock.r#ref.fetch_add(1, Ordering::SeqCst);
+        lock_map.insert(resource.to_string(), ns_lock.clone());
+        ns_lock
+    }
+
+    /// Drops one reference to the entry of the resource; the last one removes it from the map.
+    fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
+        let mut lock_map = self.lock_map.lock();
+        let remaining = ns_lock.r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
+        if remaining < 0 {
+            logger::critical_if(&GLOBAL_CONTEXT, Some(&anyhow!("resource reference count was lower than 0")), &[]);
+        }
+        if remaining == 0 {
+            // Remove from the map if there are no more references.
+            lock_map.remove(resource);
+        }
+    }
+
+    /// Lock the namespace resource.
+    pub async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
+        let resource = path_join(&[request.volume, request.path]);
+        let ns_lock = self.acquire_entry(&resource);
 
         // Locking here will block (until timeout).
-        let locked: bool = if read_lock {
-            ns_lk.lrw_mutex.get_r_lock(ctx.clone().into(), ops_id, lock_source, timeout).await
+        let locked: bool = if request.read_lock {
+            ns_lock.lrw_mutex.get_r_lock(ctx.clone().into(), request.ops_id, request.lock_source, request.timeout).await
         } else {
-            ns_lk.lrw_mutex.get_lock(ctx.clone().into(), ops_id, lock_source, timeout).await
+            ns_lock.lrw_mutex.get_lock(ctx.clone().into(), request.ops_id, request.lock_source, request.timeout).await
         };
 
         if !locked {
-            // We failed to get the lock
-
-            // Decrement ref count since we failed to get the lock
-            let mut lock_map = n.lock_map.lock();
-            let r = lock_map.get(&resource).unwrap().r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
-            if r < 0 {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&anyhow!("resource reference count was lower than 0")), &[]);
-            }
-            if r == 0 {
-                // Remove from the map if there are no more references.
-                lock_map.remove(&resource);
-            }
+            // We failed to get the lock: decrement ref count.
+            self.release_entry(&resource, &ns_lock);
         }
 
         locked
@@ -93,27 +102,16 @@ impl NsLockMap {
 
     /// Unlock the namespace resource.
     pub fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
-        let n = self;
         let resource = path_join(&[volume, path]);
-
-        let mut lock_map = n.lock_map.lock();
-        let ns_lk = match lock_map.get(&resource) {
-            None => return,
-            Some(ns_lk) => ns_lk.clone(),
+        let Some(ns_lock) = self.lock_map.lock().get(&resource).cloned() else {
+            return;
         };
         if read_lock {
-            ns_lk.lrw_mutex.r_unlock();
+            ns_lock.lrw_mutex.r_unlock();
         } else {
-            ns_lk.lrw_mutex.unlock_exclusive();
+            ns_lock.lrw_mutex.unlock_exclusive();
         }
-        let r = ns_lk.r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
-        if r < 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, Some(&anyhow!("resource reference count was lower than 0")), &[]);
-        }
-        if r == 0 {
-            // Remove from the map if there are no more references.
-            lock_map.remove(&resource);
-        }
+        self.release_entry(&resource, &ns_lock);
     }
 }
 
@@ -127,27 +125,27 @@ pub struct DistLockInstance {
 impl RWLocker for DistLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
     async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let di = self;
         let lock_source = get_source(2);
         let start = utc_now();
 
         let new_ctx = ctx.child(); let cancel = new_ctx.clone();
         let cancel2 = cancel.clone();
-        if !di
+        if !self
             .rw_mutex
-            .get_lock(new_ctx.clone().into(), Some(Arc::new(move || cancel2.cancel())), dsync::LockOwner { id: &di.ops_id, source: &lock_source }, dsync::Options {
+            .get_lock(
+                new_ctx.clone().into(),
+                Some(Arc::new(move || cancel2.cancel())),
+                dsync::LockOwner { id: &self.ops_id, source: &lock_source },
+                dsync::Options {
                     timeout: timeout.timeout(),
                     retry_interval: timeout.retry_interval(),
-                })
+                },
+            )
             .await
         {
             timeout.log_failure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(error) = new_ctx.err()
-                && error == s3lite_ctx::CtxError::Canceled {
-                    return Err(error.into());
-                }
-            return Err(OperationTimedOut {}.into());
+            return Err(lock_failure(&new_ctx));
         }
         timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
         Ok(LockContext { ctx: new_ctx, cancel: Some(Arc::new(move || cancel.cancel())) })
@@ -155,36 +153,35 @@ impl RWLocker for DistLockInstance {
 
     /// Unlock - block until write lock is released.
     fn unlock_exclusive(&self, lock_context: LockContext) {
-        let di = self;
         if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
-        di.rw_mutex.unlock_exclusive(CancellationToken::new());
+        self.rw_mutex.unlock_exclusive(CancellationToken::new());
     }
 
     /// RLock - block until read lock is taken or timeout has occurred.
     async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let di = self;
         let lock_source = get_source(2);
         let start = utc_now();
 
         let new_ctx = ctx.child(); let cancel = new_ctx.clone();
         let cancel2 = cancel.clone();
-        if !di
+        if !self
             .rw_mutex
-            .get_r_lock(ctx.clone().into(), Some(Arc::new(move || cancel2.cancel())), dsync::LockOwner { id: &di.ops_id, source: &lock_source }, dsync::Options {
+            .get_r_lock(
+                ctx.clone().into(),
+                Some(Arc::new(move || cancel2.cancel())),
+                dsync::LockOwner { id: &self.ops_id, source: &lock_source },
+                dsync::Options {
                     timeout: timeout.timeout(),
                     retry_interval: timeout.retry_interval(),
-                })
+                },
+            )
             .await
         {
             timeout.log_failure();
             scopeguard::defer! { cancel.cancel(); }
-            if let Some(error) = new_ctx.err()
-                && error == s3lite_ctx::CtxError::Canceled {
-                    return Err(error.into());
-                }
-            return Err(OperationTimedOut {}.into());
+            return Err(lock_failure(&new_ctx));
         }
         timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
         Ok(LockContext { ctx: new_ctx, cancel: Some(Arc::new(move || cancel.cancel())) })
@@ -192,11 +189,10 @@ impl RWLocker for DistLockInstance {
 
     /// RUnlock - block until read lock is released.
     fn r_unlock(&self, lock_context: LockContext) {
-        let di = self;
         if let Some(cancel) = &lock_context.cancel {
             cancel();
         }
-        di.rw_mutex.r_unlock(lock_context.ctx.into());
+        self.rw_mutex.r_unlock(lock_context.ctx.into());
     }
 }
 
@@ -218,11 +214,10 @@ impl NsLockMap {
         volume: &str,
         paths: impl NsObjects,
     ) -> Arc<dyn RWLocker> {
-        let n = self;
         let mut paths: Vec<String> = paths.ns_objects();
         paths.sort();
         let ops_id = must_get_uuid();
-        if n.is_dist_erasure {
+        if self.is_dist_erasure {
             let path_refs: Vec<&str> = paths.iter().map(std::string::String::as_str).collect();
             let drwmutex = dsync::new_drw_mutex(
                 Arc::new(dsync::Dsync {
@@ -233,6 +228,6 @@ impl NsLockMap {
             );
             return Arc::new(DistLockInstance { rw_mutex: drwmutex, ops_id });
         }
-        Arc::new(LocalLockInstance { ns: n.clone(), volume: volume.to_string(), paths, ops_id })
+        Arc::new(LocalLockInstance { ns: self.clone(), volume: volume.to_string(), paths, ops_id })
     }
 }

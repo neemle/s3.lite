@@ -2,271 +2,109 @@
 use super::*;
 
 pub(crate) fn get_s3_rejected_header_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_REJECTED_SUBSYSTEM,
-        name: HEADER_TOTAL,
-        help: "Total number of S3 requests rejected for invalid header".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_REJECTED_SUBSYSTEM, HEADER_TOTAL, "Total number of S3 requests rejected for invalid header".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_rejected_timestamp_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_REJECTED_SUBSYSTEM,
-        name: TIMESTAMP_TOTAL,
-        help: "Total number of S3 requests rejected for invalid timestamp".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_REJECTED_SUBSYSTEM, TIMESTAMP_TOTAL, "Total number of S3 requests rejected for invalid timestamp".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_rejected_invalid_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_REJECTED_SUBSYSTEM,
-        name: INVALID_TOTAL,
-        help: "Total number of invalid S3 requests".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_REJECTED_SUBSYSTEM, INVALID_TOTAL, "Total number of invalid S3 requests".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_heal_objects_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: HEAL_METRIC_NAMESPACE,
-        subsystem: OBJECTS_SUBSYSTEM,
-        name: TOTAL_METRIC,
-        help: "Objects scanned since server uptime".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(HEAL_METRIC_NAMESPACE, OBJECTS_SUBSYSTEM, TOTAL_METRIC, "Objects scanned since server uptime".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_heal_objects_heal_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: HEAL_METRIC_NAMESPACE,
-        subsystem: OBJECTS_SUBSYSTEM,
-        name: HEAL_TOTAL,
-        help: "Objects healed since server uptime".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(HEAL_METRIC_NAMESPACE, OBJECTS_SUBSYSTEM, HEAL_TOTAL, "Objects healed since server uptime".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_heal_objects_fail_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: HEAL_METRIC_NAMESPACE,
-        subsystem: OBJECTS_SUBSYSTEM,
-        name: ERRORS_TOTAL,
-        help: "Objects with healing failed since server uptime".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(HEAL_METRIC_NAMESPACE, OBJECTS_SUBSYSTEM, ERRORS_TOTAL, "Objects with healing failed since server uptime".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_heal_last_activity_time_md() -> MetricDescription {
-    MetricDescription {
-        namespace: HEAL_METRIC_NAMESPACE,
-        subsystem: TIME_SUBSYSTEM,
-        name: LAST_ACTIVITY_TIME,
-        help: "Time elapsed (in nano seconds) since last self healing activity".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(HEAL_METRIC_NAMESPACE, TIME_SUBSYSTEM, LAST_ACTIVITY_TIME, "Time elapsed (in nano seconds) since last self healing activity".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_node_online_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: NODES_SUBSYSTEM,
-        name: ONLINE_TOTAL,
-        help: "Total number of s3.lite nodes online".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, NODES_SUBSYSTEM, ONLINE_TOTAL, "Total number of s3.lite nodes online".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_node_offline_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: NODES_SUBSYSTEM,
-        name: OFFLINE_TOTAL,
-        help: "Total number of s3.lite nodes offline".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, NODES_SUBSYSTEM, OFFLINE_TOTAL, "Total number of s3.lite nodes offline".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_version_md() -> MetricDescription {
-    MetricDescription {
-        namespace: SRV_METRIC_NAMESPACE,
-        subsystem: SOFTWARE_SUBSYSTEM,
-        name: VERSION_INFO,
-        help: "s3.lite Release tag for the server".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(SRV_METRIC_NAMESPACE, SOFTWARE_SUBSYSTEM, VERSION_INFO, "s3.lite Release tag for the server".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_commit_md() -> MetricDescription {
-    MetricDescription {
-        namespace: SRV_METRIC_NAMESPACE,
-        subsystem: SOFTWARE_SUBSYSTEM,
-        name: COMMIT_INFO,
-        help: "Git commit hash for the s3.lite release".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(SRV_METRIC_NAMESPACE, SOFTWARE_SUBSYSTEM, COMMIT_INFO, "Git commit hash for the s3.lite release".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_s3_ttfb_distribution_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: TTFB_SUBSYSTEM,
-        name: TTFB_DISTRIBUTION,
-        help: "Distribution of time to first byte across API calls".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, TTFB_SUBSYSTEM, TTFB_DISTRIBUTION, "Distribution of time to first byte across API calls".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_bucket_ttfb_distribution_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: TTFB_SUBSYSTEM,
-        name: TTFB_DISTRIBUTION,
-        help: "Distribution of time to first byte across API calls per bucket".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, TTFB_SUBSYSTEM, TTFB_DISTRIBUTION, "Distribution of time to first byte across API calls per bucket".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_fd_open_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: FILE_DESCRIPTOR_SUBSYSTEM,
-        name: OPEN_TOTAL,
-        help: "Total number of open file descriptors by the s3.lite Server process".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, FILE_DESCRIPTOR_SUBSYSTEM, OPEN_TOTAL, "Total number of open file descriptors by the s3.lite Server process".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_fd_limit_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: FILE_DESCRIPTOR_SUBSYSTEM,
-        name: LIMIT_TOTAL,
-        help: "Limit on total number of open file descriptors for the s3.lite Server process".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, FILE_DESCRIPTOR_SUBSYSTEM, LIMIT_TOTAL, "Limit on total number of open file descriptors for the s3.lite Server process".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_io_write_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: IO_SUBSYSTEM,
-        name: WRITE_BYTES,
-        help: "Total bytes written by the process to the underlying storage system, /proc/[pid]/io write_bytes".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, IO_SUBSYSTEM, WRITE_BYTES, "Total bytes written by the process to the underlying storage system, /proc/[pid]/io write_bytes".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_process_io_read_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: IO_SUBSYSTEM,
-        name: READ_BYTES,
-        help: "Total bytes read by the process from the underlying storage system, /proc/[pid]/io read_bytes".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, IO_SUBSYSTEM, READ_BYTES, "Total bytes read by the process from the underlying storage system, /proc/[pid]/io read_bytes".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_process_io_write_cached_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: IO_SUBSYSTEM,
-        name: WCHAR_BYTES,
-        help: "Total bytes written by the process to the underlying storage system including page cache, /proc/[pid]/io wchar".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, IO_SUBSYSTEM, WCHAR_BYTES, "Total bytes written by the process to the underlying storage system including page cache, /proc/[pid]/io wchar".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_process_io_read_cached_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: IO_SUBSYSTEM,
-        name: RCHAR_BYTES,
-        help: "Total bytes read by the process from the underlying storage system including cache, /proc/[pid]/io rchar".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, IO_SUBSYSTEM, RCHAR_BYTES, "Total bytes read by the process from the underlying storage system including cache, /proc/[pid]/io rchar".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_process_sys_call_rmd() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: SYS_CALL_SUBSYSTEM,
-        name: READ_TOTAL,
-        help: "Total read SysCalls to the kernel. /proc/[pid]/io syscr".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, SYS_CALL_SUBSYSTEM, READ_TOTAL, "Total read SysCalls to the kernel. /proc/[pid]/io syscr".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_process_sys_call_wmd() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: SYS_CALL_SUBSYSTEM,
-        name: WRITE_TOTAL,
-        help: "Total write SysCalls to the kernel. /proc/[pid]/io syscw".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, SYS_CALL_SUBSYSTEM, WRITE_TOTAL, "Total write SysCalls to the kernel. /proc/[pid]/io syscw".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_srv_go_routine_count_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: GO_ROUTINES,
-        name: TOTAL_METRIC,
-        help: "Total number of go routines running".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, GO_ROUTINES, TOTAL_METRIC, "Total number of go routines running".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_start_time_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: PROCESS_SUBSYSTEM,
-        name: START_TIME_METRIC,
-        help: "Start time for s3.lite process per node, time in seconds since Unix epoc".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, START_TIME_METRIC, "Start time for s3.lite process per node, time in seconds since Unix epoc".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_uptime_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: PROCESS_SUBSYSTEM,
-        name: UP_TIME,
-        help: "Uptime for s3.lite process per node in seconds".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, UP_TIME, "Uptime for s3.lite process per node in seconds".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_resident_memory() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: PROCESS_SUBSYSTEM,
-        name: MEMORY,
-        help: "Resident memory size in bytes".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, MEMORY, "Resident memory size in bytes".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_virtual_memory() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: PROCESS_SUBSYSTEM,
-        name: MEMORY,
-        help: "Virtual memory size in bytes".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, MEMORY, "Virtual memory size in bytes".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_cpu_time() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: PROCESS_SUBSYSTEM,
-        name: CPU_METRIC,
-        help: "Total user and system CPU time spent in seconds".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, CPU_METRIC, "Total user and system CPU time spent in seconds".to_string(), COUNTER_METRIC)
 }

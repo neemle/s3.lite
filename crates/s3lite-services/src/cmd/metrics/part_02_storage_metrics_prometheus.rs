@@ -24,97 +24,34 @@ pub(crate) fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sam
     let total_disks = offline_disks.merge(&online_disks);
 
     // Report total capacity
-    out.push(const_metric(
-        SRV_NAMESPACE, "capacity_raw", "total",
-        "Total capacity online in current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        get_total_capacity(&server.disks) as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_raw", "total", "Total capacity online in current s3.lite server instance").gauge(get_total_capacity(&server.disks) as f64, &[]));
 
     // Report total capacity free
-    out.push(const_metric(
-        SRV_NAMESPACE, "capacity_raw_free", "total",
-        "Total free capacity online in current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        get_total_capacity_free(&server.disks) as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_raw_free", "total", "Total free capacity online in current s3.lite server instance").gauge(get_total_capacity_free(&server.disks) as f64, &[]));
 
     let sinfo = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));
 
     // Report total usable capacity
-    out.push(const_metric(
-        SRV_NAMESPACE, "capacity_usable", "total",
-        "Total usable capacity online in current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        get_total_usable_capacity(&server.disks, &sinfo) as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_usable", "total", "Total usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity(&server.disks, &sinfo) as f64, &[]));
 
     // Report total usable capacity free
-    out.push(const_metric(
-        SRV_NAMESPACE, "capacity_usable_free", "total",
-        "Total free usable capacity online in current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        get_total_usable_capacity_free(&server.disks, &sinfo) as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_usable_free", "total", "Total free usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity_free(&server.disks, &sinfo) as f64, &[]));
 
     // s3.lite Offline Disks per node
-    out.push(const_metric(
-        SRV_NAMESPACE, "disks", "offline",
-        "Total number of offline drives in current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        offline_disks.sum() as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "disks", "offline", "Total number of offline drives in current s3.lite server instance").gauge(offline_disks.sum() as f64, &[]));
 
     // s3.lite Total Disks per node
-    out.push(const_metric(
-        SRV_NAMESPACE, "drives", "total",
-        "Total number of drives for current s3.lite server instance",
-        &[],
-        prom::Kind::Gauge,
-        total_disks.sum() as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "drives", "total", "Total number of drives for current s3.lite server instance").gauge(total_disks.sum() as f64, &[]));
 
     for disk in &server.disks {
         // Total disk usage by the disk
-        out.push(const_metric(
-            DISK_NAMESPACE, "storage", "used",
-            "Total disk storage used on the drive",
-            &["disk"],
-            prom::Kind::Gauge,
-            disk.used_space as f64,
-            &[&disk.drive_path],
-        ));
+        out.push(SampleFamily::new(DISK_NAMESPACE, "storage", "used", "Total disk storage used on the drive").labelled(&["disk"]).gauge(disk.used_space as f64, &[&disk.drive_path]));
 
         // Total available space in the disk
-        out.push(const_metric(
-            DISK_NAMESPACE, "storage", "available",
-            "Total available space left on the drive",
-            &["disk"],
-            prom::Kind::Gauge,
-            disk.available_space as f64,
-            &[&disk.drive_path],
-        ));
+        out.push(SampleFamily::new(DISK_NAMESPACE, "storage", "available", "Total available space left on the drive").labelled(&["disk"]).gauge(disk.available_space as f64, &[&disk.drive_path]));
 
         // Total storage space of the disk
-        out.push(const_metric(
-            DISK_NAMESPACE, "storage", "total",
-            "Total space on the drive",
-            &["disk"],
-            prom::Kind::Gauge,
-            disk.total_space as f64,
-            &[&disk.drive_path],
-        ));
+        out.push(SampleFamily::new(DISK_NAMESPACE, "storage", "total", "Total space on the drive").labelled(&["disk"]).gauge(disk.total_space as f64, &[&disk.drive_path]));
     }
 }
 
@@ -133,7 +70,7 @@ pub const METRICS_CONTENT_TYPE: &str = prom::TEXT_CONTENT_TYPE;
 pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead) -> std::result::Result<(), APIError> {
     let denied = || to_admin_api_err(ctx, anyhow::Error::new(AuthTokenError::Authentication));
     let (claims, groups, owner) = metrics_request_authenticate_with(auth, ctx, request_head).await.map_err(|_| denied())?;
-    let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.map_claims, "prometheus")) else {
+    let Some(claims) = claims.filter(|token_claims| crate::cmd::jwt::issuer_is(&token_claims.map_claims, "prometheus")) else {
         return Err(denied());
     };
     let cred = auth::Credentials {

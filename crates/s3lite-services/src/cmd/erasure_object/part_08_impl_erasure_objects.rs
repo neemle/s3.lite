@@ -240,7 +240,7 @@ impl<'a> ObjectDeletion<'a> {
         if target.error.is_some() || target.info.delete_marker {
             return Err(VersionNotFound { bucket: self.bucket.to_string(), object: self.object.to_string(), version_id: options.version_id.clone(), ..Default::default() }.into());
         }
-        let generation = match self.erasure_objects.read_restore_generation(&GLOBAL_CONTEXT, self.bucket, self.object, &options.version_id).await {
+        let generation = match self.erasure_objects.read_restore_generation(&GLOBAL_CONTEXT, VersionRef { bucket: self.bucket, object: self.object, version_id: &options.version_id }).await {
             Ok(generation) if !generation.split && !generation.fi.deleted => generation,
             _ => return Err(lifecycle_not_applicable()),
         };

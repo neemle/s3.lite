@@ -121,7 +121,7 @@ impl ErasureObjects {
     }
 
     pub async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        check_list_multipart_args(&GLOBAL_CONTEXT, self.sys(), args.bucket, args.prefix, args.key_marker, args.upload_id_marker, args.delimiter)?;
+        check_list_multipart_args(self.sys(), args.bucket, args.prefix, args.key_marker, args.upload_id_marker)?;
         self.list_multipart_uploads_exact(args).await
     }
 

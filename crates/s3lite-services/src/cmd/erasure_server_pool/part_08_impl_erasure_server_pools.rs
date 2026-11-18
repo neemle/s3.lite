@@ -50,7 +50,7 @@ impl ErasureServerPools {
         }
 
         if !self.single_pool() {
-            spec.dst_opts.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+            spec.dst_opts.replica_content_guard = Some(self.replica_content_guard());
         }
         let mut retire = false;
         if !self.single_pool() && (spec.dst_opts.replica_lock_reconcile || !spec.dst_opts.replication_request) {

@@ -5,6 +5,55 @@ use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use super::*;
 
+/// A POST restore on its way to the pools: the object, what POST asked for, the version it resolved and the restore lock
+/// R it holds for the restore.
+struct PostedRestore<'a> {
+    bucket: &'a str,
+    object: &'a str,
+    options: ObjectOptions,
+    target: &'a ObjectInfo,
+    version_id: &'a str,
+    owner: Arc<RestoreOwner>,
+}
+
+impl PostedRestore<'_> {
+    fn version(&self) -> VersionRef<'_> {
+        VersionRef { bucket: self.bucket, object: self.object, version_id: self.version_id }
+    }
+
+    /// Updates the restore fields of the version on the pool, the way POST asks. It returns the new attempt, when this POST
+    /// started one.
+    async fn register(&self, pools: &ErasureServerPools, ctx: &Ctx, pool_index: usize, date: &str) -> (ObjectInfo, Option<Error>, Option<RestoreAttempt>) {
+        let expected = new_restore_attempt(self.target);
+        let request = self.options.transition.restore_request.clone().unwrap();
+        let request_days = request.days.to_string(); // the closure below must be Send (RestoreObjectRequest holds non-Sync select state)
+        let (bucket, object, restore_expiry) = (self.bucket, self.object, self.options.transition.restore_expiry);
+        let mut attempt: Option<RestoreAttempt> = None;
+        let set = pools.server_pools[pool_index].get_hashed_set(self.object);
+        let (object_info, error) = set.update_restore_status(ctx, self.version(), &mut |object_info: &ObjectInfo, metadata: &mut HashMap<String, String>, _: &HashMap<String, bool>| -> Result<()> {
+            if !expected.targets(object_info) {
+                // Not the version POST resolved, or no longer transitioned.
+                return Err(InvalidObjectState { bucket: bucket.to_string(), object: decode_dir_object(object), ..Default::default() }.into());
+            }
+            attempt = None;
+            metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), request_days.clone());
+            metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), date.to_string());
+            if !object_info.restore_ongoing && !msgp::time_is_go_zero(&object_info.restore_expires) {
+                // Cleanup removes a restored copy together with its header.
+                metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(restore_expiry).string());
+                metadata.remove(RESTORE_ATTEMPT_KEY);
+                return Ok(());
+            }
+            let new_attempt = new_restore_attempt(object_info);
+            metadata.insert(xhttp::AMZ_RESTORE.to_string(), ongoing_restore_obj().string());
+            metadata.insert(RESTORE_ATTEMPT_KEY.to_string(), new_attempt.id.clone());
+            attempt = Some(new_attempt);
+            Ok(())
+        }).await;
+        (object_info, error, attempt)
+    }
+}
+
 impl ErasureServerPools {
     // restoreRequest records a POST restore on target, the version that POST
     // resolved, on a fresh read under the object lock. The version must still
@@ -20,182 +69,126 @@ impl ErasureServerPools {
     // show the version ongoing, and a retryable timeout otherwise, such as while
     // another POST of the version registers. ctx must outlive the request: a new
     // attempt keeps R in the returned status.
-    pub async fn restore_request(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
-        let z = self;
-        let object = encode_dir_object(object);
-        let object = object.as_str();
+    pub async fn restore_request(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
+        let object = encode_dir_object(obj.object);
         let version_id = restore_version_id(&target.version_id);
-        let owner = match z.take_restore_owner(ctx, bucket, object, &version_id, Some(new_dynamic_timeout(RESTORE_TAKEOVER_WAIT, RESTORE_TAKEOVER_WAIT))).await {
-            Err(err) => {
-                if s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some() && !ctx.is_cancelled() {
-                    match z.restore_running(ctx, bucket, object, &version_id).await {
-                        Err(rerr) => return Err(rerr),
-                        Ok(true) => return Err(anyhow::Error::new(RestoreError::RestoreInProgress)),
-                        Ok(false) => {}
-                    }
+        let version = VersionRef { bucket: obj.bucket, object: &object, version_id: &version_id };
+        let owner = match self.take_restore_owner(ctx, version, Some(new_dynamic_timeout(RESTORE_TAKEOVER_WAIT, RESTORE_TAKEOVER_WAIT))).await {
+            Ok(owner) => owner,
+            Err(error) => {
+                if s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() && !ctx.is_cancelled() && self.restore_running(ctx, version).await? {
+                    return Err(anyhow::Error::new(RestoreError::RestoreInProgress));
                 }
-                return Err(err);
+                return Err(error);
             }
-            Ok(o) => o,
         };
         // defer func() { if status.attempt == nil { owner.release() } }()
-        let status = z.restore_request_locked(ctx, bucket, object, options, target, &version_id, owner.clone()).await;
+        let posted = PostedRestore { bucket: obj.bucket, object: &object, options, target, version_id: &version_id, owner: owner.clone() };
+        let status = self.restore_request_locked(&posted).await;
         match &status {
-            Ok(s) if s.attempt.is_some() => {}
+            Ok(status) if status.attempt.is_some() => {}
             _ => owner.release(),
         }
         status
     }
 
     // body of restoreRequest after the restore lock R is taken
-    pub(super) async fn restore_request_locked(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, target: &ObjectInfo, version_id: &str, owner: Arc<RestoreOwner>) -> Result<RestoreRequestStatus> {
-        let z = self;
-        let lk = z.restore_lock(bucket, object);
-        let lkctx = lk.get_lock(&owner.ctx, &self.deps.operation_timeout).await?;
-        let ctx = lkctx.context();
+    async fn restore_request_locked(&self, posted: &PostedRestore<'_>) -> Result<RestoreRequestStatus> {
+        let lock = self.restore_lock(posted.bucket, posted.object);
+        let lock_context = lock.get_lock(&posted.owner.ctx, &self.deps.operation_timeout).await?;
+        let ctx = lock_context.context();
         // defer lk.Unlock(lkctx)
-        let res: Result<RestoreRequestStatus> = async {
-            let expected = new_restore_attempt(target);
-            let copies = z.object_pool_infos(&ctx, bucket, object, ObjectOptions {
-                version_id: version_id.to_string(),
-                versioned: options.versioned,
-                version_suspended: options.version_suspended,
-                transition: options.transition.clone(),
-                ..Default::default()
-            }).await?;
-            // Restore the copy reads serve first, outside pools being decommissioned,
-            // as RestoreTransitionedObject does.
-            let mut pool: i64 = -1;
-            for c in copies.iter() {
-                if !z.is_suspended(c.index) {
-                    pool = c.index as i64;
-                    break;
-                }
-            }
-            if pool < 0 {
-                return Err(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: version_id.to_string(), ..Default::default() }.into());
-            }
+        let status = self.register_posted_restore(&ctx, posted).await;
+        lock.unlock_exclusive(lock_context);
+        status
+    }
 
-            let rreq = options.transition.restore_request.clone().unwrap();
-            let rreq_days = rreq.days.to_string(); // the closure below must be Send (RestoreObjectRequest holds non-Sync select state)
-            let date = utc_now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
-            let mut attempt: Option<RestoreAttempt> = None;
-            let (oi, error) = z.server_pools[pool as usize].get_hashed_set(object).update_restore_status(&ctx, bucket, object, version_id, &mut |oi: &ObjectInfo, metadata: &mut HashMap<String, String>, _: &HashMap<String, bool>| -> Result<()> {
-                if !expected.targets(oi) {
-                    // Not the version POST resolved, or no longer transitioned.
-                    return Err(InvalidObjectState { bucket: bucket.to_string(), object: decode_dir_object(object), ..Default::default() }.into());
-                }
-                attempt = None;
-                metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), rreq_days.clone());
-                metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), date.clone());
-                if !oi.restore_ongoing && !msgp::time_is_go_zero(&oi.restore_expires) {
-                    // Cleanup removes a restored copy together with its header.
-                    metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(options.transition.restore_expiry).string());
-                    metadata.remove(RESTORE_ATTEMPT_KEY);
-                    return Ok(());
-                }
-                let a = new_restore_attempt(oi);
-                metadata.insert(xhttp::AMZ_RESTORE.to_string(), ongoing_restore_obj().string());
-                metadata.insert(RESTORE_ATTEMPT_KEY.to_string(), a.id.clone());
-                attempt = Some(a);
-                Ok(())
-            }).await;
-            if let Some(error) = error {
-                if let Some(attempt) = &attempt {
-                    // The marker may have reached some drives, or all of them.
-                    z.recover_restore_status(bucket, object, ObjectOptions {
-                        version_id: attempt.version_id.clone(),
-                        transition: TransitionOptions { attempt: Some(Arc::new(attempt.clone())), ..Default::default() },
-                        ..Default::default()
-                    });
-                }
-                return Err(error);
+    async fn register_posted_restore(&self, ctx: &Ctx, posted: &PostedRestore<'_>) -> Result<RestoreRequestStatus> {
+        let (bucket, object, options) = (posted.bucket, posted.object, &posted.options);
+        let copies = self.object_pool_infos(ctx, bucket, object, ObjectOptions {
+            version_id: posted.version_id.to_string(),
+            versioned: options.versioned,
+            version_suspended: options.version_suspended,
+            transition: options.transition.clone(),
+            ..Default::default()
+        }).await?;
+        // Restore the copy reads serve first, outside pools being decommissioned,
+        // as RestoreTransitionedObject does.
+        let Some(copy) = copies.iter().find(|copy| !self.is_suspended(copy.index)) else {
+            return Err(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: posted.version_id.to_string(), ..Default::default() }.into());
+        };
+        let date = utc_now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let (object_info, error, attempt) = posted.register(self, ctx, copy.index, &date).await;
+        if let Some(error) = error {
+            if let Some(attempt) = &attempt {
+                // The marker may have reached some drives, or all of them.
+                self.recover_restore_status(bucket, object, ObjectOptions {
+                    version_id: attempt.version_id.clone(),
+                    transition: TransitionOptions { attempt: Some(Arc::new(attempt.clone())), ..Default::default() },
+                    ..Default::default()
+                });
             }
-            match attempt {
-                None => Ok(RestoreRequestStatus { obj_info: oi, ..Default::default() }),
-                Some(attempt) => Ok(RestoreRequestStatus { obj_info: oi, attempt: Some(attempt), owner: Some(owner.clone()), date }),
-            }
-        }.await;
-        lk.unlock_exclusive(lkctx);
-        res
+            return Err(error);
+        }
+        Ok(match attempt {
+            None => RestoreRequestStatus { obj_info: object_info, ..Default::default() },
+            Some(attempt) => RestoreRequestStatus { obj_info: object_info, attempt: Some(attempt), owner: Some(posted.owner.clone()), date },
+        })
     }
 
     // restoreRunning reports, without the object lock and within the takeover
     // wait, whether the drives show a restore of the version ongoing in a pool.
     // An error means that this cannot be told.
-    pub(crate) async fn restore_running(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<bool> {
-        let z = self;
+    pub(crate) async fn restore_running(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<bool> {
         let ctx = ctx.with_timeout(RESTORE_TAKEOVER_WAIT);
-        let res: Result<bool> = async {
-            for pool in z.server_pools.iter() {
-                let r#gen = pool.get_hashed_set(object).read_restore_generation(&ctx, bucket, object, version_id).await;
-                let mut err: Option<Error> = None;
-                let mut genv: Option<RestoreGeneration> = None;
-                match r#gen {
-                    Err(e) => {
-                        if s3lite_errkit::has(&e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&e, &StorageError::FileNotFound) {
-                            continue;
-                        }
-                        err = Some(e);
-                    }
-                    Ok(g) => {
-                        if ctx.is_cancelled() {
-                            err = Some(anyhow!("context deadline exceeded"));
-                        }
-                        genv = Some(g);
-                    }
-                }
-                if let Some(err) = err {
-                    return Err(to_object_err(err, &[bucket, object, version_id]));
-                }
-                let r#gen = genv.unwrap();
-                if !r#gen.ongoing.is_empty() || !r#gen.split && r#gen.fi.to_object_info(self.deps.cfg, bucket, object, false).restore_ongoing {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }.await;
+        let running = self.restore_running_in_pools(&ctx, version).await;
         ctx.cancel();
-        res
+        running
+    }
+
+    async fn restore_running_in_pools(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<bool> {
+        for pool in self.server_pools.iter() {
+            let generation = match pool.get_hashed_set(version.object).read_restore_generation(ctx, version).await {
+                Err(error) if s3lite_errkit::has(&error, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&error, &StorageError::FileNotFound) => continue,
+                Err(error) => return Err(version.object_err(error)),
+                Ok(_) if ctx.is_cancelled() => return Err(version.object_err(anyhow!("context deadline exceeded"))),
+                Ok(generation) => generation,
+            };
+            if !generation.ongoing.is_empty() || !generation.split && generation.fi.to_object_info(self.deps.cfg, version.bucket, version.object, false).restore_ongoing {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     // restorePoolIdx returns the pool whose copy the restore rehydrates: the one
     // POST marked for its attempt, or for a direct caller the existing version.
     pub(crate) async fn restore_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> (i64, Option<Error>) {
-        let z = self;
-        let a = options.transition.attempt.clone();
-        let Some(a) = a else {
+        let Some(attempt) = options.transition.attempt.clone() else {
             // Restore an existing version, not the latest version's write location.
             let mut lookup_opts = options.clone();
             lookup_opts.metadata_chg = true;
-            return match z.get_pool_idx_existing_with_opts(ctx, bucket, object, lookup_opts).await {
-                Err(err) => {
-                    if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
-                        return (-1, Some(RestoreResetError { error: err }.into()));
-                    }
-                    (-1, Some(err))
-                }
+            return match self.get_pool_idx_existing_with_opts(ctx, bucket, object, lookup_opts).await {
+                Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => (-1, Some(error)),
+                Err(error) => (-1, Some(RestoreResetError { error }.into())),
                 Ok(index) => (index as i64, None),
             };
         };
+        let version = VersionRef { bucket, object, version_id: &attempt.version_id };
         let mut found = false;
-        for (index, pool) in z.server_pools.iter().enumerate() {
-            let r#gen = match pool.get_hashed_set(object).read_restore_generation(ctx, bucket, object, &a.version_id).await {
-                Err(err) => {
-                    if s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                        continue;
-                    }
-                    return (-1, Some(RestoreResetError { error: to_object_err(err, &[bucket, object, &a.version_id]) }.into()));
-                }
-                Ok(g) => g,
+        for (index, pool) in self.server_pools.iter().enumerate() {
+            let generation = match pool.get_hashed_set(object).read_restore_generation(ctx, version).await {
+                Err(error) if s3lite_errkit::has(&error, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&error, &StorageError::FileNotFound) => continue,
+                Err(error) => return (-1, Some(RestoreResetError { error: version.object_err(error) }.into())),
+                Ok(generation) => generation,
             };
             found = true;
-            if !z.is_suspended(index) && a.owns_generation(&r#gen, bucket, object) {
+            if !self.is_suspended(index) && attempt.owns_generation(&generation, bucket, object) {
                 return (index as i64, None);
             }
         }
         if !found {
-            return (-1, Some(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: a.version_id.clone(), ..Default::default() }.into()));
+            return (-1, Some(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: attempt.version_id.clone(), ..Default::default() }.into()));
         }
         (-1, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)))
     }
@@ -205,58 +198,52 @@ impl ErasureServerPools {
     // refused. Each try takes the object lock afresh and clears the marker only
     // while it still belongs to this attempt.
     pub fn recover_restore_status(&self, bucket: &str, object: &str, options: ObjectOptions) {
-        let z = self.arc();
-        let bucket = bucket.to_string();
-        let object = object.to_string();
-        tokio::spawn(async move {
-            let mut err: Option<Error> = None;
-            for delay in RESTORE_RECOVERY_DELAYS.iter() {
-                tokio::select! {
-                    _ = GLOBAL_CONTEXT.cancelled() => {
-                        return;
-                    }
-                    _ = tokio::time::sleep(*delay) => {}
-                }
-                err = z.reset_restore_status(&bucket, &object, &options).await.err();
-                if err.is_none() {
-                    return;
-                }
+        let pools = self.arc();
+        let (bucket, object) = (bucket.to_string(), object.to_string());
+        tokio::spawn(async move { pools.reset_restore_status_with_retries(&bucket, &object, &options).await });
+    }
+
+    async fn reset_restore_status_with_retries(&self, bucket: &str, object: &str, options: &ObjectOptions) {
+        let mut last_error: Option<Error> = None;
+        for delay in RESTORE_RECOVERY_DELAYS.iter() {
+            if !sleep_unless_cancelled(*delay).await {
+                return;
             }
-            storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to clear the restore status of {}/{}({}): {}", bucket, object, options.version_id, err.unwrap())), &[]);
-        });
+            last_error = self.reset_restore_status(bucket, object, options).await.err();
+            if last_error.is_none() {
+                return;
+            }
+        }
+        storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to clear the restore status of {}/{}({}): {}", bucket, object, options.version_id, last_error.unwrap())), &[]);
     }
 
     // resetRestoreStatus is one try of recoverRestoreStatus.
     pub(crate) async fn reset_restore_status(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
-        let z = self;
         let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);
-        let res = z.reset_restore_status_with_context(&ctx, bucket, object, options).await;
+        let reset = self.reset_restore_status_with_context(&ctx, bucket, object, options).await;
         ctx.cancel();
-        res
+        reset
     }
 
     pub(crate) async fn reset_restore_status_with_context(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
-        let z = self;
-        let lk = z.restore_lock(bucket, object);
-        let lkctx = lk.get_lock(ctx, &self.deps.operation_timeout).await?;
+        let lock = self.restore_lock(bucket, object);
+        let lock_context = lock.get_lock(ctx, &self.deps.operation_timeout).await?;
         // defer lk.Unlock(lkctx)
-        let ctx = lkctx.context();
+        let ctx = lock_context.context();
 
-        let a = options.transition.attempt.clone();
-        let mut version_id = options.version_id.clone();
-        if let Some(a) = &a {
-            version_id = a.version_id.clone();
-        }
-        let mut res: Result<()> = Ok(());
-        for pool in z.server_pools.iter() {
-            let error = pool.get_hashed_set(object).clear_restore_status(&ctx, bucket, object, &version_id, a.as_deref()).await;
-            if let Err(error) = error
+        let attempt = options.transition.attempt.clone();
+        let version_id = attempt.as_ref().map_or_else(|| options.version_id.clone(), |attempt| attempt.version_id.clone());
+        let version = VersionRef { bucket, object, version_id: &version_id };
+        let mut reset: Result<()> = Ok(());
+        for pool in self.server_pools.iter() {
+            let cleared = pool.get_hashed_set(object).clear_restore_status(&ctx, version, attempt.as_deref()).await;
+            if let Err(error) = cleared
                 && !is_err_object_not_found(&error) && !is_err_version_not_found(&error) && !is_err_method_not_allowed(&error) && !is_err_bucket_not_found(&error) {
-                    res = Err(error);
+                    reset = Err(error);
                     break;
                 }
         }
-        lk.unlock_exclusive(lkctx);
-        res
+        lock.unlock_exclusive(lock_context);
+        reset
     }
 }

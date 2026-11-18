@@ -8,92 +8,50 @@ use super::*;
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
     pub async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
-        let sys = self;
-        let mut storage_info = StorageInfo::default();
-        let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
-
-        let mut wg = tokio::task::JoinSet::new();
-        for (i, client) in sys.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
-            let (ctx2, replies2) = (ctx.clone(), replies.clone());
-            let app = self.app;
-            wg.spawn({
-                let client = client.clone();
-                async move {
-                    let index = i;
-                    let info = match client.local_storage_info(&ctx2, metrics).await {
-                        Ok(info) => info,
-                        Err(_) => {
-                            let mut info = StorageInfo::default();
-                            info.disks = get_offline_disks(&client.host.string(), &app.rt.endpoints.read());
-                            info
-                        }
-                    };
-                    replies2.lock().unwrap()[index] = info;
+        let (app, peer_ctx) = (self.app, ctx.clone());
+        let mut replies = self.gather_from_peers(move |client| {
+            let ctx = peer_ctx.clone();
+            Box::pin(async move {
+                match client.local_storage_info(&ctx, metrics).await {
+                    Ok(info) => info,
+                    Err(_) => StorageInfo { disks: get_offline_disks(&client.host.string(), &app.rt.endpoints.read()), ..Default::default() },
                 }
-            });
-        }
-        while wg.join_next().await.is_some() {}
+            })
+        }).await;
 
         // Add local to this server.
-        let mut replies = std::mem::take(&mut *replies.lock().unwrap());
         replies.push(obj_layer.local_storage_info(ctx, metrics).await);
 
-        storage_info.backend = obj_layer.backend_info();
-        for sinfo in replies.iter() {
-            storage_info.disks.extend(sinfo.disks.iter().cloned());
+        StorageInfo {
+            backend: obj_layer.backend_info(),
+            disks: replies.iter().flat_map(|reply| reply.disks.iter().cloned()).collect(),
+            ..Default::default()
         }
-
-        storage_info
     }
 
     // ServerInfo - calls ServerInfo RPC call on all peers.
     pub async fn server_info(&self, ctx: &Ctx, metrics: bool) -> Vec<admin_types::ServerProperties> {
-        let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
-        let mut wg = tokio::task::JoinSet::new();
-        for (i, client) in sys.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
-            let (ctx2, reply2) = (ctx.clone(), reply.clone());
-            let app = self.app;
-            wg.spawn({
-                let client = client.clone();
-                async move {
-                    let index = i;
-                    let ctx = ctx2.with_timeout(Duration::from_secs(10));
-                    let info = match client.server_info(&ctx, metrics).await {
-                        Ok(info) => info,
-                        Err(_) => {
-                            let mut info = admin_types::ServerProperties::default();
-                            info.endpoint = client.host.string();
-                            info.state = admin_types::ITEM_OFFLINE.to_string();
-                            info.disks = get_offline_disks(&info.endpoint, &app.rt.endpoints.read());
-                            info
-                        }
-                    };
-                    reply2.lock().unwrap()[index] = info;
-                    ctx.cancel();
-                }
-            });
-        }
-        while wg.join_next().await.is_some() {}
-
-        
-        std::mem::take(&mut *reply.lock().unwrap())
+        let (app, peer_ctx) = (self.app, ctx.clone());
+        self.gather_from_peers(move |client| {
+            let ctx = peer_ctx.with_timeout(Duration::from_secs(10));
+            Box::pin(async move {
+                let info = match client.server_info(&ctx, metrics).await {
+                    Ok(info) => info,
+                    Err(_) => offline_server_properties(app, client.host.string()),
+                };
+                ctx.cancel();
+                info
+            })
+        }).await
     }
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
     pub(crate) fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
-        let sys = self;
-        if sys.peer_clients.is_empty() {
+        if self.peer_clients.is_empty() {
             return None;
         }
-        let peer_clients = &sys.all_peer_clients;
+        let peer_clients = &self.all_peer_clients;
         if peer_clients.is_empty() {
             return None;
         }
@@ -103,29 +61,23 @@ impl NotificationSys {
 
     // GetPeerOnlineCount gets the count of online and offline nodes.
     pub(crate) fn get_peer_online_count(&self) -> (i32, i32) {
-        let sys = self;
-        let mut nodes_online = 1; // Self is always online.
-        let mut nodes_offline = 0;
-        let mut nodes_online_index = vec![false; sys.peer_clients.len()];
-        std::thread::scope(|wg| {
-            for (_idx, (slot, client)) in nodes_online_index.iter_mut().zip(sys.peer_clients.iter()).enumerate() {
-                let Some(client) = client else {
-                    continue;
-                };
-                wg.spawn(move || {
-                    *slot = s3lite_rt::block_on(client.rest_client.health_check_fn());
-                });
-            }
+        let online_flags: Vec<bool> = std::thread::scope(|scope| {
+            let probes: Vec<_> = self.peer_clients.iter().map(|client| client.as_ref().map(|client| scope.spawn(move || s3lite_rt::block_on(client.rest_client.health_check_fn())))).collect();
+            probes.into_iter().map(|probe| probe.is_some_and(|probe| probe.join().unwrap_or(false))).collect()
         });
+        let online_peers = online_flags.iter().filter(|online| **online).count() as i32;
+        // Self is always online.
+        (1 + online_peers, online_flags.len() as i32 - online_peers)
+    }
+}
 
-        for online in nodes_online_index.iter() {
-            if *online {
-                nodes_online += 1;
-            } else {
-                nodes_offline += 1;
-            }
-        }
-        (nodes_online, nodes_offline)
+/// What a peer that does not answer reports about itself: it is offline, and so are its drives.
+fn offline_server_properties(app: &AppState, endpoint: String) -> admin_types::ServerProperties {
+    admin_types::ServerProperties {
+        disks: get_offline_disks(&endpoint, &app.rt.endpoints.read()),
+        endpoint,
+        state: admin_types::ITEM_OFFLINE.to_string(),
+        ..Default::default()
     }
 }
 

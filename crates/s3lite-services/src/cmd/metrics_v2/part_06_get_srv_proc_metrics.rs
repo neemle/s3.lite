@@ -7,147 +7,45 @@ use s3lite_promkit as prom;
 use crate::cmd::proc_self;
 use super::*;
 
+/// The metrics of this process: each is reported once its source has a value.
+fn process_metrics(app: &AppState, stat: &proc_self::ProcStat) -> Vec<MetricV2> {
+    let open_fds = proc_self::open_fds().unwrap_or_default();
+    let limits = proc_self::limits().unwrap_or_default();
+    let io = proc_self::io().unwrap_or_default();
+    let uptime = app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64();
+    let candidates = [
+        (open_fds > 0, get_srv_fd_open_md(), open_fds as f64),
+        (limits.open_files > 0, get_srv_fd_limit_md(), limits.open_files as f64),
+        (io.syscr > 0, get_srv_process_sys_call_rmd(), io.syscr as f64),
+        (io.syscw > 0, get_srv_process_sys_call_wmd(), io.syscw as f64),
+        (io.read_bytes > 0, get_srv_process_io_read_bytes_md(), io.read_bytes as f64),
+        (io.write_bytes > 0, get_srv_process_io_write_bytes_md(), io.write_bytes as f64),
+        (io.rchar > 0, get_srv_process_io_read_cached_bytes_md(), io.rchar as f64),
+        (io.wchar > 0, get_srv_process_io_write_cached_bytes_md(), io.wchar as f64),
+        (stat.start_time > 0.0, get_srv_process_start_time_md(), stat.start_time),
+        (*app.life.boot_time != SystemTime::UNIX_EPOCH, get_srv_process_uptime_md(), uptime),
+        (stat.resident_bytes > 0, get_srv_process_resident_memory(), stat.resident_bytes as f64),
+        (stat.virtual_bytes > 0, get_srv_process_virtual_memory(), stat.virtual_bytes as f64),
+        (stat.cpu_seconds > 0.0, get_srv_process_cpu_time(), stat.cpu_seconds),
+    ];
+    candidates.into_iter().filter(|(present, _, _)| *present).map(|(_, description, value)| MetricV2::of(description, value)).collect()
+}
+
 pub(crate) fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
-        let mut metrics: Vec<MetricV2> = Vec::new();
-        let stat = match proc_self::stat() {
-            Ok(stat) => stat,
+    group.register_read(app, move |ctx: Ctx| async move {
+        match proc_self::stat() {
+            Ok(stat) => process_metrics(app, &stat),
             Err(error) => {
                 internal_log_once_if(&ctx, error, NODE_METRIC_NAMESPACE.as_ref(), &[]);
-                return metrics;
+                Vec::new()
             }
-        };
-        let open_f_ds = proc_self::open_fds().unwrap_or_default();
-        let l = proc_self::limits().unwrap_or_default();
-        let io = proc_self::io().unwrap_or_default();
-        let start_time = stat.start_time;
-
-        metrics = Vec::with_capacity(20);
-
-        if open_f_ds > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_fd_open_md(),
-                    value: open_f_ds as f64,
-                    ..Default::default()
-                },
-            );
         }
-
-        if l.open_files > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_fd_limit_md(),
-                    value: l.open_files as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.syscr > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_sys_call_rmd(),
-                    value: io.syscr as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.syscw > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_sys_call_wmd(),
-                    value: io.syscw as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.read_bytes > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_io_read_bytes_md(),
-                    value: io.read_bytes as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.write_bytes > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_io_write_bytes_md(),
-                    value: io.write_bytes as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.rchar > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_io_read_cached_bytes_md(),
-                    value: io.rchar as f64,
-                    ..Default::default()
-                });
-        }
-
-        if io.wchar > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_io_write_cached_bytes_md(),
-                    value: io.wchar as f64,
-                    ..Default::default()
-                });
-        }
-
-        if start_time > 0.0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_start_time_md(),
-                    value: start_time,
-                    ..Default::default()
-                });
-        }
-
-        if *app.life.boot_time != SystemTime::UNIX_EPOCH {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_uptime_md(),
-                    value: app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
-                    ..Default::default()
-                });
-        }
-
-        if stat.resident_bytes > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_resident_memory(),
-                    value: stat.resident_bytes as f64,
-                    ..Default::default()
-                });
-        }
-
-        if stat.virtual_bytes > 0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_virtual_memory(),
-                    value: stat.virtual_bytes as f64,
-                    ..Default::default()
-                });
-        }
-
-        if stat.cpu_seconds > 0.0 {
-            metrics.push(
-                MetricV2 {
-                    description: get_srv_process_cpu_time(),
-                    value: stat.cpu_seconds,
-                    ..Default::default()
-                });
-        }
-        metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
 
 pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -157,11 +55,7 @@ pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        metrics.push(MetricV2 {
-            description: get_srv_go_routine_count_md(),
-            value: tokio::runtime::Handle::try_current().map_or(1, |h| h.metrics().num_alive_tasks() + 1) as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_srv_go_routine_count_md(), tokio::runtime::Handle::try_current().map_or(1, |handle| handle.metrics().num_alive_tasks() + 1) as f64));
         metrics
     });
     Arc::new(mg)
@@ -172,28 +66,36 @@ pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 //
 // The toLowerAPILabels parameter is added for compatibility,
 // if set, it lowercases the `api` label values.
+/// The labels of a collected metric, with the `api` label lowercased on request.
+fn collected_labels(dto_metric: &prom::proto::Metric, to_lower_api_labels: bool) -> HashMap<String, String> {
+    dto_metric
+        .get_label()
+        .iter()
+        .map(|label| {
+            let value = if label.name() == "api" && to_lower_api_labels { label.value().to_lowercase() } else { label.value().to_string() };
+            (label.name().to_string(), value)
+        })
+        .collect()
+}
+
+/// One value per bucket of the histogram, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf").
+fn histogram_points(histogram: &prom::proto::Histogram) -> Vec<(String, f64)> {
+    let mut points: Vec<(String, f64)> = histogram.get_bucket().iter().map(|bucket| (format!("{:.3}", bucket.upper_bound()), bucket.cumulative_count() as f64)).collect();
+    points.push(("+Inf".to_string(), histogram.get_sample_count() as f64));
+    points
+}
+
 pub(crate) fn get_histogram_metrics(hist: &prom::HistogramVec, desc: MetricDescription, to_lower_api_labels: bool, limit_buckets: bool) -> Vec<MetricV2> {
     // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
     let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(V2_METRICS_MAX_BUCKETS);
     for dto_metric in prom::Collector::collect(hist).iter().flat_map(s3lite_promkit::MetricFamily::get_metric) {
-        let labels: HashMap<String, String> = dto_metric
-            .get_label()
-            .iter()
-            .map(|lp| {
-                let v = if lp.name() == "api" && to_lower_api_labels { lp.value().to_lowercase() } else { lp.value().to_string() };
-                (lp.name().to_string(), v)
-            })
-            .collect();
-        let h = dto_metric.get_histogram();
-        // one value per bucket, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf")
-        let mut points: Vec<(String, f64)> = h.get_bucket().iter().map(|b| (format!("{:.3}", b.upper_bound()), b.cumulative_count() as f64)).collect();
-        points.push(("+Inf".to_string(), h.get_sample_count() as f64));
-        for (le, value) in points {
-            let mut labels = labels.clone();
-            labels.insert("le".to_string(), le);
-            let metric = MetricV2 { description: desc.clone(), variable_labels: labels.clone(), value: value, ..Default::default() };
-            match labels.get("bucket").filter(|b| limit_buckets && !b.is_empty()) {
+        let labels = collected_labels(dto_metric, to_lower_api_labels);
+        for (upper_bound, value) in histogram_points(dto_metric.get_histogram()) {
+            let mut point_labels = labels.clone();
+            point_labels.insert("le".to_string(), upper_bound);
+            let metric = MetricV2 { description: desc.clone(), variable_labels: point_labels.clone(), value, ..Default::default() };
+            match point_labels.get("bucket").filter(|bucket| limit_buckets && !bucket.is_empty()) {
                 Some(bucket) => buckets.entry(bucket.clone()).or_default().push(metric),
                 None => metrics.push(metric),
             }
@@ -204,8 +106,8 @@ pub(crate) fn get_histogram_metrics(hist: &prom::HistogramVec, desc: MetricDescr
     if limit_buckets {
         let mut bucket_names = map_keys_sorted(&buckets);
         bucket_names.truncate(std::cmp::min(buckets.len(), V2_METRICS_MAX_BUCKETS));
-        for b in bucket_names.iter() {
-            metrics.extend(buckets[b].iter().cloned());
+        for bucket_name in bucket_names.iter() {
+            metrics.extend(buckets[bucket_name].iter().cloned());
         }
     }
     metrics
@@ -248,81 +150,33 @@ pub(crate) fn get_tier_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 
 
 pub(crate) fn get_transition_pending_tasks_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: Cow::Borrowed(TRANSITION_PENDING_TASKS),
-        help: "Number of pending ILM transition tasks in the queue".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(TRANSITION_PENDING_TASKS), "Number of pending ILM transition tasks in the queue".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_transition_active_tasks_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: Cow::Borrowed(TRANSITION_ACTIVE_TASKS),
-        help: "Number of active ILM transition tasks".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(TRANSITION_ACTIVE_TASKS), "Number of active ILM transition tasks".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_transition_missed_tasks_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: TRANSITION_MISSED_TASKS,
-        help: "Number of missed immediate ILM transition tasks".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITION_MISSED_TASKS, "Number of missed immediate ILM transition tasks".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_expiry_pending_tasks_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: Cow::Borrowed(EXPIRY_PENDING_TASKS),
-        help: "Number of pending ILM expiry tasks in the queue".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(EXPIRY_PENDING_TASKS), "Number of pending ILM expiry tasks in the queue".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_bucket_s3_requests_in_flight_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: INFLIGHT_TOTAL,
-        help: "Total number of S3 requests currently in flight on a bucket".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, INFLIGHT_TOTAL, "Total number of S3 requests currently in flight on a bucket".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_bucket_s3_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: TOTAL_METRIC,
-        help: "Total number of S3 requests on a bucket".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, TOTAL_METRIC, "Total number of S3 requests on a bucket".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_bucket_s3_requests4xx_errors_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: Cow::Owned(format!("4xx_{ERRORS_TOTAL}")),
-        help: "Total number of S3 requests with (4xx) errors on a bucket".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("4xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (4xx) errors on a bucket".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: Cow::Owned(format!("5xx_{ERRORS_TOTAL}")),
-        help: "Total number of S3 requests with (5xx) errors on a bucket".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("5xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (5xx) errors on a bucket".to_string(), COUNTER_METRIC)
 }

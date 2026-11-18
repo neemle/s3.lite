@@ -4,274 +4,139 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
+/// The usage metrics of one bucket.
+fn bucket_usage_metrics(bucket: &str, usage: &BucketUsageInfo, quota_size: u64) -> Vec<MetricV2> {
+    let mut samples = vec![
+        (get_bucket_usage_total_bytes_md(), usage.size as f64),
+        (get_bucket_usage_objects_total_md(), usage.objects_count as f64),
+        (get_bucket_usage_versions_total_md(), usage.versions_count as f64),
+        (get_bucket_usage_delete_markers_total_md(), usage.delete_markers_count as f64),
+    ];
+    if quota_size > 0 {
+        samples.push((get_bucket_usage_quota_total_bytes_md(), quota_size as f64));
+    }
+    samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("bucket", bucket.to_string())])).collect()
+}
+
+/// The replica and proxy metrics of one bucket; the failed proxy counters carry no bucket label.
+fn bucket_replica_metrics(bucket: &str, stats: &BucketStats) -> Vec<MetricV2> {
+    let (replication, proxy) = (&stats.replication_stats, &stats.proxy_stats);
+    let labelled = [
+        (get_rep_received_bytes_md(BUCKET_METRIC_NAMESPACE), replication.replica_size as f64),
+        (get_rep_received_operations_md(BUCKET_METRIC_NAMESPACE), replication.replica_count as f64),
+        (get_cluster_repl_proxied_get_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_total as f64),
+        (get_cluster_repl_proxied_head_operations_md(BUCKET_METRIC_NAMESPACE), proxy.head_total as f64),
+        (get_cluster_repl_proxied_put_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.put_tag_total as f64),
+        (get_cluster_repl_proxied_get_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_tag_total as f64),
+        (get_cluster_repl_proxied_rmv_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.rmv_tag_total as f64),
+    ];
+    let unlabelled = [
+        (get_cluster_repl_proxied_get_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_failed_total as f64),
+        (get_cluster_repl_proxied_head_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.head_failed_total as f64),
+        (get_cluster_repl_proxied_put_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.put_tag_failed_total as f64),
+        (get_cluster_repl_proxied_get_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_tag_failed_total as f64),
+        (get_cluster_repl_proxied_rmv_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.rmv_tag_failed_total as f64),
+    ];
+    let mut metrics: Vec<MetricV2> = labelled.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("bucket", bucket.to_string())])).collect();
+    metrics.extend(unlabelled.into_iter().map(|(description, value)| MetricV2::of(description, value)));
+    metrics
+}
+
+/// The metrics of the replication of one bucket to one target.
+fn bucket_target_metrics(bucket: &str, target_arn: &str, stat: &BucketReplicationStat) -> Vec<MetricV2> {
+    let samples = [
+        (get_rep_failed_bytes_last_minute_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_minute.bytes as f64),
+        (get_rep_failed_operations_last_minute_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_minute.count),
+        (get_rep_failed_bytes_last_hour_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_hour.bytes as f64),
+        (get_rep_failed_operations_last_hour_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_hour.count),
+        (get_rep_failed_bytes_total_md(BUCKET_METRIC_NAMESPACE), stat.failed.totals.bytes as f64),
+        (get_rep_failed_operations_total_md(BUCKET_METRIC_NAMESPACE), stat.failed.totals.count),
+        (get_rep_sent_bytes_md(BUCKET_METRIC_NAMESPACE), stat.replicated_size as f64),
+        (get_rep_sent_operations_md(BUCKET_METRIC_NAMESPACE), stat.replicated_count as f64),
+    ];
+    let labels = || [("bucket", bucket.to_string()), ("targetArn", target_arn.to_string())];
+    let mut metrics: Vec<MetricV2> = samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled(labels())).collect();
+    metrics.push(MetricV2::histogram(get_bucket_rep_latency_md(), "range", stat.latency.get_upload_latency()).labelled([("bucket", bucket.to_string()), ("operation", "upload".to_string()), ("targetArn", target_arn.to_string())]));
+    if let Some(denied) = stat.failed.err_counts.get("AccessDenied") {
+        metrics.push(MetricV2::of(get_cluster_rep_credential_errors_md(BUCKET_METRIC_NAMESPACE), *denied as f64).labelled(labels()));
+    }
+    metrics
+}
+
+/// The replication metrics of one bucket.
+fn bucket_replication_metrics(bucket: &str, bucket_stats: Option<&BucketStats>) -> Vec<MetricV2> {
+    let mut metrics = Vec::new();
+    let mut replication = BucketReplicationStats::default();
+    if let Some(stats) = bucket_stats {
+        replication = stats.replication_stats.clone();
+        metrics.extend(bucket_replica_metrics(bucket, stats));
+    }
+    if replication.has_replication_usage() {
+        for (arn, stat) in replication.stats.iter() {
+            metrics.extend(bucket_target_metrics(bucket, arn, stat));
+        }
+    }
+    metrics
+}
+
+/// The result of the last data usage scan; none when it failed or has not captured any data yet.
+async fn captured_data_usage(app: &AppState, ctx: &Ctx) -> Option<DataUsageInfo> {
+    match load_data_usage_from_backend(&ctx.to_token(), app.infra.object_layer().unwrap()).await {
+        Ok(data_usage_info) => Some(data_usage_info).filter(|data_usage_info| !data_usage_info.last_update.is_zero()),
+        Err(error) => {
+            metrics_log_if(ctx, error, &[]);
+            None
+        }
+    }
+}
+
+/// The usage and replication metrics of the buckets a data usage scan found.
+async fn all_bucket_usage_metrics(app: &AppState, ctx: &Ctx) -> Vec<MetricV2> {
+    let Some(data_usage_info) = captured_data_usage(app, ctx).await else {
+        return Vec::new();
+    };
+    let mut metrics = vec![MetricV2::of(get_bucket_usage_last_scan_activity_md(), time_since_nanos(data_usage_info.last_update))];
+    let site_replication = app.repl.site_replication_sys.is_enabled();
+    let mut bucket_repl_stats: HashMap<String, BucketStats> = HashMap::new();
+    if !site_replication {
+        bucket_repl_stats = current_replication_stats(&app.repl).get_all_latest(&data_usage_info.buckets_usage).await.unwrap_or_default();
+    }
+    let mut buckets = map_keys_sorted(&data_usage_info.buckets_usage);
+    buckets.truncate(V2_METRICS_MAX_BUCKETS);
+    for bucket in buckets.iter() {
+        let usage = &data_usage_info.buckets_usage[bucket];
+        let quota = app.buckets.bucket_quota_sys.clone().unwrap().get_value(ctx, bucket).await.unwrap_or_default();
+
+        metrics.extend(bucket_usage_metrics(bucket, usage, get_bucket_quota_size(quota.as_deref())));
+        if !site_replication {
+            metrics.extend(bucket_replication_metrics(bucket, bucket_repl_stats.get(bucket)));
+        }
+        metrics.push(MetricV2::histogram(get_bucket_object_distribution_md(), "range", usage.object_sizes_histogram.clone()).labelled([("bucket", bucket.clone())]));
+        metrics.push(MetricV2::histogram(get_bucket_object_versions_md(), "range", usage.object_versions_histogram.clone()).labelled([("bucket", bucket.clone())]));
+    }
+    metrics
+}
+
 pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
-        let obj_layer = app.infra.object_layer();
-
-        let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
-        let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer.unwrap()).await {
-            Ok(v) => v,
-            Err(error) => {
-                metrics_log_if(&ctx, error, &[]);
-                return metrics;
-            }
-        };
-
-        // data usage has not captured any data yet.
-        if data_usage_info.last_update.is_zero() {
-            return metrics;
-        }
-
-        metrics.push(MetricV2 {
-            description: get_bucket_usage_last_scan_activity_md(),
-            value: time_since_nanos(data_usage_info.last_update),
-            ..Default::default()
-        });
-
-        let mut bucket_repl_stats: HashMap<String, BucketStats> = HashMap::new();
-        if !app.repl.site_replication_sys.is_enabled() {
-            bucket_repl_stats = current_replication_stats(&app.repl).get_all_latest(&data_usage_info.buckets_usage).await.unwrap_or_default();
-        }
-        let mut buckets = map_keys_sorted(&data_usage_info.buckets_usage);
-        if buckets.len() > V2_METRICS_MAX_BUCKETS {
-            buckets.truncate(V2_METRICS_MAX_BUCKETS);
-        }
-        for bucket in buckets.iter() {
-            let usage = &data_usage_info.buckets_usage[bucket];
-            let quota = app.buckets.bucket_quota_sys.clone().unwrap().get_value(&ctx, bucket).await.unwrap_or_default();
-
-            metrics.push(MetricV2 {
-                description: get_bucket_usage_total_bytes_md(),
-                value: usage.size as f64,
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_bucket_usage_objects_total_md(),
-                value: usage.objects_count as f64,
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_bucket_usage_versions_total_md(),
-                value: usage.versions_count as f64,
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_bucket_usage_delete_markers_total_md(),
-                value: usage.delete_markers_count as f64,
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-
-            let quota_size = get_bucket_quota_size(quota.as_deref());
-            if quota_size > 0 {
-                metrics.push(MetricV2 {
-                    description: get_bucket_usage_quota_total_bytes_md(),
-                    value: quota_size as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                    ..Default::default()
-                });
-            }
-            if !app.repl.site_replication_sys.is_enabled() {
-                let mut stats = BucketReplicationStats::default();
-                if let Some(s) = bucket_repl_stats.get(bucket) {
-                    stats = s.replication_stats.clone();
-                    metrics.push(MetricV2 {
-                        description: get_rep_received_bytes_md(BUCKET_METRIC_NAMESPACE),
-                        value: stats.replica_size as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_rep_received_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: stats.replica_count as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_get_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.get_total as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_head_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.head_total as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_put_tagging_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.put_tag_total as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_get_tagging_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.get_tag_total as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_rmv_tagging_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.rmv_tag_total as f64,
-                        variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_get_failed_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.get_failed_total as f64,
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_head_failed_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.head_failed_total as f64,
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_put_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.put_tag_failed_total as f64,
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_get_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.get_tag_failed_total as f64,
-                        ..Default::default()
-                    });
-                    metrics.push(MetricV2 {
-                        description: get_cluster_repl_proxied_rmv_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE),
-                        value: s.proxy_stats.rmv_tag_failed_total as f64,
-                        ..Default::default()
-                    });
-                }
-                if stats.has_replication_usage() {
-                    for (arn, stat) in stats.stats.iter() {
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_bytes_last_minute_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.last_minute.bytes as f64,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_operations_last_minute_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.last_minute.count,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_bytes_last_hour_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.last_hour.bytes as f64,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_operations_last_hour_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.last_hour.count,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_bytes_total_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.totals.bytes as f64,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_failed_operations_total_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.failed.totals.count,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_sent_bytes_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.replicated_size as f64,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_rep_sent_operations_md(BUCKET_METRIC_NAMESPACE),
-                            value: stat.replicated_count as f64,
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        metrics.push(MetricV2 {
-                            description: get_bucket_rep_latency_md(),
-                            histogram_bucket_label: "range".to_string(),
-                            histogram: stat.latency.get_upload_latency(),
-                            variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("operation".to_string(), "upload".to_string()), ("targetArn".to_string(), arn.clone())]),
-                            ..Default::default()
-                        });
-                        if let Some(c) = stat.failed.err_counts.get("AccessDenied") {
-                            metrics.push(MetricV2 {
-                                description: get_cluster_rep_credential_errors_md(BUCKET_METRIC_NAMESPACE),
-                                value: *c as f64,
-                                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-            }
-            metrics.push(MetricV2 {
-                description: get_bucket_object_distribution_md(),
-                histogram: usage.object_sizes_histogram.clone(),
-                histogram_bucket_label: "range".to_string(),
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_bucket_object_versions_md(),
-                histogram: usage.object_versions_histogram.clone(),
-                histogram_bucket_label: "range".to_string(),
-                variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                ..Default::default()
-            });
-        }
-        metrics
-    });
-    Arc::new(mg)
+    group.register_read(app, move |ctx: Ctx| async move { all_bucket_usage_metrics(app, &ctx).await });
+    Arc::new(group)
 }
 
-
 pub(crate) fn get_cluster_transitioned_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: TRANSITIONED_BYTES,
-        help: "Total bytes transitioned to a tier".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_BYTES, "Total bytes transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_transitioned_objects_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: TRANSITIONED_OBJECTS,
-        help: "Total number of objects transitioned to a tier".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_OBJECTS, "Total number of objects transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_transitioned_versions_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: ILM_SUBSYSTEM,
-        name: TRANSITIONED_VERSIONS,
-        help: "Total number of versions transitioned to a tier".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_VERSIONS, "Total number of versions transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 
@@ -291,7 +156,7 @@ pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsG
         }
 
         let dui = match load_data_usage_from_backend(&ctx.to_token(), obj_layer.unwrap()).await {
-            Ok(v) => v,
+            Ok(data_usage) => data_usage,
             Err(error) => {
                 metrics_log_if(&ctx, error, &[]);
                 return metrics;

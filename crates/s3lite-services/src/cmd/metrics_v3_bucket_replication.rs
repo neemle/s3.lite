@@ -89,48 +89,57 @@ pub(crate) static BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES_MD: LazyL
 
 // loadBucketReplicationMetrics - `BucketMetricsLoaderFn` for bucket replication metrics
 // such as latency and sent bytes.
-pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache, buckets: &[String]) -> Result<()> {
+/// Sets the replication metrics of one bucket for one replication target.
+fn set_target_replication_metrics(metrics: &mut MetricValues, bucket: &str, target_arn: &str, bucket_stats: &BucketStats, stat: &BucketReplicationStat) {
+    let labels = [BUCKET_L, bucket, TARGET_ARN_L, target_arn];
+    let proxy = &bucket_stats.proxy_stats;
+    let samples = [
+        (BUCKET_REPL_LAST_HR_FAILED_BYTES, stat.failed.last_hour.bytes as f64),
+        (BUCKET_REPL_LAST_HR_FAILED_COUNT, stat.failed.last_hour.count),
+        (BUCKET_REPL_LAST_MIN_FAILED_BYTES, stat.failed.last_minute.bytes as f64),
+        (BUCKET_REPL_LAST_MIN_FAILED_COUNT, stat.failed.last_minute.count),
+        (BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL, proxy.rmv_tag_total as f64),
+        (BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES, proxy.get_failed_total as f64),
+        (BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL, proxy.get_total as f64),
+        (BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES, proxy.get_tag_failed_total as f64),
+        (BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL, proxy.get_tag_total as f64),
+        (BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES, proxy.head_failed_total as f64),
+        (BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL, proxy.head_total as f64),
+        (BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES, proxy.put_tag_failed_total as f64),
+        (BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL, proxy.put_tag_total as f64),
+        (BUCKET_REPL_SENT_COUNT, stat.replicated_count as f64),
+        (BUCKET_REPL_TOTAL_FAILED_BYTES, stat.failed.totals.bytes as f64),
+        (BUCKET_REPL_TOTAL_FAILED_COUNT, stat.failed.totals.count),
+        (BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES, proxy.rmv_tag_failed_total as f64),
+        (BUCKET_REPL_SENT_BYTES, stat.replicated_size as f64),
+    ];
+    for (name, value) in samples {
+        metrics.set(name, value, &labels);
+    }
+    let latency: HashMap<String, f64> = stat.latency.get_upload_latency().into_iter().map(|(range, count)| (range, count as f64)).collect();
+    set_histogram_values(metrics, BUCKET_REPL_LATENCY_MS, &latency, &[BUCKET_L, bucket, OPERATION_L, "upload", TARGET_ARN_L, target_arn]);
+}
+
+pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]) -> Result<()> {
     if app.repl.site_replication_sys.is_enabled() {
         return Ok(());
     }
 
-    let data_usage_info = match c.data_usage_info.get_value() {
-        Ok(v) => v,
+    let data_usage_info = match cache.data_usage_info.get_value() {
+        Ok(data_usage_info) => data_usage_info,
         Err(error) => {
             metrics_log_if(ctx, error, &[]);
             return Ok(());
         }
     };
 
-    let repl_stats = current_replication_stats(&app.repl);
-    let bucket_repl_stats = s3lite_rt::block_on(repl_stats.get_all_latest(&data_usage_info.buckets_usage)).unwrap_or_default();
+    let bucket_repl_stats = s3lite_rt::block_on(current_replication_stats(&app.repl).get_all_latest(&data_usage_info.buckets_usage)).unwrap_or_default();
     for bucket in buckets.iter() {
-        if let Some(s) = bucket_repl_stats.get(bucket) {
-            let stats = &s.replication_stats;
-            if stats.has_replication_usage() {
-                for (arn, stat) in stats.stats.iter() {
-                    let labels = [BUCKET_L, bucket.as_str(), TARGET_ARN_L, arn.as_str()];
-                    m.set(BUCKET_REPL_LAST_HR_FAILED_BYTES, stat.failed.last_hour.bytes as f64, &labels);
-                    m.set(BUCKET_REPL_LAST_HR_FAILED_COUNT, stat.failed.last_hour.count, &labels);
-                    m.set(BUCKET_REPL_LAST_MIN_FAILED_BYTES, stat.failed.last_minute.bytes as f64, &labels);
-                    m.set(BUCKET_REPL_LAST_MIN_FAILED_COUNT, stat.failed.last_minute.count, &labels);
-                    m.set(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL, s.proxy_stats.rmv_tag_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES, s.proxy_stats.get_failed_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL, s.proxy_stats.get_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES, s.proxy_stats.get_tag_failed_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL, s.proxy_stats.get_tag_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES, s.proxy_stats.head_failed_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL, s.proxy_stats.head_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES, s.proxy_stats.put_tag_failed_total as f64, &labels);
-                    m.set(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL, s.proxy_stats.put_tag_total as f64, &labels);
-                    m.set(BUCKET_REPL_SENT_COUNT, stat.replicated_count as f64, &labels);
-                    m.set(BUCKET_REPL_TOTAL_FAILED_BYTES, stat.failed.totals.bytes as f64, &labels);
-                    m.set(BUCKET_REPL_TOTAL_FAILED_COUNT, stat.failed.totals.count, &labels);
-                    m.set(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES, s.proxy_stats.rmv_tag_failed_total as f64, &labels);
-                    m.set(BUCKET_REPL_SENT_BYTES, stat.replicated_size as f64, &labels);
-
-                    set_histogram_values(m, BUCKET_REPL_LATENCY_MS, &stat.latency.get_upload_latency().into_iter().map(|(k, v)| (k, v as f64)).collect::<std::collections::HashMap<String, f64>>(), &[BUCKET_L, bucket.as_str(), OPERATION_L, "upload", TARGET_ARN_L, arn.as_str()]);
-                }
+        let Some(bucket_stats) = bucket_repl_stats.get(bucket) else { continue };
+        let replication = &bucket_stats.replication_stats;
+        if replication.has_replication_usage() {
+            for (arn, stat) in replication.stats.iter() {
+                set_target_replication_metrics(metrics, bucket, arn, bucket_stats, stat);
             }
         }
     }

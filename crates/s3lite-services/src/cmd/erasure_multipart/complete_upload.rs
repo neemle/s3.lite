@@ -509,7 +509,7 @@ impl<'a> CompleteUpload<'a> {
     async fn rename_into_place(&self, mut stored: StoredUpload, stale_paths: &[String]) -> Result<ObjectInfo> {
         let UploadRef { bucket, object, upload_id } = self.upload;
         self.check_overwrite_allowed(&stored.file_info).await?;
-        if let Err(err) = self.set.check_replica_content(bucket, object, self.set.sys().multipart(), &stored.upload_id_path, &stored.parts_metadata, &stored.online_disks, &self.options).await {
+        if let Err(err) = self.set.check_replica_content(&StagedReplica { bucket, object, stage_bucket: self.set.sys().multipart(), stage_object: &stored.upload_id_path, metadata: &stored.parts_metadata, disks: &stored.online_disks, options: &self.options }).await {
             return Err(to_object_err(err, &[bucket, object]));
         }
         self.set.cleanup_multipart_path(stale_paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().

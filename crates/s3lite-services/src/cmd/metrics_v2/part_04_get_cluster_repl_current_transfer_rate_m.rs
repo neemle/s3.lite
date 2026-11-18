@@ -3,371 +3,149 @@ use std::borrow::Cow;
 use super::*;
 
 pub(crate) fn get_cluster_repl_current_transfer_rate_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: CURR_TRANSFER_RATE,
-        help: "Current replication transfer rate in bytes/sec".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, CURR_TRANSFER_RATE, "Current replication transfer rate in bytes/sec".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_rep_link_latency_max_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: MAX_LINK_LATENCY,
-        help: "Maximum replication link latency in milliseconds seen since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, MAX_LINK_LATENCY, "Maximum replication link latency in milliseconds seen since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_rep_link_latency_avg_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: AVG_LINK_LATENCY,
-        help: "Average replication link latency in milliseconds".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, AVG_LINK_LATENCY, "Average replication link latency in milliseconds".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_avg_queued_operations_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: AVG_IN_QUEUE_COUNT,
-        help: "Average number of objects queued for replication since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, AVG_IN_QUEUE_COUNT, "Average number of objects queued for replication since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_avg_queued_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: AVG_IN_QUEUE_BYTES,
-        help: "Average number of bytes queued for replication since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, AVG_IN_QUEUE_BYTES, "Average number of bytes queued for replication since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_max_queued_operations_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: MAX_IN_QUEUE_COUNT,
-        help: "Maximum number of objects queued for replication since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, MAX_IN_QUEUE_COUNT, "Maximum number of objects queued for replication since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_max_queued_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: MAX_IN_QUEUE_BYTES,
-        help: "Maximum number of bytes queued for replication since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, MAX_IN_QUEUE_BYTES, "Maximum number of bytes queued for replication since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_avg_transfer_rate_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: AVG_TRANSFER_RATE,
-        help: "Average replication transfer rate in bytes/sec".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, AVG_TRANSFER_RATE, "Average replication transfer rate in bytes/sec".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_max_transfer_rate_md() -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: MAX_TRANSFER_RATE,
-        help: "Maximum replication transfer rate in bytes/sec seen since server uptime".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, MAX_TRANSFER_RATE, "Maximum replication transfer rate in bytes/sec seen since server uptime".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_get_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_GET_REQUESTS_TOTAL,
-        help: "Number of GET requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_GET_REQUESTS_TOTAL, "Number of GET requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_head_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_HEAD_REQUESTS_TOTAL,
-        help: "Number of HEAD requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_HEAD_REQUESTS_TOTAL, "Number of HEAD requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_put_tagging_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_PUT_TAGGING_REQUESTS_TOTAL,
-        help: "Number of PUT tagging requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_PUT_TAGGING_REQUESTS_TOTAL, "Number of PUT tagging requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_get_tagging_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_GET_TAGGING_REQUESTS_TOTAL,
-        help: "Number of GET tagging requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_GET_TAGGING_REQUESTS_TOTAL, "Number of GET tagging requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_rmv_tagging_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_DELETE_TAGGING_REQUESTS_TOTAL,
-        help: "Number of DELETE tagging requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_DELETE_TAGGING_REQUESTS_TOTAL, "Number of DELETE tagging requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_get_failed_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_GET_REQUESTS_FAILURES,
-        help: "Number of failures in GET requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_GET_REQUESTS_FAILURES, "Number of failures in GET requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_head_failed_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_HEAD_REQUESTS_FAILURES,
-        help: "Number of failures in HEAD requests proxied to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_HEAD_REQUESTS_FAILURES, "Number of failures in HEAD requests proxied to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_put_tagging_failed_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_PUT_TAGGING_REQUEST_FAILURES,
-        help: "Number of failures in PUT tagging proxy requests to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_PUT_TAGGING_REQUEST_FAILURES, "Number of failures in PUT tagging proxy requests to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_get_tagging_failed_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_GET_TAGGING_REQUEST_FAILURES,
-        help: "Number of failures in GET tagging proxy requests to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_GET_TAGGING_REQUEST_FAILURES, "Number of failures in GET tagging proxy requests to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_cluster_repl_proxied_rmv_tagging_failed_operations_md(ns: MetricNamespace) -> MetricDescription {
-    MetricDescription {
-        namespace: ns,
-        subsystem: REPLICATION_SUBSYSTEM,
-        name: PROXIED_DELETE_TAGGING_REQUEST_FAILURES,
-        help: "Number of  failures in DELETE tagging proxy requests to replication target".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(ns, REPLICATION_SUBSYSTEM, PROXIED_DELETE_TAGGING_REQUEST_FAILURES, "Number of  failures in DELETE tagging proxy requests to replication target".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_bucket_object_distribution_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: OBJECTS_SUBSYSTEM,
-        name: SIZE_DISTRIBUTION,
-        help: "Distribution of object sizes in the bucket, includes label for the bucket name".to_string(),
-        type_: HISTOGRAM_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, OBJECTS_SUBSYSTEM, SIZE_DISTRIBUTION, "Distribution of object sizes in the bucket, includes label for the bucket name".to_string(), HISTOGRAM_METRIC)
 }
 
 pub(crate) fn get_bucket_object_versions_md() -> MetricDescription {
-    MetricDescription {
-        namespace: BUCKET_METRIC_NAMESPACE,
-        subsystem: OBJECTS_SUBSYSTEM,
-        name: VERSION_DISTRIBUTION,
-        help: "Distribution of object sizes in the bucket, includes label for the bucket name".to_string(),
-        type_: HISTOGRAM_METRIC,
-    }
+    MetricDescription::new(BUCKET_METRIC_NAMESPACE, OBJECTS_SUBSYSTEM, VERSION_DISTRIBUTION, "Distribution of object sizes in the bucket, includes label for the bucket name".to_string(), HISTOGRAM_METRIC)
 }
 
 pub(crate) fn get_internode_failed_requests() -> MetricDescription {
-    MetricDescription {
-        namespace: INTER_NODE_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: ERRORS_TOTAL,
-        help: "Total number of failed internode calls".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(INTER_NODE_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, ERRORS_TOTAL, "Total number of failed internode calls".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_internode_tcp_dial_timeout() -> MetricDescription {
-    MetricDescription {
-        namespace: INTER_NODE_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: Cow::Borrowed("dial_errors"),
-        help: "Total number of internode TCP dial timeouts and errors".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(INTER_NODE_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, Cow::Borrowed("dial_errors"), "Total number of internode TCP dial timeouts and errors".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_internode_tcp_avg_duration() -> MetricDescription {
-    MetricDescription {
-        namespace: INTER_NODE_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: Cow::Borrowed("dial_avg_time"),
-        help: "Average time of internodes TCP dial calls".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(INTER_NODE_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, Cow::Borrowed("dial_avg_time"), "Average time of internodes TCP dial calls".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_inter_node_sent_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: INTER_NODE_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: SENT_BYTES,
-        help: "Total number of bytes sent to the other peer nodes".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(INTER_NODE_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, SENT_BYTES, "Total number of bytes sent to the other peer nodes".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_inter_node_received_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: INTER_NODE_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: RECEIVED_BYTES,
-        help: "Total number of bytes received from other peer nodes".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(INTER_NODE_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, RECEIVED_BYTES, "Total number of bytes received from other peer nodes".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_sent_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: SENT_BYTES,
-        help: "Total number of s3 bytes sent".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, SENT_BYTES, "Total number of s3 bytes sent".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_received_bytes_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: TRAFFIC_SUBSYSTEM,
-        name: RECEIVED_BYTES,
-        help: "Total number of s3 bytes received".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, TRAFFIC_SUBSYSTEM, RECEIVED_BYTES, "Total number of s3 bytes received".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_requests_in_flight_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: INFLIGHT_TOTAL,
-        help: "Total number of S3 requests currently in flight".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, INFLIGHT_TOTAL, "Total number of S3 requests currently in flight".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_s3_requests_in_queue_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: WAITING_TOTAL,
-        help: "Total number of S3 requests in the waiting queue".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, WAITING_TOTAL, "Total number of S3 requests in the waiting queue".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_incoming_s3_requests_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: INCOMING_TOTAL,
-        help: "Total number of incoming S3 requests".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, INCOMING_TOTAL, "Total number of incoming S3 requests".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_s3_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: TOTAL_METRIC,
-        help: "Total number of S3 requests".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, TOTAL_METRIC, "Total number of S3 requests".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_requests_errors_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: ERRORS_TOTAL,
-        help: "Total number of S3 requests with (4xx and 5xx) errors".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, ERRORS_TOTAL, "Total number of S3 requests with (4xx and 5xx) errors".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_requests4xx_errors_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: Cow::Owned(format!("4xx_{ERRORS_TOTAL}")),
-        help: "Total number of S3 requests with (4xx) errors".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("4xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (4xx) errors".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_requests5xx_errors_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: Cow::Owned(format!("5xx_{ERRORS_TOTAL}")),
-        help: "Total number of S3 requests with (5xx) errors".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("5xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (5xx) errors".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_requests_canceled_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_SUBSYSTEM,
-        name: CANCELED_TOTAL,
-        help: "Total number of S3 requests that were canceled by the client".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, CANCELED_TOTAL, "Total number of S3 requests that were canceled by the client".to_string(), COUNTER_METRIC)
 }
 
 pub(crate) fn get_s3_rejected_auth_requests_total_md() -> MetricDescription {
-    MetricDescription {
-        namespace: S3_METRIC_NAMESPACE,
-        subsystem: REQUESTS_REJECTED_SUBSYSTEM,
-        name: AUTH_TOTAL,
-        help: "Total number of S3 requests rejected for auth failure".to_string(),
-        type_: COUNTER_METRIC,
-    }
+    MetricDescription::new(S3_METRIC_NAMESPACE, REQUESTS_REJECTED_SUBSYSTEM, AUTH_TOTAL, "Total number of S3 requests rejected for auth failure".to_string(), COUNTER_METRIC)
 }

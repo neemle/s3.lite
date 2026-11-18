@@ -21,12 +21,17 @@ pub(crate) fn check_del_obj_args(ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, ob
     check_bucket_and_object_names(ctx, sys_dirs, bucket, object)
 }
 
-// Checks bucket and object name validity, returns nil if both are valid.
-pub(crate) fn check_bucket_and_object_names(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    // Verify if bucket is valid.
+// Checks bucket name validity: the system buckets are always valid.
+fn check_bucket_name(sys_dirs: &SysDirs, bucket: &str) -> Result<()> {
     if !sys_dirs.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
         return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
     }
+    Ok(())
+}
+
+// Checks bucket and object name validity, returns nil if both are valid.
+pub(crate) fn check_bucket_and_object_names(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+    check_bucket_name(sys_dirs, bucket)?;
     // Verify if object is valid.
     if object.is_empty() {
         return Err(ObjectNameInvalid { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
@@ -37,52 +42,46 @@ pub(crate) fn check_bucket_and_object_names(_ctx: &Ctx, sys_dirs: &SysDirs, buck
     Ok(())
 }
 
-// Checks for all ListObjects arguments validity.
-pub(crate) fn check_list_objs_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, prefix: &str, _marker: &str) -> Result<()> {
-    // Verify if bucket is valid.
-    if !sys_dirs.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
-    }
+// Checks the bucket and the prefix of a listing.
+fn check_list_bucket_and_prefix(sys_dirs: &SysDirs, bucket: &str, prefix: &str) -> Result<()> {
+    check_bucket_name(sys_dirs, bucket)?;
 
     // Validates object prefix validity after bucket exists.
     if !is_valid_object_prefix(prefix) {
-        return Err(ObjectNameInvalid {
-            bucket: bucket.to_string(),
-            object: prefix.to_string(),
-            ..Default::default()
-        }
-        .into());
+        return Err(ObjectNameInvalid { bucket: bucket.to_string(), object: prefix.to_string(), ..Default::default() }.into());
     }
     Ok(())
 }
 
+// Checks for all ListObjects arguments validity.
+pub(crate) fn check_list_objs_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, prefix: &str, _marker: &str) -> Result<()> {
+    check_list_bucket_and_prefix(sys_dirs, bucket, prefix)
+}
+
 // Checks for all ListMultipartUploads arguments validity.
-pub(crate) fn check_list_multipart_args(ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, _delimiter: &str) -> Result<()> {
-    check_list_objs_args(ctx, sys_dirs, bucket, prefix, key_marker)?;
+pub(crate) fn check_list_multipart_args(sys_dirs: &SysDirs, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str) -> Result<()> {
+    check_list_bucket_and_prefix(sys_dirs, bucket, prefix)?;
     // S3 ignores upload-id-marker when key-marker is absent.
-    if !upload_id_marker.is_empty() && !key_marker.is_empty() {
-        if has_suffix(key_marker, SLASH_SEPARATOR) {
-            return Err(InvalidUploadIDKeyCombination {
-                upload_id_marker: upload_id_marker.to_string(),
-                key_marker: key_marker.to_string(),
-            }
-            .into());
+    if upload_id_marker.is_empty() || key_marker.is_empty() {
+        return Ok(());
+    }
+    if has_suffix(key_marker, SLASH_SEPARATOR) {
+        return Err(InvalidUploadIDKeyCombination {
+            upload_id_marker: upload_id_marker.to_string(),
+            key_marker: key_marker.to_string(),
         }
-        let error = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(upload_id_marker);
-        if error.is_err() {
-            return Err(MalformedUploadID {
-                upload_id: upload_id_marker.to_string(),
-            }
-            .into());
+        .into());
+    }
+    if base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(upload_id_marker).is_err() {
+        return Err(MalformedUploadID { upload_id: upload_id_marker.to_string() }.into());
+    }
+    if multipart_marker_time(upload_id_marker).is_none() {
+        return Err(InvalidArgument {
+            bucket: bucket.to_string(),
+            object: key_marker.to_string(),
+            err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID").into()), ..Default::default()
         }
-        if multipart_marker_time(upload_id_marker).is_none() {
-            return Err(InvalidArgument {
-                bucket: bucket.to_string(),
-                object: key_marker.to_string(),
-                err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID").into()), ..Default::default()
-            }
-            .into());
-        }
+        .into());
     }
     Ok(())
 }
@@ -125,10 +124,7 @@ pub(crate) fn check_abort_multipart_args(ctx: &Ctx, sys_dirs: &SysDirs, bucket: 
 
 // Checks Object arguments validity.
 pub(crate) fn check_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    // Verify if bucket is valid.
-    if !sys_dirs.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
-    }
+    check_bucket_name(sys_dirs, bucket)?;
 
     check_object_name_for_length_and_slash(bucket, object)?;
 
@@ -147,10 +143,7 @@ pub(crate) fn check_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, ob
 
 // Checks for PutObject arguments validity.
 pub(crate) fn check_put_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    // Verify if bucket is valid.
-    if !sys_dirs.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
-    }
+    check_bucket_name(sys_dirs, bucket)?;
 
     check_object_name_for_length_and_slash(bucket, object)?;
     if object.is_empty() || !is_valid_object_prefix(object) {

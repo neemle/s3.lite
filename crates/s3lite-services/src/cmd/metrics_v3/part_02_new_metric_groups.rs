@@ -5,10 +5,9 @@ use s3lite_ctx::Ctx;
 use s3lite_promkit as prom;
 use super::*;
 
-pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
+fn api_requests_group(app: &'static AppState) -> MetricsGroup {
     let tele: &'static TeleState = &app.tele;
-    // Create all metric groups.
-    let api_requests_mg = new_metrics_group(
+    new_metrics_group(
         API_REQUESTS_COLLECTOR_PATH,
         vec![
             API_REJECTED_AUTH_TOTAL_MD.clone(),
@@ -28,13 +27,16 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             API_TRAFFIC_RECV_BYTES_MD.clone(),
         ],
         join_loaders(vec![
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_api_requests_http_metrics(tele, ctx, m, c)) as MetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_api_requests_http_metrics(tele, ctx, metrics, cache)) as MetricsLoaderFn,
             Arc::new(load_api_requests_ttfb_metrics) as MetricsLoaderFn,
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_api_requests_network_metrics(tele, ctx, m, c)) as MetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_api_requests_network_metrics(tele, ctx, metrics, cache)) as MetricsLoaderFn,
         ]),
-    );
+    )
+}
 
-    let bucket_apimg = new_bucket_metrics_group(
+fn bucket_api_group(app: &'static AppState) -> MetricsGroup {
+    let tele: &'static TeleState = &app.tele;
+    new_bucket_metrics_group(
         BUCKET_API_COLLECTOR_PATH,
         vec![
             BUCKET_API_TRAFFIC_RECV_BYTES_MD.clone(),
@@ -47,12 +49,14 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             BUCKET_API_REQUESTS_TTFB_SECONDS_DISTRIBUTION_MD.clone(),
         ],
         join_bucket_loaders(vec![
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache, b: &[String]| load_bucket_apihttp_metrics(tele, ctx, m, c, b)) as BucketMetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]| load_bucket_apihttp_metrics(tele, ctx, metrics, cache, buckets)) as BucketMetricsLoaderFn,
             Arc::new(load_bucket_apittfb_metrics) as BucketMetricsLoaderFn,
         ]),
-    );
+    )
+}
 
-    let bucket_replication_mg = new_bucket_metrics_group(
+fn bucket_replication_group(app: &'static AppState) -> MetricsGroup {
+    new_bucket_metrics_group(
         BUCKET_REPLICATION_COLLECTOR_PATH,
         vec![
             BUCKET_REPL_LAST_HR_FAILED_BYTES_MD.clone(),
@@ -75,10 +79,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             BUCKET_REPL_TOTAL_FAILED_COUNT_MD.clone(),
             BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache, b: &[String]| load_bucket_replication_metrics(app, ctx, m, c, b)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]| load_bucket_replication_metrics(app, ctx, metrics, cache, buckets)),
+    )
+}
 
-    let system_network_internode_mg = new_metrics_group(
+fn system_network_internode_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         SYSTEM_NETWORK_INTERNODE_COLLECTOR_PATH,
         vec![
             INTERNODE_ERRORS_TOTAL_MD.clone(),
@@ -87,10 +93,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             INTERNODE_SENT_BYTES_TOTAL_MD.clone(),
             INTERNODE_RECV_BYTES_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_network_internode_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_network_internode_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let system_memory_mg = new_metrics_group(
+fn system_memory_group() -> MetricsGroup {
+    new_metrics_group(
         SYSTEM_MEMORY_COLLECTOR_PATH,
         vec![
             MEM_TOTAL_MD.clone(),
@@ -103,9 +111,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             MEM_USED_PERC_MD.clone(),
         ],
         Arc::new(load_memory_metrics),
-    );
+    )
+}
 
-    let system_cpumg = new_metrics_group(
+fn system_cpu_group(app: &'static AppState) -> MetricsGroup {
+    let tele: &'static TeleState = &app.tele;
+    new_metrics_group(
         SYSTEM_CPU_COLLECTOR_PATH,
         vec![
             SYS_CPU_AVG_IDLE_MD.clone(),
@@ -117,10 +128,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             SYS_CPU_SYSTEM_MD.clone(),
             SYS_CPU_USER_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cpu_metrics(tele, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cpu_metrics(tele, ctx, metrics, cache)),
+    )
+}
 
-    let system_process_mg = new_metrics_group(
+fn system_process_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         SYSTEM_PROCESS_COLLECTOR_PATH,
         vec![
             PROCESS_LOCKS_READ_TOTAL_MD.clone(),
@@ -141,10 +154,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             PROCESS_VIRTUAL_MEMORY_BYTES_MD.clone(),
             PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_process_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_process_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let system_drive_mg = new_metrics_group(
+fn system_drive_group() -> MetricsGroup {
+    new_metrics_group(
         SYSTEM_DRIVE_COLLECTOR_PATH,
         vec![
             DRIVE_USED_BYTES_MD.clone(),
@@ -172,9 +187,11 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             DRIVE_PERC_UTIL_MD.clone(),
         ],
         Arc::new(load_drive_metrics),
-    );
+    )
+}
 
-    let cluster_health_mg = new_metrics_group(
+fn cluster_health_group() -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_HEALTH_COLLECTOR_PATH,
         vec![
             HEALTH_DRIVES_OFFLINE_COUNT_MD.clone(),
@@ -192,9 +209,11 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             Arc::new(load_cluster_health_node_metrics) as MetricsLoaderFn,
             Arc::new(load_cluster_health_capacity_metrics) as MetricsLoaderFn,
         ]),
-    );
+    )
+}
 
-    let cluster_usage_objects_mg = new_metrics_group(
+fn cluster_usage_objects_group() -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_USAGE_OBJECTS_COLLECTOR_PATH,
         vec![
             USAGE_SINCE_LAST_UPDATE_SECONDS_MD.clone(),
@@ -207,9 +226,11 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             USAGE_VERSIONS_DISTRIBUTION_MD.clone(),
         ],
         Arc::new(load_cluster_usage_object_metrics),
-    );
+    )
+}
 
-    let cluster_usage_buckets_mg = new_metrics_group(
+fn cluster_usage_buckets_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH,
         vec![
             USAGE_SINCE_LAST_UPDATE_SECONDS_MD.clone(),
@@ -221,10 +242,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION_MD.clone(),
             USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_usage_bucket_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_usage_bucket_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let cluster_erasure_set_mg = new_metrics_group(
+fn cluster_erasure_set_group() -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_ERASURE_SET_COLLECTOR_PATH,
         vec![
             ERASURE_SET_OVERALL_WRITE_QUORUM_MD.clone(),
@@ -240,9 +263,11 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             ERASURE_SET_WRITE_HEALTH_MD.clone(),
         ],
         Arc::new(load_cluster_erasure_set_metrics),
-    );
+    )
+}
 
-    let cluster_notification_mg = new_metrics_group(
+fn cluster_notification_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         NOTIFICATION_COLLECTOR_PATH,
         vec![
             NOTIFICATION_CURRENT_SEND_IN_PROGRESS_MD.clone(),
@@ -250,10 +275,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             NOTIFICATION_EVENTS_SENT_TOTAL_MD.clone(),
             NOTIFICATION_EVENTS_SKIPPED_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_notification_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_notification_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let cluster_iammg = new_metrics_group(
+fn cluster_iam_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_IAM_COLLECTOR_PATH,
         vec![
             LAST_SYNC_DURATION_MILLIS_MD.clone(),
@@ -271,10 +298,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             REVOCATION_HEAL_DURATION_MILLIS_MD.clone(),
             REVOCATION_HEAL_LAST_SUCCESS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_iam_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_iam_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let cluster_replication_mg = new_metrics_group(
+fn cluster_replication_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         REPLICATION_COLLECTOR_PATH,
         vec![
             REPLICATION_AVERAGE_ACTIVE_WORKERS_MD.clone(),
@@ -293,19 +322,23 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             REPLICATION_MRF_DROPPED_OPERATIONS_MD.clone(),
             REPLICATION_MRF_DROPPED_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_replication_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_replication_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let cluster_config_mg = new_metrics_group(
+fn cluster_config_group() -> MetricsGroup {
+    new_metrics_group(
         CLUSTER_CONFIG_COLLECTOR_PATH,
         vec![
             CONFIG_RRS_PARITY_MD.clone(),
             CONFIG_STANDARD_PARITY_MD.clone(),
         ],
         Arc::new(load_cluster_config_metrics),
-    );
+    )
+}
 
-    let scanner_mg = new_metrics_group(
+fn scanner_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         SCANNER_COLLECTOR_PATH,
         vec![
             SCANNER_BUCKET_SCANS_FINISHED_MD.clone(),
@@ -315,10 +348,12 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             SCANNER_VERSIONS_SCANNED_MD.clone(),
             SCANNER_LAST_ACTIVITY_SECONDS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_scanner_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_scanner_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let logger_webhook_mg = new_metrics_group(
+fn logger_webhook_group() -> MetricsGroup {
+    new_metrics_group(
         LOGGER_WEBHOOK_COLLECTOR_PATH,
         vec![
             WEBHOOK_FAILED_MESSAGES_MD.clone(),
@@ -326,19 +361,23 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             WEBHOOK_TOTAL_MESSAGES_MD.clone(),
         ],
         Arc::new(load_logger_webhook_metrics),
-    );
+    )
+}
 
-    let audit_mg = new_metrics_group(
+fn audit_group() -> MetricsGroup {
+    new_metrics_group(
         AUDIT_COLLECTOR_PATH,
         vec![
             AUDIT_FAILED_MESSAGES_MD.clone(),
             AUDIT_TARGET_QUEUE_LENGTH_MD.clone(),
             AUDIT_TOTAL_MESSAGES_MD.clone(),
         ],
-        Arc::new(|ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| s3lite_rt::block_on(load_audit_metrics(&ctx.to_token(), m, c))),
-    );
+        Arc::new(|ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| s3lite_rt::block_on(load_audit_metrics(&ctx.to_token(), metrics, cache))),
+    )
+}
 
-    let ilm_mg = new_metrics_group(
+fn ilm_group(app: &'static AppState) -> MetricsGroup {
+    new_metrics_group(
         ILM_COLLECTOR_PATH,
         vec![
             ILM_EXPIRY_PENDING_TASKS_MD.clone(),
@@ -348,77 +387,79 @@ pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
             ILM_VERSIONS_SCANNED_MD.clone(),
             ILM_EXPIRY_INCOMPLETE_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_ilm_metrics(app, ctx, m, c)),
-    );
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_ilm_metrics(app, ctx, metrics, cache)),
+    )
+}
 
-    let mut all_metric_groups: Vec<MetricsGroup> = vec![
-        api_requests_mg,
-        bucket_apimg,
-        bucket_replication_mg,
-        system_network_internode_mg,
-        system_drive_mg,
-        system_memory_mg,
-        system_cpumg,
-        system_process_mg,
-        cluster_health_mg,
-        cluster_usage_objects_mg,
-        cluster_usage_buckets_mg,
-        cluster_erasure_set_mg,
-        cluster_notification_mg,
-        cluster_iammg,
-        cluster_replication_mg,
-        cluster_config_mg,
-        ilm_mg,
-        scanner_mg,
-        audit_mg,
-        logger_webhook_mg,
+pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
+    // Create all metric groups.
+    let all_metric_groups: Vec<MetricsGroup> = vec![
+        api_requests_group(app),
+        bucket_api_group(app),
+        bucket_replication_group(app),
+        system_network_internode_group(app),
+        system_drive_group(),
+        system_memory_group(),
+        system_cpu_group(app),
+        system_process_group(app),
+        cluster_health_group(),
+        cluster_usage_objects_group(),
+        cluster_usage_buckets_group(app),
+        cluster_erasure_set_group(),
+        cluster_notification_group(app),
+        cluster_iam_group(app),
+        cluster_replication_group(app),
+        cluster_config_group(),
+        ilm_group(app),
+        scanner_group(app),
+        audit_group(),
+        logger_webhook_group(),
     ];
+    register_metric_groups(app, all_metric_groups)
+}
 
-    // Bucket metrics are special, they always include the bucket label. These
-    // metrics required a list of buckets to be passed to the loader, and the list
-    // of buckets is not known until the request is made. So we keep a separate
-    // map for bucket metrics and handle them specially.
+/// One registry per collector path, with the group registered as its collector.
+fn group_gatherers(groups: &[Arc<MetricsGroup>]) -> HashMap<CollectorPath, Arc<prom::Registry>> {
+    groups
+        .iter()
+        .map(|group| {
+            let registry = prom::Registry::new();
+            registry.register(Box::new(prom::Shared(group.clone()))).expect("register metrics group");
+            (group.collector_path, Arc::new(registry))
+        })
+        .collect()
+}
 
+/// Labels the groups, gives them the cache and registers one collector per group path.
+fn register_metric_groups(app: &'static AppState, mut all_metric_groups: Vec<MetricsGroup>) -> MetricsV3Collection {
     // Add the serverName and poolIndex labels to all non-cluster metrics.
     //
-    // Also create metric group maps and set the cache.
+    // Also set the cache.
     let metrics_cache = new_metrics_cache(app);
-    let mut mg_map: HashMap<CollectorPath, Arc<MetricsGroup>> = HashMap::new();
-    let mut bucket_mg_map: HashMap<CollectorPath, Arc<MetricsGroup>> = HashMap::new();
     // (Rust: groups are mutated first, then moved into Arcs so they can be shared with the registry)
-    for mg in all_metric_groups.iter_mut() {
-        if !mg.collector_path.0.starts_with(CLUSTER_BASE_PATH) {
-            mg.add_extra_labels(&[
+    for group in all_metric_groups.iter_mut() {
+        if !group.collector_path.0.starts_with(CLUSTER_BASE_PATH) {
+            group.add_extra_labels(&[
                 SERVER_NAME,
                 &app.rt.local_node_name.read(),
                 // poolIndex, strconv.Itoa(globalLocalPoolIdx),
             ]);
         }
-        mg.set_cache(metrics_cache.clone());
+        group.set_cache(metrics_cache.clone());
     }
     let all_metric_groups: Vec<Arc<MetricsGroup>> = all_metric_groups.into_iter().map(Arc::new).collect();
-    for mg in &all_metric_groups {
-        if mg.is_bucket_metrics_group() {
-            bucket_mg_map.insert(mg.collector_path, mg.clone());
-        } else {
-            mg_map.insert(mg.collector_path, mg.clone());
-        }
-    }
 
-    // Register the collectors, one registry per collector path, and create gatherers for them.
-    let mut gatherers: HashMap<CollectorPath, Arc<prom::Registry>> = HashMap::with_capacity(all_metric_groups.len());
-    let mut collector_paths: Vec<CollectorPath> = Vec::with_capacity(all_metric_groups.len());
-    for mg in &all_metric_groups {
-        let registry = prom::Registry::new();
-        registry.register(Box::new(prom::Shared(mg.clone()))).expect("register metrics group");
-        gatherers.insert(mg.collector_path, Arc::new(registry));
-        collector_paths.push(mg.collector_path);
-    }
+    // Bucket metrics are special, they always include the bucket label. These
+    // metrics required a list of buckets to be passed to the loader, and the list
+    // of buckets is not known until the request is made. So we keep a separate
+    // map for bucket metrics and handle them specially.
+    let (bucket_groups, plain_groups): (Vec<_>, Vec<_>) = all_metric_groups.iter().cloned().partition(|group| group.is_bucket_metrics_group());
+    let mut collector_paths: Vec<CollectorPath> = all_metric_groups.iter().map(|group| group.collector_path).collect();
     collector_paths.sort();
     MetricsV3Collection {
-        mg_map,
-        bucket_mg_map,
-        mg_gatherers: gatherers,
+        mg_map: plain_groups.into_iter().map(|group| (group.collector_path, group)).collect(),
+        bucket_mg_map: bucket_groups.into_iter().map(|group| (group.collector_path, group)).collect(),
+        mg_gatherers: group_gatherers(&all_metric_groups),
         collector_paths,
     }
 }

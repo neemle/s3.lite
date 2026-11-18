@@ -7,22 +7,88 @@ use s3lite_ctx::Ctx;
 use crate::internal::crypto;
 use crate::internal::hash::sha256;
 
-// io.Copy(sha256, r): the size and SHA-256 of everything r yields.
-async fn hash_replica_content(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<(u64, Vec<u8>)> {
-    let mut h = sha256::new();
+// io.Copy(sha256, r): the size and SHA-256 of everything the reader yields.
+async fn hash_replica_content(reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<(u64, Vec<u8>)> {
+    let mut hasher = sha256::new();
     let mut buffer = vec![0u8; 64 * 1024];
-    let mut n: u64 = 0;
+    let mut total: u64 = 0;
     loop {
-        match tokio::io::AsyncReadExt::read(r, &mut buffer).await {
-            Ok(0) => break,
-            Ok(k) => {
-                h.update(&buffer[..k]);
-                n += k as u64;
+        match tokio::io::AsyncReadExt::read(reader, &mut buffer).await? {
+            0 => break,
+            read => {
+                hasher.update(&buffer[..read]);
+                total += read as u64;
             }
-            Err(e) => return Err(e.into()),
         }
     }
-    Ok((n, h.finalize().to_vec()))
+    Ok((total, hasher.finalize().to_vec()))
+}
+
+/// The size and SHA-256 of the content a replica opens; the reader is closed afterwards.
+async fn digest_replica_content(open: &ReplicaContentOpenFn) -> Result<(u64, Vec<u8>)> {
+    let mut content = open().await?;
+    let digest = hash_replica_content(&mut *content.reader).await;
+    let _ = content.close();
+    digest
+}
+
+/// A replicated version about to replace stored data: its address, its metadata and a way to read its content.
+pub(crate) struct IncomingReplica {
+    pub bucket: String,
+    pub object: String,
+    pub info: ObjectInfo,
+    pub open_content: ReplicaContentOpenFn,
+}
+
+/// A protected stored version next to the replica that wants to replace it.
+struct LockedReplica<'a> {
+    incoming: &'a ObjectInfo,
+    stored: &'a ObjectInfo,
+}
+
+impl LockedReplica<'_> {
+    fn locked_error(&self) -> Error {
+        ObjectLocked { bucket: self.stored.bucket.clone(), object: self.stored.name.clone(), version_id: self.stored.version_id.clone(), ..Default::default() }.into()
+    }
+
+    /// Whether the replica changes the protection (retention, encryption) or the framing of the stored data.
+    fn changes_protection(&self) -> bool {
+        if stored_object_lock_state(&self.stored.user_defined).compliance_would_weaken(&stored_object_lock_state(&self.incoming.user_defined)) {
+            return true;
+        }
+        let incoming_ssec = crypto::SSEC.is_encrypted(&self.incoming.user_defined);
+        if incoming_ssec != crypto::SSEC.is_encrypted(&self.stored.user_defined) {
+            return true;
+        }
+        incoming_ssec && self.ssec_framing_differs()
+    }
+
+    // Without the customer key, compare ciphertext and its interpretation.
+    // Equal ciphertext with a changed seal or multipart framing is not the
+    // same object, even if the supplied ETag and size are unchanged.
+    fn ssec_framing_differs(&self) -> bool {
+        let (incoming, stored) = (self.incoming, self.stored);
+        match (incoming.get_actual_size(), stored.get_actual_size()) {
+            (Ok(incoming_size), Ok(stored_size)) if incoming_size == stored_size => {}
+            _ => return true,
+        }
+        let compression_key = format!("{}{}", RESERVED_METADATA_PREFIX, "compression");
+        let sealing_keys = [crypto::META_IV, crypto::META_ALGORITHM, crypto::META_SEALED_KEY_SSEC, compression_key.as_str()];
+        let differs = |key: &&str| incoming.user_defined.get(*key).cloned().unwrap_or_default() != stored.user_defined.get(*key).cloned().unwrap_or_default();
+        if sealing_keys.iter().any(differs) {
+            return true;
+        }
+        let incoming_multipart = crypto::is_multi_part(&incoming.user_defined);
+        if incoming_multipart != crypto::is_multi_part(&stored.user_defined) || incoming.is_multipart() != stored.is_multipart() {
+            return true;
+        }
+        incoming_multipart && self.parts_differ()
+    }
+
+    fn parts_differ(&self) -> bool {
+        let (incoming, stored) = (&self.incoming.parts, &self.stored.parts);
+        incoming.len() != stored.len() || incoming.iter().zip(stored).any(|(incoming_part, stored_part)| incoming_part.number != stored_part.number || incoming_part.size != stored_part.size)
+    }
 }
 
 // verifyLockedReplica compares the actual data, never a sender's ETag or
@@ -32,247 +98,201 @@ pub(crate) async fn verify_locked_replica(ctx: &Ctx, incoming: &ObjectInfo, stor
     if !enforce_retention_for_deletion(ctx, stored) {
         return Ok(());
     }
-    let locked = || -> Error { ObjectLocked { bucket: stored.bucket.clone(), object: stored.name.clone(), version_id: stored.version_id.clone(), ..Default::default() }.into() };
-    if stored_object_lock_state(&stored.user_defined).compliance_would_weaken(&stored_object_lock_state(&incoming.user_defined)) {
-        return Err(locked());
+    let replica = LockedReplica { incoming, stored };
+    if replica.changes_protection() {
+        return Err(replica.locked_error());
     }
-    let (in_ssec, old_ssec) = (crypto::SSEC.is_encrypted(&incoming.user_defined), crypto::SSEC.is_encrypted(&stored.user_defined));
-    if in_ssec != old_ssec {
-        return Err(locked());
+    let incoming_digest = digest_replica_content(&open_incoming).await?;
+    let stored_digest = digest_replica_content(&open_stored).await?;
+    if incoming_digest != stored_digest {
+        return Err(replica.locked_error());
     }
-    if in_ssec {
-        let in_size = incoming.get_actual_size();
-        let old_size = stored.get_actual_size();
-        if in_size.is_err() || old_size.is_err() || in_size.as_ref().unwrap() != old_size.as_ref().unwrap() {
-            return Err(locked());
-        }
-        // Without the customer key, compare ciphertext and its interpretation.
-        // Equal ciphertext with a changed seal or multipart framing is not the
-        // same object, even if the supplied ETag and size are unchanged.
-        let compression_key = format!("{}{}", RESERVED_METADATA_PREFIX, "compression");
-        for key in [
-            crypto::META_IV,
-            crypto::META_ALGORITHM,
-            crypto::META_SEALED_KEY_SSEC,
-            compression_key.as_str(),
-        ] {
-            if incoming.user_defined.get(key).cloned().unwrap_or_default() != stored.user_defined.get(key).cloned().unwrap_or_default() {
-                return Err(locked());
-            }
-        }
-        if crypto::is_multi_part(&incoming.user_defined) != crypto::is_multi_part(&stored.user_defined) || incoming.is_multipart() != stored.is_multipart() {
-            return Err(locked());
-        }
-        if crypto::is_multi_part(&incoming.user_defined) {
-            if incoming.parts.len() != stored.parts.len() {
-                return Err(locked());
-            }
-            for (i, p) in incoming.parts.iter().enumerate() {
-                let old = &stored.parts[i];
-                if p.number != old.number || p.size != old.size {
-                    return Err(locked());
-                }
-            }
-        }
-    }
-    let mut r#in = open_incoming().await?;
-    // defer in.Close()
-    let res: Result<()> = async {
-        let mut old = open_stored().await?;
-        // defer old.Close()
-        let res2: Result<()> = async {
-            let (in_size, in_sum) = hash_replica_content(&mut *r#in.reader).await?;
-            let (old_size, old_sum) = hash_replica_content(&mut *old.reader).await?;
-            if in_size != old_size || in_sum != old_sum {
-                return Err(locked());
-            }
-            Ok(())
-        }.await;
-        let _ = old.close();
-        res2
-    }.await;
-    let _ = r#in.close();
-    res
+    Ok(())
+}
+
+/// The options that look a protected version up for a replica: no lock, no audit log, the null version by default.
+fn lookup_options(incoming: &ObjectInfo) -> ObjectOptions {
+    let version_id = if incoming.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { incoming.version_id.clone() };
+    ObjectOptions { version_id, no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() }
 }
 
 impl ErasureObjects {
-    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, open_incoming: ReplicaContentOpenFn) -> Result<()> {
-        let er = self;
-        let mut options = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
-        if options.version_id.is_empty() {
-            options.version_id = NULL_VERSION_ID.to_string();
-        }
-        let stored = match er.read_object_info(bucket, object, &options).await {
-            Err(error) => {
-                if is_err_object_not_found(&error) || is_err_version_not_found(&error) || is_err_method_not_allowed(&error) {
-                    return Ok(());
-                }
-                return Err(error);
-            }
-            Ok(s) => s,
+    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
+        let options = lookup_options(&incoming.info);
+        let stored = match self.read_object_info(&incoming.bucket, &incoming.object, &options).await {
+            Ok(stored) => stored,
+            Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) || is_err_method_not_allowed(&error) => return Ok(()),
+            Err(error) => return Err(error),
         };
-        let open_stored: ReplicaContentOpenFn = {
-            let er = er.clone();
-            let bucket = bucket.to_string();
-            let object = object.to_string();
-            let options = options.clone();
-            Arc::new(move || {
-                let er = er.clone();
-                let bucket = bucket.clone();
-                let object = object.clone();
-                let options = options.clone();
-                Box::pin(async move { er.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
-            })
-        };
-        verify_locked_replica(ctx, &incoming, &stored, open_incoming, open_stored).await
+        let open_stored = self.open_stored_replica(&incoming, options);
+        verify_locked_replica(ctx, &incoming.info, &stored, incoming.open_content, open_stored).await
+    }
+
+    fn open_stored_replica(&self, incoming: &IncomingReplica, options: ObjectOptions) -> ReplicaContentOpenFn {
+        let (erasure_objects, bucket, object) = (self.clone(), incoming.bucket.clone(), incoming.object.clone());
+        Arc::new(move || {
+            let (erasure_objects, bucket, object, options) = (erasure_objects.clone(), bucket.clone(), object.clone(), options.clone());
+            Box::pin(async move { erasure_objects.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
+        })
     }
 }
 
 impl ErasureServerPools {
-    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, open_incoming: ReplicaContentOpenFn) -> Result<()> {
-        let z = self;
-        let mut options = ObjectOptions { version_id: incoming.version_id.clone(), no_lock: true, no_audit_log: true, replication_request: true, ..Default::default() };
-        if options.version_id.is_empty() {
-            options.version_id = NULL_VERSION_ID.to_string();
-        }
-        let copies = match z.object_pool_infos(ctx, bucket, object, options.clone()).await {
-            Err(error) => {
-                if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
-                    return Ok(());
-                }
-                return Err(error);
-            }
-            Ok(c) => c,
+    /// The guard that options carry: refuses a replica that would replace the content of a protected version.
+    pub(crate) fn replica_content_guard(&self) -> ReplicaContentGuardFn {
+        let pools = self.arc();
+        Arc::new(move |ctx: Ctx, bucket: String, object: String, info: ObjectInfo, open_content: ReplicaContentOpenFn| {
+            let pools = pools.clone();
+            Box::pin(async move { pools.guard_replica_content(&ctx, IncomingReplica { bucket, object, info, open_content }).await })
+        })
+    }
+
+    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
+        let options = lookup_options(&incoming.info);
+        let copies = match self.object_pool_infos(ctx, &incoming.bucket, &incoming.object, options.clone()).await {
+            Ok(copies) => copies,
+            Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => return Ok(()),
+            Err(error) => return Err(error),
         };
         for copy in copies.iter() {
-            let open_stored: ReplicaContentOpenFn = {
-                let pool = z.server_pools[copy.index].clone();
-                let bucket = bucket.to_string();
-                let object = object.to_string();
-                let options = options.clone();
-                Arc::new(move || {
-                    let pool = pool.clone();
-                    let bucket = bucket.clone();
-                    let object = object.clone();
-                    let options = options.clone();
-                    Box::pin(async move { pool.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
-                })
-            };
-            verify_locked_replica(ctx, &incoming, &copy.obj_info, open_incoming.clone(), open_stored).await?;
+            let open_stored = self.open_pool_replica(copy.index, &incoming, &options);
+            verify_locked_replica(ctx, &incoming.info, &copy.obj_info, incoming.open_content.clone(), open_stored).await?;
         }
         Ok(())
+    }
+
+    fn open_pool_replica(&self, pool_index: usize, incoming: &IncomingReplica, options: &ObjectOptions) -> ReplicaContentOpenFn {
+        let (pool, bucket, object, options) = (self.server_pools[pool_index].clone(), incoming.bucket.clone(), incoming.object.clone(), options.clone());
+        Arc::new(move || {
+            let (pool, bucket, object, options) = (pool.clone(), bucket.clone(), object.clone(), options.clone());
+            Box::pin(async move { pool.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
+        })
+    }
+}
+
+/// A replica version staged for commit: its place, the erasure shards that hold it and the options of the write.
+pub(crate) struct StagedReplica<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub stage_bucket: &'a str,
+    pub stage_object: &'a str,
+    /// In erasure shard order, as passed to renameData.
+    pub metadata: &'a [FileInfo],
+    pub disks: &'a [Option<Arc<dyn StorageAPI>>],
+    pub options: &'a ObjectOptions,
+}
+
+/// The owned state of a staged replica, from which its content is opened any number of times.
+struct StagedContent {
+    erasure_objects: ErasureObjects,
+    bucket: String,
+    object: String,
+    stage_bucket: String,
+    stage_object: String,
+    metadata: Vec<FileInfo>,
+    disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    options: ObjectOptions,
+    incoming: ObjectInfo,
+    file_info: FileInfo,
+}
+
+impl StagedContent {
+    fn locked_error(&self) -> Error {
+        ObjectLocked { bucket: self.bucket.clone(), object: decode_dir_object(&self.object), version_id: self.incoming.version_id.clone(), ..Default::default() }.into()
+    }
+
+    // A replica may assert the source's logical size. A compressed GET
+    // limits its output to that size, so verify it against the lengths
+    // recorded while consuming the uploaded parts before comparing GETs.
+    // Otherwise a forged zero size could hide a non-empty replacement.
+    fn check_declared_size(&self) -> Result<()> {
+        let actual: i64 = self.incoming.parts.iter().map(|part| part.actual_size).sum();
+        match self.incoming.get_actual_size() {
+            Ok(declared) if declared == actual => Ok(()),
+            _ => Err(self.locked_error()),
+        }
+    }
+
+    /// The drives and metadata in original drive order: the ordinary reader expects that, not shard order.
+    fn drive_order(&self) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
+        let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; self.disks.len()];
+        let mut metadata: Vec<FileInfo> = vec![FileInfo::default(); self.metadata.len()];
+        for (position, shard) in self.file_info.erasure.distribution.iter().enumerate() {
+            disks[position] = self.disks[shard - 1].clone();
+            metadata[position] = self.metadata[shard - 1].clone();
+            metadata[position].erasure.index = *shard as _;
+        }
+        (disks, metadata)
+    }
+
+    async fn open(&self) -> Result<GetObjectReader> {
+        // A marker-only peer write does not reconcile the stored protection.
+        // It therefore cannot replace a protected version, even with equal data.
+        if !self.options.replica_lock_reconcile {
+            return Err(self.locked_error());
+        }
+        if self.incoming.is_compressed() {
+            self.check_declared_size()?;
+        }
+        let read_options = ObjectOptions { no_decryption: crypto::SSEC.is_encrypted(&self.incoming.user_defined), ..Default::default() };
+        let (mut wrap_reader, offset, length) = new_get_object_reader(self.erasure_objects.deps.cfg, None, self.incoming.clone(), &read_options, &::http::HeaderMap::default()).await?;
+        let (read_disks, read_metadata) = self.drive_order();
+        // the decode runs on a task and ends the pipe with its result (the error reaches the reader)
+        let (erasure_objects, stage_bucket, stage_object, file_info) = (self.erasure_objects.clone(), self.stage_bucket.clone(), self.stage_object.clone(), self.file_info.clone());
+        let (pipe_reader, pipe) = s3lite_rt::io::spawn_pipe(4, move |pipe_writer| {
+            Box::pin(async move {
+                erasure_objects.get_object_with_file_info(ObjectRef::new(&stage_bucket, &stage_object), ReadWindow { start_offset: offset, length }, pipe_writer, ObjectSnapshot { file_info: &file_info, meta_arr: read_metadata, online_disks: read_disks }).await.map_err(s3lite_errkit::Shared::into_io)
+            })
+        });
+        let closer = pipe.clone();
+        let reader = wrap_reader(Box::new(pipe_reader), &::http::HeaderMap::default(), vec![Box::new(move || closer.close_and_wait())]).await;
+        if reader.is_err() {
+            pipe.close_and_wait();
+        }
+        reader
     }
 }
 
 impl ErasureObjects {
+    /// The guard of a write that carries none: the one this erasure set itself provides.
+    fn default_replica_guard(&self) -> ReplicaContentGuardFn {
+        let erasure_objects = self.clone();
+        Arc::new(move |ctx: Ctx, bucket: String, object: String, info: ObjectInfo, open_content: ReplicaContentOpenFn| {
+            let erasure_objects = erasure_objects.clone();
+            Box::pin(async move { erasure_objects.guard_replica_content(&ctx, IncomingReplica { bucket, object, info, open_content }).await })
+        })
+    }
+
     // checkReplicaContent reads the staged version before rename commits it. Its
     // data is decoded/decrypted just like a GET (raw ciphertext for SSE-C), so this
     // covers multipart, compression and destination SSE-S3/KMS re-encryption.
-    // disks and metadata are in erasure shard order, as passed to renameData.
-    pub(crate) async fn check_replica_content(&self, bucket: &str, object: &str, stage_bucket: &str, stage_object: &str, metadata: &[FileInfo], disks: &[Option<Arc<dyn StorageAPI>>], options: &ObjectOptions) -> Result<()> {
-        let er = self;
+    pub(crate) async fn check_replica_content(&self, staged: &StagedReplica<'_>) -> Result<()> {
         // TODO(port): Go passes ctx; ctx is dropped per PORTING.md, GlobalContext stands in
         let ctx = GLOBAL_CONTEXT.clone();
+        let options = staged.options;
         if (!options.replica_lock_reconcile && !options.replication_request) || options.data_movement {
             return Ok(());
         }
-        let mut file_info = FileInfo::default();
-        for (i, disk) in disks.iter().enumerate() {
-            if disk.is_some() {
-                file_info = metadata[i].clone();
-                break;
-            }
-        }
-        let incoming = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
-        let guard: ReplicaContentGuardFn = match options.replica_content_guard.clone() {
-            Some(g) => g,
-            None => {
-                let er = er.clone();
-                Arc::new(move |ctx: Ctx, bucket: String, object: String, incoming: ObjectInfo, open_incoming: ReplicaContentOpenFn| {
-                    let er = er.clone();
-                    Box::pin(async move { er.guard_replica_content(&ctx, &bucket, &object, incoming, open_incoming).await })
-                })
-            }
-        };
-        let open_incoming: ReplicaContentOpenFn = {
-            let er = er.clone();
-            let bucket = bucket.to_string();
-            let object = object.to_string();
-            let stage_bucket = stage_bucket.to_string();
-            let stage_object = stage_object.to_string();
-            let metadata = metadata.to_vec();
-            let disks = disks.to_vec();
-            let options = options.clone();
-            let incoming = incoming.clone();
-            let file_info = file_info.clone();
-            let ctx = ctx.clone();
-            Arc::new(move || {
-                let er = er.clone();
-                let bucket = bucket.clone();
-                let object = object.clone();
-                let stage_bucket = stage_bucket.clone();
-                let stage_object = stage_object.clone();
-                let metadata = metadata.clone();
-                let disks = disks.clone();
-                let options = options.clone();
-                let incoming = incoming.clone();
-                let file_info = file_info.clone();
-                let _ctx = ctx.clone();
-                Box::pin(async move {
-                    // A marker-only peer write does not reconcile the stored protection.
-                    // It therefore cannot replace a protected version, even with equal data.
-                    if !options.replica_lock_reconcile {
-                        return Err(ObjectLocked { bucket: bucket.clone(), object: decode_dir_object(&object), version_id: incoming.version_id.clone(), ..Default::default() }.into());
-                    }
-                    if incoming.is_compressed() {
-                        // A replica may assert the source's logical size. A compressed GET
-                        // limits its output to that size, so verify it against the lengths
-                        // recorded while consuming the uploaded parts before comparing GETs.
-                        // Otherwise a forged zero size could hide a non-empty replacement.
-                        let mut actual: i64 = 0;
-                        for part in incoming.parts.iter() {
-                            actual += part.actual_size;
-                        }
-                        match incoming.get_actual_size() {
-                            Ok(declared) if declared == actual => {}
-                            _ => {
-                                return Err(ObjectLocked { bucket: bucket.clone(), object: decode_dir_object(&object), version_id: incoming.version_id.clone(), ..Default::default() }.into());
-                            }
-                        }
-                    }
-                    let read_opts = ObjectOptions { no_decryption: crypto::SSEC.is_encrypted(&incoming.user_defined), ..Default::default() };
-                    let (mut f, off, length) = new_get_object_reader(er.deps.cfg, None, incoming.clone(), &read_opts, &::http::HeaderMap::default()).await?;
-                    // The ordinary reader expects original drive order, not shard order.
-                    let mut read_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
-                    let mut read_meta: Vec<FileInfo> = vec![FileInfo::default(); metadata.len()];
-                    for (i, shard) in file_info.erasure.distribution.iter().enumerate() {
-                        let shard = *shard;
-                        read_disks[i] = disks[shard - 1].clone();
-                        read_meta[i] = metadata[shard - 1].clone();
-                        read_meta[i].erasure.index = shard as _;
-                    }
-                    // the decode runs on a task and ends the pipe with its result (the error reaches the reader)
-                    let (pr, pipe) = {
-                        let er = er.clone();
-                        let stage_bucket = stage_bucket.clone();
-                        let stage_object = stage_object.clone();
-                        let file_info = file_info.clone();
-                        s3lite_rt::io::spawn_pipe(4, move |pw| {
-                            Box::pin(async move {
-                                er.get_object_with_file_info(ObjectRef::new(&stage_bucket, &stage_object), ReadWindow { start_offset: off, length }, pw, ObjectSnapshot { file_info: &file_info, meta_arr: read_meta, online_disks: read_disks }).await.map_err(s3lite_errkit::Shared::into_io)
-                            })
-                        })
-                    };
-                    let closer = pipe.clone();
-                    let reader = f(Box::new(pr), &::http::HeaderMap::default(), vec![Box::new(move || closer.close_and_wait())]).await;
-                    if reader.is_err() {
-                        pipe.close_and_wait();
-                    }
-                    reader
-                })
-            })
-        };
-        guard(ctx.clone(), bucket.to_string(), object.to_string(), incoming, open_incoming).await
+        let file_info = staged.disks.iter().zip(staged.metadata).find(|(disk, _)| disk.is_some()).map(|(_, metadata)| metadata.clone()).unwrap_or_default();
+        let incoming = file_info.to_object_info(self.deps.cfg, staged.bucket, staged.object, options.versioned || options.version_suspended);
+        let guard = options.replica_content_guard.clone().unwrap_or_else(|| self.default_replica_guard());
+        let content = Arc::new(StagedContent {
+            erasure_objects: self.clone(),
+            bucket: staged.bucket.to_string(),
+            object: staged.object.to_string(),
+            stage_bucket: staged.stage_bucket.to_string(),
+            stage_object: staged.stage_object.to_string(),
+            metadata: staged.metadata.to_vec(),
+            disks: staged.disks.to_vec(),
+            options: options.clone(),
+            incoming: incoming.clone(),
+            file_info,
+        });
+        let open_incoming: ReplicaContentOpenFn = Arc::new(move || {
+            let content = content.clone();
+            Box::pin(async move { content.open().await })
+        });
+        guard(ctx, staged.bucket.to_string(), staged.object.to_string(), incoming, open_incoming).await
     }
 }
 

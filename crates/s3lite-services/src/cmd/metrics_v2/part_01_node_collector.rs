@@ -17,10 +17,9 @@ use super::*;
 // If people hit this limit, they should move to v3, as certain calls explode with high bucket count.
 pub(crate) const V2_METRICS_MAX_BUCKETS: usize = 100;
 
-// Go: func init()
-pub fn init_metrics_v2(app: &'static AppState) {
-    let tele: &'static TeleState = &app.tele;
-    let cluster_metrics_groups: Vec<Arc<MetricsGroupV2>> = vec![
+/// The groups of the metrics that are served for the whole cluster.
+fn cluster_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
+    vec![
         get_node_health_metrics(app, MetricsGroupOpts { depend_global_notification_sys: true, ..Default::default() }),
         get_cluster_storage_metrics(app, MetricsGroupOpts { depend_global_object_api: true, ..Default::default() }),
         get_cluster_tier_metrics(app, MetricsGroupOpts { depend_global_object_api: true, ..Default::default() }),
@@ -30,9 +29,12 @@ pub fn init_metrics_v2(app: &'static AppState) {
         get_iam_node_metrics(app, MetricsGroupOpts { depend_global_auth_n_plugin: true, depend_global_iam_sys: true, ..Default::default() }),
         get_replication_site_metrics(app, MetricsGroupOpts { depend_global_site_replication_sys: true, ..Default::default() }),
         get_batch_jobs_metrics(app, MetricsGroupOpts { depend_global_object_api: true, ..Default::default() }),
-    ];
+    ]
+}
 
-    *tele.peer_metrics_groups.write() = vec![
+/// The groups of the metrics that peers answer to each other.
+fn peer_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
+    vec![
         get_go_metrics(app),
         get_http_metrics(app, MetricsGroupOpts::default()),
         get_notification_metrics(app, MetricsGroupOpts::default()),
@@ -47,16 +49,12 @@ pub fn init_metrics_v2(app: &'static AppState) {
         get_srv_healing_metrics(app, MetricsGroupOpts { depend_global_background_heal_state: true, ..Default::default() }),
         get_webhook_metrics(app),
         get_tier_metrics(app),
-    ];
+    ]
+}
 
-    let all_metrics_groups: Vec<Arc<MetricsGroupV2>> = {
-        let mut all_metrics: Vec<Arc<MetricsGroupV2>> = Vec::new();
-        all_metrics.extend(cluster_metrics_groups.iter().cloned());
-        all_metrics.extend(tele.peer_metrics_groups.read().iter().cloned());
-        all_metrics
-    };
-
-    let node_groups: Vec<Arc<MetricsGroupV2>> = vec![
+/// The groups of the metrics of this node.
+fn node_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
+    vec![
         get_node_health_metrics(app, MetricsGroupOpts { depend_global_notification_sys: true, ..Default::default() }),
         get_http_metrics(app, MetricsGroupOpts::default()),
         get_network_metrics(app),
@@ -68,22 +66,33 @@ pub fn init_metrics_v2(app: &'static AppState) {
         get_iam_node_metrics(app, MetricsGroupOpts { depend_global_auth_n_plugin: true, depend_global_iam_sys: true, ..Default::default() }),
         get_local_storage_metrics(app, MetricsGroupOpts { depend_global_object_api: true, ..Default::default() }),
         get_replication_node_metrics(app, MetricsGroupOpts { depend_global_object_api: true, depend_bucket_target_sys: true, ..Default::default() }),
-    ];
+    ]
+}
 
-    let bucket_metrics_groups: Vec<Arc<MetricsGroupV2>> = vec![
+/// The groups of the metrics of the buckets.
+fn bucket_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
+    vec![
         get_bucket_usage_metrics(app, MetricsGroupOpts { depend_global_object_api: true, ..Default::default() }),
         get_http_metrics(app, MetricsGroupOpts { bucket_only: true, ..Default::default() }),
         get_bucket_ttfb_metric(app),
-    ];
+    ]
+}
+
+// Go: func init()
+pub fn init_metrics_v2(app: &'static AppState) {
+    let tele: &'static TeleState = &app.tele;
+    let cluster_groups = cluster_metrics_groups(app);
+    *tele.peer_metrics_groups.write() = peer_metrics_groups(app);
+    let all_metrics_groups: Vec<Arc<MetricsGroupV2>> = cluster_groups.into_iter().chain(tele.peer_metrics_groups.read().iter().cloned()).collect();
 
     *tele.bucket_peer_metrics_groups.write() = vec![
         get_http_metrics(app, MetricsGroupOpts { bucket_only: true, ..Default::default() }),
         get_bucket_ttfb_metric(app),
     ];
 
-    *tele.node_collector.write() = Some(new_srv_collector_node(app, node_groups));
+    *tele.node_collector.write() = Some(new_srv_collector_node(app, node_metrics_groups(app)));
     *tele.cluster_collector.write() = Some(new_srv_cluster_collector(app, all_metrics_groups));
-    *tele.bucket_collector.write() = Some(new_srv_bucket_collector(app, bucket_metrics_groups));
+    *tele.bucket_collector.write() = Some(new_srv_bucket_collector(app, bucket_metrics_groups(app)));
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.
@@ -290,6 +299,31 @@ pub struct MetricV2 {
     pub histogram: HashMap<String, u64>,
 }
 
+impl MetricDescription {
+    /// The description of the metric `name` of `subsystem` in `namespace`.
+    pub(crate) fn new(namespace: MetricNamespace, subsystem: MetricSubsystem, name: MetricName, help: impl Into<String>, type_: MetricTypeV2) -> MetricDescription {
+        MetricDescription { namespace, subsystem, name, help: help.into(), type_ }
+    }
+}
+
+impl MetricV2 {
+    /// A metric of `description` with `value`.
+    pub(crate) fn of(description: MetricDescription, value: f64) -> MetricV2 {
+        MetricV2 { description, value, ..Default::default() }
+    }
+
+    /// The metric with the variable labels `labels` (name, value).
+    pub(crate) fn labelled<const N: usize>(mut self, labels: [(&str, String); N]) -> MetricV2 {
+        self.variable_labels = labels.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
+        self
+    }
+
+    /// A histogram metric: its buckets, named by the label `bucket_label`.
+    pub(crate) fn histogram(description: MetricDescription, bucket_label: &str, histogram: HashMap<String, u64>) -> MetricV2 {
+        MetricV2 { description, histogram_bucket_label: bucket_label.to_string(), histogram, ..Default::default() }
+    }
+}
+
 // MetricsGroupV2 are a group of metrics that are initialized together.
 #[derive(Default)]
 pub struct MetricsGroupV2 {
@@ -317,7 +351,7 @@ pub struct MetricsGroupOpts {
 }
 
 // timeSinceNanos - helper for float64(time.Since(t)) (nanoseconds as float).
-pub(crate) fn time_since_nanos(t: impl Into<SystemTime>) -> f64 {
-    let t: SystemTime = t.into();
-    t.elapsed().unwrap_or_default().as_nanos() as f64
+pub(crate) fn time_since_nanos(time: impl Into<SystemTime>) -> f64 {
+    let time: SystemTime = time.into();
+    time.elapsed().unwrap_or_default().as_nanos() as f64
 }

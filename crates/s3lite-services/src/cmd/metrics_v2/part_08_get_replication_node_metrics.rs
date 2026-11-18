@@ -2,338 +2,143 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
+use crate::admin_types;
 use super::*;
+
+//// The queue, worker and transfer metrics of the replication of this node (published at cluster level, common to bucket
+/// replication and site replication).
+fn replication_queue_metrics(app: &AppState) -> Vec<MetricV2> {
+    let Some(replication_stats) = app.repl.replication_stats.load_full() else {
+        return Vec::new();
+    };
+    let queue = replication_stats.get_node_queue_stats_summary();
+    let queued = &queue.q_stats;
+    let has_queue = queued.avg.count > 0.0 || queued.curr.count > 0.0;
+    let (current, average, maximum) = if has_queue { (queued.curr.clone(), queued.avg.clone(), queued.max.clone()) } else { Default::default() };
+    let (current_rate, average_rate, maximum_rate) = queue.xfer_stats.get(TOTAL).map_or((0.0, 0.0, 0.0), |total| (total.curr, total.avg, total.peak));
+    vec![
+        MetricV2::of(get_cluster_repl_active_workers_count_md(), queue.active_workers.curr as f64),
+        MetricV2::of(get_cluster_repl_avg_active_workers_count_md(), queue.active_workers.avg as f64),
+        MetricV2::of(get_cluster_repl_max_active_workers_count_md(), queue.active_workers.max as f64),
+        MetricV2::of(get_cluster_repl_curr_queued_operations_md(), current.count),
+        MetricV2::of(get_cluster_repl_curr_queued_bytes_md(), current.bytes),
+        MetricV2::of(get_cluster_repl_avg_queued_operations_md(), average.count),
+        MetricV2::of(get_cluster_repl_avg_queued_bytes_md(), average.bytes),
+        MetricV2::of(get_cluster_repl_max_queued_operations_md(), maximum.count),
+        MetricV2::of(get_cluster_repl_max_queued_bytes_md(), maximum.bytes),
+        MetricV2::of(get_cluster_repl_current_transfer_rate_md(), current_rate),
+        MetricV2::of(get_cluster_repl_avg_transfer_rate_md(), average_rate),
+        MetricV2::of(get_cluster_repl_max_transfer_rate_md(), maximum_rate),
+        MetricV2::of(get_cluster_repl_mrf_failed_operations_md(), queue.mrf_stats.last_failed_count as f64),
+        MetricV2::of(get_cluster_repl_mrf_dropped_operations_md(), queue.mrf_stats.total_dropped_count as f64),
+        MetricV2::of(get_cluster_repl_mrf_dropped_bytes_md(), queue.mrf_stats.total_dropped_bytes as f64),
+    ]
+}
+
+/// The metrics of the links to the replication targets, one set per endpoint.
+fn replication_link_metrics(app: &AppState) -> Vec<MetricV2> {
+    let mut metrics = Vec::new();
+    for (endpoint, health) in app.repl.bucket_target_sys.read().clone().unwrap().health_stats().iter() {
+        let mut current_downtime = Duration::from_secs(0);
+        if !health.online && !health.last_online.is_zero() {
+            current_downtime = (utc_now() - health.last_online).to_std().unwrap_or_default();
+        }
+        let samples = [
+            (get_cluster_rep_link_latency_curr_md(), health.latency.curr.as_millis() as f64),
+            (get_cluster_rep_link_latency_avg_md(), health.latency.avg.as_millis() as f64),
+            (get_cluster_rep_link_latency_max_md(), health.latency.peak.as_millis() as f64),
+            (get_cluster_rep_link_online_md(), if health.online { 1.0 } else { 0.0 }),
+            (get_cluster_rep_link_curr_offline_duration_md(), current_downtime.as_secs() as f64),
+            (get_cluster_rep_link_total_offline_duration_md(), std::cmp::max(health.offline_duration, current_downtime).as_secs() as f64),
+        ];
+        metrics.extend(samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("endpoint", endpoint.clone())])));
+    }
+    metrics
+}
 
 // replication metrics for each node - published to the cluster endpoint with nodename as label
 pub(crate) fn get_replication_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
         ..Default::default()
     };
-    const ONLINE: i32 = 1;
-    const OFFLINE: i32 = 0;
-
-    mg.register_read(app, move |_ctx: Ctx| async move {
-        let mut ml: Vec<MetricV2> = Vec::new();
-        // common operational metrics for bucket replication and site replication - published
-        // at cluster level
-        if let Some(r_stats) = app.repl.replication_stats.load_full() {
-            let qs = r_stats.get_node_queue_stats_summary();
-            let mut active_workers_count = MetricV2 {
-                description: get_cluster_repl_active_workers_count_md(),
-                ..Default::default()
-            };
-            let mut avg_active_workers_count = MetricV2 {
-                description: get_cluster_repl_avg_active_workers_count_md(),
-                ..Default::default()
-            };
-            let mut max_active_workers_count = MetricV2 {
-                description: get_cluster_repl_max_active_workers_count_md(),
-                ..Default::default()
-            };
-            let mut curr_in_queue_count_m = MetricV2 {
-                description: get_cluster_repl_curr_queued_operations_md(),
-                ..Default::default()
-            };
-            let mut curr_in_queue_bytes_m = MetricV2 {
-                description: get_cluster_repl_curr_queued_bytes_md(),
-                ..Default::default()
-            };
-
-            let mut curr_transfer_rate_m = MetricV2 {
-                description: get_cluster_repl_current_transfer_rate_md(),
-                ..Default::default()
-            };
-            let mut avg_queue_count = MetricV2 {
-                description: get_cluster_repl_avg_queued_operations_md(),
-                ..Default::default()
-            };
-            let mut avg_queue_bytes = MetricV2 {
-                description: get_cluster_repl_avg_queued_bytes_md(),
-                ..Default::default()
-            };
-            let mut max_queue_count = MetricV2 {
-                description: get_cluster_repl_max_queued_operations_md(),
-                ..Default::default()
-            };
-            let mut max_queue_bytes = MetricV2 {
-                description: get_cluster_repl_max_queued_bytes_md(),
-                ..Default::default()
-            };
-            let mut avg_transfer_rate_m = MetricV2 {
-                description: get_cluster_repl_avg_transfer_rate_md(),
-                ..Default::default()
-            };
-            let mut max_transfer_rate_m = MetricV2 {
-                description: get_cluster_repl_max_transfer_rate_md(),
-                ..Default::default()
-            };
-            let mrf_count = MetricV2 {
-                description: get_cluster_repl_mrf_failed_operations_md(),
-                value: qs.mrf_stats.last_failed_count as f64,
-                ..Default::default()
-            };
-
-            if qs.q_stats.avg.count > 0.0 || qs.q_stats.curr.count > 0.0 {
-                let qt = &qs.q_stats;
-                curr_in_queue_bytes_m.value = qt.curr.bytes;
-                curr_in_queue_count_m.value = qt.curr.count;
-                avg_queue_bytes.value = qt.avg.bytes;
-                avg_queue_count.value = qt.avg.count;
-                max_queue_bytes.value = qt.max.bytes;
-                max_queue_count.value = qt.max.count;
-            }
-            active_workers_count.value = qs.active_workers.curr as f64;
-            avg_active_workers_count.value = qs.active_workers.avg as f64;
-            max_active_workers_count.value = qs.active_workers.max as f64;
-
-            if !qs.xfer_stats.is_empty() {
-                let tots = qs.xfer_stats[TOTAL].clone();
-                curr_transfer_rate_m.value = tots.curr;
-                avg_transfer_rate_m.value = tots.avg;
-                max_transfer_rate_m.value = tots.peak;
-            }
-            ml = vec![
-                active_workers_count,
-                avg_active_workers_count,
-                max_active_workers_count,
-                curr_in_queue_count_m,
-                curr_in_queue_bytes_m,
-                avg_queue_count,
-                avg_queue_bytes,
-                max_queue_count,
-                max_queue_bytes,
-                curr_transfer_rate_m,
-                avg_transfer_rate_m,
-                max_transfer_rate_m,
-                mrf_count,
-                MetricV2 { description: get_cluster_repl_mrf_dropped_operations_md(), value: qs.mrf_stats.total_dropped_count as f64, ..Default::default() },
-                MetricV2 { description: get_cluster_repl_mrf_dropped_bytes_md(), value: qs.mrf_stats.total_dropped_bytes as f64, ..Default::default() },
-            ];
-        }
-        for (endpoint, health) in app.repl.bucket_target_sys.read().clone().unwrap().health_stats().iter() {
-            // link latency current
-            let mut m = MetricV2 {
-                description: get_cluster_rep_link_latency_curr_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            m.value = health.latency.curr.as_millis() as f64;
-            ml.push(m);
-
-            // link latency average
-            let mut m = MetricV2 {
-                description: get_cluster_rep_link_latency_avg_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            m.value = health.latency.avg.as_millis() as f64;
-            ml.push(m);
-
-            // link latency max
-            let mut m = MetricV2 {
-                description: get_cluster_rep_link_latency_max_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            m.value = health.latency.peak.as_millis() as f64;
-            ml.push(m);
-
-            let mut link_online_m = MetricV2 {
-                description: get_cluster_rep_link_online_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            let mut online = OFFLINE;
-            if health.online {
-                online = ONLINE;
-            }
-            link_online_m.value = online as f64;
-            ml.push(link_online_m);
-            let mut offline_duration = MetricV2 {
-                description: get_cluster_rep_link_curr_offline_duration_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            let mut curr_downtime = Duration::from_secs(0);
-            if !health.online && !health.last_online.is_zero() {
-                curr_downtime = (utc_now() - health.last_online).to_std().unwrap_or_default();
-            }
-            offline_duration.value = curr_downtime.as_secs() as f64;
-            ml.push(offline_duration);
-
-            let mut downtime_duration = MetricV2 {
-                description: get_cluster_rep_link_total_offline_duration_md(),
-                variable_labels: HashMap::from([
-                    ("endpoint".to_string(), endpoint.clone()),
-                ]),
-                ..Default::default()
-            };
-            let dwntime = std::cmp::max(health.offline_duration, curr_downtime);
-            downtime_duration.value = dwntime.as_secs() as f64;
-            ml.push(downtime_duration);
-        }
-        ml
+    group.register_read(app, move |_ctx: Ctx| async move {
+        let mut metrics = replication_queue_metrics(app);
+        metrics.extend(replication_link_metrics(app));
+        metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
+}
+
+/// The metrics of one replication target of the site replication.
+fn site_target_metrics(stat: &admin_types::SRMetric) -> Vec<MetricV2> {
+    let namespace = CLUSTER_METRIC_NAMESPACE;
+    let samples = [
+        (get_rep_failed_bytes_last_minute_md(namespace.clone()), stat.failed.last_minute.bytes as f64),
+        (get_rep_failed_operations_last_minute_md(namespace.clone()), stat.failed.last_minute.count),
+        (get_rep_failed_bytes_last_hour_md(namespace.clone()), stat.failed.last_hour.bytes as f64),
+        (get_rep_failed_operations_last_hour_md(namespace.clone()), stat.failed.last_hour.count),
+        (get_rep_failed_bytes_total_md(namespace.clone()), stat.failed.totals.bytes as f64),
+        (get_rep_failed_operations_total_md(namespace.clone()), stat.failed.totals.count),
+        (get_rep_sent_bytes_md(namespace.clone()), stat.replicated_size as f64),
+        (get_rep_sent_operations_md(namespace.clone()), stat.replicated_count as f64),
+    ];
+    let mut metrics: Vec<MetricV2> = samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("endpoint", stat.endpoint.clone())])).collect();
+    if let Some(denied) = stat.failed.err_counts.get("AccessDenied") {
+        metrics.push(MetricV2::of(get_cluster_rep_credential_errors_md(namespace), *denied as f64).labelled([("endpoint", stat.endpoint.clone())]));
+    }
+    metrics
+}
+
+/// The metrics of the replication proxied to other sites.
+fn site_proxied_metrics(proxied: &admin_types::ReplProxyMetric) -> Vec<MetricV2> {
+    let namespace = CLUSTER_METRIC_NAMESPACE;
+    let samples = [
+        (get_cluster_repl_proxied_get_operations_md(namespace.clone()), proxied.get_total),
+        (get_cluster_repl_proxied_head_operations_md(namespace.clone()), proxied.head_total),
+        (get_cluster_repl_proxied_put_tagging_operations_md(namespace.clone()), proxied.put_tag_total),
+        (get_cluster_repl_proxied_get_tagging_operations_md(namespace.clone()), proxied.get_tag_total),
+        (get_cluster_repl_proxied_rmv_tagging_operations_md(namespace.clone()), proxied.rmv_tag_total),
+        (get_cluster_repl_proxied_get_failed_operations_md(namespace.clone()), proxied.get_failed_total),
+        (get_cluster_repl_proxied_head_failed_operations_md(namespace.clone()), proxied.head_failed_total),
+        (get_cluster_repl_proxied_put_tagging_failed_operations_md(namespace.clone()), proxied.put_tag_failed_total),
+        (get_cluster_repl_proxied_get_tagging_failed_operations_md(namespace.clone()), proxied.get_tag_failed_total),
+        (get_cluster_repl_proxied_rmv_tagging_failed_operations_md(namespace), proxied.rmv_tag_failed_total),
+    ];
+    samples.into_iter().map(|(description, count)| MetricV2::of(description, count as f64)).collect()
 }
 
 // replication metrics for site replication
 pub(crate) fn get_replication_site_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
         ..Default::default()
     };
-    mg.register_read(app, move |_ctx: Ctx| async move {
-        let mut ml: Vec<MetricV2> = vec![];
-
+    group.register_read(app, move |_ctx: Ctx| async move {
         // metrics pertinent to site replication - overall roll up.
-        if app.repl.site_replication_sys.is_enabled() {
-            let m = match app.repl.site_replication_sys.get_site_metrics().await {
-                Ok(m) => m,
-                Err(error) => {
-                    metrics_log_if(&GLOBAL_CONTEXT, error, &[]);
-                    return ml;
-                }
-            };
-            ml.push(MetricV2 {
-                description: get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.replica_size as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.replica_count as f64,
-                ..Default::default()
-            });
-
-            for stat in m.metrics.values() {
-                ml.push(MetricV2 {
-                    description: get_rep_failed_bytes_last_minute_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.last_minute.bytes as f64,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_failed_operations_last_minute_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.last_minute.count,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_failed_bytes_last_hour_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.last_hour.bytes as f64,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_failed_operations_last_hour_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.last_hour.count,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_failed_bytes_total_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.totals.bytes as f64,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_failed_operations_total_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.failed.totals.count,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-
-                ml.push(MetricV2 {
-                    description: get_rep_sent_bytes_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.replicated_size as f64,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-                ml.push(MetricV2 {
-                    description: get_rep_sent_operations_md(CLUSTER_METRIC_NAMESPACE),
-                    value: stat.replicated_count as f64,
-                    variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                    ..Default::default()
-                });
-
-                if let Some(c) = stat.failed.err_counts.get("AccessDenied") {
-                    ml.push(MetricV2 {
-                        description: get_cluster_rep_credential_errors_md(CLUSTER_METRIC_NAMESPACE),
-                        value: *c as f64,
-                        variable_labels: HashMap::from([("endpoint".to_string(), stat.endpoint.clone())]),
-                        ..Default::default()
-                    });
-                }
-            }
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_get_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.get_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_head_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.head_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_put_tagging_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.put_tag_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_get_tagging_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.get_tag_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_rmv_tagging_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.rmv_tag_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_get_failed_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.get_failed_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_head_failed_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.head_failed_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_put_tagging_failed_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.put_tag_failed_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_get_tagging_failed_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.get_tag_failed_total as f64,
-                ..Default::default()
-            });
-            ml.push(MetricV2 {
-                description: get_cluster_repl_proxied_rmv_tagging_failed_operations_md(CLUSTER_METRIC_NAMESPACE),
-                value: m.proxied.rmv_tag_failed_total as f64,
-                ..Default::default()
-            });
+        if !app.repl.site_replication_sys.is_enabled() {
+            return Vec::new();
         }
-
-        ml
+        let summary = match app.repl.site_replication_sys.get_site_metrics().await {
+            Ok(summary) => summary,
+            Err(error) => {
+                metrics_log_if(&GLOBAL_CONTEXT, error, &[]);
+                return Vec::new();
+            }
+        };
+        let mut metrics = vec![
+            MetricV2::of(get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE), summary.replica_size as f64),
+            MetricV2::of(get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE), summary.replica_count as f64),
+        ];
+        for stat in summary.metrics.values() {
+            metrics.extend(site_target_metrics(stat));
+        }
+        metrics.extend(site_proxied_metrics(&summary.proxied));
+        metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
 
 pub(crate) fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {

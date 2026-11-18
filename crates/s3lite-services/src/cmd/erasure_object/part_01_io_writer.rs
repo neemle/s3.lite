@@ -232,7 +232,7 @@ impl MetadataCopy<'_> {
             file_info.metadata = spec.src_info.user_defined.clone();
         }
         let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&source.online_disks, &candidate, &source.file_info);
-        self.objects.check_replica_content(spec.dst_bucket, spec.dst_object, spec.src_bucket, spec.src_object, &read_meta, &read_disks, dst_opts).await?;
+        self.objects.check_replica_content(&StagedReplica { bucket: spec.dst_bucket, object: spec.dst_object, stage_bucket: spec.src_bucket, stage_object: spec.src_object, metadata: &read_meta, disks: &read_disks, options: dst_opts }).await?;
         Ok(())
     }
 

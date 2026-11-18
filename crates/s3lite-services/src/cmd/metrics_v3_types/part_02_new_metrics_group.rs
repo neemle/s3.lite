@@ -72,7 +72,7 @@ impl MetricsGroup {
     /// Describe - the descriptors of all metrics of the group.
     pub(crate) fn describe(&self) -> Vec<prom::Desc> {
         let prefix = self.collector_path.metric_prefix();
-        self.descriptors.iter().map(|d| d.to_prom_desc(&prefix, &self.extra_labels)).collect()
+        self.descriptors.iter().map(|descriptor| descriptor.to_prom_desc(&prefix, &self.extra_labels)).collect()
     }
 
     /// Collect - loads the metrics of the group.
@@ -89,7 +89,7 @@ impl MetricsGroup {
         // There is no way to handle errors here, so we panic the current goroutine
         // and the Metrics API handler returns a 500 HTTP status code. This should
         // normally not happen, and usually indicates a bug.
-        let werr = error.err().map(|e| e.context("failed to get metrics"));
+        let werr = error.err().map(|error| error.context("failed to get metrics"));
         logger::critical_if(&GLOBAL_CONTEXT, werr.as_ref(), &[]);
 
         metric_values.to_prom_metrics(&self.collector_path.metric_prefix(), &self.extra_labels)
@@ -113,8 +113,8 @@ impl MetricsGroup {
     /// MetricFQN - returns the fully qualified name for the given metric name.
     pub fn metric_fqn(&self, name: impl Into<MetricName>) -> String {
         let name: MetricName = name.into();
-        let Some(v) = self.descriptor_map.get(&name) else { return String::new() };
-        v.to_prom_name(&self.collector_path.metric_prefix())
+        let Some(descriptor) = self.descriptor_map.get(&name) else { return String::new() };
+        descriptor.to_prom_name(&self.collector_path.metric_prefix())
     }
 
     pub fn validate(&mut self) {
@@ -135,8 +135,8 @@ impl MetricsGroup {
     }
 
     /// SetCache is a helper to initialize MetricsGroup. It sets the cache object.
-    pub(crate) fn set_cache(&mut self, c: Arc<MetricsCache>) {
-        self.cache = Some(c);
+    pub(crate) fn set_cache(&mut self, cache: Arc<MetricsCache>) {
+        self.cache = Some(cache);
     }
 }
 

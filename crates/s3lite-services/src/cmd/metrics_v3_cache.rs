@@ -41,11 +41,11 @@ pub(crate) struct NodesOnline {
 
 pub(crate) fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<NodesOnline>> {
     let load_nodes_up_down = move || -> Result<NodesOnline> {
-        let mut v = NodesOnline::default();
+        let mut nodes = NodesOnline::default();
         let (online, offline) = notify.notification_sys.get_peer_online_count();
-        v.online = online as isize;
-        v.offline = offline as isize;
-        Ok(v)
+        nodes.online = online as isize;
+        nodes.offline = offline as isize;
+        Ok(nodes)
     };
     cachevalue::new_from_func(
         Duration::from_secs(60),
@@ -77,9 +77,9 @@ pub(crate) struct StorageMetrics {
 
 pub(crate) fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let load_data_usage = move || -> Result<DataUsageInfo> {
-        let u = DataUsageInfo::default();
+        let usage = DataUsageInfo::default();
         let obj_layer = app.infra.object_layer();
-        let Some(obj_layer) = obj_layer else { return Ok(u) };
+        let Some(obj_layer) = obj_layer else { return Ok(usage) };
 
         // Collect cluster level object metrics.
         s3lite_rt::block_on(load_data_usage_from_backend(&GLOBAL_CONTEXT.to_token(), obj_layer))
@@ -93,12 +93,12 @@ pub(crate) fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalu
 
 pub(crate) fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
     let load_health = move || -> Result<HealthResult> {
-        let r = HealthResult::default();
+        let health = HealthResult::default();
         let obj_layer = app.infra.object_layer();
-        let Some(obj_layer) = obj_layer else { return Ok(r) };
+        let Some(obj_layer) = obj_layer else { return Ok(health) };
 
-        let r = s3lite_rt::block_on(obj_layer.health(&GLOBAL_CONTEXT, HealthOptions::default()));
-        Ok(r)
+        let health = s3lite_rt::block_on(obj_layer.health(&GLOBAL_CONTEXT, HealthOptions::default()));
+        Ok(health)
     };
     cachevalue::new_from_func(
         Duration::from_secs(60),
@@ -123,72 +123,74 @@ pub fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &
 }
 
 pub(crate) fn get_drive_io_stat_metrics(io_stats: &admin_types::DiskIOStats, duration: Duration) -> DriveIOStatMetrics {
-    let mut m = DriveIOStatMetrics::default();
+    let mut metrics = DriveIOStatMetrics::default();
     let duration_secs = duration.as_secs_f64();
 
-    m.reads_per_sec = io_stats.read_i_os as f64 / duration_secs;
-    m.reads_kb_per_sec = io_stats.read_sectors as f64 * SECTOR_SIZE as f64 / KIB / duration_secs;
+    metrics.reads_per_sec = io_stats.read_i_os as f64 / duration_secs;
+    metrics.reads_kb_per_sec = io_stats.read_sectors as f64 * SECTOR_SIZE as f64 / KIB / duration_secs;
     if io_stats.read_i_os > 0 {
-        m.reads_await = io_stats.read_ticks as f64 / io_stats.read_i_os as f64;
+        metrics.reads_await = io_stats.read_ticks as f64 / io_stats.read_i_os as f64;
     }
 
-    m.writes_per_sec = io_stats.write_i_os as f64 / duration_secs;
-    m.writes_kb_per_sec = io_stats.write_sectors as f64 * SECTOR_SIZE as f64 / KIB / duration_secs;
+    metrics.writes_per_sec = io_stats.write_i_os as f64 / duration_secs;
+    metrics.writes_kb_per_sec = io_stats.write_sectors as f64 * SECTOR_SIZE as f64 / KIB / duration_secs;
     if io_stats.write_i_os > 0 {
-        m.writes_await = io_stats.write_ticks as f64 / io_stats.write_i_os as f64;
+        metrics.writes_await = io_stats.write_ticks as f64 / io_stats.write_i_os as f64;
     }
 
     // TotalTicks is in milliseconds
-    m.perc_util = io_stats.total_ticks as f64 * 100.0 / (duration_secs * 1000.0);
+    metrics.perc_util = io_stats.total_ticks as f64 * 100.0 / (duration_secs * 1000.0);
 
-    m
+    metrics
+}
+
+/// The previous drive I/O counters and when they were taken: the base of the per-second values of the I/O metrics.
+#[derive(Default)]
+struct PreviousDriveStats {
+    stats: Option<HashMap<String, admin_types::DiskIOStats>>,
+    taken_at: Option<SystemTime>,
+}
+
+/// The I/O metrics of every drive that has previous counters, as per-second values over `elapsed`.
+fn per_second_io_metrics(previous: &HashMap<String, admin_types::DiskIOStats>, current: &HashMap<String, admin_types::DiskIOStats>, elapsed: Duration) -> HashMap<String, DriveIOStatMetrics> {
+    current
+        .iter()
+        .filter_map(|(drive, current_stats)| previous.get(drive).map(|previous_stats| (drive.clone(), get_drive_io_stat_metrics(&get_diff_stats(previous_stats, current_stats), elapsed))))
+        .collect()
+}
+
+impl PreviousDriveStats {
+    /// The I/O metrics per drive, as per-second values since the previous counters; remembers `current` for the next call.
+    fn io_metrics_since(&mut self, current: HashMap<String, admin_types::DiskIOStats>, now: SystemTime) -> HashMap<String, DriveIOStatMetrics> {
+        let elapsed = now.duration_since(self.taken_at.unwrap_or(SystemTime::UNIX_EPOCH)).unwrap_or_default();
+        let io_metrics = self.stats.as_ref().filter(|_| elapsed.as_secs_f64() > 1.0).map(|previous| per_second_io_metrics(previous, &current, elapsed)).unwrap_or_default();
+        self.stats = Some(current);
+        self.taken_at = Some(now);
+        io_metrics
+    }
 }
 
 pub(crate) fn new_drive_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
     // prevDriveIOStats is used to calculate "per second"
     // values for IOStat related disk metrics e.g. reads/sec.
-    // (prevDriveIOStats, prevDriveIOStatsRefreshedAt) guarded by prevDriveIOStatsMu
-    let prev_drive_io_stats_mu: Arc<parking_lot::RwLock<(Option<HashMap<String, admin_types::DiskIOStats>>, SystemTime)>> =
-        Arc::new(parking_lot::RwLock::new((None, SystemTime::UNIX_EPOCH)));
+    let previous_drive_stats: Arc<parking_lot::RwLock<PreviousDriveStats>> = Arc::new(parking_lot::RwLock::new(PreviousDriveStats::default()));
 
     let load_drive_metrics = move || -> Result<StorageMetrics> {
-        let mut v = StorageMetrics::default();
-        let obj_layer = app.infra.object_layer();
-        let Some(obj_layer) = obj_layer else { return Ok(v) };
+        let Some(obj_layer) = app.infra.object_layer() else { return Ok(StorageMetrics::default()) };
 
         let storage_info = s3lite_rt::block_on(obj_layer.local_storage_info(&GLOBAL_CONTEXT, true));
         let (online_drives, offline_drives) = get_online_offline_disks_stats(&storage_info.disks);
         let total_drives = online_drives.merge(&offline_drives);
+        let (current_stats, now) = (get_current_drive_io_stats(app), SystemTime::now());
+        let io_stats = previous_drive_stats.write().io_metrics_since(current_stats, now);
 
-        v = StorageMetrics {
+        Ok(StorageMetrics {
             storage_info,
             online_drives: online_drives.sum() as isize,
             offline_drives: offline_drives.sum() as isize,
             total_drives: total_drives.sum() as isize,
-            io_stats: HashMap::new(),
-        };
-
-        let current_stats = get_current_drive_io_stats(app);
-        let now = SystemTime::now();
-
-        {
-            let mut g = prev_drive_io_stats_mu.write();
-            if let Some(prev_drive_io_stats) = &g.0 {
-                let duration = now.duration_since(g.1).unwrap_or_default();
-                if duration.as_secs_f64() > 1.0 {
-                    for (d, cs) in &current_stats {
-                        if let Some(ps) = prev_drive_io_stats.get(d) {
-                            v.io_stats.insert(d.clone(), get_drive_io_stat_metrics(&get_diff_stats(ps, cs), duration));
-                        }
-                    }
-                }
-            }
-
-            g.0 = Some(current_stats);
-            g.1 = now;
-        }
-
-        Ok(v)
+            io_stats,
+        })
     };
 
     cachevalue::new_from_func(
@@ -198,28 +200,16 @@ pub(crate) fn new_drive_metrics_cache(app: &'static AppState) -> Arc<cachevalue:
     )
 }
 
+/// The realtime metrics of the given type that this node reports about itself.
+fn local_realtime_metrics(app: &'static AppState, types: admin_types::MetricType) -> RealtimeMetrics {
+    let options = CollectMetricsOpts { hosts: HashSet::from([app.rt.local_node_name.read().clone()]), ..Default::default() };
+    s3lite_rt::block_on(collect_local_metrics(app, types, &options))
+}
+
 pub(crate) fn new_cpu_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
     let load_cpu_metrics = move || -> Result<admin_types::CPUMetrics> {
-        let mut v = admin_types::CPUMetrics::default();
-        let types = admin_types::METRICS_CPU;
-
-        let m = s3lite_rt::block_on(collect_local_metrics(
-            app,
-            types,
-            &CollectMetricsOpts {
-                hosts: HashSet::from([app.rt.local_node_name.read().clone()]),
-                ..Default::default()
-            },
-        ));
-
-        for hm in m.by_host.values() {
-            if let Some(cpu) = &hm.metrics.cpu {
-                v = cpu.clone();
-                break;
-            }
-        }
-
-        Ok(v)
+        let realtime = local_realtime_metrics(app, admin_types::METRICS_CPU);
+        Ok(realtime.by_host.values().find_map(|host| host.metrics.cpu.clone()).unwrap_or_default())
     };
 
     cachevalue::new_from_func(
@@ -231,27 +221,9 @@ pub(crate) fn new_cpu_metrics_cache(app: &'static AppState) -> Arc<cachevalue::C
 
 pub(crate) fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
     let load_memory_metrics = move || -> Result<admin_types::MemInfo> {
-        let mut v = admin_types::MemInfo::default();
-        let types = admin_types::METRICS_MEM;
-
-        let m = s3lite_rt::block_on(collect_local_metrics(
-            app,
-            types,
-            &CollectMetricsOpts {
-                hosts: HashSet::from([app.rt.local_node_name.read().clone()]),
-                ..Default::default()
-            },
-        ));
-
-        for hm in m.by_host.values() {
-            if let Some(mem) = &hm.metrics.mem
-                && !mem.info.node_common.addr.is_empty() {
-                    v = mem.info.clone();
-                    break;
-                }
-        }
-
-        Ok(v)
+        let realtime = local_realtime_metrics(app, admin_types::METRICS_MEM);
+        let reported = realtime.by_host.values().find_map(|host| host.metrics.mem.as_ref().filter(|mem| !mem.info.node_common.addr.is_empty()));
+        Ok(reported.map(|mem| mem.info.clone()).unwrap_or_default())
     };
 
     cachevalue::new_from_func(
@@ -263,19 +235,17 @@ pub(crate) fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue
 
 pub(crate) fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
     let load_storage_info = move || -> Result<StorageMetrics> {
-        let obj_layer = app.infra.object_layer();
-        let Some(obj_layer) = obj_layer else { return Ok(StorageMetrics::default()) };
+        let Some(obj_layer) = app.infra.object_layer() else { return Ok(StorageMetrics::default()) };
         let storage_info = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));
         let (online_drives, offline_drives) = get_online_offline_disks_stats(&storage_info.disks);
         let total_drives = online_drives.merge(&offline_drives);
-        let v = StorageMetrics {
+        Ok(StorageMetrics {
             storage_info,
             online_drives: online_drives.sum() as isize,
             offline_drives: offline_drives.sum() as isize,
             total_drives: total_drives.sum() as isize,
             ..Default::default()
-        };
-        Ok(v)
+        })
     };
     cachevalue::new_from_func(
         Duration::from_secs(60),

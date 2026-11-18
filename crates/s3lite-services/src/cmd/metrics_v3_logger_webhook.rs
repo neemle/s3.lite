@@ -26,16 +26,16 @@ pub(crate) static WEBHOOK_TOTAL_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLo
 
 /// loadLoggerWebhookMetrics - `MetricsLoaderFn` for logger webhook
 /// such as failed messages and total messages.
-pub(crate) fn load_logger_webhook_metrics(_ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_logger_webhook_metrics(_ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let mut tgts = logger::system_targets();
     tgts.extend(logger::audit_targets());
-    for t in &tgts {
-        let tstr = t.string();
-        let tendpoint = t.endpoint();
+    for target in &tgts {
+        let tstr = target.string();
+        let tendpoint = target.endpoint();
         let labels: Vec<&str> = vec![NAME_L, &tstr, ENDPOINT_L, &tendpoint];
-        m.set(WEBHOOK_FAILED_MESSAGES, t.stats().failed_messages as f64, &labels);
-        m.set(WEBHOOK_QUEUE_LENGTH, t.stats().queue_length as f64, &labels);
-        m.set(WEBHOOK_TOTAL_MESSAGES, t.stats().total_messages as f64, &labels);
+        metrics.set(WEBHOOK_FAILED_MESSAGES, target.stats().failed_messages as f64, &labels);
+        metrics.set(WEBHOOK_QUEUE_LENGTH, target.stats().queue_length as f64, &labels);
+        metrics.set(WEBHOOK_TOTAL_MESSAGES, target.stats().total_messages as f64, &labels);
     }
 
     Ok(())

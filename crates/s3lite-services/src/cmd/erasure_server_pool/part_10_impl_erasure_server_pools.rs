@@ -251,7 +251,7 @@ impl ErasureServerPools {
             options.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, options), (&ctx, &bucket, &object, options)));
         }
 
-        options.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+        options.replica_content_guard = Some(self.replica_content_guard());
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) {
                 continue;

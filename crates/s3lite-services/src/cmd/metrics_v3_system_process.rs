@@ -43,23 +43,23 @@ pub(crate) static PROCESS_RESIDENT_MEMORY_BYTES_MD: LazyLock<MetricDescriptor> =
 pub(crate) static PROCESS_VIRTUAL_MEMORY_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_VIRTUAL_MEMORY_BYTES, "Virtual memory size in bytes", &[]));
 pub(crate) static PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, "Maximum virtual memory size in bytes", &[]));
 
-pub(crate) fn load_proc_stat_metrics(stat: &proc_self::ProcStat, m: &mut MetricValues) {
+pub(crate) fn load_proc_stat_metrics(stat: &proc_self::ProcStat, metrics: &mut MetricValues) {
     if stat.cpu_seconds > 0.0 {
-        m.set(PROCESS_CPU_TOTAL_SECONDS, stat.cpu_seconds, &[]);
+        metrics.set(PROCESS_CPU_TOTAL_SECONDS, stat.cpu_seconds, &[]);
     }
     if stat.resident_bytes > 0 {
-        m.set(PROCESS_RESIDENT_MEMORY_BYTES, stat.resident_bytes as f64, &[]);
+        metrics.set(PROCESS_RESIDENT_MEMORY_BYTES, stat.resident_bytes as f64, &[]);
     }
     if stat.virtual_bytes > 0 {
-        m.set(PROCESS_VIRTUAL_MEMORY_BYTES, stat.virtual_bytes as f64, &[]);
+        metrics.set(PROCESS_VIRTUAL_MEMORY_BYTES, stat.virtual_bytes as f64, &[]);
     }
     if stat.start_time > 0.0 {
-        m.set(PROCESS_START_TIME_SECONDS, stat.start_time, &[]);
+        metrics.set(PROCESS_START_TIME_SECONDS, stat.start_time, &[]);
     }
 }
 
-pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, m: &mut MetricValues) {
-    for (name, v) in [
+pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, metrics: &mut MetricValues) {
+    for (name, value) in [
         (PROCESS_IOR_CHAR_BYTES, io.rchar),
         (PROCESS_IO_READ_BYTES, io.read_bytes),
         (PROCESS_IOW_CHAR_BYTES, io.wchar),
@@ -67,29 +67,29 @@ pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, m: &mut MetricValues)
         (PROCESS_SYSCALL_READ_TOTAL, io.syscr),
         (PROCESS_SYSCALL_WRITE_TOTAL, io.syscw),
     ] {
-        if v > 0 {
-            m.set(name, v as f64, &[]);
+        if value > 0 {
+            metrics.set(name, value as f64, &[]);
         }
     }
 }
 
-pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, m: &mut MetricValues) {
+pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, metrics: &mut MetricValues) {
     match proc_self::stat() {
         Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(stat) => load_proc_stat_metrics(&stat, m),
+        Ok(stat) => load_proc_stat_metrics(&stat, metrics),
     }
     match proc_self::io() {
         Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(io) => load_proc_io_metrics(&io, m),
+        Ok(io) => load_proc_io_metrics(&io, metrics),
     }
     match proc_self::limits() {
         Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(l) => {
-            if l.open_files > 0 {
-                m.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, l.open_files as f64, &[]);
+        Ok(limits) => {
+            if limits.open_files > 0 {
+                metrics.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, limits.open_files as f64, &[]);
             }
-            if l.address_space > 0 {
-                m.set(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, l.address_space as f64, &[]);
+            if limits.address_space > 0 {
+                metrics.set(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, limits.address_space as f64, &[]);
             }
         }
     }
@@ -97,28 +97,28 @@ pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, m: &mut MetricValues) {
         Err(error) => metrics_log_if(ctx, Some(&error), &[]),
         Ok(open_f_ds) => {
             if open_f_ds > 0 {
-                m.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_f_ds as f64, &[]);
+                metrics.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_f_ds as f64, &[]);
             }
         }
     }
 }
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
-pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
-    m.set(PROCESS_GO_ROUTINE_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks()) as f64, &[]);
+    metrics.set(PROCESS_GO_ROUTINE_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |handle| handle.metrics().num_alive_tasks()) as f64, &[]);
 
     if *app.life.boot_time != SystemTime::UNIX_EPOCH {
-        m.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
+        metrics.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
     }
 
-    load_proc_fs_metrics(ctx, m);
+    load_proc_fs_metrics(ctx, metrics);
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
         && let Some(lock_server) = app.infra.lock_server.read().as_ref() {
             let state = lock_server.stats();
-            m.set(PROCESS_LOCKS_READ_TOTAL, state.reads as f64, &[]);
-            m.set(PROCESS_LOCKS_WRITE_TOTAL, state.writes as f64, &[]);
+            metrics.set(PROCESS_LOCKS_READ_TOTAL, state.reads as f64, &[]);
+            metrics.set(PROCESS_LOCKS_WRITE_TOTAL, state.writes as f64, &[]);
         }
     Ok(())
 }

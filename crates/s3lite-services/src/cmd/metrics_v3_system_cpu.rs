@@ -24,43 +24,36 @@ pub(crate) static SYS_CPU_STEAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|
 pub(crate) static SYS_CPU_SYSTEM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_SYSTEM, "CPU system time", &[]));
 pub(crate) static SYS_CPU_USER_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_USER, "CPU user time", &[]));
 
-/// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
-pub(crate) fn load_cpu_metrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let cpu_metrics = c.cpu_metrics.get_value().unwrap_or_default();
-
-    if let Some(load_stat) = &cpu_metrics.load_stat {
-        m.set(SYS_CPU_LOAD, load_stat.load1, &[]);
-        let perc = load_stat.load1 * 100.0 / cpu_metrics.cpu_count as f64;
-        m.set(SYS_CPU_LOAD_PERC, (perc * 100.0).round() / 100.0, &[]);
-    }
-
-    let ts = &cpu_metrics.times_stat;
-    if let Some(ts) = ts {
-        let tot = ts.user + ts.system + ts.idle + ts.iowait + ts.nice + ts.steal;
-        let cpu_user_val = (ts.user / tot * 100.0 * 100.0).round() / 100.0;
-        m.set(SYS_CPU_USER, cpu_user_val, &[]);
-        let cpu_system_val = (ts.system / tot * 100.0 * 100.0).round() / 100.0;
-        m.set(SYS_CPU_SYSTEM, cpu_system_val, &[]);
-        let cpu_nice_val = (ts.nice / tot * 100.0 * 100.0).round() / 100.0;
-        m.set(SYS_CPU_NICE, cpu_nice_val, &[]);
-        let cpu_steal_val = (ts.steal / tot * 100.0 * 100.0).round() / 100.0;
-        m.set(SYS_CPU_STEAL, cpu_steal_val, &[]);
-    }
-
+/// Sets the average of a CPU time the resource metrics keep; nothing when they have none.
+fn set_average_cpu_metric(tele: &TeleState, metrics: &mut MetricValues, metric_name: impl Into<MetricName>, resource_name: &MetricName) {
     // metrics-resource.go runs a job to collect resource metrics including their Avg values and
     // stores them in resourceMetricsMap. We can use it to get the Avg values of CPU idle and IOWait.
-    let _g = tele.resource_metrics_map_mu.read();
-    let rmm = tele.resource_metrics_map.read();
-    let cpu_resource_metrics = rmm.get(&CPU_SUBSYSTEM);
-    if let Some(cpu_resource_metrics) = cpu_resource_metrics {
-        if let Some(cpu_idle_metric) = cpu_resource_metrics.get(&get_resource_key(&CPU_IDLE, &HashMap::new())) {
-            let avg_val = (cpu_idle_metric.avg * 100.0).round() / 100.0;
-            m.set(SYS_CPU_AVG_IDLE, avg_val, &[]);
-        }
-        if let Some(cpu_io_wait_metric) = cpu_resource_metrics.get(&get_resource_key(&CPU_IO_WAIT, &HashMap::new())) {
-            let avg_val = (cpu_io_wait_metric.avg * 100.0).round() / 100.0;
-            m.set(SYS_CPU_AVG_IO_WAIT, avg_val, &[]);
+    let _guard = tele.resource_metrics_map_mu.read();
+    let resource_metrics = tele.resource_metrics_map.read();
+    let average = resource_metrics.get(&CPU_SUBSYSTEM).and_then(|cpu| cpu.get(&get_resource_key(resource_name, &HashMap::new()))).map(|metric| metric.avg);
+    if let Some(average) = average {
+        metrics.set(metric_name, (average * 100.0).round() / 100.0, &[]);
+    }
+}
+
+/// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
+pub(crate) fn load_cpu_metrics(tele: &'static TeleState, _ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let cpu_metrics = cache.cpu_metrics.get_value().unwrap_or_default();
+
+    if let Some(load_stat) = &cpu_metrics.load_stat {
+        metrics.set(SYS_CPU_LOAD, load_stat.load1, &[]);
+        let percent = load_stat.load1 * 100.0 / cpu_metrics.cpu_count as f64;
+        metrics.set(SYS_CPU_LOAD_PERC, (percent * 100.0).round() / 100.0, &[]);
+    }
+
+    if let Some(times) = &cpu_metrics.times_stat {
+        let total = times.user + times.system + times.idle + times.iowait + times.nice + times.steal;
+        for (name, time) in [(SYS_CPU_USER, times.user), (SYS_CPU_SYSTEM, times.system), (SYS_CPU_NICE, times.nice), (SYS_CPU_STEAL, times.steal)] {
+            metrics.set(name, (time / total * 100.0 * 100.0).round() / 100.0, &[]);
         }
     }
+
+    set_average_cpu_metric(tele, metrics, SYS_CPU_AVG_IDLE, &CPU_IDLE);
+    set_average_cpu_metric(tele, metrics, SYS_CPU_AVG_IO_WAIT, &CPU_IO_WAIT);
     Ok(())
 }

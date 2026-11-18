@@ -10,5 +10,6 @@ mod part_06_impl_notification_sys;
 mod part_07_impl_notification_sys;
 mod part_08_impl_notification_sys;
 pub use part_01_notification_sys::*;
+pub use part_02_impl_notification_sys::*;
 pub(crate) use part_05_impl_notification_sys::*;
 pub use part_06_impl_notification_sys::*;

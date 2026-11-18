@@ -34,12 +34,12 @@ struct RealtimeMetricsOut<'a> {
 // encoding/json writes map keys sorted.
 type SerResult<S> = std::result::Result<<S as serde::Serializer>::Ok, <S as serde::Serializer>::Error>;
 
-fn sorted_ref<S: serde::Serializer, V: Serialize>(map: &&HashMap<String, V>, s: S) -> SerResult<S> {
-    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_ref<S: serde::Serializer, V: Serialize>(map: &&HashMap<String, V>, serializer: S) -> SerResult<S> {
+    serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
-fn sorted_jobs<S: serde::Serializer, V: Serialize>(map: &HashMap<String, V>, s: S) -> SerResult<S> {
-    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_jobs<S: serde::Serializer, V: Serialize>(map: &HashMap<String, V>, serializer: S) -> SerResult<S> {
+    serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Go decodes `null` into a nil slice / map, so every member is optional here.
@@ -61,7 +61,7 @@ struct RealtimeMetricsIn {
 }
 
 impl Serialize for RealtimeMetrics {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         RealtimeMetricsOut {
             errors: &self.realtime_metrics.errors,
             hosts: &self.realtime_metrics.hosts,
@@ -70,7 +70,7 @@ impl Serialize for RealtimeMetrics {
             aggregated: &self.aggregated,
             by_host: &self.by_host,
         }
-        .serialize(s)
+        .serialize(serializer)
     }
 }
 
@@ -110,68 +110,56 @@ pub(crate) struct BatchJobMetricsReport {
     pub jobs: HashMap<String, BatchJobStatusMetric>,
 }
 
+impl BatchJobMetricsReport {
+    /// Takes over what `other` reports: the later collection time, and the newer status of each job.
+    fn merge(&mut self, other: &BatchJobMetricsReport) {
+        if other.collected_at.is_after(self.collected_at) {
+            self.collected_at = other.collected_at;
+        }
+        for (id, job) in other.jobs.iter() {
+            let replace = self.jobs.get(id).is_none_or(|current| job.job_metric.last_update >= current.job_metric.last_update);
+            if replace {
+                self.jobs.insert(id.clone(), job.clone());
+            }
+        }
+    }
+}
+
 impl RealtimeMetrics {
     pub fn merge(&mut self, other: Option<&RealtimeMetrics>) {
-        let metrics = self;
         let Some(other) = other else { return };
-        metrics.realtime_metrics.merge(&other.realtime_metrics);
-        metrics.aggregated.metrics.merge(&other.aggregated.metrics);
-        if other.aggregated.batch_jobs.is_some() {
-            if metrics.aggregated.batch_jobs.is_none() {
-                metrics.aggregated.batch_jobs = Some(BatchJobMetricsReport { jobs: HashMap::new(), ..Default::default() });
-            }
-            let jobs = metrics.aggregated.batch_jobs.as_mut().unwrap();
-            let other_jobs = other.aggregated.batch_jobs.as_ref().unwrap();
-            if other_jobs.collected_at.is_after(jobs.collected_at) {
-                jobs.collected_at = other_jobs.collected_at;
-            }
-            for (id, job) in other_jobs.jobs.iter() {
-                let replace = jobs.jobs.get(id).is_none_or(|current| job.job_metric.last_update >= current.job_metric.last_update);
-                if replace {
-                    jobs.jobs.insert(id.clone(), job.clone());
-                }
-            }
+        self.realtime_metrics.merge(&other.realtime_metrics);
+        self.aggregated.metrics.merge(&other.aggregated.metrics);
+        if let Some(other_jobs) = &other.aggregated.batch_jobs {
+            self.aggregated.batch_jobs.get_or_insert_with(|| BatchJobMetricsReport { jobs: HashMap::new(), ..Default::default() }).merge(other_jobs);
         }
-        if !other.by_host.is_empty() {
-            // maps.Copy(metrics.ByHost, other.ByHost)
-            for (k, v) in other.by_host.iter() {
-                metrics.by_host.insert(k.clone(), v.clone());
-            }
-        }
+        // maps.Copy(metrics.ByHost, other.ByHost)
+        self.by_host.extend(other.by_host.iter().map(|(host, host_metrics)| (host.clone(), host_metrics.clone())));
     }
 }
 
 impl RealtimeMetricGroups {
     pub fn legacy(&self) -> admin_types::Metrics {
-        let metrics = self;
-        let mut out = metrics.metrics.clone();
-        if let Some(bj) = &metrics.batch_jobs {
-            let mut b = admin_types::BatchJobMetrics {
-                collected_at: bj.collected_at,
-                jobs: HashMap::with_capacity(bj.jobs.len()),
+        let mut legacy = self.metrics.clone();
+        if let Some(batch_jobs) = &self.batch_jobs {
+            legacy.batch_jobs = Some(admin_types::BatchJobMetrics {
+                collected_at: batch_jobs.collected_at,
+                jobs: batch_jobs.jobs.iter().map(|(id, job)| (id.clone(), job.job_metric.clone())).collect(),
                 ..Default::default()
-            };
-            for (id, job) in bj.jobs.iter() {
-                b.jobs.insert(id.clone(), job.job_metric.clone());
-            }
-            out.batch_jobs = Some(b);
+            });
         }
-        out
+        legacy
     }
 }
 
 impl RealtimeMetrics {
     pub fn legacy(&self) -> admin_types::RealtimeMetrics {
-        let metrics = self;
-        let mut out = metrics.realtime_metrics.clone();
-        out.aggregated = metrics.aggregated.legacy();
+        let mut legacy = self.realtime_metrics.clone();
+        legacy.aggregated = self.aggregated.legacy();
         // Go: if metrics.ByHost != nil
-        if !metrics.by_host.is_empty() {
-            out.by_host = HashMap::with_capacity(metrics.by_host.len());
-            for (host, groups) in metrics.by_host.iter() {
-                out.by_host.insert(host.clone(), groups.legacy());
-            }
+        if !self.by_host.is_empty() {
+            legacy.by_host = self.by_host.iter().map(|(host, groups)| (host.clone(), groups.legacy())).collect();
         }
-        out
+        legacy
     }
 }

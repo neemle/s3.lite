@@ -32,15 +32,15 @@ pub(crate) static INTERNODE_RECV_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = La
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub(crate) fn load_network_internode_metrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_network_internode_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let conn_stats = app.tele.conn_stats.to_server_conn_stats();
     let rpc_stats = rest::get_rpc_stats();
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        m.set(INTERNODE_ERRORS_TOTAL, rpc_stats.errs as f64, &[]);
-        m.set(INTERNODE_DIAL_ERRORS_TOTAL, rpc_stats.dial_errs as f64, &[]);
-        m.set(INTERNODE_DIAL_AVG_TIME_NANOS, rpc_stats.dial_avg_duration as f64, &[]);
-        m.set(INTERNODE_SENT_BYTES_TOTAL, conn_stats.internode_output_bytes as f64, &[]);
-        m.set(INTERNODE_RECV_BYTES_TOTAL, conn_stats.internode_input_bytes as f64, &[]);
+        metrics.set(INTERNODE_ERRORS_TOTAL, rpc_stats.errs as f64, &[]);
+        metrics.set(INTERNODE_DIAL_ERRORS_TOTAL, rpc_stats.dial_errs as f64, &[]);
+        metrics.set(INTERNODE_DIAL_AVG_TIME_NANOS, rpc_stats.dial_avg_duration as f64, &[]);
+        metrics.set(INTERNODE_SENT_BYTES_TOTAL, conn_stats.internode_output_bytes as f64, &[]);
+        metrics.set(INTERNODE_RECV_BYTES_TOTAL, conn_stats.internode_input_bytes as f64, &[]);
     }
     Ok(())
 }

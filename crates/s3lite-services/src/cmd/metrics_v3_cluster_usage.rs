@@ -44,8 +44,8 @@ pub(crate) static USAGE_VERSIONS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = L
 /// loadClusterUsageObjectMetrics - reads cluster usage metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub(crate) fn load_cluster_usage_object_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
+pub(crate) fn load_cluster_usage_object_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let Ok(data_usage_info) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 
@@ -54,39 +54,18 @@ pub(crate) fn load_cluster_usage_object_metrics(ctx: &Ctx, m: &mut MetricValues,
         return Ok(());
     }
 
-    let mut cluster_size: u64 = 0;
-    let mut cluster_buckets: u64 = 0;
-    let mut cluster_objects_count: u64 = 0;
-    let mut cluster_versions_count: u64 = 0;
-    let mut cluster_delete_markers_count: u64 = 0;
-
-    let mut cluster_object_sizes_histogram: HashMap<String, u64> = HashMap::new();
-    let mut cluster_versions_histogram: HashMap<String, u64> = HashMap::new();
-    for usage in data_usage_info.buckets_usage.values() {
-        cluster_buckets += 1;
-        cluster_size += usage.size;
-        cluster_objects_count += usage.objects_count;
-        cluster_versions_count += usage.versions_count;
-        cluster_delete_markers_count += usage.delete_markers_count;
-        for (k, v) in &usage.object_sizes_histogram {
-            *cluster_object_sizes_histogram.entry(k.clone()).or_insert(0) += *v;
-        }
-        for (k, v) in &usage.object_versions_histogram {
-            *cluster_versions_histogram.entry(k.clone()).or_insert(0) += *v;
-        }
+    let totals = ClusterUsage::of(&data_usage_info);
+    metrics.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_secs_f64(), &[]);
+    metrics.set(USAGE_TOTAL_BYTES, totals.size as f64, &[]);
+    metrics.set(USAGE_OBJECTS_COUNT, totals.objects_count as f64, &[]);
+    metrics.set(USAGE_VERSIONS_COUNT, totals.versions_count as f64, &[]);
+    metrics.set(USAGE_DELETE_MARKERS_COUNT, totals.delete_markers_count as f64, &[]);
+    metrics.set(USAGE_BUCKETS_COUNT, totals.buckets_count as f64, &[]);
+    for (range, count) in &totals.object_sizes_histogram {
+        metrics.set(USAGE_SIZE_DISTRIBUTION, *count as f64, &["range", range]);
     }
-
-    m.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_secs_f64(), &[]);
-    m.set(USAGE_TOTAL_BYTES, cluster_size as f64, &[]);
-    m.set(USAGE_OBJECTS_COUNT, cluster_objects_count as f64, &[]);
-    m.set(USAGE_VERSIONS_COUNT, cluster_versions_count as f64, &[]);
-    m.set(USAGE_DELETE_MARKERS_COUNT, cluster_delete_markers_count as f64, &[]);
-    m.set(USAGE_BUCKETS_COUNT, cluster_buckets as f64, &[]);
-    for (k, v) in &cluster_object_sizes_histogram {
-        m.set(USAGE_SIZE_DISTRIBUTION, *v as f64, &["range", k]);
-    }
-    for (k, v) in &cluster_versions_histogram {
-        m.set(USAGE_VERSION_COUNT_DISTRIBUTION, *v as f64, &["range", k]);
+    for (range, count) in &totals.object_versions_histogram {
+        metrics.set(USAGE_VERSION_COUNT_DISTRIBUTION, *count as f64, &["range", range]);
     }
 
     Ok(())
@@ -129,9 +108,27 @@ pub(crate) static USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD: LazyLock<Me
     )
 });
 
+/// Sets the usage metrics of one bucket.
+fn set_bucket_usage_metrics(metrics: &mut MetricValues, bucket: &str, usage: &BucketUsageInfo, quota_size: u64) {
+    let labels = ["bucket", bucket];
+    metrics.set(USAGE_BUCKET_TOTAL_BYTES, usage.size as f64, &labels);
+    metrics.set(USAGE_BUCKET_OBJECTS_COUNT, usage.objects_count as f64, &labels);
+    metrics.set(USAGE_BUCKET_VERSIONS_COUNT, usage.versions_count as f64, &labels);
+    metrics.set(USAGE_BUCKET_DELETE_MARKERS_COUNT, usage.delete_markers_count as f64, &labels);
+    if quota_size > 0 {
+        metrics.set(USAGE_BUCKET_QUOTA_TOTAL_BYTES, quota_size as f64, &labels);
+    }
+    for (range, count) in &usage.object_sizes_histogram {
+        metrics.set(USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION, *count as f64, &["range", range, "bucket", bucket]);
+    }
+    for (range, count) in &usage.object_versions_histogram {
+        metrics.set(USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION, *count as f64, &["range", range, "bucket", bucket]);
+    }
+}
+
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
-pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(data_usage_info) = c.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
+pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let Ok(data_usage_info) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 
@@ -141,34 +138,13 @@ pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, m: &m
     }
 
     // NOTE: Go converts time.Duration (nanoseconds) straight to float64.
-    m.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_nanos() as f64, &[]);
+    metrics.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &data_usage_info.buckets_usage {
-        let quota = match s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)) {
-            Err(error) => {
-                // Log and continue if we are unable to retrieve metrics for this
-                // bucket.
-                metrics_log_if(ctx, Some(&error), &[]);
-                continue;
-            }
-            Ok(q) => q,
-        };
-
-        m.set(USAGE_BUCKET_TOTAL_BYTES, usage.size as f64, &["bucket", bucket]);
-        m.set(USAGE_BUCKET_OBJECTS_COUNT, usage.objects_count as f64, &["bucket", bucket]);
-        m.set(USAGE_BUCKET_VERSIONS_COUNT, usage.versions_count as f64, &["bucket", bucket]);
-        m.set(USAGE_BUCKET_DELETE_MARKERS_COUNT, usage.delete_markers_count as f64, &["bucket", bucket]);
-
-        let quota_size = get_bucket_quota_size(quota.as_deref());
-        if quota_size > 0 {
-            m.set(USAGE_BUCKET_QUOTA_TOTAL_BYTES, quota_size as f64, &["bucket", bucket]);
-        }
-
-        for (k, v) in &usage.object_sizes_histogram {
-            m.set(USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION, *v as f64, &["range", k, "bucket", bucket]);
-        }
-        for (k, v) in &usage.object_versions_histogram {
-            m.set(USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION, *v as f64, &["range", k, "bucket", bucket]);
+        match s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)) {
+            // Log and continue if we are unable to retrieve metrics for this bucket.
+            Err(error) => metrics_log_if(ctx, Some(&error), &[]),
+            Ok(quota) => set_bucket_usage_metrics(metrics, bucket, usage, get_bucket_quota_size(quota.as_deref())),
         }
     }
     Ok(())

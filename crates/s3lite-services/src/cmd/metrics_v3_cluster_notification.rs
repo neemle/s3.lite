@@ -17,14 +17,14 @@ pub(crate) static NOTIFICATION_EVENTS_SENT_TOTAL_MD: LazyLock<MetricDescriptor> 
 pub(crate) static NOTIFICATION_EVENTS_SKIPPED_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(NOTIFICATION_EVENTS_SKIPPED_TOTAL, "Events that were skipped to be sent to the targets due to the in-memory queue being full", &[]));
 
 /// loadClusterNotificationMetrics - `MetricsLoaderFn` for cluster notification metrics.
-pub(crate) fn load_cluster_notification_metrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_notification_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let Some(notifier) = app.notify.event_notifier.read().clone() else { return Ok(()) };
 
     let nstats = notifier.target_list.stats();
-    m.set(NOTIFICATION_CURRENT_SEND_IN_PROGRESS, nstats.current_send_calls as f64, &[]);
-    m.set(NOTIFICATION_EVENTS_ERRORS_TOTAL, nstats.events_errors_total as f64, &[]);
-    m.set(NOTIFICATION_EVENTS_SENT_TOTAL, nstats.total_events as f64, &[]);
-    m.set(NOTIFICATION_EVENTS_SKIPPED_TOTAL, nstats.events_skipped as f64, &[]);
+    metrics.set(NOTIFICATION_CURRENT_SEND_IN_PROGRESS, nstats.current_send_calls as f64, &[]);
+    metrics.set(NOTIFICATION_EVENTS_ERRORS_TOTAL, nstats.events_errors_total as f64, &[]);
+    metrics.set(NOTIFICATION_EVENTS_SENT_TOTAL, nstats.total_events as f64, &[]);
+    metrics.set(NOTIFICATION_EVENTS_SKIPPED_TOTAL, nstats.events_skipped as f64, &[]);
 
     Ok(())
 }

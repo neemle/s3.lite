@@ -46,24 +46,19 @@ impl ErasureServerPools {
     // takeRestoreOwner takes the restore lock of a version. With a nil timeout it
     // waits for as long as ctx lives, as a direct caller does; otherwise it gives
     // up after timeout. ctx must outlive the restore that the lock is held for.
-    pub(crate) async fn take_restore_owner(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, timeout: Option<Arc<DynamicTimeout>>) -> Result<Arc<RestoreOwner>> {
-        let z = self;
+    pub(crate) async fn take_restore_owner(&self, ctx: &Ctx, version: VersionRef<'_>, timeout: Option<Arc<DynamicTimeout>>) -> Result<Arc<RestoreOwner>> {
         loop {
             // A new instance for each try: a distributed unlock retries in the
             // background and could release a later try of the same instance.
-            let lk = z.new_ns_lock(self.sys().meta(), [&restore_owner_resource(bucket, object, version_id)]);
+            let lock = self.new_ns_lock(self.sys().meta(), [&restore_owner_resource(version.bucket, version.object, version.version_id)]);
             let wait = timeout.clone().unwrap_or_else(|| self.deps.ilm.restore_lock_timeout.clone());
-            let lkctx = match lk.get_lock(ctx, &wait).await {
-                Err(error) => {
-                    if timeout.is_none() && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() && !ctx.is_cancelled() {
-                        continue;
-                    }
-                    return Err(error);
-                }
-                Ok(l) => l,
+            let lock_context = match lock.get_lock(ctx, &wait).await {
+                Ok(lock_context) => lock_context,
+                Err(error) if timeout.is_none() && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() && !ctx.is_cancelled() => continue,
+                Err(error) => return Err(error),
             };
-            let octx = lkctx.context().child(); let cancel = octx.clone();
-            return Ok(Arc::new(RestoreOwner::new(lk, lkctx, octx, cancel)));
+            let owner_ctx = lock_context.context().child(); let cancel = owner_ctx.clone();
+            return Ok(Arc::new(RestoreOwner::new(lock, lock_context, owner_ctx, cancel)));
         }
     }
 }
@@ -97,29 +92,213 @@ pub(crate) struct RestoreStage {
 // name and remote version, so these decide the bytes. Every other field, such
 // as tags, Object Lock, replication state or a rewrapped object key, is taken
 // from the version as the commit reads it.
-pub(crate) fn restore_same_content(a: &FileInfo, b: &FileInfo) -> bool {
-    if a.version_id != b.version_id || a.deleted || b.deleted || a.mod_time != b.mod_time ||
-        a.metadata.get("etag").cloned().unwrap_or_default() != b.metadata.get("etag").cloned().unwrap_or_default() || a.size != b.size ||
-        a.transition_status != lifecycle::TRANSITION_COMPLETE || b.transition_status != lifecycle::TRANSITION_COMPLETE ||
-        a.transition_tier != b.transition_tier || a.transitioned_obj_name != b.transitioned_obj_name ||
-        a.transition_version_id != b.transition_version_id {
+pub(crate) fn restore_same_content(first: &FileInfo, second: &FileInfo) -> bool {
+    if first.version_id != second.version_id || first.deleted || second.deleted || first.mod_time != second.mod_time ||
+        first.metadata.get("etag").cloned().unwrap_or_default() != second.metadata.get("etag").cloned().unwrap_or_default() || first.size != second.size ||
+        first.transition_status != lifecycle::TRANSITION_COMPLETE || second.transition_status != lifecycle::TRANSITION_COMPLETE ||
+        first.transition_tier != second.transition_tier || first.transitioned_obj_name != second.transitioned_obj_name ||
+        first.transition_version_id != second.transition_version_id {
         return false;
     }
-    if a.parts.len() != b.parts.len() {
-        return false;
-    }
-    for i in 0..a.parts.len() {
-        if a.parts[i].number != b.parts[i].number || a.parts[i].size != b.parts[i].size {
-            return false;
-        }
-    }
-    let (ea, eb) = (&a.erasure, &b.erasure);
-    ea.algorithm == eb.algorithm && ea.data_blocks == eb.data_blocks && ea.parity_blocks == eb.parity_blocks &&
-        ea.block_size == eb.block_size && ea.distribution == eb.distribution
+    let same_parts = first.parts.len() == second.parts.len() && first.parts.iter().zip(&second.parts).all(|(left, right)| left.number == right.number && left.size == right.size);
+    let (left, right) = (&first.erasure, &second.erasure);
+    same_parts && left.algorithm == right.algorithm && left.data_blocks == right.data_blocks && left.parity_blocks == right.parity_blocks &&
+        left.block_size == right.block_size && left.distribution == right.distribution
 }
 
 // restoreInlineKey marks a version whose data lives in its xl.meta.
 pub(crate) const RESTORE_INLINE_KEY: &str = concatcp!(RESERVED_METADATA_PREFIX_LOWER, "inline-data");
+
+/// A restore staging that passed its checks: the version to stage, the drives of its set and the erasure coding to use.
+struct StagePlan<'a> {
+    erasure_objects: &'a ErasureObjects,
+    ctx: &'a Ctx,
+    bucket: &'a str,
+    object: &'a str,
+    file_info: FileInfo,
+    disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    erasure: Erasure,
+    write_quorum: usize,
+    state: RestoreStage,
+}
+
+/// Checks that the transitioned version can be restored: its parts add up and its erasure layout fits the set.
+fn check_stageable(file_info: &FileInfo, drive_count: usize, bucket: &str, object: &str) -> Result<()> {
+    if file_info.parts.iter().any(|part| part.size < 0) {
+        return Err(to_object_err(StorageError::FileCorrupt.into(), &[bucket, object]));
+    }
+    let total_size: i64 = file_info.parts.iter().map(|part| part.size).sum();
+    if file_info.transition_status != lifecycle::TRANSITION_COMPLETE || file_info.parts.is_empty() || total_size != file_info.size ||
+        file_info.erasure.distribution.len() != drive_count {
+        return Err(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
+    }
+    Ok(())
+}
+
+impl RestoreStage {
+    /// The stage of a restore of `file_info` that `request` asked for: fresh tmp and data directories, nothing staged yet.
+    fn new(file_info: &FileInfo, request: &RestoreObjectRequest, options: &ObjectOptions) -> RestoreStage {
+        let mut state = RestoreStage {
+            version_id: restore_version_id(&file_info.version_id),
+            fi: file_info.clone(),
+            tmp_id: must_get_uuid(),
+            data_dir: must_get_uuid(),
+            expiry: lifecycle::expected_expiry_time(Timestamp::now(), request.days as isize),
+            ..Default::default()
+        };
+        if !options.transition.restore_date.is_empty() {
+            state.request = true;
+            state.days = request.days as i64;
+            state.date = options.transition.restore_date.clone();
+        }
+        state
+    }
+}
+
+/// Drops the drives whose writer failed or did not close cleanly.
+fn drop_failed_slots(slots: &mut [Option<Arc<dyn StorageAPI>>], writers: &[Option<ShardWriter>], close_errs: &[Option<Error>]) {
+    for (slot, (writer, close_err)) in slots.iter_mut().zip(writers.iter().zip(close_errs)) {
+        if writer.is_none() || close_err.is_some() {
+            *slot = None;
+        }
+    }
+}
+
+/// Checks that the drive holds every staged part of the version.
+async fn check_staged_drive(disk: Arc<dyn StorageAPI>, ctx: Ctx, tmp_volume: String, tmp_id: String, check: FileInfo) -> Result<()> {
+    let response = disk.check_parts(&ctx, tmp_volume, tmp_id, check).await?;
+    if response.results.iter().any(|result| *result != CHECK_PART_SUCCESS) {
+        return Err(StorageError::FileCorrupt.into());
+    }
+    Ok(())
+}
+
+impl<'a> StagePlan<'a> {
+    async fn prepare(erasure_objects: &'a ErasureObjects, ctx: &'a Ctx, bucket: &'a str, object: &'a str, options: &ObjectOptions) -> Result<StagePlan<'a>> {
+        let Some(request) = options.transition.restore_request.clone() else {
+            return Err(anyhow!(RequestError::InvalidArgument.to_string()));
+        };
+        let version = VersionRef { bucket, object, version_id: &options.version_id };
+        let generation = erasure_objects.read_restore_generation(ctx, version).await.map_err(|error| version.object_err(error))?;
+        let file_info = generation.fi.clone();
+        if file_info.deleted {
+            return Err(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object]));
+        }
+        if let Some(attempt) = &options.transition.attempt
+            && !attempt.owns_generation(&generation, bucket, object) {
+                // A later POST took the version over, or it was replaced.
+                return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
+            }
+        let disks = erasure_objects.get_disks();
+        check_stageable(&file_info, disks.len(), bucket, object)?;
+        let erasure = new_erasure(ctx, file_info.erasure.data_blocks as usize, file_info.erasure.parity_blocks as usize, file_info.erasure.block_size)
+            .map(|erasure| erasure.with_pool(erasure_objects.deps.byte_pool.clone()))
+            .map_err(|error| to_object_err(error, &[bucket, object]))?;
+        let write_quorum = file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as usize;
+        let state = RestoreStage::new(&file_info, &request, options);
+        Ok(StagePlan { erasure_objects, ctx, bucket, object, file_info, disks, erasure, write_quorum, state })
+    }
+
+    /// Erasure-codes the parts, one after the other, into the tmp volume of the drives in `slots` (a drive that fails to
+    /// write a part drops out), and checks that the tier copy ends with the last part.
+    async fn encode_parts(&self, tier_reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin), slots: &mut Vec<Option<Arc<dyn StorageAPI>>>, buffer: &mut [u8]) -> Result<()> {
+        let (bucket, object) = (self.bucket, self.object);
+        for part in self.file_info.parts.iter() {
+            let part_path = path_join(&[&self.state.tmp_id, &self.state.data_dir, &format!("part.{}", part.number)]);
+            let mut writers = self.part_writers(slots, part.size, &part_path);
+            let mut part_reader = tokio::io::AsyncReadExt::take(&mut *tier_reader, part.size.max(0) as u64);
+            let encoded = self.erasure.encode_value(self.ctx, &mut part_reader, EncodeSink { writers: &mut writers, quorum: self.write_quorum as i64 }, buffer).await;
+            let close_errs = close_bitrot_writers(&mut writers).await;
+            let written = encoded.map_err(|error| to_object_err(error, &[bucket, object]))?;
+            if written != part.size {
+                return Err(IncompleteBody { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
+            }
+            drop_failed_slots(slots, &writers, &close_errs);
+            if count_online_disks(slots) < self.write_quorum {
+                return Err(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object]));
+            }
+        }
+        self.check_end_of_copy(tier_reader).await
+    }
+
+    /// The writers that put one part, shard by shard, on the drives of `slots`.
+    fn part_writers(&self, slots: &[Option<Arc<dyn StorageAPI>>], part_size: i64, part_path: &str) -> Vec<Option<ShardWriter>> {
+        let deps = &self.erasure_objects.deps;
+        slots
+            .iter()
+            .map(|disk| {
+                disk.as_ref().map(|disk| {
+                    new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: part_path, length: self.erasure.shard_file_size(part_size), algo: DEFAULT_BITROT_ALGORITHM, shard_size: self.erasure.shard_size() }, self.erasure.shard_io(deps.engine.drive_max_timeout()))
+                })
+            })
+            .collect()
+    }
+
+    /// The tier copy must end with the last part.
+    async fn check_end_of_copy(&self, tier_reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
+        let mut extra = [0u8; 1];
+        let trailing = tokio::io::AsyncReadExt::read(tier_reader, &mut extra).await.unwrap_or(0); // io.ReadFull
+        if trailing != 0 {
+            return Err(InvalidObjectState { bucket: self.bucket.to_string(), object: self.object.to_string(), ..Default::default() }.into());
+        }
+        Ok(())
+    }
+
+    // A tmp volume that was moved away and recreated by a later part lacks the
+    // earlier parts: find them before anything is published. CheckParts sees a
+    // part that is present and not shorter than its shards; a staged drive
+    // that wrote every part without an error has exactly that.
+    async fn check_staged_parts(&mut self, slots: &[Option<Arc<dyn StorageAPI>>]) -> Result<()> {
+        let mut check = self.file_info.clone();
+        check.data_dir = self.state.data_dir.clone();
+        let group = errgroup::with_n_errs(slots.len());
+        let sys = self.erasure_objects.sys().clone();
+        for (slot_index, disk) in slots.iter().enumerate() {
+            let Some(disk) = disk.clone() else { continue };
+            group.go(check_staged_drive(disk, self.ctx.clone(), sys.tmp().to_string(), self.state.tmp_id.clone(), check.clone()), slot_index);
+        }
+        let errs = group.wait().await;
+        self.state.staged = slots.iter().zip(&errs).map(|(slot, error)| slot.is_some() && error.is_none()).collect();
+        if self.state.staged.iter().filter(|staged| **staged).count() < self.write_quorum {
+            return Err(to_object_err(ErasureError::WriteQuorum.into(), &[self.bucket, self.object]));
+        }
+        Ok(())
+    }
+
+    /// Stages the whole tier copy: the parts, then the check that every staged drive holds them.
+    async fn stage_tier_copy(&mut self, tier_reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
+        let block_size = self.file_info.erasure.block_size as usize;
+        let pool = self.erasure_objects.deps.byte_pool.clone();
+        let pooled = (pool.width() as i64) >= self.file_info.erasure.block_size;
+        let mut buffer: Vec<u8> = if pooled { pool.get_value() } else { vec![0u8; block_size] };
+        buffer.truncate(block_size);
+
+        // Slots follow the erasure distribution: the drive in slot s gets shard
+        // s+1 of every part, and the commit gives it erasure index s+1.
+        let distribution: Vec<usize> = self.file_info.erasure.distribution.to_vec();
+        let mut slots = shuffle_disks(&self.disks, &distribution);
+        let staged = match self.encode_parts(tier_reader, &mut slots, &mut buffer).await {
+            Ok(()) => self.check_staged_parts(&slots).await,
+            Err(error) => Err(error),
+        };
+        if pooled {
+            pool.put(buffer);
+        }
+        staged
+    }
+
+    async fn stage(&mut self, options: &ObjectOptions) -> Result<()> {
+        // The tier copy is the encoded stream of the parts, encrypted or
+        // compressed as stored: the parts get exactly these bytes back.
+        let deps = &self.erasure_objects.deps;
+        let object_info = self.file_info.to_object_info(deps.cfg, self.bucket, self.object, options.versioned || options.version_suspended);
+        let mut tier_copy = get_transitioned_object_reader(deps.cfg, deps.tiers, self.ctx, self.bucket, self.object, None, &::http::HeaderMap::default(), &object_info, options.clone()).await
+            .map_err(|error| to_object_err(error, &[self.bucket, self.object]))?;
+        let staged = self.stage_tier_copy(&mut tier_copy.reader).await;
+        let _ = tier_copy.close();
+        staged
+    }
+}
 
 impl ErasureObjects {
     // stageRestore downloads the tier copy of the version opts address and
@@ -129,169 +308,14 @@ impl ErasureObjects {
     // example because its tmp volume was moved away when its server restarted,
     // takes no further part and no part in the commit.
     pub(crate) async fn stage_restore(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<RestoreStage> {
-        let er = self;
-        let rreq = match &options.transition.restore_request {
-            None => return Err(RequestError::InvalidArgument.to_string()).map_err(|e| anyhow!(e)),
-            Some(r) => r.clone(),
-        };
-        let r#gen = match er.read_restore_generation(ctx, bucket, object, &options.version_id).await {
-            Err(err) => return Err(to_object_err(err, &[bucket, object, &options.version_id])),
-            Ok(g) => g,
-        };
-        let file_info = r#gen.fi.clone();
-        if file_info.deleted {
-            return Err(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object]));
-        }
-        if let Some(a) = &options.transition.attempt
-            && !a.owns_generation(&r#gen, bucket, object) {
-                // A later POST took the version over, or it was replaced.
-                return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
+        let mut plan = StagePlan::prepare(self, ctx, bucket, object, options).await?;
+        match plan.stage(options).await {
+            Ok(()) => Ok(plan.state),
+            Err(error) => {
+                self.delete_all(self.sys().tmp(), &plan.state.tmp_id).await;
+                Err(error)
             }
-        let disks = er.get_disks();
-        let mut total_size: i64 = 0;
-        for p in file_info.parts.iter() {
-            if p.size < 0 {
-                return Err(to_object_err(StorageError::FileCorrupt.into(), &[bucket, object]));
-            }
-            total_size += p.size;
         }
-        if file_info.transition_status != lifecycle::TRANSITION_COMPLETE || file_info.parts.is_empty() || total_size != file_info.size ||
-            file_info.erasure.distribution.len() != disks.len() {
-            return Err(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
-        }
-        let erasure = match new_erasure(ctx, file_info.erasure.data_blocks as usize, file_info.erasure.parity_blocks as usize, file_info.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
-            Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            Ok(e) => e,
-        };
-        let write_quorum = file_info.write_quorum(er.default_w_quorum() as isize) as usize;
-        let mut state = RestoreStage {
-            version_id: restore_version_id(&file_info.version_id),
-            fi: file_info.clone(),
-            tmp_id: must_get_uuid(),
-            data_dir: must_get_uuid(),
-            expiry: lifecycle::expected_expiry_time(Timestamp::now(), rreq.days as isize),
-            ..Default::default()
-        };
-        if !options.transition.restore_date.is_empty() {
-            state.request = true;
-            state.days = rreq.days as i64;
-            state.date = options.transition.restore_date.clone();
-        }
-        let mut staged = false;
-        // defer func() { if !staged { er.deleteAll(context.Background(), sysMetaTmpBucket, st.tmpID) } }()
-        let res: Result<()> = async {
-            // The tier copy is the encoded stream of the parts, encrypted or
-            // compressed as stored: the parts get exactly these bytes back.
-            let object_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
-            let mut gr = get_transitioned_object_reader(self.deps.cfg, self.deps.tiers, ctx, bucket, object, None, &::http::HeaderMap::default(), &object_info, options.clone()).await
-                .map_err(|err| to_object_err(err, &[bucket, object]))?;
-            // defer gr.Close()
-            let res2: Result<()> = async {
-                let mut buffer: Vec<u8>;
-                let pool = self.deps.byte_pool.clone();
-                let mut pooled = false;
-                if (pool.width() as i64) < file_info.erasure.block_size {
-                    buffer = vec![0u8; file_info.erasure.block_size as usize];
-                } else {
-                    buffer = pool.get_value();
-                    pooled = true;
-                }
-                buffer.truncate(file_info.erasure.block_size as usize);
-                // defer pool.Put(buffer) -- see after the block
-
-                // Slots follow the erasure distribution: the drive in slot s gets shard
-                // s+1 of every part, and the commit gives it erasure index s+1.
-                let dist: Vec<usize> = file_info.erasure.distribution.iter().map(|d| *d).collect();
-                let mut slots = shuffle_disks(&disks, &dist);
-                let r3: Result<()> = async {
-                    for part in file_info.parts.iter() {
-                        let part_path = path_join(&[&state.tmp_id, &state.data_dir, &format!("part.{}", part.number)]);
-                        let mut writers: Vec<Option<ShardWriter>> = default_vec(slots.len());
-                        for (s, disk) in slots.iter().enumerate() {
-                            if let Some(disk) = disk {
-                                writers[s] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &part_path, length: erasure.shard_file_size(part.size), algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout())));
-                            }
-                        }
-                        let mut lr = tokio::io::AsyncReadExt::take(&mut gr.reader, part.size.max(0) as u64);
-                        let enc_res = erasure.encode_value(ctx, &mut lr, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
-                        let close_errs = close_bitrot_writers(&mut writers).await;
-                        let n = match enc_res {
-                            Err(err) => return Err(to_object_err(err, &[bucket, object])),
-                            Ok(n) => n,
-                        };
-                        if n != part.size {
-                            return Err(IncompleteBody { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
-                        }
-                        for s in 0..slots.len() {
-                            if writers[s].is_none() || close_errs[s].is_some() {
-                                slots[s] = None;
-                            }
-                        }
-                        if count_online_disks(&slots) < write_quorum {
-                            return Err(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object]));
-                        }
-                    }
-                    // The tier copy must end with the last part.
-                    let mut extra = [0u8; 1];
-                    let n = tokio::io::AsyncReadExt::read(&mut gr.reader, &mut extra).await.unwrap_or(0); // io.ReadFull
-                    if n != 0 {
-                        return Err(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
-                    }
-
-                    // A tmp volume that was moved away and recreated by a later part lacks the
-                    // earlier parts: find them before anything is published. CheckParts sees a
-                    // part that is present and not shorter than its shards; a staged drive
-                    // that wrote every part without an error has exactly that.
-                    let mut check = file_info.clone();
-                    check.data_dir = state.data_dir.clone();
-                    let g = errgroup::with_n_errs(slots.len());
-                    let sys = self.sys().clone();
-                    for (s, disk) in slots.iter().enumerate() {
-                        let disk = match disk {
-                            None => continue,
-                            Some(d) => d.clone(),
-                        };
-                        let ctx = ctx.clone();
-                        let tmp_id = state.tmp_id.clone();
-                        let check = check.clone();
-                        let sys = sys.clone();
-                        g.go(async move {
-                            let response = disk.check_parts(&ctx, sys.tmp().to_string(), tmp_id, check).await?;
-                            for result in response.results.iter() {
-                                if *result != CHECK_PART_SUCCESS {
-                                    return Err(StorageError::FileCorrupt.into());
-                                }
-                            }
-                            Ok(())
-                        }, s);
-                    }
-                    state.staged = vec![false; slots.len()];
-                    let mut count = 0usize;
-                    for (s, err) in g.wait().await.iter().enumerate() {
-                        if slots[s].is_some() && err.is_none() {
-                            state.staged[s] = true;
-                            count += 1;
-                        }
-                    }
-                    if count < write_quorum {
-                        return Err(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object]));
-                    }
-                    staged = true;
-                    Ok(())
-                }.await;
-                if pooled {
-                    pool.put(buffer);
-                }
-                r3
-            }.await;
-            let _ = gr.close();
-            res2
-        }.await;
-        if !staged {
-            er.delete_all(self.sys().tmp(), &state.tmp_id).await;
-        }
-        res?;
-        Ok(state)
     }
 }
 

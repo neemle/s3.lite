@@ -75,8 +75,8 @@ pub(crate) static ERASURE_SET_WRITE_HEALTH_MD: LazyLock<MetricDescriptor> = Lazy
     )
 });
 
-pub(crate) fn b2f(v: bool) -> f64 {
-    if v {
+pub(crate) fn b2f(value: bool) -> f64 {
+    if value {
         return 1.0;
     }
     0.0
@@ -84,37 +84,37 @@ pub(crate) fn b2f(v: bool) -> f64 {
 
 /// loadClusterErasureSetMetrics - `MetricsLoaderFn` for cluster storage erasure
 /// set metrics.
-pub(crate) fn load_cluster_erasure_set_metrics(_ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let result = c.eset_health_result.get_value().unwrap_or_default();
+pub(crate) fn load_cluster_erasure_set_metrics(_ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let result = cache.eset_health_result.get_value().unwrap_or_default();
 
-    m.set(ERASURE_SET_OVERALL_WRITE_QUORUM, result.write_quorum as f64, &[]);
-    m.set(ERASURE_SET_OVERALL_HEALTH, b2f(result.healthy), &[]);
+    metrics.set(ERASURE_SET_OVERALL_WRITE_QUORUM, result.write_quorum as f64, &[]);
+    metrics.set(ERASURE_SET_OVERALL_HEALTH, b2f(result.healthy), &[]);
 
-    for h in &result.es_health {
-        let pool_lv = h.pool_id.to_string();
-        let set_lv = h.set_id.to_string();
+    for set_health in &result.es_health {
+        let pool_lv = set_health.pool_id.to_string();
+        let set_lv = set_health.set_id.to_string();
         let labels: Vec<&str> = vec![POOL_IDL, &pool_lv, SET_IDL, &set_lv];
-        m.set(ERASURE_SET_READ_QUORUM, h.read_quorum as f64, &labels);
-        m.set(ERASURE_SET_WRITE_QUORUM, h.write_quorum as f64, &labels);
-        m.set(ERASURE_SET_ONLINE_DRIVES_COUNT, h.healthy_drives as f64, &labels);
-        m.set(ERASURE_SET_HEALING_DRIVES_COUNT, h.healing_drives as f64, &labels);
-        m.set(ERASURE_SET_HEALTH, b2f(h.healthy), &labels);
+        metrics.set(ERASURE_SET_READ_QUORUM, set_health.read_quorum as f64, &labels);
+        metrics.set(ERASURE_SET_WRITE_QUORUM, set_health.write_quorum as f64, &labels);
+        metrics.set(ERASURE_SET_ONLINE_DRIVES_COUNT, set_health.healthy_drives as f64, &labels);
+        metrics.set(ERASURE_SET_HEALING_DRIVES_COUNT, set_health.healing_drives as f64, &labels);
+        metrics.set(ERASURE_SET_HEALTH, b2f(set_health.healthy), &labels);
 
         let mut read_healthy = true;
-        let read_tolerance = (h.healthy_drives as i64 - h.read_quorum as i64) as f64;
+        let read_tolerance = (set_health.healthy_drives as i64 - set_health.read_quorum as i64) as f64;
         if read_tolerance < 0.0 {
             read_healthy = false;
         }
-        m.set(ERASURE_SET_READ_TOLERANCE, read_tolerance, &labels);
-        m.set(ERASURE_SET_READ_HEALTH, b2f(read_healthy), &labels);
+        metrics.set(ERASURE_SET_READ_TOLERANCE, read_tolerance, &labels);
+        metrics.set(ERASURE_SET_READ_HEALTH, b2f(read_healthy), &labels);
 
         let mut write_healthy = true;
-        let write_tolerance = (h.healthy_drives as i64 + h.healing_drives as i64 - h.write_quorum as i64) as f64;
+        let write_tolerance = (set_health.healthy_drives as i64 + set_health.healing_drives as i64 - set_health.write_quorum as i64) as f64;
         if write_tolerance < 0.0 {
             write_healthy = false;
         }
-        m.set(ERASURE_SET_WRITE_TOLERANCE, write_tolerance, &labels);
-        m.set(ERASURE_SET_WRITE_HEALTH, b2f(write_healthy), &labels);
+        metrics.set(ERASURE_SET_WRITE_TOLERANCE, write_tolerance, &labels);
+        metrics.set(ERASURE_SET_WRITE_HEALTH, b2f(write_healthy), &labels);
     }
 
     Ok(())

@@ -221,7 +221,7 @@ impl AdminAPIHandlers {
     }
 
     async fn verify_peers_v2(&self, call: &AdminCall, run: &mut UpdateRunV2, bin_c: &[u8]) {
-        let nerrs = self.app.notify.notification_sys.verify_binary(&call.ctx, &run.rel.release_url, &run.rel.sha256_sum, &run.rel.release_info, bin_c).await;
+        let nerrs = self.app.notify.notification_sys.verify_binary(&call.ctx, &BinaryUpdate { url: &run.rel.release_url, sha256_sum: &run.rel.sha256_sum, release_info: &run.rel.release_info, binary: bin_c }).await;
         for (index, nerr) in nerrs.into_iter().enumerate() {
             let host = nerr.host.string();
             let error = nerr.err.as_ref().map(|error| error.to_string()).unwrap_or_default();

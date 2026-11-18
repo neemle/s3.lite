@@ -9,30 +9,23 @@ use crate::internal::logger;
 use s3lite_promkit as prom;
 use super::*;
 
+/// Sends one metric, labelled with this server, to the channel; whether it was sent before the context ended.
+async fn publish_metric(app: &AppState, channel: mpsc::Sender<MetricV2>, ctx: tokio_util::sync::CancellationToken, mut metric: MetricV2) -> bool {
+    // Go: if m.VariableLabels == nil { make }
+    metric.variable_labels.insert(SERVER_NAME.to_string(), app.rt.local_node_name.read().clone());
+    tokio::select! {
+        sent = channel.send(metric) => sent.is_ok(),
+        _ = ctx.cancelled() => false,
+    }
+}
+
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
 pub(crate) fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let (ch, receiver) = mpsc::channel::<MetricV2>(1);
+    let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
+    let (channel, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- ch is dropped when this task ends
-        populate_and_publish(&metrics_groups, |mut m: MetricV2| {
-            let ch = ch.clone();
-            let ctx = ctx.clone();
-            async move {
-                // Go: if m.VariableLabels == nil { make }
-                m.variable_labels.insert(SERVER_NAME.to_string(), app.rt.local_node_name.read().clone());
-                loop {
-                    tokio::select! {
-                        r = ch.send(m.clone()) => {
-                            return r.is_ok();
-                        }
-                        _ = ctx.cancelled() => {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }).await;
+        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(app, channel.clone(), ctx.clone(), metric)).await;
     });
     receiver
 }
@@ -84,9 +77,9 @@ impl prom::SampleSource for SrvNodeCollector {
 pub(crate) fn get_ordered_label_value_arrays(labels_with_value: &HashMap<String, String>) -> (Vec<String>, Vec<String>) {
     let mut labels: Vec<String> = Vec::with_capacity(labels_with_value.len());
     let mut values: Vec<String> = Vec::with_capacity(labels_with_value.len());
-    for (l, v) in labels_with_value.iter() {
-        labels.push(l.clone());
-        values.push(v.clone());
+    for (label, value) in labels_with_value.iter() {
+        labels.push(label.clone());
+        values.push(value.clone());
     }
     (labels, values)
 }
@@ -131,11 +124,11 @@ pub(crate) fn metrics_http_handler(tele: &'static TeleState, slot: SampleSlot, f
 }
 
 pub fn metrics_bucket_handler(tele: &'static TeleState) -> ScrapeSource {
-    metrics_http_handler(tele, |t| t.bucket_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsBucket")
+    metrics_http_handler(tele, |tele_state| tele_state.bucket_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), "handler.MetricsBucket")
 }
 
 pub fn metrics_server_handler(tele: &'static TeleState) -> ScrapeSource {
-    metrics_http_handler(tele, |t| t.cluster_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsCluster")
+    metrics_http_handler(tele, |tele_state| tele_state.cluster_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), "handler.MetricsCluster")
 }
 
 pub fn metrics_node_handler(tele: &'static TeleState) -> ScrapeSource {
@@ -145,20 +138,20 @@ pub fn metrics_node_handler(tele: &'static TeleState) -> ScrapeSource {
         && let Err(err) = registry.register(pc) {
             logger::critical_if(&GLOBAL_CONTEXT, Err::<(), _>(anyhow::Error::new(err)), &[]);
         }
-    ScrapeSource { tele, slot: |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), func_name: "handler.MetricsNode" }
+    ScrapeSource { tele, slot: |tele_state| tele_state.node_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), func_name: "handler.MetricsNode" }
 }
 
 pub(crate) fn to_snake(camel: &str) -> String {
-    let mut b = String::new();
+    let mut snake = String::new();
     let _chars: Vec<char> = camel.chars().collect();
     let bytes = camel.as_bytes();
-    let l = camel.len() as isize;
+    let length = camel.len() as isize;
     // Go ranges over runes with byte offsets (i); camel[i-1] / camel[i+1] index bytes.
-    for (i, v) in camel.char_indices() {
+    for (i, character) in camel.char_indices() {
         let i = i as isize;
         // A is 65, a is 97
-        if v >= 'a' {
-            b.push(v);
+        if character >= 'a' {
+            snake.push(character);
             continue;
         }
         // v is capital letter here
@@ -166,11 +159,11 @@ pub(crate) fn to_snake(camel: &str) -> String {
         // add underscore if last letter is capital letter
         // add underscore when previous letter is lowercase
         // add underscore when next letter is lowercase
-        if (i != 0 || i == l - 1) && ((i > 0 && (bytes[(i - 1) as usize] as char) >= 'a') ||
-            (i < l - 1 && (bytes[(i + 1) as usize] as char) >= 'a')) {
-            b.push('_');
+        if (i != 0 || i == length - 1) && ((i > 0 && (bytes[(i - 1) as usize] as char) >= 'a') ||
+            (i < length - 1 && (bytes[(i + 1) as usize] as char) >= 'a')) {
+            snake.push('_');
         }
-        b.push(char::from_u32(v as u32 + 'a' as u32 - 'A' as u32).unwrap_or(v));
+        snake.push(char::from_u32(character as u32 + 'a' as u32 - 'A' as u32).unwrap_or(character));
     }
-    b
+    snake
 }

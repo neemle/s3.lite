@@ -513,7 +513,7 @@ impl PutObject<'_> {
     async fn rename_into_place(&self, staged: &mut StagedObject) -> Result<Vec<u8>> {
         let erasure_objects = self.erasure_objects;
         let temp_bucket = erasure_objects.sys().tmp();
-        erasure_objects.check_replica_content(self.bucket, self.object, temp_bucket, &staged.temp_object, &staged.parts_metadata, &staged.online_disks, &self.options).await.map_err(|error| self.object_error(error))?;
+        erasure_objects.check_replica_content(&StagedReplica { bucket: self.bucket, object: self.object, stage_bucket: temp_bucket, stage_object: &staged.temp_object, metadata: &staged.parts_metadata, disks: &staged.online_disks, options: &self.options }).await.map_err(|error| self.object_error(error))?;
         let renamed = rename_data(&staged.online_disks, &RenameMove { src: StoragePath::new(temp_bucket, &staged.temp_object), dst: StoragePath::new(self.bucket, self.object) }, &staged.parts_metadata, staged.write_quorum).await;
         let (online_disks, versions, old_data_dir) = renamed.map_err(|error| self.rename_error(error))?;
         staged.online_disks = online_disks;

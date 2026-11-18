@@ -188,7 +188,7 @@ impl ErasureServerPools {
         if options.replica_object_info.is_none() && (options.replica_lock_reconcile || !options.replication_request) {
             options.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, options), (&ctx, &bucket, &object, options)));
         }
-        options.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+        options.replica_content_guard = Some(self.replica_content_guard());
     }
 
     pub(crate) async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {

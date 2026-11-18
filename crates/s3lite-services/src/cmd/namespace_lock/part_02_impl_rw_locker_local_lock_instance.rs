@@ -5,84 +5,66 @@ use s3lite_ctx::Ctx;
 use async_trait::async_trait;
 use super::*;
 
+/// Why a lock could not be taken: the context was canceled, or the wait timed out.
+pub(super) fn lock_failure(ctx: &Ctx) -> Error {
+    match ctx.err() {
+        Some(error) if error == s3lite_ctx::CtxError::Canceled => error.into(),
+        _ => OperationTimedOut {}.into(),
+    }
+}
+
+impl LocalLockInstance {
+    /// Takes the lock of every path in order; when one cannot be had, the ones taken so far are released again.
+    async fn lock_all(&self, ctx: &Ctx, timeout: &DynamicTimeout, read_lock: bool) -> Result<LockContext> {
+        let lock_source = get_source(2);
+        let start = utc_now();
+        for (taken, path) in self.paths.iter().enumerate() {
+            let request = LockRequest { volume: &self.volume, path, lock_source: &lock_source, ops_id: &self.ops_id, read_lock, timeout: timeout.timeout() };
+            if !self.ns.lock(ctx, &request).await {
+                timeout.log_failure();
+                self.unlock_first(taken, read_lock);
+                return Err(lock_failure(ctx));
+            }
+        }
+        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
+        Ok(LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) })
+    }
+
+    /// Releases the locks of the first `count` paths.
+    fn unlock_first(&self, count: usize, read_lock: bool) {
+        for path in &self.paths[..count] {
+            self.ns.unlock(&self.volume, path, read_lock);
+        }
+    }
+
+    fn unlock_all(&self, lock_context: LockContext, read_lock: bool) {
+        if let Some(cancel) = &lock_context.cancel {
+            cancel();
+        }
+        self.unlock_first(self.paths.len(), read_lock);
+    }
+}
+
 #[async_trait]
 impl RWLocker for LocalLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
     async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let li = self;
-        let lock_source = get_source(2);
-        let start = utc_now();
-        const READ_LOCK: bool = false;
-        let mut success: Vec<i32> = vec![0; li.paths.len()];
-        for (i, path) in li.paths.iter().enumerate() {
-            if !li.ns.lock(ctx, &li.volume, path, &lock_source, &li.ops_id, READ_LOCK, timeout.timeout()).await {
-                timeout.log_failure();
-                for (si, sint) in success.iter().enumerate() {
-                    if *sint == 1 {
-                        li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
-                    }
-                }
-                if let Some(error) = ctx.err()
-                    && error == s3lite_ctx::CtxError::Canceled {
-                        return Err(error.into());
-                    }
-                return Err(OperationTimedOut {}.into());
-            }
-            success[i] = 1;
-        }
-        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) })
+        self.lock_all(ctx, timeout, false).await
     }
 
     /// Unlock - block until write lock is released.
     fn unlock_exclusive(&self, lock_context: LockContext) {
-        let li = self;
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
-        const READ_LOCK: bool = false;
-        for path in &li.paths {
-            li.ns.unlock(&li.volume, path, READ_LOCK);
-        }
+        self.unlock_all(lock_context, false);
     }
 
     /// RLock - block until read lock is taken or timeout has occurred.
     async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let li = self;
-        let lock_source = get_source(2);
-        let start = utc_now();
-        const READ_LOCK: bool = true;
-        let mut success: Vec<i32> = vec![0; li.paths.len()];
-        for (i, path) in li.paths.iter().enumerate() {
-            if !li.ns.lock(ctx, &li.volume, path, &lock_source, &li.ops_id, READ_LOCK, timeout.timeout()).await {
-                timeout.log_failure();
-                for (si, sint) in success.iter().enumerate() {
-                    if *sint == 1 {
-                        li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
-                    }
-                }
-                if let Some(error) = ctx.err()
-                    && error == s3lite_ctx::CtxError::Canceled {
-                        return Err(error.into());
-                    }
-                return Err(OperationTimedOut {}.into());
-            }
-            success[i] = 1;
-        }
-        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) })
+        self.lock_all(ctx, timeout, true).await
     }
 
     /// RUnlock - block until read lock is released.
     fn r_unlock(&self, lock_context: LockContext) {
-        let li = self;
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
-        const READ_LOCK: bool = true;
-        for path in &li.paths {
-            li.ns.unlock(&li.volume, path, READ_LOCK);
-        }
+        self.unlock_all(lock_context, true);
     }
 }
 

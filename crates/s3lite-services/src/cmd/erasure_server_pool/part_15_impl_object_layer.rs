@@ -104,7 +104,7 @@ impl ObjectLayer for ErasureServerPools {
     async fn restore_request(&self, ctx: &Ctx, obj: ObjectRef<'_>, options: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
         let bucket = obj.bucket;
         let object = obj.object;
-        self.restore_request(ctx, bucket, object, options, &target).await
+        self.restore_request(ctx, ObjRef { bucket, object }, options, &target).await
     }
 
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {

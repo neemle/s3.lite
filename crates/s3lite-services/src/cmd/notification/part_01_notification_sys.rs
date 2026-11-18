@@ -5,8 +5,12 @@ use futures::future::BoxFuture;
 use rand::{RngExt, SeedableRng};
 use crate::internal::logger;
 use crate::pkg::net as xnet;
+use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
+use tokio::sync::mpsc;
+use crate::internal::ioutil as xioutil;
 
  // github.com/klauspost/compress/zip
 
@@ -45,10 +49,10 @@ pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
     if nerrs <= 0 {
         nerrs = 1;
     }
-    let wk = workers::new(nerrs as i32).ok().map(Arc::new);
+    let worker_pool = workers::new(nerrs as i32).ok().map(Arc::new);
     NotificationGroup {
         errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
-        workers: wk,
+        workers: worker_pool,
         retry_count: 3,
     }
 }
@@ -56,18 +60,18 @@ pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
 // WithNPeersThrottled returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks, optionally allows for X workers
 // only "per" parallel task.
-pub(crate) fn with_n_peers_throttled(nerrs: usize, wks: usize) -> NotificationGroup {
-    let (mut nerrs, mut wks) = (nerrs, wks);
+pub(crate) fn with_n_peers_throttled(nerrs: usize, worker_limit: usize) -> NotificationGroup {
+    let (mut nerrs, mut worker_count) = (nerrs, worker_limit);
     if nerrs <= 0 {
         nerrs = 1;
     }
-    if wks > nerrs {
-        wks = nerrs;
+    if worker_count > nerrs {
+        worker_count = nerrs;
     }
-    let wk = workers::new(wks as i32).ok().map(Arc::new);
+    let worker_pool = workers::new(worker_count as i32).ok().map(Arc::new);
     NotificationGroup {
         errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
-        workers: wk,
+        workers: worker_pool,
         retry_count: 3,
     }
 }
@@ -75,70 +79,212 @@ pub(crate) fn with_n_peers_throttled(nerrs: usize, wks: usize) -> NotificationGr
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
     pub(crate) fn with_retries(mut self, retry_count: i32) -> NotificationGroup {
-        let g = &mut self;
-        g.retry_count = retry_count;
+        self.retry_count = retry_count;
         self
     }
 
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
     pub async fn wait(&self) -> Vec<NotificationPeerErr> {
-        let g = self;
-        g.workers.as_ref().unwrap().wait().await;
-        std::mem::take(&mut *g.errs.lock())
+        self.workers.as_ref().unwrap().wait().await;
+        std::mem::take(&mut *self.errs.lock())
     }
 
     // Go calls the given function in a new goroutine.
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn go<F>(&self, ctx: &Ctx, f: F, index: usize, address: xnet::Host)
+    pub async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
-        let g = self;
-        let mut r = rand::rngs::StdRng::from_rng(&mut rand::rng());
+        self.workers.as_ref().unwrap().take().await;
+        let peer_call = PeerCall { workers: self.workers.clone().unwrap(), errs: self.errs.clone(), attempts: self.retry_count, ctx: ctx.clone(), index, address };
+        tokio::spawn(async move { peer_call.run(call).await });
+    }
+}
 
-        g.workers.as_ref().unwrap().take().await;
+/// One call to a peer, run on its own task: retried while it fails, its last error kept for the peer.
+struct PeerCall {
+    workers: Arc<workers::Workers>,
+    errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
+    attempts: i32,
+    ctx: Ctx,
+    index: usize,
+    address: xnet::Host,
+}
 
-        let workers = g.workers.clone().unwrap();
-        let errs = g.errs.clone();
-        let g_retry_count = g.retry_count;
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer g.workers.Give()
+impl PeerCall {
+    async fn run<F>(&self, call: F)
+    where
+        F: Fn() -> BoxFuture<'static, Result<()>>,
+    {
+        let mut random = rand::rngs::StdRng::from_rng(&mut rand::rng());
+        // defer g.workers.Give()
+        self.errs.lock()[self.index] = NotificationPeerErr { host: self.address.clone(), err: None };
 
-            errs.lock()[index] = NotificationPeerErr {
-                host: address.clone(),
-                err: None,
-            };
+        let mut retry_count = self.attempts;
+        for attempt in 0..self.attempts {
+            self.errs.lock()[self.index].err = None;
+            let Err(error) = call().await else { break };
+            if context_canceled(&self.ctx) {
+                // context already canceled no retries.
+                retry_count = 0;
+            }
 
-            let mut retry_count = g_retry_count;
-            for i in 0..g_retry_count {
-                errs.lock()[index].err = None;
-                if let Err(error) = f().await {
-                    if context_canceled(&ctx) {
-                        // context already canceled no retries.
-                        retry_count = 0;
-                    }
-
-                    // Last iteration log the error.
-                    if i == retry_count - 1 {
-                        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &address.string()); r };
-                        let ctx = logger::set_req_info(&ctx, req_info);
-                        peers_log_once_if(&ctx, Some(&error), &address.string(), &[]);
-                    }
-                    errs.lock()[index].err = Some(error);
-
-                    // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
-                    if i < retry_count - 1 {
-                        tokio::time::sleep(Duration::from_millis(100) + Duration::from_secs_f64(r.random::<f64>())).await;
-                        continue;
-                    }
-                }
+            // Last iteration log the error.
+            let last_attempt = attempt >= retry_count - 1;
+            if attempt == retry_count - 1 {
+                peers_log_once_if(&peer_log_ctx(&self.ctx, "peerAddress", &self.address.string()), Some(&error), &self.address.string(), &[]);
+            }
+            self.errs.lock()[self.index].err = Some(error);
+            if last_attempt {
                 break;
             }
-            workers.give();
-        });
+
+            // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
+            tokio::time::sleep(Duration::from_millis(100) + Duration::from_secs_f64(random.random::<f64>())).await;
+        }
+        self.workers.give();
     }
+}
+
+/// The task of one call to one peer: its output is stored at the index of the peer.
+fn peer_call_task<Output, Call>(call: Arc<Call>, peer: Arc<PeerRESTClient>, ctx: Ctx, outputs: Arc<std::sync::Mutex<Vec<Output>>>, index: usize) -> BoxFuture<'static, Result<()>>
+where
+    Output: Send + 'static,
+    Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<Output>> + Send + Sync + 'static,
+{
+    Box::pin(async move {
+        let output = call(peer, ctx).await?;
+        outputs.lock().unwrap()[index] = output;
+        Ok(())
+    })
+}
+
+/// The context that tags what is logged with the address of the peer it is about.
+pub(crate) fn peer_log_ctx(ctx: &Ctx, tag: &str, address: &str) -> Ctx {
+    let req_info = logger::ReqInfo::default();
+    req_info.append_tags(tag, address);
+    logger::set_req_info(ctx, req_info)
+}
+
+/// Logs the errors that the peers answered with, once per peer.
+pub(crate) fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
+    for peer_err in peer_errs.iter().filter(|peer_err| peer_err.err.is_some()) {
+        let address = peer_err.host.string();
+        peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &address), peer_err.err.as_ref(), &address, &[]);
+    }
+}
+
+impl NotificationSys {
+    /// Calls `call` on every peer through `group` (each call on its own task, retried as the group says) and returns what
+    /// the calls returned, at the index of their peer, next to the errors of the peers.
+    pub(crate) async fn collect_from_peers<Output, Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> (Vec<Output>, Vec<NotificationPeerErr>)
+    where
+        Output: Default + Send + 'static,
+        Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<Output>> + Send + Sync + 'static,
+    {
+        let outputs: Arc<std::sync::Mutex<Vec<Output>>> = Arc::new(std::sync::Mutex::new(default_vec(self.peer_clients.len())));
+        let call = Arc::new(call);
+        for (index, client) in self.peer_clients.iter().enumerate() {
+            let Some(client) = client else {
+                continue;
+            };
+            let (peer, call_ctx, call, outputs) = (client.clone(), ctx.clone(), call.clone(), outputs.clone());
+            group.go(ctx, move || peer_call_task(call.clone(), peer.clone(), call_ctx.clone(), outputs.clone(), index), index, client.host.clone()).await;
+        }
+        let errs = group.wait().await;
+        let outputs = std::mem::take(&mut *outputs.lock().unwrap());
+        (outputs, errs)
+    }
+
+    /// Calls `call` on every peer through `group` and returns the errors of the peers.
+    pub(crate) async fn call_peers<Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> Vec<NotificationPeerErr>
+    where
+        Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
+    {
+        self.collect_from_peers(ctx, group, call).await.1
+    }
+
+    /// Asks every peer for a piece of node information; the entry of a peer that cannot answer carries the error.
+    pub(crate) async fn query_nodes<Info, Call>(&self, ctx: &Ctx, call: Call) -> Vec<Info>
+    where
+        Info: admin_types::NodeInfo + Default + Send + 'static,
+        Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<Info>> + Send + Sync + 'static,
+    {
+        let replies: Arc<std::sync::Mutex<Vec<Info>>> = Arc::new(std::sync::Mutex::new(default_vec(self.peer_clients.len())));
+        let group = errgroup::with_n_errs(self.peer_clients.len());
+        let call = Arc::new(call);
+        for (index, client) in self.peer_clients.iter().enumerate() {
+            let Some(client) = client else {
+                continue;
+            };
+            let (peer, call_ctx, call, replies) = (client.clone(), ctx.clone(), call.clone(), replies.clone());
+            group.go(async move {
+                let info = call(peer, call_ctx).await?;
+                replies.lock().unwrap()[index] = info;
+                Ok(())
+            }, index);
+        }
+
+        for (index, error) in group.wait().await.iter().enumerate() {
+            if let Some(error) = error {
+                self.add_node_err(&mut replies.lock().unwrap()[index], self.peer_clients[index].as_ref().unwrap(), error);
+            }
+        }
+        let replies = std::mem::take(&mut *replies.lock().unwrap());
+        replies
+    }
+
+    /// Runs `query` against every peer, concurrently, and collects the replies at the index of their peer.
+    pub(crate) async fn gather_from_peers<Reply, Query>(&self, query: Query) -> Vec<Reply>
+    where
+        Reply: Default + Send + 'static,
+        Query: Fn(Arc<PeerRESTClient>) -> BoxFuture<'static, Reply> + Send + Sync + 'static,
+    {
+        let replies: Arc<std::sync::Mutex<Vec<Reply>>> = Arc::new(std::sync::Mutex::new(default_vec(self.peer_clients.len())));
+        let query = Arc::new(query);
+        let mut queries = tokio::task::JoinSet::new();
+        for (index, client) in self.peer_clients.iter().enumerate() {
+            let Some(client) = client else {
+                continue;
+            };
+            let (peer, query, replies) = (client.clone(), query.clone(), replies.clone());
+            queries.spawn(async move {
+                let reply = query(peer).await;
+                replies.lock().unwrap()[index] = reply;
+            });
+        }
+        while queries.join_next().await.is_some() {}
+        let replies = std::mem::take(&mut *replies.lock().unwrap());
+        replies
+    }
+}
+
+/// Forwards what a peer streams to `to`, until the peer ends its stream or the context is done.
+pub(crate) async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mpsc::Receiver<Item>, to: mpsc::Sender<Item>) {
+    loop {
+        let item = tokio::select! {
+            item = from.recv() => item,
+            _ = ctx.cancelled() => None,
+        };
+        let Some(item) = item else {
+            return;
+        };
+        tokio::select! {
+            _ = to.send(item) => {}
+            _ = ctx.cancelled() => {
+                return;
+            }
+        }
+    }
+}
+
+/// Closes `sender` once every task of `tasks` is done: the stream it feeds then ends.
+pub(crate) fn close_when_done<Item: Send + 'static>(mut tasks: tokio::task::JoinSet<()>, sender: mpsc::Sender<Item>) {
+    tokio::spawn(async move {
+        while tasks.join_next().await.is_some() {}
+        xioutil::safe_close(Some(sender));
+    });
 }

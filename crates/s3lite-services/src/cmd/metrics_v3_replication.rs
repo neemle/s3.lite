@@ -70,33 +70,33 @@ pub(crate) static REPLICATION_MRF_DROPPED_BYTES_MD: LazyLock<MetricDescriptor> =
 
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
-pub(crate) fn load_cluster_replication_metrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_replication_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let Some(state) = app.repl.replication_stats.load_full() else { return Ok(()) };
 
     let qs = state.get_node_queue_stats_summary();
 
     let qt = &qs.q_stats;
-    m.set(REPLICATION_AVERAGE_QUEUED_BYTES, qt.avg.bytes, &[]);
-    m.set(REPLICATION_AVERAGE_QUEUED_COUNT, qt.avg.count, &[]);
-    m.set(REPLICATION_MAX_QUEUED_BYTES, qt.max.bytes, &[]);
-    m.set(REPLICATION_MAX_QUEUED_COUNT, qt.max.count, &[]);
-    m.set(REPLICATION_LAST_MINUTE_QUEUED_BYTES, qt.curr.bytes, &[]);
-    m.set(REPLICATION_LAST_MINUTE_QUEUED_COUNT, qt.curr.count, &[]);
+    metrics.set(REPLICATION_AVERAGE_QUEUED_BYTES, qt.avg.bytes, &[]);
+    metrics.set(REPLICATION_AVERAGE_QUEUED_COUNT, qt.avg.count, &[]);
+    metrics.set(REPLICATION_MAX_QUEUED_BYTES, qt.max.bytes, &[]);
+    metrics.set(REPLICATION_MAX_QUEUED_COUNT, qt.max.count, &[]);
+    metrics.set(REPLICATION_LAST_MINUTE_QUEUED_BYTES, qt.curr.bytes, &[]);
+    metrics.set(REPLICATION_LAST_MINUTE_QUEUED_COUNT, qt.curr.count, &[]);
 
     let qa = &qs.active_workers;
-    m.set(REPLICATION_AVERAGE_ACTIVE_WORKERS, qa.avg as f64, &[]);
-    m.set(REPLICATION_CURRENT_ACTIVE_WORKERS, qa.curr as f64, &[]);
-    m.set(REPLICATION_MAX_ACTIVE_WORKERS, qa.max as f64, &[]);
+    metrics.set(REPLICATION_AVERAGE_ACTIVE_WORKERS, qa.avg as f64, &[]);
+    metrics.set(REPLICATION_CURRENT_ACTIVE_WORKERS, qa.curr as f64, &[]);
+    metrics.set(REPLICATION_MAX_ACTIVE_WORKERS, qa.max as f64, &[]);
 
     if !qs.xfer_stats.is_empty() {
         let tots = qs.xfer_stats.get(TOTAL).cloned().unwrap_or_default();
-        m.set(REPLICATION_AVERAGE_DATA_TRANSFER_RATE, tots.avg, &[]);
-        m.set(REPLICATION_CURRENT_DATA_TRANSFER_RATE, tots.curr, &[]);
-        m.set(REPLICATION_MAX_DATA_TRANSFER_RATE, tots.peak, &[]);
+        metrics.set(REPLICATION_AVERAGE_DATA_TRANSFER_RATE, tots.avg, &[]);
+        metrics.set(REPLICATION_CURRENT_DATA_TRANSFER_RATE, tots.curr, &[]);
+        metrics.set(REPLICATION_MAX_DATA_TRANSFER_RATE, tots.peak, &[]);
     }
-    m.set(REPLICATION_RECENT_BACKLOG_COUNT, qs.mrf_stats.last_failed_count as f64, &[]);
-    m.set(REPLICATION_MRF_DROPPED_OPERATIONS, qs.mrf_stats.total_dropped_count as f64, &[]);
-    m.set(REPLICATION_MRF_DROPPED_BYTES, qs.mrf_stats.total_dropped_bytes as f64, &[]);
+    metrics.set(REPLICATION_RECENT_BACKLOG_COUNT, qs.mrf_stats.last_failed_count as f64, &[]);
+    metrics.set(REPLICATION_MRF_DROPPED_OPERATIONS, qs.mrf_stats.total_dropped_count as f64, &[]);
+    metrics.set(REPLICATION_MRF_DROPPED_BYTES, qs.mrf_stats.total_dropped_bytes as f64, &[]);
 
     Ok(())
 }

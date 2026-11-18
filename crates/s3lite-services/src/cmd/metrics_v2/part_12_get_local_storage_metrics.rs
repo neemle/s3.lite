@@ -6,355 +6,158 @@ use std::borrow::Cow;
 use crate::admin_types;
 use super::*;
 
+/// The metrics of one local drive: its capacity and, when it reports them, its errors and latencies.
+fn local_drive_metrics(disk: &admin_types::Disk) -> Vec<MetricV2> {
+    let drive_labelled = |description: MetricDescription, value: f64| MetricV2::of(description, value).labelled([("drive", disk.drive_path.clone())]);
+    let mut metrics = vec![
+        drive_labelled(get_node_drive_used_bytes_md(), disk.used_space as f64),
+        drive_labelled(get_node_drive_free_bytes_md(), disk.available_space as f64),
+        drive_labelled(get_node_drive_total_bytes_md(), disk.total_space as f64),
+        drive_labelled(get_node_drives_free_inodes_md(), disk.free_inodes as f64),
+    ];
+    if let Some(drive_metrics) = &disk.metrics {
+        metrics.push(drive_labelled(get_node_drive_timeout_errors_md(), drive_metrics.total_errors_timeout as f64));
+        metrics.push(drive_labelled(get_node_drive_io_errors_md(), (drive_metrics.total_errors_availability - drive_metrics.total_errors_timeout) as f64));
+        metrics.push(drive_labelled(get_node_drive_availability_errors_md(), drive_metrics.total_errors_availability as f64));
+        metrics.push(drive_labelled(get_node_drive_waiting_iomd(), drive_metrics.total_waiting as f64));
+        for (api_name, latency) in drive_metrics.last_minute.iter() {
+            metrics.push(MetricV2::of(get_node_drive_api_latency_md(), latency.avg().as_micros() as f64).labelled([("drive", disk.drive_path.clone()), ("api", format!("storage.{api_name}"))]));
+        }
+    }
+    metrics
+}
+
 pub(crate) fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
+    group.register_read(app, move |ctx: Ctx| async move {
         let obj_layer = app.infra.object_layer().unwrap();
 
-        let mut metrics: Vec<MetricV2> = Vec::with_capacity(50);
         let storage_info = obj_layer.local_storage_info(&ctx, true).await;
         let (online_drives, offline_drives) = get_online_offline_disks_stats(&storage_info.disks);
         let total_drives = online_drives.merge(&offline_drives);
 
-        for disk in storage_info.disks.iter() {
-            metrics.push(MetricV2 {
-                description: get_node_drive_used_bytes_md(),
-                value: disk.used_space as f64,
-                variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_node_drive_free_bytes_md(),
-                value: disk.available_space as f64,
-                variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_node_drive_total_bytes_md(),
-                value: disk.total_space as f64,
-                variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                ..Default::default()
-            });
-
-            metrics.push(MetricV2 {
-                description: get_node_drives_free_inodes_md(),
-                value: disk.free_inodes as f64,
-                variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                ..Default::default()
-            });
-
-            if let Some(dm) = &disk.metrics {
-                metrics.push(MetricV2 {
-                    description: get_node_drive_timeout_errors_md(),
-                    value: dm.total_errors_timeout as f64,
-                    variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                    ..Default::default()
-                });
-
-                metrics.push(MetricV2 {
-                    description: get_node_drive_io_errors_md(),
-                    value: (dm.total_errors_availability - dm.total_errors_timeout) as f64,
-                    variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                    ..Default::default()
-                });
-
-                metrics.push(MetricV2 {
-                    description: get_node_drive_availability_errors_md(),
-                    value: dm.total_errors_availability as f64,
-                    variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                    ..Default::default()
-                });
-
-                metrics.push(MetricV2 {
-                    description: get_node_drive_waiting_iomd(),
-                    value: dm.total_waiting as f64,
-                    variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone())]),
-                    ..Default::default()
-                });
-
-                for (api_name, latency) in dm.last_minute.iter() {
-                    metrics.push(MetricV2 {
-                        description: get_node_drive_api_latency_md(),
-                        value: latency.avg().as_micros() as f64,
-                        variable_labels: HashMap::from([("drive".to_string(), disk.drive_path.clone()), ("api".to_string(), format!("storage.{api_name}"))]),
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-
-        metrics.push(MetricV2 {
-            description: get_node_drives_offline_total_md(),
-            value: offline_drives.sum() as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_node_drives_online_total_md(),
-            value: online_drives.sum() as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_node_drives_total_md(),
-            value: total_drives.sum() as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_node_standard_parity_md(),
-            value: storage_info.backend.standard_sc_parity as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_node_rrs_parity_md(),
-            value: storage_info.backend.rrsc_parity as f64,
-            ..Default::default()
-        });
-
+        let mut metrics: Vec<MetricV2> = storage_info.disks.iter().flat_map(local_drive_metrics).collect();
+        metrics.extend([
+            MetricV2::of(get_node_drives_offline_total_md(), offline_drives.sum() as f64),
+            MetricV2::of(get_node_drives_online_total_md(), online_drives.sum() as f64),
+            MetricV2::of(get_node_drives_total_md(), total_drives.sum() as f64),
+            MetricV2::of(get_node_standard_parity_md(), storage_info.backend.standard_sc_parity as f64),
+            MetricV2::of(get_node_rrs_parity_md(), storage_info.backend.rrsc_parity as f64),
+        ]);
         metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
 
-
 pub(crate) fn get_cluster_write_quorum_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("write"),
-        name: Cow::Borrowed("quorum"),
-        help: "Maximum write quorum across all pools and sets".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("write"), Cow::Borrowed("quorum"), "Maximum write quorum across all pools and sets".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_health_status_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("status"),
-        help: "Get current cluster health status".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("status"), "Get current cluster health status".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_erasure_set_health_status_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("erasure_set_status"),
-        help: "Get current health status for this erasure set".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_status"), "Get current health status for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_erasure_set_read_quorum_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("erasure_set_read_quorum"),
-        help: "Get the read quorum for this erasure set".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_read_quorum"), "Get the read quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_erasure_set_write_quorum_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("erasure_set_write_quorum"),
-        help: "Get the write quorum for this erasure set".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_write_quorum"), "Get the write quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_erasure_set_online_drives_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("erasure_set_online_drives"),
-        help: "Get the count of the online drives in this erasure set".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_online_drives"), "Get the count of the online drives in this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_cluster_erasure_set_healing_drives_md() -> MetricDescription {
-    MetricDescription {
-        namespace: CLUSTER_METRIC_NAMESPACE,
-        subsystem: Cow::Borrowed("health"),
-        name: Cow::Borrowed("erasure_set_healing_drives"),
-        help: "Get the count of healing drives of this erasure set".to_string(),
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_healing_drives"), "Get the count of healing drives of this erasure set".to_string(), GAUGE_METRIC)
 }
 
 
 
+/// The metrics of one erasure set of the cluster health.
+fn erasure_set_health_metrics(set_health: &HealthResultESHealth) -> Vec<MetricV2> {
+    let samples = [
+        (get_cluster_erasure_set_read_quorum_md(), set_health.read_quorum as f64),
+        (get_cluster_erasure_set_write_quorum_md(), set_health.write_quorum as f64),
+        (get_cluster_erasure_set_online_drives_md(), set_health.healthy_drives as f64),
+        (get_cluster_erasure_set_healing_drives_md(), set_health.healing_drives as f64),
+        (get_cluster_erasure_set_health_status_md(), if set_health.healthy { 1.0 } else { 0.0 }),
+    ];
+    samples
+        .into_iter()
+        .map(|(description, value)| MetricV2::of(description, value).labelled([("pool", set_health.pool_id.to_string()), ("set", set_health.set_id.to_string())]))
+        .collect()
+}
+
 pub(crate) fn get_cluster_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
+    group.register_read(app, move |ctx: Ctx| async move {
         let obj_layer = app.infra.object_layer().unwrap();
+        let result = obj_layer.health(&ctx, HealthOptions::default()).await;
 
-        let options = HealthOptions::default();
-        let result = obj_layer.health(&ctx, options).await;
-
-        let mut metrics: Vec<MetricV2> = Vec::with_capacity(2 + 4 * result.es_health.len());
-
-        metrics.push(MetricV2 {
-            description: get_cluster_write_quorum_md(),
-            value: result.write_quorum as f64,
-            ..Default::default()
-        });
-
-        let mut health = 1;
-        if !result.healthy {
-            health = 0;
-        }
-
-        metrics.push(MetricV2 {
-            description: get_cluster_health_status_md(),
-            value: health as f64,
-            ..Default::default()
-        });
-
-        for h in result.es_health.iter() {
-            let labels: HashMap<String, String> = HashMap::from([
-                ("pool".to_string(), h.pool_id.to_string()),
-                ("set".to_string(), h.set_id.to_string()),
-            ]);
-            metrics.push(MetricV2 {
-                description: get_cluster_erasure_set_read_quorum_md(),
-                variable_labels: labels.clone(),
-                value: h.read_quorum as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_cluster_erasure_set_write_quorum_md(),
-                variable_labels: labels.clone(),
-                value: h.write_quorum as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_cluster_erasure_set_online_drives_md(),
-                variable_labels: labels.clone(),
-                value: h.healthy_drives as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_cluster_erasure_set_healing_drives_md(),
-                variable_labels: labels.clone(),
-                value: h.healing_drives as f64,
-                ..Default::default()
-            });
-
-            let mut health = 1;
-            if !h.healthy {
-                health = 0;
-            }
-
-            metrics.push(MetricV2 {
-                description: get_cluster_erasure_set_health_status_md(),
-                variable_labels: labels,
-                value: health as f64,
-                ..Default::default()
-            });
-        }
-
+        let mut metrics = vec![
+            MetricV2::of(get_cluster_write_quorum_md(), result.write_quorum as f64),
+            MetricV2::of(get_cluster_health_status_md(), if result.healthy { 1.0 } else { 0.0 }),
+        ];
+        metrics.extend(result.es_health.iter().flat_map(erasure_set_health_metrics));
         metrics
     });
 
-    Arc::new(mg)
+    Arc::new(group)
+}
+
+/// The objects a batch job of this metric completed and failed, and the bucket it works on.
+fn batch_job_progress(job_metric: &admin_types::JobMetric) -> (f64, f64, String) {
+    let progress = match admin_types::BatchJobType::from(job_metric.job_type.as_str()) {
+        admin_types::BATCH_JOB_REPLICATE => job_metric.replicate.as_ref().map(|info| (info.objects, info.objects_failed, info.bucket.clone())),
+        admin_types::BATCH_JOB_KEY_ROTATE => job_metric.key_rotate.as_ref().map(|info| (info.objects, info.objects_failed, info.bucket.clone())),
+        admin_types::BATCH_JOB_EXPIRE => job_metric.expired.as_ref().map(|info| (info.objects, info.objects_failed, info.bucket.clone())),
+        _ => None,
+    };
+    progress.map_or((0.0, 0.0, String::new()), |(objects, objects_failed, bucket)| (objects as f64, objects_failed as f64, bucket))
 }
 
 pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
         ..Default::default()
     };
 
-    mg.register_read(app, move |ctx: Ctx| async move {
+    group.register_read(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let mut m = RealtimeMetrics::default();
-        let m_local = collect_local_metrics(app, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
-        m.merge(Some(&m_local));
+        let mut realtime = RealtimeMetrics::default();
+        let local = collect_local_metrics(app, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
+        realtime.merge(Some(&local));
 
-        let m_remote = collect_remote_metrics(app, &ctx, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
-        m.merge(Some(&m_remote));
+        let remote = collect_remote_metrics(app, &ctx, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
+        realtime.merge(Some(&remote));
 
-        if m.aggregated.batch_jobs.is_none() {
+        let Some(batch_jobs) = realtime.aggregated.batch_jobs.as_ref() else {
             return metrics;
-        }
-
-        for mj in m.aggregated.batch_jobs.as_ref().unwrap().jobs.values() {
-            let jtype = to_snake(&mj.job_metric.job_type);
-            let mut objects: f64 = 0.0;
-            let mut objects_failed: f64 = 0.0;
-            let mut bucket = String::new();
-            match admin_types::BatchJobType::from(mj.job_metric.job_type.as_str()) {
-                admin_types::BATCH_JOB_REPLICATE => {
-                    if let Some(info) = &mj.job_metric.replicate {
-                        objects = info.objects as f64;
-                        objects_failed = info.objects_failed as f64;
-                        bucket = info.bucket.clone();
-                    }
-                }
-                admin_types::BATCH_JOB_KEY_ROTATE => {
-                    if let Some(info) = &mj.job_metric.key_rotate {
-                        objects = info.objects as f64;
-                        objects_failed = info.objects_failed as f64;
-                        bucket = info.bucket.clone();
-                    }
-                }
-                admin_types::BATCH_JOB_EXPIRE => {
-                    if let Some(info) = &mj.job_metric.expired {
-                        objects = info.objects as f64;
-                        objects_failed = info.objects_failed as f64;
-                        bucket = info.bucket.clone();
-                    }
-                }
-                _ => {}
-            }
-            metrics.push(
-                MetricV2 {
-                    description: MetricDescription {
-                        namespace: BUCKET_METRIC_NAMESPACE,
-                        subsystem: "batch".into(),
-                        name: Cow::Owned(format!("{jtype}_objects")),
-                        help: format!("Get successfully completed batch job {jtype}objects"),
-                        type_: COUNTER_METRIC,
-                    },
-                    value: objects,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("jobId".to_string(), mj.job_metric.job_id.clone())]),
-                    ..Default::default()
-                });
-            metrics.push(
-                MetricV2 {
-                    description: MetricDescription {
-                        namespace: BUCKET_METRIC_NAMESPACE,
-                        subsystem: "batch".into(),
-                        name: Cow::Owned(format!("{jtype}_objects_failed")),
-                        help: format!("Get failed batch job {jtype}objects"),
-                        type_: COUNTER_METRIC,
-                    },
-                    value: objects_failed,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket), ("jobId".to_string(), mj.job_metric.job_id.clone())]),
-                    ..Default::default()
-                },
-            );
+        };
+        for job in batch_jobs.jobs.values() {
+            let job_type = to_snake(&job.job_metric.job_type);
+            let (objects, objects_failed, bucket) = batch_job_progress(&job.job_metric);
+            let labels = || [("bucket", bucket.clone()), ("jobId", job.job_metric.job_id.clone())];
+            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE, "batch".into(), Cow::Owned(format!("{job_type}_objects")), format!("Get successfully completed batch job {job_type}objects"), COUNTER_METRIC), objects).labelled(labels()));
+            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE, "batch".into(), Cow::Owned(format!("{job_type}_objects_failed")), format!("Get failed batch job {job_type}objects"), COUNTER_METRIC), objects_failed).labelled(labels()));
         }
         metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
+

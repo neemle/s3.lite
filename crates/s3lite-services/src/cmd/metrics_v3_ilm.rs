@@ -21,18 +21,18 @@ pub(crate) static ILM_VERSIONS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock
 pub(crate) static ILM_EXPIRY_INCOMPLETE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(EXPIRY_INCOMPLETE_TOTAL, "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue", &["reason"]));
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
-pub(crate) fn load_ilm_metrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_ilm_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     if let Some(exp_state) = app.ilm.expiry_state.read().as_ref() {
-        m.set(EXPIRY_PENDING_TASKS, exp_state.pending_tasks() as f64, &[]);
+        metrics.set(EXPIRY_PENDING_TASKS, exp_state.pending_tasks() as f64, &[]);
     }
     if let Some(tr_state) = app.ilm.transition_state.read().as_ref() {
-        m.set(TRANSITION_ACTIVE_TASKS, tr_state.active_tasks() as f64, &[]);
-        m.set(TRANSITION_PENDING_TASKS, tr_state.pending_tasks() as f64, &[]);
-        m.set(TRANSITION_MISSED_IMMEDIATE_TASKS, tr_state.missed_immediate_tasks() as f64, &[]);
+        metrics.set(TRANSITION_ACTIVE_TASKS, tr_state.active_tasks() as f64, &[]);
+        metrics.set(TRANSITION_PENDING_TASKS, tr_state.pending_tasks() as f64, &[]);
+        metrics.set(TRANSITION_MISSED_IMMEDIATE_TASKS, tr_state.missed_immediate_tasks() as f64, &[]);
     }
-    m.set(VERSIONS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64, &[]);
+    metrics.set(VERSIONS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64, &[]);
     for (reason, n) in app.ilm.ilm_incomplete.snapshot() {
-        m.set(EXPIRY_INCOMPLETE_TOTAL, n as f64, &["reason", &reason]);
+        metrics.set(EXPIRY_INCOMPLETE_TOTAL, n as f64, &["reason", &reason]);
     }
 
     Ok(())

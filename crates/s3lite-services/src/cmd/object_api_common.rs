@@ -49,6 +49,6 @@ pub(crate) fn new_storage_api_impl(endpoint: Endpoint, options: StorageOpts, hos
 
     let gm = hosts.grid.load();
     new_storage_rest_client(endpoint, options.health_check, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
-        .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
+        .map(|client| Arc::new(client) as Arc<dyn StorageAPI>)
 }
 

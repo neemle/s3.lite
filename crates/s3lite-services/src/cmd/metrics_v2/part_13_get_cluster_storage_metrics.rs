@@ -25,47 +25,19 @@ pub(crate) fn get_cluster_storage_metrics(app: &'static AppState, options: Metri
         let (online_drives, offline_drives) = get_online_offline_disks_stats(&storage_info.disks);
         let total_drives = online_drives.merge(&offline_drives);
 
-        metrics.push(MetricV2 {
-            description: get_cluster_capacity_total_bytes_md(),
-            value: get_total_capacity(&storage_info.disks) as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_capacity_total_bytes_md(), get_total_capacity(&storage_info.disks) as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_capacity_free_bytes_md(),
-            value: get_total_capacity_free(&storage_info.disks) as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_capacity_free_bytes_md(), get_total_capacity_free(&storage_info.disks) as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_capacity_usage_bytes_md(),
-            value: get_total_usable_capacity(&storage_info.disks, &storage_info) as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_capacity_usage_bytes_md(), get_total_usable_capacity(&storage_info.disks, &storage_info) as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_capacity_usage_free_bytes_md(),
-            value: get_total_usable_capacity_free(&storage_info.disks, &storage_info) as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_capacity_usage_free_bytes_md(), get_total_usable_capacity_free(&storage_info.disks, &storage_info) as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_drives_offline_total_md(),
-            value: offline_drives.sum() as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_drives_offline_total_md(), offline_drives.sum() as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_drives_online_total_md(),
-            value: online_drives.sum() as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_drives_online_total_md(), online_drives.sum() as f64));
 
-        metrics.push(MetricV2 {
-            description: get_cluster_drives_total_md(),
-            value: total_drives.sum() as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_cluster_drives_total_md(), total_drives.sum() as f64));
         metrics
     });
     Arc::new(mg)
@@ -81,103 +53,40 @@ pub(crate) fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroup
     mg.register_read(app, move |_ctx: Ctx| async move {
         const ONLINE: i32 = 1;
         const OFFLINE: i32 = 0;
-        let desc = MetricDescription {
-            namespace: CLUSTER_METRIC_NAMESPACE,
-            subsystem: KMS_SUBSYSTEM,
-            name: KMS_ONLINE,
-            help: "Reports whether the KMS is online (1) or offline (0)".to_string(),
-            type_: GAUGE_METRIC,
-        };
+        let desc = MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_ONLINE, "Reports whether the KMS is online (1) or offline (0)".to_string(), GAUGE_METRIC);
         let kms = app.cfg.kms.read().clone().unwrap();
-        let r = kms.metrics().await;
-        if let Err(error) = &r
+        let result = kms.metrics().await;
+        if let Err(error) = &result
             && kes::is_conn_error(error).is_some() {
-                return vec![MetricV2 {
-                    description: desc,
-                    value: OFFLINE as f64,
-                    ..Default::default()
-                }];
+                return vec![MetricV2::of(desc, OFFLINE as f64)];
             }
-        vec![MetricV2 {
-            description: desc,
-            value: ONLINE as f64,
-            ..Default::default()
-        }]
+        vec![MetricV2::of(desc, ONLINE as f64)]
     });
     Arc::new(mg)
 }
 
 pub(crate) fn get_webhook_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
-        let mut tgts = logger::system_targets();
-        tgts.extend(logger::audit_targets());
-        let mut metrics: Vec<MetricV2> = Vec::with_capacity(tgts.len() * 4);
-        for t in tgts.iter() {
-            let mut is_online = 0;
-            if t.is_online(&ctx) {
-                is_online = 1;
-            }
-            let labels: HashMap<String, String> = HashMap::from([
-                ("name".to_string(), t.string()),
-                ("endpoint".to_string(), t.endpoint()),
-            ]);
-            metrics.push(MetricV2 {
-                description: MetricDescription {
-                    namespace: CLUSTER_METRIC_NAMESPACE,
-                    subsystem: WEBHOOK_SUBSYSTEM,
-                    name: WEBHOOK_ONLINE,
-                    help: "Is the webhook online?".to_string(),
-                    type_: GAUGE_METRIC,
-                },
-                variable_labels: labels.clone(),
-                value: is_online as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: MetricDescription {
-                    namespace: CLUSTER_METRIC_NAMESPACE,
-                    subsystem: WEBHOOK_SUBSYSTEM,
-                    name: Cow::Borrowed(WEBHOOK_QUEUE_LENGTH),
-                    help: "Webhook queue length".to_string(),
-                    type_: GAUGE_METRIC,
-                },
-                variable_labels: labels.clone(),
-                value: t.stats().queue_length as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: MetricDescription {
-                    namespace: CLUSTER_METRIC_NAMESPACE,
-                    subsystem: WEBHOOK_SUBSYSTEM,
-                    name: Cow::Borrowed(WEBHOOK_TOTAL_MESSAGES),
-                    help: "Total number of messages sent to this target".to_string(),
-                    type_: COUNTER_METRIC,
-                },
-                variable_labels: labels.clone(),
-                value: t.stats().total_messages as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: MetricDescription {
-                    namespace: CLUSTER_METRIC_NAMESPACE,
-                    subsystem: WEBHOOK_SUBSYSTEM,
-                    name: Cow::Borrowed(WEBHOOK_FAILED_MESSAGES),
-                    help: "Number of messages that failed to send".to_string(),
-                    type_: COUNTER_METRIC,
-                },
-                variable_labels: labels,
-                value: t.stats().failed_messages as f64,
-                ..Default::default()
-            });
+    group.register_read(app, move |ctx: Ctx| async move {
+        let mut targets = logger::system_targets();
+        targets.extend(logger::audit_targets());
+        let mut metrics: Vec<MetricV2> = Vec::with_capacity(targets.len() * 4);
+        for target in targets.iter() {
+            let stats = target.stats();
+            let samples = [
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, WEBHOOK_ONLINE, "Is the webhook online?", GAUGE_METRIC), if target.is_online(&ctx) { 1.0 } else { 0.0 }),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_QUEUE_LENGTH), "Webhook queue length", GAUGE_METRIC), stats.queue_length as f64),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_TOTAL_MESSAGES), "Total number of messages sent to this target", COUNTER_METRIC), stats.total_messages as f64),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_FAILED_MESSAGES), "Number of messages that failed to send", COUNTER_METRIC), stats.failed_messages as f64),
+            ];
+            metrics.extend(samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("name", target.string()), ("endpoint", target.endpoint())])));
         }
-
         metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
 
 pub(crate) fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
@@ -191,42 +100,24 @@ pub(crate) fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts)
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
         let kms = app.cfg.kms.read().clone().unwrap();
         let Ok(metric) = kms.metrics().await else { return metrics };
-        metrics.push(MetricV2 {
-            description: MetricDescription {
-                namespace: CLUSTER_METRIC_NAMESPACE,
-                subsystem: KMS_SUBSYSTEM,
-                name: KMS_REQUESTS_SUCCESS,
-                help: "Number of KMS requests that succeeded".to_string(),
-                type_: COUNTER_METRIC,
-            },
-            value: metric.req_ok as f64,
-            ..Default::default()
-        });
-        metrics.push(MetricV2 {
-            description: MetricDescription {
-                namespace: CLUSTER_METRIC_NAMESPACE,
-                subsystem: KMS_SUBSYSTEM,
-                name: KMS_REQUESTS_ERROR,
-                help: "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(),
-                type_: COUNTER_METRIC,
-            },
-            value: metric.req_err as f64,
-            ..Default::default()
-        });
-        metrics.push(MetricV2 {
-            description: MetricDescription {
-                namespace: CLUSTER_METRIC_NAMESPACE,
-                subsystem: KMS_SUBSYSTEM,
-                name: KMS_REQUESTS_FAIL,
-                help: "Number of KMS requests that failed due to some internal failure. (HTTP 5xx status code)".to_string(),
-                type_: COUNTER_METRIC,
-            },
-            value: metric.req_fail as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_SUCCESS, "Number of KMS requests that succeeded".to_string(), COUNTER_METRIC), metric.req_ok as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_ERROR, "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(), COUNTER_METRIC), metric.req_err as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_FAIL, "Number of KMS requests that failed due to some internal failure. (HTTP 5xx status code)".to_string(), COUNTER_METRIC), metric.req_fail as f64));
         metrics
     });
     Arc::new(mg)
+}
+
+/// Keeps the sample when it is valid.
+fn keep_valid_sample(sample: prom::Sample, label_values: &[String], out: &mut Vec<prom::Sample>) {
+    match sample.validate() {
+        // Enable for debugging
+        Err(error) if *SERVER_DEBUG_LOG => {
+            bug_log_if(&GLOBAL_CONTEXT, anyhow!("unable to validate prometheus metric ({error}) {label_values:?}"), &[]);
+        }
+        Err(_) => {}
+        Ok(()) => out.push(sample),
+    }
 }
 
 // collectMetric converts a v2 metric into const samples (one per histogram bucket for histograms).
@@ -236,31 +127,23 @@ pub(crate) fn collect_metric(metric: MetricV2, labels: Vec<String>, values: Vec<
         metric.description.subsystem.as_ref(),
         metric.description.name.as_ref(),
     );
-    let mut push = |kind: prom::Kind, value: f64, labels: &[String], values: &[String]| {
-        let sample = prom::Sample::new(name.clone(), metric.description.help.clone(), kind, value)
-            .labels(labels, values)
-            .const_labels(&metric.static_labels);
-        match sample.validate() {
-            // Enable for debugging
-            Err(error) if *SERVER_DEBUG_LOG => {
-                bug_log_if(&GLOBAL_CONTEXT, anyhow!("unable to validate prometheus metric ({error}) {values:?}"), &[]);
-            }
-            Err(_) => {}
-            Ok(()) => out.push(sample),
-        }
+    // The samples of the metric: its kind, value and the names and values of its labels.
+    let samples: Vec<(prom::Kind, f64, Vec<String>, Vec<String>)> = if metric.description.type_ == HISTOGRAM_METRIC {
+        metric
+            .histogram
+            .iter()
+            .map(|(bucket, count)| (prom::Kind::Gauge, *count as f64, [labels.clone(), vec![metric.histogram_bucket_label.clone()]].concat(), [values.clone(), vec![bucket.clone()]].concat()))
+            .collect()
+    } else {
+        let kind = if metric.description.type_ == COUNTER_METRIC { prom::Kind::Counter } else { prom::Kind::Gauge };
+        vec![(kind, metric.value, labels, values)]
     };
-    if metric.description.type_ == HISTOGRAM_METRIC {
-        for (k, v) in metric.histogram.iter() {
-            let mut l2 = labels.clone();
-            l2.push(metric.histogram_bucket_label.clone());
-            let mut v2 = values.clone();
-            v2.push(k.clone());
-            push(prom::Kind::Gauge, *v as f64, &l2, &v2);
-        }
-        return;
+    for (kind, value, label_names, label_values) in samples {
+        let sample = prom::Sample::new(name.clone(), metric.description.help.clone(), kind, value)
+            .labels(&label_names, &label_values)
+            .const_labels(&metric.static_labels);
+        keep_valid_sample(sample, &label_values, out);
     }
-    let kind = if metric.description.type_ == COUNTER_METRIC { prom::Kind::Counter } else { prom::Kind::Gauge };
-    push(kind, metric.value, &labels, &values);
 }
 
 // drainSamples converts the metrics received from the channel into samples.

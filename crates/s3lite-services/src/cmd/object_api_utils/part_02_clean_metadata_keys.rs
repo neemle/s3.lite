@@ -50,9 +50,9 @@ pub(crate) fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
 // returns a slice of hosts by reading a slice of DNS records
 pub fn get_hosts_slice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
-    for (i, r) in records.iter().enumerate() {
+    for (i, record) in records.iter().enumerate() {
         // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
-        hosts[i] = net::join_host_port(&r.host, &r.port.as_ref().map_or_default(std::string::ToString::to_string));
+        hosts[i] = net::join_host_port(&record.host, &record.port.as_ref().map_or_default(std::string::ToString::to_string));
     }
     hosts
 }
@@ -75,7 +75,7 @@ pub(crate) fn exclude_for_compression(header: &::http::HeaderMap, object: &str, 
     let obj_str = object;
     let content_type = header
         .get(xhttp::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
+        .and_then(|value| value.to_str().ok())
         .unwrap_or("");
     if !cfg.enabled {
         return true;
@@ -119,13 +119,13 @@ pub(crate) fn exclude_for_compression(header: &::http::HeaderMap, object: &str, 
 // the list contains the wildcard "*".
 pub(crate) fn has_string_suffix_in_slice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
     let str = str.to_lowercase();
-    for v in list.iter() {
-        let v = v.as_ref();
-        if v == "*" {
+    for item in list.iter() {
+        let item = item.as_ref();
+        if item == "*" {
             return true;
         }
 
-        if str.ends_with(&v.to_lowercase()) {
+        if str.ends_with(&item.to_lowercase()) {
             return true;
         }
     }

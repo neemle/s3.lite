@@ -17,192 +17,209 @@ pub struct CollectMetricsOpts {
     pub dep_id: String,
 }
 
-// TODO(port): async because getLocalServerProperty is async in the Rust port.
-pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
-    let mut m = RealtimeMetrics::default();
-    if types == admin_types::METRICS_NONE {
-        return m;
-    }
-
-    let mut by_host_name = app.rt.srv_addr.read().clone();
+//// The name this node reports its metrics under; none when the hosts asked for do not include this node.
+async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> {
+    let mut host_name = app.rt.srv_addr.read().clone();
     if !options.hosts.is_empty() {
         let endpoints = app.rt.endpoints.read().clone();
         let local_node_name = app.rt.local_node_name.read().clone();
         let server = get_local_server_property(app, endpoints, Some(&local_node_name), false).await;
-        if options.hosts.contains(&server.endpoint) {
-            by_host_name = server.endpoint;
-        } else {
-            return m;
+        if !options.hosts.contains(&server.endpoint) {
+            return None;
         }
+        host_name = server.endpoint;
     }
 
-    if by_host_name.starts_with(":") && !app.rt.local_node_name.read().starts_with(":") {
-        by_host_name = app.rt.local_node_name.read().clone();
+    if host_name.starts_with(":") && !app.rt.local_node_name.read().starts_with(":") {
+        host_name = app.rt.local_node_name.read().clone();
     }
+    Some(host_name)
+}
 
-    if types.includes(admin_types::METRICS_DISK) {
-        m.realtime_metrics.by_disk = HashMap::new();
-        let mut aggr = admin_types::DiskMetric {
+/// Collects the realtime metrics of this node, one type after the other, into one report.
+struct LocalCollector<'a> {
+    app: &'a AppState,
+    options: &'a CollectMetricsOpts,
+    host_name: String,
+    report: RealtimeMetrics,
+}
+
+impl LocalCollector<'_> {
+    async fn collect_disk(&mut self) {
+        self.report.realtime_metrics.by_disk = HashMap::new();
+        let mut aggregate = admin_types::DiskMetric {
             collected_at: Timestamp::now(),
             ..Default::default()
         };
-        for (name, disk) in collect_local_disks_metrics(app, &options.disks).await {
-            m.realtime_metrics.by_disk.insert(name, disk.clone());
-            aggr.merge(&disk);
+        for (name, disk) in collect_local_disks_metrics(self.app, &self.options.disks).await {
+            self.report.realtime_metrics.by_disk.insert(name, disk.clone());
+            aggregate.merge(&disk);
         }
-        m.aggregated.metrics.disk = Some(aggr);
+        self.report.aggregated.metrics.disk = Some(aggregate);
     }
 
-    if types.includes(admin_types::METRICS_SCANNER) {
-        let metrics = app.scanner.scanner_metrics.report(&app.rt);
-        m.aggregated.metrics.scanner = Some(metrics);
-    }
-    if types.includes(admin_types::METRICS_OS) {
-        let metrics = app.tele.os_metrics.report();
-        m.aggregated.metrics.os = Some(metrics);
-    }
-    if types.includes(admin_types::METRICS_BATCH_JOBS) {
-        m.aggregated.batch_jobs = Some(app.batch.batch_jobs_metrics.report(&options.job_id));
-    }
-    if types.includes(admin_types::METRICS_SITE_RESYNC) {
-        m.aggregated.metrics.site_resync = app.repl.site_resync_metrics.report(&options.dep_id);
-    }
-    if types.includes(admin_types::METRIC_NET) {
-        m.aggregated.metrics.net = Some(admin_types::NetMetrics {
+    fn collect_net(&mut self) {
+        let mut net_metrics = admin_types::NetMetrics {
             collected_at: utc_now(),
-            interface_name: app.infra.internode_interface.read().clone(),
+            interface_name: self.app.infra.internode_interface.read().clone(),
             ..Default::default()
-        });
-        match net::get_interface_net_stats(&app.infra.internode_interface.read()) {
-            Err(error) => {
-                m.realtime_metrics.errors.push(format!("{}: {}  (nicstats)", by_host_name, error));
-            }
-            Ok(net_stats) => {
-                m.aggregated.metrics.net.as_mut().unwrap().net_stats = net_stats;
-            }
+        };
+        match net::get_interface_net_stats(&self.app.infra.internode_interface.read()) {
+            Err(error) => self.report.realtime_metrics.errors.push(format!("{}: {}  (nicstats)", self.host_name, error)),
+            Ok(net_stats) => net_metrics.net_stats = net_stats,
         }
+        self.report.aggregated.metrics.net = Some(net_metrics);
     }
-    if types.includes(admin_types::METRICS_MEM) {
-        m.aggregated.metrics.mem = Some(admin_types::MemMetrics {
+
+    fn collect_cpu(&mut self) {
+        let mut cpu_metrics = admin_types::CPUMetrics {
             collected_at: utc_now(),
             ..Default::default()
-        });
-        m.aggregated.metrics.mem.as_mut().unwrap().info = admin_types::get_mem_info(&GLOBAL_CONTEXT, &by_host_name).await;
-    }
-    if types.includes(admin_types::METRICS_CPU) {
-        m.aggregated.metrics.cpu = Some(admin_types::CPUMetrics {
-            collected_at: utc_now(),
-            ..Default::default()
-        });
+        };
         match host_stats::cpu_times() {
-            Err(error) => {
-                m.realtime_metrics.errors.push(format!("{}: {} (cpuTimes)", by_host_name, error));
-            }
-            Ok(cm) => {
-                // not collecting per-cpu stats: the total of all CPUs
-                m.aggregated.metrics.cpu.as_mut().unwrap().times_stat = Some(cm);
-            }
+            Err(error) => self.report.realtime_metrics.errors.push(format!("{}: {} (cpuTimes)", self.host_name, error)),
+            // not collecting per-cpu stats: the total of all CPUs
+            Ok(times) => cpu_metrics.times_stat = Some(times),
         }
-        m.aggregated.metrics.cpu.as_mut().unwrap().cpu_count = host_stats::logical_cpus() as i32;
-        m.aggregated.metrics.cpu.as_mut().unwrap().load_stat = Some(host_stats::load_average());
+        cpu_metrics.cpu_count = host_stats::logical_cpus() as i32;
+        cpu_metrics.load_stat = Some(host_stats::load_average());
+        self.report.aggregated.metrics.cpu = Some(cpu_metrics);
     }
-    if types.includes(admin_types::METRICS_RPC) {
-        let gr = app.infra.grid.load();
-        match &*gr {
-            None => {
-                m.realtime_metrics.errors.push(format!("{by_host_name}: Grid not initialized"));
-            }
-            Some(gr) => {
-                let stats = gr.conn_stats();
-                m.aggregated.metrics.rpc = Some(stats);
-            }
+
+    async fn collect_mem(&mut self) {
+        let info = admin_types::get_mem_info(&GLOBAL_CONTEXT, &self.host_name).await;
+        self.report.aggregated.metrics.mem = Some(admin_types::MemMetrics { collected_at: utc_now(), info, ..Default::default() });
+    }
+
+    fn collect_rpc(&mut self) {
+        match &*self.app.infra.grid.load() {
+            None => self.report.realtime_metrics.errors.push(format!("{}: Grid not initialized", self.host_name)),
+            Some(grid) => self.report.aggregated.metrics.rpc = Some(grid.conn_stats()),
         }
     }
-    // Add types...
+
+    /// The metrics that are read from the state of the server.
+    fn collect_state(&mut self, types: admin_types::MetricType) {
+        let app = self.app;
+        if types.includes(admin_types::METRICS_SCANNER) {
+            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(&app.rt));
+        }
+        if types.includes(admin_types::METRICS_OS) {
+            self.report.aggregated.metrics.os = Some(app.tele.os_metrics.report());
+        }
+        if types.includes(admin_types::METRICS_BATCH_JOBS) {
+            self.report.aggregated.batch_jobs = Some(app.batch.batch_jobs_metrics.report(&self.options.job_id));
+        }
+        if types.includes(admin_types::METRICS_SITE_RESYNC) {
+            self.report.aggregated.metrics.site_resync = app.repl.site_resync_metrics.report(&self.options.dep_id);
+        }
+    }
+
+    /// The metrics that are read from the host.
+    async fn collect_host(&mut self, types: admin_types::MetricType) {
+        if types.includes(admin_types::METRIC_NET) {
+            self.collect_net();
+        }
+        if types.includes(admin_types::METRICS_MEM) {
+            self.collect_mem().await;
+        }
+        if types.includes(admin_types::METRICS_CPU) {
+            self.collect_cpu();
+        }
+        if types.includes(admin_types::METRICS_RPC) {
+            self.collect_rpc();
+        }
+    }
+
+    async fn collect(&mut self, types: admin_types::MetricType) {
+        if types.includes(admin_types::METRICS_DISK) {
+            self.collect_disk().await;
+        }
+        self.collect_state(types);
+        self.collect_host(types).await;
+        // Add types...
+    }
+}
+
+// TODO(port): async because getLocalServerProperty is async in the Rust port.
+pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
+    if types == admin_types::METRICS_NONE {
+        return RealtimeMetrics::default();
+    }
+    let Some(host_name) = reporting_host_name(app, options).await else {
+        return RealtimeMetrics::default();
+    };
+
+    let mut collector = LocalCollector { app, options, host_name, report: RealtimeMetrics::default() };
+    collector.collect(types).await;
+    let LocalCollector { host_name, mut report, .. } = collector;
 
     // ByHost is a shallow reference, so careful about sharing.
-    m.by_host = HashMap::from([(by_host_name.clone(), m.aggregated.clone())]);
-    m.realtime_metrics.hosts.push(by_host_name);
+    report.by_host = HashMap::from([(host_name.clone(), report.aggregated.clone())]);
+    report.realtime_metrics.hosts.push(host_name);
+    report
+}
 
-    m
+/// The I/O counters of a drive; none when they cannot be read.
+fn drive_io_stats(drive: &admin_types::Disk) -> Option<admin_types::DiskIOStats> {
+    // The call can fail. Keep the shared cross-platform error handling.
+    let stats = disk::get_drive_stats(drive.major, drive.minor).ok()?;
+    Some(admin_types::DiskIOStats {
+        read_i_os: stats.read_i_os,
+        read_merges: stats.read_merges,
+        read_sectors: stats.read_sectors,
+        read_ticks: stats.read_ticks,
+        write_i_os: stats.write_i_os,
+        write_merges: stats.write_merges,
+        write_sectors: stats.write_sectors,
+        write_ticks: stats.write_ticks,
+        current_i_os: stats.current_i_os,
+        total_ticks: stats.total_ticks,
+        req_ticks: stats.req_ticks,
+        discard_i_os: stats.discard_i_os,
+        discard_merges: stats.discard_merges,
+        discard_sectors: stats.discard_sectors,
+        discard_ticks: stats.discard_ticks,
+        flush_i_os: stats.flush_i_os,
+        flush_ticks: stats.flush_ticks,
+        ..Default::default()
+    })
+}
+
+/// The metric of an online drive: its operation counts and its I/O counters.
+fn online_drive_metric(drive: &admin_types::Disk) -> admin_types::DiskMetric {
+    let mut metric = admin_types::DiskMetric { n_disks: 1, healing: if drive.healing { 1 } else { 0 }, ..Default::default() };
+    if let Some(drive_metrics) = &drive.metrics {
+        metric.life_time_ops = drive_metrics.api_calls.iter().filter(|(_, calls)| **calls != 0).map(|(api, calls)| (api.clone(), *calls)).collect();
+        metric.last_minute.operations = drive_metrics.last_minute.iter().filter(|(_, latency)| latency.count != 0).map(|(api, latency)| (api.clone(), latency.clone())).collect();
+    }
+    if let Some(io_stats) = drive_io_stats(drive) {
+        metric.io_stats = io_stats;
+    }
+    metric
 }
 
 pub(crate) async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
-    let obj_layer = app.infra.object_layer();
-    let Some(obj_layer) = obj_layer else { return HashMap::new() };
+    let Some(obj_layer) = app.infra.object_layer() else { return HashMap::new() };
 
-    let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();
     let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, true).await;
-    for d in storage_info.disks.iter() {
-        if !disks.is_empty()
-            && !disks.contains(&d.endpoint) {
-                continue;
-            }
-
-        if d.state != admin_types::DRIVE_STATE_OK && d.state != admin_types::DRIVE_STATE_UNFORMATTED {
-            metrics.insert(d.endpoint.clone(), admin_types::DiskMetric { n_disks: 1, offline: 1, ..Default::default() });
-            continue;
-        }
-
-        let mut dm = admin_types::DiskMetric::default();
-        dm.n_disks = 1;
-        if d.healing {
-            dm.healing += 1;
-        }
-        if let Some(dmetrics) = &d.metrics {
-            dm.life_time_ops = HashMap::with_capacity(dmetrics.api_calls.len());
-            for (k, v) in dmetrics.api_calls.iter() {
-                if *v != 0 {
-                    dm.life_time_ops.insert(k.clone(), *v);
-                }
-            }
-            dm.last_minute.operations = HashMap::with_capacity(dmetrics.api_calls.len());
-            for (k, v) in dmetrics.last_minute.iter() {
-                if v.count != 0 {
-                    dm.last_minute.operations.insert(k.clone(), v.clone());
-                }
-            }
-        }
-
-        // The call can fail.
-        let st = disk::get_drive_stats(d.major, d.minor);
-        // Keep the shared cross-platform error handling.
-        if let Ok(st) = st {
-            dm.io_stats = admin_types::DiskIOStats {
-                read_i_os: st.read_i_os,
-                read_merges: st.read_merges,
-                read_sectors: st.read_sectors,
-                read_ticks: st.read_ticks,
-                write_i_os: st.write_i_os,
-                write_merges: st.write_merges,
-                write_sectors: st.write_sectors,
-                write_ticks: st.write_ticks,
-                current_i_os: st.current_i_os,
-                total_ticks: st.total_ticks,
-                req_ticks: st.req_ticks,
-                discard_i_os: st.discard_i_os,
-                discard_merges: st.discard_merges,
-                discard_sectors: st.discard_sectors,
-                discard_ticks: st.discard_ticks,
-                flush_i_os: st.flush_i_os,
-                flush_ticks: st.flush_ticks,
-                ..Default::default()
-            };
-        }
-
-        metrics.insert(d.endpoint.clone(), dm);
+    let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();
+    for drive in storage_info.disks.iter().filter(|drive| disks.is_empty() || disks.contains(&drive.endpoint)) {
+        let online = drive.state == admin_types::DRIVE_STATE_OK || drive.state == admin_types::DRIVE_STATE_UNFORMATTED;
+        let metric = if online { online_drive_metric(drive) } else { admin_types::DiskMetric { n_disks: 1, offline: 1, ..Default::default() } };
+        metrics.insert(drive.endpoint.clone(), metric);
     }
     metrics
 }
 
 pub async fn collect_remote_metrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
-    let mut m = RealtimeMetrics::default();
+    let mut merged = RealtimeMetrics::default();
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        return m;
+        return merged;
     }
     let all = app.notify.notification_sys.get_metrics(ctx, types, options.clone()).await;
     for remote in all.iter() {
-        m.merge(Some(remote));
+        merged.merge(Some(remote));
     }
-    m
+    merged
 }

@@ -24,13 +24,13 @@ pub(crate) static AUDIT_TOTAL_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock
 
 // loadAuditMetrics - `MetricsLoaderFn` for audit
 // such as failed messages and total messages.
-pub(crate) async fn load_audit_metrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) async fn load_audit_metrics(_ctx: &CancellationToken, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let audit = logger::current_stats();
     for (id, state) in audit.iter() {
         let labels = [TARGET_ID, id.as_str()];
-        m.set(AUDIT_FAILED_MESSAGES, state.failed_messages as f64, &labels);
-        m.set(AUDIT_TARGET_QUEUE_LENGTH, state.queue_length as f64, &labels);
-        m.set(AUDIT_TOTAL_MESSAGES, state.total_messages as f64, &labels);
+        metrics.set(AUDIT_FAILED_MESSAGES, state.failed_messages as f64, &labels);
+        metrics.set(AUDIT_TARGET_QUEUE_LENGTH, state.queue_length as f64, &labels);
+        metrics.set(AUDIT_TOTAL_MESSAGES, state.total_messages as f64, &labels);
     }
 
     Ok(())

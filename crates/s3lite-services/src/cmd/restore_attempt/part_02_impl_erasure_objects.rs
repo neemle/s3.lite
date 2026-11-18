@@ -5,138 +5,182 @@ use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use super::*;
 
+/// A version of an object: the address the restore code works on.
+#[derive(Clone, Copy)]
+pub(crate) struct VersionRef<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub version_id: &'a str,
+}
+
+impl VersionRef<'_> {
+    /// `error` as the S3 API reports it for this version.
+    pub(crate) fn object_err(&self, error: Error) -> Error {
+        to_object_err(error, &[self.bucket, self.object, self.version_id])
+    }
+}
+
+/// The revisions that the drives of a set hold of one version, and what each drive holds.
+struct DriveRevisions {
+    held: Vec<Option<RevisionKey>>,
+    revisions: HashMap<RevisionKey, Revision>,
+}
+
+impl DriveRevisions {
+    fn new(drive_count: usize) -> DriveRevisions {
+        DriveRevisions { held: vec![None; drive_count], revisions: HashMap::new() }
+    }
+
+    fn record(&mut self, drive_index: usize, version: &XlMetaV2ShallowVersion, meta_v: u8, key: RevisionKey) {
+        self.held[drive_index] = Some(key.clone());
+        self.revisions.entry(key).or_insert_with(|| Revision { ver: version.clone(), meta_v, count: 0 }).count += 1;
+    }
+
+    /// The revision that a majority of the drives, and the read quorum of the version, hold.
+    fn accepted(&self, reader: &GenerationReader<'_>) -> Option<RevisionKey> {
+        let mut best: Option<(&RevisionKey, &Revision)> = None;
+        for (key, revision) in self.revisions.iter() {
+            if best.is_none_or(|(_, best_revision)| revision.count > best_revision.count) {
+                best = Some((key, revision));
+            }
+        }
+        let (key, revision) = best?;
+        let drive_count = reader.disks.len();
+        if revision.count < drive_count / 2 + 1 {
+            return None;
+        }
+        let VersionRef { bucket, object, .. } = reader.version;
+        let read_quorum = VersionQuorum { erasure: reader.erasure_objects, ctx: reader.ctx, object: ObjectRef::new(bucket, object), drive_count }.read_quorum(&revision.ver, revision.meta_v);
+        (revision.count >= read_quorum).then(|| key.clone())
+    }
+}
+
+/// Reads the authoritative generation of one version from the drives of a set.
+struct GenerationReader<'a> {
+    erasure_objects: &'a ErasureObjects,
+    ctx: &'a Ctx,
+    version: VersionRef<'a>,
+    disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    raws: Vec<RawFileInfo>,
+}
+
+impl GenerationReader<'_> {
+    /// What each drive holds of the version: its full revision, and its revision without the restore fields; and the
+    /// number of drives that do not hold the version.
+    fn scan(&self, errs: &[Option<Error>], version_uuid: [u8; 16]) -> (DriveRevisions, DriveRevisions, usize) {
+        let drive_count = self.disks.len();
+        let (mut full, mut neutral) = (DriveRevisions::new(drive_count), DriveRevisions::new(drive_count));
+        let mut absent = 0usize;
+        for (index, error) in errs.iter().enumerate() {
+            if let Some(error) = error {
+                absent += usize::from(s3lite_errkit::has(error, &StorageError::FileNotFound) || s3lite_errkit::has(error, &StorageError::VolumeNotFound));
+                continue;
+            }
+            let mut xl = XlMetaV2::default();
+            if xl.load_or_convert(self.raws[index].buf.as_deref().unwrap_or(&[])).is_err() {
+                continue;
+            }
+            let Some(version) = xl.versions.iter().find(|version| version.header.version_id == version_uuid && !version.header.free_version()) else {
+                absent += 1;
+                continue;
+            };
+            full.record(index, version, xl.meta_v, version_revision(version, xl.meta_v));
+            let (neutral_key, ok) = restore_neutral_revision(version, xl.meta_v);
+            if ok {
+                neutral.record(index, version, xl.meta_v, neutral_key);
+            }
+        }
+        (full, neutral, absent)
+    }
+
+    /// Notes the attempt whose ongoing marker the drive holds.
+    fn note_ongoing(generation: &mut RestoreGeneration, file_info: &FileInfo) {
+        if let Ok(state) = parse_restore_obj_status(&file_info.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default())
+            && state.ongoing() {
+                generation.ongoing.insert(file_info.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
+            }
+    }
+
+    /// The generation that the drives holding `best_key` agree on.
+    fn assemble(&self, best_key: &RevisionKey, held: &[Option<RevisionKey>], mut generation: RestoreGeneration) -> Result<RestoreGeneration> {
+        let VersionRef { bucket, object, version_id } = self.version;
+        for (index, drive_key) in held.iter().enumerate() {
+            if drive_key.as_ref() != Some(best_key) {
+                continue;
+            }
+            let options = FileInfoOpts { data: true, ..Default::default() };
+            let Ok(file_info) = get_file_info(self.raws[index].buf.as_deref().unwrap_or(&[]), bucket, object, version_id, options) else {
+                continue;
+            };
+            generation.drives[index] = file_info.clone();
+            generation.disks[index] = self.disks[index].clone();
+            if generation.split {
+                Self::note_ongoing(&mut generation, &file_info);
+            }
+            if !generation.fi.is_valid() {
+                generation.fi = file_info;
+            }
+        }
+        if !generation.fi.is_valid() && !generation.fi.deleted {
+            return Err(ErasureError::ReadQuorum.into());
+        }
+        if generation.split {
+            for key in RESTORE_FIELD_KEYS.iter() {
+                generation.fi.metadata.remove(*key);
+            }
+        }
+        Ok(generation)
+    }
+}
+
 impl ErasureObjects {
+    /// The version ID that `version` addresses: an empty one addresses the latest version, as a direct restore may.
+    async fn resolve_restore_version_id(&self, version: VersionRef<'_>) -> Result<String> {
+        if !version.version_id.is_empty() {
+            return Ok(version.version_id.to_string());
+        }
+        let options = ObjectOptions {
+            no_lock: true,
+            transition: TransitionOptions { restore_request: Some(Arc::new(RestoreObjectRequest::default())), ..Default::default() },
+            ..Default::default()
+        };
+        let (file_info, _, _) = self.get_object_file_info(version.bucket, version.object, &options, false).await?;
+        Ok(restore_version_id(&file_info.version_id))
+    }
+
     // readRestoreGeneration selects the authoritative generation of a version,
     // or fails closed: a revision that only some drives hold, such as one a
     // failed metadata update left behind, is never selected. An empty version ID
     // addresses the latest version, as a direct restore may.
-    pub(crate) async fn read_restore_generation(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<RestoreGeneration> {
-        let er = self;
-        let mut version_id = version_id.to_string();
-        if version_id.is_empty() {
-            let (file_info, _, _) = er.get_object_file_info(bucket, object, &ObjectOptions {
-                no_lock: true,
-                transition: TransitionOptions { restore_request: Some(Arc::new(RestoreObjectRequest::default())), ..Default::default() },
-                ..Default::default()
-            }, false).await?;
-            version_id = restore_version_id(&file_info.version_id);
-        }
-        let mut uv: [u8; 16] = [0u8; 16];
+    pub(crate) async fn read_restore_generation(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<RestoreGeneration> {
+        let version_id = self.resolve_restore_version_id(version).await?;
+        let version = VersionRef { version_id: &version_id, ..version };
+        let mut version_uuid: [u8; 16] = [0u8; 16];
         if version_id != NULL_VERSION_ID {
-            let id = match uuid::Uuid::parse_str(&version_id) {
+            version_uuid = match uuid::Uuid::parse_str(&version_id) {
                 Err(_) => return Err(StorageError::FileVersionNotFound.into()),
                 Ok(id) => *id.as_bytes(),
             };
-            uv = id;
         }
-        let disks = er.get_disks();
-        let n = disks.len();
-        let majority = n / 2 + 1;
-        let (raws, errs) = read_all_raw_file_info(&disks, bucket, object, true).await;
-        let mut keys: Vec<Option<RevisionKey>> = vec![None; n];
-        let mut neutral: Vec<Option<RevisionKey>> = vec![None; n];
-        let mut revisions: HashMap<RevisionKey, Revision> = HashMap::new();
-        let mut neutrals: HashMap<RevisionKey, Revision> = HashMap::new();
-        let mut absent = 0usize;
-        for i in 0..disks.len() {
-            if let Some(e) = &errs[i] {
-                if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
-                    absent += 1;
-                }
-                continue;
-            }
-            let mut xl = XlMetaV2::default();
-            if xl.load_or_convert(raws[i].buf.as_deref().unwrap_or(&[])).is_err() {
-                continue;
-            }
-            let mut found = false;
-            for ver in xl.versions.iter() {
-                if ver.header.version_id != uv || ver.header.free_version() {
-                    continue;
-                }
-                let key = version_revision(ver, xl.meta_v);
-                keys[i] = Some(key.clone());
-                found = true;
-                let r = revisions.entry(key).or_insert_with(|| Revision { ver: ver.clone(), meta_v: xl.meta_v, count: 0 });
-                r.count += 1;
-                let (nkey, ok) = restore_neutral_revision(ver, xl.meta_v);
-                if ok {
-                    neutral[i] = Some(nkey.clone());
-                    neutrals.entry(nkey).or_insert_with(|| Revision { ver: ver.clone(), meta_v: xl.meta_v, count: 0 }).count += 1;
-                }
-                break;
-            }
-            if !found {
-                absent += 1;
-            }
-        }
-        let accepted = |revs: &HashMap<RevisionKey, Revision>| -> (RevisionKey, bool) {
-            let mut best: Option<&Revision> = None;
-            let mut best_key = RevisionKey::default();
-            for (key, r) in revs.iter() {
-                if best.is_none() || r.count > best.unwrap().count {
-                    best = Some(r);
-                    best_key = key.clone();
-                }
-            }
-            let ok = match best {
-                None => false,
-                Some(best) => {
-                    best.count >= majority &&
-                        best.count >= VersionQuorum { erasure: er, ctx, object: ObjectRef::new(bucket, object), drive_count: n }.read_quorum(&best.ver, best.meta_v)
-                }
-            };
-            (best_key, ok)
-        };
-        let mut r#gen = RestoreGeneration {
-            drives: vec![FileInfo::default(); n],
-            disks: vec![None; n],
-            revs: keys.clone(),
+        let disks = self.get_disks();
+        let drive_count = disks.len();
+        let (raws, errs) = read_all_raw_file_info(&disks, version.bucket, version.object, true).await;
+        let reader = GenerationReader { erasure_objects: self, ctx, version, disks, raws };
+        let (full, neutral, absent) = reader.scan(&errs, version_uuid);
+        let generation = RestoreGeneration {
+            drives: vec![FileInfo::default(); drive_count],
+            disks: vec![None; drive_count],
+            revs: full.held.clone(),
             ..Default::default()
         };
-        let (mut best_key, mut ok) = accepted(&revisions);
-        if !ok {
-            let (bk, o) = accepted(&neutrals);
-            best_key = bk;
-            ok = o;
-            if !ok {
-                if absent >= majority {
-                    return Err(StorageError::FileVersionNotFound.into());
-                }
-                return Err(ErasureError::ReadQuorum.into());
-            }
-            keys = neutral;
-            r#gen.split = true;
-            r#gen.ongoing = HashMap::new();
+        if let Some(best_key) = full.accepted(&reader) {
+            return reader.assemble(&best_key, &full.held, generation);
         }
-        for i in 0..disks.len() {
-            if keys[i].is_none() || *keys[i].as_ref().unwrap() != best_key {
-                continue;
-            }
-            let options = FileInfoOpts { data: true, ..Default::default() };
-            let Ok(file_info) = get_file_info(raws[i].buf.as_deref().unwrap_or(&[]), bucket, object, &version_id, options) else {
-                continue;
-            };
-            r#gen.drives[i] = file_info.clone();
-            r#gen.disks[i] = disks[i].clone();
-            if r#gen.split
-                && let Ok(state) = parse_restore_obj_status(&file_info.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default())
-                    && state.ongoing() {
-                        r#gen.ongoing.insert(file_info.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
-                    }
-            if !r#gen.fi.is_valid() {
-                r#gen.fi = file_info;
-            }
-        }
-        if !r#gen.fi.is_valid() && !r#gen.fi.deleted {
-            return Err(ErasureError::ReadQuorum.into());
-        }
-        if r#gen.split {
-            for k in RESTORE_FIELD_KEYS.iter() {
-                r#gen.fi.metadata.remove(*k);
-            }
-        }
-        Ok(r#gen)
+        let Some(best_key) = neutral.accepted(&reader) else {
+            // The drives that do not hold the version outnumber the ones that disagree.
+            return Err(if absent >= drive_count / 2 + 1 { StorageError::FileVersionNotFound.into() } else { ErasureError::ReadQuorum.into() });
+        };
+        reader.assemble(&best_key, &neutral.held, RestoreGeneration { split: true, ongoing: HashMap::new(), ..generation })
     }
 
     // updateRestoreStatus rewrites the restore fields of one stored version. It
@@ -148,102 +192,106 @@ impl ErasureObjects {
     // write nothing; ongoing names the attempts whose ongoing marker the
     // generation holds. A failed read never removes the version, and a failed
     // write puts the generation it read back.
-    pub(crate) async fn update_restore_status(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
-        let er = self;
-        let r#gen = match er.read_restore_generation(ctx, bucket, object, version_id).await {
-            Err(err) => return (ObjectInfo::default(), Some(to_object_err(err, &[bucket, object, version_id]))),
-            Ok(g) => g,
+    pub(crate) async fn update_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
+        let VersionRef { bucket, object, version_id } = version;
+        let generation = match self.read_restore_generation(ctx, version).await {
+            Err(error) => return (ObjectInfo::default(), Some(version.object_err(error))),
+            Ok(generation) => generation,
         };
-        let mut file_info = r#gen.fi.clone();
-        let oi = file_info.to_object_info(self.deps.cfg, bucket, object, false);
+        let mut file_info = generation.fi.clone();
+        let object_info = file_info.to_object_info(self.deps.cfg, bucket, object, false);
         if file_info.deleted {
-            return (oi, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
+            return (object_info, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
-        let mut ongoing = r#gen.ongoing.clone();
-        if !r#gen.split && oi.restore_ongoing {
-            ongoing = HashMap::from([(oi.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true)]);
+        let mut ongoing = generation.ongoing.clone();
+        if !generation.split && object_info.restore_ongoing {
+            ongoing = HashMap::from([(object_info.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true)]);
         }
-        let mut meta = file_info.metadata.clone();
-        if let Err(err) = update(&oi, &mut meta, &ongoing) {
-            return (oi, Some(err));
+        let mut metadata = file_info.metadata.clone();
+        if let Err(error) = update(&object_info, &mut metadata, &ongoing) {
+            return (object_info, Some(error));
         }
-        if let Some(err) = restore_write_generation(ctx, er, &r#gen, &file_info, bucket, object, &|_: &FileInfo| meta.clone()).await {
+        let writer = GenerationWriter { ctx, erasure_objects: self, generation: &generation, file_info: &file_info, bucket, object };
+        if let Some(error) = writer.write(&|_: &FileInfo| metadata.clone()).await {
             // Without the read generation back, its drives could hold two
             // revisions and no quorum for either. A split that stays differs
             // only in restore fields, which the next write or reset resolves.
-            if let Some(rerr) = restore_write_generation(ctx, er, &r#gen, &file_info, bucket, object, &|d: &FileInfo| d.metadata.clone()).await {
-                storage_log_if(ctx, Some(&anyhow!("Unable to put back the restore status of {bucket}/{object}({version_id}): {rerr}")), &[]);
+            if let Some(put_back_error) = writer.write(&|drive: &FileInfo| drive.metadata.clone()).await {
+                storage_log_if(ctx, Some(&anyhow!("Unable to put back the restore status of {bucket}/{object}({version_id}): {put_back_error}")), &[]);
             }
-            return (oi, Some(to_object_err(err, &[bucket, object])));
+            return (object_info, Some(to_object_err(error, &[bucket, object])));
         }
-        file_info.metadata = meta;
+        file_info.metadata = metadata;
         (file_info.to_object_info(self.deps.cfg, bucket, object, false), None)
     }
 
-    // clearRestoreStatus makes a version retryable again while attempt a still
+    // clearRestoreStatus makes a version retryable again while the attempt still
     // owns its ongoing marker. It never brings back an earlier completed status:
     // POST only starts a restore when that restored copy is gone.
-    pub(crate) async fn clear_restore_status(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, a: Option<&RestoreAttempt>) -> Result<()> {
-        let er = self;
-        let (_, err) = er.update_restore_status(ctx, bucket, object, version_id, &mut |oi: &ObjectInfo, metadata: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
-            let mut id = String::new();
-            if let Some(a) = a {
-                id = a.id.clone();
-                if !a.targets(oi) {
-                    return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
-                }
+    pub(crate) async fn clear_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, attempt: Option<&RestoreAttempt>) -> Result<()> {
+        let (_, error) = self.update_restore_status(ctx, version, &mut |object_info: &ObjectInfo, metadata: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
+            if attempt.is_some_and(|attempt| !attempt.targets(object_info)) {
+                return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
             }
+            let attempt_id = attempt.map(|attempt| attempt.id.clone()).unwrap_or_default();
             // Clear only this attempt's marker. Where drives disagree, another
             // attempt's marker may be the acknowledged one: leave that to it,
             // or to a later POST, which takes it over under the lock.
-            if !ongoing.get(&id).copied().unwrap_or(false) || ongoing.len() != 1 {
+            if !ongoing.get(&attempt_id).copied().unwrap_or(false) || ongoing.len() != 1 {
                 return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
             }
-            metadata.remove(xhttp::AMZ_RESTORE);
-            metadata.remove(xhttp::AMZ_RESTORE_EXPIRY_DAYS);
-            metadata.remove(xhttp::AMZ_RESTORE_REQUEST_DATE);
-            metadata.remove(RESTORE_ATTEMPT_KEY);
+            for key in [xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY] {
+                metadata.remove(key);
+            }
             Ok(())
         }).await;
-        match err {
-            Some(err) => {
-                if s3lite_errkit::has(&err, &RestoreError::RestoreUnchanged) {
-                    return Ok(());
-                }
-                Err(err)
-            }
-            None => Ok(()),
+        match error {
+            Some(error) if !s3lite_errkit::has(&error, &RestoreError::RestoreUnchanged) => Err(error),
+            _ => Ok(()),
         }
     }
 }
 
-// write := func(meta func(FileInfo) map[string]string) error { ... } of updateRestoreStatus
-pub(super) async fn restore_write_generation(ctx: &Ctx, erasure_objects: &ErasureObjects, r#gen: &RestoreGeneration, file_info: &FileInfo, bucket: &str, object: &str, meta: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
-    let mut meta_arr: Vec<FileInfo> = vec![FileInfo::default(); r#gen.drives.len()];
-    for (i, d) in r#gen.drives.iter().enumerate() {
-        if r#gen.disks[i].is_none() {
-            continue;
+/// Writes the restore status of one generation back to the drives that hold it.
+struct GenerationWriter<'a> {
+    ctx: &'a Ctx,
+    erasure_objects: &'a ErasureObjects,
+    generation: &'a RestoreGeneration,
+    file_info: &'a FileInfo,
+    bucket: &'a str,
+    object: &'a str,
+}
+
+impl GenerationWriter<'_> {
+    // write := func(meta func(FileInfo) map[string]string) error { ... } of updateRestoreStatus
+    async fn write(&self, metadata_of: &(dyn Fn(&FileInfo) -> HashMap<String, String> + Sync)) -> Option<Error> {
+        let generation = self.generation;
+        let mut metadata_per_drive: Vec<FileInfo> = vec![FileInfo::default(); generation.drives.len()];
+        for (index, drive) in generation.drives.iter().enumerate() {
+            if generation.disks[index].is_none() {
+                continue;
+            }
+            let mut drive = drive.clone();
+            if !drive.inline_data() {
+                drive.data = Default::default();
+            }
+            drive.metadata = metadata_of(&drive);
+            metadata_per_drive[index] = drive;
         }
-        let mut d = d.clone();
-        if !d.inline_data() {
-            d.data = Default::default();
-        }
-        d.metadata = meta(&d);
-        meta_arr[i] = d;
+        // The write assigns each drive its slot as erasure index: order the
+        // drives by the version's distribution first.
+        let (disks, metadata_per_drive) = shuffle_disks_and_parts_metadata(&generation.disks, &metadata_per_drive, self.file_info);
+        let write_quorum = self.file_info.write_quorum(self.erasure_objects.default_w_quorum() as isize) as i64;
+        let (_, error) = write_unique_file_info(self.ctx, &disks, MetaTarget { origbucket: "", bucket: self.bucket, prefix: self.object, quorum: write_quorum }, &metadata_per_drive).await;
+        error
     }
-    // The write assigns each drive its slot as erasure index: order the
-    // drives by the version's distribution first.
-    let (disks, meta_arr) = shuffle_disks_and_parts_metadata(&r#gen.disks, &meta_arr, file_info);
-    let (_, err) = write_unique_file_info(ctx, &disks, MetaTarget { origbucket: "", bucket: bucket, prefix: object, quorum: file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as i64 }, &meta_arr).await;
-    err
 }
 
 impl ErasureServerPools {
     // restoreLock is the object lock that restores and their status updates
     // share: the lock every write of the object takes.
     pub(crate) fn restore_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
-        let z = self;
-        z.new_object_ns_lock(bucket, object)
+        self.new_object_ns_lock(bucket, object)
     }
 }
 pub use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;

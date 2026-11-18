@@ -64,13 +64,7 @@ pub(crate) fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, su
 }
 
 pub(crate) fn get_resource_metric_description(sub_sys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
-    MetricDescription {
-        namespace: NODE_METRIC_NAMESPACE,
-        subsystem: sub_sys,
-        name: name,
-        help: help,
-        type_: GAUGE_METRIC,
-    }
+    MetricDescription::new(NODE_METRIC_NAMESPACE, sub_sys, name, help, GAUGE_METRIC)
 }
 
 pub(crate) fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -80,23 +74,16 @@ pub(crate) fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
-        let mut metrics: Vec<MetricV2> = vec![];
-
-        let sub_systems: Vec<MetricSubsystem> = vec![INTERFACE_SUBSYSTEM, MEM_SUBSYSTEM, DRIVE_SUBSYSTEM, CPU_SUBSYSTEM];
-        let _g = tele.resource_metrics_map_mu.read();
-        let rmm = tele.resource_metrics_map.read();
-        for sub_sys in sub_systems.iter() {
-            if let Some(stats) = rmm.get(sub_sys) {
-                let mut require_avg_max = true;
-                if *sub_sys == DRIVE_SUBSYSTEM {
-                    require_avg_max = false;
-                }
-                for m in stats.values() {
-                    metrics.extend(prepare_resource_metrics(tele, m, sub_sys.clone(), require_avg_max));
-                }
+        let _guard = tele.resource_metrics_map_mu.read();
+        let resource_metrics = tele.resource_metrics_map.read();
+        let mut metrics: Vec<MetricV2> = Vec::new();
+        for sub_system in [INTERFACE_SUBSYSTEM, MEM_SUBSYSTEM, DRIVE_SUBSYSTEM, CPU_SUBSYSTEM] {
+            let Some(stats) = resource_metrics.get(&sub_system) else { continue };
+            let require_avg_max = sub_system != DRIVE_SUBSYSTEM;
+            for resource_metric in stats.values() {
+                metrics.extend(prepare_resource_metrics(tele, resource_metric, sub_system.clone(), require_avg_max));
             }
         }
-
         metrics
     });
     Arc::new(mg)
@@ -104,5 +91,5 @@ pub(crate) fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
 
 // metricsResourceHandler is the prometheus handler for resource metrics
 pub fn metrics_resource_handler(tele: &'static TeleState) -> ScrapeSource {
-    metrics_http_handler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
+    metrics_http_handler(tele, |tele_state| tele_state.resource_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
 }

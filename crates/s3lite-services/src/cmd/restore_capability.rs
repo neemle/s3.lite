@@ -40,11 +40,7 @@ pub(crate) struct NativeRestoreUnreachableError {
 
 impl NativeRestoreUnreachableError {
     pub fn error(&self) -> String {
-        let e = self;
-        let mut server = "a server of the cluster".to_string();
-        if !e.server.is_empty() {
-            server = "server ".to_string() + &e.server;
-        }
+        let server = if self.server.is_empty() { "a server of the cluster".to_string() } else { format!("server {}", self.server) };
         format!("native restore is unavailable: {server} is not reachable, so it cannot be shown to have stopped an older restore")
     }
 
@@ -82,28 +78,25 @@ pub(crate) struct RestorePeerClient {
 #[async_trait]
 impl RestoreCapabilityPeer for RestorePeerClient {
     fn restore_server(&self) -> String {
-        let c = self;
-        c.peer_rest_client.as_ref().map_or_default(|p| p.host.string())
+        self.peer_rest_client.as_ref().map_or_default(|client| client.host.string())
     }
 
     fn restore_connection(&self) -> (String, bool) {
-        let c = self;
-        let Some(p) = &c.peer_rest_client else { return (String::new(), false) };
-        let connection = (p.grid_conn)();
+        let Some(client) = &self.peer_rest_client else { return (String::new(), false) };
+        let connection = (client.grid_conn)();
         let Some(connection) = connection else { return (String::new(), false) };
         let state = connection.stats();
         if state.connected == 0 {
             return (String::new(), false);
         }
         // Keys are compared by the position of their server.
-        let nanos = state.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
+        let nanos = state.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as i64);
         (format!("{}/{}", nanos, state.reconnect_count), true)
     }
 
     async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
-        let c = self;
-        let p = c.peer_rest_client.as_ref().unwrap();
-        let connection = (p.grid_conn)();
+        let client = self.peer_rest_client.as_ref().unwrap();
+        let connection = (client.grid_conn)();
         let Some(connection) = connection else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
         let response = RESTORE_CAPABILITY_RPC
             .call(
@@ -143,91 +136,75 @@ pub async fn native_restore_available(ilm: &IlmState, notify: &NotifyState, ctx:
     ilm.restore_capability.check(notify, ctx).await
 }
 
+/// The key of the current connection to each peer; a peer that is not connected is an error that names it.
+fn connection_keys(peers: &[Arc<dyn RestoreCapabilityPeer>]) -> Result<Vec<String>> {
+    peers
+        .iter()
+        .map(|peer| match peer.restore_connection() {
+            (key, true) => Ok(key),
+            (_, false) => Err(NativeRestoreUnreachableError { server: peer.restore_server() }.into()),
+        })
+        .collect()
+}
+
+/// Asks every peer, concurrently, whether it speaks the native restore protocol.
+async fn ask_peers(peers: &[Arc<dyn RestoreCapabilityPeer>], ctx: &Ctx) -> Vec<bool> {
+    let answers: Arc<parking_lot::Mutex<Vec<bool>>> = Arc::new(parking_lot::Mutex::new(vec![false; peers.len()]));
+    let mut questions = Vec::new();
+    for (peer_index, peer) in peers.iter().enumerate() {
+        let (peer, ctx, answers) = (peer.clone(), ctx.clone(), answers.clone());
+        questions.push(tokio::spawn(async move {
+            let version = peer.restore_capability(&ctx).await;
+            answers.lock()[peer_index] = version.is_ok_and(|version| version == NATIVE_RESTORE_CAPABILITY);
+        }));
+    }
+    for question in questions {
+        let _ = question.await;
+    }
+    let answers = answers.lock().clone();
+    answers
+}
+
 impl RestoreCapabilityGate {
+    /// Whether a positive answer for the same connections is still fresh.
+    fn answer_is_fresh(&self, keys: &[String]) -> bool {
+        let state = self.state.lock();
+        state.0.is_some_and(|checked| checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == state.1)
+    }
+
     pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
-        let g = self;
         // One deadline covers the wait for another check and the questions.
-        let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT); let cancel = ctx.clone();
-        // defer cancel()
-        let ended = |_ctx: &Ctx| -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
+        let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT);
+        let deadline = ctx.clone();
+        let _cancel = scopeguard::guard((), move |_| deadline.cancel());
+        let ended = || -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
         let _permit = tokio::select! {
-            p = g.turn.acquire() => p.unwrap(),
-            _ = ctx.cancelled() => {
-                cancel.cancel();
-                return Err(ended(&ctx));
-            }
+            permit = self.turn.acquire() => permit.unwrap(),
+            _ = ctx.cancelled() => return Err(ended()),
         };
 
         // Read the connections only now: one may have changed while this check
         // waited for another. A server that is not connected is named.
-        let peers = (g.peers)(notify);
-        let connections = || -> Result<Vec<String>> {
-            let mut keys: Vec<String> = vec![String::new(); peers.len()];
-            for (i, p) in peers.iter().enumerate() {
-                let (key, ok) = p.restore_connection();
-                if !ok {
-                    return Err(NativeRestoreUnreachableError { server: p.restore_server() }.into());
-                }
-                keys[i] = key;
-            }
-            Ok(keys)
-        };
-        let keys = match connections() {
-            Err(err) => {
-                *g.state.lock() = (None, Vec::new());
-                cancel.cancel();
-                return Err(err);
-            }
-            Ok(k) => k,
-        };
+        let peers = (self.peers)(notify);
+        let keys = connection_keys(&peers).inspect_err(|_| *self.state.lock() = (None, Vec::new()))?;
         if ctx.is_cancelled() {
-            cancel.cancel();
-            return Err(ended(&ctx));
+            return Err(ended());
         }
-        {
-            let st = g.state.lock();
-            if let Some(checked) = st.0
-                && checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == st.1 {
-                    cancel.cancel();
-                    return Ok(());
-                }
+        if self.answer_is_fresh(&keys) {
+            return Ok(());
         }
-        *g.state.lock() = (None, Vec::new());
-        let answers: Arc<parking_lot::Mutex<Vec<bool>>> = Arc::new(parking_lot::Mutex::new(vec![false; peers.len()]));
-        let mut wg = Vec::new();
-        for (i, p) in peers.iter().enumerate() {
-            let p = p.clone();
-            let ctx = ctx.clone();
-            let answers = answers.clone();
-            wg.push(tokio::spawn(async move {
-                let version = p.restore_capability(&ctx).await;
-                answers.lock()[i] = version.is_ok_and(|v| v == NATIVE_RESTORE_CAPABILITY);
-            }));
-        }
-        for h in wg {
-            let _ = h.await;
-        }
-        let answers = answers.lock().clone();
+        *self.state.lock() = (None, Vec::new());
+        let answers = ask_peers(&peers, &ctx).await;
         // An answer counts only for the connection it was asked on: a server
         // that reconnected meanwhile may be another binary.
-        let after = connections();
-        match after {
-            Err(err) => {
-                cancel.cancel();
-                return Err(err);
-            }
-            Ok(after) => {
-                if ctx.is_cancelled() {
-                    cancel.cancel();
-                    return Err(ended(&ctx));
-                } else if keys != after || answers.contains(&false) {
-                    cancel.cancel();
-                    return Err(anyhow::Error::new(NativeRestoreError::NativeRestoreUnsupported));
-                }
-            }
+        let keys_after = connection_keys(&peers)?;
+        if ctx.is_cancelled() {
+            return Err(ended());
         }
-        *g.state.lock() = (Some(std::time::Instant::now()), keys);
-        cancel.cancel();
+        if keys != keys_after || answers.contains(&false) {
+            return Err(anyhow::Error::new(NativeRestoreError::NativeRestoreUnsupported));
+        }
+        *self.state.lock() = (Some(std::time::Instant::now()), keys);
         Ok(())
     }
 }

@@ -11,6 +11,8 @@ use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
+use crate::domain::kernel::units;
+use rand::Rng;
 
  // encoding/gob
  // github.com/dustin/go-humanize
@@ -47,242 +49,244 @@ pub(crate) fn new_random_reader(size: usize) -> Box<dyn Read + Send> {
 }
 
 pub(crate) struct FirstByteRecorder {
-    pub t: Option<Instant>,
-    pub r: Box<dyn Read + Send>,
+    pub first_byte: Option<Instant>,
+    pub source: Box<dyn Read + Send>,
 }
 
 impl Read for FirstByteRecorder {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let f = self;
-        if f.t.is_some() || p.is_empty() {
-            return f.r.read(p);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.first_byte.is_some() || buffer.is_empty() {
+            return self.source.read(buffer);
         }
         // Read a single byte.
-        let n = f.r.read(&mut p[..1]);
-        if let Ok(n) = &n
-            && *n > 0 {
-                let t = Instant::now();
-                f.t = Some(t);
+        let read = self.source.read(&mut buffer[..1]);
+        if let Ok(count) = &read
+            && *count > 0 {
+                self.first_byte = Some(Instant::now());
             }
-        n
+        read
+    }
+}
+
+/// The client that drives a speed test: the server's own, or a signed one when root access is not permitted.
+fn speed_test_client(app: &AppState, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
+    let client = app.rt.srv_client.read().clone().unwrap();
+    if app.cfg.api_config.permit_root_access() {
+        return Ok(client);
+    }
+    let mut region = app.cfg.site.read().region();
+    if region.is_empty() {
+        region = "us-east-1".to_string();
+    }
+    Ok(Arc::new(s3c::new(
+        &app.rt.local_node_name.read(),
+        &s3c::Options {
+            creds: credentials::new_static_v4(&opts.creds.access_key, &opts.creds.secret_key, &opts.creds.session_token),
+            secure: app.rt.is_tls.load(Ordering::SeqCst),
+            transport: app.repl.remote_target_transport.read().clone(),
+            region,
+            max_retries: s3c::NO_RETRIES,
+            ..Default::default()
+        },
+    )?))
+}
+
+/// What the workers of one speed test share: the options, the object names, the counters and the first failure.
+struct SpeedTestRun {
+    opts: SpeedTestOpts,
+    object_name_prefix: String,
+    objects_per_worker: Vec<AtomicU64>,
+    bytes_written: AtomicU64,
+    bytes_read: AtomicU64,
+    failure_once: std::sync::Once,
+    failure: parking_lot::Mutex<String>,
+    upload_times: parking_lot::Mutex<admin_types::TimeDurations>,
+    download_times: parking_lot::Mutex<admin_types::TimeDurations>,
+    download_ttfb: parking_lot::Mutex<admin_types::TimeDurations>,
+}
+
+impl SpeedTestRun {
+    fn new(opts: SpeedTestOpts) -> SpeedTestRun {
+        SpeedTestRun {
+            object_name_prefix: path_join(&[SPEED_TEST, &must_get_uuid()]),
+            objects_per_worker: (0..opts.concurrency).map(|_| AtomicU64::new(0)).collect(),
+            opts,
+            bytes_written: AtomicU64::new(0),
+            bytes_read: AtomicU64::new(0),
+            failure_once: std::sync::Once::new(),
+            failure: parking_lot::Mutex::new(String::new()),
+            upload_times: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
+            download_times: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
+            download_ttfb: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
+        }
+    }
+
+    /// Ends the phase; the first error that is not the phase's own end is the failure of the test.
+    fn fail(&self, phase_ctx: &Ctx, error: &Error) {
+        if !context_canceled(phase_ctx) && !s3lite_ctx::is_canceled(error) {
+            self.failure_once.call_once(|| {
+                *self.failure.lock() = error.to_string();
+            });
+        }
+        phase_ctx.cancel();
+    }
+
+    fn object_name(&self, worker: usize, object_index: u64) -> String {
+        path_join(&[&self.object_name_prefix, &format!("{worker}/{object_index}")])
+    }
+
+    async fn upload_worker(&self, ctx: &Ctx, client: &s3c::Client, put_options: s3c::PutObjectOptions, worker: usize) {
+        loop {
+            // Go's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does not abort a
+            // request on its context, so the loop observes the deadline itself.
+            if context_canceled(ctx) {
+                return;
+            }
+            let started = Instant::now();
+            let reader = new_random_reader(self.opts.object_size as usize);
+            let object_name = self.object_name(worker, self.objects_per_worker[worker].load(Ordering::SeqCst));
+            let uploaded = client.put_object(ctx, s3lite_s3client::ObjectUpload::new(&self.opts.bucket_name, &object_name, s3lite_rt::io::BlockingRead(reader), self.opts.object_size as i64), put_options.clone()).await;
+            let info = match uploaded {
+                Ok(info) => info,
+                Err(error) => {
+                    self.fail(ctx, &error);
+                    return;
+                }
+            };
+            let response = started.elapsed();
+            self.bytes_written.fetch_add(info.size as u64, Ordering::SeqCst);
+            self.objects_per_worker[worker].fetch_add(1, Ordering::SeqCst);
+            self.upload_times.lock().push(response);
+        }
+    }
+
+    async fn run_uploads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
+        let put_options = s3c::PutObjectOptions {
+            // Bypass S3 API freeze
+            user_metadata: HashMap::from([(GLOBAL_OBJECT_PERF_USER_METADATA.to_string(), "true".to_string())]),
+            disable_content_sha256: !self.opts.enable_sha256,
+            disable_multipart: !self.opts.enable_multipart,
+            ..Default::default()
+        };
+        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.opts.concurrency as usize)
+            .map(|worker| {
+                let (run, ctx, client, put_options) = (self.clone(), ctx.clone(), client.clone(), put_options.clone());
+                tokio::spawn(async move { run.upload_worker(&ctx, &client, put_options, worker).await })
+            })
+            .collect();
+        for worker in workers {
+            let _ = worker.await;
+        }
+    }
+
+    /// Reads one downloaded object to its end, noting how long that took and when its first byte arrived.
+    fn drain_download(&self, object: impl Read + Send + 'static, started: Instant) -> Result<()> {
+        let mut recorder = FirstByteRecorder { first_byte: None, source: Box::new(object) };
+        let mut discard = xioutil::Discard;
+        let copied = xioutil::copy(&mut discard, &mut recorder).map_err(Error::from)?;
+        let response = started.elapsed();
+        let first_byte_delay = recorder.first_byte.map_or_default(|first_byte| first_byte.duration_since(started)); // Go: fbr.t.Sub(t)
+        // Only capture success criteria - do not
+        // have to capture failed reads, truncated
+        // reads etc.
+        self.bytes_read.fetch_add(copied as u64, Ordering::SeqCst);
+        self.download_times.lock().push(response);
+        self.download_ttfb.lock().push(first_byte_delay);
+        Ok(())
+    }
+
+    /// Starts the download of one object; none when it is gone, for the worker to go on with the next one.
+    async fn open_download(&self, ctx: &Ctx, core: &s3c::Core, get_options: &s3c::GetObjectOptions, object_name: &str) -> Result<Option<Box<dyn Read + Send>>> {
+        match core.get_object(ctx, &self.opts.bucket_name, object_name, get_options.clone()).await {
+            Ok((object, _, _)) => Ok(Some(Box::new(object))),
+            Err(error) => {
+                let not_found = s3lite_errkit::find::<_, s3c::ErrorResponse>(&error).is_some_and(|response| response.status_code == http_status(::http::StatusCode::NOT_FOUND));
+                if not_found { Ok(None) } else { Err(error) }
+            }
+        }
+    }
+
+    async fn download_worker(&self, ctx: &Ctx, core: &s3c::Core, get_options: s3c::GetObjectOptions, worker: usize) {
+        let mut object_index: u64 = 0;
+        if self.objects_per_worker[worker].load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        loop {
+            // see the uploads loop: the Rust client does not abort GetObject on the context deadline
+            if context_canceled(ctx) {
+                return;
+            }
+            if self.objects_per_worker[worker].load(Ordering::SeqCst) == object_index {
+                object_index = 0;
+            }
+            let started = Instant::now();
+            let object = match self.open_download(ctx, core, &get_options, &self.object_name(worker, object_index)).await {
+                Ok(Some(object)) => object,
+                Ok(None) => continue,
+                Err(error) => {
+                    self.fail(ctx, &error);
+                    return;
+                }
+            };
+            // r.Close() -- dropped with the recorder
+            if let Err(error) = self.drain_download(object, started) {
+                self.fail(ctx, &error);
+                return;
+            }
+            object_index += 1;
+        }
+    }
+
+    async fn run_downloads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
+        let mut get_options = s3c::GetObjectOptions::default();
+        get_options.set(GLOBAL_OBJECT_PERF_USER_METADATA, "true"); // Bypass S3 API freeze
+        let core = Arc::new(s3c::Core { client: (**client).clone() });
+        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.opts.concurrency as usize)
+            .map(|worker| {
+                let (run, ctx, core, get_options) = (self.clone(), ctx.clone(), core.clone(), get_options.clone());
+                tokio::spawn(async move { run.download_worker(&ctx, &core, get_options, worker).await })
+            })
+            .collect();
+        for worker in workers {
+            let _ = worker.await;
+        }
+    }
+
+    fn result(&self) -> SpeedTestResult {
+        SpeedTestResult {
+            uploads: self.bytes_written.load(Ordering::SeqCst),
+            downloads: self.bytes_read.load(Ordering::SeqCst),
+            upload_times: self.upload_times.lock().clone(),
+            download_times: self.download_times.lock().clone(),
+            download_ttfb: self.download_ttfb.lock().clone(),
+            error: self.failure.lock().clone(),
+            ..Default::default()
+        }
     }
 }
 
 // Runs the speedtest on local s3.lite process.
 pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> Result<SpeedTestResult> {
-    let _res = SpeedTestResult::default();
-    let obj_api = app.infra.object_layer();
-    if obj_api.is_none() {
+    if app.infra.object_layer().is_none() {
         return Err(PeerError::ServerNotInitialized.into());
     }
+    let client = speed_test_client(app, &opts)?;
+    let duration = opts.duration;
+    let run = Arc::new(SpeedTestRun::new(opts));
 
-    let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    let err_once = Arc::new(std::sync::Once::new());
-    let ret_error: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
-    let total_bytes_written = Arc::new(AtomicU64::new(0));
-    let total_bytes_read = Arc::new(AtomicU64::new(0));
-
-    let obj_count_per_thread: Arc<Vec<AtomicU64>> = Arc::new((0..opts.concurrency).map(|_| AtomicU64::new(0)).collect());
-
-    let uploads_ctx = ctx.with_timeout(opts.duration); let uploads_cancel = uploads_ctx.clone();
-    // defer uploadsCancel()
-
-    let obj_name_prefix = path_join(&[SPEED_TEST, &must_get_uuid()]);
-
-    let mut user_metadata: HashMap<String, String> = HashMap::new();
-    user_metadata.insert(GLOBAL_OBJECT_PERF_USER_METADATA.to_string(), "true".to_string()); // Bypass S3 API freeze
-    let popts = s3c::PutObjectOptions {
-        user_metadata: user_metadata,
-        disable_content_sha256: !opts.enable_sha256,
-        disable_multipart: !opts.enable_multipart,
-        ..Default::default()
-    };
-
-    let mut clnt = app.rt.srv_client.read().clone().unwrap();
-    if !app.cfg.api_config.permit_root_access() {
-        let mut region = app.cfg.site.read().region();
-        if region.is_empty() {
-            region = "us-east-1".to_string();
-        }
-        clnt = Arc::new(s3c::new(
-            &app.rt.local_node_name.read(),
-            &s3c::Options {
-                creds: credentials::new_static_v4(&opts.creds.access_key, &opts.creds.secret_key, &opts.creds.session_token),
-                secure: app.rt.is_tls.load(Ordering::SeqCst),
-                transport: app.repl.remote_target_transport.read().clone(),
-                region: region,
-                max_retries: s3c::NO_RETRIES,
-                ..Default::default()
-            },
-        )?);
-    }
-
-    let upload_times: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
-    let opts = Arc::new(opts);
-    for i in 0..opts.concurrency as usize {
-        let uploads_ctx = uploads_ctx.clone();
-        let uploads_cancel = uploads_cancel.clone();
-        let opts = opts.clone();
-        let clnt = clnt.clone();
-        let popts = popts.clone();
-        let obj_name_prefix = obj_name_prefix.clone();
-        let obj_count_per_thread = obj_count_per_thread.clone();
-        let total_bytes_written = total_bytes_written.clone();
-        let upload_times = upload_times.clone();
-        let err_once = err_once.clone();
-        let ret_error = ret_error.clone();
-        wg.push(tokio::spawn(async move {
-            loop {
-                // Go's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does not abort a
-                // request on its context, so the loop observes the deadline itself.
-                if context_canceled(&uploads_ctx) {
-                    return;
-                }
-                let t = Instant::now();
-                let reader = new_random_reader(opts.object_size as usize);
-                let tmp_obj_name = path_join(&[&obj_name_prefix, &format!("{}/{}", i, obj_count_per_thread[i].load(Ordering::SeqCst))]);
-                let info = clnt.put_object(&uploads_ctx, s3lite_s3client::ObjectUpload::new(&opts.bucket_name, &tmp_obj_name, s3lite_rt::io::BlockingRead(reader), opts.object_size as i64), popts.clone()).await;
-                let info = match info {
-                    Err(err) => {
-                        if !context_canceled(&uploads_ctx) && !s3lite_ctx::is_canceled(&err) {
-                            err_once.call_once(|| {
-                                *ret_error.lock() = err.to_string();
-                            });
-                        }
-                        uploads_cancel.cancel();
-                        return;
-                    }
-                    Ok(info) => info,
-                };
-                let response = t.elapsed();
-                total_bytes_written.fetch_add(info.size as u64, Ordering::SeqCst);
-                obj_count_per_thread[i].fetch_add(1, Ordering::SeqCst);
-                upload_times.lock().push(response);
-            }
-        }));
-    }
-    for h in wg.drain(..) {
-        let _ = h.await;
-    }
-
-    let upload_times_snapshot = upload_times.lock().clone();
+    let uploads_ctx = ctx.with_timeout(duration);
+    run.run_uploads(&uploads_ctx, &client).await;
     // We already saw write failures, no need to proceed into read's
-    if !(*ret_error.lock()).is_empty() {
-        return Ok(SpeedTestResult {
-            uploads: total_bytes_written.load(Ordering::SeqCst),
-            downloads: total_bytes_read.load(Ordering::SeqCst),
-            upload_times: upload_times_snapshot,
-            error: ret_error.lock().clone(),
-            ..Default::default()
-        });
+    if !run.failure.lock().is_empty() {
+        uploads_ctx.cancel();
+        return Ok(run.result());
     }
 
-    let downloads_ctx = ctx.with_timeout(opts.duration); let downloads_cancel = downloads_ctx.clone();
-    // defer downloadsCancel()
-
-    let mut gopts = s3c::GetObjectOptions::default();
-    gopts.set(GLOBAL_OBJECT_PERF_USER_METADATA, "true"); // Bypass S3 API freeze
-
-    let download_times: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
-    let download_ttfb: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
-
-    let c = Arc::new(s3c::Core { client: (*clnt).clone() });
-    for i in 0..opts.concurrency as usize {
-        let downloads_ctx = downloads_ctx.clone();
-        let downloads_cancel = downloads_cancel.clone();
-        let opts = opts.clone();
-        let c = c.clone();
-        let gopts = gopts.clone();
-        let obj_name_prefix = obj_name_prefix.clone();
-        let obj_count_per_thread = obj_count_per_thread.clone();
-        let total_bytes_read = total_bytes_read.clone();
-        let download_times = download_times.clone();
-        let download_ttfb = download_ttfb.clone();
-        let err_once = err_once.clone();
-        let ret_error = ret_error.clone();
-        wg.push(tokio::spawn(async move {
-            let mut j: u64 = 0;
-            if obj_count_per_thread[i].load(Ordering::SeqCst) == 0 {
-                return;
-            }
-            loop {
-                // see the uploads loop: the Rust client does not abort GetObject on the context deadline
-                if context_canceled(&downloads_ctx) {
-                    return;
-                }
-                if obj_count_per_thread[i].load(Ordering::SeqCst) == j {
-                    j = 0;
-                }
-                let tmp_obj_name = path_join(&[&obj_name_prefix, &format!("{i}/{j}")]);
-                let t = Instant::now();
-
-                let r = c.get_object(&downloads_ctx, &opts.bucket_name, &tmp_obj_name, gopts.clone()).await;
-                let r = match r {
-                    Err(err) => {
-                        if let Some(err_resp) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err)
-                            && err_resp.status_code == http_status(::http::StatusCode::NOT_FOUND) {
-                                continue;
-                            }
-                        if !context_canceled(&downloads_ctx) && !s3lite_ctx::is_canceled(&err) {
-                            err_once.call_once(|| {
-                                *ret_error.lock() = err.to_string();
-                            });
-                        }
-                        downloads_cancel.cancel();
-                        return;
-                    }
-                    Ok((r, _, _)) => r,
-                };
-                let mut fbr = FirstByteRecorder {
-                    t: None,
-                    r: Box::new(r),
-                };
-                let mut discard = xioutil::Discard;
-                let n = xioutil::copy(&mut discard, &mut fbr);
-                // r.Close() -- dropped with fbr
-                if let Ok(n) = &n {
-                    let response = t.elapsed();
-                    let ttfb = fbr.t.map_or_default(|ft| ft.duration_since(t)); // Go: fbr.t.Sub(t)
-                    // Only capture success criteria - do not
-                    // have to capture failed reads, truncated
-                    // reads etc.
-                    total_bytes_read.fetch_add(*n as u64, Ordering::SeqCst);
-                    download_times.lock().push(response);
-                    download_ttfb.lock().push(ttfb);
-                }
-                if let Err(err) = n {
-                    let err: Error = err.into();
-                    if !context_canceled(&downloads_ctx) && !s3lite_ctx::is_canceled(&err) {
-                        err_once.call_once(|| {
-                            *ret_error.lock() = err.to_string();
-                        });
-                    }
-                    downloads_cancel.cancel();
-                    return;
-                }
-                j += 1;
-            }
-        }));
-    }
-    for h in wg.drain(..) {
-        let _ = h.await;
-    }
-
-    uploads_cancel.cancel();
-    downloads_cancel.cancel();
-    let ret_error_v = ret_error.lock().clone();
-    let upload_times_v = upload_times.lock().clone();
-    let download_times_v = download_times.lock().clone();
-    let download_ttfbv = download_ttfb.lock().clone();
-    Ok(SpeedTestResult {
-        uploads: total_bytes_written.load(Ordering::SeqCst),
-        downloads: total_bytes_read.load(Ordering::SeqCst),
-        upload_times: upload_times_v,
-        download_times: download_times_v,
-        download_ttfb: download_ttfbv,
-        error: ret_error_v,
-        ..Default::default()
-    })
+    let downloads_ctx = ctx.with_timeout(duration);
+    run.run_downloads(&downloads_ctx, &client).await;
+    uploads_ctx.cancel();
+    downloads_ctx.cancel();
+    Ok(run.result())
 }
 
 // To collect RX stats during "the net speed test"
@@ -301,57 +305,64 @@ pub struct NetPerfRX {
 
 impl NetPerfRX {
     pub fn open_connection(&self) {
-        let n = self;
-        let _g = n.rw_mutex.write();
-        n.active_connections.fetch_add(1, Ordering::SeqCst);
-        n.rx.store(0, Ordering::SeqCst);
-        *n.last_to_connect.lock() = Timestamp::now();
+        let _g = self.rw_mutex.write();
+        self.active_connections.fetch_add(1, Ordering::SeqCst);
+        self.rx.store(0, Ordering::SeqCst);
+        *self.last_to_connect.lock() = Timestamp::now();
     }
 
     pub fn disconnect(&self) {
-        let n = self;
-        let _g = n.rw_mutex.write();
-        n.active_connections.fetch_sub(1, Ordering::SeqCst);
+        let _g = self.rw_mutex.write();
+        self.active_connections.fetch_sub(1, Ordering::SeqCst);
         // time.Time.IsZero
-        if msgp::time_is_go_zero(&n.first_to_disconnect.lock()) {
-            n.rx_sample.store(n.rx.load(Ordering::SeqCst), Ordering::SeqCst);
-            *n.first_to_disconnect.lock() = Timestamp::now();
+        if msgp::time_is_go_zero(&self.first_to_disconnect.lock()) {
+            self.rx_sample.store(self.rx.load(Ordering::SeqCst), Ordering::SeqCst);
+            *self.first_to_disconnect.lock() = Timestamp::now();
         }
     }
 
     pub(crate) fn active_connections(&self) -> u64 {
-        let n = self;
-        let _g = n.rw_mutex.read();
-        n.active_connections.load(Ordering::SeqCst)
+        let _g = self.rw_mutex.read();
+        self.active_connections.load(Ordering::SeqCst)
+    }
+
+    /// The RX bytes and the time between the last peer to connect and the first one to disconnect.
+    pub(crate) fn sample(&self) -> (f64, chrono::Duration) {
+        (self.rx_sample.load(Ordering::SeqCst) as f64, *self.first_to_disconnect.lock() - *self.last_to_connect.lock())
     }
 
     pub fn reset(&self) {
-        let n = self;
-        let _g = n.rw_mutex.write();
-        n.rx.store(0, Ordering::SeqCst);
-        n.rx_sample.store(0, Ordering::SeqCst);
-        *n.last_to_connect.lock() = Timestamp::default();
-        *n.first_to_disconnect.lock() = Timestamp::default();
+        let _g = self.rw_mutex.write();
+        self.rx.store(0, Ordering::SeqCst);
+        self.rx_sample.store(0, Ordering::SeqCst);
+        *self.last_to_connect.lock() = Timestamp::default();
+        *self.first_to_disconnect.lock() = Timestamp::default();
     }
 }
 
 // Reader to read random data.
 pub(crate) struct NetperfReader {
-    pub n: AtomicU64,
+    pub bytes_sent: AtomicU64,
     pub eof: tokio_util::sync::CancellationToken, // chan struct{}, closed to signal EOF
     pub buf: Vec<u8>,
 }
 
 impl NetperfReader {
+    /// A reader over a buffer of random data.
+    pub(crate) fn random() -> Arc<NetperfReader> {
+        let mut buf = vec![0u8; 128 * units::KIB as usize];
+        rand::rng().fill_bytes(&mut buf);
+        Arc::new(NetperfReader { bytes_sent: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf })
+    }
+
     pub fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
-        let m = self;
-        if m.eof.is_cancelled() {
+        if self.eof.is_cancelled() {
             return Ok(0); // io.EOF
         }
-        let n = std::cmp::min(bytes.len(), m.buf.len());
-        bytes[..n].copy_from_slice(&m.buf[..n]);
-        m.n.fetch_add(n as u64, Ordering::SeqCst);
-        Ok(n)
+        let count = std::cmp::min(bytes.len(), self.buf.len());
+        bytes[..count].copy_from_slice(&self.buf[..count]);
+        self.bytes_sent.fetch_add(count as u64, Ordering::SeqCst);
+        Ok(count)
     }
 }
 

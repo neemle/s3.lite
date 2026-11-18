@@ -6,183 +6,84 @@ use std::sync::atomic::Ordering;
 use crate::internal::rest;
 use super::*;
 
+/// The per-API request counters of the whole server (`stats` maps an API to its count).
+fn server_api_metrics(http_stats: &ServerHTTPStats) -> Vec<MetricV2> {
+    let per_api = [
+        (get_s3_requests_in_flight_md(), &http_stats.current_s3_requests),
+        (get_s3_requests_total_md(), &http_stats.total_s3_requests),
+        (get_s3_requests_errors_md(), &http_stats.total_s3_errors),
+        (get_s3_requests5xx_errors_md(), &http_stats.total_s35xx_errors),
+        (get_s3_requests4xx_errors_md(), &http_stats.total_s34xx_errors),
+        (get_s3_requests_canceled_md(), &http_stats.total_s3_canceled),
+    ];
+    per_api
+        .into_iter()
+        .flat_map(|(description, stats)| stats.api_stats.iter().map(move |(api, value)| MetricV2::of(description.clone(), *value as f64).labelled([("api", api.clone())])).collect::<Vec<_>>())
+        .collect()
+}
+
+/// The HTTP metrics of the server: the rejected and queued requests, then the per-API counters.
+fn server_http_metrics(tele: &TeleState) -> Vec<MetricV2> {
+    let http_stats = tele.http_stats.to_server_http_stats(true);
+    let mut metrics = vec![
+        MetricV2::of(get_s3_rejected_auth_requests_total_md(), http_stats.total_s3_rejected_auth as f64),
+        MetricV2::of(get_s3_rejected_timestamp_requests_total_md(), http_stats.total_s3_rejected_time as f64),
+        MetricV2::of(get_s3_rejected_header_requests_total_md(), http_stats.total_s3_rejected_header as f64),
+        MetricV2::of(get_s3_rejected_invalid_requests_total_md(), http_stats.total_s3_rejected_invalid as f64),
+        MetricV2::of(get_s3_requests_in_queue_md(), http_stats.s3_requests_in_queue as f64),
+        MetricV2::of(get_incoming_s3_requests_md(), http_stats.s3_requests_incoming as f64),
+    ];
+    metrics.extend(server_api_metrics(&http_stats));
+    metrics
+}
+
+/// The traffic and the per-API request counters of the buckets with the most traffic.
+fn bucket_http_metrics(tele: &TeleState) -> Vec<MetricV2> {
+    let mut metrics: Vec<MetricV2> = Vec::new();
+    // If we have too many, limit them
+    let connection_stats = tele.bucket_conn_stats.get_s3_in_out_bytes().unwrap_or_default();
+    let mut buckets = map_keys_sorted(&connection_stats);
+    buckets.truncate(std::cmp::min(V2_METRICS_MAX_BUCKETS, buckets.len()));
+
+    for bucket in buckets.iter() {
+        let traffic = &connection_stats[bucket];
+        if traffic.in_ > 0 {
+            metrics.push(MetricV2::of(get_bucket_traffic_received_bytes(), traffic.in_ as f64).labelled([("bucket", bucket.clone())]));
+        }
+        if traffic.out > 0 {
+            metrics.push(MetricV2::of(get_bucket_traffic_sent_bytes(), traffic.out as f64).labelled([("bucket", bucket.clone())]));
+        }
+
+        let http_stats = tele.bucket_http_stats.load(bucket);
+        let per_api = [
+            (get_bucket_s3_requests_in_flight_md(), http_stats.current_s3_requests.load(true)),
+            (get_bucket_s3_requests_total_md(), http_stats.total_s3_requests.load(true)),
+            (get_bucket_s3_requests_canceled_md(), http_stats.total_s3_canceled.load(true)),
+            (get_bucket_s3_requests4xx_errors_md(), http_stats.total_s34xx_errors.load(true)),
+            (get_bucket_s3_requests5xx_errors_md(), http_stats.total_s35xx_errors.load(true)),
+        ];
+        for (description, counts) in per_api.iter() {
+            for (api, value) in counts.iter() {
+                metrics.push(MetricV2::of(description.clone(), *value as f64).labelled([("bucket", bucket.clone()), ("api", api.clone())]));
+            }
+        }
+    }
+    metrics
+}
+
 pub(crate) fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
         ..Default::default()
     };
     // Go closure reads mg.metricsGroupOpts.bucketOnly
-    let mg_metrics_group_opts = options;
-    mg.register_read(app, move |_ctx: Ctx| async move {
-        let mut metrics: Vec<MetricV2> = Vec::new();
-        if !mg_metrics_group_opts.bucket_only {
-            let http_stats = tele.http_stats.to_server_http_stats(true);
-            metrics = Vec::with_capacity(3 +
-                http_stats.current_s3_requests.api_stats.len() +
-                http_stats.total_s3_requests.api_stats.len() +
-                http_stats.total_s3_errors.api_stats.len() +
-                http_stats.total_s35xx_errors.api_stats.len() +
-                http_stats.total_s34xx_errors.api_stats.len());
-            metrics.push(MetricV2 {
-                description: get_s3_rejected_auth_requests_total_md(),
-                value: http_stats.total_s3_rejected_auth as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_s3_rejected_timestamp_requests_total_md(),
-                value: http_stats.total_s3_rejected_time as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_s3_rejected_header_requests_total_md(),
-                value: http_stats.total_s3_rejected_header as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_s3_rejected_invalid_requests_total_md(),
-                value: http_stats.total_s3_rejected_invalid as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_s3_requests_in_queue_md(),
-                value: http_stats.s3_requests_in_queue as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_incoming_s3_requests_md(),
-                value: http_stats.s3_requests_incoming as f64,
-                ..Default::default()
-            });
-
-            for (api, value) in http_stats.current_s3_requests.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests_in_flight_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            for (api, value) in http_stats.total_s3_requests.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests_total_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            for (api, value) in http_stats.total_s3_errors.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests_errors_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            for (api, value) in http_stats.total_s35xx_errors.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests5xx_errors_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            for (api, value) in http_stats.total_s34xx_errors.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests4xx_errors_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            for (api, value) in http_stats.total_s3_canceled.api_stats.iter() {
-                metrics.push(MetricV2 {
-                    description: get_s3_requests_canceled_md(),
-                    value: *value as f64,
-                    variable_labels: HashMap::from([("api".to_string(), api.clone())]),
-                    ..Default::default()
-                });
-            }
-            return metrics;
-        }
-
-        // If we have too many, limit them
-        let b_conn_stats = tele.bucket_conn_stats.get_s3_in_out_bytes().unwrap_or_default();
-        let mut buckets = map_keys_sorted(&b_conn_stats);
-        buckets.truncate(std::cmp::min(V2_METRICS_MAX_BUCKETS, buckets.len()));
-
-        for bucket in buckets.iter() {
-            let in_out = &b_conn_stats[bucket];
-            let recv_bytes = in_out.in_;
-            if recv_bytes > 0 {
-                metrics.push(MetricV2 {
-                    description: get_bucket_traffic_received_bytes(),
-                    value: recv_bytes as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                    ..Default::default()
-                });
-            }
-            let sent_bytes_ = in_out.out;
-            if sent_bytes_ > 0 {
-                metrics.push(MetricV2 {
-                    description: get_bucket_traffic_sent_bytes(),
-                    value: sent_bytes_ as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone())]),
-                    ..Default::default()
-                });
-            }
-
-            let http_stats = tele.bucket_http_stats.load(bucket);
-            for (k, v) in http_stats.current_s3_requests.load(true).iter() {
-                metrics.push(MetricV2 {
-                    description: get_bucket_s3_requests_in_flight_md(),
-                    value: *v as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("api".to_string(), k.clone())]),
-                    ..Default::default()
-                });
-            }
-
-            for (k, v) in http_stats.total_s3_requests.load(true).iter() {
-                metrics.push(MetricV2 {
-                    description: get_bucket_s3_requests_total_md(),
-                    value: *v as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("api".to_string(), k.clone())]),
-                    ..Default::default()
-                });
-            }
-
-            for (k, v) in http_stats.total_s3_canceled.load(true).iter() {
-                metrics.push(MetricV2 {
-                    description: get_bucket_s3_requests_canceled_md(),
-                    value: *v as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("api".to_string(), k.clone())]),
-                    ..Default::default()
-                });
-            }
-
-            for (k, v) in http_stats.total_s34xx_errors.load(true).iter() {
-                metrics.push(MetricV2 {
-                    description: get_bucket_s3_requests4xx_errors_md(),
-                    value: *v as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("api".to_string(), k.clone())]),
-                    ..Default::default()
-                });
-            }
-
-            for (k, v) in http_stats.total_s35xx_errors.load(true).iter() {
-                metrics.push(MetricV2 {
-                    description: get_bucket_s3_requests5xx_errors_md(),
-                    value: *v as f64,
-                    variable_labels: HashMap::from([("bucket".to_string(), bucket.clone()), ("api".to_string(), k.clone())]),
-                    ..Default::default()
-                });
-            }
-        }
-
-        metrics
+    let bucket_only = options.bucket_only;
+    group.register_read(app, move |_ctx: Ctx| async move {
+        if bucket_only { bucket_http_metrics(tele) } else { server_http_metrics(tele) }
     });
-    Arc::new(mg)
+    Arc::new(group)
 }
 
 pub(crate) fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -196,160 +97,92 @@ pub(crate) fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2>
         let conn_stats = tele.conn_stats.to_server_conn_stats();
         let rpc_stats = rest::get_rpc_stats();
         if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-            metrics.push(MetricV2 {
-                description: get_internode_failed_requests(),
-                value: rpc_stats.errs as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_internode_tcp_dial_timeout(),
-                value: rpc_stats.dial_errs as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_internode_tcp_avg_duration(),
-                value: rpc_stats.dial_avg_duration as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_inter_node_sent_bytes_md(),
-                value: conn_stats.internode_output_bytes as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                description: get_inter_node_received_bytes_md(),
-                value: conn_stats.internode_input_bytes as f64,
-                ..Default::default()
-            });
+            metrics.push(MetricV2::of(get_internode_failed_requests(), rpc_stats.errs as f64));
+            metrics.push(MetricV2::of(get_internode_tcp_dial_timeout(), rpc_stats.dial_errs as f64));
+            metrics.push(MetricV2::of(get_internode_tcp_avg_duration(), rpc_stats.dial_avg_duration as f64));
+            metrics.push(MetricV2::of(get_inter_node_sent_bytes_md(), conn_stats.internode_output_bytes as f64));
+            metrics.push(MetricV2::of(get_inter_node_received_bytes_md(), conn_stats.internode_input_bytes as f64));
         }
-        metrics.push(MetricV2 {
-            description: get_s3_sent_bytes_md(),
-            value: conn_stats.s3_output_bytes as f64,
-            ..Default::default()
-        });
-        metrics.push(MetricV2 {
-            description: get_s3_received_bytes_md(),
-            value: conn_stats.s3_input_bytes as f64,
-            ..Default::default()
-        });
+        metrics.push(MetricV2::of(get_s3_sent_bytes_md(), conn_stats.s3_output_bytes as f64));
+        metrics.push(MetricV2::of(get_s3_received_bytes_md(), conn_stats.s3_input_bytes as f64));
         metrics
     });
     Arc::new(mg)
 }
 
+/// Adds the counts of `counts` to the running `totals`, per bucket of the histogram.
+fn add_histogram(totals: &mut HashMap<String, u64>, counts: &HashMap<String, u64>) {
+    for (range, count) in counts.iter() {
+        *totals.entry(range.clone()).or_insert(0) += *count;
+    }
+}
+
+/// The totals over all buckets of a data usage scan.
+#[derive(Default)]
+pub(crate) struct ClusterUsage {
+    pub size: u64,
+    pub objects_count: u64,
+    pub versions_count: u64,
+    pub delete_markers_count: u64,
+    pub buckets_count: u64,
+    pub object_sizes_histogram: HashMap<String, u64>,
+    pub object_versions_histogram: HashMap<String, u64>,
+}
+
+impl ClusterUsage {
+    pub(crate) fn of(data_usage_info: &DataUsageInfo) -> ClusterUsage {
+        let mut totals = ClusterUsage { buckets_count: data_usage_info.buckets_usage.len() as u64, ..Default::default() };
+        for usage in data_usage_info.buckets_usage.values() {
+            totals.size += usage.size;
+            totals.objects_count += usage.objects_count;
+            totals.versions_count += usage.versions_count;
+            totals.delete_markers_count += usage.delete_markers_count;
+            add_histogram(&mut totals.object_sizes_histogram, &usage.object_sizes_histogram);
+            add_histogram(&mut totals.object_versions_histogram, &usage.object_versions_histogram);
+        }
+        totals
+    }
+}
+
+/// The totals over all buckets of a data usage scan, as metrics.
+fn cluster_usage_metrics(data_usage_info: &DataUsageInfo) -> Vec<MetricV2> {
+    let totals = ClusterUsage::of(data_usage_info);
+    vec![
+        MetricV2::of(get_cluster_usage_total_bytes_md(), totals.size as f64),
+        MetricV2::of(get_cluster_usage_objects_total_md(), totals.objects_count as f64),
+        MetricV2::of(get_cluster_usage_versions_total_md(), totals.versions_count as f64),
+        MetricV2::of(get_cluster_usage_delete_markers_total_md(), totals.delete_markers_count as f64),
+        MetricV2::histogram(get_cluster_object_distribution_md(), "range", totals.object_sizes_histogram),
+        MetricV2::histogram(get_cluster_object_versions_md(), "range", totals.object_versions_histogram),
+        MetricV2::of(get_cluster_buckets_total_md(), totals.buckets_count as f64),
+    ]
+}
+
 pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
-    let mut mg = MetricsGroupV2 {
+    let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
         ..Default::default()
     };
-    mg.register_read(app, move |ctx: Ctx| async move {
-        let mut metrics: Vec<MetricV2> = Vec::new();
-        let Some(obj_layer) = app.infra.object_layer() else { return metrics };
+    group.register_read(app, move |ctx: Ctx| async move {
+        let Some(obj_layer) = app.infra.object_layer() else { return Vec::new() };
 
-        metrics = Vec::with_capacity(50);
         let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer).await {
-            Ok(v) => v,
+            Ok(data_usage_info) => data_usage_info,
             Err(error) => {
                 metrics_log_if(&ctx, error, &[]);
-                return metrics;
+                return Vec::new();
             }
         };
 
         // data usage has not captured any data yet.
         if data_usage_info.last_update.is_zero() {
-            return metrics;
+            return Vec::new();
         }
 
-        metrics.push(MetricV2 {
-            description: get_usage_last_scan_activity_md(),
-            value: time_since_nanos(data_usage_info.last_update),
-            ..Default::default()
-        });
-
-        let mut cluster_size: u64 = 0;
-        let mut cluster_buckets: u64 = 0;
-        let mut cluster_objects_count: u64 = 0;
-        let mut cluster_versions_count: u64 = 0;
-        let mut cluster_delete_markers_count: u64 = 0;
-
-        let mut cluster_object_sizes_histogram: HashMap<String, u64> = HashMap::new();
-        let mut cluster_versions_histogram: HashMap<String, u64> = HashMap::new();
-        for usage in data_usage_info.buckets_usage.values() {
-            cluster_buckets += 1;
-            cluster_size += usage.size;
-            cluster_objects_count += usage.objects_count;
-            cluster_versions_count += usage.versions_count;
-            cluster_delete_markers_count += usage.delete_markers_count;
-            for (k, v) in usage.object_sizes_histogram.iter() {
-                match cluster_object_sizes_histogram.get(k).copied() {
-                    None => {
-                        cluster_object_sizes_histogram.insert(k.clone(), *v);
-                    }
-                    Some(mut v1) => {
-                        v1 += *v;
-                        cluster_object_sizes_histogram.insert(k.clone(), v1);
-                    }
-                }
-            }
-            for (k, v) in usage.object_versions_histogram.iter() {
-                match cluster_versions_histogram.get(k).copied() {
-                    None => {
-                        cluster_versions_histogram.insert(k.clone(), *v);
-                    }
-                    Some(mut v1) => {
-                        v1 += *v;
-                        cluster_versions_histogram.insert(k.clone(), v1);
-                    }
-                }
-            }
-        }
-
-        metrics.push(MetricV2 {
-            description: get_cluster_usage_total_bytes_md(),
-            value: cluster_size as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_usage_objects_total_md(),
-            value: cluster_objects_count as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_usage_versions_total_md(),
-            value: cluster_versions_count as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_usage_delete_markers_total_md(),
-            value: cluster_delete_markers_count as f64,
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_object_distribution_md(),
-            histogram: cluster_object_sizes_histogram,
-            histogram_bucket_label: "range".to_string(),
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_object_versions_md(),
-            histogram: cluster_versions_histogram,
-            histogram_bucket_label: "range".to_string(),
-            ..Default::default()
-        });
-
-        metrics.push(MetricV2 {
-            description: get_cluster_buckets_total_md(),
-            value: cluster_buckets as f64,
-            ..Default::default()
-        });
-
+        let mut metrics = vec![MetricV2::of(get_usage_last_scan_activity_md(), time_since_nanos(data_usage_info.last_update))];
+        metrics.extend(cluster_usage_metrics(&data_usage_info));
         metrics
     });
-    Arc::new(mg)
+    Arc::new(group)
 }

@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use tokio::sync::mpsc;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use crate::admin_types;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
@@ -13,126 +11,65 @@ impl NotificationSys {
 
     // GetLastDayTierStats fetches per-tier stats of the last 24hrs from all peers
     pub async fn get_last_day_tier_stats(&self, ctx: &Ctx) -> DailyAllTierStats {
-        let sys = self;
-        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.all_peer_clients.len())));
-        let last_day_stats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new(default_vec(sys.all_peer_clients.len())));
-        let mut wg = tokio::task::JoinSet::new();
-        for index in 0..sys.peer_clients.len() {
-            if sys.peer_clients[index].is_none() {
-                continue;
-            }
-            let (client, ctx2, errs2, last_day_stats2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), errs.clone(), last_day_stats.clone());
-            wg.spawn(async move {
-                match client.get_last_day_tier_stats(&ctx2).await {
-                    Ok(v) => {
-                        last_day_stats2.lock().unwrap()[index] = v;
-                    }
-                    Err(e) => {
-                        errs2.lock().unwrap()[index] = Some(e);
-                    }
-                }
-            });
-        }
-
-        while wg.join_next().await.is_some() {}
+        let peer_ctx = ctx.clone();
+        let replies = self.gather_from_peers(move |client| {
+            let ctx = peer_ctx.clone();
+            Box::pin(async move { Some(client.get_last_day_tier_stats(&ctx).await) })
+        }).await;
         let mut merged = self.app.ilm.transition_state.read().as_ref().unwrap().get_daily_all_tier_stats();
-        let errs = std::mem::take(&mut *errs.lock().unwrap());
-        let last_day_stats = std::mem::take(&mut *last_day_stats.lock().unwrap());
-        for (i, stat) in last_day_stats.into_iter().enumerate() {
-            if let Some(e) = &errs[i] {
-                peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {e}")), &sys.peer_clients[i].as_ref().unwrap().host.string(), &[]);
-                continue;
+        for (index, reply) in replies.into_iter().enumerate() {
+            match reply {
+                None => {}
+                Some(Ok(stats)) => merged.merge(&stats),
+                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].as_ref().unwrap().host.string(), &[]),
             }
-            merged.merge(&stat);
         }
         merged
     }
 
     // GetReplicationMRF - Get replication MRF from all peers.
     pub async fn get_replication_mrf(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
-        let sys = self;
-        let g = errgroup::with_n_errs(sys.peer_clients.len());
-        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
-        for (index, client) in sys.peer_clients.iter().enumerate() {
+        let group = errgroup::with_n_errs(self.peer_clients.len());
+        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
+        for (index, client) in self.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
-            let host = client.host.string();
-            if host != node && node != "all" {
+            if client.host.string() != node && node != "all" {
                 continue;
             }
-            let (client, ctx2, bucket2, peer_channels2) = (client.clone(), ctx.clone(), bucket.to_string(), peer_channels.clone());
-            g.go(async move {
-                let ch = client.get_replication_mrf(&ctx2, &bucket2).await?;
-                peer_channels2.lock().unwrap()[index] = Some(ch);
+            let (client, call_ctx, peer_bucket, peer_channels) = (client.clone(), ctx.clone(), bucket.to_string(), peer_channels.clone());
+            group.go(async move {
+                let channel = client.get_replication_mrf(&call_ctx, &peer_bucket).await?;
+                peer_channels.lock().unwrap()[index] = Some(channel);
                 Ok(())
             }, index);
         }
-        let (mrf_ch, mrf_ch_rx) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
-        let mut wg = tokio::task::JoinSet::new();
+        let errs = group.wait().await;
+        let peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
 
-        let mut peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
-        for (index, error) in g.wait().await.iter().enumerate() {
-            if let Some(error) = error {
-                if sys.peer_clients[index].is_some() {
-                    let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
-                        &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
-                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(error), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
-                } else {
-                    peers_log_once_if(ctx, Some(error), "peer-offline", &[]);
-                }
-                continue;
+        let (sender, receiver) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
+        let mut forwarders = self.forward_peer_streams(ctx, peer_channels, &errs, &sender);
+        forwarders.spawn(local_replication_mrf(self.app, ctx.clone(), bucket.to_string(), node.to_string(), sender.clone()));
+        close_when_done(forwarders, sender);
+        Ok(receiver)
+    }
+}
+
+/// Sends the replication MRF of this node, when the node filter asks for it.
+async fn local_replication_mrf(app: &'static AppState, ctx: Ctx, bucket: String, node: String, sender: mpsc::Sender<admin_types::ReplicationMRF>) {
+    if node != "all" && node != app.rt.local_node_name.read().as_str() {
+        return;
+    }
+    let Ok(mut mrf) = app.repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await else {
+        return;
+    };
+    while let Some(entry) = mrf.recv().await {
+        tokio::select! {
+            _ = ctx.cancelled() => {
+                return;
             }
-            let Some(mut peer_channel) = peer_channels[index].take() else {
-                // channel never set: peer was skipped by the node filter
-                continue;
-            };
-            let (ctx, mrf_ch) = (ctx.clone(), mrf_ch.clone());
-            wg.spawn(async move {
-                loop {
-                    tokio::select! {
-                        m = peer_channel.recv() => {
-                            let Some(m) = m else {
-                                return;
-                            };
-                            tokio::select! {
-                                _ = ctx.cancelled() => {
-                                    return;
-                                }
-                                _ = mrf_ch.send(m) => {}
-                            }
-                        }
-                        _ = ctx.cancelled() => {
-                            return;
-                        }
-                    }
-                }
-            });
+            _ = sender.send(entry) => {}
         }
-        let (ctx2, bucket2, node2, mrf_ch2) = (ctx.clone(), bucket.to_string(), node.to_string(), mrf_ch.clone());
-        let app = self.app;
-        wg.spawn(async move {
-            // func(ch chan admin_types.ReplicationMRF) error
-            let _res: Result<()> = async {
-                if node2 != "all" && node2 != app.rt.local_node_name.read().as_str() {
-                    return Ok(());
-                }
-                let mut m_ch = app.repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx2, &bucket2).await?;
-                while let Some(e) = m_ch.recv().await {
-                    tokio::select! {
-                        _ = ctx2.cancelled() => {
-                            return Ok(());
-                        }
-                        _ = mrf_ch2.send(e) => {}
-                    }
-                }
-                Ok(())
-            }.await;
-        });
-        tokio::spawn(async move {
-            while wg.join_next().await.is_some() {}
-            xioutil::safe_close(Some(mrf_ch));
-        });
-        Ok(mrf_ch_rx)
     }
 }

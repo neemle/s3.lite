@@ -25,24 +25,24 @@ pub(crate) static MEM_SHARED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| n
 pub(crate) static MEM_AVAILABLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_AVAILABLE, "Available memory on the node", &[]));
 
 /// loadMemoryMetrics - `MetricsLoaderFn` for node memory metrics.
-pub(crate) fn load_memory_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let mem_metrics = match c.memory_metrics.get_value() {
+pub(crate) fn load_memory_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let mem_metrics = match cache.memory_metrics.get_value() {
         Err(error) => {
             metrics_log_if(ctx, Some(&error), &[]);
             return Err(error);
         }
-        Ok(v) => v,
+        Ok(memory) => memory,
     };
 
-    m.set(MEM_TOTAL, mem_metrics.total as f64, &[]);
-    m.set(MEM_USED, mem_metrics.used as f64, &[]);
+    metrics.set(MEM_TOTAL, mem_metrics.total as f64, &[]);
+    metrics.set(MEM_USED, mem_metrics.used as f64, &[]);
     let used_perc = mem_metrics.used as f64 * 100.0 / mem_metrics.total as f64;
-    m.set(MEM_USED_PERC, used_perc, &[]);
-    m.set(MEM_FREE, mem_metrics.free as f64, &[]);
-    m.set(MEM_BUFFERS, mem_metrics.buffers as f64, &[]);
-    m.set(MEM_CACHE, mem_metrics.cache as f64, &[]);
-    m.set(MEM_SHARED, mem_metrics.shared as f64, &[]);
-    m.set(MEM_AVAILABLE, mem_metrics.available as f64, &[]);
+    metrics.set(MEM_USED_PERC, used_perc, &[]);
+    metrics.set(MEM_FREE, mem_metrics.free as f64, &[]);
+    metrics.set(MEM_BUFFERS, mem_metrics.buffers as f64, &[]);
+    metrics.set(MEM_CACHE, mem_metrics.cache as f64, &[]);
+    metrics.set(MEM_SHARED, mem_metrics.shared as f64, &[]);
+    metrics.set(MEM_AVAILABLE, mem_metrics.available as f64, &[]);
 
     Ok(())
 }

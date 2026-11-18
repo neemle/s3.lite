@@ -20,12 +20,11 @@ impl RestoreAttemptGeneration for RestoreAttempt {
     // fields, see restoreGeneration, it owns the version only when its marker is
     // the only ongoing marker there: holding one of several is not enough.
     fn owns_generation(&self, r#gen: &RestoreGeneration, bucket: &str, object: &str) -> bool {
-        let a = self;
         let object_info = r#gen.fi.to_object_info(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
         if !r#gen.split {
-            return a.owns(&object_info);
+            return self.owns(&object_info);
         }
-        a.targets(&object_info) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.id).copied().unwrap_or(false)
+        self.targets(&object_info) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&self.id).copied().unwrap_or(false)
     }
 }
 
@@ -60,6 +59,19 @@ pub struct RestoreGeneration {
 // restoreFieldKeys are the metadata keys a restore status write sets.
 pub(crate) static RESTORE_FIELD_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY]);
 
+/// The restore fields that the metadata of one drive holds, next to a key that tells equal sets of fields apart.
+fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
+    let mut key = String::new();
+    let mut fields: HashMap<String, String> = HashMap::new();
+    for field_key in RESTORE_FIELD_KEYS.iter() {
+        if let Some(value) = meta.metadata.get(*field_key) {
+            fields.insert(field_key.to_string(), value.clone());
+            key.push_str(&format!("{}:{}={}:{};", field_key.len(), field_key, value.len(), value));
+        }
+    }
+    (key, fields)
+}
+
 // restoreHealMeta returns latest, the metadata heal copies to drives that
 // lack the version, with the restore fields that at least quorum drives of
 // that version hold. When some drive holds restore fields and no set of
@@ -68,59 +80,49 @@ pub(crate) fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: us
     let mut latest = latest;
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut fields: HashMap<String, HashMap<String, String>> = HashMap::new();
-    let mut restoring = false;
-    for m in metas.iter() {
-        if !m.is_valid() || m.deleted || m.mod_time != latest.mod_time {
-            continue;
-        }
-        let mut f: HashMap<String, String> = HashMap::new();
-        let mut key = String::new();
-        for k in RESTORE_FIELD_KEYS.iter() {
-            if let Some(v) = m.metadata.get(*k) {
-                f.insert(k.to_string(), v.clone());
-                key.push_str(&format!("{}:{}={}:{};", k.len(), k, v.len(), v));
-                restoring = true;
-            }
-        }
+    for meta in metas.iter().filter(|meta| meta.is_valid() && !meta.deleted && meta.mod_time == latest.mod_time) {
+        let (key, meta_fields) = restore_fields_of(meta);
         *counts.entry(key.clone()).or_insert(0) += 1;
-        fields.insert(key, f);
+        fields.insert(key, meta_fields);
     }
-    if !restoring {
+    if fields.values().all(HashMap::is_empty) {
         return (latest, None);
     }
-    let (mut best, mut best_count) = (String::new(), 0usize);
-    for (key, c) in counts.iter() {
-        if *c > best_count {
-            best = key.clone();
-            best_count = *c;
-        }
-    }
-    if best_count < quorum {
+    let Some((best, best_count)) = counts.iter().max_by_key(|(_, count)| **count) else {
+        return (latest, None);
+    };
+    if *best_count < quorum {
         return (latest, Some(ErasureError::ReadQuorum.into()));
     }
-    for k in RESTORE_FIELD_KEYS.iter() {
-        latest.metadata.remove(*k);
+    for field_key in RESTORE_FIELD_KEYS.iter() {
+        latest.metadata.remove(*field_key);
     }
-    for (k, v) in fields[&best].iter() {
-        latest.metadata.insert(k.clone(), v.clone());
-    }
+    latest.metadata.extend(fields[best].clone());
     (latest, None)
 }
 
 // restoreNeutralRevision is the revision of ver without its restore fields.
 pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> (RevisionKey, bool) {
-    let mut v = XlMetaV2Version::default();
-    if v.unmarshal_v(meta_v, &ver.meta).is_err() || v.type_ != OBJECT_TYPE || v.object_v2.is_none() {
+    let mut version = XlMetaV2Version::default();
+    if version.unmarshal_v(meta_v, &ver.meta).is_err() || version.type_ != OBJECT_TYPE || version.object_v2.is_none() {
         return (RevisionKey::default(), false);
     }
-    let mut o = (**v.object_v2.as_ref().unwrap()).clone();
-    for k in RESTORE_FIELD_KEYS.iter() {
-        o.meta_user.swap_remove(*k);
-        o.meta_sys.shift_remove(*k);
+    let mut object = (**version.object_v2.as_ref().unwrap()).clone();
+    for field_key in RESTORE_FIELD_KEYS.iter() {
+        object.meta_user.swap_remove(*field_key);
+        object.meta_sys.shift_remove(*field_key);
     }
-    v.object_v2 = Some(Box::new(o));
-    let Ok(metadata) = v.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
-    (version_revision(&XlMetaV2ShallowVersion { header: v.header(), meta: metadata }, XL_META_VERSION), true)
+    version.object_v2 = Some(Box::new(object));
+    let Ok(metadata) = version.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
+    (version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION), true)
+}
+
+/// Waits for `delay`; false when the server shuts down meanwhile.
+pub(crate) async fn sleep_unless_cancelled(delay: Duration) -> bool {
+    tokio::select! {
+        _ = GLOBAL_CONTEXT.cancelled() => false,
+        _ = tokio::time::sleep(delay) => true,
+    }
 }
 
 // local type revision struct { ver, metaV, count } of readRestoreGeneration

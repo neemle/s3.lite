@@ -81,9 +81,9 @@ pub(crate) static DRIVE_WAITING_IOMD: LazyLock<MetricDescriptor> = LazyLock::new
     new_gauge_md(DRIVE_WAITING_IO, "Total waiting I/O operations on a drive", &ALL_DRIVE_LABELS)
 });
 pub(crate) static DRIVE_API_LATENCY_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    let mut l: Vec<&str> = ALL_DRIVE_LABELS.clone();
-    l.push(API_L);
-    new_gauge_md(DRIVE_API_LATENCY_MICROS, "Average last minute latency in µs for drive API storage operations", &l)
+    let mut labels: Vec<&str> = ALL_DRIVE_LABELS.clone();
+    labels.push(API_L);
+    new_gauge_md(DRIVE_API_LATENCY_MICROS, "Average last minute latency in µs for drive API storage operations", &labels)
 });
 pub(crate) static DRIVE_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(DRIVE_HEALTH, "Drive health (0 = offline, 1 = healthy, 2 = healing)", &ALL_DRIVE_LABELS)
@@ -128,8 +128,8 @@ pub(crate) fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admi
     ));
 
     let mut stats: HashMap<String, admin_types::DiskIOStats> = HashMap::new();
-    for (d, m) in &drive_realtime_metrics.realtime_metrics.by_disk {
-        stats.insert(d.clone(), m.io_stats.clone());
+    for (drive, drive_metric) in &drive_realtime_metrics.realtime_metrics.by_disk {
+        stats.insert(drive.clone(), drive_metric.io_stats.clone());
     }
     stats
 }
@@ -174,8 +174,8 @@ impl MetricValues {
         let last_idx = labels.len() - 1;
         for (api_name, latency) in &metrics.last_minute {
             labels[last_idx] = "storage.".to_string() + api_name;
-            let l: Vec<&str> = labels.iter().map(std::string::String::as_str).collect();
-            self.set(DRIVE_API_LATENCY_MICROS, latency.avg().as_micros() as f64, &l);
+            let label_refs: Vec<&str> = labels.iter().map(std::string::String::as_str).collect();
+            self.set(DRIVE_API_LATENCY_MICROS, latency.avg().as_micros() as f64, &label_refs);
         }
     }
 
@@ -197,8 +197,8 @@ impl MetricValues {
 }
 
 /// loadDriveMetrics - `MetricsLoaderFn` for node drive metrics.
-pub(crate) fn load_drive_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
-    let Ok(drive_metrics) = c.drive_metrics.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
+pub(crate) fn load_drive_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    let Ok(drive_metrics) = cache.drive_metrics.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
 
@@ -213,16 +213,16 @@ pub(crate) fn load_drive_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCac
             DRIVE_INDEX_L, &disk_index,
         ];
 
-        m.set_drive_basic_metrics(disk, &labels);
+        metrics.set_drive_basic_metrics(disk, &labels);
         if let Some(dm) = drive_metrics.io_stats.get(&disk.drive_path) {
-            m.set_drive_io_stat_metrics(dm, &labels);
+            metrics.set_drive_io_stat_metrics(dm, &labels);
         }
-        m.set_drive_api_metrics(disk, &labels);
+        metrics.set_drive_api_metrics(disk, &labels);
     }
 
-    m.set(DRIVE_OFFLINE_COUNT, drive_metrics.offline_drives as f64, &[]);
-    m.set(DRIVE_ONLINE_COUNT, drive_metrics.online_drives as f64, &[]);
-    m.set(DRIVE_COUNT, drive_metrics.total_drives as f64, &[]);
+    metrics.set(DRIVE_OFFLINE_COUNT, drive_metrics.offline_drives as f64, &[]);
+    metrics.set(DRIVE_ONLINE_COUNT, drive_metrics.online_drives as f64, &[]);
+    metrics.set(DRIVE_COUNT, drive_metrics.total_drives as f64, &[]);
 
     Ok(())
 }

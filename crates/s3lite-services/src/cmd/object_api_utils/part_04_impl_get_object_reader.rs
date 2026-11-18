@@ -65,48 +65,47 @@ pub struct S2Compressed {
 // input 'on' is always recommended such that this function works
 // properly, because we do not wish to create an object even if
 // client closed the stream prematurely.
-pub fn new_s2_compress_stream(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>, on: i64, encrypted: bool) -> S2Compressed {
+pub fn new_s2_compress_stream(reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, on: i64, encrypted: bool) -> S2Compressed {
     let (pr, pw) = s3lite_rt::io::pipe(8);
     let finisher = pw.finisher();
     let mut comp = s2::new_writer(pw, compress_writer_options(encrypted));
     let (index_ch_tx, index_ch_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
-    let mut r = r;
+    let mut reader = reader;
     tokio::spawn(async move {
         // the index sender is dropped on exit (xioutil.SafeClose(indexCh))
-        let res = compress_stream(&mut comp, &mut *r, on, &index_ch_tx).await;
+        let res = compress_stream(&mut comp, &mut *reader, on, &index_ch_tx).await;
         finisher.finish(res.err().map(s3lite_errkit::Shared::into_io)).await;
     });
     let mut got_idx: Option<Vec<u8>> = None;
     let index = Box::new(move || {
-        if let Some(g) = got_idx.as_ref() {
-            return g.clone();
+        if let Some(index) = got_idx.as_ref() {
+            return index.clone();
         }
         // Will get index or nil if closed.
-        let v = index_ch_rx.recv().unwrap_or_default();
-        got_idx = Some(v.clone());
-        v
+        let received = index_ch_rx.recv().unwrap_or_default();
+        got_idx = Some(received.clone());
+        received
     });
     S2Compressed { pipe: pr.handle(), reader: pr, index }
 }
 
 fn compress_writer_options(encrypted: bool) -> Vec<s2::WriterOption> {
-    let mut options: Vec<s2::WriterOption> = COMPRESS_OPTS.clone();
-    if encrypted {
-        // The values used for padding are not a security concern,
-        // but we choose pseudo-random numbers instead of just zeros.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos() as u64);
-        let mut o = vec![s2::writer_padding(COMP_PAD_ENCRYPTED), s2::writer_padding_seed(seed)];
-        o.extend(COMPRESS_OPTS.iter().cloned());
-        options = o;
+    if !encrypted {
+        return COMPRESS_OPTS.clone();
     }
+    // The values used for padding are not a security concern,
+    // but we choose pseudo-random numbers instead of just zeros.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+    let mut options = vec![s2::writer_padding(COMP_PAD_ENCRYPTED), s2::writer_padding_seed(seed)];
+    options.extend(COMPRESS_OPTS.iter().cloned());
     options
 }
 
 // compressStream runs the compressor over the whole input; the index goes to `index` when one was generated.
-async fn compress_stream(comp: &mut s2::Writer, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
-    let cn = match comp.copy_from(r).await {
+async fn compress_stream(comp: &mut s2::Writer, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
+    let cn = match comp.copy_from(reader).await {
         Ok(cn) => cn,
         Err(error) => {
             let _ = comp.close().await; // Go ignores the returned error
@@ -151,11 +150,11 @@ impl io::ReadCloser for S2ReadCloser {
 // newS2CompressReader is newS2CompressStream as a blocking ReadCloser; Close ends the compression of an incomplete
 // stream and releases its resources.
 pub fn new_s2_compress_reader(
-    r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     on: i64,
     encrypted: bool,
 ) -> (Box<dyn io::ReadCloser>, Box<dyn FnMut() -> Vec<u8> + Send>) {
-    let S2Compressed { reader, pipe, index } = new_s2_compress_stream(r, on, encrypted);
+    let S2Compressed { reader, pipe, index } = new_s2_compress_stream(reader, on, encrypted);
     (Box::new(S2ReadCloser { reader: std::sync::Mutex::new(reader), pipe }), index)
 }
 
@@ -181,12 +180,12 @@ pub async fn compress_self_test() {
     };
     const SKIP: usize = (2 << 20) + 511;
     let mut stream = new_s2_compress_stream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
-    let b = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
-    fail_on_err(b.as_ref().err());
-    let b = b.unwrap_or_default();
+    let bytes = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
+    fail_on_err(bytes.as_ref().err());
+    let bytes = bytes.unwrap_or_default();
     stream.pipe.close();
     // Decompression reader.
-    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(b)), Vec::new());
+    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(bytes)), Vec::new());
     // Apply the skipLen on the decompressed stream.
     fail_on_err(s2_reader.skip(SKIP as i64).err().as_ref());
     let got = s3lite_rt::io::read_all(&mut s2_reader).await.map_err(anyhow::Error::from);

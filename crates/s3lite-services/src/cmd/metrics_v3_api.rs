@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::LazyLock;
-use crate::s3_client::pkg::set;
 
 pub(crate) const API_REJECTED_AUTH_TOTAL: MetricName = Cow::Borrowed("rejected_auth_total");
 pub(crate) const API_REJECTED_HEADER_TOTAL: MetricName = Cow::Borrowed("rejected_header_total");
@@ -69,37 +68,37 @@ pub(crate) static API_TRAFFIC_RECV_BYTES_MD: LazyLock<MetricDescriptor> = LazyLo
 // This includes node level S3 HTTP metrics.
 //
 // This function currently ignores `opts`.
-pub(crate) fn load_api_requests_http_metrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_api_requests_http_metrics(tele: &'static TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
     let http_stats = tele.http_stats.to_server_http_stats(false);
 
     // Currently we only collect S3 API related stats, so we set the "type"
     // label to "s3".
 
-    m.set(API_REJECTED_AUTH_TOTAL, http_stats.total_s3_rejected_auth as f64, &["type", "s3"]);
-    m.set(API_REJECTED_TIMESTAMP_TOTAL, http_stats.total_s3_rejected_time as f64, &["type", "s3"]);
-    m.set(API_REJECTED_HEADER_TOTAL, http_stats.total_s3_rejected_header as f64, &["type", "s3"]);
-    m.set(API_REJECTED_INVALID_TOTAL, http_stats.total_s3_rejected_invalid as f64, &["type", "s3"]);
-    m.set(API_REQUESTS_WAITING_TOTAL, http_stats.s3_requests_in_queue as f64, &["type", "s3"]);
-    m.set(API_REQUESTS_INCOMING_TOTAL, http_stats.s3_requests_incoming as f64, &["type", "s3"]);
+    metrics.set(API_REJECTED_AUTH_TOTAL, http_stats.total_s3_rejected_auth as f64, &["type", "s3"]);
+    metrics.set(API_REJECTED_TIMESTAMP_TOTAL, http_stats.total_s3_rejected_time as f64, &["type", "s3"]);
+    metrics.set(API_REJECTED_HEADER_TOTAL, http_stats.total_s3_rejected_header as f64, &["type", "s3"]);
+    metrics.set(API_REJECTED_INVALID_TOTAL, http_stats.total_s3_rejected_invalid as f64, &["type", "s3"]);
+    metrics.set(API_REQUESTS_WAITING_TOTAL, http_stats.s3_requests_in_queue as f64, &["type", "s3"]);
+    metrics.set(API_REQUESTS_INCOMING_TOTAL, http_stats.s3_requests_incoming as f64, &["type", "s3"]);
 
     for (name, value) in http_stats.current_s3_requests.api_stats.iter() {
-        m.set(API_REQUESTS_IN_FLIGHT_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS_IN_FLIGHT_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     for (name, value) in http_stats.total_s3_requests.api_stats.iter() {
-        m.set(API_REQUESTS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     for (name, value) in http_stats.total_s3_errors.api_stats.iter() {
-        m.set(API_REQUESTS_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     for (name, value) in http_stats.total_s35xx_errors.api_stats.iter() {
-        m.set(API_REQUESTS5XX_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS5XX_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     for (name, value) in http_stats.total_s34xx_errors.api_stats.iter() {
-        m.set(API_REQUESTS4XX_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS4XX_ERRORS_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     for (name, value) in http_stats.total_s3_canceled.api_stats.iter() {
-        m.set(API_REQUESTS_CANCELED_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
+        metrics.set(API_REQUESTS_CANCELED_TOTAL, *value as f64, &["name", name.as_str(), "type", "s3"]);
     }
     Ok(())
 }
@@ -107,21 +106,19 @@ pub(crate) fn load_api_requests_http_metrics(tele: &'static TeleState, _ctx: &Ct
 // loadAPIRequestsTTFBMetrics - loads S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub(crate) fn load_api_requests_ttfb_metrics(_ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_api_requests_ttfb_metrics(_ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let rename_labels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
-    let labels_filter: HashMap<String, set::StringSet> = HashMap::new();
-    m.set_histogram(API_REQUESTS_TTFB_SECONDS_DISTRIBUTION, &HTTP_REQUESTS_DURATION, &labels_filter, &rename_labels, &[],
-        &["type", "s3"]);
+    metrics.set_histogram(API_REQUESTS_TTFB_SECONDS_DISTRIBUTION, &HTTP_REQUESTS_DURATION, &HistogramSelection { rename_labels: &rename_labels, bucket_filter: &[], extra_labels: &["type", "s3"] });
     Ok(())
 }
 
 // loadAPIRequestsNetworkMetrics - loads S3 network metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub(crate) fn load_api_requests_network_metrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_api_requests_network_metrics(tele: &'static TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let conn_stats = tele.conn_stats.to_server_conn_stats();
-    m.set(API_TRAFFIC_SENT_BYTES, conn_stats.s3_output_bytes as f64, &["type", "s3"]);
-    m.set(API_TRAFFIC_RECV_BYTES, conn_stats.s3_input_bytes as f64, &["type", "s3"]);
+    metrics.set(API_TRAFFIC_SENT_BYTES, conn_stats.s3_output_bytes as f64, &["type", "s3"]);
+    metrics.set(API_TRAFFIC_RECV_BYTES, conn_stats.s3_input_bytes as f64, &["type", "s3"]);
     Ok(())
 }
 
@@ -151,39 +148,30 @@ pub(crate) static BUCKET_API_REQUESTS_TTFB_SECONDS_DISTRIBUTION_MD: LazyLock<Met
 // This is a `MetricsLoaderFn`.
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
-pub(crate) fn load_bucket_apihttp_metrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache, buckets: &[String]) -> Result<()> {
+pub(crate) fn load_bucket_apihttp_metrics(tele: &'static TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _cache: &MetricsCache, buckets: &[String]) -> Result<()> {
     if buckets.is_empty() {
         return Ok(());
     }
-    for (bucket, in_out) in tele.bucket_conn_stats.get_bucket_s3_in_out_bytes(buckets).unwrap_or_default().iter() {
-        let recv_bytes = in_out.in_;
-        if recv_bytes > 0 {
-            m.set(API_TRAFFIC_SENT_BYTES, recv_bytes as f64, &["bucket", bucket.as_str(), "type", "s3"]);
+    for (bucket, traffic) in tele.bucket_conn_stats.get_bucket_s3_in_out_bytes(buckets).unwrap_or_default().iter() {
+        if traffic.in_ > 0 {
+            metrics.set(API_TRAFFIC_SENT_BYTES, traffic.in_ as f64, &["bucket", bucket.as_str(), "type", "s3"]);
         }
-        let sent_bytes_ = in_out.out;
-        if sent_bytes_ > 0 {
-            m.set(API_TRAFFIC_RECV_BYTES, sent_bytes_ as f64, &["bucket", bucket.as_str(), "type", "s3"]);
+        if traffic.out > 0 {
+            metrics.set(API_TRAFFIC_RECV_BYTES, traffic.out as f64, &["bucket", bucket.as_str(), "type", "s3"]);
         }
 
         let http_stats = tele.bucket_http_stats.load(bucket);
-        for (k, v) in http_stats.current_s3_requests.load(false).iter() {
-            m.set(API_REQUESTS_IN_FLIGHT_TOTAL, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
-        }
-
-        for (k, v) in http_stats.total_s3_requests.load(false).iter() {
-            m.set(API_REQUESTS_TOTAL, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
-        }
-
-        for (k, v) in http_stats.total_s3_canceled.load(false).iter() {
-            m.set(API_REQUESTS_CANCELED_TOTAL, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
-        }
-
-        for (k, v) in http_stats.total_s34xx_errors.load(false).iter() {
-            m.set(API_REQUESTS4XX_ERRORS_TOTAL, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
-        }
-
-        for (k, v) in http_stats.total_s35xx_errors.load(false).iter() {
-            m.set(API_REQUESTS5XX_ERRORS_TOTAL, *v as f64, &["bucket", bucket.as_str(), "name", k.as_str(), "type", "s3"]);
+        let per_api = [
+            (API_REQUESTS_IN_FLIGHT_TOTAL, http_stats.current_s3_requests.load(false)),
+            (API_REQUESTS_TOTAL, http_stats.total_s3_requests.load(false)),
+            (API_REQUESTS_CANCELED_TOTAL, http_stats.total_s3_canceled.load(false)),
+            (API_REQUESTS4XX_ERRORS_TOTAL, http_stats.total_s34xx_errors.load(false)),
+            (API_REQUESTS5XX_ERRORS_TOTAL, http_stats.total_s35xx_errors.load(false)),
+        ];
+        for (name, counts) in per_api.iter() {
+            for (api, count) in counts.iter() {
+                metrics.set(name.clone(), *count as f64, &["bucket", bucket.as_str(), "name", api.as_str(), "type", "s3"]);
+            }
         }
     }
 
@@ -193,10 +181,8 @@ pub(crate) fn load_bucket_apihttp_metrics(tele: &'static TeleState, _ctx: &Ctx, 
 // loadBucketAPITTFBMetrics - loads bucket S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub(crate) fn load_bucket_apittfb_metrics(_ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache, buckets: &[String]) -> Result<()> {
+pub(crate) fn load_bucket_apittfb_metrics(_ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache, buckets: &[String]) -> Result<()> {
     let rename_labels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
-    let labels_filter: HashMap<String, set::StringSet> = HashMap::new();
-    m.set_histogram(API_REQUESTS_TTFB_SECONDS_DISTRIBUTION, &BUCKET_HTTP_REQUESTS_DURATION, &labels_filter, &rename_labels,
-        buckets, &["type", "s3"]);
+    metrics.set_histogram(API_REQUESTS_TTFB_SECONDS_DISTRIBUTION, &BUCKET_HTTP_REQUESTS_DURATION, &HistogramSelection { rename_labels: &rename_labels, bucket_filter: buckets, extra_labels: &["type", "s3"] });
     Ok(())
 }

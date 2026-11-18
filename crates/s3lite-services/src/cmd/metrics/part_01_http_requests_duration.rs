@@ -62,29 +62,42 @@ pub(crate) fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
     out
 }
 
-// local shorthand for a const sample: fully qualified name, help, label names and values.
-pub(super) fn const_metric(ns: &str, sub: &str, name: &str, help: &str, labels: &[&str], vt: prom::Kind, v: f64, lv: &[&str]) -> prom::Sample {
-    prom::Sample::new(prom::fq_name(ns, sub, name), help, vt, v).labels(labels, lv)
+/// A family of const samples: the fully qualified name, the help and the label names they share.
+pub(super) struct SampleFamily {
+    namespace: &'static str,
+    subsystem: &'static str,
+    name: &'static str,
+    help: &'static str,
+    label_names: &'static [&'static str],
+}
+
+impl SampleFamily {
+    pub(super) fn new(namespace: &'static str, subsystem: &'static str, name: &'static str, help: &'static str) -> SampleFamily {
+        SampleFamily { namespace, subsystem, name, help, label_names: &[] }
+    }
+
+    pub(super) fn labelled(mut self, label_names: &'static [&'static str]) -> SampleFamily {
+        self.label_names = label_names;
+        self
+    }
+
+    fn sample(&self, kind: prom::Kind, value: f64, label_values: &[&str]) -> prom::Sample {
+        prom::Sample::new(prom::fq_name(self.namespace, self.subsystem, self.name), self.help, kind, value).labels(self.label_names, label_values)
+    }
+
+    pub(super) fn gauge(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+        self.sample(prom::Kind::Gauge, value, label_values)
+    }
+
+    pub(super) fn counter(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+        self.sample(prom::Kind::Counter, value, label_values)
+    }
 }
 
 pub(crate) fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let (nodes_up, nodes_down) = app.notify.notification_sys.get_peer_online_count();
-    out.push(const_metric(
-        SRV_NAMESPACE, "nodes", "online",
-        "Total number of s3.lite nodes online",
-        &[],
-        prom::Kind::Gauge,
-        nodes_up as f64,
-        &[],
-    ));
-    out.push(const_metric(
-        SRV_NAMESPACE, "nodes", "offline",
-        "Total number of s3.lite nodes offline",
-        &[],
-        prom::Kind::Gauge,
-        nodes_down as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "online", "Total number of s3.lite nodes online").gauge(nodes_up as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "offline", "Total number of s3.lite nodes offline").gauge(nodes_down as f64, &[]));
 }
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
@@ -101,43 +114,15 @@ pub(crate) fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sam
         dur = (Timestamp::now() - last_heal_activity).to_std().unwrap_or_default();
     }
 
-    out.push(const_metric(
-        HEAL_METRICS_NAMESPACE, "time", "since_last_activity",
-        "Time elapsed (in nano seconds) since last self healing activity. This is set to -1 until initial self heal activity",
-        &[],
-        prom::Kind::Gauge,
-        dur.as_nanos() as f64,
-        &[],
-    ));
-    for (k, v) in bg_seq.get_scanned_items_map() {
-        out.push(const_metric(
-            HEAL_METRICS_NAMESPACE, "objects", "scanned",
-            "Objects scanned since uptime",
-            &["type"],
-            prom::Kind::Counter,
-            v as f64,
-            &[&k.to_string()],
-        ));
+    out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "time", "since_last_activity", "Time elapsed (in nano seconds) since last self healing activity. This is set to -1 until initial self heal activity").gauge(dur.as_nanos() as f64, &[]));
+    for (k, count) in bg_seq.get_scanned_items_map() {
+        out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "scanned", "Objects scanned since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
-    for (k, v) in bg_seq.get_healed_items_map() {
-        out.push(const_metric(
-            HEAL_METRICS_NAMESPACE, "objects", "healed",
-            "Objects healed since uptime",
-            &["type"],
-            prom::Kind::Counter,
-            v as f64,
-            &[&k.to_string()],
-        ));
+    for (k, count) in bg_seq.get_healed_items_map() {
+        out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "healed", "Objects healed since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
-    for (k, v) in bg_seq.get_heal_failed_items_map() {
-        out.push(const_metric(
-            HEAL_METRICS_NAMESPACE, "objects", "heal_failed",
-            "Objects for which healing failed since uptime",
-            &["type"],
-            prom::Kind::Counter,
-            v as f64,
-            &[&k.to_string()],
-        ));
+    for (k, count) in bg_seq.get_heal_failed_items_map() {
+        out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "heal_failed", "Objects for which healing failed since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
 }
 
@@ -147,47 +132,19 @@ pub(crate) fn http_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Samp
     let http_stats = tele.http_stats.to_server_http_stats(true);
 
     for (api, value) in &http_stats.current_s3_requests.api_stats {
-        out.push(const_metric(
-            S3_NAMESPACE, "requests", "current",
-            "Total number of running s3 requests in current s3.lite server instance",
-            &["api"],
-            prom::Kind::Counter,
-            *value as f64,
-            &[api],
-        ));
+        out.push(SampleFamily::new(S3_NAMESPACE, "requests", "current", "Total number of running s3 requests in current s3.lite server instance").labelled(&["api"]).counter(*value as f64, &[api]));
     }
 
     for (api, value) in &http_stats.total_s3_requests.api_stats {
-        out.push(const_metric(
-            S3_NAMESPACE, "requests", "total",
-            "Total number of s3 requests in current s3.lite server instance",
-            &["api"],
-            prom::Kind::Counter,
-            *value as f64,
-            &[api],
-        ));
+        out.push(SampleFamily::new(S3_NAMESPACE, "requests", "total", "Total number of s3 requests in current s3.lite server instance").labelled(&["api"]).counter(*value as f64, &[api]));
     }
 
     for (api, value) in &http_stats.total_s3_errors.api_stats {
-        out.push(const_metric(
-            S3_NAMESPACE, "errors", "total",
-            "Total number of s3 errors in current s3.lite server instance",
-            &["api"],
-            prom::Kind::Counter,
-            *value as f64,
-            &[api],
-        ));
+        out.push(SampleFamily::new(S3_NAMESPACE, "errors", "total", "Total number of s3 errors in current s3.lite server instance").labelled(&["api"]).counter(*value as f64, &[api]));
     }
 
     for (api, value) in &http_stats.total_s3_canceled.api_stats {
-        out.push(const_metric(
-            S3_NAMESPACE, "canceled", "total",
-            "Total number of client canceled s3 request in current s3.lite server instance",
-            &["api"],
-            prom::Kind::Counter,
-            *value as f64,
-            &[api],
-        ));
+        out.push(SampleFamily::new(S3_NAMESPACE, "canceled", "total", "Total number of client canceled s3 request in current s3.lite server instance").labelled(&["api"]).counter(*value as f64, &[api]));
     }
 }
 
@@ -197,42 +154,14 @@ pub(crate) fn network_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::S
     let conn_stats = tele.conn_stats.to_server_conn_stats();
 
     // Network Sent/Received Bytes (internode)
-    out.push(const_metric(
-        INTER_NODE_NAMESPACE, "tx", "bytes_total",
-        "Total number of bytes sent to the other peer nodes by current s3.lite server instance",
-        &[],
-        prom::Kind::Counter,
-        conn_stats.internode_output_bytes as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(INTER_NODE_NAMESPACE, "tx", "bytes_total", "Total number of bytes sent to the other peer nodes by current s3.lite server instance").counter(conn_stats.internode_output_bytes as f64, &[]));
 
-    out.push(const_metric(
-        INTER_NODE_NAMESPACE, "rx", "bytes_total",
-        "Total number of internode bytes received by current s3.lite server instance",
-        &[],
-        prom::Kind::Counter,
-        conn_stats.internode_input_bytes as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(INTER_NODE_NAMESPACE, "rx", "bytes_total", "Total number of internode bytes received by current s3.lite server instance").counter(conn_stats.internode_input_bytes as f64, &[]));
 
     // Network Sent/Received Bytes (Outbound)
-    out.push(const_metric(
-        S3_NAMESPACE, "tx", "bytes_total",
-        "Total number of s3 bytes sent by current s3.lite server instance",
-        &[],
-        prom::Kind::Counter,
-        conn_stats.s3_output_bytes as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(S3_NAMESPACE, "tx", "bytes_total", "Total number of s3 bytes sent by current s3.lite server instance").counter(conn_stats.s3_output_bytes as f64, &[]));
 
-    out.push(const_metric(
-        S3_NAMESPACE, "rx", "bytes_total",
-        "Total number of s3 bytes received by current s3.lite server instance",
-        &[],
-        prom::Kind::Counter,
-        conn_stats.s3_input_bytes as f64,
-        &[],
-    ));
+    out.push(SampleFamily::new(S3_NAMESPACE, "rx", "bytes_total", "Total number of s3 bytes received by current s3.lite server instance").counter(conn_stats.s3_input_bytes as f64, &[]));
 }
 
 // Populates prometheus with bucket usage metrics, this metrics
@@ -244,7 +173,7 @@ pub(crate) fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom
 
     let data_usage_info = match s3lite_rt::block_on(load_data_usage_from_backend(&GLOBAL_CONTEXT.to_token(), obj_layer)) {
         Err(_err) => return,
-        Ok(d) => d,
+        Ok(data_usage_info) => data_usage_info,
     };
     // data usage has not captured any data yet.
     if data_usage_info.last_update.is_zero() {
@@ -254,58 +183,16 @@ pub(crate) fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom
     for (bucket, usage_info) in &data_usage_info.buckets_usage {
         let stat = s3lite_rt::block_on(app.repl.replication_stats.load_full().unwrap().get_latest_replication_stats(bucket));
         // Total space used by bucket
-        out.push(const_metric(
-            BUCKET_NAMESPACE, "usage", "size",
-            "Total bucket size",
-            &["bucket"],
-            prom::Kind::Gauge,
-            usage_info.size as f64,
-            &[bucket],
-        ));
-        out.push(const_metric(
-            BUCKET_NAMESPACE, "objects", "count",
-            "Total number of objects in a bucket",
-            &["bucket"],
-            prom::Kind::Gauge,
-            usage_info.objects_count as f64,
-            &[bucket],
-        ));
-        out.push(const_metric(
-            "bucket", "replication", "successful_size",
-            "Total capacity replicated to destination",
-            &["bucket"],
-            prom::Kind::Gauge,
-            stat.replication_stats.replicated_size as f64,
-            &[bucket],
-        ));
-        out.push(const_metric(
-            "bucket", "replication", "received_size",
-            "Total capacity replicated to this instance",
-            &["bucket"],
-            prom::Kind::Gauge,
-            stat.replication_stats.replica_size as f64,
-            &[bucket],
-        ));
+        out.push(SampleFamily::new(BUCKET_NAMESPACE, "usage", "size", "Total bucket size").labelled(&["bucket"]).gauge(usage_info.size as f64, &[bucket]));
+        out.push(SampleFamily::new(BUCKET_NAMESPACE, "objects", "count", "Total number of objects in a bucket").labelled(&["bucket"]).gauge(usage_info.objects_count as f64, &[bucket]));
+        out.push(SampleFamily::new("bucket", "replication", "successful_size", "Total capacity replicated to destination").labelled(&["bucket"]).gauge(stat.replication_stats.replicated_size as f64, &[bucket]));
+        out.push(SampleFamily::new("bucket", "replication", "received_size", "Total capacity replicated to this instance").labelled(&["bucket"]).gauge(stat.replication_stats.replica_size as f64, &[bucket]));
 
-        for (k, v) in &usage_info.object_sizes_histogram {
-            out.push(const_metric(
-                BUCKET_NAMESPACE, "objects", "histogram",
-                "Total number of objects of different sizes in a bucket",
-                &["bucket", "object_size"],
-                prom::Kind::Gauge,
-                *v as f64,
-                &[bucket, k],
-            ));
+        for (k, count) in &usage_info.object_sizes_histogram {
+            out.push(SampleFamily::new(BUCKET_NAMESPACE, "objects", "histogram", "Total number of objects of different sizes in a bucket").labelled(&["bucket", "object_size"]).gauge(*count as f64, &[bucket, k]));
         }
-        for (k, v) in &usage_info.object_versions_histogram {
-            out.push(const_metric(
-                BUCKET_NAMESPACE, "objects", "histogram",
-                "Total number of versions of objects in a bucket",
-                &["bucket", "object_versions"],
-                prom::Kind::Gauge,
-                *v as f64,
-                &[bucket, k],
-            ));
+        for (k, count) in &usage_info.object_versions_histogram {
+            out.push(SampleFamily::new(BUCKET_NAMESPACE, "objects", "histogram", "Total number of versions of objects in a bucket").labelled(&["bucket", "object_versions"]).gauge(*count as f64, &[bucket, k]));
         }
     }
 }

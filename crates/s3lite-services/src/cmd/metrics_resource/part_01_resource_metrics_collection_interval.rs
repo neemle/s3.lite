@@ -80,15 +80,19 @@ pub(crate) struct ResourceMetric {
     pub count: u64,
 }
 
-// Go: func init()
-pub fn init_metrics_resource(app: &'static AppState) {
-    let tele: &'static TeleState = &app.tele;
-    let interval = format!("{}s", RESOURCE_METRICS_COLLECTION_INTERVAL.as_secs() as i64);
-    *tele.resource_metrics_help_map.write() = HashMap::from([
+/// The help of the network interface metrics.
+fn interface_help(interval: &str) -> [(MetricName, String); 4] {
+    [
         (INTERFACE_RX_BYTES, format!("Bytes received on the interface in {interval}")),
         (INTERFACE_RX_ERRORS, format!("Receive errors in {interval}")),
         (INTERFACE_TX_BYTES, format!("Bytes transmitted in {interval}")),
         (INTERFACE_TX_ERRORS, format!("Transmit errors in {interval}")),
+    ]
+}
+
+/// The help of the memory metrics.
+fn memory_help() -> [(MetricName, String); 8] {
+    [
         (TOTAL_METRIC, "Total memory on the node".to_string()),
         (Cow::Borrowed(MEM_USED), "Used memory on the node".to_string()),
         (Cow::Borrowed(MEM_USED_PERC), "Used memory percentage on the node".to_string()),
@@ -97,6 +101,12 @@ pub fn init_metrics_resource(app: &'static AppState) {
         (Cow::Borrowed(MEM_BUFFERS), "Buffers memory on the node".to_string()),
         (Cow::Borrowed(MEM_CACHE), "Cache memory on the node".to_string()),
         (Cow::Borrowed(MEM_AVAILABLE), "Available memory on the node".to_string()),
+    ]
+}
+
+/// The help of the drive metrics.
+fn drive_help() -> [(MetricName, String); 11] {
+    [
         (READS_PER_SEC, "Reads per second on a drive".to_string()),
         (WRITES_PER_SEC, "Writes per second on a drive".to_string()),
         (READS_KB_PER_SEC, "Kilobytes read per second on a drive".to_string()),
@@ -108,6 +118,12 @@ pub fn init_metrics_resource(app: &'static AppState) {
         (TOTAL_BYTES, "Total bytes on a drive".to_string()),
         (USED_INODES, "Total inodes used on a drive".to_string()),
         (TOTAL_INODES, "Total inodes on a drive".to_string()),
+    ]
+}
+
+/// The help of the CPU metrics.
+fn cpu_help() -> [(MetricName, String); 12] {
+    [
         (CPU_USER, "CPU user time".to_string()),
         (CPU_SYSTEM, "CPU system time".to_string()),
         (CPU_IDLE, "CPU idle time".to_string()),
@@ -120,7 +136,19 @@ pub fn init_metrics_resource(app: &'static AppState) {
         (CPU_LOAD1_PERC, "CPU load average 1min (percentage)".to_string()),
         (CPU_LOAD5_PERC, "CPU load average 5min (percentage)".to_string()),
         (CPU_LOAD15_PERC, "CPU load average 15min (percentage)".to_string()),
-    ]);
+    ]
+}
+
+/// What each resource metric measures, as the help text of the metric.
+fn resource_metrics_help(interval: &str) -> HashMap<MetricName, String> {
+    interface_help(interval).into_iter().chain(memory_help()).chain(drive_help()).chain(cpu_help()).collect()
+}
+
+// Go: func init()
+pub fn init_metrics_resource(app: &'static AppState) {
+    let tele: &'static TeleState = &app.tele;
+    let interval = format!("{}s", RESOURCE_METRICS_COLLECTION_INTERVAL.as_secs() as i64);
+    *tele.resource_metrics_help_map.write() = resource_metrics_help(&interval);
     *tele.resource_metrics_groups.write() = vec![
         get_resource_metrics(app),
     ];
@@ -132,11 +160,11 @@ pub(crate) fn get_resource_key(name: &MetricName, labels: &HashMap<String, Strin
     // labels are used to uniquely identify a metric
     // e.g. reads_per_sec_{drive} inside the map
     let mut sfx = String::new();
-    for v in labels.values() {
+    for label_value in labels.values() {
         if !sfx.is_empty() {
             sfx += "_";
         }
-        sfx += v;
+        sfx += label_value;
     }
 
     name.to_string() + "_" + &sfx
@@ -208,120 +236,128 @@ pub(crate) fn update_drive_io_stats(tele: &TeleState, current_stats: admin_types
     update_resource_metrics(tele, (DRIVE_SUBSYSTEM, PERC_UTIL), diff_stats.total_ticks as f64 / (diff_in_seconds * 10.0), labels, false);
 }
 
-pub(crate) async fn collect_drive_metrics(app: &AppState, m: &RealtimeMetrics) {
-    let tele = &app.tele;
-    {
-        let _g = tele.latest_drive_stats_mu.write();
-        let mut lds = tele.latest_drive_stats.write();
-        for (d, dm) in m.realtime_metrics.by_disk.iter() {
-            let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), d.clone())]);
-            let latest_stats = match lds.get(d) {
-                Some(ls) => ls.clone(),
-                None => {
-                    lds.insert(d.clone(), dm.io_stats.clone());
-                    continue;
-                }
-            };
-            update_drive_io_stats(tele, dm.io_stats.clone(), latest_stats, &labels);
-            lds.insert(d.clone(), dm.io_stats.clone());
+/// Updates the I/O metrics of the drives from the realtime drive counters.
+fn update_drive_io_metrics(tele: &TeleState, realtime: &RealtimeMetrics) {
+    let _guard = tele.latest_drive_stats_mu.write();
+    let mut latest_drive_stats = tele.latest_drive_stats.write();
+    for (drive, drive_metric) in realtime.realtime_metrics.by_disk.iter() {
+        let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), drive.clone())]);
+        if let Some(latest_stats) = latest_drive_stats.get(drive).cloned() {
+            update_drive_io_stats(tele, drive_metric.io_stats.clone(), latest_stats, &labels);
         }
-        *tele.last_drive_stats_refresh.write() = SystemTime::now();
+        latest_drive_stats.insert(drive.clone(), drive_metric.io_stats.clone());
+    }
+    *tele.last_drive_stats_refresh.write() = SystemTime::now();
+}
+
+pub(crate) async fn collect_drive_metrics(app: &AppState, realtime: &RealtimeMetrics) {
+    let tele = &app.tele;
+    update_drive_io_metrics(tele, realtime);
+
+    for drive in app.infra.drives.snapshot().iter().flatten() {
+        // A drive whose info cannot be read reports nothing.
+        let Ok(info) = drive.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await else { continue };
+        let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), info.endpoint.clone())]);
+        update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_BYTES), info.used as f64, &labels, false);
+        update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_BYTES), info.total as f64, &labels, false);
+        update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_INODES), info.used_inodes as f64, &labels, false);
+        update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_INODES), (info.free_inodes + info.used_inodes) as f64, &labels, false);
+    }
+}
+
+/// Feeds the resource metrics of this node from a realtime report.
+struct ResourceUpdater<'a> {
+    tele: &'a TeleState,
+}
+
+impl ResourceUpdater<'_> {
+    fn net(&self, net: &admin_types::NetMetrics) {
+        let stats = &net.net_stats;
+        if stats.name.is_empty() {
+            return;
+        }
+        let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.name.clone())]);
+        update_resource_metrics(self.tele, (INTERFACE_SUBSYSTEM, INTERFACE_RX_BYTES), stats.rx_bytes as f64, &labels, true);
+        update_resource_metrics(self.tele, (INTERFACE_SUBSYSTEM, INTERFACE_RX_ERRORS), stats.rx_errors as f64, &labels, true);
+        update_resource_metrics(self.tele, (INTERFACE_SUBSYSTEM, INTERFACE_TX_BYTES), stats.tx_bytes as f64, &labels, true);
+        update_resource_metrics(self.tele, (INTERFACE_SUBSYSTEM, INTERFACE_TX_ERRORS), stats.tx_errors as f64, &labels, true);
     }
 
-    let local_drives = app.infra.drives.snapshot();
+    fn mem(&self, mem: &admin_types::MemMetrics) {
+        let stats = &mem.info;
+        if stats.node_common.addr.is_empty() {
+            return;
+        }
+        let labels: HashMap<String, String> = HashMap::new();
+        let used_percent = (stats.used.wrapping_mul(100).wrapping_mul(100) as f64 / stats.total as f64).round() / 100.0;
+        let samples = [
+            (TOTAL_METRIC, stats.total as f64),
+            (Cow::Borrowed(MEM_USED), stats.used as f64),
+            (Cow::Borrowed(MEM_USED_PERC), used_percent),
+            (Cow::Borrowed(MEM_FREE), stats.free as f64),
+            (Cow::Borrowed(MEM_SHARED), stats.shared as f64),
+            (Cow::Borrowed(MEM_BUFFERS), stats.buffers as f64),
+            (Cow::Borrowed(MEM_AVAILABLE), stats.available as f64),
+            (Cow::Borrowed(MEM_CACHE), stats.cache as f64),
+        ];
+        for (name, value) in samples {
+            update_resource_metrics(self.tele, (MEM_SUBSYSTEM, name), value, &labels, false);
+        }
+    }
 
-    for d in local_drives.iter() {
-        let Some(d) = d else { continue };
-        let (di, error) = match d.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
-            Ok(di) => (di, None),
-            Err(e) => (DiskInfo::default(), Some(e)),
-        };
-        let labels: HashMap<String, String> = HashMap::from([("drive".to_string(), di.endpoint.clone())]);
-        if error.is_none() {
-            update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_BYTES), di.used as f64, &labels, false);
-            update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_BYTES), di.total as f64, &labels, false);
-            update_resource_metrics(tele, (DRIVE_SUBSYSTEM, USED_INODES), di.used_inodes as f64, &labels, false);
-            update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_INODES), (di.free_inodes + di.used_inodes) as f64, &labels, false);
+    fn cpu(&self, cpu: &admin_types::CPUMetrics) {
+        let labels: HashMap<String, String> = HashMap::new();
+        let percent = |part: f64, total: f64| (part / total * 100.0 * 100.0).round() / 100.0;
+        if let Some(times) = &cpu.times_stat {
+            let total = times.user + times.system + times.idle + times.iowait + times.nice + times.steal;
+            let samples = [(CPU_USER, times.user), (CPU_SYSTEM, times.system), (CPU_IDLE, times.idle), (CPU_IO_WAIT, times.iowait), (CPU_NICE, times.nice), (CPU_STEAL, times.steal)];
+            for (name, time) in samples {
+                update_resource_metrics(self.tele, (CPU_SUBSYSTEM, name), percent(time, total), &labels, false);
+            }
+        }
+        let Some(load) = &cpu.load_stat else { return };
+        update_resource_metrics(self.tele, (CPU_SUBSYSTEM, CPU_LOAD1), load.load1, &labels, false);
+        update_resource_metrics(self.tele, (CPU_SUBSYSTEM, CPU_LOAD5), load.load5, &labels, false);
+        update_resource_metrics(self.tele, (CPU_SUBSYSTEM, CPU_LOAD15), load.load15, &labels, false);
+        if cpu.cpu_count > 0 {
+            let cpu_count = cpu.cpu_count as f64;
+            let samples = [(CPU_LOAD1_PERC, load.load1), (CPU_LOAD5_PERC, load.load5), (CPU_LOAD15_PERC, load.load15)];
+            for (name, load_average) in samples {
+                update_resource_metrics(self.tele, (CPU_SUBSYSTEM, name), (load_average * 100.0 * 100.0 / cpu_count).round() / 100.0, &labels, false);
+            }
         }
     }
 }
 
 pub(crate) async fn collect_local_resource_metrics(app: &AppState) {
-    let tele = &app.tele;
     let types = admin_types::METRICS_DISK | admin_types::METRIC_NET | admin_types::METRICS_MEM | admin_types::METRICS_CPU;
 
-    let m = collect_local_metrics(app, types, &CollectMetricsOpts::default()).await;
-    for hm in m.by_host.values() {
-        if let Some(net) = &hm.metrics.net
-            && !net.net_stats.name.is_empty() {
-                let stats = &net.net_stats;
-                let labels: HashMap<String, String> = HashMap::from([("interface".to_string(), stats.name.clone())]);
-                update_resource_metrics(tele, (INTERFACE_SUBSYSTEM, INTERFACE_RX_BYTES), stats.rx_bytes as f64, &labels, true);
-                update_resource_metrics(tele, (INTERFACE_SUBSYSTEM, INTERFACE_RX_ERRORS), stats.rx_errors as f64, &labels, true);
-                update_resource_metrics(tele, (INTERFACE_SUBSYSTEM, INTERFACE_TX_BYTES), stats.tx_bytes as f64, &labels, true);
-                update_resource_metrics(tele, (INTERFACE_SUBSYSTEM, INTERFACE_TX_ERRORS), stats.tx_errors as f64, &labels, true);
-            }
-        if let Some(mem) = &hm.metrics.mem
-            && !mem.info.node_common.addr.is_empty() {
-                let labels: HashMap<String, String> = HashMap::new();
-                let stats = &mem.info;
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, TOTAL_METRIC), stats.total as f64, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_USED)), stats.used as f64, &labels, false);
-                let perc = (stats.used.wrapping_mul(100).wrapping_mul(100) as f64 / stats.total as f64).round() / 100.0;
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_USED_PERC)), perc, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_FREE)), stats.free as f64, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_SHARED)), stats.shared as f64, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_BUFFERS)), stats.buffers as f64, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_AVAILABLE)), stats.available as f64, &labels, false);
-                update_resource_metrics(tele, (MEM_SUBSYSTEM, Cow::Borrowed(MEM_CACHE)), stats.cache as f64, &labels, false);
-            }
-        if let Some(cpu) = &hm.metrics.cpu {
-            let labels: HashMap<String, String> = HashMap::new();
-            let ts = &cpu.times_stat;
-            if let Some(ts) = ts {
-                let tot = ts.user + ts.system + ts.idle + ts.iowait + ts.nice + ts.steal;
-                let cpu_user_val = (ts.user / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_USER), cpu_user_val, &labels, false);
-                let cpu_system_val = (ts.system / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_SYSTEM), cpu_system_val, &labels, false);
-                let cpu_idle_val = (ts.idle / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_IDLE), cpu_idle_val, &labels, false);
-                let cpu_io_wait_val = (ts.iowait / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_IO_WAIT), cpu_io_wait_val, &labels, false);
-                let cpu_nice_val = (ts.nice / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_NICE), cpu_nice_val, &labels, false);
-                let cpu_steal_val = (ts.steal / tot * 100.0 * 100.0).round() / 100.0;
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_STEAL), cpu_steal_val, &labels, false);
-            }
-            let ls = &cpu.load_stat;
-            if let Some(ls) = ls {
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD1), ls.load1, &labels, false);
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD5), ls.load5, &labels, false);
-                update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD15), ls.load15, &labels, false);
-                if cpu.cpu_count > 0 {
-                    let mut perc = (ls.load1 * 100.0 * 100.0 / cpu.cpu_count as f64).round() / 100.0;
-                    update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD1_PERC), perc, &labels, false);
-                    perc = (ls.load5 * 100.0 * 100.0 / cpu.cpu_count as f64).round() / 100.0;
-                    update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD5_PERC), perc, &labels, false);
-                    perc = (ls.load15 * 100.0 * 100.0 / cpu.cpu_count as f64).round() / 100.0;
-                    update_resource_metrics(tele, (CPU_SUBSYSTEM, CPU_LOAD15_PERC), perc, &labels, false);
-                }
-            }
+    let realtime = collect_local_metrics(app, types, &CollectMetricsOpts::default()).await;
+    let updater = ResourceUpdater { tele: &app.tele };
+    // only one host expected
+    if let Some(host_metrics) = realtime.by_host.values().next() {
+        if let Some(net) = &host_metrics.metrics.net {
+            updater.net(net);
         }
-        break; // only one host expected
+        if let Some(mem) = &host_metrics.metrics.mem {
+            updater.mem(mem);
+        }
+        if let Some(cpu) = &host_metrics.metrics.cpu {
+            updater.cpu(cpu);
+        }
     }
 
-    collect_drive_metrics(app, &m).await;
+    collect_drive_metrics(app, &realtime).await;
 }
 
 pub(crate) async fn init_latest_values(app: &AppState) {
     let tele = &app.tele;
-    let m = collect_local_metrics(app, admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
+    let realtime = collect_local_metrics(app, admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
     let _g = tele.latest_drive_stats_mu.write();
     let mut lds = tele.latest_drive_stats.write();
     *lds = HashMap::new();
-    for (d, dm) in m.realtime_metrics.by_disk.iter() {
-        lds.insert(d.clone(), dm.io_stats.clone());
+    for (drive, dm) in realtime.realtime_metrics.by_disk.iter() {
+        lds.insert(drive.clone(), dm.io_stats.clone());
     }
     *tele.last_drive_stats_refresh.write() = SystemTime::now();
 }
