@@ -158,16 +158,20 @@ mod tests {
     #[test]
     fn default_and_derived_names() {
         let dirs = SysDirs::standard();
-        assert_eq!(dirs.meta(), ".s3lite.sys");
-        assert_eq!(dirs.multipart(), ".s3lite.sys/multipart");
-        assert_eq!(dirs.tmp(), ".s3lite.sys/tmp");
-        assert_eq!(dirs.trash(), ".s3lite.sys/tmp/.trash");
-        assert_eq!(dirs.config(), ".s3lite.sys/config");
-        assert_eq!(dirs.buckets(), ".s3lite.sys/buckets");
-        assert!(dirs.is_meta_bucket(".s3lite.sys"));
-        assert!(dirs.is_meta_bucket(".s3lite.sys/tmp"));
-        assert!(!dirs.is_meta_bucket("photos"));
-        assert!(!dirs.is_meta_bucket(".minio.sys"));
+        let derived = [
+            (dirs.meta(), ".s3lite.sys"),
+            (dirs.multipart(), ".s3lite.sys/multipart"),
+            (dirs.tmp(), ".s3lite.sys/tmp"),
+            (dirs.trash(), ".s3lite.sys/tmp/.trash"),
+            (dirs.config(), ".s3lite.sys/config"),
+            (dirs.buckets(), ".s3lite.sys/buckets"),
+        ];
+        for (actual, expected) in derived {
+            assert_eq!(actual, expected);
+        }
+        for (name, expected) in [(".s3lite.sys", true), (".s3lite.sys/tmp", true), ("photos", false), (".minio.sys", false)] {
+            assert_eq!(dirs.is_meta_bucket(name), expected, "{name}");
+        }
     }
 
     #[test]

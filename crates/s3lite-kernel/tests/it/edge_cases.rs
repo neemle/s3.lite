@@ -263,3 +263,79 @@ fn object_paths_split_into_bucket_and_prefix() {
     assert_eq!(path_clean("."), "");
     assert_eq!(path_clean("a//b/../c"), "a/c");
 }
+
+#[test]
+fn a_measurement_without_a_start_begins_with_the_first_update() {
+    let measurement = s3lite_kernel::internal::bucket::bandwidth::BucketMeasurement::default();
+    measurement.increment_bytes(100);
+    measurement.update_exponential_moving_average(Instant::now());
+    assert_eq!(measurement.get_exp_moving_avg_bytes_per_second(), 0.0);
+}
+
+#[tokio::test]
+async fn the_report_skips_buckets_that_are_not_selected_and_the_average_keeps_running() {
+    use s3lite_kernel::internal::bucket::bandwidth::{new_monitor, select_buckets, BucketOptions};
+    use tokio_util::sync::CancellationToken;
+    let ctx = CancellationToken::new();
+    let monitor = new_monitor(ctx.clone(), 1);
+    let options = BucketOptions { name: "photos".into(), replication_arn: "arn".into() };
+    monitor.init(&options);
+    monitor.set_bandwidth_limit("photos", "arn", 1_000_000);
+    assert!(monitor.get_report(&select_buckets(vec!["docs".to_string()])).bucket_stats.is_empty());
+    assert!(monitor.get_report(&select_buckets(vec!["photos".to_string()])).bucket_stats.contains_key(&options));
+
+    // a second tracking loop (a restart after a panic) finds the ticker taken and starts its own
+    let again = {
+        let monitor = monitor.clone();
+        tokio::spawn(async move { monitor.track_ewma().await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    ctx.cancel();
+    again.await.unwrap();
+}
+
+#[test]
+fn addresses_are_ordered_for_display_with_the_loopback_last() {
+    use s3lite_kernel::domain::kernel::hostaddr::{ip_to4, sort_i_ps};
+    let sorted = sort_i_ps(vec!["10.0.0.1".into(), "127.0.0.1".into(), "10.0.0.7".into(), "some-host".into(), "10.0.0.7".into()]);
+    assert_eq!(sorted, vec!["some-host", "10.0.0.7", "10.0.0.7", "10.0.0.1", "127.0.0.1"]);
+    assert_eq!(sort_i_ps(vec!["10.0.0.1".into()]), vec!["10.0.0.1"]);
+    assert_eq!(ip_to4(&"10.1.2.3".parse().unwrap()), Some([10, 1, 2, 3]));
+    assert_eq!(ip_to4(&"::ffff:10.1.2.3".parse().unwrap()), Some([10, 1, 2, 3]));
+    assert_eq!(ip_to4(&"2001:db8::1".parse().unwrap()), None);
+}
+
+#[tokio::test]
+async fn the_process_wide_dns_cache_answers_literals_without_a_lookup() {
+    use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;
+    assert_eq!(GLOBAL_DNS_CACHE.lookup_host("192.0.2.9").await.unwrap(), vec!["192.0.2.9"]);
+}
+
+#[test]
+fn hosts_and_urls_print_serialize_and_parse_from_their_text() {
+    let host = net::parse_host("example.com:9000").unwrap();
+    assert_eq!(format!("{host}"), "example.com:9000");
+    assert_eq!(serde_json::to_string(&host).unwrap(), "\"example.com:9000\"");
+    assert_eq!(serde_json::from_str::<net::Host>("\"example.com:9000\"").unwrap(), host);
+    assert!(serde_json::from_str::<net::Host>("\"bad host\"").is_err());
+
+    let url: net::URL = "http://example.com/p?q=1".parse().unwrap();
+    assert_eq!(format!("{url}"), url.string());
+    assert_eq!(serde_json::to_string(&url).unwrap(), format!("\"{}\"", url.string()));
+    assert!("http://\u{0}".parse::<net::URL>().is_err());
+}
+
+#[test]
+fn a_url_prints_its_authority_only_when_it_has_one() {
+    for text in ["/a/b", "file:///tmp/x", "http://user@/path"] {
+        assert_eq!(net::parse_go_url(text).unwrap().string(), text, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_cannot_be_sent_is_not_a_down_host_and_a_missing_host_is() {
+    let invalid = reqwest::Client::new().get("not a url").send().await.unwrap_err();
+    assert!(!net::is_network_or_host_down(&anyhow::Error::new(invalid), false));
+    let missing = reqwest::Client::new().get("http://no-such-host.invalid/").send().await.unwrap_err();
+    assert!(net::is_network_or_host_down(&anyhow::Error::new(missing), false));
+}

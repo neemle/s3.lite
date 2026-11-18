@@ -274,3 +274,7 @@ impl Monitor {
         tlock.contains_key(&BucketOptions { name: bucket.to_string(), replication_arn: arn.to_string() })
     }
 }
+
+#[cfg(test)]
+#[path = "monitor_tests.rs"]
+mod tests;

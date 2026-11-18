@@ -158,6 +158,13 @@ fn file_info() -> FileInfo {
         expire_restored: true,
         data_dir: text("data dir"),
         xlv1: true,
+        ..file_info_stored()
+    }
+}
+
+/// The part of the sample that the version stores: times, sizes, parts, erasure layout and replication.
+fn file_info_stored() -> FileInfo {
+    FileInfo {
         mod_time: moment(),
         size: 12,
         mode: 0o644,
@@ -335,6 +342,13 @@ fn object_info() -> ObjectInfo {
         user_defined: HashMap::from([(text("x-amz-meta-k"), text("v"))]),
         user_tags: text("a=b"),
         parts: vec![part()],
+        ..object_info_bookkeeping()
+    }
+}
+
+/// The part of the sample that only the server keeps: flags, counters and the replication text.
+fn object_info_bookkeeping() -> ObjectInfo {
+    ObjectInfo {
         metadata_only: true,
         version_only: true,
         key_rotation: true,

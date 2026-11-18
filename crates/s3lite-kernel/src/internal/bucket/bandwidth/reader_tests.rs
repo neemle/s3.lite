@@ -1,0 +1,59 @@
+use super::*;
+
+struct FailingSource;
+
+impl AsyncRead for FailingSource {
+    fn poll_read(self: Pin<&mut Self>, _: &mut Context<'_>, _: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Err(std::io::Error::other("source failed")))
+    }
+}
+
+fn throttled_reader(limit: i64, header_size: isize, source: Box<dyn AsyncRead + Send + Unpin>, ctx: CancellationToken) -> (MonitoredReader, Arc<parking_lot::RwLock<BucketThrottle>>) {
+    let monitor = new_monitor(CancellationToken::new(), 1);
+    monitor.set_bandwidth_limit("bucket", "arn", limit);
+    let options = MonitorReaderOptions { bucket_options: BucketOptions { name: "bucket".into(), replication_arn: "arn".into() }, header_size };
+    let reader = new_monitored_reader(ctx, monitor, source, options);
+    let throttle = reader.throttle.clone().unwrap();
+    (reader, throttle)
+}
+
+#[tokio::test]
+async fn the_budget_spends_the_header_first_and_never_more_than_the_burst_or_what_is_left() {
+    let (mut reader, throttle) = throttled_reader(100, 0, Box::new(tokio::io::empty()), CancellationToken::new());
+    let limiter = throttle.read().limiter.clone();
+
+    assert_eq!(reader.budget(&limiter, 40), (40, 40), "without a header every wanted byte costs a token");
+    limiter.wait_n(&CancellationToken::new(), 40).await.unwrap();
+    assert_eq!(reader.budget(&limiter, 1000), (60, 60), "the tokens left cap the request");
+
+    reader.opts.header_size = 10;
+    let fresh = new_limiter_with_all_tokens(100);
+    assert_eq!(reader.budget(&fresh, 1000), (90, 100), "a header that fits is paid before the payload");
+    assert_eq!(reader.opts.header_size, 0);
+
+    reader.opts.header_size = 250;
+    assert_eq!(reader.budget(&fresh, 1000), (1, 100), "a header larger than the burst is paid in pieces");
+    assert_eq!(reader.opts.header_size, 151);
+}
+
+fn new_limiter_with_all_tokens(burst: i64) -> rate::Limiter {
+    rate::new_limiter(burst as f64, burst)
+}
+
+#[tokio::test]
+async fn a_failing_source_fails_this_read_and_every_later_one() {
+    let (mut reader, _) = throttled_reader(1_000_000, 0, Box::new(FailingSource), CancellationToken::new());
+    let mut buffer = [0u8; 8];
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await.unwrap_err().to_string(), "source failed");
+    assert!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await.is_err(), "the failure is remembered");
+}
+
+#[tokio::test]
+async fn a_read_that_waits_for_tokens_fails_when_the_request_is_canceled() {
+    let ctx = CancellationToken::new();
+    let (mut reader, _) = throttled_reader(10, 0, Box::new(std::io::Cursor::new(vec![0u8; 100])), ctx.clone());
+    let mut buffer = [0u8; 10];
+    tokio::io::AsyncReadExt::read_exact(&mut reader, &mut buffer).await.unwrap();
+    ctx.cancel();
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await.unwrap_err().to_string(), "context canceled");
+}

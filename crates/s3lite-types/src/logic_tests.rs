@@ -8,16 +8,21 @@ fn at(text: &str) -> Timestamp {
 
 #[test]
 fn iam_store_paths_follow_the_user_kind() {
-    assert_eq!(get_user_identity_path("alice", REG_USER), "config/iam/users/alice/identity.json");
-    assert_eq!(get_user_identity_path("alice", SVC_USER), "config/iam/service-accounts/alice/identity.json");
-    assert_eq!(get_user_identity_path("alice", STS_USER), "config/iam/sts/alice/identity.json");
-    assert_eq!(get_user_identity_path("alice", UNKNOWN_IAM_USER_TYPE), "config/iam/users/alice/identity.json");
-    assert_eq!(get_group_info_path("staff"), "config/iam/groups/staff/members.json");
-    assert_eq!(get_policy_doc_path("readonly"), "config/iam/policies/readonly/policy.json");
-    assert_eq!(get_mapped_policy_path("alice", REG_USER, false), "config/iam/policydb/users/alice.json");
-    assert_eq!(get_mapped_policy_path("alice", STS_USER, false), "config/iam/policydb/sts-users/alice.json");
-    assert_eq!(get_mapped_policy_path("alice", SVC_USER, false), "config/iam/policydb/service-accounts/alice.json");
-    assert_eq!(get_mapped_policy_path("staff", REG_USER, true), "config/iam/policydb/groups/staff.json");
+    let paths = [
+        (get_user_identity_path("alice", REG_USER), "config/iam/users/alice/identity.json"),
+        (get_user_identity_path("alice", SVC_USER), "config/iam/service-accounts/alice/identity.json"),
+        (get_user_identity_path("alice", STS_USER), "config/iam/sts/alice/identity.json"),
+        (get_user_identity_path("alice", UNKNOWN_IAM_USER_TYPE), "config/iam/users/alice/identity.json"),
+        (get_group_info_path("staff"), "config/iam/groups/staff/members.json"),
+        (get_policy_doc_path("readonly"), "config/iam/policies/readonly/policy.json"),
+        (get_mapped_policy_path("alice", REG_USER, false), "config/iam/policydb/users/alice.json"),
+        (get_mapped_policy_path("alice", STS_USER, false), "config/iam/policydb/sts-users/alice.json"),
+        (get_mapped_policy_path("alice", SVC_USER, false), "config/iam/policydb/service-accounts/alice.json"),
+        (get_mapped_policy_path("staff", REG_USER, true), "config/iam/policydb/groups/staff.json"),
+    ];
+    for (actual, expected) in paths {
+        assert_eq!(actual, expected);
+    }
 }
 
 #[test]
@@ -101,7 +106,11 @@ fn the_revision_index_tracks_deletions_and_revocations_only() {
     index.observe(USER_PATH, b"{not json");
     index.observe(USER_PATH, br#"{"updatedAt":"2024-01-01T00:00:00Z"}"#);
     assert_eq!(index.count(), 0, "a live, never revoked record is not tracked");
+}
 
+#[test]
+fn the_revision_index_keeps_a_deletion_until_a_newer_record_replaces_it() {
+    let index = IamRevisionIndex::default();
     let before = index.digest();
     index.observe(USER_PATH, &deleted_at("2024-01-01T00:00:00Z"));
     assert_eq!(index.count(), 1);
@@ -116,7 +125,12 @@ fn the_revision_index_tracks_deletions_and_revocations_only() {
     assert_eq!(index.digest(), unchanged, "the same observation changes nothing");
     index.observe(USER_PATH, &deleted_at("2023-01-01T00:00:00Z"));
     assert_eq!(index.get(USER_PATH).updated_at, at("2024-01-01T00:00:00Z"), "an older observation does not roll back");
+}
 
+#[test]
+fn the_revision_index_undeletes_only_for_a_newer_live_record() {
+    let index = IamRevisionIndex::default();
+    index.observe(USER_PATH, &deleted_at("2024-01-01T00:00:00Z"));
     index.observe(USER_PATH, br#"{"updatedAt":"2023-06-01T00:00:00Z"}"#);
     assert!(index.get(USER_PATH).deleted, "a stale live record does not undelete");
     index.observe(USER_PATH, br#"{"updatedAt":"2025-01-01T00:00:00Z"}"#);
@@ -280,6 +294,12 @@ mod replication_logic {
         assert!(!decisions.replicate_any());
         assert!(!decisions.synchronous());
         assert_eq!(decisions.pending_status(), "", "a target that does not replicate is not pending");
+    }
+
+    #[test]
+    fn a_replication_decision_is_synchronous_when_one_target_is() {
+        let mut decisions = ReplicateDecision::default();
+        decisions.set(decision("arn:one", false, false));
         decisions.set(decision("arn:two", true, false));
         assert!(decisions.replicate_any());
         assert!(!decisions.synchronous());
@@ -447,9 +467,23 @@ mod xl_meta_logic {
         let old = loaded.to_file_info_for(&request(OLD_VERSION)).unwrap();
         assert_eq!((old.version_id.as_str(), old.data_dir.as_str(), old.size), (OLD_VERSION, OLD_DIR, 10));
         assert_eq!(old.metadata["etag"], "abc");
+    }
+
+    #[test]
+    fn a_version_that_is_not_there_is_an_error() {
+        let mut meta = XlMetaV2::default();
+        meta.add_version(object(OLD_VERSION, OLD_DIR, 1_000)).unwrap();
+        let loaded = reload(&meta);
         assert!(loaded.to_file_info_for(&request("99999999-9999-4999-8999-999999999999")).is_err(), "an unknown version");
         assert!(loaded.to_file_info_for(&request("not a uuid")).is_err());
+    }
 
+    #[test]
+    fn the_data_directories_of_a_version_chain_are_told_apart() {
+        let mut meta = XlMetaV2::default();
+        meta.add_version(object(OLD_VERSION, OLD_DIR, 1_000)).unwrap();
+        meta.add_version(object(NEW_VERSION, NEW_DIR, 2_000)).unwrap();
+        let loaded = reload(&meta);
         assert_eq!(loaded.shared_data_dir_count_str(OLD_VERSION, OLD_DIR), 0, "no other version uses the directory of the old one");
         assert_eq!(loaded.shared_data_dir_count_str(NEW_VERSION, OLD_DIR), 1, "the old version uses it besides the new one");
         assert_eq!(loaded.shared_data_dir_count_str("not a uuid", OLD_DIR), 0);
@@ -529,7 +563,7 @@ mod xl_meta_logic {
 // ---- erasure vocabulary: placement, bitrot algorithms, multipart ids, internal replication metadata ----
 
 mod erasure_logic {
-    use crate::cmd::StorageError;
+    use crate::cmd::*;
     use crate::reloc::erasure::*;
     use std::collections::HashMap;
 
@@ -557,7 +591,8 @@ mod erasure_logic {
             HealthResultESHealth { pool_id: 0, set_id: 1, healthy: true, ..Default::default() },
             HealthResultESHealth { pool_id: 2, set_id: 3, healthy: false, ..Default::default() },
         ];
-        assert_eq!(result.string(), "(Pool: 0 Set: 1 Healthy: true) | (Pool: 2 Set: 3 Healthy: false)");
+        // the separator follows every set but the first (as the reference does): the sets run together
+        assert_eq!(result.string(), "(Pool: 0 Set: 1 Healthy: true)(Pool: 2 Set: 3 Healthy: false) | ");
     }
 
     const UPLOAD: &str = "9f1c6e0e-3b52-4f4e-8c57-0a0f6b0d2b11";
@@ -593,7 +628,7 @@ mod erasure_logic {
 
     #[test]
     fn the_internal_replication_state_is_read_from_the_reserved_metadata() {
-        let prefix = "x-minio-internal-";
+        let prefix = crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
         let map: HashMap<String, String> = [
             (format!("{prefix}replica-status"), "REPLICA".to_string()),
             (format!("{prefix}replica-timestamp"), "2024-01-02T03:04:05Z".to_string()),
@@ -629,6 +664,10 @@ mod erasure_logic {
         assert_eq!(sha.sum(b"prefix").len(), 6 + 32, "the sum is appended to what is given");
 
         assert_eq!((BLAKE2B512.new().size(), BLAKE2B512.new().block_size()), (64, 128));
+    }
+
+    #[test]
+    fn the_highway_hashes_are_deterministic_and_stream() {
         for algorithm in [HIGHWAY_HASH256, HIGHWAY_HASH256_S] {
             let mut hash = algorithm.new();
             std::io::Write::write_all(&mut hash, b"shard bytes").unwrap();
@@ -639,7 +678,10 @@ mod erasure_logic {
             again.write_from(b"shard bytes").unwrap();
             assert_eq!(again.sum(&[]), sum, "the same bytes give the same sum");
         }
+    }
 
+    #[test]
+    fn the_bitrot_algorithms_have_names() {
         for (algorithm, name) in [(SHA256, "sha256"), (BLAKE2B512, "blake2b"), (HIGHWAY_HASH256, "highwayhash256"), (HIGHWAY_HASH256_S, "highwayhash256S")] {
             assert!(algorithm.available());
             assert_eq!(algorithm.string(), name);

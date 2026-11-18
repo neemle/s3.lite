@@ -101,13 +101,13 @@ impl RingBuffer {
                 return (written, Some(error));
             }
             let count = (self.capacity - state.bytes.len()).min(buffer.len() - written);
-            if count > 0 {
-                state.bytes.extend(&buffer[written..written + count]);
-                written += count;
-                self.data_ready.notify_all();
-            } else {
+            if count == 0 {
                 self.space_ready.wait(&mut state);
+                continue;
             }
+            state.bytes.extend(&buffer[written..written + count]);
+            written += count;
+            self.data_ready.notify_all();
         }
         (written, None)
     }
