@@ -304,7 +304,7 @@ impl SiteReplicationSys {
                 REPLICATE_BUCKET_METADATA,
             )
             .await;
-        errors_unwrap(conc_result)
+        conc_result
     }
 
     /// PeerBucketVersioningHandler - updates versioning config to local cluster.

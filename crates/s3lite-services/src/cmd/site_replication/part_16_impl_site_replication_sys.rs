@@ -42,36 +42,32 @@ impl SiteReplicationSys {
     pub async fn heal_with_leadership(&self, replication: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, schedule: HealSchedule) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         let mut heal_timer = Box::pin(tokio::time::sleep(schedule.interval));
-
         loop {
             tokio::select! {
                 _ = &mut heal_timer => {
-                    let enabled = {
-                        let _g = self.r_lock();
-                        *self.enabled.read()
-                    };
-                    if enabled {
-                        let refresh_start = std::time::Instant::now();
-                        let _ = self.heal_iam_system(replication, &obj_api).await; // heal IAM system first
-                        let _ = self.heal_buckets(&obj_api).await;   // heal buckets subsequently
-
-                        let took = refresh_start.elapsed();
-                        if took > schedule.slow_refresh {
-                            // Log if we took a lot of time.
-                            logger::info(&format!("Site replication healing refresh took {:.2}s", took.as_secs_f64()), &[]);
-                        }
-
-                        // wait for 200 millisecond, if we are experience lot of I/O
-                        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
-                    }
+                    self.heal_tick(replication, &obj_api, &schedule).await;
                     heal_timer.as_mut().reset(tokio::time::Instant::now() + schedule.interval);
                 }
-
-                _ = ctx.cancelled() => {
-                    return;
-                }
+                _ = ctx.cancelled() => return,
             }
         }
+    }
+
+    /// One refresh: the IAM system first, the buckets subsequently; nothing when site replication is not enabled.
+    async fn heal_tick(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, schedule: &HealSchedule) {
+        if !self.is_enabled() {
+            return;
+        }
+        let refresh_start = std::time::Instant::now();
+        let _ = self.heal_iam_system(replication, obj_api).await;
+        let _ = self.heal_buckets(obj_api).await;
+        let took = refresh_start.elapsed();
+        if took > schedule.slow_refresh {
+            // Log if we took a lot of time.
+            logger::info(&format!("Site replication healing refresh took {:.2}s", took.as_secs_f64()), &[]);
+        }
+        // wait for 200 millisecond, if we are experience lot of I/O
+        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
     }
 }
 

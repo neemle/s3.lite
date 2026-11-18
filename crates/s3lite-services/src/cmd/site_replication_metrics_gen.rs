@@ -267,3 +267,6 @@ impl SRStats {
         Ok(bytes)
     }
 }
+
+#[cfg(test)]
+mod tests;

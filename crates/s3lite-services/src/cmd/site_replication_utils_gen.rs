@@ -75,3 +75,6 @@ impl SiteResyncStatus {
         Ok(bytes)
     }
 }
+
+#[cfg(test)]
+mod tests;

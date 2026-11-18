@@ -27,8 +27,8 @@ pub(super) fn err_eq(error: &anyhow::Error, target: &dyn std::fmt::Display) -> b
 pub(super) fn error_matches(error: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
     error.chain().any(|cause| cause.to_string() == target.to_string())
 }
-pub(super) fn sr_cause(error: impl Into<anyhow::Error>) -> Option<Arc<anyhow::Error>> {
-    Some(Arc::new(error.into()))
+pub(super) fn sr_cause(error: impl Into<anyhow::Error>) -> Arc<anyhow::Error> {
+    Arc::new(error.into())
 }
 
 pub(crate) const SR_STATE_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/site-replication");
@@ -152,7 +152,7 @@ pub(crate) fn get_sr_state_file_path() -> String {
 /// SRError - wrapped error for site replication.
 #[derive(Clone, Debug)]
 pub struct SRError {
-    pub cause: Option<Arc<anyhow::Error>>,
+    pub cause: Arc<anyhow::Error>,
     pub code: APIErrorCode,
 }
 
@@ -166,14 +166,7 @@ impl std::error::Error for SRError {}
 
 impl SRError {
     pub fn error(&self) -> String {
-        if let Some(cause) = &self.cause {
-            return cause.to_string();
-        }
-        "<nil>".to_string()
-    }
-
-    pub fn unwrap(&self) -> Option<Arc<anyhow::Error>> {
-        self.cause.clone()
+        self.cause.to_string()
     }
 }
 
@@ -223,6 +216,11 @@ impl SrDeps {
 }
 
 impl SiteReplicationSys {
+    /// The object layer of the process; an error while the boot has not installed it yet.
+    pub(crate) fn object_layer(&self) -> Result<Arc<dyn ObjectLayer>> {
+        self.deps().infra.object_layer().ok_or_else(|| ERR_SR_OBJECT_LAYER_NOT_READY.clone().into())
+    }
+
     pub fn set_deps(&self, deps: SrDeps) {
         let _ = self.deps.set(deps);
     }
@@ -354,7 +352,7 @@ impl SiteReplicationSys {
         };
         let buffer = serde_json::to_vec(&sdata)?;
 
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let obj_api = self.object_layer()?;
 
         save_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path(), &buffer).await?;
 
@@ -369,7 +367,7 @@ impl SiteReplicationSys {
     }
 
     pub(crate) async fn remove_from_disk(&self) -> Result<()> {
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let obj_api = self.object_layer()?;
 
         delete_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path()).await?;
 

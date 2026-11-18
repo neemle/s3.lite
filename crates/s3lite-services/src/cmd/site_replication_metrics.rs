@@ -245,3 +245,6 @@ pub struct SRMetricsSummary {
     #[serde(rename = "uptime")]
     pub uptime: i64,
 }
+
+#[cfg(test)]
+mod tests;

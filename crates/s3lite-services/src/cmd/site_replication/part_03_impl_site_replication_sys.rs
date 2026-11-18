@@ -98,20 +98,6 @@ pub(crate) const REPLICATE_BUCKET_METADATA: &str = "SRPeerReplicateBucketMeta";
 pub(crate) const SITE_REPLICATION_EDIT: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
-pub(crate) fn errors_unwrap(result: Result<()>) -> Result<()> {
-    match result {
-        Ok(()) => Ok(()),
-        Err(result) => {
-            if let Some(ce) = s3lite_errkit::find::<_, ConcErr>(&result) {
-                return ce.summary_err.as_ref().map_or(Ok(()), |summary| Err(anyhow!("{summary}")));
-            }
-            if let Some(sr) = s3lite_errkit::find::<_, SRError>(&result) {
-                return sr.cause.as_ref().map_or(Ok(()), |summary| Err(anyhow!("{summary}")));
-            }
-            result.source().map_or(Ok(()), |summary| Err(anyhow!("{summary}")))
-        }
-    }
-}
 pub(super) fn xml_marshal<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     Ok(quick_xml::se::to_string(value)?.into_bytes())
 }
@@ -145,8 +131,8 @@ impl SiteReplicationSys {
         // Create bucket remotes and add replication rules for the bucket on self and peers.
         let make_remotes_conc_err = self.configure_bucket_replication_on_peers(&state, bucket).await;
 
-        errors_unwrap(make_bucket_conc_err)?;
-        errors_unwrap(make_remotes_conc_err)
+        make_bucket_conc_err?;
+        make_remotes_conc_err
     }
 
     async fn bucket_creation_time(&self, bucket: &str, options: &MakeBucketOptions) -> Timestamp {
@@ -238,7 +224,7 @@ impl SiteReplicationSys {
                 DELETE_BUCKET,
             )
             .await;
-        errors_unwrap(cerr)
+        cerr
     }
 }
 

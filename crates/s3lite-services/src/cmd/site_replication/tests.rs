@@ -1,7 +1,9 @@
 //! The comparisons the status of a site replication setup is made of, on values that are built by hand.
+use super::super::*;
 use super::*;
 use crate::admin_types;
 use crate::internal::bucket::lifecycle;
+use crate::internal::bucket::versioning;
 use crate::internal::bucket::replication as sreplication;
 use crate::pkg::policy;
 use crate::s3_client::pkg::set;
@@ -153,4 +155,36 @@ fn expiry_rules_are_replicated_when_every_site_has_the_same_rule() {
     assert!(is_ilm_exp_rule_replicated(2, 2, &[rule.clone(), rule.clone()]));
     assert!(!is_ilm_exp_rule_replicated(1, 2, &[rule.clone()]), "only one site has it");
     assert!(!is_ilm_exp_rule_replicated(2, 2, &[rule, expiry_rule("expire-other")]));
+}
+
+fn metadata_with_versioning(document: &[u8]) -> BucketMetadata {
+    let mut metadata = new_bucket_metadata("photos");
+    metadata.versioning_config_xml = document.to_vec();
+    metadata
+}
+
+fn is_enabled(metadata: &BucketMetadata) -> bool {
+    versioning::parse_config(&mut &metadata.versioning_config_xml[..]).unwrap().enabled()
+}
+
+#[test]
+fn versioning_is_enabled_whatever_the_bucket_had() {
+    let suspended: &[u8] = b"<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>";
+    let enabled: &[u8] = b"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
+    for (document, lock) in [(&b""[..], false), (suspended, false), (suspended, true), (enabled, false), (enabled, true), (&b"<broken"[..], false)] {
+        let mut metadata = metadata_with_versioning(document);
+        enable_peer_bucket_versioning(&mut metadata, lock).unwrap();
+        assert!(is_enabled(&metadata), "{:?} (lock {lock})", String::from_utf8_lossy(document));
+    }
+}
+
+#[test]
+fn enabled_versioning_is_left_alone_and_a_new_bucket_gets_the_creation_time_as_the_time_of_it() {
+    let mut metadata = metadata_with_versioning(b"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>");
+    let before = metadata.versioning_config_xml.clone();
+    enable_peer_bucket_versioning(&mut metadata, false).unwrap();
+    assert_eq!(metadata.versioning_config_xml, before);
+    let mut fresh = metadata_with_versioning(b"");
+    enable_peer_bucket_versioning(&mut fresh, false).unwrap();
+    assert_eq!(fresh.versioning_config_updated_at, fresh.created);
 }

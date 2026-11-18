@@ -31,7 +31,6 @@ pub use part_01_macro_sentinel::*;
 pub(crate) use part_03_impl_site_replication_sys::*;
 pub use part_06_impl_site_replication_sys::*;
 pub(crate) use part_07_apply_bucket_cors_metadata::*;
-pub(crate) use part_08_impl_site_replication_sys::*;
 pub(crate) use part_09_impl_conc_err::*;
 pub(crate) use part_10_impl_site_replication_sys::*;
 pub(crate) use part_11_sr_policy_mapping::*;

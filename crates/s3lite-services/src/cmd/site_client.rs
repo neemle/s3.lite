@@ -67,10 +67,6 @@ impl SiteClient {
         done(self.rpc.clone().replicate_bucket_meta(document(&item)?).await).map(drop)
     }
 
-    pub async fn replicate_iam_item(&self, item: &admin_types::SRIAMItem) -> Result<()> {
-        done(self.rpc.clone().replicate_iam_item(document(item)?).await).map(drop)
-    }
-
     pub async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
         let doc = done(self.rpc.clone().idp_settings(pb::Empty {}).await)?;
         Ok(serde_json::from_slice(&doc.json)?)

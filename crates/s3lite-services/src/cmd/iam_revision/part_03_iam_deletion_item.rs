@@ -248,7 +248,7 @@ impl SiteReplicationSys {
             let client = state_ref.get_site_client(deps, &peer_id)?;
             PeerReplay { site, peer_id: &peer_id, client, items: items_ref, known_revisions: snapshot_ref }.run().await
         }.boxed()), "IAM revision convergence").await;
-        crate::cmd::site_replication::errors_unwrap(converged)
+        converged
     }
 }
 

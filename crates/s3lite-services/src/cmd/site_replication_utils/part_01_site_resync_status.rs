@@ -200,7 +200,7 @@ impl SiteResyncMetrics {
     }
 
     /// Starts saving the status of every peer whose status changed since it was saved last.
-    fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
+    pub(super) fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
         let mut handles = Vec::new();
         let mut state = self.rw_mutex.write();
         let deployment_ids: Vec<String> = state.peer_resync_map.keys().cloned().collect();
