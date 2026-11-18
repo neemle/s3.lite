@@ -157,3 +157,35 @@ async fn sse_s3_batch_unseal_notices_a_cancellation_that_happens_during_the_work
     let both = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &two, buckets: &buckets, objects: &objects }).await.unwrap();
     assert!(both.len() == 2 && both[0] == key && both[1] == key);
 }
+
+fn tampered_sealed_key(md: &std::collections::HashMap<String, String>, name: &str) -> std::collections::HashMap<String, String> {
+    let mut tampered = md.clone();
+    tampered.insert(name.into(), b64(&[0u8; 64]));
+    tampered
+}
+
+#[tokio::test]
+async fn a_sealed_key_that_does_not_open_is_a_secret_key_mismatch_for_every_sse_type() {
+    let k = builtin();
+    let (_, s3_md) = seal_s3(&k, "b", "o").await;
+    let broken = tampered_sealed_key(&s3_md, META_SEALED_KEY_S3);
+    assert!(text(&S3.unseal_object_key(Some(&k), &broken, "b", "o").await.err_of()).contains("secret key does not match"));
+    let batch = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &[broken], buckets: &["b".to_string()], objects: &["o".to_string()] }).await.err_of();
+    assert!(text(&batch).contains("secret key does not match"), "a failing element fails the batch: {}", text(&batch));
+    assert!(S3.unseal_object_key(Some(&k), &meta(&[]), "b", "o").await.is_err(), "no sealed key entries at all");
+
+    let user = assoc("b", "o", &[]);
+    let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: user.clone(), ..Default::default() }).await.unwrap();
+    let sealed = generate_key(&dek.plaintext, None).seal(&dek.plaintext, generate_iv(None), &S3KMS.string(), ObjectPath { bucket: "b", object: "o" });
+    let kms_md = S3KMS.create_metadata(None, KmsDataKey { key_id: &dek.key_id, ciphertext: &dek.ciphertext }, &sealed, &Context::default());
+    let broken = tampered_sealed_key(&kms_md, META_SEALED_KEY_KMS);
+    assert!(text(&S3KMS.unseal_object_key(Some(&k), &broken, "b", "o").await.err_of()).contains("secret key does not match"));
+    assert!(S3KMS.parse_metadata(&kms_md).unwrap().3.is_none(), "an object sealed without a user context has no context entry");
+}
+
+#[test]
+fn sse_c_unseal_needs_valid_key_headers() {
+    let md = SSEC.create_metadata(None, &generate_key(&[0x11u8; 32], None).seal(&[0x11u8; 32], generate_iv(None), &SSEC.string(), ObjectPath { bucket: "b", object: "o" }));
+    assert!(text(&SSEC.unseal_object_key(&hdr(&[]), &md, "b", "o").err_of()).contains("algorithm is not supported"));
+    assert!(text(&SSE_COPY.unseal_object_key(&hdr(&[]), &md, "b", "o").err_of()).contains("algorithm is not supported"));
+}

@@ -65,8 +65,8 @@ async fn private_keys_of_every_pem_label_authenticate_the_client() {
     let pkcs8_key = pkcs8_files.write("client.key", &pem::encode(&pem::Pem::new("PRIVATE KEY", generated.private_key)));
     let cases = [
         ("PKCS#8", pkcs8_cert, pkcs8_key),
-        ("PKCS#1 RSA", fixture("rsa_pkcs1.crt"), fixture("rsa_pkcs1.key")),
-        ("SEC1 EC", fixture("ec_sec1.crt"), fixture("ec_sec1.key")),
+        ("PKCS#1 RSA", fixture("rsa_pkcs1.crt.fixture"), fixture("rsa_pkcs1.key.fixture")),
+        ("SEC1 EC", fixture("ec_sec1.crt.fixture"), fixture("ec_sec1.key.fixture")),
     ];
     for (what, cert, key) in cases {
         assert_eq!(version_with(&cert, &key, &[]).await.unwrap(), "mock-1", "{what}");
@@ -75,8 +75,8 @@ async fn private_keys_of_every_pem_label_authenticate_the_client() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_encrypted_private_key_is_decrypted_with_the_configured_password() {
-    let cert = fixture("ec_sec1.crt");
-    let key = fixture("ec_sec1_encrypted.key");
+    let cert = fixture("ec_sec1.crt.fixture");
+    let key = fixture("ec_sec1_encrypted.key.fixture");
     assert_eq!(version_with(&cert, &key, &[("S3LITE_KMS_KES_KEY_PASSWORD", "test-password")]).await.unwrap(), "mock-1");
     let wrong = version_with(&cert, &key, &[("S3LITE_KMS_KES_KEY_PASSWORD", "wrong-password")]).await.unwrap_err();
     assert!(text(&wrong).contains("Unable to decrypt KES client private key as specified by the shell environment"), "{}", text(&wrong));
@@ -87,8 +87,8 @@ async fn an_encrypted_private_key_is_decrypted_with_the_configured_password() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unreadable_or_malformed_certificate_and_key_files_are_refused_with_their_cause() {
     let files = Files::new("malformed");
-    let good_cert = fixture("ec_sec1.crt");
-    let good_key = fixture("ec_sec1.key");
+    let good_cert = fixture("ec_sec1.crt.fixture");
+    let good_key = fixture("ec_sec1.key.fixture");
     let two_keys = files.write("two.key", &format!("{0}{0}", std::fs::read_to_string(&good_key).unwrap()));
     let bad_cert_pem = files.write("bad.crt", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
     let bad_key_pem = files.write("bad.key", "-----BEGIN EC PRIVATE KEY-----\n!!!!\n-----END EC PRIVATE KEY-----\n");
@@ -114,7 +114,7 @@ async fn a_private_key_that_does_not_fit_any_pem_label_is_refused_at_the_first_r
     let files = Files::new("unusable");
     // a well formed PKCS#8 block holding bytes that are no key
     let unusable = files.write("unusable.key", &pem::encode(&pem::Pem::new("PRIVATE KEY", vec![1u8, 2, 3, 4])));
-    let error = version_with(&fixture("ec_sec1.crt"), &unusable, &[]).await.unwrap_err();
+    let error = version_with(&fixture("ec_sec1.crt.fixture"), &unusable, &[]).await.unwrap_err();
     assert!(text(&error).contains("unable to use the client certificate / private key"), "{}", text(&error));
 }
 
@@ -122,7 +122,7 @@ async fn a_private_key_that_does_not_fit_any_pem_label_is_refused_at_the_first_r
 async fn the_ca_path_comes_from_the_variable_or_from_the_connection_options() {
     let files = Files::new("ca");
     let endpoint = start_mock().await;
-    let (cert, key, authority) = (fixture("ec_sec1.crt"), fixture("ec_sec1.key"), fixture("rsa_pkcs1.crt"));
+    let (cert, key, authority) = (fixture("ec_sec1.crt.fixture"), fixture("ec_sec1.key.fixture"), fixture("rsa_pkcs1.crt.fixture"));
     let cancel = CancellationToken::new();
     open(&mtls_env(&endpoint, &cert, &key, &[("S3LITE_KMS_KES_CAPATH", &authority)]), None, &cancel).await.expect("a CA file from the variable");
     let options = ConnectionOptions { ca_dir: authority };

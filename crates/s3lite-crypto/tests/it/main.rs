@@ -4,6 +4,7 @@ mod legacy_payload;
 mod common;
 pub mod kes;
 mod kes_client;
+mod kes_mtls;
 mod kms_builtin;
 mod kms_config;
 mod kms_types;
