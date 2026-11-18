@@ -6,6 +6,36 @@ use std::sync::atomic::Ordering;
 use crate::internal::bucket::replication;
 use super::*;
 
+/// The replication stats of the cluster nodes added up.
+#[derive(Default)]
+struct ReplicationTotals {
+    stats: HashMap<String, BucketReplicationStat>,
+    replica_size: i64,
+    replica_count: i64,
+    replicated_size: i64,
+    replicated_count: i64,
+    failed: RTimedMetrics,
+    queued: InQueueMetric,
+}
+
+impl ReplicationTotals {
+    fn add_node(&mut self, bucket_stat: &BucketStats) {
+        self.replica_size += bucket_stat.replication_stats.replica_size;
+        self.replica_count += bucket_stat.replication_stats.replica_count;
+        for node in &bucket_stat.queue_stats.nodes {
+            self.queued = self.queued.merge(node.q_stats);
+        }
+
+        for (arn, stat) in &bucket_stat.replication_stats.stats {
+            let merged = ReplicationStats::merge_target_stat(self.stats.get(arn), stat);
+            self.stats.insert(arn.clone(), merged);
+            self.replicated_size += stat.replicated_size;
+            self.replicated_count += stat.replicated_count;
+            self.failed = self.failed.merge(&stat.fail_stats);
+        }
+    }
+}
+
 impl ReplicationStats {
     pub(crate) async fn get_all_latest(&self, buckets_usage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
         let r = self;
@@ -28,88 +58,65 @@ impl ReplicationStats {
     }
 
     pub(crate) fn calculate_bucket_replication_stats(&self, bucket: &str, bucket_stats: Vec<BucketStats>) -> BucketStats {
-        let r = self;
         // if r == nil { return BucketStats{ReplicationStats: BucketReplicationStats{Stats: make(..)}, QueueStats: ReplicationQueueStats{}, ProxyStats: ProxyMetric{}} }
-        // accumulate cluster bucket stats
-        let mut stats: HashMap<String, BucketReplicationStat> = HashMap::new();
-        let mut tot_replica_size: i64 = 0;
-        let mut tot_replicated_size: i64 = 0;
-        let mut tot_replica_count: i64 = 0;
-        let mut tot_replicated_count: i64 = 0;
-        let mut tot_failed = RTimedMetrics::default();
-        let mut tq = InQueueMetric::default();
-        for bucket_stat in bucket_stats.iter() {
-            tot_replica_size += bucket_stat.replication_stats.replica_size;
-            tot_replica_count += bucket_stat.replication_stats.replica_count;
-            for q in bucket_stat.queue_stats.nodes.iter() {
-                tq = tq.merge(q.q_stats);
-            }
-
-            for (arn, stat) in bucket_stat.replication_stats.stats.iter() {
-                let oldst = match stats.get(arn) {
-                    Some(o) => o.clone(),
-                    None => BucketReplicationStat {
-                        xfer_rate_lrg: Box::new(new_xfer_stats()),
-                        xfer_rate_sml: Box::new(new_xfer_stats()),
-                        ..Default::default()
-                    },
-                };
-                let fstats = stat.fail_stats.merge(&oldst.fail_stats);
-                let lrg = oldst.xfer_rate_lrg.merge(&stat.xfer_rate_lrg);
-                let sml = oldst.xfer_rate_sml.merge(&stat.xfer_rate_sml);
-                stats.insert(arn.clone(), BucketReplicationStat {
-                    failed: fstats.to_metric(),
-                    fail_stats: fstats,
-                    replicated_size: stat.replicated_size + oldst.replicated_size,
-                    replicated_count: stat.replicated_count + oldst.replicated_count,
-                    latency: stat.latency.merge(&oldst.latency),
-                    xfer_rate_lrg: Box::new(lrg),
-                    xfer_rate_sml: Box::new(sml),
-                    ..Default::default()
-                });
-                tot_replicated_size += stat.replicated_size;
-                tot_replicated_count += stat.replicated_count;
-                tot_failed = tot_failed.merge(&stat.fail_stats);
-            }
+        let mut queue_stats = ReplicationQueueStats::default();
+        for stat in &bucket_stats {
+            queue_stats.nodes.extend(stat.queue_stats.nodes.iter().cloned());
         }
+        queue_stats.uptime = utc_now().timestamp() - DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
 
-        let s = BucketReplicationStats {
-            stats: stats,
-            q_stat: tq,
-            replica_size: tot_replica_size,
-            replica_count: tot_replica_count,
-            replicated_size: tot_replicated_size,
-            replicated_count: tot_replicated_count,
-            failed: tot_failed.to_metric(),
+        let mut proxy_stats = ProxyMetric::default();
+        for stat in &bucket_stats {
+            proxy_stats.add(stat.proxy_stats.clone());
+        }
+        let merged = BucketStats { replication_stats: Self::merge_replication_stats(&bucket_stats), queue_stats, proxy_stats, ..Default::default() };
+        self.remember_most_recent(bucket, &merged);
+        merged
+    }
+
+    /// Accumulates the replication stats of the cluster nodes.
+    fn merge_replication_stats(bucket_stats: &[BucketStats]) -> BucketReplicationStats {
+        let mut totals = ReplicationTotals::default();
+        for bucket_stat in bucket_stats {
+            totals.add_node(bucket_stat);
+        }
+        BucketReplicationStats {
+            stats: totals.stats,
+            q_stat: totals.queued,
+            replica_size: totals.replica_size,
+            replica_count: totals.replica_count,
+            replicated_size: totals.replicated_size,
+            replicated_count: totals.replicated_count,
+            failed: totals.failed.to_metric(),
             ..Default::default()
-        };
-
-        let mut qs = ReplicationQueueStats::default();
-        for bs in bucket_stats.iter() {
-            qs.nodes.extend(bs.queue_stats.nodes.iter().cloned());
         }
-        qs.uptime = utc_now().timestamp() - DateTime::<Utc>::from(*self.app.life.boot_time).timestamp();
+    }
 
-        let mut ps = ProxyMetric::default();
-        for bs in bucket_stats.iter() {
-            ps.add(bs.proxy_stats.clone());
-        }
-        let bs = BucketStats {
-            replication_stats: s,
-            queue_stats: qs,
-            proxy_stats: ps,
+    /// The stat of a target with the stat of a node added.
+    fn merge_target_stat(known: Option<&BucketReplicationStat>, stat: &BucketReplicationStat) -> BucketReplicationStat {
+        let known = known.cloned().unwrap_or_else(|| BucketReplicationStat { xfer_rate_lrg: Box::new(new_xfer_stats()), xfer_rate_sml: Box::new(new_xfer_stats()), ..Default::default() });
+        let fail_stats = stat.fail_stats.merge(&known.fail_stats);
+        BucketReplicationStat {
+            failed: fail_stats.to_metric(),
+            fail_stats,
+            replicated_size: stat.replicated_size + known.replicated_size,
+            replicated_count: stat.replicated_count + known.replicated_count,
+            latency: stat.latency.merge(&known.latency),
+            xfer_rate_lrg: Box::new(known.xfer_rate_lrg.merge(&stat.xfer_rate_lrg)),
+            xfer_rate_sml: Box::new(known.xfer_rate_sml.merge(&stat.xfer_rate_sml)),
             ..Default::default()
-        };
-        let mut most_recent_stats = r.most_recent_stats_mu.lock();
+        }
+    }
+
+    fn remember_most_recent(&self, bucket: &str, stats: &BucketStats) {
+        let mut most_recent_stats = self.most_recent_stats_mu.lock();
         if most_recent_stats.stats.is_empty() {
             *most_recent_stats = BucketStatsMap { stats: HashMap::with_capacity(1), timestamp: utc_now(), ..Default::default() };
         }
-        if !bs.replication_stats.stats.is_empty() {
-            most_recent_stats.stats.insert(bucket.to_string(), bs.clone());
+        if !stats.replication_stats.stats.is_empty() {
+            most_recent_stats.stats.insert(bucket.to_string(), stats.clone());
         }
         most_recent_stats.timestamp = utc_now();
-        drop(most_recent_stats);
-        bs
     }
 
     // get the most current of in-memory replication stats  and data usage info from crawler.

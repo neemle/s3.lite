@@ -35,15 +35,15 @@ impl DataUsageInfoTiers for DataUsageInfo {
             });
         }
 
-        infos.sort_by(|a, b| {
+        infos.sort_by(|left, right| {
             // sort.Slice less(i, j) translated to an Ordering
-            if a.type_ == "internal" {
+            if left.type_ == "internal" {
                 return std::cmp::Ordering::Less;
             }
-            if b.type_ == "internal" {
+            if right.type_ == "internal" {
                 return std::cmp::Ordering::Greater;
             }
-            a.name.cmp(&b.name)
+            left.name.cmp(&right.name)
         });
         infos
     }

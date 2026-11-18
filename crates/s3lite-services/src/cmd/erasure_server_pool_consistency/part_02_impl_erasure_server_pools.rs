@@ -239,11 +239,11 @@ impl ErasureServerPools {
             };
             let ctx = lkctx.context();
             options.no_lock = true;
-            let r = erasure_objects.heal_object(&ctx, bucket, object, version_id, options).await;
+            let r = erasure_objects.heal_object(&ctx, ObjectRef::new(bucket, object), version_id, options).await;
             lk.unlock_exclusive(lkctx);
             return r;
         }
-        erasure_objects.heal_object(ctx, bucket, object, version_id, options).await
+        erasure_objects.heal_object(ctx, ObjectRef::new(bucket, object), version_id, options).await
     }
 }
 

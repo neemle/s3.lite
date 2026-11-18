@@ -21,13 +21,13 @@ impl DataUsageCacheUsage for DataUsageCache {
     // dui converts the flattened version of the path to admin_types.DataUsageInfo.
     // As a side effect d will be flattened, use a clone if this is not ok.
     fn dui(&self, path: &str, buckets: &[BucketInfo]) -> DataUsageInfo {
-        let e = self.find(path);
-        if e.is_none() {
+        let entry = self.find(path);
+        if entry.is_none() {
             // No entry found, return empty.
             return DataUsageInfo::default();
         }
-        let e = e.unwrap();
-        let flat = self.flatten(e.clone());
+        let entry = entry.unwrap();
+        let flat = self.flatten(entry.clone());
         
         DataUsageInfo {
             last_update: self.info.last_update,
@@ -35,7 +35,7 @@ impl DataUsageCacheUsage for DataUsageCache {
             versions_total_count: flat.versions,
             delete_markers_total_count: flat.delete_markers,
             objects_total_size: flat.size as u64,
-            buckets_count: e.children.len() as u64,
+            buckets_count: entry.children.len() as u64,
             buckets_usage: self.buckets_usage_info(buckets),
             tier_stats: self.tiers_usage_info(buckets),
             ..Default::default()
@@ -45,11 +45,11 @@ impl DataUsageCacheUsage for DataUsageCache {
     fn tiers_usage_info(&self, buckets: &[BucketInfo]) -> Option<Box<AllTierStats>> {
         let mut destination = new_all_tier_stats();
         for bucket in buckets.iter() {
-            let e = self.find(&bucket.name);
-            if e.is_none() {
+            let entry = self.find(&bucket.name);
+            if entry.is_none() {
                 continue;
             }
-            let flat = self.flatten(e.unwrap());
+            let flat = self.flatten(entry.unwrap());
             if flat.all_tier_stats.is_none() {
                 continue;
             }
@@ -66,11 +66,11 @@ impl DataUsageCacheUsage for DataUsageCache {
     fn buckets_usage_info(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo> {
         let mut destination: HashMap<String, BucketUsageInfo> = HashMap::with_capacity(buckets.len());
         for bucket in buckets.iter() {
-            let e = self.find(&bucket.name);
-            if e.is_none() {
+            let entry = self.find(&bucket.name);
+            if entry.is_none() {
                 continue;
             }
-            let flat = self.flatten(e.unwrap());
+            let flat = self.flatten(entry.unwrap());
             let bui = BucketUsageInfo {
                 size: flat.size as u64,
                 versions_count: flat.versions,
@@ -102,6 +102,45 @@ pub trait DataUsageCacheIO {
 }
 
 
+/// The outcome of reading a data usage cache object.
+enum CacheRead {
+    /// The object does not exist.
+    Missing,
+    /// The object could not be read for lack of quorum or a storage error.
+    Unavailable,
+    /// The object was read; `failed` when its content could not be decoded.
+    Read { failed: bool },
+}
+
+impl CacheRead {
+    /// An unreadable or undecodable cache is tried again, a missing one is not.
+    fn should_retry(&self) -> bool {
+        match self {
+            Self::Missing => false,
+            Self::Unavailable => true,
+            Self::Read { failed } => *failed,
+        }
+    }
+}
+
+/// Reads and decodes one data usage cache object into `cache`.
+async fn read_cache_object(cache: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, bucket: &str, object: &str) -> Result<CacheRead> {
+    let reader = store.get_object_n_info(ctx, bucket, object, None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
+    let mut reader = match reader {
+        Ok(reader) => reader,
+        Err(error) if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() => return Ok(CacheRead::Missing),
+        Err(error) if s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some() || s3lite_errkit::find::<_, StorageError>(&error).is_some() => return Ok(CacheRead::Unavailable),
+        Err(error) => return Err(error),
+    };
+    let data = s3lite_rt::io::read_all(&mut reader.reader).await;
+    let failed = match data {
+        Ok(data) => cache.deserialize(&mut &data[..]).is_err(),
+        Err(_) => true,
+    };
+    let _ = reader.close(); // Go ignores the returned error
+    Ok(CacheRead::Read { failed })
+}
+
 #[async_trait]
 impl DataUsageCacheIO for DataUsageCache {
     // load the cache content with name from sysMetaBackgroundOpsBucket.
@@ -109,12 +148,11 @@ impl DataUsageCacheIO for DataUsageCache {
     // The loader is optimistic and has no locking, but tries 5 times before giving up.
     // If the object is not found, a nil error with empty data usage cache is returned.
     async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()> {
-        let d = self;
         // By default, empty data usage cache
-        *d = DataUsageCache::default();
+        *self = DataUsageCache::default();
 
         // load := func(name string, timeout time.Duration) (bool, error)
-        async fn load(d: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, name: &str, timeout: Duration) -> Result<bool> {
+        async fn load(cache: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, name: &str, timeout: Duration) -> Result<bool> {
             // Abandon if more than time.Minute, so we don't hold up scanner.
             // drive timeout by default is 2 minutes, we do not need to wait longer.
             let ctx = ctx.child_token();
@@ -122,39 +160,12 @@ impl DataUsageCacheIO for DataUsageCache {
             let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
             // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
             let body = async {
-                let r = store.get_object_n_info(&ctx, store.store_sys_dirs().meta(), &path_join(&[BUCKET_META_PREFIX, name]), None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
-                let mut r = match r {
-                    Ok(r) => r,
-                    Err(error) => {
-                        if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() {
-                            let r = store.get_object_n_info(&ctx, store.store_sys_dirs().buckets(), name, None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
-                            let mut r = match r {
-                                Ok(r) => r,
-                                Err(error) => {
-                                    if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() {
-                                        return Ok(false);
-                                    }
-                                    if s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some() || s3lite_errkit::find::<_, StorageError>(&error).is_some() {
-                                        return Ok(true);
-                                    }
-                                    return Err(error);
-                                }
-                            };
-                            let data = s3lite_rt::io::read_all(&mut r.reader).await;
-                            let error = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
-                            let _ = r.close(); // Go ignores the returned error
-                            return Ok(error.is_err());
-                        }
-                        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some() || s3lite_errkit::find::<_, StorageError>(&error).is_some() {
-                            return Ok(true);
-                        }
-                        return Err(error);
-                    }
+                let meta_path = path_join(&[BUCKET_META_PREFIX, name]);
+                let read = match read_cache_object(cache, &ctx, store, store.store_sys_dirs().meta(), &meta_path).await? {
+                    CacheRead::Missing => read_cache_object(cache, &ctx, store, store.store_sys_dirs().buckets(), name).await?,
+                    read => read,
                 };
-                let data = s3lite_rt::io::read_all(&mut r.reader).await;
-                            let error = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
-                let _ = r.close(); // Go ignores the returned error
-                Ok(error.is_err())
+                Ok(read.should_retry())
             };
             tokio::time::timeout(timeout, body)
                 .await
@@ -164,8 +175,8 @@ impl DataUsageCacheIO for DataUsageCache {
         // Caches are read+written without locks,
         let mut retries = 0;
         while retries < 5 {
-            let retry = match load(d, ctx, &store, name, Duration::from_secs(60)).await {
-                Ok(v) => v,
+            let retry = match load(self, ctx, &store, name, Duration::from_secs(60)).await {
+                Ok(value) => value,
                 Err(error) => {
                     return Err(to_object_err(error, &[store.store_sys_dirs().buckets(), name]));
                 }
@@ -173,7 +184,7 @@ impl DataUsageCacheIO for DataUsageCache {
             if !retry {
                 break;
             }
-            let r2 = load(d, ctx, &store, &format!("{name}.bkp"), Duration::from_secs(30)).await;
+            let r2 = load(self, ctx, &store, &format!("{name}.bkp"), Duration::from_secs(30)).await;
             if let Ok(retry) = r2
                 && !retry {
                     // Only return when we have valid data from the backup
@@ -194,18 +205,17 @@ impl DataUsageCacheIO for DataUsageCache {
     // save the content of the cache to sysMetaBackgroundOpsBucket with the provided name.
     // Note that no locking is done when saving.
     async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()> {
-        let d = self;
         let _permit = tokio::select! {
             _ = ctx.cancelled() => {
                 return Err(anyhow!("context canceled"));
             }
-            p = saves.acquire() => p.unwrap(),
+            permit = saves.acquire() => permit.unwrap(),
         };
 
         // bytebufferpool.Get() -> Vec<u8>
         let mut buffer: Vec<u8> = Vec::new();
 
-        d.serialize_to(&mut buffer)?;
+        self.serialize_to(&mut buffer)?;
 
         // save := func(name string, timeout time.Duration) error
         let save = |name: String, timeout: Duration| {

@@ -9,7 +9,6 @@ use crate::s3_client;
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
 pub async fn parse_bucket_target_config(config: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
-    let t: admin_types::BucketTargets;
     if cdata.is_empty() {
         return Ok(None);
     }
@@ -33,8 +32,8 @@ pub async fn parse_bucket_target_config(config: &ConfigState, bucket: &str, cdat
         }
     }
 
-    t = serde_json::from_slice(&data)?;
-    Ok(Some(t))
+    let targets: admin_types::BucketTargets = serde_json::from_slice(&data)?;
+    Ok(Some(targets))
 }
 
 /// TargetClient is the struct for remote target client.

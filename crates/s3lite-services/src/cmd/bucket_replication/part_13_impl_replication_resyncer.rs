@@ -14,8 +14,8 @@ impl ReplicationResyncer {
             _ = ctx.cancelled() => {
                 false
             }
-            r = ch.send(state) => {
-                r.is_ok()
+            sent = ch.send(state) => {
+                sent.is_ok()
             }
         }
     }
@@ -40,16 +40,16 @@ pub(crate) fn final_resync_status(status: ResyncStatusType, cause: Option<&Error
 /// error is a real failure unless it is the benign duplicate 412 the
 /// destination returns when it already holds this exact ETag and version, which
 /// replicateAll deliberately keeps Completed.
-pub(crate) fn resync_target_succeeded(t: &ReplicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
+pub(crate) fn resync_target_succeeded(target: &ReplicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
     if !roi.version_purge_status.empty() {
-        return t.version_purge_status == *replication::VERSION_PURGE_COMPLETE;
+        return target.version_purge_status == *replication::VERSION_PURGE_COMPLETE;
     }
-    if t.replication_status != *replication::COMPLETED {
+    if target.replication_status != *replication::COMPLETED {
         return false;
     }
-    match &t.err {
+    match &target.err {
         None => true,
-        Some(e) => s3c::to_error_response(e).code == "PreconditionFailed",
+        Some(error) => s3c::to_error_response(error).code == "PreconditionFailed",
     }
 }
 
@@ -61,12 +61,12 @@ pub(crate) fn resync_target_succeeded(t: &ReplicatedTargetInfo, roi: &ReplicateO
 /// failure, and the failed byte count is recorded (previously always zero).
 pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
     let mut state = TargetReplicationResyncStatus { object: roi.name.clone(), bucket: roi.bucket.clone(), ..Default::default() };
-    for t in rinfos.targets.iter() {
-        if t.arn != arn {
+    for target in rinfos.targets.iter() {
+        if target.arn != arn {
             continue;
         }
-        if resync_target_succeeded(t, roi) {
-            let mut sz = t.size;
+        if resync_target_succeeded(target, roi) {
+            let mut sz = target.size;
             if sz == 0 {
                 sz = roi.size;
             }

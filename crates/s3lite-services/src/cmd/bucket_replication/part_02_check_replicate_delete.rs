@@ -112,7 +112,7 @@ pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, mut dobj
             Ok(Some(rcfg)) => rcfg,
             res => {
                 let error = res.err();
-                repl_log_once_if(&ctx, anyhow!("unable to obtain replication config for bucket: {}: err: {}", bucket, match &error { Some(e) => e.to_string(), None => "<nil>".to_string() }), &bucket, &[]);
+                repl_log_once_if(&ctx, anyhow!("unable to obtain replication config for bucket: {}: err: {}", bucket, match &error { Some(error) => error.to_string(), None => "<nil>".to_string() }), &bucket, &[]);
                 send_event_to(app, EventArgs {
                     bucket_name: bucket.clone(),
                     object: ObjectInfo {
@@ -174,7 +174,7 @@ pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, mut dobj
                 });
                 return ReplicatedInfos::default();
             }
-            Ok(l) => l,
+            Ok(lock_context) => lock_context,
         };
         ctx = lkctx.context();
         // defer lk.Unlock(lkctx)  -> emulated by the Unlock calls before every return below
@@ -363,7 +363,7 @@ pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, mut dobj
 // Adapter for Go's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an optional error.
 pub(super) fn serr_is(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
     match serr {
-        Some(e) => f(e),
+        Some(error) => f(error),
         None => false,
     }
 }

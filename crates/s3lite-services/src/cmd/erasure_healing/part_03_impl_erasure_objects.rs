@@ -16,47 +16,49 @@ impl ErasureObjects {
             return Ok(());
         }
 
-        let start_time = Timestamp::now();
-        let tracing = self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0;
-        let res: Result<()> = async {
-            let mut ctx = ctx.clone();
-            let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-            if !options.no_lock {
-                let lk = self.new_ns_lock(bucket, object);
-                let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
-                ctx = lkctx.context();
-                locked = Some((lk, lkctx));
-            }
-            let mut wg = Vec::new();
-            for disk in (self.get_disks)().into_iter().flatten() {
-                let ctx = &ctx;
-                wg.push(async move {
-                    let _ = disk.clean_abandoned_data(ctx, bucket.to_string(), object.to_string()).await;
-                });
-            }
-            futures::future::join_all(wg).await;
-            if let Some((lk, lkctx)) = locked {
-                lk.unlock_exclusive(lkctx); // defer lk.Unlock(lkctx)
-            }
-            Ok(())
-        }.await;
-        if tracing {
-            heal_trace(&self.deps, HEALING_METRIC_CHECK_ABANDONED_PARTS, start_time, bucket, object, None, res.as_ref().err(), None);
+        let trace = if self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0 {
+            Some(HealTrace::new(HEALING_METRIC_CHECK_ABANDONED_PARTS, Timestamp::now(), ObjectRef::new(bucket, object), None))
+        } else {
+            None
+        };
+        let res = self.clean_abandoned_data(ctx, ObjectRef::new(bucket, object), options).await;
+        if let Some(trace) = trace {
+            trace.publish(&self.deps, res.as_ref().err(), None);
         }
         res
     }
 
+    async fn clean_abandoned_data(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &admin_types::HealOpts) -> Result<()> {
+        let mut locked_ctx = ctx.clone();
+        let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
+        if !options.no_lock {
+            let namespace_lock = self.new_ns_lock(object.bucket, object.object);
+            let lock_context = namespace_lock.get_lock(&locked_ctx, &self.deps.operation_timeout).await?;
+            locked_ctx = lock_context.context();
+            locked = Some((namespace_lock, lock_context));
+        }
+        let locked_ctx = &locked_ctx;
+        let cleanups = (self.get_disks)().into_iter().flatten().map(|disk| async move {
+            let _ = disk.clean_abandoned_data(locked_ctx, object.bucket.to_string(), object.object.to_string()).await;
+        });
+        futures::future::join_all(cleanups).await;
+        if let Some((namespace_lock, lock_context)) = locked {
+            namespace_lock.unlock_exclusive(lock_context); // defer lk.Unlock(lkctx)
+        }
+        Ok(())
+    }
+
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub(crate) async fn heal_object_dir(&self, ctx: &Ctx, bucket: &str, object: &str, dry_run: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn heal_object_dir(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let storage_disks = (self.get_disks)();
         let storage_endpoints = (self.get_endpoints)();
 
         // Initialize heal result object
-        let mut hr = admin_types::HealResultItem {
+        let mut result = admin_types::HealResultItem {
             type_: admin_types::HEAL_ITEM_OBJECT,
-            bucket: bucket.to_string(),
-            object: object.to_string(),
+            bucket: object.bucket.to_string(),
+            object: object.object.to_string(),
             disk_count: storage_disks.len(),
             parity_blocks: self.default_parity_count,
             data_blocks: storage_disks.len() - self.default_parity_count,
@@ -64,123 +66,100 @@ impl ErasureObjects {
             ..Default::default()
         };
 
-        hr.before.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
-        hr.after.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
+        result.before.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
+        result.after.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
 
-        let errs = stat_all_dirs(ctx, &storage_disks, bucket, object).await;
+        let errs = stat_all_dirs(ctx, &storage_disks, object.bucket, object.object).await;
         let dangling_object = is_object_dir_dangling(&errs);
-        if dangling_object
-            && !dry_run && remove {
-                let mut wg = Vec::new();
-                // Remove versions in bulk for each disk
-                for (_index, disk) in storage_disks.iter().enumerate() {
-                    if disk.is_none() {
-                        continue;
-                    }
-                    let disk = disk.clone().unwrap();
-                    wg.push(async move {
-                        let _ = disk.delete(ctx, bucket.to_string(), object.to_string(), DeleteOptions {
-                            recursive: false,
-                            immediate: false,
-                            ..Default::default()
-                        }).await;
-                    });
-                }
-                futures::future::join_all(wg).await;
-            }
+        if dangling_object && !options.dry_run && options.remove {
+            Self::remove_dir_from_disks(ctx, &storage_disks, object).await;
+        }
 
         // Prepare object creation in all disks
-        for (i, err) in errs.iter().enumerate() {
-            let drive = storage_endpoints[i].string();
-            if err.is_none() {
-                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_OK.to_string(), ..Default::default() };
-                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_OK.to_string(), ..Default::default() };
-            } else if error_equals(err, &StorageError::DiskNotFound) {
-                hr.before.drives[i] = admin_types::HealDriveInfo { state: admin_types::DRIVE_STATE_OFFLINE.to_string(), ..Default::default() };
-                hr.after.drives[i] = admin_types::HealDriveInfo { state: admin_types::DRIVE_STATE_OFFLINE.to_string(), ..Default::default() };
-            } else if error_equals(err, &StorageError::VolumeNotFound) || error_equals(err, &StorageError::FileNotFound) {
-                // Bucket or prefix/directory not found
-                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_MISSING.to_string(), ..Default::default() };
-                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_MISSING.to_string(), ..Default::default() };
-            } else {
-                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_CORRUPT.to_string(), ..Default::default() };
-                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_CORRUPT.to_string(), ..Default::default() };
-            }
+        for (index, err) in errs.iter().enumerate() {
+            let drive = Self::dir_drive_info(err, storage_endpoints[index].string());
+            result.before.drives[index] = drive.clone();
+            result.after.drives[index] = drive;
         }
         if dangling_object || is_all_not_found(&errs) {
             // Nothing to do, file is already gone.
-            return (hr, Some(StorageError::FileNotFound.into()));
+            return (result, Some(StorageError::FileNotFound.into()));
         }
 
-        if dry_run {
+        if options.dry_run {
             // Quit without try to heal the object dir
-            return (hr, None);
+            return (result, None);
         }
 
-        for (i, err) in errs.iter().enumerate() {
+        Self::make_missing_dirs(ctx, &storage_disks, &errs, object, &mut result).await;
+        (result, None)
+    }
+
+    /// Creates the directory on the drives where the bucket or the prefix is missing.
+    async fn make_missing_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], errs: &[Option<Error>], object: ObjectRef<'_>, result: &mut admin_types::HealResultItem) {
+        for (index, err) in errs.iter().enumerate() {
             if error_equals(err, &StorageError::VolumeNotFound) || error_equals(err, &StorageError::FileNotFound) {
-                // Bucket or prefix/directory not found
-                let merr = storage_disks[i].as_ref().unwrap().make_vol(ctx, (path_join(&[bucket, object])).to_string()).await;
-                let merr: Option<Error> = merr.err();
-                if merr.is_none() || error_equals(&merr, &StorageError::VolumeExists) {
-                    hr.after.drives[i].state = admin_types::DRIVE_STATE_OK.to_string();
-                } else if error_equals(&merr, &StorageError::DiskNotFound) {
-                    hr.after.drives[i].state = admin_types::DRIVE_STATE_OFFLINE.to_string();
-                } else {
-                    hr.after.drives[i].state = admin_types::DRIVE_STATE_CORRUPT.to_string();
-                }
+                let made = storage_disks[index].as_ref().unwrap().make_vol(ctx, (path_join(&[object.bucket, object.object])).to_string()).await.err();
+                result.after.drives[index].state = Self::drive_state_after_make_vol(&made).to_string();
             }
         }
-        (hr, None)
+    }
+
+    /// Removes the directory in bulk from each disk.
+    async fn remove_dir_from_disks(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], object: ObjectRef<'_>) {
+        let removals = storage_disks.iter().flatten().map(|disk| async move {
+            let _ = disk.delete(ctx, object.bucket.to_string(), object.object.to_string(), DeleteOptions { recursive: false, immediate: false, ..Default::default() }).await;
+        });
+        futures::future::join_all(removals).await;
+    }
+
+    /// The drive info of a drive after stat-ing the directory on it.
+    fn dir_drive_info(err: &Option<Error>, endpoint: String) -> admin_types::HealDriveInfo {
+        if err.is_none() {
+            return admin_types::HealDriveInfo { endpoint, state: admin_types::DRIVE_STATE_OK.to_string(), ..Default::default() };
+        }
+        if error_equals(err, &StorageError::DiskNotFound) {
+            return admin_types::HealDriveInfo { state: admin_types::DRIVE_STATE_OFFLINE.to_string(), ..Default::default() };
+        }
+        // Bucket or prefix/directory not found, or any other state of the directory.
+        let is_missing = error_equals(err, &StorageError::VolumeNotFound) || error_equals(err, &StorageError::FileNotFound);
+        let state = if is_missing { admin_types::DRIVE_STATE_MISSING } else { admin_types::DRIVE_STATE_CORRUPT };
+        admin_types::HealDriveInfo { endpoint, state: state.to_string(), ..Default::default() }
+    }
+
+    fn drive_state_after_make_vol(made: &Option<Error>) -> &'static str {
+        if made.is_none() || error_equals(made, &StorageError::VolumeExists) {
+            admin_types::DRIVE_STATE_OK
+        } else if error_equals(made, &StorageError::DiskNotFound) {
+            admin_types::DRIVE_STATE_OFFLINE
+        } else {
+            admin_types::DRIVE_STATE_CORRUPT
+        }
     }
 
     // Populates default heal result item entries with possible values when we are returning prematurely.
     // This is to ensure that in any circumstance we are not returning empty arrays with wrong values.
-    pub(crate) fn default_heal_result(&self, lfi: &FileInfo, storage_disks: &[Option<Arc<dyn StorageAPI>>], storage_endpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, version_id: &str) -> admin_types::HealResultItem {
+    pub(crate) fn default_heal_result(&self, subject: &HealSubject<'_>, lfi: &FileInfo, errs: &[Option<Error>]) -> admin_types::HealResultItem {
         // Initialize heal result object
         let mut result = admin_types::HealResultItem {
             type_: admin_types::HEAL_ITEM_OBJECT,
-            bucket: bucket.to_string(),
-            object: object.to_string(),
+            bucket: subject.object.bucket.to_string(),
+            object: subject.object.object.to_string(),
             object_size: lfi.size,
-            version_id: version_id.to_string(),
-            disk_count: storage_disks.len(),
+            version_id: subject.version_id.to_string(),
+            disk_count: subject.disks.len(),
             ..Default::default()
         };
 
-        if lfi.is_valid() {
-            result.parity_blocks = lfi.erasure.parity_blocks;
-        } else {
-            // Default to most common configuration for erasure blocks.
-            result.parity_blocks = self.default_parity_count;
-        }
-        result.data_blocks = storage_disks.len() - result.parity_blocks;
+        // Default to most common configuration for erasure blocks when the file info is not valid.
+        result.parity_blocks = if lfi.is_valid() { lfi.erasure.parity_blocks } else { self.default_parity_count };
+        result.data_blocks = subject.disks.len() - result.parity_blocks;
 
-        for (index, disk) in storage_disks.iter().enumerate() {
-            if disk.is_none() {
-                result.before.drives.push(admin_types::HealDriveInfo {
-                    uuid: String::new(),
-                    endpoint: storage_endpoints[index].string(),
-                    state: admin_types::DRIVE_STATE_OFFLINE.to_string(),
-                });
-                result.after.drives.push(admin_types::HealDriveInfo {
-                    uuid: String::new(),
-                    endpoint: storage_endpoints[index].string(),
-                    state: admin_types::DRIVE_STATE_OFFLINE.to_string(),
-                });
-                continue;
-            }
-            let drive_state = object_err_to_drive_state(errs[index].as_ref());
-            result.before.drives.push(admin_types::HealDriveInfo {
-                uuid: String::new(),
-                endpoint: storage_endpoints[index].string(),
-                state: drive_state.clone(),
-            });
-            result.after.drives.push(admin_types::HealDriveInfo {
-                uuid: String::new(),
-                endpoint: storage_endpoints[index].string(),
-                state: drive_state,
-            });
+        for (index, disk) in subject.disks.iter().enumerate() {
+            let state = if disk.is_none() { admin_types::DRIVE_STATE_OFFLINE.to_string() } else { object_err_to_drive_state(errs[index].as_ref()) };
+            let drive = admin_types::HealDriveInfo { uuid: String::new(), endpoint: subject.endpoints[index].string(), state };
+            result.before.drives.push(drive.clone());
+            result.after.drives.push(drive);
         }
 
         result
@@ -303,37 +282,39 @@ pub(crate) fn dangling_part_errs_count(results: &[i32]) -> (i64, i64) {
     (not_found_count, non_actionable_count)
 }
 
-// Object is considered dangling/corrupted if and only
-// if total disks - a combination of corrupted and missing
-// files is lesser than number of data blocks.
-pub(crate) fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
-    let mut valid_meta = FileInfo::default();
-    // We can consider an object data not reliable
-    // when xl.meta is not found in read quorum disks.
-    // or when xl.meta is not readable in read quorum disks.
-    let (not_found_meta_errs, non_actionable_meta_errs) = dangling_meta_errs_count(errs);
+/// What the drives report about an object, to judge whether it is dangling.
+struct DanglingEvidence {
+    meta_drives: usize,
+    err_drives: usize,
+    not_found_meta_errs: i64,
+    non_actionable_meta_errs: i64,
+    not_found_parts_errs: i64,
+    non_actionable_parts_errs: i64,
+}
 
-    let (mut not_found_parts_errs, mut non_actionable_parts_errs) = (0i64, 0i64);
-    for (_, data_errs) in data_errs_by_part.iter() {
-        let (nf, na) = dangling_part_errs_count(data_errs);
-        if nf > not_found_parts_errs {
-            not_found_parts_errs = nf;
-            non_actionable_parts_errs = na;
+impl DanglingEvidence {
+    fn gather(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> Self {
+        // We can consider an object data not reliable
+        // when xl.meta is not found in read quorum disks.
+        // or when xl.meta is not readable in read quorum disks.
+        let (not_found_meta_errs, non_actionable_meta_errs) = dangling_meta_errs_count(errs);
+
+        let (mut not_found_parts_errs, mut non_actionable_parts_errs) = (0i64, 0i64);
+        for data_errs in data_errs_by_part.values() {
+            let (not_found, non_actionable) = dangling_part_errs_count(data_errs);
+            if not_found > not_found_parts_errs {
+                not_found_parts_errs = not_found;
+                non_actionable_parts_errs = non_actionable;
+            }
         }
+        Self { meta_drives: meta_arr.len(), err_drives: errs.len(), not_found_meta_errs, non_actionable_meta_errs, not_found_parts_errs, non_actionable_parts_errs }
     }
 
-    for m in meta_arr {
-        if m.is_valid() {
-            valid_meta = m.clone();
-            break;
-        }
-    }
-
-    if !valid_meta.is_valid() {
-        // validMeta is invalid because all xl.meta is missing apparently
-        // we should figure out if dataDirs are also missing > dataBlocks.
-        let data_blocks = meta_arr.len().div_ceil(2) as i64;
-        if not_found_parts_errs > data_blocks {
+    fn is_dangling(&self, valid_meta: &FileInfo) -> bool {
+        if !valid_meta.is_valid() {
+            // validMeta is invalid because all xl.meta is missing apparently
+            // we should figure out if dataDirs are also missing > dataBlocks.
+            //
             // Not using parity to ensure that we do not delete
             // any valid content, if any is recoverable. But if
             // notFoundDataDirs are already greater than the data
@@ -341,41 +322,40 @@ pub(crate) fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], 
             //
             // This is purely a defensive code, ideally parityBlocks
             // is sufficient, however we can't know that since we
-            // do have the FileInfo{}.
-            return (valid_meta, true);
+            // do have the FileInfo{}. Otherwise we have no idea what this file is, leave it as is.
+            return self.not_found_parts_errs > self.meta_drives.div_ceil(2) as i64;
         }
 
-        // We have no idea what this file is, leave it as is.
-        return (valid_meta, false);
-    }
+        if self.non_actionable_meta_errs > 0 || self.non_actionable_parts_errs > 0 {
+            return false;
+        }
 
-    if non_actionable_meta_errs > 0 || non_actionable_parts_errs > 0 {
-        return (valid_meta, false);
-    }
+        if valid_meta.deleted {
+            // notFoundPartsErrs is ignored since
+            // - delete marker does not have any parts
+            return self.not_found_meta_errs > self.err_drives.div_ceil(2) as i64;
+        }
 
-    if valid_meta.deleted {
-        // notFoundPartsErrs is ignored since
-        // - delete marker does not have any parts
-        let data_blocks = errs.len().div_ceil(2) as i64;
-        let ok = not_found_meta_errs > data_blocks;
-        return (valid_meta, ok);
+        // TODO: It is possible to replay the object via just single
+        // xl.meta file, considering quorum number of data-dirs are still
+        // present on other drives.
+        //
+        // However this requires a bit of a rewrite, leave this up for
+        // future work.
+        let parity_blocks = valid_meta.erasure.parity_blocks as i64;
+        // All xl.meta is beyond parity blocks missing, this is dangling.
+        let meta_lost = self.not_found_meta_errs > 0 && self.not_found_meta_errs > parity_blocks;
+        // All data-dir is beyond parity blocks missing, this is dangling.
+        let data_lost = !valid_meta.is_remote() && self.not_found_parts_errs > 0 && self.not_found_parts_errs > parity_blocks;
+        meta_lost || data_lost
     }
+}
 
-    // TODO: It is possible to replay the object via just single
-    // xl.meta file, considering quorum number of data-dirs are still
-    // present on other drives.
-    //
-    // However this requires a bit of a rewrite, leave this up for
-    // future work.
-    if not_found_meta_errs > 0 && not_found_meta_errs > valid_meta.erasure.parity_blocks as i64 {
-        // All xl.meta is beyond parity blocks missing, this is dangling
-        return (valid_meta, true);
-    }
-
-    if !valid_meta.is_remote() && not_found_parts_errs > 0 && not_found_parts_errs > valid_meta.erasure.parity_blocks as i64 {
-        // All data-dir is beyond parity blocks missing, this is dangling
-        return (valid_meta, true);
-    }
-
-    (valid_meta, false)
+// Object is considered dangling/corrupted if and only
+// if total disks - a combination of corrupted and missing
+// files is lesser than number of data blocks.
+pub(crate) fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
+    let valid_meta = meta_arr.iter().find(|meta| meta.is_valid()).cloned().unwrap_or_default();
+    let is_dangling = DanglingEvidence::gather(meta_arr, errs, data_errs_by_part).is_dangling(&valid_meta);
+    (valid_meta, is_dangling)
 }

@@ -27,25 +27,10 @@ pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: 
     loop {
         let res = obj_api.list_objects(ctx, ListObjectsArgs { bucket: obj_api.sys_dirs().meta(), prefix: SYS_CONFIG_HISTORY_PREFIX, marker: &marker, delimiter: "", max_keys: MAX_OBJECT_LIST as i32 }).await?;
         for object in res.objects.iter() {
-            let mut cfg_entry = admin_types::ConfigHistoryEntry {
-                restore_id: pathx::base(&object.name).trim_end_matches(KV_PREFIX).to_string(),
-                create_time: object.mod_time.clone(), // ModTime is createTime for config history entries.
-                ..Default::default()
+            let Some(history_entry) = config_history_entry(auth, ctx, obj_api, object, with_data).await else {
+                continue;
             };
-            if with_data {
-                let Ok(data) = read_config(ctx, &obj_api, &object.name).await else {
-                    // ignore history file if not readable.
-                    continue;
-                };
-
-                let Ok(data) = decrypt_data_with(auth, ctx, &data, &object.name).await else {
-                    // ignore history file that cannot be loaded.
-                    continue;
-                };
-
-                cfg_entry.data = String::from_utf8_lossy(&data).to_string();
-            }
-            config_history.push(cfg_entry);
+            config_history.push(history_entry);
             count -= 1;
             if count == 0 {
                 break;
@@ -57,8 +42,23 @@ pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: 
         }
         marker = res.next_marker.clone();
     }
-    config_history.sort_by(|a, b| a.create_time.cmp(&b.create_time));
+    config_history.sort_by(|earlier, later| earlier.create_time.cmp(&later.create_time));
     Ok(config_history)
+}
+
+/// The history entry of a config history file; none when the file is not readable or cannot be loaded.
+async fn config_history_entry(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, object: &ObjectInfo, with_data: bool) -> Option<admin_types::ConfigHistoryEntry> {
+    let mut history_entry = admin_types::ConfigHistoryEntry {
+        restore_id: pathx::base(&object.name).trim_end_matches(KV_PREFIX).to_string(),
+        create_time: object.mod_time.clone(), // ModTime is createTime for config history entries.
+        ..Default::default()
+    };
+    if with_data {
+        let data = read_config(ctx, &obj_api, &object.name).await.ok()?;
+        let data = decrypt_data_with(auth, ctx, &data, &object.name).await.ok()?;
+        history_entry.data = String::from_utf8_lossy(&data).to_string();
+    }
+    Some(history_entry)
 }
 
 pub async fn del_server_config_history(ctx: &Ctx, obj_api: &dyn ObjectLayer, uuid_kv: &str) -> Result<()> {
@@ -111,7 +111,7 @@ pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn Ob
     if data.is_empty() {
         let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
         data = match read_config(ctx, &obj_api, &config_file).await {
-            Ok(d) => d,
+            Ok(content) => content,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
@@ -122,7 +122,7 @@ pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn Ob
         };
 
         data = match decrypt_data_with(&auth, ctx, &data, &config_file).await {
-            Ok(d) => d,
+            Ok(decrypted) => decrypted,
             Err(error) => {
                 ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
                 return Err(error);

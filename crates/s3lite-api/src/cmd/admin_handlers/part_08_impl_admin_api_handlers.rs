@@ -97,7 +97,7 @@ impl AdminAPIHandlers {
         let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
         let (encoded_tx, encoded_ch) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
         let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(call.fail(ERR_INTERNAL_ERROR)) };
-        console.subscribe(log_tx, call.ctx.to_token().clone(), &node, limit_lines as i32, log_kind, None).await.map_err(|error| call.fail_err(&error))?;
+        console.subscribe(log_tx, call.ctx.to_token().clone(), LogSubscription { node: &node, last: limit_lines as i32, log_kind, filter: None }).await.map_err(|error| call.fail_err(&error))?;
         // Convert local entries to JSON
         spawn_console_encoder(call.ctx.clone(), node.clone(), log_kind, log_ch, encoded_tx.clone());
         // Collect from matching peers

@@ -10,10 +10,10 @@ pub(crate) const DEFAULT_HEALTH_CHECK_DURATION: Duration = Duration::from_secs(5
 pub(crate) const DEFAULT_HEALTH_CHECK_RELOAD_DURATION: Duration = Duration::from_secs(30 * 60);
 
 // helper: Go's url.URL.Host (host[:port])
-pub(super) fn url_host(u: &url::Url) -> String {
-    match (u.host_str(), u.port()) {
-        (Some(h), Some(p)) => format!("{h}:{p}"),
-        (Some(h), None) => h.to_string(),
+pub(super) fn url_host(endpoint: &url::Url) -> String {
+    match (endpoint.host_str(), endpoint.port()) {
+        (Some(host), Some(port)) => format!("{host}:{port}"),
+        (Some(host), None) => host.to_string(),
         _ => String::new(),
     }
 }
@@ -68,17 +68,14 @@ pub(crate) struct LatencyStat {
 }
 
 impl LatencyStat {
-    pub fn update(&mut self, d: Duration) {
-        let l = self;
-        l.lastmin.add(d);
-        l.n += 1;
-        if d > l.peak {
-            l.peak = d;
+    pub fn update(&mut self, sample: Duration) {
+        self.lastmin.add(sample);
+        self.n += 1;
+        if sample > self.peak {
+            self.peak = sample;
         }
-        l.curr = l.lastmin.get_total().avg();
-        l.avg = Duration::from_nanos(
-            ((l.avg.as_nanos() as i64 * (l.n - 1) + l.curr.as_nanos() as i64) / l.n) as u64,
-        );
+        self.curr = self.lastmin.get_total().avg();
+        self.avg = Duration::from_nanos(((self.avg.as_nanos() as i64 * (self.n - 1) + self.curr.as_nanos() as i64) / self.n) as u64);
     }
 }
 
@@ -98,46 +95,30 @@ impl BucketTargetSys {
     /// isOffline returns current liveness result of remote target. Add endpoint to
     /// healthCheck map if missing and default to online status
     pub fn is_offline(self: &Arc<Self>, endpoint: &url::Url) -> bool {
-        let sys = self;
-        let _g = sys.h_mutex.read();
-        if let Some(h) = sys.hc.lock().get(&url_host(endpoint)) {
-            return !h.online;
+        let _guard = self.h_mutex.read();
+        if let Some(health) = self.hc.lock().get(&url_host(endpoint)) {
+            return !health.online;
         }
-        let s2 = sys.clone();
-        let ep2 = endpoint.clone();
+        let target_sys = self.clone();
+        let endpoint = endpoint.clone();
         // go sys.initHC(ep)
         tokio::spawn(async move {
-            s2.init_hc(&ep2);
+            target_sys.init_hc(&endpoint);
         });
         false
     }
 
     /// markOffline sets endpoint to offline if network i/o timeout seen.
     pub fn mark_offline(&self, endpoint: &url::Url) {
-        let sys = self;
-        let _g = sys.h_mutex.write();
-        let mut hc = sys.hc.lock();
-        if let Some(h) = hc.get(&url_host(endpoint)) {
-            let mut h = h.clone();
-            h.online = false;
-            hc.insert(url_host(endpoint), h);
+        let _guard = self.h_mutex.write();
+        if let Some(health) = self.hc.lock().get_mut(&url_host(endpoint)) {
+            health.online = false;
         }
     }
 
-    pub(crate) fn init_hc(&self, ep: &url::Url) {
-        let sys = self;
-        {
-            let _g = sys.h_mutex.write();
-            sys.hc.lock().insert(
-                url_host(ep),
-                EpHealth {
-                    endpoint: url_host(ep),
-                    scheme: ep.scheme().to_string(),
-                    online: true,
-                    ..Default::default()
-                },
-            );
-        }
+    pub(crate) fn init_hc(&self, endpoint: &url::Url) {
+        let _guard = self.h_mutex.write();
+        self.hc.lock().insert(url_host(endpoint), EpHealth { endpoint: url_host(endpoint), scheme: endpoint.scheme().to_string(), online: true, ..Default::default() });
     }
 }
 

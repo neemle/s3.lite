@@ -16,11 +16,10 @@ pub trait ReplicationConfigResync {
 impl ReplicationConfigResync for ReplicationConfig {
     /// Resync returns true if replication reset is requested
     async fn resync_with_state(&self, app: &'static AppState, oi: &ObjectInfo, dsc: &ReplicateDecision, tgt_statuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
-        let c = self;
         let mut dsc = dsc.clone();
-        let r = ResyncDecision::default();
-        if c.empty() {
-            return r;
+        let decision = ResyncDecision::default();
+        if self.empty() {
+            return decision;
         }
 
         // Now overlay existing object replication choices for target
@@ -34,17 +33,17 @@ impl ReplicationConfigResync for ReplicationConfig {
                 ..Default::default()
             };
 
-            let tgt_arns = c.config.as_ref().unwrap().filter_target_arns(&options);
+            let tgt_arns = self.config.as_ref().unwrap().filter_target_arns(&options);
             // indicates no matching target with Existing object replication enabled.
             if tgt_arns.is_empty() {
-                return r;
+                return decision;
             }
-            for t in tgt_arns.iter() {
-                options.target_arn = t.clone();
+            for target_arn in tgt_arns.iter() {
+                options.target_arn = target_arn.clone();
                 // Update replication decision for target based on existing object replciation rule.
-                dsc.set(new_replicate_target_decision(t, c.replicate(&options), false));
+                dsc.set(new_replicate_target_decision(target_arn, self.replicate(&options), false));
             }
-            return c.resync(oi, &dsc, tgt_statuses);
+            return self.resync(oi, &dsc, tgt_statuses);
         }
 
         // Ignore previous replication status when deciding if object can be re-replicated
@@ -52,28 +51,27 @@ impl ReplicationConfigResync for ReplicationConfig {
         user_defined.remove(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
 
         let rdsc = must_replicate(app, &GLOBAL_CONTEXT, &oi.bucket, &oi.name, get_must_replicate_options(&user_defined, &oi.user_tags, replication::StatusType::default(), replication::EXISTING_OBJECT_REPLICATION_TYPE, &ObjectOptions::default())).await;
-        c.resync(oi, &rdsc, tgt_statuses)
+        self.resync(oi, &rdsc, tgt_statuses)
     }
 
     /// wrapper function for testability. Returns true if a new reset is requested on
     /// already replicated objects OR object qualifies for existing object replication
     /// and no reset requested.
     fn resync(&self, oi: &ObjectInfo, dsc: &ReplicateDecision, tgt_statuses: &HashMap<String, replication::StatusType>) -> ResyncDecision {
-        let c = self;
-        let mut r = ResyncDecision {
+        let mut decision = ResyncDecision {
             targets: Some(HashMap::with_capacity(dsc.targets_map.len())),
         };
-        let Some(remotes) = &c.remotes else { return r };
+        let Some(remotes) = &self.remotes else { return decision };
         for tgt in remotes.targets.iter() {
-            let Some(d) = dsc.targets_map.get(&tgt.arn) else {
+            let Some(decision_for_target) = dsc.targets_map.get(&tgt.arn) else {
                 continue;
             };
-            if !d.replicate {
+            if !decision_for_target.replicate {
                 continue;
             }
-            r.targets.as_mut().unwrap().insert(d.arn.clone(), resync_target(oi, &tgt.arn, &tgt.reset_id, tgt.reset_before_date, &tgt_statuses.get(&tgt.arn).cloned().unwrap_or_default()));
+            decision.targets.as_mut().unwrap().insert(decision_for_target.arn.clone(), resync_target(oi, &tgt.arn, &tgt.reset_id, tgt.reset_before_date, &tgt_statuses.get(&tgt.arn).cloned().unwrap_or_default()));
         }
-        r
+        decision
     }
 }
 
@@ -124,7 +122,6 @@ pub(crate) const RESYNC_TIME_INTERVAL: Duration = Duration::from_secs(60);
 impl ReplicationResyncer {
     /// PersistToDisk persists in-memory resync metadata stats to disk at periodic intervals
     pub(crate) async fn persist_to_disk(&self, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>) {
-        let s = self;
         let resync_timer = tokio::time::sleep(RESYNC_TIME_INTERVAL);
         tokio::pin!(resync_timer);
 
@@ -135,8 +132,8 @@ impl ReplicationResyncer {
         loop {
             tokio::select! {
                 _ = &mut resync_timer => {
-                    let _g = s.rw_mutex.read().await;
-                    let snapshot: Vec<(String, BucketReplicationResyncStatus)> = s.status_map.lock().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                    let _g = self.rw_mutex.read().await;
+                    let snapshot: Vec<(String, BucketReplicationResyncStatus)> = self.status_map.lock().iter().map(|(k, value)| (k.clone(), value.clone())).collect();
                     for (bucket, brs) in snapshot.iter() {
                         let mut updt = false;
                         // Save the replication status if one resync to any bucket target is still not finished
@@ -202,20 +199,19 @@ impl ReplicationResyncer {
     /// Registration and cancellation share the status lock. A queued run therefore
     /// cannot miss cancellation between publishing its status and taking a slot.
     pub(crate) async fn register_resync(&self, parent: &Ctx, options: &ResyncOpts) -> Option<(Ctx, Ctx)> {
-        let s = self;
-        let _g = s.rw_mutex.write().await;
-        let state = match s.status_map.lock().get(&options.bucket).and_then(|m| m.targets_map.get(&options.arn)).cloned() {
+        let _g = self.rw_mutex.write().await;
+        let state = match self.status_map.lock().get(&options.bucket).and_then(|bucket_status| bucket_status.targets_map.get(&options.arn)).cloned() {
             Some(state) if state.resync_id == options.resync_id => state,
             _ => return None,
         };
-        if s.cancel_resyncs.lock().contains_key(options) {
+        if self.cancel_resyncs.lock().contains_key(options) {
             return None;
         }
         let ctx = parent.child();
         let cancel = ctx.clone();
         // (Go: nil map check; HashMap is always initialised)
         // the cancel handle is shared between the map and the caller
-        s.cancel_resyncs.lock().insert(options.clone(), cancel.clone());
+        self.cancel_resyncs.lock().insert(options.clone(), cancel.clone());
         if state.resync_status == RESYNC_CANCELED {
             cancel.cancel_with_cause(Some(anyhow::Error::new(ErrResyncCanceled)));
         }
@@ -223,24 +219,23 @@ impl ReplicationResyncer {
     }
 
     pub(crate) async fn cancel_resync_id(&self, resync_id: &str) {
-        let s = self;
-        let _g = s.rw_mutex.write().await;
+        let _g = self.rw_mutex.write().await;
         {
-            let mut status_map = s.status_map.lock();
-            for (_bucket, m) in status_map.iter_mut() {
-                let arns: Vec<String> = m.targets_map.keys().cloned().collect();
+            let mut status_map = self.status_map.lock();
+            for (_bucket, bucket_status) in status_map.iter_mut() {
+                let arns: Vec<String> = bucket_status.targets_map.keys().cloned().collect();
                 for arn in arns {
-                    let mut state = m.targets_map[&arn].clone();
+                    let mut state = bucket_status.targets_map[&arn].clone();
                     if state.resync_id == resync_id && (state.resync_status == RESYNC_PENDING || state.resync_status == RESYNC_STARTED) {
                         state.resync_status = RESYNC_CANCELED;
                         state.last_update = utc_now();
-                        m.last_update = state.last_update;
-                        m.targets_map.insert(arn, state);
+                        bucket_status.last_update = state.last_update;
+                        bucket_status.targets_map.insert(arn, state);
                     }
                 }
             }
         }
-        for (options, cancel) in s.cancel_resyncs.lock().iter() {
+        for (options, cancel) in self.cancel_resyncs.lock().iter() {
             if options.resync_id == resync_id {
                 cancel.cancel_with_cause(Some(anyhow::Error::new(ErrResyncCanceled)));
             }
@@ -249,12 +244,11 @@ impl ReplicationResyncer {
 
     /// mark status of replication resync on remote target for the bucket
     pub(crate) async fn mark_status(&self, status: ResyncStatusType, options: &ResyncOpts, obj_api: Arc<dyn ObjectLayer>) -> ResyncStatusType {
-        let s = self;
         let mut status = status;
-        let _g = s.rw_mutex.write().await;
+        let _g = self.rw_mutex.write().await;
 
-        let mut m = s.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
-        let mut state = match m.targets_map.get(&options.arn) {
+        let mut bucket_status = self.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
+        let mut state = match bucket_status.targets_map.get(&options.arn) {
             Some(state) if state.resync_id == options.resync_id => state.clone(),
             _ => return NO_RESYNC,
         };
@@ -265,22 +259,21 @@ impl ReplicationResyncer {
         }
         state.last_update = utc_now();
         state.resync_status = status;
-        m.targets_map.insert(options.arn.clone(), state);
-        m.last_update = utc_now();
-        s.status_map.lock().insert(options.bucket.clone(), m.clone());
+        bucket_status.targets_map.insert(options.arn.clone(), state);
+        bucket_status.last_update = utc_now();
+        self.status_map.lock().insert(options.bucket.clone(), bucket_status.clone());
 
         let ctx = Ctx::background().with_timeout(Duration::from_secs(1));
-        let _ = save_resync_status(&ctx, &options.bucket, &m, obj_api).await;
+        let _ = save_resync_status(&ctx, &options.bucket, &bucket_status, obj_api).await;
         ctx.cancel();
         status
     }
 
     /// update replication resync stats for bucket's remote target
     pub(crate) async fn inc_stats(&self, ts: &TargetReplicationResyncStatus, options: &ResyncOpts) -> bool {
-        let s = self;
-        let _g = s.rw_mutex.write().await;
-        let mut m = s.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
-        let mut state = match m.targets_map.get(&options.arn) {
+        let _g = self.rw_mutex.write().await;
+        let mut bucket_status = self.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
+        let mut state = match bucket_status.targets_map.get(&options.arn) {
             Some(state) if state.resync_id == options.resync_id && state.resync_status != RESYNC_CANCELED => state.clone(),
             _ => return false,
         };
@@ -289,9 +282,9 @@ impl ReplicationResyncer {
         state.failed_count += ts.failed_count;
         state.replicated_size += ts.replicated_size;
         state.failed_size += ts.failed_size;
-        m.targets_map.insert(options.arn.clone(), state);
-        m.last_update = utc_now();
-        s.status_map.lock().insert(options.bucket.clone(), m);
+        bucket_status.targets_map.insert(options.arn.clone(), state);
+        bucket_status.last_update = utc_now();
+        self.status_map.lock().insert(options.bucket.clone(), bucket_status);
         true
     }
 }
@@ -309,16 +302,16 @@ impl ReplicationResyncer {
     /// newResyncResults starts the result-consuming goroutine that folds each worker
     /// result into the bucket's resync status.
     pub(crate) fn new_resync_results(self: &Arc<Self>, options: &ResyncOpts) -> ResyncResults {
-        let s = self.clone();
+        let status_holder = self.clone();
         let app = self.app;
         let replication = &app.repl;
         let options = options.clone();
-        start_resync_results(Arc::new(move |r: TargetReplicationResyncStatus| {
-            let s = s.clone();
+        start_resync_results(Arc::new(move |status: TargetReplicationResyncStatus| {
+            let status_holder = status_holder.clone();
             let options = options.clone();
             Box::pin(async move {
-                if s.inc_stats(&r, &options).await {
-                    replication.site_resync_metrics.update_metric(replication, &r, &options.resync_id);
+                if status_holder.inc_stats(&status, &options).await {
+                    replication.site_resync_metrics.update_metric(replication, &status, &options.resync_id);
                 }
             })
         }))
@@ -331,8 +324,8 @@ impl ReplicationResyncer {
 pub(crate) fn start_resync_results(apply: Arc<dyn Fn(TargetReplicationResyncStatus) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> ResyncResults {
     let (sender, mut receiver) = tokio::sync::mpsc::channel::<TargetReplicationResyncStatus>(1);
     let wg = tokio::spawn(async move {
-        while let Some(r) = receiver.recv().await {
-            apply(r).await;
+        while let Some(status) = receiver.recv().await {
+            apply(status).await;
         }
     });
     ResyncResults {
@@ -353,8 +346,8 @@ impl ResyncResults {
         for i in 0..workers.len() {
             workers[i] = None; // xioutil.SafeClose(workers[i])
         }
-        for h in worker_wg.drain(..) {
-            let _ = h.await;
+        for worker in worker_wg.drain(..) {
+            let _ = worker.await;
         }
         self.ch = None; // xioutil.SafeClose(rr.ch)
         if let Some(wg) = self.wg.take() {

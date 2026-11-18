@@ -46,50 +46,55 @@ impl ErasureObjects {
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
     pub(crate) async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
-        // defer: map StorageError::FileNotFound -> PeerError::UploadIDNotFound
-        let res: Result<(FileInfo, Vec<FileInfo>)> = async {
-            let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
-
-            let storage_disks = self.get_disks();
-
-            // Read metadata associated with the object from all disks.
-            let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: bucket, bucket: self.sys().multipart(), object: &upload_id_path, version_id: "", read_data: false, healing: false }).await;
-
-            let (read_quorum, write_quorum) = object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
-
-            if read_quorum < 0 {
-                return Err(anyhow::Error::new(ErasureError::ReadQuorum));
-            }
-
-            if write_quorum < 0 {
-                return Err(anyhow::Error::new(ErasureError::WriteQuorum));
-            }
-
-            let mut quorum = read_quorum;
-            if write {
-                quorum = write_quorum;
-            }
-
-            // List all online disks.
-            let (_, mod_time, etag) = list_online_disks(&storage_disks, &parts_metadata, &errs, quorum);
-
-            let err = if write {
-                reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, write_quorum)
-            } else {
-                reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, read_quorum)
-            };
-            if let Some(err) = err {
-                return Err(err);
-            }
-
-            // Pick one from the first valid metadata.
-            let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &parts_metadata, mod_time, &etag, quorum)?;
-            Ok((file_info, parts_metadata))
-        }.await;
-        match res {
-            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
-            r => r,
+        // map StorageError::FileNotFound -> PeerError::UploadIDNotFound
+        match self.read_upload_metadata(bucket, object, upload_id, write).await {
+            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
+            found => found,
         }
+    }
+
+    async fn read_upload_metadata(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+        let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
+        let storage_disks = self.get_disks();
+
+        // Read metadata associated with the object from all disks.
+        let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: bucket, bucket: self.sys().multipart(), object: &upload_id_path, version_id: "", read_data: false, healing: false }).await;
+
+        let (read_quorum, write_quorum) = object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
+        if read_quorum < 0 {
+            return Err(anyhow::Error::new(ErasureError::ReadQuorum));
+        }
+        if write_quorum < 0 {
+            return Err(anyhow::Error::new(ErasureError::WriteQuorum));
+        }
+        let quorum = if write { write_quorum } else { read_quorum };
+
+        // List all online disks.
+        let (_, mod_time, etag) = list_online_disks(&storage_disks, &parts_metadata, &errs, quorum);
+
+        let reduced = if write {
+            reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, write_quorum)
+        } else {
+            reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, read_quorum)
+        };
+        if let Some(err) = reduced {
+            return Err(err);
+        }
+
+        // Pick one from the first valid metadata.
+        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &parts_metadata, mod_time, &etag, quorum)?;
+        Ok((file_info, parts_metadata))
+    }
+
+    /// The metadata of an upload, with the lookup errors mapped to object errors.
+    pub(crate) async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+        self.check_upload_id_exists(upload.bucket, upload.object, upload.upload_id, write).await.map_err(|err| {
+            if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                to_object_err(err, &[upload.bucket])
+            } else {
+                to_object_err(err, &[upload.bucket, upload.object, upload.upload_id])
+            }
+        })
     }
 
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
@@ -165,92 +170,114 @@ pub(crate) fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timest
 impl ErasureObjects {
     // Remove the old multipart uploads on the given disk.
     pub(crate) async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
-        let drive_path = disk.endpoint().path.clone();
-        let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
-        let xl = self.deps.xl.clone();
-        let config = self.deps.cfg;
+        StaleUploadCleaner { set: self, drive_path: disk.endpoint().path.clone(), sleeper: self.deps.scanner.delete_multipart_cleanup_sleeper.clone(), xl: self.deps.xl.clone(), disk }.run().await;
+    }
+}
 
+/// Removes the stale uploads and temporary directories of one drive, throttled by the cleanup sleeper.
+struct StaleUploadCleaner<'a> {
+    set: &'a ErasureObjects,
+    disk: Arc<dyn StorageAPI>,
+    drive_path: String,
+    sleeper: Arc<DynamicSleeper>,
+    xl: Arc<dyn XlStorageHost>,
+}
+
+impl StaleUploadCleaner<'_> {
+    async fn run(&self) {
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
-        for sha_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().multipart()])) {
-            let mut has_skipped_uploads = false;
-            for upload_id_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().multipart(), &sha_dir])) {
-                let upload_id_path = path_join(&[&sha_dir, &upload_id_dir]);
-                let mut mod_time = extract_mod_time_from_upload_id_dir(&upload_id_dir);
-                // Fallback for older uploads without time in the ID.
-                if timestamp_is_zero(&mod_time) {
-                    let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                    let file_info = match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), upload_id_path.clone()), version_id: String::new() }, ReadOptions::default()).await {
-                        Ok(file_info) => file_info,
-                        Err(_err) => {
-                            has_skipped_uploads = true;
-                            continue;
-                        }
-                    };
-                    mod_time = file_info.mod_time;
-                    wait.await;
-                }
-                if time_since(&mod_time) < config.api_config.get_stale_uploads_expiry() {
-                    has_skipped_uploads = true;
-                    continue;
-                }
-                let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
-                let drive_path = drive_path.clone();
-                let sleeper = sleeper.clone();
-                let xl = xl.clone();
-                let sys = self.sys().clone();
-                let _ = w.run(move || -> Result<()> {
-                    let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                    let path_uuid = must_get_uuid();
-                    let target_path = path_join(&[&drive_path, sys.trash(), &path_uuid]);
-                    let _ = rename_all(&*xl, &path_join(&[&drive_path, sys.multipart(), &upload_id_path]), &target_path, &path_join(&[&drive_path, sys.meta()]));
-                    s3lite_rt::block_on(wait);
-                    Ok(())
-                }).await;
+        for sha_dir in read_dir_names(&*self.xl, &path_join(&[&self.drive_path, self.set.sys().multipart()])) {
+            self.clean_sha_dir(&sha_dir).await;
+        }
+        for tmp_dir in read_dir_names(&*self.xl, &path_join(&[&self.drive_path, self.set.sys().tmp()])) {
+            self.clean_tmp_dir(&tmp_dir).await;
+        }
+    }
+
+    /// Removes the stale uploads of an object, and the object's directory when no upload is left.
+    async fn clean_sha_dir(&self, sha_dir: &str) {
+        let mut has_skipped_uploads = false;
+        for upload_id_dir in read_dir_names(&*self.xl, &path_join(&[&self.drive_path, self.set.sys().multipart(), sha_dir])) {
+            if !self.clean_upload(sha_dir, &upload_id_dir).await {
+                has_skipped_uploads = true;
             }
-            if has_skipped_uploads {
-                continue;
+        }
+        if has_skipped_uploads {
+            return;
+        }
+        // Removing an upload updates the parent's mtime. Remove the parent
+        // immediately if it is empty; other uploads keep it in place.
+        let parent = path_join(&[&self.drive_path, self.set.sys().multipart(), sha_dir]);
+        let xl = self.xl.clone();
+        self.run_throttled(move || {
+            let _ = remove_entries(&*xl, &parent);
+        })
+        .await;
+    }
+
+    /// Moves an upload to the trash when it is stale; false when the upload was kept.
+    async fn clean_upload(&self, sha_dir: &str, upload_id_dir: &str) -> bool {
+        let upload_id_path = path_join(&[sha_dir, upload_id_dir]);
+        let Some(mod_time) = self.upload_mod_time(upload_id_dir, &upload_id_path).await else {
+            return false;
+        };
+        if time_since(&mod_time) < self.set.deps.cfg.api_config.get_stale_uploads_expiry() {
+            return false;
+        }
+        self.trash(path_join(&[&self.drive_path, self.set.sys().multipart(), &upload_id_path]), true).await;
+        true
+    }
+
+    /// The creation time of an upload; none when it cannot be read.
+    async fn upload_mod_time(&self, upload_id_dir: &str, upload_id_path: &str) -> Option<Timestamp> {
+        let mod_time = extract_mod_time_from_upload_id_dir(upload_id_dir);
+        if !timestamp_is_zero(&mod_time) {
+            return Some(mod_time);
+        }
+        // Fallback for older uploads without time in the ID.
+        let wait = self.sleeper.timer(&GLOBAL_CONTEXT);
+        let location = VersionLoc { origvolume: String::new(), path: StoragePath::new(self.set.sys().multipart().to_string(), upload_id_path.to_string()), version_id: String::new() };
+        let file_info = self.disk.read_version(&GLOBAL_CONTEXT, location, ReadOptions::default()).await.ok()?;
+        wait.await;
+        Some(file_info.mod_time)
+    }
+
+    async fn clean_tmp_dir(&self, tmp_dir: &str) {
+        if tmp_dir.starts_with(".trash") {
+            // do not remove .trash/ here, it has its own routines
+            return;
+        }
+        let Ok(volume) = self.disk.stat_vol(&GLOBAL_CONTEXT, path_join(&[self.set.sys().tmp(), tmp_dir])).await else {
+            return;
+        };
+        let is_stale = time_since(&volume.created) > self.set.deps.cfg.api_config.get_stale_uploads_expiry();
+        self.trash(path_join(&[&self.drive_path, self.set.sys().tmp(), tmp_dir]), is_stale).await;
+    }
+
+    /// Moves a directory of the drive to the trash when `do_move` holds; the work is throttled either way.
+    async fn trash(&self, source: String, do_move: bool) {
+        let (xl, drive_path, sys) = (self.xl.clone(), self.drive_path.clone(), self.set.sys().clone());
+        self.run_throttled(move || {
+            if do_move {
+                let target_path = path_join(&[&drive_path, sys.trash(), &must_get_uuid()]);
+                let _ = rename_all(&*xl, &source, &target_path, &path_join(&[&drive_path, sys.meta()]));
             }
-            let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
-            let drive_path = drive_path.clone();
-            let sleeper = sleeper.clone();
-            let xl = xl.clone();
-            let sys = self.sys().clone();
-            let _ = w.run(move || -> Result<()> {
+        })
+        .await;
+    }
+
+    /// Runs the work on a deadline worker, waiting for the sleeper's timer afterwards.
+    async fn run_throttled(&self, work: impl FnOnce() + Send + 'static) {
+        let worker = xioutil::new_deadline_worker(self.xl.drive_max_timeout());
+        let sleeper = self.sleeper.clone();
+        let _ = worker
+            .run(move || -> Result<()> {
                 let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                // Removing an upload updates the parent's mtime. Remove the parent
-                // immediately if it is empty; other uploads keep it in place.
-                let _ = remove_entries(&*xl, &path_join(&[&drive_path, sys.multipart(), &sha_dir]));
+                work();
                 s3lite_rt::block_on(wait);
                 Ok(())
-            }).await;
-        }
-
-        for tmp_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().tmp()])) {
-            if tmp_dir.starts_with(".trash") {
-                // do not remove .trash/ here, it has its own routines
-                continue;
-            }
-            let vi = match disk.stat_vol(&GLOBAL_CONTEXT, path_join(&[self.sys().tmp(), &tmp_dir])).await {
-                Ok(vi) => vi,
-                Err(_err) => continue,
-            };
-            let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
-            let drive_path = drive_path.clone();
-            let sleeper = sleeper.clone();
-            let xl = xl.clone();
-            let sys = self.sys().clone();
-            let _ = w.run(move || -> Result<()> {
-                let wait = sleeper.timer(&GLOBAL_CONTEXT);
-                if time_since(&vi.created) > config.api_config.get_stale_uploads_expiry() {
-                    let path_uuid = must_get_uuid();
-                    let target_path = path_join(&[&drive_path, sys.trash(), &path_uuid]);
-
-                    let _ = rename_all(&*xl, &path_join(&[&drive_path, sys.tmp(), &tmp_dir]), &target_path, &path_join(&[&drive_path, sys.meta()]));
-                }
-                s3lite_rt::block_on(wait);
-                Ok(())
-            }).await;
-        }
+            })
+            .await;
     }
 }
 

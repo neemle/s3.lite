@@ -163,7 +163,7 @@ impl ErasureSets {
 
     // HealObject - heals inconsistent object on a hashedSet based on object name.
     pub async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        let (res, error) = self.get_hashed_set(object.object).heal_object(ctx, object.bucket, object.object, version_id, options).await;
+        let (res, error) = self.get_hashed_set(object.object).heal_object(ctx, object, version_id, options).await;
         error.map_or(Ok(res), Err)
     }
 

@@ -122,8 +122,8 @@ pub(crate) async fn apply_expiry_on_non_transitioned_objects(app: &'static AppSt
             Err(err) => (None, Some(err)),
         };
         if lc_event.action.delete_all() && (err.is_some() || purge.lock().removed == 0) {
-            let p = purge.lock().clone();
-            return delete_all_not_completed(app, ctx, obj.clone(), lc_event.clone(), src, p, err, trace_fn.clone()).await;
+            let purged = purge.lock().clone();
+            return delete_all_not_completed(app, ctx, obj.clone(), lc_event.clone(), src, purged, err, trace_fn.clone()).await;
         }
         if let Some(err) = err {
             // Assume it is still there, unless it is gone already.

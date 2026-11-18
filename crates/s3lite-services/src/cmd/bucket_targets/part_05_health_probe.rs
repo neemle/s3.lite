@@ -85,27 +85,27 @@ mod tests {
     async fn a_target_that_answers_200_is_online() {
         let address = serve("200 OK").await;
         let mut receiver = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "")]);
-        let r = receiver.recv().await.unwrap();
-        assert!(r.online && r.error.is_none());
-        assert_eq!(r.endpoint.path(), "/minio/health/live");
+        let report = receiver.recv().await.unwrap();
+        assert!(report.online && report.error.is_none());
+        assert_eq!(report.endpoint.path(), "/minio/health/live");
     }
 
     #[tokio::test]
     async fn a_target_that_answers_anything_else_is_offline_without_an_error() {
         let address = serve("503 Service Unavailable").await;
-        let r = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "http")]).recv().await.unwrap();
-        assert!(!r.online && r.error.is_none());
+        let report = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "http")]).recv().await.unwrap();
+        assert!(!report.online && report.error.is_none());
     }
 
     #[tokio::test]
     async fn a_target_nobody_listens_on_and_a_bad_endpoint_carry_the_error() {
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let client = HealthClient::new().unwrap();
-        let r = client.alive(&CancellationToken::new(), vec![server(&free, "http")]).recv().await.unwrap();
-        assert!(!r.online && r.error.is_some());
+        let report = client.alive(&CancellationToken::new(), vec![server(&free, "http")]).recv().await.unwrap();
+        assert!(!report.online && report.error.is_some());
         let bad = admin_types::ServerProperties { endpoint: "bad host:1".into(), ..Default::default() };
-        let r = client.alive(&CancellationToken::new(), vec![bad]).recv().await.unwrap();
-        assert!(!r.online && r.error.is_some());
+        let report = client.alive(&CancellationToken::new(), vec![bad]).recv().await.unwrap();
+        assert!(!report.online && report.error.is_some());
     }
 
     #[tokio::test]
@@ -124,7 +124,7 @@ mod tests {
         let (ctx, silent) = (CancellationToken::new(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
         let address = silent.local_addr().unwrap();
         ctx.cancel();
-        let r = HealthClient::new().unwrap().alive(&ctx, vec![server(&address, "")]).recv().await.unwrap();
-        assert!(!r.online && r.error.is_some_and(|e| e.to_string().contains("canceled")));
+        let report = HealthClient::new().unwrap().alive(&ctx, vec![server(&address, "")]).recv().await.unwrap();
+        assert!(!report.online && report.error.is_some_and(|err| err.to_string().contains("canceled")));
     }
 }

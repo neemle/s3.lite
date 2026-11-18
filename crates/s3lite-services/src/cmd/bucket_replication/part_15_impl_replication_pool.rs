@@ -11,11 +11,10 @@ use super::*;
 impl ReplicationPool {
     /// delete resync metadata from replication resync state in memory
     pub async fn delete_resync_metadata(&self, _ctx: &Ctx, bucket: &str) {
-        let p = self;
         // (Go: `if p == nil { return }`)
         {
-            let _g = p.resyncer.rw_mutex.write().await;
-            p.resyncer.status_map.lock().remove(bucket);
+            let _g = self.resyncer.rw_mutex.write().await;
+            self.resyncer.status_map.lock().remove(bucket);
         }
 
         self.app.repl.site_resync_metrics.delete_bucket(&self.app.repl, bucket);
@@ -23,24 +22,23 @@ impl ReplicationPool {
 
     /// initResync - initializes bucket replication resync for all buckets.
     pub fn init_resync(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
-        let p = self;
+        let replication_pool = self;
         let Some(obj_api) = obj_api else {
             return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         };
         // Load bucket metadata sys in background
-        let (p, c) = (p.clone(), ctx.clone());
+        let (replication_pool, routine_ctx) = (replication_pool.clone(), ctx.clone());
         spawn_supervised("replication resync", ctx.to_token(), move || {
-            let (p, c, buckets, obj_api) = (p.clone(), c.clone(), buckets.clone(), obj_api.clone());
-            async move { p.start_resync_routine(&c, buckets, obj_api).await }
+            let (replication_pool, routine_ctx, buckets, obj_api) = (replication_pool.clone(), routine_ctx.clone(), buckets.clone(), obj_api.clone());
+            async move { replication_pool.start_resync_routine(&routine_ctx, buckets, obj_api).await }
         });
         Ok(())
     }
 
     pub(crate) async fn start_resync_routine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Arc<dyn ObjectLayer>) {
-        let p = self;
         // Run the replication resync in a loop
         loop {
-            if p.load_resync(ctx, &buckets, obj_api.clone()).await.is_ok() {
+            if self.load_resync(ctx, &buckets, obj_api.clone()).await.is_ok() {
                 ctx.cancelled().await;
                 return;
             }
@@ -53,7 +51,6 @@ impl ReplicationPool {
 
     /// Loads bucket replication resync statuses into memory.
     pub(crate) async fn load_resync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
-        let p = self;
         // Make sure only one node running resync on the cluster.
         let ctx = self.app.infra.leader_lock.get_lock(ctx).await;
         let cancel = ctx.clone();
@@ -76,13 +73,13 @@ impl ReplicationPool {
 
             let tgts;
             {
-                let _g = p.resyncer.rw_mutex.write().await;
-                let current = p.resyncer.status_map.lock().get(&bucket).cloned();
+                let _g = self.resyncer.rw_mutex.write().await;
+                let current = self.resyncer.status_map.lock().get(&bucket).cloned();
                 if let Some(current) = current {
                     // A concurrent start/cancel is newer than the disk snapshot.
                     metadata = current;
                 } else {
-                    p.resyncer.status_map.lock().insert(bucket.clone(), metadata.clone());
+                    self.resyncer.status_map.lock().insert(bucket.clone(), metadata.clone());
                 }
                 tgts = metadata.clone_tgt_stats();
             }
@@ -94,15 +91,15 @@ impl ReplicationPool {
                         resync_id: state.resync_id.clone(),
                         resync_before: state.resync_before_date,
                     };
-                    let resyncer = p.resyncer.clone();
+                    let resyncer = self.resyncer.clone();
                     let ctx = ctx.clone();
                     let obj_api = obj_api.clone();
                     workers.push(tokio::spawn(async move { resyncer.resync_bucket(&ctx, obj_api, true, options).await }));
                 }
             }
         }
-        for h in workers.drain(..) {
-            let _ = h.await;
+        for worker in workers.drain(..) {
+            let _ = worker.await;
         }
         cancel.cancel();
         Ok(())

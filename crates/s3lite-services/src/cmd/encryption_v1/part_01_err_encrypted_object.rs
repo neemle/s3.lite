@@ -166,13 +166,22 @@ pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Ve
 }
 
 // This function rotates old to new key.
-pub async fn rotate_key(config: &ConfigState, ctx: &Ctx, old_key: &[u8], new_key_id: &str, new_key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, crypto_ctx: kms::Context) -> Result<()> {
-        let ctx_c = ctx.clone();
-        let ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
+pub async fn rotate_key(config: &ConfigState, ctx: &Ctx, request: RotateKeyRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+    let RotateKeyRequest { old_key, new_key_id, new_key, bucket, object, crypto_ctx } = request;
     let (kind, _) = crypto::is_encrypted(metadata);
     let replace_context = !crypto_ctx.is_empty();
-    let rot = KeyRotation { old_key, target_kind: kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context };
-    rotate_key_with_target_with(config, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
+    let rotation = KeyRotation { old_key, target_kind: kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context };
+    rotate_key_with_target_with(config, ctx, rotation, metadata).await
+}
+
+/// The keys an object is rotated from and to, and the KMS context of the new key.
+pub struct RotateKeyRequest<'a> {
+    pub old_key: &'a [u8],
+    pub new_key_id: &'a str,
+    pub new_key: &'a [u8],
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub crypto_ctx: kms::Context,
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
@@ -187,10 +196,8 @@ pub(crate) struct KeyRotation<'a> {
     pub replace_context: bool,
 }
 
-pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
-        let ctx_c = ctx.clone();
-        let _ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
-    let KeyRotation { old_key, target_kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context } = rot;
+pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx, rotation: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+    let KeyRotation { old_key, target_kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context } = rotation;
     let mut crypto_ctx = crypto_ctx;
     let mut target_kind = target_kind;
     let (kind, _) = crypto::is_encrypted(metadata);

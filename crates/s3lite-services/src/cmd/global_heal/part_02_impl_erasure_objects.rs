@@ -51,7 +51,7 @@ impl ErasureObjects {
             Arc::new(move |ctx, bucket, object, version_id, options| {
                 let er2 = er2.clone();
                 Box::pin(async move {
-                    let (res, err) = er2.heal_object(&ctx, &bucket, &object, &version_id, options).await;
+                    let (res, err) = er2.heal_object(&ctx, ObjectRef::new(&bucket, &object), &version_id, options).await;
                     err.map_or(Ok(res), Err)
                 })
             })

@@ -19,9 +19,9 @@ pub(crate) fn config_log_once_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationT
     })
 }
 
-fn help_lookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
-    let (v, ok) = h.lookup(key);
-    if ok { Some(v) } else { None }
+fn help_lookup(help: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
+    let (found, ok) = help.lookup(key);
+    if ok { Some(found) } else { None }
 }
 
 /// Help - return sub-system level help
@@ -42,33 +42,18 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
     if sub_sys.is_empty() {
         return Ok(Help { keys_help: config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned().unwrap_or_default(), ..Default::default() });
     }
-    let sub_system_value: Vec<&str> = sub_sys.splitn(2, config::SUB_SYSTEM_SEPARATOR).collect();
-    if sub_system_value.is_empty() {
-        return Err(config::errorf(&format!("invalid number of arguments {sub_sys}")));
-    }
+    let sub_sys = sub_sys.split_once(config::SUB_SYSTEM_SEPARATOR).map_or(sub_sys, |(head, _)| head);
 
-    let sub_sys = sub_system_value[0];
+    let unknown_sub_system = || config::errorf(&format!("unknown sub-system {sub_sys}"));
+    let top_level_help = help_lookup(&config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default(), sub_sys).or_else(|| config::HELP_DEPRECATED_SUB_SYS_MAP.read().get(sub_sys).cloned());
+    let sub_sys_help = top_level_help.ok_or_else(unknown_sub_system)?;
 
-    let sub_sys_help = match help_lookup(&config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default(), sub_sys) {
-        Some(h) => h,
-        None => match config::HELP_DEPRECATED_SUB_SYS_MAP.read().get(sub_sys).cloned() {
-            Some(h) => h,
-            None => {
-                return Err(config::errorf(&format!("unknown sub-system {sub_sys}")));
-            }
-        },
-    };
-
-    let Some(mut h) = config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned() else {
-        return Err(config::errorf(&format!("unknown sub-system {sub_sys}")));
-    };
+    let mut keys_help = config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned().ok_or_else(unknown_sub_system)?;
     if !key.is_empty() {
-        let Some(value) = help_lookup(&h, key) else {
-            return Err(config::errorf(&format!(
-                "unknown key {key} for sub-system {sub_sys}"
-            )));
+        let Some(value) = help_lookup(&keys_help, key) else {
+            return Err(config::errorf(&format!("unknown key {key} for sub-system {sub_sys}")));
         };
-        h = config::HelpKVS(vec![value]);
+        keys_help = config::HelpKVS(vec![value]);
     }
 
     let mut help = config::HelpKVS(vec![]);
@@ -77,12 +62,8 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
     // to list the ENV, for regular k/v EnableKey is
     // implicit, for ENVs we cannot make it implicit.
     if sub_sys_help.multiple_targets {
-        let mut key = admin_types::ENABLE_KEY.to_string();
-        if env_only {
-            key = format!("{}{}{}{}", config::ENV_PREFIX, sub_sys.to_uppercase(), config::ENV_WORD_DELIMITER, admin_types::ENABLE_KEY.to_uppercase());
-        }
         help.0.push(config::HelpKV {
-            key: key,
+            key: help_key(sub_sys, admin_types::ENABLE_KEY, env_only),
             description: format!("enable {sub_sys} target, default is 'off'"),
             optional: false,
             type_: "on|off".to_string(),
@@ -90,16 +71,12 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
         });
     }
 
-    for hkv in h.0.iter() {
-        let mut key = hkv.key.clone();
-        if env_only {
-            key = format!("{}{}{}{}", config::ENV_PREFIX, sub_sys.to_uppercase(), config::ENV_WORD_DELIMITER, hkv.key.to_uppercase());
-        }
+    for key_help in &keys_help.0 {
         help.0.push(config::HelpKV {
-            key: key,
-            description: hkv.description.clone(),
-            optional: hkv.optional,
-            type_: hkv.type_.clone(),
+            key: help_key(sub_sys, &key_help.key, env_only),
+            description: key_help.description.clone(),
+            optional: key_help.optional,
+            type_: key_help.type_.clone(),
             ..Default::default()
         });
     }
@@ -110,6 +87,14 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
         multiple_targets: sub_sys_help.multiple_targets,
         keys_help: help,
     })
+}
+
+/// The key of a help entry: the environment variable that sets it, or the key itself.
+fn help_key(sub_sys: &str, key: &str, env_only: bool) -> String {
+    if env_only {
+        return format!("{}{}{}{}", config::ENV_PREFIX, sub_sys.to_uppercase(), config::ENV_WORD_DELIMITER, key.to_uppercase());
+    }
+    key.to_string()
 }
 
 pub fn new_server_config() -> config::Config {

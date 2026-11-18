@@ -256,7 +256,7 @@ pub(crate) async fn new_get_object_reader(
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
-                    match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, seq_num, first_part, &oi, copy_source).await {
+                    match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, BlocksRequest { seq_number: seq_num, part_start: first_part, object_info: &oi, copy_source }).await {
                         Err(err) => {
                             // Call the cleanup funcs
                             for f in c_fns.into_iter().rev() {
@@ -337,7 +337,7 @@ pub(crate) async fn new_get_object_reader(
                     .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
-                let decrypted = match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, seq_number, part_start, &oi, copy_source).await {
+                let decrypted = match decrypt_blocks_request_r(config, Box::new(SyncIoReader(input_reader)), &headers, BlocksRequest { seq_number, part_start, object_info: &oi, copy_source }).await {
                     Err(err) => {
                         // Call the cleanup funcs
                         for f in c_fns.into_iter().rev() {

@@ -140,7 +140,7 @@ impl BatchJobKeyRotateV1 {
                 let raw_reader = Arc::new(hash::new_reader(ctx, Box::new(BatchRotateSrcReader(gr)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
                 let mut p_reader = new_put_obj_reader(raw_reader.clone());
                 let mut enc_metadata: HashMap<String, String> = HashMap::new();
-                let (enc_reader, obj_enc_key) = new_encrypt_reader(&app.cfg, &ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), target_kind, &new_key_id, &[], &r.bucket, &oi.name, &mut enc_metadata, new_key_context.clone()).await?;
+                let (enc_reader, obj_enc_key) = new_encrypt_reader(&app.cfg, &ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), SealRequest { kind: target_kind, key_id: &new_key_id, key: &[], bucket: &r.bucket, object: &oi.name, crypto_ctx: new_key_context.clone() }, &mut enc_metadata).await?;
                 crypto::remove_internal_entries(&mut oi.user_defined);
                 oi.user_defined.remove(crypto::META_CONTEXT);
                 oi.user_defined.remove(&format!("{RESERVED_METADATA_PREFIX}compression"));

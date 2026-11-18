@@ -28,7 +28,7 @@ use super::*;
 /// The inputs of one dynamic-config application (keeps the per-group methods within the parameter limit).
 pub struct ApplyArgs<'x> {
     pub ctx: &'x Ctx,
-    pub s: &'x config::Config,
+    pub server_config: &'x config::Config,
     /// Erasure stripe size of each pool (`ObjectLayer::SetDriveCounts`).
     pub drive_counts: Vec<i32>,
     /// `ObjectLayer::Legacy`.
@@ -49,26 +49,26 @@ impl<'a> ConfigApplier<'a> {
 
     /// applyDynamicConfig will apply dynamic config values.
     /// Dynamic systems should be in config.SubSystemsDynamic as well.
-    pub async fn apply_dynamic_config(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, s: &config::Config) -> Result<()> {
+    pub async fn apply_dynamic_config(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, server_config: &config::Config) -> Result<()> {
         for sub_sys in config::SUB_SYSTEMS_DYNAMIC.to_slice() {
-            self.apply_dynamic_config_for_sub_sys(ctx, obj_api, s, &sub_sys).await?;
+            self.apply_dynamic_config_for_sub_sys(ctx, obj_api, server_config, &sub_sys).await?;
         }
         Ok(())
     }
 
-    pub async fn apply_dynamic_config_for_sub_sys(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, s: &config::Config, sub_sys: &str) -> Result<()> {
+    pub async fn apply_dynamic_config_for_sub_sys(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, server_config: &config::Config, sub_sys: &str) -> Result<()> {
         let Some(obj_api) = obj_api else {
             return Err(PeerError::ServerNotInitialized.into());
         };
-        let args = ApplyArgs { ctx, s, drive_counts: obj_api.set_drive_counts(), legacy: obj_api.legacy() };
+        let args = ApplyArgs { ctx, server_config, drive_counts: obj_api.set_drive_counts(), legacy: obj_api.legacy() };
         self.apply_with(&args, sub_sys).await
     }
 
     /// The object-layer independent core of [`Self::applyDynamicConfigForSubSys`].
     pub async fn apply_with(&self, args: &ApplyArgs<'_>, sub_sys: &str) -> Result<()> {
         let soft = self.apply_group(args, sub_sys).await?;
-        self.store_server_config(args.s, sub_sys);
-        soft.and_then(|e| s3lite_errkit::ErrorSet::join([Some(e)]))
+        self.store_server_config(args.server_config, sub_sys);
+        soft.and_then(|err| s3lite_errkit::ErrorSet::join([Some(err)]))
             .map_or(Ok(()), Err)
     }
 
@@ -113,40 +113,40 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    fn store_server_config(&self, s: &config::Config, sub_sys: &str) {
+    fn store_server_config(&self, server_config: &config::Config, sub_sys: &str) {
         let _g = self.app.cfg.server_config_mu.write();
         if let Some(cfg) = self.app.cfg.server_config.write().as_mut() {
-            cfg.insert(sub_sys.to_string(), s.sub(sub_sys).clone());
+            cfg.insert(sub_sys.to_string(), server_config.sub(sub_sys).clone());
         }
     }
 
     /// Initial load: DNS store, etcd, site, auto-encryption, target lists, then the dynamic groups.
-    pub(crate) async fn lookup_configs(&self, s: &mut config::Config, obj_api: Option<&dyn ObjectLayer>) {
+    pub(crate) async fn lookup_configs(&self, server_config: &mut config::Config, obj_api: Option<&dyn ObjectLayer>) {
         let ctx = &GLOBAL_CONTEXT;
         self.lookup_dns_webhook(ctx).await;
-        let etcd_cfg = self.lookup_etcd(ctx, s).await;
+        let etcd_cfg = self.lookup_etcd(ctx, server_config).await;
         // Bucket federation is 'true' only when IAM assets are not namespaced
         // per tenant and all tenants interested in globally available users
         // if namespace was requested such as specifying etcdPathPrefix then
         // we assume that users are interested in global bucket support
         // but not federation.
         self.app.cfg.bucket_federation.store(etcd_cfg.path_prefix.is_empty() && etcd_cfg.enabled, Ordering::SeqCst);
-        self.lookup_site_and_crypto(ctx, s);
-        self.lookup_targets(ctx, s).await;
+        self.lookup_site_and_crypto(ctx, server_config);
+        self.lookup_targets(ctx, server_config).await;
         bootstrap_trace_msg(self.app, "applying the dynamic configuration");
         // Apply dynamic config values
-        if let Err(error) = self.apply_dynamic_config(ctx, obj_api, s).await {
+        if let Err(error) = self.apply_dynamic_config(ctx, obj_api, server_config).await {
             config_log_if(ctx, Some(&error), &[]);
         }
     }
 
     async fn lookup_dns_webhook(&self, ctx: &Ctx) {
         let (dns_url, dns_user, dns_pass, error) = match env::lookup_env(config::ENV_DNS_WEBHOOK) {
-            Ok((a, b, c)) => (a, b, c, None),
-            Err(e) => (String::new(), String::new(), String::new(), Some(e)),
+            Ok((url, user, password)) => (url, user, password, None),
+            Err(err) => (String::new(), String::new(), String::new(), Some(err)),
         };
-        if let Some(e) = &error {
-            config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {e}")), &[]);
+        if let Some(err) = &error {
+            config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
         }
         if error.is_none() && !dns_url.is_empty() {
             bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
@@ -158,31 +158,31 @@ impl<'a> ConfigApplier<'a> {
                 Ok(store) => {
                     *self.app.cfg.dns_config.write() = Some(store);
                 }
-                Err(e) => {
+                Err(err) => {
                     *self.app.cfg.dns_config.write() = None;
-                    config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {e}")), &[]);
+                    config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
                 }
             }
         }
     }
 
-    async fn lookup_etcd(&self, ctx: &Ctx, s: &config::Config) -> etcd::Config {
-        let etcd_cfg = match etcd::lookup_config(s.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.rt)) {
-            Ok(c) => c,
-            Err(e) => {
-                config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {e}")), &[]);
+    async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
+        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.rt)) {
+            Ok(etcd_config) => etcd_config,
+            Err(err) => {
+                config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
                 etcd::Config::default()
             }
         };
         if etcd_cfg.enabled {
             bootstrap_trace_msg(self.app, "initialize etcd store");
             match etcd::new(etcd_cfg.clone()).await {
-                Ok(c) => {
-                    *self.app.cfg.etcd_client.write() = c.map(Arc::new);
+                Ok(etcd_config) => {
+                    *self.app.cfg.etcd_client.write() = etcd_config.map(Arc::new);
                 }
-                Err(e) => {
+                Err(err) => {
                     *self.app.cfg.etcd_client.write() = None;
-                    config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {e}")), &[]);
+                    config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
                 }
             }
             self.lookup_core_dns(ctx, &etcd_cfg).await;
@@ -215,18 +215,18 @@ impl<'a> ConfigApplier<'a> {
             Ok(store) => {
                 *cfg.dns_config.write() = Some(store);
             }
-            Err(e) => {
+            Err(err) => {
                 *cfg.dns_config.write() = None;
-                config_log_if(ctx, Some(&anyhow!("Unable to initialize DNS config for {domain_names:?}: {e}")), &[]);
+                config_log_if(ctx, Some(&anyhow!("Unable to initialize DNS config for {domain_names:?}: {err}")), &[]);
             }
         }
     }
 
-    fn lookup_site_and_crypto(&self, ctx: &Ctx, s: &config::Config) {
-        let site_cfg = match config::lookup_site(s.kv(config::SITE_SUB_SYS, config::DEFAULT), s.kv(config::REGION_SUB_SYS, config::DEFAULT)) {
-            Ok(c) => c,
-            Err(e) => {
-                config_log_if(ctx, Some(&anyhow!("Invalid site configuration: {e}")), &[]);
+    fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) {
+        let site_cfg = match config::lookup_site(server_config.kv(config::SITE_SUB_SYS, config::DEFAULT), server_config.kv(config::REGION_SUB_SYS, config::DEFAULT)) {
+            Ok(site_config) => site_config,
+            Err(err) => {
+                config_log_if(ctx, Some(&anyhow!("Invalid site configuration: {err}")), &[]);
                 Default::default()
             }
         };
@@ -238,30 +238,30 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    async fn lookup_targets(&self, ctx: &Ctx, s: &config::Config) {
+    async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
         let transport = cfg_http_client(&self.app.rt);
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
-        match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), s, transport.clone()).await {
-            Ok(l) => {
-                *self.app.notify.notify_target_list.write() = Some(l);
+        match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport.clone()).await {
+            Ok(target_list) => {
+                *self.app.notify.notify_target_list.write() = Some(target_list);
             }
-            Err(e) => {
+            Err(err) => {
                 *self.app.notify.notify_target_list.write() = None;
-                config_log_if(ctx, Some(&anyhow!("Unable to initialize notification target(s): {e}")), &[]);
+                config_log_if(ctx, Some(&anyhow!("Unable to initialize notification target(s): {err}")), &[]);
             }
         }
     }
 
     /// Replace the in-memory server config (a fresh `newSrvConfig`).
-    pub fn set_server_config(&self, c: config::Config) {
+    pub fn set_server_config(&self, server_config: config::Config) {
         let _g = self.app.cfg.server_config_mu.write();
-        *self.app.cfg.server_config.write() = Some(c);
+        *self.app.cfg.server_config.write() = Some(server_config);
     }
 
     fn apply_api(&self, apply_args: &ApplyArgs<'_>) {
-        let api_config = match api::lookup_config(apply_args.s.kv(config::API_SUB_SYS, config::DEFAULT)) {
-            Ok(c) => c,
+        let api_config = match api::lookup_config(apply_args.server_config.kv(config::API_SUB_SYS, config::DEFAULT)) {
+            Ok(api_config) => api_config,
             Err(error) => {
                 config_log_if(apply_args.ctx, Some(&anyhow!("Invalid api configuration: {error}")), &[]);
                 Default::default()
@@ -273,8 +273,8 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
-        let cmp_cfg = match compress::lookup_config(apply_args.s.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT)) {
-            Ok(c) => c,
+        let cmp_cfg = match compress::lookup_config(apply_args.server_config.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT)) {
+            Ok(compression_config) => compression_config,
             Err(error) => return Err(anyhow!("Unable to setup Compression: {error}")),
         };
         let _g = self.app.cfg.compress_config_mu.lock();
@@ -284,7 +284,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_storage_class(&self, apply_args: &ApplyArgs<'_>) {
         for (i, set_drive_count) in apply_args.drive_counts.iter().enumerate() {
-            let sc = match storageclass::lookup_config(apply_args.s.kv(config::STORAGE_CLASS_SUB_SYS, config::DEFAULT), *set_drive_count) {
+            let sc = match storageclass::lookup_config(apply_args.server_config.kv(config::STORAGE_CLASS_SUB_SYS, config::DEFAULT), *set_drive_count) {
                 Ok(sc) => sc,
                 Err(error) => {
                     config_log_if(apply_args.ctx, Some(&anyhow!("Unable to initialize storage class config: {error}")), &[]);
@@ -298,7 +298,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_drive(&self, apply_args: &ApplyArgs<'_>) {
-        match drive::lookup_config(apply_args.s.kv(config::DRIVE_SUB_SYS, config::DEFAULT)) {
+        match drive::lookup_config(apply_args.server_config.kv(config::DRIVE_SUB_SYS, config::DEFAULT)) {
             Err(error) => {
                 config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load drive config: {error}")), &[]);
             }
@@ -311,7 +311,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_heal(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
-        match heal::lookup_config(apply_args.s.kv(config::HEAL_SUB_SYS, config::DEFAULT)) {
+        match heal::lookup_config(apply_args.server_config.kv(config::HEAL_SUB_SYS, config::DEFAULT)) {
             Err(err) => Some(anyhow!("Unable to apply heal config: {err}")),
             Ok(heal_cfg) => {
                 self.app.heal.heal_config.write().update(heal_cfg);
@@ -321,7 +321,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_batch(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
-        match batch::lookup_config(apply_args.s.kv(config::BATCH_SUB_SYS, config::DEFAULT)) {
+        match batch::lookup_config(apply_args.server_config.kv(config::BATCH_SUB_SYS, config::DEFAULT)) {
             Err(err) => Some(anyhow!("Unable to apply batch config: {err}")),
             Ok(batch_cfg) => {
                 self.app.batch.batch_config.write().update(batch_cfg);
@@ -331,9 +331,9 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_scanner(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
-        let scanner_cfg = match scanner::lookup_config(apply_args.s.kv(config::SCANNER_SUB_SYS, config::DEFAULT)) {
+        let scanner_cfg = match scanner::lookup_config(apply_args.server_config.kv(config::SCANNER_SUB_SYS, config::DEFAULT)) {
             Err(err) => return Some(anyhow!("Unable to apply scanner config: {err}")),
-            Ok(c) => c,
+            Ok(scanner_config) => scanner_config,
         };
         // update dynamic scanner values.
         let sc = &self.app.scanner;
@@ -346,9 +346,9 @@ impl<'a> ConfigApplier<'a> {
     }
 
     fn apply_ilm(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
-        let ilm_cfg = match { let (c, e) = ilm::lookup_config(apply_args.s.kv(config::ILM_SUB_SYS, config::DEFAULT)); e.map(|_| c) } {
+        let ilm_cfg = match { let (ilm_config, err) = ilm::lookup_config(apply_args.server_config.kv(config::ILM_SUB_SYS, config::DEFAULT)); err.map(|_| ilm_config) } {
             Err(err) => return Some(anyhow!("Unable to apply ilm config: {err}")),
-            Ok(c) => c,
+            Ok(ilm_config) => ilm_config,
         };
         if let Some(ts) = self.app.ilm.transition_state.read().as_ref() {
             ts.update_workers(ilm_cfg.transition_workers as i32);
@@ -362,19 +362,19 @@ impl<'a> ConfigApplier<'a> {
 }
 
 async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
-    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.s, config::LOGGER_WEBHOOK_SUB_SYS) {
-        Ok(c) => c,
+    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::LOGGER_WEBHOOK_SUB_SYS) {
+        Ok(logger_config) => logger_config,
         Err(error) => {
             config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load logger webhook config: {error}")), &[]);
             Default::default()
         }
     };
     let user_agent = get_user_agent(get_srv_mode(&app.rt));
-    for (_n, l) in logger_cfg.http.iter_mut() {
-        if l.enabled {
-            l.log_once_if = Some(config_log_once_console_fn());
-            l.user_agent = user_agent.clone();
-            l.transport = Some(new_http_transport_with_client_certs(&app.rt, &l.client_cert, &l.client_key).await);
+    for (_n, target) in logger_cfg.http.iter_mut() {
+        if target.enabled {
+            target.log_once_if = Some(config_log_once_console_fn());
+            target.user_agent = user_agent.clone();
+            target.transport = Some(new_http_transport_with_client_certs(&app.rt, &target.client_cert, &target.client_key).await);
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -385,19 +385,19 @@ async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
 }
 
 async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
-    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.s, config::AUDIT_WEBHOOK_SUB_SYS) {
-        Ok(c) => c,
+    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_WEBHOOK_SUB_SYS) {
+        Ok(logger_config) => logger_config,
         Err(error) => {
             config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load audit webhook config: {error}")), &[]);
             Default::default()
         }
     };
     let user_agent = get_user_agent(get_srv_mode(&app.rt));
-    for (_n, l) in logger_cfg.audit_webhook.iter_mut() {
-        if l.enabled {
-            l.log_once_if = Some(config_log_once_console_fn());
-            l.user_agent = user_agent.clone();
-            l.transport = Some(new_http_transport_with_client_certs(&app.rt, &l.client_cert, &l.client_key).await);
+    for (_n, target) in logger_cfg.audit_webhook.iter_mut() {
+        if target.enabled {
+            target.log_once_if = Some(config_log_once_console_fn());
+            target.user_agent = user_agent.clone();
+            target.transport = Some(new_http_transport_with_client_certs(&app.rt, &target.client_cert, &target.client_key).await);
         }
     }
 
@@ -409,19 +409,19 @@ async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
 }
 
 async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
-    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.s, config::AUDIT_KAFKA_SUB_SYS) {
-        Ok(c) => c,
+    let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_KAFKA_SUB_SYS) {
+        Ok(logger_config) => logger_config,
         Err(error) => {
             config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load audit kafka config: {error}")), &[]);
             Default::default()
         }
     };
-    for (_n, l) in logger_cfg.audit_kafka.iter_mut() {
-        if l.enabled {
-            if l.tls.enable {
-                l.tls.root_c_as = global_root_cert_store(&app.rt).map(|apply_args| (*apply_args).clone());
+    for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
+        if target.enabled {
+            if target.tls.enable {
+                target.tls.root_c_as = global_root_cert_store(&app.rt).map(|apply_args| (*apply_args).clone());
             }
-            l.log_once = Some(config_log_once_fn());
+            target.log_once = Some(config_log_once_fn());
         }
     }
     // The Kafka disk replay follows the server lifetime as well.

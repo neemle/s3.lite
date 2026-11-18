@@ -252,7 +252,7 @@ impl ErasureServerPools {
         if !prefix.is_empty() {
             uploads.extend(self.list_key_multipart_uploads(bucket, prefix).await?);
         }
-        Ok(paginate_multipart_uploads(uploads, prefix, key_marker, upload_id_marker, delimiter, max_uploads))
+        Ok(UploadsPagination { prefix, key_marker, upload_id_marker, delimiter, max_uploads }.paginate(uploads))
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.

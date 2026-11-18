@@ -7,7 +7,7 @@ use crate::copy_src::{Opened, SourceReader};
 use crate::errors::from_code;
 use crate::put::MIN_COMPRESSIBLE_SIZE;
 use s3lite_services::cmd::{
-    is_compressible, copy_rewrites_object_data, enc_log_once_if, metadata_encrypter, new_encrypt_reader, rotate_key, EncryptionError, ObjectInfoEncRange,
+    is_compressible, copy_rewrites_object_data, enc_log_once_if, metadata_encrypter, new_encrypt_reader, rotate_key, EncryptionError, ObjectInfoEncRange, RotateKeyRequest, SealRequest,
     ObjectInfoMetaCrypt, parse_sse_copy_customer_request, parse_sse_customer_request,
 };
 use s3lite_services::internal::crypto::Type as _;
@@ -129,7 +129,7 @@ impl Job {
         let mut metadata: HashMap<String, String> =
             self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, value)| (k.clone(), value.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
-        rotate_key(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut metadata, enc.kms_ctx.clone())
+        rotate_key(&self.w.state.cfg, &lock.ctx, RotateKeyRequest { old_key: &old_key, new_key_id: &enc.new_key_id, new_key: &enc.new_key, bucket, object, crypto_ctx: enc.kms_ctx.clone() }, &mut metadata)
             .await
             .map_err(|error| self.w.fail(&error))?;
         Ok(metadata)
@@ -230,7 +230,7 @@ impl Job {
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);
         let (reader, object_key) =
-            new_encrypt_reader(&w.state.cfg, &token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
+            new_encrypt_reader(&w.state.cfg, &token, content, SealRequest { kind, key_id: &enc.new_key_id, key, bucket: &w.bucket, object: &w.key, crypto_ctx: enc.kms_ctx.clone() }, &mut self.enc_meta)
                 .await
                 .map_err(|error| w.fail(&error))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();

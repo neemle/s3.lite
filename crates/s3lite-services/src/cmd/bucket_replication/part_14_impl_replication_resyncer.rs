@@ -11,23 +11,22 @@ impl ReplicationResyncer {
     /// resyncBucket resyncs all qualifying objects as per replication rules for the target
     /// ARN
     pub(crate) async fn resync_bucket(self: &Arc<Self>, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, heal: bool, options: ResyncOpts) {
-        let s = self;
-        let app = s.app;
+        let app = self.app;
         let repl = &app.repl;
-        let Some((ctx, cancel)) = s.register_resync(ctx, &options).await else {
+        let Some((ctx, cancel)) = self.register_resync(ctx, &options).await else {
             return;
         };
         // TODO(port): Go `defer` blocks are emulated by running the body in an async block and running the deferred code after it (LIFO).
         // deferred #1 (runs last): cancel(nil); delete(s.cancelResyncs, opts)
         // block till a worker is available
-        let worker_rx = s.worker_ch_rx.clone();
+        let worker_rx = self.worker_ch_rx.clone();
         let acquired: bool = tokio::select! {
             _ = async { worker_rx.lock().await.recv().await } => {
                 true
             }
             _ = ctx.cancelled() => {
-                if ctx.cause().is_some_and(|e| e.is::<ErrResyncCanceled>()) {
-                    let status = s.mark_status(RESYNC_CANCELED, &options, object_api.clone()).await;
+                if ctx.cause().is_some_and(|error| error.is::<ErrResyncCanceled>()) {
+                    let status = self.mark_status(RESYNC_CANCELED, &options, object_api.clone()).await;
                     repl.site_resync_metrics.inc_bucket(repl, &options, status);
                 }
                 false
@@ -84,7 +83,7 @@ impl ReplicationResyncer {
                     return;
                 };
                 // mark resync status as resync started
-                if !heal && s.mark_status(RESYNC_STARTED, &options, object_api.clone()).await != RESYNC_STARTED {
+                if !heal && self.mark_status(RESYNC_STARTED, &options, object_api.clone()).await != RESYNC_STARTED {
                     return;
                 }
 
@@ -96,9 +95,9 @@ impl ReplicationResyncer {
                 }
 
                 let state = {
-                    let _g = s.rw_mutex.read().await;
-                    let m = s.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
-                    m.targets_map.get(&options.arn).cloned().unwrap_or_default()
+                    let _g = self.rw_mutex.read().await;
+                    let bucket_status = self.status_map.lock().get(&options.bucket).cloned().unwrap_or_default();
+                    bucket_status.targets_map.get(&options.arn).cloned().unwrap_or_default()
                 };
                 let mut last_checkpoint = String::new();
                 if state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_FAILED {
@@ -110,13 +109,13 @@ impl ReplicationResyncer {
                 // every result before the deferred markStatus persists, so a Completed status
                 // cannot race the last incStats. Registered after the markStatus finalizer, so
                 // LIFO runs finish first.
-                results = Some(s.new_resync_results(&options));
+                results = Some(self.new_resync_results(&options));
                 let results_ch = results.as_ref().unwrap().ch.clone().unwrap();
                 for i in 0..RESYNC_PARALLEL_ROUTINES {
                     let (wtx, mut wrx) = tokio::sync::mpsc::channel::<ReplicateObjectInfo>(100);
                     workers[i] = Some(wtx);
                     let ctx = ctx.clone();
-                    let s = s.clone();
+                    let resyncer = self.clone();
                     let tgt = tgt.clone();
                     let options = options.clone();
                     let object_api = object_api.clone();
@@ -126,7 +125,7 @@ impl ReplicationResyncer {
                             if ctx.err().is_some() {
                                 return;
                             }
-                            let trace_fn = s.trace(&tgt.reset_id, &format!("{}/{} ({})", options.bucket, roi.name, roi.version_id));
+                            let trace_fn = resyncer.trace(&tgt.reset_id, &format!("{}/{} ({})", options.bucket, roi.name, roi.version_id));
                             let rinfos: ReplicatedInfos;
                             if roi.delete_marker || !roi.version_purge_status.empty() {
                                 let mut version_id = String::new();
@@ -173,7 +172,7 @@ impl ReplicationResyncer {
                                 }
                             }
                             trace_fn(trace_size, trace_err.as_deref());
-                            if !s.send_resync_result(&ctx, &results_ch, state).await {
+                            if !resyncer.send_resync_result(&ctx, &results_ch, state).await {
                                 return;
                             }
                         }
@@ -214,8 +213,8 @@ impl ReplicationResyncer {
                     if !object_needs_resync_for_arn(&roi, &options.arn) {
                         continue;
                     }
-                    let h = xxhash_rust::xxh3::xxh3_64(format!("{}{}", roi.bucket, roi.name).as_bytes());
-                    let wtx = workers[(h % RESYNC_PARALLEL_ROUTINES as u64) as usize].clone().unwrap();
+                    let hash = xxhash_rust::xxh3::xxh3_64(format!("{}{}", roi.bucket, roi.name).as_bytes());
+                    let wtx = workers[(hash % RESYNC_PARALLEL_ROUTINES as u64) as usize].clone().unwrap();
                     tokio::select! {
                         _ = ctx.cancelled() => {
                             return;
@@ -238,19 +237,18 @@ impl ReplicationResyncer {
             // deferred #2
             // Runs after workers/results drain and before our own deferred cancel.
             resync_status = final_resync_status(resync_status, ctx.cause().as_deref());
-            resync_status = s.mark_status(resync_status, &options, object_api.clone()).await;
+            resync_status = self.mark_status(resync_status, &options, object_api.clone()).await;
             repl.site_resync_metrics.inc_bucket(repl, &options, resync_status);
-            let _ = s.worker_ch.send(()).await;
+            let _ = self.worker_ch.send(()).await;
         }
         // deferred #1
         cancel.cancel();
-        let _g = s.rw_mutex.write().await;
-        s.cancel_resyncs.lock().remove(&options);
+        let _g = self.rw_mutex.write().await;
+        self.cancel_resyncs.lock().remove(&options);
     }
 
     /// start replication resync for the remote target ARN specified
     pub async fn start(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, options: ResyncOpts) -> Result<()> {
-        let s = self;
         if options.bucket.is_empty() {
             return Err(anyhow!("bucket name is empty"));
         }
@@ -269,8 +267,8 @@ impl ReplicationResyncer {
         if tgt_arns.is_empty() {
             return Err(anyhow!("arn {} specified for resync not found in replication config", options.arn));
         }
-        let _g = s.rw_mutex.write().await;
-        let existing = s.status_map.lock().get(&options.bucket).cloned();
+        let _g = self.rw_mutex.write().await;
+        let existing = self.status_map.lock().get(&options.bucket).cloned();
         let mut data = match existing {
             Some(data) => data,
             None => load_bucket_resync_metadata(ctx, &options.bucket, obj_api.clone()).await?,
@@ -294,10 +292,10 @@ impl ReplicationResyncer {
         data.targets_map.insert(options.arn.clone(), status);
         save_resync_status(ctx, &options.bucket, &data, obj_api.clone()).await?;
 
-        s.status_map.lock().insert(options.bucket.clone(), data);
+        self.status_map.lock().insert(options.bucket.clone(), data);
         {
-            let s = s.clone();
-            tokio::spawn(async move { s.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
+            let resyncer = self.clone();
+            tokio::spawn(async move { resyncer.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
         }
         Ok(())
     }

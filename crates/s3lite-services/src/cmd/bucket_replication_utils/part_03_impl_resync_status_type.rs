@@ -85,9 +85,9 @@ pub struct BucketReplicationResyncStatus {
 
 impl BucketReplicationResyncStatus {
     pub(crate) fn clone_tgt_stats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
-        let mut m: HashMap<String, TargetReplicationResyncStatus> = HashMap::new();
-        m.extend(self.targets_map.iter().map(|(k, v)| (k.clone(), v.clone())));
-        m
+        let mut statuses: HashMap<String, TargetReplicationResyncStatus> = HashMap::new();
+        statuses.extend(self.targets_map.iter().map(|(k, status)| (k.clone(), status.clone())));
+        statuses
     }
 }
 
@@ -120,11 +120,11 @@ pub(crate) fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Resu
     Ok(usz as i64)
 }
 
-pub fn extract_replicate_diff_opts(q: &url::Values) -> admin_types::ReplDiffOpts {
+pub fn extract_replicate_diff_opts(query: &url::Values) -> admin_types::ReplDiffOpts {
     let mut options = admin_types::ReplDiffOpts::default();
-    options.verbose = q.get_value("verbose") == "true";
-    options.arn = q.get_value("arn");
-    options.prefix = q.get_value("prefix");
+    options.verbose = query.get_value("verbose") == "true";
+    options.arn = query.get_value("arn");
+    options.prefix = query.get_value("prefix");
     options
 }
 

@@ -77,8 +77,8 @@ pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, mut o
         let keys: Vec<String> = user_defined.keys().cloned().collect();
         for k in keys {
             if k.eq_ignore_ascii_case(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}")) {
-                let v = user_defined.remove(&k).unwrap();
-                user_defined.insert(target_reset_header(&role_arn), v);
+                let value = user_defined.remove(&k).unwrap();
+                user_defined.insert(target_reset_header(&role_arn), value);
             }
         }
     }
@@ -105,12 +105,12 @@ pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, mut o
     let purge_statuses = version_purge_statuses_map(&oi.version_purge_status_internal);
     let existing_obj_resync = rcfg.resync_with_state(app, &oi, &dsc, &tgt_statuses).await;
     let tm = DateTime::parse_from_rfc3339(user_defined.get(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)).map_or("", std::string::String::as_str))
-        .map_or_default(|t| t.with_timezone(&Utc));
+        .map_or_default(|timestamp| timestamp.with_timezone(&Utc));
     let mut rstate = oi.replication_state();
     rstate.replicate_decision_str = dsc.string();
     let asz = oi.get_actual_size().unwrap_or_default();
 
-    let mut r = ReplicateObjectInfo {
+    let mut info = ReplicateObjectInfo {
         name: oi.name.clone(),
         size: oi.size,
         actual_size: asz,
@@ -135,10 +135,10 @@ pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, mut o
         user_tags: oi.user_tags.clone(),
         ..Default::default()
     };
-    if r.ssec {
-        r.checksum = oi.checksum.clone();
+    if info.ssec {
+        info.checksum = oi.checksum.clone();
     }
-    r
+    info
 }
 
 // The inherent impls of ObjectToDelete and DeletedObject moved with the types (s3lite-types reloc::usage).

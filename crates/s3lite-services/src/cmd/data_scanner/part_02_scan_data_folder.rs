@@ -69,7 +69,7 @@ pub(crate) async fn scan_data_folder(
     let (update_path, close_disk) = svc.scanner.scanner_metrics.current_path_updater(&base_path, &cache.info.name);
     scopeguard::defer! { close_disk(); }
 
-    let mut s = FolderScanner {
+    let mut folder_scanner = FolderScanner {
         svc,
         root: base_path,
         get_size: get_size,
@@ -101,7 +101,7 @@ pub(crate) async fn scan_data_folder(
         let heal_object_select_shared = heal_object_select_shared.clone();
         let drive = drive.clone();
         let ctx = ctx.clone();
-        s.should_heal = Arc::new(move || -> bool {
+        folder_scanner.should_heal = Arc::new(move || -> bool {
             if skip_heal.load(Ordering::SeqCst) {
                 return false;
             }
@@ -121,7 +121,7 @@ pub(crate) async fn scan_data_folder(
     // Enable healing in XL mode.
     if svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !cache.info.skip_healing {
         // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
-        s.heal_object_select = HEAL_OBJECT_SELECT_PROB;
+        folder_scanner.heal_object_select = HEAL_OBJECT_SELECT_PROB;
         heal_object_select_shared.store(HEAL_OBJECT_SELECT_PROB, Ordering::SeqCst);
     }
 
@@ -131,15 +131,15 @@ pub(crate) async fn scan_data_folder(
     }
     let mut root = DataUsageEntry::default();
     let folder = CachedFolder { name: cache.info.name.clone(), object_heal_prob_div: 1, parent: None };
-    let error = s.scan_folder(ctx, folder, &mut root).await;
+    let error = folder_scanner.scan_folder(ctx, folder, &mut root).await;
     if let Err(error) = error {
         // No useful information...
         return (cache, Err(error));
     }
-    s.new_cache.force_compact(DATA_SCANNER_COMPACT_AT_CHILDREN);
-    s.new_cache.info.last_update = utc_now();
-    s.new_cache.info.next_cycle = cache.info.next_cycle;
-    (s.new_cache, Ok(()))
+    folder_scanner.new_cache.force_compact(DATA_SCANNER_COMPACT_AT_CHILDREN);
+    folder_scanner.new_cache.info.last_update = utc_now();
+    folder_scanner.new_cache.info.next_cycle = cache.info.next_cycle;
+    (folder_scanner.new_cache, Ok(()))
 }
 
 impl FolderScanner {

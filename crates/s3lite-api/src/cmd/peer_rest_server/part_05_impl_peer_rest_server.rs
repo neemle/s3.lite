@@ -53,7 +53,7 @@ impl PeerRESTServer {
     pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>().unwrap_or(admin_types::LOG_MASK_ALL.0 as i64 as isize);
         let (entries_sender, mut entries) = mpsc::channel::<log::Info>(1000);
-        let subscribed = self.app.tele.console_sys.as_ref().unwrap().subscribe(entries_sender, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
+        let subscribed = self.app.tele.console_sys.as_ref().unwrap().subscribe(entries_sender, ctx.to_token().clone(), LogSubscription { node: "", last: 0, log_kind: admin_types::LogMask(mask as _), filter: None }).await;
         if let Err(err) = subscribed {
             return grid::new_remote_err(Some(&err));
         }

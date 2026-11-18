@@ -19,10 +19,10 @@ pub trait ObjectInfoMetaCrypt {
 impl ObjectInfoMetaCrypt for ObjectInfo {
     // metadataDecrypter reverses metadataEncrypter.
     fn metadata_decrypter(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> ObjectMetaDecryptFn {
-        let o = self.clone();
+        let object_info = self.clone();
         let headers = headers.clone();
         Arc::new(move |base_key: String, input: Vec<u8>| {
-            let o = o.clone();
+            let object_info = object_info.clone();
             let headers = headers.clone();
             Box::pin(async move {
                 if input.is_empty() {
@@ -35,7 +35,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                 } else if let Ok(k) = crypto::SSEC.parse_http(&headers) {
                     key = k[..].to_vec();
                 }
-                decrypt_sealed_meta_with(config, &o, &key, &base_key, &input).await
+                decrypt_sealed_meta_with(config, &object_info, &key, &base_key, &input).await
             }) as futures::future::BoxFuture<'static, Result<Vec<u8>>>
         })
     }
@@ -44,15 +44,14 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // only the decrypted part checksum values on ObjectInfo directly.
     // if part > 0, and we have the checksum for the part that will be returned.
     async fn decrypt_parts_checksums(&mut self, config: &'static ConfigState, headers: &::http::HeaderMap) {
-        let o = self;
-        let mut data = o.checksum.clone();
+        let mut data = self.checksum.clone();
         if data.is_empty() {
             return;
         }
-        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
+        let (_, encrypted) = crypto::is_encrypted(&self.user_defined);
         if encrypted {
-            let decrypted = match (o.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await {
-                Ok(d) => d,
+            let decrypted = match (self.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await {
+                Ok(decrypted) => decrypted,
                 Err(error) => {
                     if !s3lite_errkit::has(&error, &crypto::SseError::SecretKeyMismatch) {
                         enc_log_if(&GLOBAL_CONTEXT, error, &[]);
@@ -63,9 +62,9 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
             data = decrypted;
         }
         let cs = hash::read_part_check_sums(&data);
-        if cs.len() == o.parts.len() {
-            for i in 0..o.parts.len() {
-                o.parts[i].checksums = cs[i].clone();
+        if cs.len() == self.parts.len() {
+            for i in 0..self.parts.len() {
+                self.parts[i].checksums = cs[i].clone();
             }
         }
     }
@@ -73,14 +72,13 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // decryptChecksum will attempt to decrypt the ObjectInfo.Checksum, returns the decrypted value
     // An error is only returned if it was encrypted and the decryption failed.
     async fn decrypt_checksum(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> Result<Vec<u8>> {
-        let o = self;
-        let mut data = o.checksum.clone();
+        let mut data = self.checksum.clone();
         if data.is_empty() {
             return Ok(data);
         }
-        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
+        let (_, encrypted) = crypto::is_encrypted(&self.user_defined);
         if encrypted {
-            let decrypted = (o.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await?;
+            let decrypted = (self.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await?;
             data = decrypted;
         }
         Ok(data)
@@ -89,12 +87,11 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // metadataEncryptFn provides an encryption function for metadata.
     // Will return nil, nil if unencrypted.
     async fn metadata_encrypt_fn(&self, config: &ConfigState, headers: &::http::HeaderMap) -> Result<Option<ObjectMetaEncryptFn>> {
-        let o = self;
-        let (kind, _) = crypto::is_encrypted(&o.user_defined);
+        let (kind, _) = crypto::is_encrypted(&self.user_defined);
         if kind_is(kind, &crypto::SSEC) {
             if crypto::SSE_COPY.is_requested(headers) {
                 let key = crypto::SSE_COPY.parse_http(headers)?;
-                let object_encryption_key = decrypt_object_meta_with(config, &key[..], &o.bucket, &o.name, &o.user_defined).await?;
+                let object_encryption_key = decrypt_object_meta_with(config, &key[..], &self.bucket, &self.name, &self.user_defined).await?;
                 if object_encryption_key.len() == 32 {
                     let mut key = crypto::ObjectKey([0u8; 32]);
                     key.0.copy_from_slice(&object_encryption_key);
@@ -103,7 +100,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                 return Err(anyhow!("metadataEncryptFn: unexpected key size"));
             }
         } else if kind_is(kind, &crypto::S3) || kind_is(kind, &crypto::S3KMS) {
-            let object_encryption_key = decrypt_object_meta_with(config, &[], &o.bucket, &o.name, &o.user_defined).await?;
+            let object_encryption_key = decrypt_object_meta_with(config, &[], &self.bucket, &self.name, &self.user_defined).await?;
             if object_encryption_key.len() == 32 {
                 let mut key = crypto::ObjectKey([0u8; 32]);
                 key.0.copy_from_slice(&object_encryption_key);
@@ -119,23 +116,22 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // if part > 0, and we have the checksum for the part that will be returned.
     // Returns whether the checksum (main part 0) is a multipart checksum.
     async fn decrypt_checksums(&self, config: &'static ConfigState, part: i32, headers: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool) {
-        let o = self;
-        let mut data = o.checksum.clone();
+        let mut data = self.checksum.clone();
         if data.is_empty() {
             return (None, false);
         }
-        if part > 0 && !crypto::SSEC.is_encrypted(&o.user_defined) {
+        if part > 0 && !crypto::SSEC.is_encrypted(&self.user_defined) {
             // already decrypted in ToObjectInfo for multipart objects
-            for pi in o.parts.iter() {
+            for pi in self.parts.iter() {
                 if pi.number as i32 == part {
                     return (pi.checksums.clone(), true);
                 }
             }
         }
-        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
+        let (_, encrypted) = crypto::is_encrypted(&self.user_defined);
         if encrypted {
-            let decrypted = match (o.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await {
-                Ok(d) => d,
+            let decrypted = match (self.metadata_decrypter(config, headers))("object-checksum".to_string(), data.clone()).await {
+                Ok(decrypted) => decrypted,
                 Err(error) => {
                     if !s3lite_errkit::has(&error, &crypto::SseError::SecretKeyMismatch) {
                         enc_log_if(&GLOBAL_CONTEXT, error, &[]);
@@ -151,8 +147,8 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
 // decryptSealedMetaWith unseals the object key of `o` (with the SSE-C customer key `key`, empty for the other kinds) and
 // decrypts `input`, which was sealed by `metadataEncrypter` under `baseKey`; `cfg` holds the KMS it unseals with.
-async fn decrypt_sealed_meta_with(config: &ConfigState, o: &ObjectInfo, key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>> {
-    let key = decrypt_object_meta_with(config, key, &o.bucket, &o.name, &o.user_defined).await?;
+async fn decrypt_sealed_meta_with(config: &ConfigState, object_info: &ObjectInfo, key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>> {
+    let key = decrypt_object_meta_with(config, key, &object_info.bucket, &object_info.name, &object_info.user_defined).await?;
     open_sealed_meta(&key, base_key, input)
 }
 

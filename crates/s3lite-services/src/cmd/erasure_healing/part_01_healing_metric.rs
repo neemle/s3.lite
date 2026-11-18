@@ -15,7 +15,7 @@ pub(crate) const HEALING_METRIC_CHECK_ABANDONED_PARTS: HealingMetric = 2;
 // err == sentinel (Go error identity comparison)
 pub(super) fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
     match err {
-        Some(e) => sentinel.matches(e),
+        Some(error) => sentinel.matches(error),
         None => false,
     }
 }
@@ -24,11 +24,62 @@ pub(super) fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::Er
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
 pub(crate) type HealEntryFn = Arc<dyn Fn(String, MetaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
+/// What `list_and_heal` lists and how deep it heals.
+pub(crate) struct HealListing<'a> {
+    pub(crate) bucket: &'a str,
+    pub(crate) prefix: &'a str,
+    pub(crate) recursive: bool,
+    pub(crate) scan_mode: admin_types::HealScanMode,
+}
+
+/// Heals the entries a lister reports; a failed heal cancels the listing.
+struct EntryHealer {
+    heal_entry: HealEntryFn,
+    cancel: Ctx,
+    bucket: String,
+    prefix: String,
+    recursive: bool,
+    scan_mode: admin_types::HealScanMode,
+}
+
+impl EntryHealer {
+    fn heal(&self, entry: MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> {
+        if !self.recursive && self.prefix != entry.name {
+            return Box::pin(async {});
+        }
+        let healed = (self.heal_entry)(self.bucket.clone(), entry, self.scan_mode);
+        let cancel = self.cancel.clone();
+        Box::pin(async move {
+            if healed.await.is_err() {
+                cancel.cancel();
+            }
+        })
+    }
+
+    /// Heals the entry the drives agree on the most; when they do not agree, the first one found is healed nonetheless.
+    fn heal_partial(&self, entries: &mut MetaCacheEntries) -> futures::future::BoxFuture<'static, ()> {
+        // How to resolve partial results.
+        let mut resolver = MetadataResolutionParams {
+            dir_quorum: 1,
+            obj_quorum: 1,
+            bucket: self.bucket.clone(),
+            strict: false, // Allow less strict matching.
+            ..Default::default()
+        };
+        let (resolved, is_resolved) = entries.resolve(&mut resolver);
+        let entry = if is_resolved { resolved } else { entries.first_found().0.cloned() };
+        match entry {
+            Some(entry) => self.heal(entry),
+            None => Box::pin(async {}),
+        }
+    }
+}
+
 impl ErasureObjects {
     // List a prefix or a single object versions and heal
-    pub(crate) async fn list_and_heal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scan_mode: admin_types::HealScanMode, heal_entry: HealEntryFn) -> Result<()> {
-        let ctx = ctx.child(); let cancel = ctx.clone();
-        // defer cancel() -- see the end of this function
+    pub(crate) async fn list_and_heal(&self, ctx: &Ctx, listing: HealListing<'_>, heal_entry: HealEntryFn) -> Result<()> {
+        let ctx = ctx.child();
+        let cancel = ctx.clone();
 
         let (disks, _) = self.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
@@ -36,89 +87,30 @@ impl ErasureObjects {
             return Err(anyhow!("listAndHeal: No non-healing drives found"));
         }
 
-        // How to resolve partial results.
-        let _resolver = MetadataResolutionParams {
-            dir_quorum: 1,
-            obj_quorum: 1,
-            bucket: bucket.to_string(),
-            strict: false, // Allow less strict matching.
-            ..Default::default()
-        };
+        let path = base_dir_from_prefix(listing.prefix);
+        let filter_prefix = if path == listing.prefix { String::new() } else { listing.prefix.strip_prefix(&path).unwrap_or(listing.prefix).trim_matches('/').to_string() };
 
-        let path = base_dir_from_prefix(prefix);
-        let mut filter_prefix = prefix.strip_prefix(&path).unwrap_or(prefix).trim_matches('/').to_string();
-        if path == prefix {
-            filter_prefix = String::new();
-        }
-
-        let lopts = ListPathRawOptions {
-            disks: disks,
-            bucket: bucket.to_string(),
-            path: path,
-            filter_prefix: filter_prefix,
-            recursive: recursive,
+        let healer = Arc::new(EntryHealer { heal_entry, cancel: cancel.clone(), bucket: listing.bucket.to_string(), prefix: listing.prefix.to_string(), recursive: listing.recursive, scan_mode: listing.scan_mode });
+        let (agreed_healer, partial_healer) = (healer.clone(), healer);
+        let options = ListPathRawOptions {
+            disks,
+            bucket: listing.bucket.to_string(),
+            path,
+            filter_prefix,
+            recursive: listing.recursive,
             forward_to: String::new(),
             min_disks: 1,
             report_not_found: false,
-            agreed: Some({
-                let (heal_entry, cancel, bucket, prefix) = (heal_entry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
-                Box::new(move |entry: MetaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
-                    if !recursive && prefix != entry.name {
-                        return Box::pin(async {});
-                    }
-                    let healed = heal_entry(bucket.clone(), entry, scan_mode);
-                    let cancel = cancel.clone();
-                    Box::pin(async move {
-                        if healed.await.is_err() {
-                            cancel.cancel();
-                        }
-                    })
-                })
-            }),
-            partial: Some({
-                let (heal_entry, cancel, bucket, prefix) = (heal_entry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
-                Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
-                    // How to resolve partial results.
-                    let mut resolver = MetadataResolutionParams {
-                        dir_quorum: 1,
-                        obj_quorum: 1,
-                        bucket: bucket.clone(),
-                        strict: false, // Allow less strict matching.
-                        ..Default::default()
-                    };
-                    let (entry, ok) = entries.resolve(&mut resolver);
-                    let entry = if !ok {
-                        // check if we can get one entry at least
-                        // proceed to heal nonetheless.
-                        entries.first_found().0.cloned()
-                    } else {
-                        entry
-                    };
-                    let Some(entry) = entry else { return Box::pin(async {}) };
-                    if !recursive && prefix != entry.name {
-                        return Box::pin(async {});
-                    }
-                    let healed = heal_entry(bucket.clone(), entry, scan_mode);
-                    let cancel = cancel.clone();
-                    Box::pin(async move {
-                        if healed.await.is_err() {
-                            cancel.cancel();
-                        }
-                    })
-                })
-            }),
+            agreed: Some(Box::new(move |entry: MetaCacheEntry| agreed_healer.heal(entry))),
+            partial: Some(Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| partial_healer.heal_partial(entries))),
             finished: None,
             ..Default::default()
         };
 
-        if let Err(err) = list_path_raw(&ctx, lopts).await {
-            cancel.cancel();
-            // TODO(port): Go formats the options with %#v
-            return Err(anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"));
-        }
-
+        let listed = list_path_raw(&ctx, options).await;
         cancel.cancel();
-        Ok(())
+        // TODO(port): Go formats the options with %#v
+        listed.map_err(|err| anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"))
     }
 }
 
@@ -126,34 +118,8 @@ impl ErasureObjects {
 // returns the occurrence of each buckets in all disks
 pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys_dirs: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-    let mut futs = Vec::with_capacity(storage_disks.len());
-    for index in 0..storage_disks.len() {
-        futs.push(async move {
-            storage_disks[index].as_ref()?;
-            let vols_info = match storage_disks[index].as_ref().unwrap().list_vols(ctx).await {
-                Ok(v) => v,
-                Err(err) => return Some(err),
-            };
-
-            for vol_info in vols_info {
-                // StorageAPI can send volume names which are
-                // incompatible with buckets - these are
-                // skipped, like the meta-bucket.
-                if is_reserved_or_invalid_bucket(&vol_info.name, false, sys_dirs) {
-                    continue;
-                }
-
-                heal_buckets
-                    .entry(vol_info.name.clone())
-                    .and_modify(|v| v.count += 1)
-                    .or_insert_with(|| VolInfo { name: vol_info.name.clone(), created: vol_info.created.clone(), count: 1, ..Default::default() });
-            }
-
-            None
-        });
-    }
-
-    let mut gerrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
+    let listings = storage_disks.iter().map(|disk| count_volumes_of_disk(ctx, disk.as_ref(), heal_buckets, sys_dirs));
+    let mut gerrs: Vec<Option<Error>> = futures::future::join_all(listings).await;
     if let Some(err) = reduce_read_quorum_errs(ctx, &mut gerrs, &s3lite_errkit::as_matchers(&BUCKET_METADATA_OP_IGNORED_ERRS[..]), read_quorum) {
         return Err(err);
     }
@@ -163,35 +129,45 @@ pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn 
     Ok(())
 }
 
+/// Counts the volumes of one disk into `heal_buckets`; returns the listing error of the disk.
+async fn count_volumes_of_disk(ctx: &Ctx, disk: Option<&Arc<dyn StorageAPI>>, heal_buckets: &dashmap::DashMap<String, VolInfo>, sys_dirs: &SysDirs) -> Option<Error> {
+    let disk = disk?;
+    let vols_info = match disk.list_vols(ctx).await {
+        Ok(vols_info) => vols_info,
+        Err(err) => return Some(err),
+    };
+
+    // StorageAPI can send volume names which are incompatible with buckets - these are skipped, like the meta-bucket.
+    for vol_info in vols_info.iter().filter(|vol_info| !is_reserved_or_invalid_bucket(&vol_info.name, false, sys_dirs)) {
+        heal_buckets
+            .entry(vol_info.name.clone())
+            .and_modify(|known| known.count += 1)
+            .or_insert_with(|| VolInfo { name: vol_info.name.clone(), created: vol_info.created.clone(), count: 1, ..Default::default() });
+    }
+    None
+}
+
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 // The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
 pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], metadata: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
-    if let Some(e) = er_err
-        && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
-            return (true, true, None);
+    if let Some(error) = er_err {
+        let is_lost = [StorageError::FileNotFound, StorageError::FileVersionNotFound, StorageError::FileCorrupt].iter().any(|lost| s3lite_errkit::has(error, lost));
+        return (is_lost, is_lost, None);
+    }
+    if metadata.xlv1 {
+        // Legacy means heal always
+        // always check first.
+        return (true, true, Some(anyhow::Error::new(HealMetaError::LegacyXLMeta)));
+    }
+    if !latest_meta.equals(metadata) {
+        return (true, true, Some(anyhow::Error::new(HealMetaError::OutdatedXLMeta)));
+    }
+    if !metadata.deleted && !metadata.is_remote() {
+        // If xl.meta was read fine but there may be problem with the part.N files.
+        if let Some(reason) = parts_errs.iter().find_map(|part_err| HealMetaError::of_part(*part_err)) {
+            return (true, false, Some(anyhow::Error::new(reason)));
         }
-    if er_err.is_none() {
-        if metadata.xlv1 {
-            // Legacy means heal always
-            // always check first.
-            return (true, true, Some(anyhow::Error::new(HealMetaError::LegacyXLMeta)));
-        }
-        if !latest_meta.equals(metadata) {
-            return (true, true, Some(anyhow::Error::new(HealMetaError::OutdatedXLMeta)));
-        }
-        if !metadata.deleted && !metadata.is_remote() {
-            // If xl.meta was read fine but there may be problem with the part.N files.
-            for part_err in parts_errs {
-                if *part_err == CHECK_PART_FILE_NOT_FOUND {
-                    return (true, false, Some(anyhow::Error::new(HealMetaError::PartMissing)));
-                }
-                if *part_err == CHECK_PART_FILE_CORRUPT {
-                    return (true, false, Some(anyhow::Error::new(HealMetaError::PartCorrupt)));
-                }
-            }
-        }
-        return (false, false, None);
     }
     (false, false, None)
 }
@@ -199,30 +175,30 @@ pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i
 pub use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 
 impl ErasureObjects {
-    pub(crate) fn audit_heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
+    pub(crate) fn audit_heal_object(&self, ctx: &Ctx, result: &admin_types::HealResultItem, err: Option<&Error>) {
         if logger::audit_targets().is_empty() {
             return;
         }
 
         let mut options = AuditLogOptions {
             event: "HealObject".to_string(),
-            bucket: bucket.to_string(),
-            object: decode_dir_object(object),
-            version_id: version_id.to_string(),
+            bucket: result.bucket.clone(),
+            object: decode_dir_object(&result.object),
+            version_id: result.version_id.clone(),
             ..Default::default()
         };
         if let Some(err) = err {
             options.error = err.to_string();
         }
 
-        let (b, a) = result.get_corrupted_counts();
-        if b > 0 && b == a {
-            options.error = format!("unable to heal {b} corrupted blocks on drives");
+        let (before, after) = result.get_corrupted_counts();
+        if before > 0 && before == after {
+            options.error = format!("unable to heal {before} corrupted blocks on drives");
         }
 
-        let (b, a) = result.get_missing_counts();
-        if b > 0 && b == a {
-            options.error = format!("unable to heal {b} missing blocks on drives");
+        let (before, after) = result.get_missing_counts();
+        if before > 0 && before == after {
+            options.error = format!("unable to heal {before} missing blocks on drives");
         }
 
         options.tags = HashMap::new();
@@ -264,4 +240,15 @@ pub(crate) enum HealMetaError {
     PartCorrupt,
     #[error("part missing")]
     PartMissing,
+}
+
+impl HealMetaError {
+    /// The reason a part check result asks for healing, if it does.
+    fn of_part(part_err: i32) -> Option<Self> {
+        match part_err {
+            CHECK_PART_FILE_NOT_FOUND => Some(Self::PartMissing),
+            CHECK_PART_FILE_CORRUPT => Some(Self::PartCorrupt),
+            _ => None,
+        }
+    }
 }

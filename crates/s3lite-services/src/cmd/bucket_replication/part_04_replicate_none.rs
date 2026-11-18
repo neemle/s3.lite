@@ -54,10 +54,10 @@ pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op
         }
     }
 
-    let t = tags::parse_object_tags(&oi1.user_tags).ok();
+    let tags = tags::parse_object_tags(&oi1.user_tags).ok();
     let mut oi2_map: HashMap<String, String> = HashMap::new();
-    oi2_map.extend(oi2.user_tags.iter().map(|(k, v)| (k.clone(), v.clone())));
-    let t_map: HashMap<String, String> = t.map_or_default(|t| t.to_map());
+    oi2_map.extend(oi2.user_tags.iter().map(|(k, value)| (k.clone(), value.clone())));
+    let t_map: HashMap<String, String> = tags.map_or_default(|tags| tags.to_map());
     if (oi2.user_tag_count > 0 && oi2_map != t_map) || (oi2.user_tag_count as usize != t_map.len()) {
         return REPLICATE_METADATA;
     }
@@ -87,14 +87,14 @@ pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op
     // when the value is empty, and FilterObjectLockMetadata() drops them when the mode
     // is not valid. The target can therefore never report them, so treat empty and
     // absent as equal rather than as a permanent difference.
-    let empty_lock_value = |k: &str, v: &str| -> bool {
-        v.is_empty() && equals(k, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE])
+    let empty_lock_value = |k: &str, value: &str| -> bool {
+        value.is_empty() && equals(k, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE])
     };
 
     // compare metadata on both maps to see if meta is identical
     let mut compare_meta1: HashMap<String, String> = HashMap::new();
-    for (k, v) in oi1.user_defined.iter() {
-        if empty_lock_value(k, v) {
+    for (k, value) in oi1.user_defined.iter() {
+        if empty_lock_value(k, value) {
             continue;
         }
         let mut found = false;
@@ -106,13 +106,13 @@ pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op
             break;
         }
         if found {
-            compare_meta1.insert(k.to_lowercase(), v.clone());
+            compare_meta1.insert(k.to_lowercase(), value.clone());
         }
     }
 
     let mut compare_meta2: HashMap<String, String> = HashMap::new();
-    for (k, v) in oi2.metadata.iter() {
-        let value = v.join(",");
+    for (k, value) in oi2.metadata.iter() {
+        let value = value.join(",");
         if empty_lock_value(k, &value) {
             continue;
         }
@@ -162,16 +162,16 @@ pub(crate) fn retention_removed_at_source(oi: &ObjectInfo) -> bool {
     let lk_map = CaseInsensitiveMap(&oi.user_defined);
     // Representation (1): an object lock key is present with an empty value.
     for k in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE] {
-        let (v, ok) = lk_map.lookup(k);
-        if ok && v.is_empty() {
+        let (value, ok) = lk_map.lookup(k);
+        if ok && value.is_empty() {
             return true;
         }
     }
     // Representation (2): a recorded retention ordering timestamp with the mode value absent or
     // empty is a removal restoreRetention persisted without the empty public keys.
     if oi.user_defined.contains_key(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}")) {
-        let (v, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_MODE);
-        if !ok || v.is_empty() {
+        let (value, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_MODE);
+        if !ok || value.is_empty() {
             return true;
         }
     }
@@ -195,13 +195,13 @@ pub(crate) async fn target_retention_confirmed_absent(ctx: &Ctx, tgt: &dyn Objec
         Err(error) => {
             return s3c::to_error_response(&error).code == "NoSuchObjectLockConfiguration";
         }
-        Ok(v) => v,
+        Ok(retention) => retention,
     };
     // An absent or empty mode is no retention. A non-empty mode is retention, whether or not this
     // SDK recognizes it.
     match mode {
         None => true,
-        Some(m) => m.0.is_empty(),
+        Some(mode) => mode.0.is_empty(),
     }
 }
 

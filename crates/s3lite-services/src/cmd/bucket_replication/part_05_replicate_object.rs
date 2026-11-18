@@ -62,7 +62,7 @@ pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, mut ri: 
                 repl.replication_pool.get_value().await.unwrap().queue_mrf_save(ri.to_mrf_entry());
                 return ReplicatedInfos::default();
             }
-            Ok(l) => l,
+            Ok(lock_context) => lock_context,
         };
         ctx = lkctx.context();
         // defer lk.Unlock(lkctx) -> emulated by explicit Unlock before return

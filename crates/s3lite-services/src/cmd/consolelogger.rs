@@ -13,6 +13,15 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::pubsub;
 use crate::pkg::net as xnet;
 
+/// What a console log subscriber wants to receive: the node, the number of buffered messages to start with, the log kinds
+/// and an optional filter.
+pub struct LogSubscription<'a> {
+    pub node: &'a str,
+    pub last: i32,
+    pub log_kind: admin_types::LogMask,
+    pub filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>,
+}
+
 /// number of log messages to buffer
 pub(crate) const DEFAULT_LOG_BUFFER_COUNT: usize = 10000;
 
@@ -28,9 +37,8 @@ impl RingRing {
         RingRing { buf: vec![None; n], pos: 0 }
     }
     /// r.Value = v
-    pub(crate) fn set_value(&mut self, v: log::Info) {
-        let p = self.pos;
-        self.buf[p] = Some(v);
+    pub(crate) fn set_value(&mut self, value: log::Info) {
+        self.buf[self.pos] = Some(value);
     }
     /// r = r.Next()
     pub fn next(&mut self) {
@@ -60,13 +68,13 @@ pub struct HTTPConsoleLoggerSys {
 
 /// NewConsoleLogger - creates new HTTPConsoleLoggerSys with all nodes subscribed to
 /// the console logging pub sub system
-pub fn new_console_logger(_ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
+pub fn new_console_logger(_ctx: &Ctx, writer: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
     Arc::new(HTTPConsoleLoggerSys {
         total_messages: AtomicI64::new(0),
         failed_messages: AtomicI64::new(0),
         rw_mutex: parking_lot::RwLock::new(()),
         pubsub: pubsub::new::<log::Info, admin_types::LogMask>(8),
-        console: console::new(w),
+        console: console::new(writer),
         node_name: parking_lot::Mutex::new(String::new()),
         log_buf: parking_lot::Mutex::new(RingRing::new(DEFAULT_LOG_BUFFER_COUNT)),
     })
@@ -80,21 +88,20 @@ impl HTTPConsoleLoggerSys {
 
     /// SetNodeName - sets the node name if any after distributed setup has initialized
     pub fn set_node_name(&self, runtime: &RuntimeState) {
-        let sys = self;
         if !runtime.is_dist_erasure.load(Ordering::SeqCst) {
-            *sys.node_name.lock() = String::new();
+            *self.node_name.lock() = String::new();
             return;
         }
 
         let host = match xnet::parse_host(&runtime.local_node_name.read()) {
-            Ok(h) => h,
+            Ok(host) => host,
             Err(error) => {
                 logger::fatal_if(Some(&error), "Unable to start console logging subsystem", &[]);
                 return;
             }
         };
 
-        *sys.node_name.lock() = host.name;
+        *self.node_name.lock() = host.name;
     }
 
     /// HasLogListeners returns true if console log listeners are registered
@@ -105,49 +112,46 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// Subscribe starts console logging for this node.
-    pub async fn subscribe(self: &Arc<Self>, sub_ch: tokio::sync::mpsc::Sender<log::Info>, done_ch: CancellationToken, node: &str, last: i32, log_kind: admin_types::LogMask, filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>) -> Result<()> {
-        let sys = self;
-        let mut last = last;
+    pub async fn subscribe(self: &Arc<Self>, sender: tokio::sync::mpsc::Sender<log::Info>, done: CancellationToken, subscription: LogSubscription<'_>) -> Result<()> {
         // Enable console logging for remote client.
-        if !sys.has_log_listeners() {
-            let _ = logger::add_system_target(&GLOBAL_CONTEXT, sys.clone()).await;
+        if !self.has_log_listeners() {
+            let _ = logger::add_system_target(&GLOBAL_CONTEXT, self.clone()).await;
         }
 
-        let mut count: usize = 0;
         // by default send all console logs in the ring buffer unless node or limit query parameters
         // are set.
-        if last > DEFAULT_LOG_BUFFER_COUNT as i32 || last <= 0 {
-            last = DEFAULT_LOG_BUFFER_COUNT as i32;
-        }
-        let last = last as usize;
+        let last = if subscription.last > DEFAULT_LOG_BUFFER_COUNT as i32 || subscription.last <= 0 { DEFAULT_LOG_BUFFER_COUNT } else { subscription.last as usize };
 
-        let mut last_n: Vec<log::Info> = vec![log::Info::default(); last];
-        {
-            let _g = sys.rw_mutex.read();
-            sys.log_buf.lock().execute(|p| {
-                if let Some(lg) = p
-                    && lg.send_log(node, log_kind) {
-                        last_n[count % last] = lg.clone();
-                        count += 1;
-                    }
-            });
-        }
         // send last n console log messages in order filtered by node
-        if count > 0 {
-            for i in 0..last {
-                let entry = last_n[(count + i) % last].clone();
-                if entry == log::Info::default() {
-                    continue;
-                }
-                tokio::select! {
-                    _ = sub_ch.send(entry) => {}
-                    _ = done_ch.cancelled() => {
-                        return Ok(());
-                    }
+        for entry in self.last_entries(subscription.node, subscription.log_kind, last) {
+            tokio::select! {
+                _ = sender.send(entry) => {}
+                _ = done.cancelled() => {
+                    return Ok(());
                 }
             }
         }
-        sys.pubsub.subscribe(admin_types::LOG_MASK_ALL, sub_ch, done_ch, filter.map(|f| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(f) }))
+        self.pubsub.subscribe(admin_types::LOG_MASK_ALL, sender, done, subscription.filter.map(|filter| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(filter) }))
+    }
+
+    /// The last `last` console log messages for the node, oldest first.
+    fn last_entries(&self, node: &str, log_kind: admin_types::LogMask, last: usize) -> Vec<log::Info> {
+        let mut last_n: Vec<log::Info> = vec![log::Info::default(); last];
+        let mut count: usize = 0;
+        {
+            let _guard = self.rw_mutex.read();
+            self.log_buf.lock().execute(|slot| {
+                let Some(info) = slot.filter(|info| info.send_log(node, log_kind)) else {
+                    return;
+                };
+                last_n[count % last] = info.clone();
+                count += 1;
+            });
+        }
+        if count == 0 {
+            return Vec::new();
+        }
+        (0..last).map(|offset| last_n[(count + offset) % last].clone()).filter(|entry| *entry != log::Info::default()).collect()
     }
 
     /// Init if HTTPConsoleLoggerSys is valid, always returns nil right now
@@ -177,18 +181,15 @@ impl HTTPConsoleLoggerSys {
 
     /// Content returns the console stdout log
     pub fn content(&self) -> Vec<log::Entry> {
-        let sys = self;
         let mut logs: Vec<log::Entry> = Vec::new();
-        {
-            let _g = sys.rw_mutex.read();
-            sys.log_buf.lock().execute(|p| {
-                if let Some(lg) = p
-                    && lg.entry != log::Entry::default() {
-                        logs.push(lg.entry.clone());
-                    }
-            });
-        }
-
+        let _guard = self.rw_mutex.read();
+        self.log_buf.lock().execute(|slot| {
+            if let Some(info) = slot
+                && info.entry != log::Entry::default()
+            {
+                logs.push(info.entry.clone());
+            }
+        });
         logs
     }
 
@@ -209,26 +210,25 @@ impl HTTPConsoleLoggerSys {
     }
 
     fn send_entry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        let sys = self;
-        let mut lg = log::Info::default();
-        if let Some(e) = entry.downcast_ref::<log::Entry>() {
-            lg = log::Info { entry: e.clone(), node_name: sys.node_name.lock().clone(), ..Default::default() };
-        } else if let Some(e) = entry.downcast_ref::<String>() {
-            lg = log::Info { console_msg: e.clone(), node_name: sys.node_name.lock().clone(), ..Default::default() };
+        let mut info = log::Info::default();
+        if let Some(log_entry) = entry.downcast_ref::<log::Entry>() {
+            info = log::Info { entry: log_entry.clone(), node_name: self.node_name.lock().clone(), ..Default::default() };
+        } else if let Some(message) = entry.downcast_ref::<String>() {
+            info = log::Info { console_msg: message.clone(), node_name: self.node_name.lock().clone(), ..Default::default() };
         }
-        sys.total_messages.fetch_add(1, Ordering::SeqCst);
+        self.total_messages.fetch_add(1, Ordering::SeqCst);
 
-        sys.pubsub.publish(lg.clone());
+        self.pubsub.publish(info.clone());
         {
-            let _g = sys.rw_mutex.write();
+            let _guard = self.rw_mutex.write();
             // add log to ring buffer
-            let mut buffer = sys.log_buf.lock();
-            buffer.set_value(lg);
+            let mut buffer = self.log_buf.lock();
+            buffer.set_value(info);
             buffer.next();
         }
-        let error = sys.console.deliver_entry(entry);
+        let error = self.console.deliver_entry(entry);
         if error.is_err() {
-            sys.failed_messages.fetch_add(1, Ordering::SeqCst);
+            self.failed_messages.fetch_add(1, Ordering::SeqCst);
         }
         error
     }

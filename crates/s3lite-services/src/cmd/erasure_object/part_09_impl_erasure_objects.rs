@@ -272,7 +272,7 @@ impl ErasureObjects {
             }
 
             if file_info.xlv1 {
-                let (_, heal_err) = self.heal_object(&GLOBAL_CONTEXT, bucket, object, "", admin_types::HealOpts { no_lock: true, ..Default::default() }).await;
+                let (_, heal_err) = self.heal_object(&GLOBAL_CONTEXT, ObjectRef::new(bucket, object), "", admin_types::HealOpts { no_lock: true, ..Default::default() }).await;
                 if let Some(e) = heal_err {
                     return Err(e);
                 }

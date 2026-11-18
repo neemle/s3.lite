@@ -87,7 +87,7 @@ impl ErasureServerPools {
                 let ctx = &ctx;
                 let options = &options;
                 futs.push(async move {
-                    (index, set.list_and_heal(ctx, bucket, prefix, options.recursive, options.scan_mode, heal_entry).await)
+                    (index, set.list_and_heal(ctx, HealListing { bucket, prefix, recursive: options.recursive, scan_mode: options.scan_mode }, heal_entry).await)
                 });
             }
             use futures::StreamExt;

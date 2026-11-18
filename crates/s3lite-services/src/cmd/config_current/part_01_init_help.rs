@@ -24,6 +24,19 @@ use crate::internal::logger;
  // Go stdlib errors: Is / Join
 
 pub fn init_help(runtime: &RuntimeState) {
+    config::register_default_kvs(default_kvs(runtime));
+    config::register_help_sub_sys(help_by_sub_sys(runtime));
+
+    // save top-level help for deprecated sub-systems in a separate map.
+    let deprecated_help_kv_map: HashMap<String, config::HelpKV> = HashMap::from([
+        (config::REGION_SUB_SYS.to_string(), help_entry(config::REGION_SUB_SYS, "[DEPRECATED - use `site` instead] label the location of the server", false)),
+        (config::POLICY_OPA_SUB_SYS.to_string(), help_entry(config::POLICY_OPA_SUB_SYS, "[DEPRECATED - use `policy_plugin` instead] enable external OPA for policy enforcement", false)),
+    ]);
+
+    config::register_help_deprecated_sub_sys(deprecated_help_kv_map);
+}
+
+fn default_kvs(runtime: &RuntimeState) -> HashMap<String, config::KVS> {
     let mut kvs: HashMap<String, config::KVS> = HashMap::from([
         (config::ETCD_SUB_SYS.to_string(), etcd::DEFAULT_KVS.clone()),
         (config::COMPRESSION_SUB_SYS.to_string(), compress::DEFAULT_KVS.clone()),
@@ -45,179 +58,78 @@ pub fn init_help(runtime: &RuntimeState) {
         (config::BATCH_SUB_SYS.to_string(), batch::DEFAULT_KVS.clone()),
     ]);
     // maps.Copy(kvs, notify.DefaultNotificationKVS)
-    for (k, v) in notify::DEFAULT_NOTIFICATION_KVS.iter() {
-        kvs.insert(k.clone(), v.clone());
-    }
+    kvs.extend(notify::DEFAULT_NOTIFICATION_KVS.iter().map(|(sub_sys, defaults)| (sub_sys.clone(), defaults.clone())));
     if runtime.is_erasure.load(Ordering::SeqCst) {
         kvs.insert(config::STORAGE_CLASS_SUB_SYS.to_string(), storageclass::DEFAULT_KVS.clone());
         kvs.insert(config::HEAL_SUB_SYS.to_string(), heal::DEFAULT_KVS.clone());
     }
-    config::register_default_kvs(kvs);
+    kvs
+}
 
+fn help_entry(key: &str, description: &str, multiple_targets: bool) -> config::HelpKV {
+    config::HelpKV { key: key.to_string(), description: description.to_string(), multiple_targets, ..Default::default() }
+}
+
+/// The sub-systems without targets, and OpenID, in the order of the top-level help: key, description, multiple targets.
+fn feature_help() -> [(&'static str, &'static str, bool); 11] {
+    [
+        (config::DRIVE_SUB_SYS, "enable drive specific settings", false),
+        (config::SITE_SUB_SYS, "label the server and its location", false),
+        (config::API_SUB_SYS, "manage global HTTP API call specific features, such as throttling, authentication types, etc.", false),
+        (config::SCANNER_SUB_SYS, "manage namespace scanning for usage calculation, lifecycle, healing and more", false),
+        (config::BATCH_SUB_SYS, "manage batch job workers and wait times", false),
+        (config::COMPRESSION_SUB_SYS, "enable server side compression of objects", false),
+        (config::IDENTITY_OPEN_ID_SUB_SYS, "enable OpenID SSO support", true),
+        (config::IDENTITY_LDAP_SUB_SYS, "enable LDAP SSO support", false),
+        (config::IDENTITY_TLS_SUB_SYS, "enable X.509 TLS certificate SSO support", false),
+        (config::IDENTITY_PLUGIN_SUB_SYS, "enable Identity Plugin via external hook", false),
+        (config::POLICY_PLUGIN_SUB_SYS, "enable Access Management Plugin for policy enforcement", false),
+    ]
+}
+
+/// The log and notification sub-systems, which all have multiple targets: key, description.
+fn target_help() -> [(&'static str, &'static str); 13] {
+    [
+        (config::LOGGER_WEBHOOK_SUB_SYS, "send server logs to webhook endpoints"),
+        (config::AUDIT_WEBHOOK_SUB_SYS, "send audit logs to webhook endpoints"),
+        (config::AUDIT_KAFKA_SUB_SYS, "send audit logs to kafka endpoints"),
+        (config::NOTIFY_WEBHOOK_SUB_SYS, "publish bucket notifications to webhook endpoints"),
+        (config::NOTIFY_AMQP_SUB_SYS, "publish bucket notifications to AMQP endpoints"),
+        (config::NOTIFY_KAFKA_SUB_SYS, "publish bucket notifications to Kafka endpoints"),
+        (config::NOTIFY_MQTT_SUB_SYS, "publish bucket notifications to MQTT endpoints"),
+        (config::NOTIFY_NATS_SUB_SYS, "publish bucket notifications to NATS endpoints"),
+        (config::NOTIFY_NSQ_SUB_SYS, "publish bucket notifications to NSQ endpoints"),
+        (config::NOTIFY_MY_SQL_SUB_SYS, "publish bucket notifications to MySQL databases"),
+        (config::NOTIFY_POSTGRES_SUB_SYS, "publish bucket notifications to Postgres databases"),
+        (config::NOTIFY_ES_SUB_SYS, "publish bucket notifications to Elasticsearch endpoints"),
+        (config::NOTIFY_REDIS_SUB_SYS, "publish bucket notifications to Redis datastores"),
+    ]
+}
+
+/// The top-level help: one line for each sub-system.
+fn top_level_help(runtime: &RuntimeState) -> config::HelpKVS {
     // Captures help for each sub-system
-    let mut help_sub_sys = config::HelpKVS(vec![
-        config::HelpKV {
-            key: config::DRIVE_SUB_SYS.to_string(),
-            description: "enable drive specific settings".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::SITE_SUB_SYS.to_string(),
-            description: "label the server and its location".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::API_SUB_SYS.to_string(),
-            description: "manage global HTTP API call specific features, such as throttling, authentication types, etc.".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::SCANNER_SUB_SYS.to_string(),
-            description: "manage namespace scanning for usage calculation, lifecycle, healing and more".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::BATCH_SUB_SYS.to_string(),
-            description: "manage batch job workers and wait times".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::COMPRESSION_SUB_SYS.to_string(),
-            description: "enable server side compression of objects".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::IDENTITY_OPEN_ID_SUB_SYS.to_string(),
-            description: "enable OpenID SSO support".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::IDENTITY_LDAP_SUB_SYS.to_string(),
-            description: "enable LDAP SSO support".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::IDENTITY_TLS_SUB_SYS.to_string(),
-            description: "enable X.509 TLS certificate SSO support".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::IDENTITY_PLUGIN_SUB_SYS.to_string(),
-            description: "enable Identity Plugin via external hook".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::POLICY_PLUGIN_SUB_SYS.to_string(),
-            description: "enable Access Management Plugin for policy enforcement".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::LOGGER_WEBHOOK_SUB_SYS.to_string(),
-            description: "send server logs to webhook endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::AUDIT_WEBHOOK_SUB_SYS.to_string(),
-            description: "send audit logs to webhook endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::AUDIT_KAFKA_SUB_SYS.to_string(),
-            description: "send audit logs to kafka endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_WEBHOOK_SUB_SYS.to_string(),
-            description: "publish bucket notifications to webhook endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_AMQP_SUB_SYS.to_string(),
-            description: "publish bucket notifications to AMQP endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_KAFKA_SUB_SYS.to_string(),
-            description: "publish bucket notifications to Kafka endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_MQTT_SUB_SYS.to_string(),
-            description: "publish bucket notifications to MQTT endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_NATS_SUB_SYS.to_string(),
-            description: "publish bucket notifications to NATS endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_NSQ_SUB_SYS.to_string(),
-            description: "publish bucket notifications to NSQ endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_MY_SQL_SUB_SYS.to_string(),
-            description: "publish bucket notifications to MySQL databases".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_POSTGRES_SUB_SYS.to_string(),
-            description: "publish bucket notifications to Postgres databases".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_ES_SUB_SYS.to_string(),
-            description: "publish bucket notifications to Elasticsearch endpoints".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::NOTIFY_REDIS_SUB_SYS.to_string(),
-            description: "publish bucket notifications to Redis datastores".to_string(),
-            multiple_targets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::ETCD_SUB_SYS.to_string(),
-            description: "persist IAM assets externally to etcd".to_string(),
-            ..Default::default()
-        },
-        config::HelpKV {
-            key: config::ILM_SUB_SYS.to_string(),
-            description: "manage ILM settings for expiration and transition workers".to_string(),
-            optional: true,
-            ..Default::default()
-        },
-    ]);
-
+    let mut entries: Vec<config::HelpKV> = feature_help().into_iter().map(|(key, description, multiple_targets)| help_entry(key, description, multiple_targets)).collect();
+    entries.extend(target_help().into_iter().map(|(key, description)| help_entry(key, description, true)));
+    entries.push(help_entry(config::ETCD_SUB_SYS, "persist IAM assets externally to etcd", false));
+    entries.push(config::HelpKV { optional: true, ..help_entry(config::ILM_SUB_SYS, "manage ILM settings for expiration and transition workers", false) });
     if runtime.is_erasure.load(Ordering::SeqCst) {
-        help_sub_sys.0.push(config::HelpKV {
-            key: config::STORAGE_CLASS_SUB_SYS.to_string(),
-            description: "define object level redundancy".to_string(),
-            ..Default::default()
-        });
-        help_sub_sys.0.push(config::HelpKV {
-            key: config::HEAL_SUB_SYS.to_string(),
-            description: "manage object healing frequency and bitrot verification checks".to_string(),
-            ..Default::default()
-        });
+        entries.push(help_entry(config::STORAGE_CLASS_SUB_SYS, "define object level redundancy", false));
+        entries.push(help_entry(config::HEAL_SUB_SYS, "manage object healing frequency and bitrot verification checks", false));
     }
+    config::HelpKVS(entries)
+}
 
-    let help_map: HashMap<String, config::HelpKVS> = HashMap::from([
-        ("".to_string(), help_sub_sys), // Help for all sub-systems.
+fn help_by_sub_sys(runtime: &RuntimeState) -> HashMap<String, config::HelpKVS> {
+    let mut help_map: HashMap<String, config::HelpKVS> = feature_sub_sys_help();
+    help_map.extend(target_sub_sys_help());
+    help_map.insert(String::new(), top_level_help(runtime)); // Help for all sub-systems.
+    help_map
+}
+
+/// The detailed help of the sub-systems without targets.
+fn feature_sub_sys_help() -> HashMap<String, config::HelpKVS> {
+    HashMap::from([
         (config::SITE_SUB_SYS.to_string(), config::SITE_HELP.clone()),
         (config::REGION_SUB_SYS.to_string(), config::REGION_HELP.clone()),
         (config::API_SUB_SYS.to_string(), api::HELP.clone()),
@@ -233,6 +145,14 @@ pub fn init_help(runtime: &RuntimeState) {
         (config::IDENTITY_PLUGIN_SUB_SYS.to_string(), idplugin::HELP.clone()),
         (config::POLICY_OPA_SUB_SYS.to_string(), opa::HELP.clone()),
         (config::POLICY_PLUGIN_SUB_SYS.to_string(), polplugin::HELP.clone()),
+        (config::DRIVE_SUB_SYS.to_string(), drive::HELP_DRIVE.clone()),
+        (config::ILM_SUB_SYS.to_string(), ilm::HELP.clone()),
+    ])
+}
+
+/// The detailed help of the log and notification sub-systems.
+fn target_sub_sys_help() -> HashMap<String, config::HelpKVS> {
+    HashMap::from([
         (config::LOGGER_WEBHOOK_SUB_SYS.to_string(), logger::HELP.clone()),
         (config::AUDIT_WEBHOOK_SUB_SYS.to_string(), logger::HELP_WEBHOOK.clone()),
         (config::AUDIT_KAFKA_SUB_SYS.to_string(), logger::HELP_KAFKA.clone()),
@@ -246,26 +166,5 @@ pub fn init_help(runtime: &RuntimeState) {
         (config::NOTIFY_REDIS_SUB_SYS.to_string(), notify::HELP_REDIS.clone()),
         (config::NOTIFY_WEBHOOK_SUB_SYS.to_string(), notify::HELP_WEBHOOK.clone()),
         (config::NOTIFY_ES_SUB_SYS.to_string(), notify::HELP_ES.clone()),
-        (config::DRIVE_SUB_SYS.to_string(), drive::HELP_DRIVE.clone()),
-        (config::ILM_SUB_SYS.to_string(), ilm::HELP.clone()),
-    ]);
-
-    config::register_help_sub_sys(help_map);
-
-    // save top-level help for deprecated sub-systems in a separate map.
-    let deprecated_help_kv_map: HashMap<String, config::HelpKV> = HashMap::from([
-        (config::REGION_SUB_SYS.to_string(), config::HelpKV {
-            key: config::REGION_SUB_SYS.to_string(),
-            description: "[DEPRECATED - use `site` instead] label the location of the server".to_string(),
-            ..Default::default()
-        }),
-        (config::POLICY_OPA_SUB_SYS.to_string(), config::HelpKV {
-            key: config::POLICY_OPA_SUB_SYS.to_string(),
-            description: "[DEPRECATED - use `policy_plugin` instead] enable external OPA for policy enforcement".to_string(),
-            ..Default::default()
-        }),
-    ]);
-
-    config::register_help_deprecated_sub_sys(deprecated_help_kv_map);
+    ])
 }
-

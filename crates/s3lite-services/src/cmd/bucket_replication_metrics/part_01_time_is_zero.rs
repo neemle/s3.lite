@@ -47,32 +47,32 @@ pub(crate) fn new_queue_cache() -> QueueCache {
 
 impl QueueCache {
     pub fn update(&self) {
-        let q = self.rw_mutex.write();
-        q.sr_queue_stats.update();
-        for (_, s) in q.bucket_stats.iter() {
-            s.update();
+        let queue_cache = self.rw_mutex.write();
+        queue_cache.sr_queue_stats.update();
+        for (_, stats) in queue_cache.bucket_stats.iter() {
+            stats.update();
         }
     }
 
     pub(crate) fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
-        let q = self.rw_mutex.read();
-        let Some(v) = q.bucket_stats.get(bucket) else {
+        let queue_cache = self.rw_mutex.read();
+        let Some(bucket_stats) = queue_cache.bucket_stats.get(bucket) else {
             return InQueueMetric::default();
         };
         InQueueMetric {
-            curr: QStat { bytes: v.now_bytes.load(Ordering::SeqCst) as f64, count: v.now_count.load(Ordering::SeqCst) as f64 },
-            max: QStat { bytes: v.hist_bytes.max(), count: v.hist_counts.max() },
-            avg: QStat { bytes: v.hist_bytes.mean(), count: v.hist_counts.mean() },
+            curr: QStat { bytes: bucket_stats.now_bytes.load(Ordering::SeqCst) as f64, count: bucket_stats.now_count.load(Ordering::SeqCst) as f64 },
+            max: QStat { bytes: bucket_stats.hist_bytes.max(), count: bucket_stats.hist_counts.max() },
+            avg: QStat { bytes: bucket_stats.hist_bytes.mean(), count: bucket_stats.hist_counts.mean() },
         }
     }
 
     pub(crate) fn get_site_stats(&self) -> InQueueMetric {
-        let q = self.rw_mutex.read();
-        let v = &q.sr_queue_stats;
+        let queue_cache = self.rw_mutex.read();
+        let site_stats = &queue_cache.sr_queue_stats;
         InQueueMetric {
-            curr: QStat { bytes: v.now_bytes.load(Ordering::SeqCst) as f64, count: v.now_count.load(Ordering::SeqCst) as f64 },
-            max: QStat { bytes: v.hist_bytes.max(), count: v.hist_counts.max() },
-            avg: QStat { bytes: v.hist_bytes.mean(), count: v.hist_counts.mean() },
+            curr: QStat { bytes: site_stats.now_bytes.load(Ordering::SeqCst) as f64, count: site_stats.now_count.load(Ordering::SeqCst) as f64 },
+            max: QStat { bytes: site_stats.hist_bytes.max(), count: site_stats.hist_counts.max() },
+            avg: QStat { bytes: site_stats.hist_bytes.mean(), count: site_stats.hist_counts.mean() },
         }
     }
 }
@@ -96,8 +96,7 @@ pub(crate) fn new_in_queue_stats() -> InQueueStats {
 
 impl InQueueStats {
     pub fn update(&self) {
-        let q = self;
-        q.hist_bytes.update(q.now_bytes.load(Ordering::SeqCst) as f64);
-        q.hist_counts.update(q.now_count.load(Ordering::SeqCst) as f64);
+        self.hist_bytes.update(self.now_bytes.load(Ordering::SeqCst) as f64);
+        self.hist_counts.update(self.now_count.load(Ordering::SeqCst) as f64);
     }
 }

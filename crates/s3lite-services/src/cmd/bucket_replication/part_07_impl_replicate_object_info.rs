@@ -102,7 +102,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             }
 
             let mut size = match obj_info.get_actual_size() {
-                Ok(s) => s,
+                Ok(actual_size) => actual_size,
                 Err(err) => {
                     repl_log_if(ctx, err, &[]);
                     send_event_to(app, EventArgs {
@@ -227,7 +227,7 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             rinfo.size = size;
             rinfo.replication_action = r_action;
             // use core client to avoid doing multipart on PUT
-            let c = s3c::Core { client: tgt.client.clone(), ..Default::default() };
+            let core = s3c::Core { client: tgt.client.clone(), ..Default::default() };
             if r_action != REPLICATE_ALL {
                 // replicate metadata for object tagging/copy with metadata replacement
                 let src_opts = s3c::CopySrcOptions {
@@ -259,10 +259,10 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                         dst_opts.internal.tagging_timestamp = ts;
                         rinfo.err = None;
                     }
-                    Err(e) => {
+                    Err(error) => {
                         rinfo.replication_status = replication::FAILED.clone();
-                        repl_log_if(ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", bucket, object, obj_info.version_id, e), &[]);
-                        rinfo.err = Some(Arc::new(e));
+                        repl_log_if(ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", bucket, object, obj_info.version_id, error), &[]);
+                        rinfo.err = Some(Arc::new(error));
                         return;
                     }
                 }
@@ -276,15 +276,15 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     && let Ok(ondisk_timestamp) = parse_rfc3339_nano(&lhold_tm_str) {
                         dst_opts.internal.legalhold_timestamp = ondisk_timestamp;
                     }
-                let cerr = c.copy_object(ctx, &tgt.bucket, &object, &tgt.bucket, &object, get_copy_obj_metadata(&obj_info, &tgt.storage_class), src_opts, dst_opts).await.err();
+                let cerr = core.copy_object(ctx, &tgt.bucket, &object, &tgt.bucket, &object, get_copy_obj_metadata(&obj_info, &tgt.storage_class), src_opts, dst_opts).await.err();
                 rinfo.err = cerr.map(Arc::new);
-                if let Some(e) = rinfo.err.clone() {
+                if let Some(error) = rinfo.err.clone() {
                     rinfo.replication_status = replication::FAILED.clone();
-                    repl_log_if(ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), e), &[]);
+                    repl_log_if(ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), error), &[]);
                 }
             } else {
                 let (put_opts, is_mp) = match put_replication_opts(&app.cfg, ctx, &tgt.storage_class, &obj_info).await {
-                    Ok(v) => v,
+                    Ok(replication_options) => replication_options,
                     Err(err) => {
                         // rinfo was primed Completed above; a failure to build the write
                         // options means nothing reached the target, so mark it Failed and
@@ -304,8 +304,8 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     }
                 };
                 let mut header_size: usize = 0;
-                for (k, v) in put_opts.header().iter() {
-                    header_size += k.len() + v.len();
+                for (k, replication_options) in put_opts.header().iter() {
+                    header_size += k.len() + replication_options.len();
                 }
 
                 let options = bandwidth::MonitorReaderOptions {
@@ -323,21 +323,21 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     new_ctx = nc;
                     cancel = Some(c_);
                 }
-                let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
+                let mut reader = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
                 let perr: Option<Error>;
                 if is_mp {
-                    perr = replicate_object_with_multipart(&app.cfg, ctx, &c, &tgt.bucket, &object, &mut r, &obj_info, put_opts).await.err();
+                    perr = replicate_object_with_multipart(&app.cfg, ctx, &core, &tgt.bucket, &object, &mut reader, &obj_info, put_opts).await.err();
                 } else {
-                    perr = c.put_object(ctx, &tgt.bucket, &object, &mut r, size, "", "", put_opts).await.err();
+                    perr = core.put_object(ctx, &tgt.bucket, &object, &mut reader, size, "", "", put_opts).await.err();
                 }
                 rinfo.err = perr.map(Arc::new);
-                if let Some(e) = rinfo.err.clone() {
-                    if s3c::to_error_response(&e).code != "PreconditionFailed" {
+                if let Some(error) = rinfo.err.clone() {
+                    if s3c::to_error_response(&error).code != "PreconditionFailed" {
                         rinfo.replication_status = replication::FAILED.clone();
                         repl_log_if(ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}",
-                            bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), e), &[]);
+                            bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), error), &[]);
                     }
-                    if s3c::is_network_or_host_down(&e, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                    if s3c::is_network_or_host_down(&error, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
                         repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                     }
                 }

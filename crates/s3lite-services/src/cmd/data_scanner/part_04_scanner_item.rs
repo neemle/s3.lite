@@ -52,7 +52,7 @@ impl ScannerItem {
 pub(crate) static APPLY_ACTIONS_LOG_PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::green("applyActions:"));
 
 impl ScannerItem {
-    pub(crate) async fn apply_healing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
+    pub(crate) async fn apply_healing(&self, ctx: &Ctx, object_layer: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
         let i = self;
         if i.debug {
             if !oi.version_id.is_empty() {
@@ -70,7 +70,7 @@ impl ScannerItem {
             scan_mode: scan_mode,
             ..Default::default()
         };
-        let (res, _) = o.heal_object(ctx, ObjectRef::new(&i.bucket, &i.object_path()), &oi.version_id, heal_opts).await;
+        let (res, _) = object_layer.heal_object(ctx, ObjectRef::new(&i.bucket, &i.object_path()), &oi.version_id, heal_opts).await;
         if res.object_size > 0 {
             return res.object_size as i64;
         }
@@ -199,7 +199,7 @@ impl ScannerItem {
             let mut cumulative_size: i64 = 0;
             for oi in obj_infos.iter() {
                 let actual_sz = match oi.get_actual_size() {
-                    Ok(v) => v,
+                    Ok(outcome) => outcome,
                     Err(error) => {
                         scanner_log_if(ctx, error, &[]);
                         continue;
@@ -223,7 +223,7 @@ impl ScannerItem {
         }
         let evaluator = lifecycle::new_evaluator((**i.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(lr.clone())).with_replication_config(i.replication.config.clone());
         let events = match evaluator.evaluate(&obj_opts) {
-            Ok(e) => e,
+            Ok(resolved) => resolved,
             Err(error) => {
                 // This error indicates that the objOpts passed to Eval is invalid.
                 bug_log_if(ctx, error, &[&i.bucket]);
@@ -241,8 +241,8 @@ impl ScannerItem {
             let oi = obj_infos[index].clone();
             let actual_sz = oi.get_actual_size();
             if i.debug
-                && let Err(e) = &actual_sz {
-                    scanner_log_if(ctx, &e, &[]);
+                && let Err(resolved) = &actual_sz {
+                    scanner_log_if(ctx, &resolved, &[]);
                 }
             let actual_sz = actual_sz.unwrap_or_default();
             let mut size = actual_sz;
@@ -264,10 +264,10 @@ impl ScannerItem {
                     // which can refuse the key or stop at its budget: account each
                     // at its size, with no other action. The alerts on many or
                     // large versions count those of a key that is not queued.
-                    for v in obj_infos[index..].iter() {
-                        let sz = v.get_actual_size().unwrap_or_default();
+                    for outcome in obj_infos[index..].iter() {
+                        let sz = outcome.get_actual_size().unwrap_or_default();
                         if let Some(fn_) = &fn_ {
-                            fn_(v.clone(), sz, sz, size_s);
+                            fn_(outcome.clone(), sz, sz, size_s);
                         }
                         if refused {
                             cumulative_size += sz;

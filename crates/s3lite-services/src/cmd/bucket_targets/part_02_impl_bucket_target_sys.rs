@@ -10,82 +10,13 @@ use super::*;
 impl BucketTargetSys {
     /// heartBeat performs liveness check on remote endpoints.
     pub(crate) async fn heart_beat(&self, ctx: Ctx) {
-        let sys = self;
-        let hc_timer = tokio::time::sleep(DEFAULT_HEALTH_CHECK_DURATION);
-        tokio::pin!(hc_timer);
+        let health_check_timer = tokio::time::sleep(DEFAULT_HEALTH_CHECK_DURATION);
+        tokio::pin!(health_check_timer);
         loop {
             tokio::select! {
-                _ = &mut hc_timer => {
-                    let eps: Vec<admin_types::ServerProperties>;
-                    {
-                        let _g = sys.h_mutex.read();
-                        let hc = sys.hc.lock();
-                        let mut v = Vec::with_capacity(hc.len());
-                        for (_, ep) in hc.iter() {
-                            v.push(admin_types::ServerProperties { endpoint: ep.endpoint.clone(), scheme: ep.scheme.clone(), ..Default::default() });
-                        }
-                        eps = v;
-                    }
-
-                    if !eps.is_empty() {
-                        // context.WithTimeout(ctx, 30*time.Second)
-                        let cctx = ctx.to_token();
-                        let cc = cctx.clone();
-                        let tmo = tokio::spawn(async move {
-                            tokio::time::sleep(Duration::from_secs(30)).await;
-                            cc.cancel();
-                        });
-                        let mut m: HashMap<String, EpHealth> = HashMap::with_capacity(eps.len());
-                        let start = std::time::Instant::now();
-
-                        let mut receiver = sys.hc_client.as_ref().unwrap().alive(&cctx, eps);
-                        while let Some(result) = receiver.recv().await {
-                            let mut last_online: Timestamp;
-                            let mut offline: Duration = Duration::default();
-                            //	var deploymentID string
-                            let prev_opt: Option<EpHealth>;
-                            {
-                                let _g = sys.h_mutex.read();
-                                prev_opt = sys.hc.lock().get(&url_host(&result.endpoint)).cloned();
-                            }
-                            let ok = prev_opt.is_some();
-                            let previous = prev_opt.unwrap_or_default();
-                            if ok {
-                                if previous.online != result.online || !result.online {
-                                    if !msgp::time_is_go_zero(&previous.last_hc_at) {
-                                        offline = (Timestamp::now() - previous.last_hc_at).to_std().unwrap_or_default() + previous.offline_duration;
-                                    } else {
-                                        offline = previous.offline_duration;
-                                    }
-                                } else if result.online {
-                                    offline = previous.offline_duration;
-                                }
-                            }
-                            last_online = previous.last_online;
-                            if result.online {
-                                last_online = Timestamp::now();
-                            }
-                            let mut l = previous.latency;
-                            l.update(start.elapsed());
-                            m.insert(url_host(&result.endpoint), EpHealth {
-                                endpoint: url_host(&result.endpoint),
-                                scheme: result.endpoint.scheme().to_string(),
-                                online: result.online,
-                                last_online: last_online,
-                                offline_duration: offline,
-                                last_hc_at: Timestamp::now(),
-                                latency: l,
-                            });
-                        }
-                        // cancel()
-                        tmo.abort();
-                        cctx.cancel();
-                        {
-                            let _g = sys.h_mutex.write();
-                            *sys.hc.lock() = m;
-                        }
-                    }
-                    hc_timer.as_mut().reset(tokio::time::Instant::now() + DEFAULT_HEALTH_CHECK_DURATION);
+                _ = &mut health_check_timer => {
+                    self.check_endpoints(&ctx).await;
+                    health_check_timer.as_mut().reset(tokio::time::Instant::now() + DEFAULT_HEALTH_CHECK_DURATION);
                 }
                 _ = ctx.cancelled() => {
                     return;
@@ -94,243 +25,251 @@ impl BucketTargetSys {
         }
     }
 
+    /// Probes all known endpoints and replaces the health map with what they answered.
+    async fn check_endpoints(&self, ctx: &Ctx) {
+        let endpoints: Vec<admin_types::ServerProperties> = {
+            let _guard = self.h_mutex.read();
+            self.hc.lock().values().map(|health| admin_types::ServerProperties { endpoint: health.endpoint.clone(), scheme: health.scheme.clone(), ..Default::default() }).collect()
+        };
+        if endpoints.is_empty() {
+            return;
+        }
+
+        // context.WithTimeout(ctx, 30*time.Second)
+        let check_ctx = ctx.to_token();
+        let timeout_ctx = check_ctx.clone();
+        let timeout = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            timeout_ctx.cancel();
+        });
+        let mut refreshed: HashMap<String, EpHealth> = HashMap::with_capacity(endpoints.len());
+        let start = std::time::Instant::now();
+
+        let mut receiver = self.hc_client.as_ref().unwrap().alive(&check_ctx, endpoints);
+        while let Some(result) = receiver.recv().await {
+            let host = url_host(&result.endpoint);
+            let previous = {
+                let _guard = self.h_mutex.read();
+                self.hc.lock().get(&host).cloned()
+            };
+            refreshed.insert(host, Self::updated_health(previous, &result, start.elapsed()));
+        }
+        // cancel()
+        timeout.abort();
+        check_ctx.cancel();
+        let _guard = self.h_mutex.write();
+        *self.hc.lock() = refreshed;
+    }
+
+    /// The health of an endpoint after a probe: how long it has been offline in total, when it was last online and its latency.
+    fn updated_health(previous: Option<EpHealth>, result: &TargetHealth, elapsed: Duration) -> EpHealth {
+        let offline_duration = previous.as_ref().map_or_else(Duration::default, |known| {
+            let is_down_or_changed = known.online != result.online || !result.online;
+            if is_down_or_changed && !msgp::time_is_go_zero(&known.last_hc_at) {
+                (Timestamp::now() - known.last_hc_at).to_std().unwrap_or_default() + known.offline_duration
+            } else {
+                known.offline_duration
+            }
+        });
+        let previous = previous.unwrap_or_default();
+        let last_online = if result.online { Timestamp::now() } else { previous.last_online };
+        let mut latency = previous.latency;
+        latency.update(elapsed);
+        EpHealth {
+            endpoint: url_host(&result.endpoint),
+            scheme: result.endpoint.scheme().to_string(),
+            online: result.online,
+            last_online,
+            offline_duration,
+            last_hc_at: Timestamp::now(),
+            latency,
+        }
+    }
+
     /// periodically rebuild the healthCheck map from list of targets to clear
     /// out stale endpoints
     pub(crate) fn reload_health_checkers(&self, ctx: &Ctx) {
-        let sys = self;
-        let mut m: HashMap<String, EpHealth> = HashMap::new();
-        let tgts = sys.list_targets(ctx, "", "");
-        let _g = sys.h_mutex.write();
-        let mut hc = sys.hc.lock();
-        for t in tgts.iter() {
-            if !m.contains_key(&t.endpoint) {
-                let mut scheme = "http";
-                if t.secure {
-                    scheme = "https";
-                }
-                let mut ep_health = EpHealth {
-                    online: true,
-                    endpoint: t.endpoint.clone(),
-                    scheme: scheme.to_string(),
-                    ..Default::default()
-                };
-                if let Some(previous) = hc.get(&t.endpoint) {
-                    ep_health.last_online = previous.last_online;
-                    ep_health.offline_duration = previous.offline_duration;
-                    ep_health.last_hc_at = previous.last_hc_at;
-                    ep_health.latency = previous.latency.clone();
-                }
-                m.insert(t.endpoint.clone(), ep_health);
-            }
+        let targets = self.list_targets(ctx, "", "");
+        let _guard = self.h_mutex.write();
+        let mut health = self.hc.lock();
+        let mut rebuilt: HashMap<String, EpHealth> = HashMap::new();
+        for target in &targets {
+            rebuilt.entry(target.endpoint.clone()).or_insert_with(|| Self::rebuilt_health(target, health.get(&target.endpoint)));
         }
         // swap out the map
-        *hc = m;
+        *health = rebuilt;
+    }
+
+    fn rebuilt_health(target: &admin_types::BucketTarget, previous: Option<&EpHealth>) -> EpHealth {
+        let mut health = EpHealth { online: true, endpoint: target.endpoint.clone(), scheme: if target.secure { "https" } else { "http" }.to_string(), ..Default::default() };
+        if let Some(previous) = previous {
+            health.last_online = previous.last_online;
+            health.offline_duration = previous.offline_duration;
+            health.last_hc_at = previous.last_hc_at;
+            health.latency = previous.latency.clone();
+        }
+        health
     }
 
     pub(crate) fn health_stats(&self) -> HashMap<String, EpHealth> {
-        let sys = self;
-        let _g = sys.h_mutex.read();
-        let hc = sys.hc.lock();
-        let mut m: HashMap<String, EpHealth> = HashMap::with_capacity(hc.len());
-        for (k, v) in hc.iter() {
-            m.insert(k.clone(), v.clone());
-        }
-        m
+        let _guard = self.h_mutex.read();
+        self.hc.lock().clone()
     }
 
     /// ListTargets lists bucket targets across tenant or for individual bucket, and returns
     /// results filtered by arnType
     pub fn list_targets(&self, ctx: &Ctx, bucket: &str, arn_type: &str) -> Vec<admin_types::BucketTarget> {
-        let sys = self;
-        let mut targets: Vec<admin_types::BucketTarget> = Vec::new();
-        let h = sys.health_stats();
+        let health = self.health_stats();
+        let has_type = |target: &&admin_types::BucketTarget| target.type_.to_string() == arn_type || arn_type.is_empty();
 
         if !bucket.is_empty() {
-            if let Ok(ts) = sys.list_bucket_targets(ctx, bucket) {
-                for t in ts.targets.iter() {
-                    let mut t = t.clone();
-                    if t.type_.to_string() == arn_type || arn_type.is_empty() {
-                        if let Some(hs) = h.get(&t.url().host) {
-                            t.total_downtime = hs.offline_duration;
-                            t.online = hs.online;
-                            t.last_online = hs.last_online;
-                            t.latency = admin_types::LatencyStat {
-                                curr: hs.latency.curr,
-                                avg: hs.latency.avg,
-                                max: hs.latency.peak,
-                            };
-                        }
-                        targets.push(t.duplicate());
-                    }
-                }
-            }
-            return targets;
+            return match self.list_bucket_targets(ctx, bucket) {
+                Ok(bucket_targets) => bucket_targets.targets.iter().filter(has_type).map(|target| Self::with_health(target, &health)).collect(),
+                Err(_) => Vec::new(),
+            };
         }
-        let _g = sys.r_lock();
-        for (_, tgts) in sys.targets_map.lock().iter() {
-            for t in tgts.iter() {
-                let mut t = t.clone();
-                if t.type_.to_string() == arn_type || arn_type.is_empty() {
-                    if let Some(hs) = h.get(&t.url().host) {
-                        t.total_downtime = hs.offline_duration;
-                        t.online = hs.online;
-                        t.last_online = hs.last_online;
-                        t.latency = admin_types::LatencyStat {
-                            curr: hs.latency.curr,
-                            avg: hs.latency.avg,
-                            max: hs.latency.peak,
-                        };
-                    }
-                    targets.push(t.duplicate());
-                }
-            }
+        let _guard = self.r_lock();
+        self.targets_map.lock().values().flatten().filter(has_type).map(|target| Self::with_health(target, &health)).collect()
+    }
+
+    /// A copy of the target with the health of its endpoint.
+    fn with_health(target: &admin_types::BucketTarget, health: &HashMap<String, EpHealth>) -> admin_types::BucketTarget {
+        let mut target = target.clone();
+        if let Some(endpoint_health) = health.get(&target.url().host) {
+            target.total_downtime = endpoint_health.offline_duration;
+            target.online = endpoint_health.online;
+            target.last_online = endpoint_health.last_online;
+            target.latency = admin_types::LatencyStat { curr: endpoint_health.latency.curr, avg: endpoint_health.latency.avg, max: endpoint_health.latency.peak };
         }
-        targets
+        target.duplicate()
     }
 
     /// ListBucketTargets - gets list of bucket targets for this bucket.
     pub fn list_bucket_targets(&self, _ctx: &Ctx, bucket: &str) -> Result<admin_types::BucketTargets> {
-        let sys = self;
-        let _g = sys.r_lock();
+        let _guard = self.r_lock();
 
-        let tgts = sys.targets_map.lock().get(bucket).cloned();
-        if let Some(tgts) = tgts {
-            return Ok(admin_types::BucketTargets { targets: tgts });
+        let targets = self.targets_map.lock().get(bucket).cloned();
+        if let Some(targets) = targets {
+            return Ok(admin_types::BucketTargets { targets });
         }
         Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into())
     }
 
     /// Delete clears targets present for a bucket
     pub fn delete(&self, bucket: &str) {
-        let sys = self;
-        let _g = sys.lock_exclusive();
-        let mut targets_map = sys.targets_map.lock();
-        let tgts = match targets_map.get(bucket) {
-            Some(t) => t.clone(),
-            None => return,
+        let _guard = self.lock_exclusive();
+        let mut targets_map = self.targets_map.lock();
+        let Some(targets) = targets_map.get(bucket).cloned() else {
+            return;
         };
-        for t in tgts.iter() {
-            sys.arn_remotes_map.lock().remove(&t.arn);
+        for target in &targets {
+            self.arn_remotes_map.lock().remove(&target.arn);
         }
         targets_map.remove(bucket);
     }
 
     /// SetTarget - sets a new S3 client target for this bucket.
-    pub async fn set_target(&self, ctx: &Ctx, bucket: &str, tgt: &admin_types::BucketTarget, update: bool) -> Result<()> {
-        let sys = self;
-        if !tgt.type_.is_valid() && !update {
+    pub async fn set_target(&self, ctx: &Ctx, bucket: &str, target: &admin_types::BucketTarget, update: bool) -> Result<()> {
+        if !target.type_.is_valid() && !update {
             return Err(BucketRemoteArnTypeInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
         }
-        let clnt = match sys.build_remote_target_client(tgt) {
-            Ok(c) => c,
+        let client = match self.build_remote_target_client(target) {
+            Ok(client) => client,
             Err(err) => {
-                return Err(BucketRemoteTargetNotFound { bucket: tgt.target_bucket.clone(), err: Some(err.into()), ..Default::default() }.into());
+                return Err(BucketRemoteTargetNotFound { bucket: target.target_bucket.clone(), err: Some(err.into()), ..Default::default() }.into());
             }
         };
-        // validate if target credentials are ok
-        let exists = match clnt.bucket_exists(ctx, &tgt.target_bucket).await {
-            Ok(e) => e,
-            Err(err) => {
-                match s3_client::to_error_response(&err).code.as_str() {
-                    "NoSuchBucket" => {
-                        return Err(BucketRemoteTargetNotFound { bucket: tgt.target_bucket.clone(), err: Some(err.into()), ..Default::default() }.into());
-                    }
-                    "AccessDenied" => {
-                        return Err(RemoteTargetConnectionErr { bucket: tgt.target_bucket.clone(), access_key: tgt.credentials.access_key.clone(), err: Some(err.into()), ..Default::default() }.into());
-                    }
-                    _ => {}
-                }
-                return Err(RemoteTargetConnectionErr { bucket: tgt.target_bucket.clone(), access_key: tgt.credentials.access_key.clone(), err: Some(err.into()), ..Default::default() }.into());
+        self.validate_remote_bucket(ctx, &client, bucket, target).await?;
+        self.check_target_alive(ctx, target).await?;
+        self.store_target(bucket, target, update, client)
+    }
+
+    /// Validates if the credentials of the target are ok and that the remote bucket exists, and is versioned for replication.
+    async fn validate_remote_bucket(&self, ctx: &Ctx, client: &TargetClient, bucket: &str, target: &admin_types::BucketTarget) -> Result<()> {
+        let connection_error = |err: Error| -> Error {
+            RemoteTargetConnectionErr { bucket: target.target_bucket.clone(), access_key: target.credentials.access_key.clone(), err: Some(err.into()), ..Default::default() }.into()
+        };
+        let exists = match client.bucket_exists(ctx, &target.target_bucket).await {
+            Ok(exists) => exists,
+            Err(err) if s3_client::to_error_response(&err).code == "NoSuchBucket" => {
+                return Err(BucketRemoteTargetNotFound { bucket: target.target_bucket.clone(), err: Some(err.into()), ..Default::default() }.into());
             }
+            Err(err) => return Err(connection_error(err)),
         };
         if !exists {
-            return Err(BucketRemoteTargetNotFound { bucket: tgt.target_bucket.clone(), ..Default::default() }.into());
+            return Err(BucketRemoteTargetNotFound { bucket: target.target_bucket.clone(), ..Default::default() }.into());
         }
-        if tgt.type_ == admin_types::REPLICATION_SERVICE {
-            if !self.buckets.bucket_versioning_sys.enabled(bucket).await {
-                return Err(BucketReplicationSourceNotVersioned { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            let vcfg = match clnt.get_bucket_versioning(ctx, &tgt.target_bucket).await {
-                Ok(v) => v,
-                Err(err) => {
-                    return Err(RemoteTargetConnectionErr { bucket: tgt.target_bucket.clone(), err: Some(err.into()), access_key: tgt.credentials.access_key.clone(), ..Default::default() }.into());
-                }
-            };
-            if !vcfg.enabled() {
-                return Err(BucketRemoteTargetNotVersioned { bucket: tgt.target_bucket.clone(), ..Default::default() }.into());
-            }
+        if target.type_ != admin_types::REPLICATION_SERVICE {
+            return Ok(());
         }
+        if !self.buckets.bucket_versioning_sys.enabled(bucket).await {
+            return Err(BucketReplicationSourceNotVersioned { bucket: bucket.to_string(), ..Default::default() }.into());
+        }
+        let versioning = client.get_bucket_versioning(ctx, &target.target_bucket).await.map_err(connection_error)?;
+        if !versioning.enabled() {
+            return Err(BucketRemoteTargetNotVersioned { bucket: target.target_bucket.clone(), ..Default::default() }.into());
+        }
+        Ok(())
+    }
 
-        // Check if target is a s3.lite server and alive
+    /// Checks if the target is a s3.lite server and alive.
+    async fn check_target_alive(&self, ctx: &Ctx, target: &admin_types::BucketTarget) -> Result<()> {
         // context.WithTimeout(ctx, 3*time.Second)
-        let hc_ctx = ctx.to_token();
-        let hcc = hc_ctx.clone();
-        let tmo = tokio::spawn(async move {
+        let check_ctx = ctx.to_token();
+        let timeout_ctx = check_ctx.clone();
+        let timeout = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            hcc.cancel();
+            timeout_ctx.cancel();
         });
-        let mut scheme = "http";
-        if tgt.secure {
-            scheme = "https";
-        }
-        let result = sys
-            .hc_client
-            .as_ref()
-            .unwrap()
-            .alive(
-                &hc_ctx,
-                vec![admin_types::ServerProperties {
-                    endpoint: tgt.endpoint.clone(),
-                    scheme: scheme.to_string(),
-                    ..Default::default()
-                }],
-            )
-            .recv()
-            .await
-            .unwrap();
+        let scheme = if target.secure { "https" } else { "http" };
+        let server = admin_types::ServerProperties { endpoint: target.endpoint.clone(), scheme: scheme.to_string(), ..Default::default() };
+        let result = self.hc_client.as_ref().unwrap().alive(&check_ctx, vec![server]).recv().await.unwrap();
 
         // cancel()
-        tmo.abort();
-        hc_ctx.cancel();
-        if let Some(e) = result.error {
-            return Err(RemoteTargetConnectionErr { bucket: tgt.target_bucket.clone(), err: Some(e.into()), access_key: tgt.credentials.access_key.clone(), ..Default::default() }.into());
+        timeout.abort();
+        check_ctx.cancel();
+        if let Some(err) = result.error {
+            return Err(RemoteTargetConnectionErr { bucket: target.target_bucket.clone(), err: Some(err.into()), access_key: target.credentials.access_key.clone(), ..Default::default() }.into());
         }
         if !result.online {
             let err = anyhow!("Health check timed out after 3 seconds");
             return Err(RemoteTargetConnectionErr { err: Some(err.into()), ..Default::default() }.into());
         }
+        Ok(())
+    }
 
-        let _g = sys.lock_exclusive();
+    /// Stores the target with the targets of the bucket and registers its client.
+    fn store_target(&self, bucket: &str, target: &admin_types::BucketTarget, update: bool, client: TargetClient) -> Result<()> {
+        let _guard = self.lock_exclusive();
 
-        let mut targets_map = sys.targets_map.lock();
-        let tgts = targets_map.get(bucket).cloned().unwrap_or_default();
-        let mut newtgts: Vec<admin_types::BucketTarget> = vec![admin_types::BucketTarget::default(); tgts.len()];
+        let mut targets_map = self.targets_map.lock();
+        let merged = Self::merged_targets(&targets_map.get(bucket).cloned().unwrap_or_default(), target, update)?;
+        targets_map.insert(bucket.to_string(), merged);
+        self.arn_remotes_map.lock().insert(target.arn.clone(), ArnTarget { client: Some(Arc::new(client)), ..Default::default() });
+        self.update_bandwidth_limit(bucket, &target.arn, target.bandwidth_limit);
+        Ok(())
+    }
+
+    /// The targets of a bucket with the new target added or, on update, replacing the one with its ARN.
+    fn merged_targets(current: &[admin_types::BucketTarget], target: &admin_types::BucketTarget, update: bool) -> Result<Vec<admin_types::BucketTarget>> {
+        let mut merged: Vec<admin_types::BucketTarget> = Vec::with_capacity(current.len() + 1);
         let mut found = false;
-        for (index, t) in tgts.iter().enumerate() {
-            if t.type_ == tgt.type_ {
-                if t.arn == tgt.arn {
-                    if !update {
-                        return Err(BucketRemoteAlreadyExists { bucket: t.target_bucket.clone(), ..Default::default() }.into());
-                    }
-                    newtgts[index] = tgt.clone();
-                    found = true;
-                    continue;
-                }
-                // fail if endpoint is already present in list of targets and not a matching ARN
-                if t.endpoint == tgt.endpoint {
-                    return Err(BucketRemoteAlreadyExists { bucket: t.target_bucket.clone(), ..Default::default() }.into());
-                }
+        for existing in current {
+            let is_same_target = existing.type_ == target.type_ && existing.arn == target.arn;
+            // fail if endpoint is already present in list of targets and not a matching ARN
+            let is_endpoint_taken = existing.type_ == target.type_ && !is_same_target && existing.endpoint == target.endpoint;
+            if (is_same_target && !update) || is_endpoint_taken {
+                return Err(BucketRemoteAlreadyExists { bucket: existing.target_bucket.clone(), ..Default::default() }.into());
             }
-            newtgts[index] = t.clone();
+            if is_same_target {
+                found = true;
+            }
+            merged.push(if is_same_target { target.clone() } else { existing.clone() });
         }
         if !found && !update {
-            newtgts.push(tgt.clone());
+            merged.push(target.clone());
         }
-
-        targets_map.insert(bucket.to_string(), newtgts);
-        sys.arn_remotes_map.lock().insert(tgt.arn.clone(), ArnTarget { client: Some(Arc::new(clnt)), ..Default::default() });
-        sys.update_bandwidth_limit(bucket, &tgt.arn, tgt.bandwidth_limit);
-        Ok(())
+        Ok(merged)
     }
 
     pub(crate) fn update_bandwidth_limit(&self, bucket: &str, arn: &str, limit: i64) {

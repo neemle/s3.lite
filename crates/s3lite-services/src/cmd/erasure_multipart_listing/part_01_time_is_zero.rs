@@ -108,21 +108,18 @@ impl MultipartScan {
     }
 
     pub(crate) async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
-        let hash_dirs = self.list_dir(disk, bucket, "", sys_dirs).await?;
         let mut candidates: Vec<String> = Vec::new();
-        for hash_dir in hash_dirs {
-            if !hash_dir.ends_with(SLASH_SEPARATOR) {
-                continue;
-            }
-            let hash_dir = hash_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&hash_dir).to_string();
-            let upload_dirs = self.list_dir(disk, bucket, &hash_dir, sys_dirs).await?;
-            for upload_dir in upload_dirs {
-                if upload_dir.ends_with(SLASH_SEPARATOR) {
-                    candidates.push(path_join(&[&hash_dir, upload_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&upload_dir)]));
-                }
+        for hash_dir in Self::subdirectories(self.list_dir(disk, bucket, "", sys_dirs).await?) {
+            for upload_dir in Self::subdirectories(self.list_dir(disk, bucket, &hash_dir, sys_dirs).await?) {
+                candidates.push(path_join(&[&hash_dir, &upload_dir]));
             }
         }
         Ok(candidates)
+    }
+
+    /// The names of the directories among the entries, without the trailing separator.
+    fn subdirectories(entries: Vec<String>) -> impl Iterator<Item = String> {
+        entries.into_iter().filter_map(|entry| entry.strip_suffix(SLASH_SEPARATOR).map(str::to_string))
     }
 }
 

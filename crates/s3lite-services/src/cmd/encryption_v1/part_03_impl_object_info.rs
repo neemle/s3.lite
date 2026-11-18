@@ -118,9 +118,8 @@ impl ObjectInfoEncRange for ObjectInfo {
     // that part. For single part objects, the partStart will be 0.
     // Returns (encOff, encLength, skipLen, seqNumber, partStart, err)
     fn get_decrypted_range(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
-        let o = self;
         let (mut enc_off, mut enc_length, mut skip_len, mut seq_number, mut part_start): (i64, i64, i64, u32, usize) = (0, 0, 0, 0, 0);
-        let (_, ok) = crypto::is_encrypted(&o.user_defined);
+        let (_, ok) = crypto::is_encrypted(&self.user_defined);
         if !ok {
             let err = anyhow!("Object is not encrypted");
             return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
@@ -128,17 +127,17 @@ impl ObjectInfoEncRange for ObjectInfo {
 
         if rs.is_none() {
             // No range, so offsets refer to the whole object.
-            return (0, o.size, 0, 0, 0, None);
+            return (0, self.size, 0, 0, 0, None);
         }
         let rs = rs.unwrap();
 
         // Assemble slice of (decrypted) part sizes in `sizes`
         let mut sizes: Vec<i64>;
         let dec_obj_size: i64; // decrypted total object size
-        if o.is_multipart() {
-            sizes = vec![0i64; o.parts.len()];
+        if self.is_multipart() {
+            sizes = vec![0i64; self.parts.len()];
             let mut total_size: i64 = 0;
-            for (i, part) in o.parts.iter().enumerate() {
+            for (i, part) in self.parts.iter().enumerate() {
                 let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
                     let err = anyhow::Error::new(TamperError::ObjectTampered);
                     return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
@@ -148,7 +147,7 @@ impl ObjectInfoEncRange for ObjectInfo {
             }
             dec_obj_size = total_size;
         } else {
-            let Ok(part_size) = sio::decrypted_size(o.size as u64) else {
+            let Ok(part_size) = sio::decrypted_size(self.size as u64) else {
                 let err = anyhow::Error::new(TamperError::ObjectTampered);
                 return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
             };
@@ -157,7 +156,7 @@ impl ObjectInfoEncRange for ObjectInfo {
         }
 
         let (off, length) = match Some(rs.clone()).get_offset_length(dec_obj_size) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(err) => return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err)),
         };
 
@@ -229,10 +228,9 @@ impl ObjectInfoEncRange for ObjectInfo {
     // An encrypted object is always larger than a plain object
     // except for zero size objects.
     fn encrypted_size(&self) -> i64 {
-        let o = self;
-        let (size, error) = match sio::encrypted_size(o.size as u64) {
-            Ok(s) => (s, None),
-            Err(e) => (0u64, Some(e)),
+        let (size, error) = match sio::encrypted_size(self.size as u64) {
+            Ok(size) => (size, None),
+            Err(err) => (0u64, Some(err)),
         };
         if let Some(error) = error {
             // This cannot happen since AWS S3 allows parts to be 5GB at most
@@ -253,27 +251,27 @@ impl ObjectInfoEncRange for ObjectInfo {
 // decryption succeeded.
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
-pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, r: Option<&ReqHead>) -> (bool, Option<Error>) {
+pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, request_head: Option<&ReqHead>) -> (bool, Option<Error>) {
     let (config, ctx) = env;
     // Directories are never encrypted.
     if info.is_dir {
         return (false, None);
     }
-    if r.is_none() {
+    if request_head.is_none() {
         return (false, Some(anyhow::Error::new(RequestError::InvalidArgument)));
     }
-    let r = r.unwrap();
+    let request_head = request_head.unwrap();
 
-    let headers = &r.headers;
+    let headers = &request_head.headers;
 
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
-    if (r.method == ::http::Method::GET || r.method == ::http::Method::HEAD)
+    if (request_head.method == ::http::Method::GET || request_head.method == ::http::Method::HEAD)
         && (crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers)) {
             return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
 
     let (_, encrypted) = crypto::is_encrypted(&info.user_defined);
-    if !encrypted && crypto::SSEC.is_requested(headers) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty() {
+    if !encrypted && crypto::SSEC.is_requested(headers) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty() {
         return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
@@ -284,12 +282,12 @@ pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInf
                     return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
 
-        if crypto::S3.is_encrypted(&info.user_defined) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
+        if crypto::S3.is_encrypted(&info.user_defined) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
             && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
-        if crypto::S3KMS.is_encrypted(&info.user_defined) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
+        if crypto::S3KMS.is_encrypted(&info.user_defined) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
             && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }

@@ -41,9 +41,9 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
             return;
         }
         if repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
-            let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.bucket, tgt.arn);
-            repl_log_once_if(ctx, &e, &format!("replication-target-offline-delete-{}", tgt.arn), &[]);
-            rinfo.err = Some(Arc::new(e));
+            let error = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.bucket, tgt.arn);
+            repl_log_once_if(ctx, &error, &format!("replication-target-offline-delete-{}", tgt.arn), &[]);
+            rinfo.err = Some(Arc::new(error));
             send_event_to(app, EventArgs {
                 bucket_name: dobj.bucket.clone(),
                 object: ObjectInfo {
@@ -78,7 +78,7 @@ pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx
                 },
                 ..Default::default()
             }).await;
-            let serr: Option<ObjectErrView> = error.as_ref().map(|e| object_err_view(e, &[&dobj.bucket, &dobj.deleted_object.object_name, &dobj.deleted_object.version_id]));
+            let serr: Option<ObjectErrView> = error.as_ref().map(|error| object_err_view(error, &[&dobj.bucket, &dobj.deleted_object.object_name, &dobj.deleted_object.version_id]));
             if serr.as_deref().is_some_and(is_err_method_not_allowed) {
                 // delete marker already replicated
                 rinfo.replication_status = replication::COMPLETED.clone();
@@ -154,7 +154,7 @@ pub(super) fn set_header_once(metadata: &mut HashMap<String, String>, name: &str
 pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> {
     let mut sc = sc.to_string();
     let mut metadata: HashMap<String, String> = HashMap::with_capacity(oi.user_defined.len());
-    for (k, v) in oi.user_defined.iter() {
+    for (k, value) in oi.user_defined.iter() {
         if has_internal_prefix(k) {
             continue;
         }
@@ -167,7 +167,7 @@ pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, Strin
         if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
             continue;
         }
-        metadata.insert(k.clone(), v.clone());
+        metadata.insert(k.clone(), value.clone());
     }
 
     if !oi.content_encoding.is_empty() {
@@ -196,15 +196,15 @@ pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, Strin
 }
 
 // time.RFC3339Nano formatting (UTC) helper
-pub(super) fn rfc3339_nano(t: &Timestamp) -> String {
+pub(super) fn rfc3339_nano(timestamp: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-    let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match s.find('.') {
+    let formatted = timestamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match formatted.find('.') {
         Some(dot) => {
-            let frac = s[dot + 1..s.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
+            let frac = formatted[dot + 1..formatted.len() - 1].trim_end_matches('0');
+            if frac.is_empty() { format!("{}Z", &formatted[..dot]) } else { format!("{}.{}Z", &formatted[..dot], frac) }
         }
-        None => s,
+        None => formatted,
     }
 }
 
@@ -218,8 +218,8 @@ pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 impl<'a> CaseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
     pub fn lookup(&self, key: &str) -> (String, bool) {
-        let m = self.0;
-        if m.is_empty() {
+        let metadata = self.0;
+        if metadata.is_empty() {
             return ("".to_string(), false);
         }
         for k in [
@@ -227,8 +227,8 @@ impl<'a> CaseInsensitiveMap<'a> {
             key.to_lowercase(),
             xhttp::hdr::canonical_key(key),
         ] {
-            if let Some(v) = m.get(&k) {
-                return (v.clone(), true);
+            if let Some(value) = metadata.get(&k) {
+                return (value.clone(), true);
             }
         }
         ("".to_string(), false)
@@ -262,7 +262,7 @@ pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ct
             obj_info.bucket, obj_info.name, obj_info.version_id));
     }
 
-    for (k, v) in obj_info.user_defined.iter() {
+    for (k, value) in obj_info.user_defined.iter() {
         let is_valid_sse_header = VALID_SSE_REPLICATION_HEADERS.contains_key(k.as_str());
         // In case of SSE-C objects copy the allowed internal headers as well
         if !is_ssec || !is_valid_sse_header {
@@ -274,9 +274,9 @@ pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ct
             }
         }
         if is_valid_sse_header {
-            metadata.insert(VALID_SSE_REPLICATION_HEADERS[k.as_str()].to_string(), v.clone());
+            metadata.insert(VALID_SSE_REPLICATION_HEADERS[k.as_str()].to_string(), value.clone());
         } else {
-            metadata.insert(k.clone(), v.clone());
+            metadata.insert(k.clone(), value.clone());
         }
     }
     let mut is_mp = obj_info.is_multipart();
@@ -287,7 +287,7 @@ pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ct
         } else {
             let (cs, mp) = get_crc_meta(config, obj_info, 0, None).await;
             // Set object checksum.
-            metadata.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
+            metadata.extend(cs.iter().map(|(k, value)| (k.clone(), value.clone())));
             is_mp = mp;
             if !obj_info.is_multipart() && cs.get(xhttp::AMZ_CHECKSUM_TYPE).map(std::string::String::as_str) == Some(xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT) {
                 // For objects where checksum is full object, it will be the same.

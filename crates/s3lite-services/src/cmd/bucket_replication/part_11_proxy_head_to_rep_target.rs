@@ -20,8 +20,8 @@ pub(crate) async fn proxy_head_to_rep_target(repl: &ReplState, ctx: &Ctx, bucket
         return (None, oi, proxy);
     }
     let mut perr: Option<Arc<Error>> = None;
-    for t in proxy_targets.targets.iter() {
-        let tgt = repl.bucket_target_sys.get_remote_target_client(bucket, &t.arn);
+    for target in proxy_targets.targets.iter() {
+        let tgt = repl.bucket_target_sys.get_remote_target_client(bucket, &target.arn);
         let tgt = match tgt {
             None => continue,
             Some(tgt) => {
@@ -48,17 +48,17 @@ pub(crate) async fn proxy_head_to_rep_target(repl: &ReplState, ctx: &Ctx, bucket
         };
         gopts.set(xhttp::AMZ_TAG_DIRECTIVE, ACCESS_DIRECTIVE);
         if let Some(rs) = rs {
-            let h = match Some(rs.clone()).to_header() {
-                Ok(h) => h,
+            let headers = match Some(rs.clone()).to_header() {
+                Ok(headers) => headers,
                 Err(err) => {
                     repl_log_if(ctx, anyhow!("invalid range header for {}/{}({}) - {}", bucket, object, options.version_id, err), &[]);
                     continue;
                 }
             };
-            gopts.set(xhttp::RANGE, &h);
+            gopts.set(xhttp::RANGE, &headers);
         }
 
-        let obj_info = match tgt.stat_object(ctx, &t.target_bucket, object, gopts).await {
+        let obj_info = match tgt.stat_object(ctx, &target.target_bucket, object, gopts).await {
             Ok(oi) => oi,
             Err(err) => {
                 let is_invalid_range = is_err_invalid_range(&object_err_view(&err, &[bucket, object]));
@@ -85,16 +85,16 @@ pub(crate) async fn proxy_head_to_rep_target(repl: &ReplState, ctx: &Ctx, bucket
             expires: obj_info.expires,
             storage_class: obj_info.storage_class.clone(),
             replication_status_internal: obj_info.replication_status.clone(),
-            user_tags: tags_.map_or_default(|t| t.string()),
+            user_tags: tags_.map_or_default(|target| target.string()),
             replication_status: replication::StatusType(obj_info.replication_status.clone()),
             ..Default::default()
         };
         oi.user_defined = HashMap::with_capacity(obj_info.metadata.len());
-        for (k, v) in obj_info.metadata.iter() {
+        for (k, value) in obj_info.metadata.iter() {
             if equals(k, &[xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING]) {
                 continue;
             }
-            oi.user_defined.insert(k.clone(), v[0].clone());
+            oi.user_defined.insert(k.clone(), value[0].clone());
         }
         let ce = match oi.user_defined.get(xhttp::CONTENT_ENCODING) {
             Some(ce) => Some(ce.clone()),
@@ -153,8 +153,8 @@ pub async fn schedule_replication(app: &'static AppState, ctx: &Ctx, oi: ObjectI
         ri.checksum = oi.checksum.clone();
     }
     if dsc.synchronous()
-        && let Some(o) = app.infra.objects.clone() {
-        replicate_object(app, ctx, ri, o).await;
+        && let Some(object_layer) = app.infra.objects.clone() {
+        replicate_object(app, ctx, ri, object_layer).await;
     } else {
         repl.replication_pool.get_value().await.unwrap().queue_replica_task(ri);
     }
@@ -200,8 +200,8 @@ pub(crate) async fn read_tagging_proxy_targets(auth: &AuthCtx<'_>, ctx: &Ctx, bu
 
     // var wg sync.WaitGroup -> join_all
     let mut errs: Vec<Option<Arc<Error>>> = Vec::with_capacity(targets.len());
-    let results = futures::future::join_all(targets.iter().map(|t| async move {
-        let tgt = &t.client;
+    let results = futures::future::join_all(targets.iter().map(|target| async move {
+        let tgt = &target.client;
         tgt.get_object_tagging(ctx, &tgt.bucket, object, s3c::GetObjectTaggingOptions {
             version_id: options.version_id.clone(),
             internal: s3c::AdvancedObjectTaggingOptions { replication_proxy_request: "true".to_string(), ..Default::default() },
@@ -214,9 +214,9 @@ pub(crate) async fn read_tagging_proxy_targets(auth: &AuthCtx<'_>, ctx: &Ctx, bu
                 targets[i].tags = Some(tg);
                 errs.push(None);
             }
-            Err(e) => {
+            Err(error) => {
                 targets[i].tags = None;
-                errs.push(Some(Arc::new(e)));
+                errs.push(Some(Arc::new(error)));
             }
         }
     }

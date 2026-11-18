@@ -87,16 +87,16 @@ impl FolderScanner {
                     }
 
                     if typ.is_dir() {
-                        let h = hash_path(&ent_name);
-                        let exists = f.old_cache.cache.contains_key(&h.key());
-                        if h == this_hash {
+                        let hash = hash_path(&ent_name);
+                        let exists = f.old_cache.cache.contains_key(&hash.key());
+                        if hash == this_hash {
                             return Ok(());
                         }
                         let this = CachedFolder { name: ent_name, parent: Some(this_hash.clone()), object_heal_prob_div: folder.object_heal_prob_div };
-                        abandoned_children.remove(&h.key()); // h.Key() already accounted for.
+                        abandoned_children.remove(&hash.key()); // h.Key() already accounted for.
                         if exists {
                             existing_folders.push(this);
-                            f.update_cache.copy_with_children(&f.old_cache, &h, Some(&this_hash));
+                            f.update_cache.copy_with_children(&f.old_cache, &hash, Some(&this_hash));
                         } else {
                             new_folders.push(this);
                         }
@@ -126,15 +126,15 @@ impl FolderScanner {
 
                     let (sz, err) = match (f.get_size)(item.clone()) {
                         Ok(sz) => (sz, None),
-                        Err(e) => (SizeSummary::default(), Some(e)),
+                        Err(err) => (SizeSummary::default(), Some(err)),
                     };
-                    let is_ignore = err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::IgnoreFileContrib));
-                    if let Some(e) = err.as_ref()
+                    let is_ignore = err.as_ref().is_some_and(|err| s3lite_errkit::has(err, &StorageError::IgnoreFileContrib));
+                    if let Some(err) = err.as_ref()
                         && !is_ignore
                     {
                         s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
-                        if !s3lite_errkit::has(e, &StorageError::SkipFile) && f.data_usage_scanner_debug {
-                            console::debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scanner_log_prefix, bucket, item.object_path(), e));
+                        if !s3lite_errkit::has(err, &StorageError::SkipFile) && f.data_usage_scanner_debug {
+                            console::debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scanner_log_prefix, bucket, item.object_path(), err));
                         }
                         return Ok(());
                     }
@@ -222,11 +222,11 @@ impl FolderScanner {
                             };
                             if ok {
                                 if !into.compacted {
-                                    let h = DataUsageHash(folder.name.clone());
-                                    into.add_child(&h);
+                                    let hash = DataUsageHash(folder.name.clone());
+                                    into.add_child(&hash);
                                     // We scanned a folder, optionally send update.
-                                    f.update_cache.delete_recursive(&h);
-                                    f.update_cache.copy_with_children(&f.new_cache, &h, folder.parent.as_ref());
+                                    f.update_cache.delete_recursive(&hash);
+                                    f.update_cache.copy_with_children(&f.new_cache, &hash, folder.parent.as_ref());
                                     f.send_update();
                                 }
                             }
@@ -237,20 +237,20 @@ impl FolderScanner {
                 // Transfer existing
                 if !into.compacted {
                     for folder in existing_folders.iter() {
-                        let h = hash_path(&folder.name);
-                        f.update_cache.copy_with_children(&f.old_cache, &h, folder.parent.as_ref());
+                        let hash = hash_path(&folder.name);
+                        f.update_cache.copy_with_children(&f.old_cache, &hash, folder.parent.as_ref());
                     }
                 }
                 // Scan new...
                 for folder in new_folders.iter().cloned() {
-                    let h = hash_path(&folder.name);
+                    let hash = hash_path(&folder.name);
                     // Add new folders to the update tree so totals update for these.
                     if !into.compacted {
                         let mut found_any = false;
                         let mut parent = this_hash.clone();
                         while parent != hash_path(&f.update_cache.info.name) {
-                            let e = f.update_cache.find(&parent.key());
-                            if e.is_none() || e.as_ref().unwrap().compacted {
+                            let err = f.update_cache.find(&parent.key());
+                            if err.is_none() || err.as_ref().unwrap().compacted {
                                 found_any = true;
                                 break;
                             }
@@ -263,7 +263,7 @@ impl FolderScanner {
                         }
                         if !found_any {
                             // Add non-compacted empty entry.
-                            f.update_cache.replace_hashed(&h, Some(&this_hash), DataUsageEntry::default());
+                            f.update_cache.replace_hashed(&hash, Some(&this_hash), DataUsageEntry::default());
                         }
                     }
                     (f.update_current_path)(&folder.name);
@@ -275,23 +275,23 @@ impl FolderScanner {
                     if !into.compacted {
                         let parent = f.update_cache.find(&this_hash.key());
                         if parent.is_some() && !parent.as_ref().unwrap().compacted {
-                            f.update_cache.delete_recursive(&h);
-                            f.update_cache.copy_with_children(&f.new_cache, &h, Some(&this_hash));
+                            f.update_cache.delete_recursive(&hash);
+                            f.update_cache.copy_with_children(&f.new_cache, &hash, Some(&this_hash));
                         }
                     }
                 }
 
                 // Scan existing...
                 for mut folder in existing_folders.iter().cloned() {
-                    let h = hash_path(&folder.name);
+                    let hash = hash_path(&folder.name);
                     // Check if we should skip scanning folder...
                     // We can only skip if we are not indexing into a compacted destination
                     // and the entry itself is compacted.
-                    if !into.compacted && f.old_cache.is_compacted(&h) {
-                        if !h.mod_(f.old_cache.info.next_cycle, DATA_USAGE_UPDATE_DIR_CYCLES as u32) {
+                    if !into.compacted && f.old_cache.is_compacted(&hash) {
+                        if !hash.mod_(f.old_cache.info.next_cycle, DATA_USAGE_UPDATE_DIR_CYCLES as u32) {
                             // Transfer and add as child...
-                            f.new_cache.copy_with_children(&f.old_cache, &h, folder.parent.as_ref());
-                            into.add_child(&h);
+                            f.new_cache.copy_with_children(&f.old_cache, &hash, folder.parent.as_ref());
+                            into.add_child(&hash);
                             continue;
                         }
                         // Adjust the probability of healing.
@@ -318,7 +318,7 @@ impl FolderScanner {
                 }
 
                 let bg_seq = match f.svc.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) {
-                    (Some(s), true) => s,
+                    (Some(cached), true) => cached,
                     _ => break,
                 };
 
@@ -410,13 +410,13 @@ impl FolderScanner {
                                         return Box::pin(std::future::ready(()));
                                     }
                                     let mut entry = match entries.resolve(&mut resolver.lock()) {
-                                        (Some(e), _) => e,
+                                        (Some(err), _) => err,
                                         _ => {
                                             // check if we can get one entry at least
                                             // proceed to heal nonetheless, since
                                             // this object might be dangling.
                                             match entries.first_found().0.cloned() {
-                                                Some(e) => e,
+                                                Some(err) => err,
                                                 None => return Box::pin(std::future::ready(())),
                                             }
                                         }
@@ -461,11 +461,11 @@ impl FolderScanner {
                                                     admin_types::HEAL_ITEM_OBJECT,
                                                 )
                                                 .await;
-                                            if let Err(e) = &err
-                                                && !is_err_object_not_found(e)
-                                                && !is_err_version_not_found(e)
+                                            if let Err(err) = &err
+                                                && !is_err_object_not_found(err)
+                                                && !is_err_version_not_found(err)
                                             {
-                                                scanner_log_if(&ctx, &e, &[]);
+                                                scanner_log_if(&ctx, &err, &[]);
                                             }
                                             found_objs.store(
                                                 found_objs.load(Ordering::SeqCst) || err.is_ok(),
@@ -483,9 +483,9 @@ impl FolderScanner {
                                                 admin_types::HEAL_ITEM_OBJECT,
                                             ).await;
                                             stop_fn(ver.size as i32);
-                                            if let Err(e) = &err
-                                                && !is_err_object_not_found(e) && !is_err_version_not_found(e) {
-                                                    scanner_log_if(&ctx, anyhow!("{}, Object {}/{}/{}", e, bucket, fiv.name, ver.version_id), &[]);
+                                            if let Err(err) = &err
+                                                && !is_err_object_not_found(err) && !is_err_version_not_found(err) {
+                                                    scanner_log_if(&ctx, anyhow!("{}, Object {}/{}/{}", err, bucket, fiv.name, ver.version_id), &[]);
                                                 }
                                             if err.is_ok() {
                                                 success_versions += 1;
@@ -520,9 +520,9 @@ impl FolderScanner {
                     cancel.cancel();
 
                     stop_fn();
-                    if let Err(e) = &err
-                        && f.data_usage_scanner_debug && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
-                            console::debugf(&format!("{heal_objects_prefix} checking returned value {e} ({e:?})\n"));
+                    if let Err(err) = &err
+                        && f.data_usage_scanner_debug && !s3lite_errkit::has(err, &StorageError::FileNotFound) {
+                            console::debugf(&format!("{heal_objects_prefix} checking returned value {err} ({err:?})\n"));
                         }
 
                     // Add unless healing returned an error.
@@ -549,8 +549,8 @@ impl FolderScanner {
                     // Compact if we only have objects as children...
                     compact = true;
                     for k in into.children.iter() {
-                        if let Some(v) = f.new_cache.cache.get(k)
-                            && (!v.children.is_empty() || v.objects > 1) {
+                        if let Some(existing) = f.new_cache.cache.get(k)
+                            && (!existing.children.is_empty() || existing.objects > 1) {
                                 compact = false;
                                 break;
                             }

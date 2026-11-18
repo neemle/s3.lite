@@ -13,8 +13,8 @@ use crate::internal::bucket::replication;
 
 
 // clone of an error value (anyhow::Error is not Clone)
-pub(super) fn clone_err<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
-    e.as_ref().map(|e| anyhow!("{e}"))
+pub(super) fn clone_err<E: std::fmt::Display>(err: &Option<E>) -> Option<Error> {
+    err.as_ref().map(|err| anyhow!("{err}"))
 }
 
 // replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
@@ -180,52 +180,34 @@ impl ReplicationStats {
     }
 
     // Update updates in-memory replication statistics with new values.
-    pub(crate) async fn update(&self, bucket: &str, ri: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) {
-        let r = self;
+    pub(crate) async fn update(&self, bucket: &str, target: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) {
         // if r == nil { return }
-        let mut rs = ReplStat::default();
-        if status == *replication::PENDING {
-            if ri.op_type.is_data_replication() && prev_status != status {
-                rs.set(&ri.arn, ri.size, Duration::ZERO, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
-            }
-        } else if status == *replication::COMPLETED {
-            if ri.op_type.is_data_replication() {
-                rs.set(&ri.arn, ri.size, ri.duration, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
-            }
-        } else if status == *replication::FAILED {
-            if ri.op_type.is_data_replication() && prev_status == *replication::PENDING {
-                rs.set(&ri.arn, ri.size, ri.duration, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
-            }
-        } else if status == *replication::REPLICA
-            && ri.op_type == replication::OBJECT_REPLICATION_TYPE {
-                rs.set(&ri.arn, ri.size, Duration::ZERO, status, ri.op_type, "", false, clone_err(&ri.err));
-            }
+        let stat = ReplStat::of_change(target, status, prev_status);
 
         // update site-replication in-memory stats
-        if rs.completed || rs.failed {
-            r.sr_update(rs.clone()).await;
+        if stat.completed || stat.failed {
+            self.sr_update(stat.clone()).await;
         }
 
-        let mut cache = r.rw_mutex.write();
+        let mut cache = self.rw_mutex.write();
 
         // update bucket replication in-memory stats
-        let bs = cache.entry(bucket.to_string()).or_insert_with(|| *new_bucket_replication_stats());
-        let b = bs.stats.entry(ri.arn.clone()).or_insert_with(|| BucketReplicationStat {
+        let bucket_stats = cache.entry(bucket.to_string()).or_insert_with(|| *new_bucket_replication_stats());
+        let target_stat = bucket_stats.stats.entry(target.arn.clone()).or_insert_with(|| BucketReplicationStat {
             xfer_rate_lrg: Box::new(new_xfer_stats()),
             xfer_rate_sml: Box::new(new_xfer_stats()),
             ..Default::default()
         });
 
-        if rs.completed {
-            b.replicated_size += rs.transfer_size;
-            b.replicated_count += 1;
-            if rs.transfer_duration > Duration::ZERO {
-                b.latency.update(rs.transfer_size, rs.transfer_duration);
-                b.update_xfer_rate(rs.transfer_size, rs.transfer_duration);
+        if stat.completed {
+            target_stat.replicated_size += stat.transfer_size;
+            target_stat.replicated_count += 1;
+            if stat.transfer_duration > Duration::ZERO {
+                target_stat.latency.update(stat.transfer_size, stat.transfer_duration);
+                target_stat.update_xfer_rate(stat.transfer_size, stat.transfer_duration);
             }
-        } else if rs.failed {
-            b.fail_stats.addsize(rs.transfer_size, rs.err.as_ref());
-        } else if rs.pending {
+        } else if stat.failed {
+            target_stat.fail_stats.addsize(stat.transfer_size, stat.err.as_ref());
         }
     }
 }
@@ -273,22 +255,35 @@ impl ReplStat {
         scheme.to_string() + "://" + &rs.endpoint
     }
 
-    pub fn set(&mut self, arn: &str, n: i64, duration: Duration, status: replication::StatusType, op_type: replication::Type, endpoint: &str, secure: bool, err: Option<Error>) {
-        let rs = self;
-        rs.endpoint = endpoint.to_string();
-        rs.secure = secure;
-        rs.transfer_size = n;
-        rs.arn = arn.to_string();
-        rs.transfer_duration = duration;
-        rs.op_type = op_type;
-        if status == *replication::COMPLETED {
-            rs.completed = true;
-        } else if status == *replication::PENDING {
-            rs.pending = true;
+    /// The statistics of a target after a status change; empty when the change does not count.
+    pub(crate) fn of_change(target: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) -> Self {
+        let mut stat = Self::default();
+        let counted = if status == *replication::PENDING {
+            target.op_type.is_data_replication() && prev_status != status
+        } else if status == *replication::COMPLETED {
+            target.op_type.is_data_replication()
         } else if status == *replication::FAILED {
-            rs.failed = true;
-            rs.err = err;
+            target.op_type.is_data_replication() && prev_status == *replication::PENDING
+        } else {
+            status == *replication::REPLICA && target.op_type == replication::OBJECT_REPLICATION_TYPE
+        };
+        if !counted {
+            return stat;
         }
+        let is_replica = status == *replication::REPLICA;
+        stat.endpoint = if is_replica { String::new() } else { target.endpoint.clone() };
+        stat.secure = !is_replica && target.secure;
+        stat.transfer_size = target.size;
+        stat.arn = target.arn.clone();
+        stat.transfer_duration = if status == *replication::PENDING || is_replica { Duration::ZERO } else { target.duration };
+        stat.op_type = target.op_type;
+        stat.completed = status == *replication::COMPLETED;
+        stat.pending = status == *replication::PENDING;
+        stat.failed = status == *replication::FAILED;
+        if stat.failed {
+            stat.err = clone_err(&target.err);
+        }
+        stat
     }
 }
 

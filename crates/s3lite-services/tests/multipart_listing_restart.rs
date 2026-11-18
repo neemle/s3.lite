@@ -106,7 +106,7 @@ async fn start(erasure_objects: &ErasureObjects, bucket: &str, object: &str) -> 
 // What a listing returns after a restart: the drives are scanned, nothing is remembered.
 async fn listed(erasure_objects: &ErasureObjects, bucket: &str, prefix: &str, delimiter: &str, max: i32) -> ListMultipartsInfo {
     let stored = scan_stored_multipart_uploads(&erasure_objects.deps.scanner.multipart_scan_slots, &ctx(), bucket, &[(0, 0, erasure_objects)]).await.expect("scan");
-    paginate_multipart_uploads(stored, prefix, "", "", delimiter, max)
+    UploadsPagination { prefix, key_marker: "", upload_id_marker: "", delimiter, max_uploads: max }.paginate(stored)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

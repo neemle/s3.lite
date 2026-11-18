@@ -11,7 +11,7 @@ use crate::internal::kms;
 use super::*;
 
 /// What `newEncryptMetadataWith` seals a new object key for (one value instead of six arguments).
-pub(crate) struct SealRequest<'a> {
+pub struct SealRequest<'a> {
     pub kind: Option<&'static dyn crypto::Type>,
     pub key_id: &'a str,
     pub key: &'a [u8],
@@ -21,31 +21,34 @@ pub(crate) struct SealRequest<'a> {
 }
 
 pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
-    let SealRequest { kind, key_id, key, bucket, object, crypto_ctx } = request;
-    let sealed_key: crypto::SealedKey;
-    if kind_is(kind, &crypto::S3) {
-        if config.kms.is_none() {
-            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-        }
-        let key = config.kms
-            .as_ref()
-            .unwrap()
-            .generate_key(
-                &mut kms::GenerateKeyRequest {
-                    associated_data: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
-                    ..Default::default()
-                },
-            )
+    if kind_is(request.kind, &crypto::S3) {
+        request.seal_with_default_kms_key(config, metadata).await
+    } else if kind_is(request.kind, &crypto::S3KMS) {
+        request.seal_with_named_kms_key(config, metadata).await
+    } else if kind_is(request.kind, &crypto::SSEC) {
+        Ok(request.seal_with_customer_key(metadata))
+    } else {
+        Err(anyhow!("encryption type '{}' not supported", request.kind.map_or_default(s3lite_crypto::internal::crypto::Type::string)))
+    }
+}
+
+impl SealRequest<'_> {
+    /// SSE-S3: the key comes from the default KMS key.
+    async fn seal_with_default_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+        let kms = config.kms.as_ref().ok_or_else(|| anyhow::Error::new(EncryptionError::KMSNotConfigured))?;
+        let generated = kms
+            .generate_key(&mut kms::GenerateKeyRequest { associated_data: kms::Context::from([(self.bucket.to_string(), pathx::join(&[self.bucket, self.object]))]), ..Default::default() })
             .await?;
 
-        let object_key = crypto::generate_key(&key.plaintext, None);
-        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object });
-        *metadata = crypto::S3.create_metadata(Some(std::mem::take(metadata)), &key.key_id, &key.ciphertext, &sealed_key);
+        let object_key = crypto::generate_key(&generated.plaintext, None);
+        let sealed_key = object_key.seal(&generated.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket: self.bucket, object: self.object });
+        *metadata = crypto::S3.create_metadata(Some(std::mem::take(metadata)), &generated.key_id, &generated.ciphertext, &sealed_key);
         Ok(object_key)
-    } else if kind_is(kind, &crypto::S3KMS) {
-        if config.kms.is_none() {
-            return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
-        }
+    }
+
+    /// SSE-KMS: the key is the one the client names.
+    async fn seal_with_named_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+        let kms = config.kms.as_ref().ok_or_else(|| anyhow::Error::new(EncryptionError::KMSNotConfigured))?;
 
         // If the context does not contain the bucket key
         // we must add it for key generation. However,
@@ -54,47 +57,33 @@ pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: Sea
         // of the client provided context and add the bucket
         // key, if not present.
         let mut kms_ctx = kms::Context::default();
-        kms_ctx.extend(crypto_ctx.iter().map(|(k, v)| (k.clone(), v.clone())));
-        if !kms_ctx.contains_key(bucket) {
-            kms_ctx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
+        kms_ctx.extend(self.crypto_ctx.iter().map(|(name, value)| (name.clone(), value.clone())));
+        if !kms_ctx.contains_key(self.bucket) {
+            kms_ctx.insert(self.bucket.to_string(), pathx::join(&[self.bucket, self.object]));
         }
-        let key = match config.kms
-            .as_ref()
-            .unwrap()
-            .generate_key(
-                &mut kms::GenerateKeyRequest {
-                    name: key_id.to_string(),
-                    associated_data: kms_ctx,
-                    ..Default::default()
-                },
-            )
-            .await
-        {
-            Ok(k) => k,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
-                    return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
-                }
-                return Err(err);
-            }
+        let generated = match kms.generate_key(&mut kms::GenerateKeyRequest { name: self.key_id.to_string(), associated_data: kms_ctx, ..Default::default() }).await {
+            Ok(generated) => generated,
+            Err(err) if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) => return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound)),
+            Err(err) => return Err(err),
         };
 
-        let object_key = crypto::generate_key(&key.plaintext, None);
-        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), crypto::ObjectPath { bucket, object });
-        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), crypto::KmsDataKey { key_id: &key.key_id, ciphertext: &key.ciphertext }, &sealed_key, &crypto_ctx);
+        let object_key = crypto::generate_key(&generated.plaintext, None);
+        let sealed_key = object_key.seal(&generated.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), crypto::ObjectPath { bucket: self.bucket, object: self.object });
+        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), crypto::KmsDataKey { key_id: &generated.key_id, ciphertext: &generated.ciphertext }, &sealed_key, &self.crypto_ctx);
         Ok(object_key)
-    } else if kind_is(kind, &crypto::SSEC) {
-        let object_key = crypto::generate_key(key, None);
-        sealed_key = object_key.seal(key, crypto::generate_iv(None), &crypto::SSEC.string(), crypto::ObjectPath { bucket, object });
+    }
+
+    /// SSE-C: the key is the one the client provides.
+    fn seal_with_customer_key(&self, metadata: &mut HashMap<String, String>) -> crypto::ObjectKey {
+        let object_key = crypto::generate_key(self.key, None);
+        let sealed_key = object_key.seal(self.key, crypto::generate_iv(None), &crypto::SSEC.string(), crypto::ObjectPath { bucket: self.bucket, object: self.object });
         *metadata = crypto::SSEC.create_metadata(Some(std::mem::take(metadata)), &sealed_key);
-        Ok(object_key)
-    } else {
-        Err(anyhow!("encryption type '{}' not supported", kind.map_or_default(s3lite_crypto::internal::crypto::Type::string)))
+        object_key
     }
 }
 
-pub async fn new_encrypt_reader(cfg: &ConfigState, _ctx: &CancellationToken, content: Box<dyn Read + Send>, kind: Option<&'static dyn crypto::Type>, key_id: &str, key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, crypto_ctx: kms::Context) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
-    let object_encryption_key = new_encrypt_metadata_with(cfg, SealRequest { kind, key_id, key, bucket, object, crypto_ctx }, metadata).await?;
+pub async fn new_encrypt_reader(cfg: &ConfigState, _ctx: &CancellationToken, content: Box<dyn Read + Send>, request: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
+    let object_encryption_key = new_encrypt_metadata_with(cfg, request, metadata).await?;
 
     let Ok(reader) = sio::encrypt_reader(
         content,
@@ -120,9 +109,9 @@ pub async fn set_encryption_metadata(config: &ConfigState, request_head: &ReqHea
     if kind_is(kind, &crypto::SSEC) {
         key = parse_sse_customer_request(request_head)?;
     } else if kind_is(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.parse_http(Some(&request_head.headers))?;
-        key_id = k;
-        kms_ctx = c.unwrap_or_default();
+        let (parsed_key_id, parsed_context) = crypto::S3KMS.parse_http(Some(&request_head.headers))?;
+        key_id = parsed_key_id;
+        kms_ctx = parsed_context.unwrap_or_default();
     }
     new_encrypt_metadata_with(config, SealRequest { kind, key_id: &key_id, key: &key, bucket, object, crypto_ctx: kms_ctx }, metadata).await?;
     Ok(())
@@ -147,11 +136,11 @@ pub async fn encrypt_request(env: (&ConfigState, &Ctx), content: Box<dyn Read + 
         key = parse_sse_customer_request(request_head)?;
     }
     if kind_is(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.parse_http(Some(&request_head.headers))?;
-        key_id = k;
-        kms_ctx = c.unwrap_or_default();
+        let (parsed_key_id, parsed_context) = crypto::S3KMS.parse_http(Some(&request_head.headers))?;
+        key_id = parsed_key_id;
+        kms_ctx = parsed_context.unwrap_or_default();
     }
-    new_encrypt_reader(env.0, &env.1.to_token(), content, kind, &key_id, &key, target.bucket, target.object, metadata, kms_ctx).await
+    new_encrypt_reader(env.0, &env.1.to_token(), content, SealRequest { kind, key_id: &key_id, key: &key, bucket: target.bucket, object: target.object, crypto_ctx: kms_ctx }, metadata).await
 }
 
 pub async fn decrypt_object_meta_with(config: &ConfigState, key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
@@ -182,22 +171,37 @@ pub async fn decrypt_object_meta_with(config: &ConfigState, key: &[u8], bucket: 
 
 // DecryptRequestWithSequenceNumberR - same as
 // DecryptRequestWithSequenceNumber but with a reader
-pub(crate) async fn decrypt_request_with_sequence_number_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, bucket: &str, object: &str, seq_number: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
-    if crypto::SSEC.is_encrypted(metadata) {
+pub(crate) async fn decrypt_request_with_sequence_number_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
+    if crypto::SSEC.is_encrypted(source.metadata) {
         let key = parse_sse_customer_header(headers)?;
-        return new_decrypt_reader(config, client, &key, bucket, object, seq_number, metadata).await;
+        return new_decrypt_reader(config, client, &key, source).await;
     }
-    new_decrypt_reader(config, client, &[], bucket, object, seq_number, metadata).await
+    new_decrypt_reader(config, client, &[], source).await
+}
+
+/// The stored object whose stream is decrypted, with the sequence number the decryption starts at.
+pub(crate) struct DecryptSource<'a> {
+    pub(crate) object: ObjectRef<'a>,
+    pub(crate) seq_number: u32,
+    pub(crate) metadata: &'a HashMap<String, String>,
+}
+
+/// The part of a stored object whose blocks are decrypted.
+pub(crate) struct BlocksRequest<'a> {
+    pub(crate) seq_number: u32,
+    pub(crate) part_start: usize,
+    pub(crate) object_info: &'a ObjectInfo,
+    pub(crate) copy_source: bool,
 }
 
 // DecryptCopyRequestR - same as DecryptCopyRequest, but with a
 // Reader
-pub(crate) async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, bucket: &str, object: &str, seq_number: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
+pub(crate) async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
     let mut key: Vec<u8> = Vec::new();
     if crypto::SSE_COPY.is_requested(headers) {
-        key = parse_sse_copy_customer_request(headers, metadata)?;
+        key = parse_sse_copy_customer_request(headers, source.metadata)?;
     }
-    new_decrypt_reader(config, client, &key, bucket, object, seq_number, metadata).await
+    new_decrypt_reader(config, client, &key, source).await
 }
 
 // checkSSECReadKey authenticates a supplied SSE-C read key against the sealed
@@ -217,9 +221,9 @@ pub(crate) fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, 
     }
 }
 
-pub(crate) async fn new_decrypt_reader(config: &ConfigState, client: Box<dyn Read + Send>, key: &[u8], bucket: &str, object: &str, seq_number: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
-    let object_encryption_key = decrypt_object_meta_with(config, key, bucket, object, metadata).await?;
-    new_decrypt_reader_with_object_key(client, &object_encryption_key, seq_number)
+pub(crate) async fn new_decrypt_reader(config: &ConfigState, client: Box<dyn Read + Send>, key: &[u8], source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
+    let object_encryption_key = decrypt_object_meta_with(config, key, source.object.bucket, source.object.object, source.metadata).await?;
+    new_decrypt_reader_with_object_key(client, &object_encryption_key, source.seq_number)
 }
 
 pub(crate) fn new_decrypt_reader_with_object_key(client: Box<dyn Read + Send>, object_encryption_key: &[u8], seq_number: u32) -> Result<Box<dyn Read + Send>> {
@@ -231,17 +235,15 @@ pub(crate) fn new_decrypt_reader_with_object_key(client: Box<dyn Read + Send>, o
 
 // DecryptBlocksRequestR - same as DecryptBlocksRequest but with a
 // reader
-pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader: Box<dyn Read + Send>, headers: &::http::HeaderMap, seq_number: u32, part_start: usize, oi: &ObjectInfo, copy_source: bool) -> Result<Box<dyn Read + Send>> {
-    let (bucket, object) = (&oi.bucket, &oi.name);
+pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader: Box<dyn Read + Send>, headers: &::http::HeaderMap, request: BlocksRequest<'_>) -> Result<Box<dyn Read + Send>> {
+    let BlocksRequest { seq_number, part_start, object_info: oi, copy_source } = request;
     // Single part case
     if !oi.is_multipart() {
-        let reader: Box<dyn Read + Send>;
+        let source = DecryptSource { object: ObjectRef::new(&oi.bucket, &oi.name), seq_number, metadata: &oi.user_defined };
         if copy_source {
-            reader = decrypt_copy_request_r(config, input_reader, headers, bucket, object, seq_number, &oi.user_defined).await?;
-        } else {
-            reader = decrypt_request_with_sequence_number_r(config, input_reader, headers, bucket, object, seq_number, &oi.user_defined).await?;
+            return decrypt_copy_request_r(config, input_reader, headers, &source).await;
         }
-        return Ok(reader);
+        return decrypt_request_with_sequence_number_r(config, input_reader, headers, &source).await;
     }
 
     let part_dec_rel_offset = seq_number as i64 * SSEDARE_PACKAGE_BLOCK_SIZE;
@@ -273,7 +275,7 @@ pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader:
     }
 
     // Decrypt the OEK once and reuse it for all subsequent parts.
-    let object_encryption_key = decrypt_object_meta_with(config, &ssec_client_key, bucket, object, &oi.user_defined).await?;
+    let object_encryption_key = decrypt_object_meta_with(config, &ssec_client_key, &oi.bucket, &oi.name, &oi.user_defined).await?;
     w.object_encryption_key = object_encryption_key;
 
     let count = w.parts[w.part_index].number;

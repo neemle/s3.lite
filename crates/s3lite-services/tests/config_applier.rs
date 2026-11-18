@@ -14,8 +14,8 @@ fn parsed(lines: &[&str]) -> config::Config {
     c
 }
 
-fn apply<'a>(ctx: &'a Ctx, s: &'a config::Config) -> ApplyArgs<'a> {
-    ApplyArgs { ctx, s, drive_counts: vec![4], legacy: false }
+fn apply<'a>(ctx: &'a Ctx, server_config: &'a config::Config) -> ApplyArgs<'a> {
+    ApplyArgs { ctx, server_config, drive_counts: vec![4], legacy: false }
 }
 
 #[tokio::test]

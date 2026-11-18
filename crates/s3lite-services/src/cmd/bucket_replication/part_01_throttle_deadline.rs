@@ -16,14 +16,14 @@ use super::*;
 pub(crate) const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
 pub use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP, REPLICATION_RESET, REPLICATION_SSEC_CHECKSUM_HEADER, REPLICATION_STATUS, REPLICATION_TIMESTAMP, TAGGING_TIMESTAMP};
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
-pub(super) fn t_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn t_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 /// gets replication config associated to a given bucket name.
 pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_name: &str) -> Result<Option<replication::Config>> {
     let (r_cfg, _) = match buckets.bucket_metadata_sys.get_replication_config(ctx, bucket_name).await {
-        Ok(v) => v,
+        Ok(config) => config,
         Err(error) => {
             if !s3lite_errkit::has(&error, &BucketReplicationConfigNotFound { bucket: bucket_name.to_string(), ..Default::default() }) {
                 return Err(error);
@@ -51,7 +51,7 @@ pub async fn validate_replication_destination(app: &'static AppState, ctx: &Ctx,
     let mut same_target = false;
     for arn_str in arns.iter() {
         let arn = match admin_types::parse_arn(arn_str) {
-            Ok(a) => a,
+            Ok(arn) => arn,
             Err(err) => {
                 return (same_target, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_ARN_INVALID, Some(&err)));
             }
@@ -107,8 +107,8 @@ pub async fn validate_replication_destination(app: &'static AppState, ctx: &Ctx,
                 }
                 Some(err_int) => err_int.value().clone(),
             };
-            if let Some(e) = &err
-                && e.is::<BucketRemoteIdenticalToSource>() {
+            if let Some(error) = &err
+                && error.is::<BucketRemoteIdenticalToSource>() {
                     return (true, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, Some(&anyhow!("remote target endpoint {} is self referential", clnt.endpoint_url().string()))));
                 }
         }
@@ -140,7 +140,7 @@ pub(crate) async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_
     let req = http::Request::get(req_url.string()).body(Bytes::new())?;
     let client = replication.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
     let response = xhttp::round_trip_ctx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
-    let amzid = response.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let amzid = response.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|value| value.to_str().ok()).unwrap_or_default();
     if app.rt.node_names_hex.read().contains_key(amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             endpoint: ep_url.string(),
@@ -160,11 +160,11 @@ pub struct MustReplicateOptions {
 
 impl MustReplicateOptions {
     pub fn replication_status(&self) -> replication::StatusType {
-        let s = replication::StatusType::default();
+        let status = replication::StatusType::default();
         if let Some(rs) = self.meta.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS) {
             return replication::StatusType(rs.clone());
         }
-        s
+        status
     }
 
     pub(crate) fn is_existing_object_replication(&self) -> bool {
@@ -281,7 +281,7 @@ pub(crate) static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(
 
 /// returns true if any of the objects being deleted qualifies for replication.
 pub async fn has_replication_rules(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
-    let c = match get_replication_config(buckets, ctx, bucket).await {
+    let config = match get_replication_config(buckets, ctx, bucket).await {
         Err(error) => {
             repl_log_once_if(ctx, error, bucket, &[]);
             return false;
@@ -289,10 +289,10 @@ pub async fn has_replication_rules(buckets: &BucketsState, ctx: &Ctx, bucket: &s
         Ok(None) => {
             return false;
         }
-        Ok(Some(c)) => c,
+        Ok(Some(config)) => config,
     };
     for object in objects.iter() {
-        if c.has_active_rules(&object.object_v.object_name, true) {
+        if config.has_active_rules(&object.object_v.object_name, true) {
             return true;
         }
     }

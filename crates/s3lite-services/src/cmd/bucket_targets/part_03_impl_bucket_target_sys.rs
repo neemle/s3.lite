@@ -13,168 +13,127 @@ impl BucketTargetSys {
 
     /// RemoveTarget - removes a remote bucket target for this source bucket.
     pub async fn remove_target(&self, ctx: &Ctx, bucket: &str, arn_str: &str) -> Result<()> {
-        let sys = self;
         if arn_str.is_empty() {
             return Err(BucketRemoteArnInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
-        let arn = match admin_types::parse_arn(arn_str) {
-            Ok(a) => a,
-            Err(_err) => {
-                return Err(BucketRemoteArnInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
+        let Ok(arn) = admin_types::parse_arn(arn_str) else {
+            return Err(BucketRemoteArnInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
         };
 
         if arn.type_ == admin_types::REPLICATION_SERVICE {
-            // reject removal of remote target if replication configuration is present
-            let rcfg = get_replication_config(self.buckets, ctx, bucket).await;
-            if let Ok(Some(rcfg)) = rcfg {
-                for tgt_arn in rcfg.filter_target_arns(&replication::ObjectOpts { op_type: replication::ALL_REPLICATION_TYPE, ..Default::default() }) {
-                    if tgt_arn == arn_str || rcfg.role_arn == arn_str {
-                        let ok;
-                        {
-                            let _g = sys.r_lock();
-                            ok = sys.arn_remotes_map.lock().contains_key(arn_str);
-                        }
-                        if ok {
-                            return Err(BucketRemoteRemoveDisallowed { bucket: bucket.to_string(), ..Default::default() }.into());
-                        }
-                    }
-                }
-            }
+            self.refuse_removal_in_use(ctx, bucket, arn_str).await?;
         }
 
         // delete ARN type from list of matching targets
-        let _g = sys.lock_exclusive();
-        let mut found = false;
-        let mut targets_map = sys.targets_map.lock();
-        let tgts = match targets_map.get(bucket) {
-            Some(t) => t.clone(),
-            None => {
-                return Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
+        let _guard = self.lock_exclusive();
+        let mut targets_map = self.targets_map.lock();
+        let Some(current) = targets_map.get(bucket).cloned() else {
+            return Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
         };
-        let mut targets: Vec<admin_types::BucketTarget> = Vec::with_capacity(tgts.len());
-        for tgt in tgts.iter() {
-            if tgt.arn != arn_str {
-                targets.push(tgt.clone());
-                continue;
-            }
-            found = true;
-        }
-        if !found {
+        let remaining: Vec<admin_types::BucketTarget> = current.iter().filter(|target| target.arn != arn_str).cloned().collect();
+        if remaining.len() == current.len() {
             return Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
         }
-        targets_map.insert(bucket.to_string(), targets);
-        sys.arn_remotes_map.lock().remove(arn_str);
-        sys.update_bandwidth_limit(bucket, arn_str, 0);
+        targets_map.insert(bucket.to_string(), remaining);
+        self.arn_remotes_map.lock().remove(arn_str);
+        self.update_bandwidth_limit(bucket, arn_str, 0);
+        Ok(())
+    }
+
+    /// Rejects the removal of a remote target that the replication configuration still uses.
+    async fn refuse_removal_in_use(&self, ctx: &Ctx, bucket: &str, arn_str: &str) -> Result<()> {
+        let Ok(Some(config)) = get_replication_config(self.buckets, ctx, bucket).await else {
+            return Ok(());
+        };
+        let is_named = config
+            .filter_target_arns(&replication::ObjectOpts { op_type: replication::ALL_REPLICATION_TYPE, ..Default::default() })
+            .into_iter()
+            .any(|target_arn| target_arn == arn_str || config.role_arn == arn_str);
+        let is_registered = {
+            let _guard = self.r_lock();
+            self.arn_remotes_map.lock().contains_key(arn_str)
+        };
+        if is_named && is_registered {
+            return Err(BucketRemoteRemoveDisallowed { bucket: bucket.to_string(), ..Default::default() }.into());
+        }
         Ok(())
     }
 
     pub(crate) fn mark_refresh_in_progress(&self, _bucket: &str, arn: &str) {
-        let sys = self;
-        let _g = sys.a_mutex.write();
-        let mut m = sys.arn_errs_map.lock();
-        let v = m.get(arn).cloned();
-        if v.is_none() {
-            let v = ArnErrs::default();
-            m.insert(arn.to_string(), ArnErrs {
-                update_in_progress: true,
-                count: v.count + 1,
-            });
+        let _guard = self.a_mutex.write();
+        let mut errs_map = self.arn_errs_map.lock();
+        if !errs_map.contains_key(arn) {
+            errs_map.insert(arn.to_string(), ArnErrs { update_in_progress: true, count: 1 });
         }
     }
 
     pub(crate) fn mark_refresh_done(&self, _bucket: &str, arn: &str) {
-        let sys = self;
-        let _g = sys.a_mutex.write();
-        let mut m = sys.arn_errs_map.lock();
-        if let Some(v) = m.get(arn).cloned() {
-            m.insert(arn.to_string(), ArnErrs {
-                update_in_progress: false,
-                count: v.count,
-            });
+        let _guard = self.a_mutex.write();
+        if let Some(errs) = self.arn_errs_map.lock().get_mut(arn) {
+            errs.update_in_progress = false;
         }
     }
 
     pub(crate) fn is_reloading_target(&self, _bucket: &str, arn: &str) -> bool {
-        let sys = self;
-        let _g = sys.a_mutex.read();
-        if let Some(v) = sys.arn_errs_map.lock().get(arn) {
-            return v.update_in_progress;
-        }
-        false
+        let _guard = self.a_mutex.read();
+        self.arn_errs_map.lock().get(arn).is_some_and(|errs| errs.update_in_progress)
     }
 
     pub(crate) fn inc_target_err(&self, _bucket: &str, arn: &str) {
-        let sys = self;
-        let _g = sys.a_mutex.write();
-        let mut m = sys.arn_errs_map.lock();
-        if let Some(v) = m.get(arn).cloned() {
-            m.insert(arn.to_string(), ArnErrs {
-                update_in_progress: v.update_in_progress,
-                count: v.count + 1,
-            });
+        let _guard = self.a_mutex.write();
+        if let Some(errs) = self.arn_errs_map.lock().get_mut(arn) {
+            errs.count += 1;
         }
     }
 
     /// GetRemoteTargetClient returns S3 client for replication target instance
     pub fn get_remote_target_client(&self, bucket: &str, arn: &str) -> Option<Arc<TargetClient>> {
-        let (replication, buckets) = (self.repl, self.buckets);
-        let sys = self;
-        let tgt: ArnTarget;
-        {
-            let _g = sys.r_lock();
-            tgt = sys.arn_remotes_map.lock().get(arn).cloned().unwrap_or_default();
+        let target: ArnTarget = {
+            let _guard = self.r_lock();
+            self.arn_remotes_map.lock().get(arn).cloned().unwrap_or_default()
+        };
+        if target.client.is_some() {
+            return target.client;
         }
-
-        if tgt.client.is_some() {
-            return tgt.client;
+        // lazy refresh remote targets, right before the lookup fails
+        let is_refresh_due = target.last_refresh == *TIME_SENTINEL || target.last_refresh < utc_now() - chrono::Duration::minutes(5);
+        if !self.is_reloading_target(bucket, arn) && is_refresh_due {
+            self.mark_refresh_in_progress(bucket, arn);
+            self.refresh_in_background(bucket, arn);
         }
-        // defer func() { // lazy refresh remote targets
-        // (the deferred closure runs right before the `return nil` below)
-        if tgt.client.is_none()
-            && !sys.is_reloading_target(bucket, arn)
-            && (tgt.last_refresh == *TIME_SENTINEL
-                || tgt.last_refresh < utc_now() - chrono::Duration::minutes(5))
-        {
-            // GetBucketTargetsConfig is async while this fn is sync (all callers are sync): run the lazy
-            // refresh as a background task (the refresh benefits the next lookup).
-            sys.mark_refresh_in_progress(bucket, arn);
-            let (bucket, arn) = (bucket.to_string(), arn.to_string());
-            tokio::spawn(async move {
-                if let Ok(tgts) = buckets.bucket_metadata_sys.get_bucket_targets_config(&bucket).await {
-                    replication.bucket_target_sys.update_all_targets(&bucket, Some(&*tgts));
-                }
-                replication.bucket_target_sys.mark_refresh_done(&bucket, &arn);
-            });
-        }
-        sys.inc_target_err(bucket, arn);
-        // }()
+        self.inc_target_err(bucket, arn);
         None
+    }
+
+    /// GetBucketTargetsConfig is async while the lookup is sync (all callers are sync): the lazy refresh runs as a
+    /// background task, and the refresh benefits the next lookup.
+    fn refresh_in_background(&self, bucket: &str, arn: &str) {
+        let (replication, buckets) = (self.repl, self.buckets);
+        let (bucket, arn) = (bucket.to_string(), arn.to_string());
+        tokio::spawn(async move {
+            if let Ok(targets) = buckets.bucket_metadata_sys.get_bucket_targets_config(&bucket).await {
+                replication.bucket_target_sys.update_all_targets(&bucket, Some(&*targets));
+            }
+            replication.bucket_target_sys.mark_refresh_done(&bucket, &arn);
+        });
     }
 
     /// GetRemoteBucketTargetByArn returns BucketTarget for a ARN
     pub fn get_remote_bucket_target_by_arn(&self, _ctx: &Ctx, bucket: &str, arn: &str) -> admin_types::BucketTarget {
-        let sys = self;
-        let _g = sys.r_lock();
-        let mut tgt = admin_types::BucketTarget::default();
-        if let Some(v) = sys.targets_map.lock().get(bucket) {
-            for t in v.iter() {
-                if t.arn == arn {
-                    tgt = t.duplicate();
-                    tgt.credentials = t.credentials.clone();
-                    return tgt;
-                }
-            }
-        }
-        tgt
+        let _guard = self.r_lock();
+        let found = self.targets_map.lock().get(bucket).and_then(|targets| targets.iter().find(|target| target.arn == arn)).map(|target| {
+            let mut copy = target.duplicate();
+            copy.credentials = target.credentials.clone();
+            copy
+        });
+        found.unwrap_or_default()
     }
 }
 
 /// NewBucketTargetSys - creates new replication system.
 pub fn new_bucket_target_sys(ctx: Ctx, app: &'static AppState) -> Arc<BucketTargetSys> {
-    let sys = Arc::new(BucketTargetSys {
+    let target_sys = Arc::new(BucketTargetSys {
         rw_mutex: parking_lot::RwLock::new(()),
         arn_remotes_map: parking_lot::Mutex::new(HashMap::new()),
         targets_map: parking_lot::Mutex::new(HashMap::new()),
@@ -187,19 +146,19 @@ pub fn new_bucket_target_sys(ctx: Ctx, app: &'static AppState) -> Arc<BucketTarg
         buckets: &app.buckets,
     });
     // reload healthCheck endpoints map periodically to remove stale endpoints from the map.
-    spawn_health_routines(&sys, &ctx);
-    sys
+    spawn_health_routines(&target_sys, &ctx);
+    target_sys
 }
 
 /// Reloads the healthCheck endpoints map periodically (removes stale endpoints).
-async fn reload_health_checkers_loop(sys: Arc<BucketTargetSys>, ctx: Ctx) {
-    let r_timer = tokio::time::sleep(DEFAULT_HEALTH_CHECK_RELOAD_DURATION);
-    tokio::pin!(r_timer);
+async fn reload_health_checkers_loop(target_sys: Arc<BucketTargetSys>, ctx: Ctx) {
+    let reload_timer = tokio::time::sleep(DEFAULT_HEALTH_CHECK_RELOAD_DURATION);
+    tokio::pin!(reload_timer);
     loop {
         tokio::select! {
-            _ = &mut r_timer => {
-                sys.reload_health_checkers(&ctx);
-                r_timer.as_mut().reset(tokio::time::Instant::now() + DEFAULT_HEALTH_CHECK_RELOAD_DURATION);
+            _ = &mut reload_timer => {
+                target_sys.reload_health_checkers(&ctx);
+                reload_timer.as_mut().reset(tokio::time::Instant::now() + DEFAULT_HEALTH_CHECK_RELOAD_DURATION);
             }
             _ = ctx.cancelled() => {
                 return;
@@ -209,129 +168,118 @@ async fn reload_health_checkers_loop(sys: Arc<BucketTargetSys>, ctx: Ctx) {
 }
 
 /// The two long-lived routines of the target system, supervised: a panic restarts the routine.
-fn spawn_health_routines(sys: &Arc<BucketTargetSys>, ctx: &Ctx) {
-    let (s, c) = (sys.clone(), ctx.clone());
-    spawn_supervised("bucket target health reload", ctx.to_token(), move || {
-        reload_health_checkers_loop(s.clone(), c.clone())
-    });
-    let (s, c) = (sys.clone(), ctx.clone());
+fn spawn_health_routines(target_sys: &Arc<BucketTargetSys>, ctx: &Ctx) {
+    let (reload_sys, reload_ctx) = (target_sys.clone(), ctx.clone());
+    spawn_supervised("bucket target health reload", ctx.to_token(), move || reload_health_checkers_loop(reload_sys.clone(), reload_ctx.clone()));
+    let (heartbeat_sys, heartbeat_ctx) = (target_sys.clone(), ctx.clone());
     spawn_supervised("bucket target heartbeat", ctx.to_token(), move || {
-        let (s, c) = (s.clone(), c.clone());
-        async move { s.heart_beat(c).await }
+        let (heartbeat_sys, heartbeat_ctx) = (heartbeat_sys.clone(), heartbeat_ctx.clone());
+        async move { heartbeat_sys.heart_beat(heartbeat_ctx).await }
     });
 }
 
 impl BucketTargetSys {
     /// UpdateAllTargets updates target to reflect metadata updates
     pub fn update_all_targets(&self, bucket: &str, tgts: Option<&admin_types::BucketTargets>) {
-        let sys = self;
         // TODO(port): `if sys == nil { return }` -- receiver can't be nil in Rust
-        let _g = sys.lock_exclusive();
+        let _guard = self.lock_exclusive();
 
         // Remove existingtarget and arn association
-        let mut targets_map = sys.targets_map.lock();
-        if let Some(stgts) = targets_map.get(bucket).cloned() {
-            for t in stgts.iter() {
-                sys.arn_remotes_map.lock().remove(&t.arn);
+        let mut targets_map = self.targets_map.lock();
+        if let Some(stale_targets) = targets_map.get(bucket).cloned() {
+            for stale in &stale_targets {
+                self.arn_remotes_map.lock().remove(&stale.arn);
             }
             targets_map.remove(bucket);
         }
 
-        if let Some(tgts) = tgts {
-            for tgt in tgts.targets.iter() {
-                let tgt_client = match sys.build_remote_target_client(tgt) {
-                    Ok(c) => c,
-                    Err(_err) => continue,
-                };
-                sys.arn_remotes_map.lock().insert(tgt.arn.clone(), ArnTarget {
-                    client: Some(Arc::new(tgt_client)),
-                    last_refresh: utc_now(),
-                });
-                sys.update_bandwidth_limit(bucket, &tgt.arn, tgt.bandwidth_limit);
-            }
+        let Some(tgts) = tgts else {
+            return;
+        };
+        for target in &tgts.targets {
+            let Ok(target_client) = self.build_remote_target_client(target) else {
+                continue;
+            };
+            self.arn_remotes_map.lock().insert(target.arn.clone(), ArnTarget { client: Some(Arc::new(target_client)), last_refresh: utc_now() });
+            self.update_bandwidth_limit(bucket, &target.arn, target.bandwidth_limit);
+        }
 
-            if !tgts.empty() {
-                targets_map.insert(bucket.to_string(), tgts.targets.clone());
-            }
+        if !tgts.empty() {
+            targets_map.insert(bucket.to_string(), tgts.targets.clone());
         }
     }
 
     /// create S3 clients for buckets having remote targets
     pub fn set(&self, bucket: &str, metadata: &BucketMetadata) {
-        let sys = self;
         let config = match &metadata.bucket_target_config {
             None => return,
-            Some(c) if c.empty() => return,
-            Some(c) => c,
+            Some(config) if config.empty() => return,
+            Some(config) => config,
         };
-        let _g = sys.lock_exclusive();
-        for tgt in config.targets.iter() {
-            let tgt_client = match sys.build_remote_target_client(tgt) {
-                Ok(c) => c,
+        let _guard = self.lock_exclusive();
+        for target in &config.targets {
+            let target_client = match self.build_remote_target_client(target) {
+                Ok(client) => client,
                 Err(error) => {
                     repl_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     continue;
                 }
             };
-            sys.arn_remotes_map.lock().insert(tgt.arn.clone(), ArnTarget { client: Some(Arc::new(tgt_client)), ..Default::default() });
-            sys.update_bandwidth_limit(bucket, &tgt.arn, tgt.bandwidth_limit);
+            self.arn_remotes_map.lock().insert(target.arn.clone(), ArnTarget { client: Some(Arc::new(target_client)), ..Default::default() });
+            self.update_bandwidth_limit(bucket, &target.arn, target.bandwidth_limit);
         }
-        sys.targets_map.lock().insert(bucket.to_string(), config.targets.clone());
+        self.targets_map.lock().insert(bucket.to_string(), config.targets.clone());
     }
 
     /// Returns a S3 client Client configured to access remote host described in replication target config.
-    pub(crate) fn build_remote_target_client(&self, tcfg: &admin_types::BucketTarget) -> Result<TargetClient> {
-        let config = tcfg.credentials.clone();
+    pub(crate) fn build_remote_target_client(&self, target_config: &admin_types::BucketTarget) -> Result<TargetClient> {
+        let config = target_config.credentials.clone();
         let creds = credentials::new_static_v4(&config.access_key, &config.secret_key, "");
 
         let api = s3_client::new(
-            &tcfg.endpoint,
+            &target_config.endpoint,
             s3_client::Options {
                 creds: creds,
-                secure: tcfg.secure,
-                region: tcfg.region.clone(),
+                secure: target_config.secure,
+                region: target_config.region.clone(),
                 transport: self.repl.remote_target_transport.clone(),
                 ..Default::default()
             },
         )?;
-        api.set_app_info("minio-replication-target", &format!("{} {}", RELEASE_TAG, tcfg.arn));
+        api.set_app_info("minio-replication-target", &format!("{} {}", RELEASE_TAG, target_config.arn));
 
         let mut hc_duration = DEFAULT_HEALTH_CHECK_DURATION;
-        if tcfg.health_check_duration >= Duration::from_nanos(1) {
+        if target_config.health_check_duration >= Duration::from_nanos(1) {
             // require minimum health check duration of 1 sec.
-            hc_duration = tcfg.health_check_duration;
+            hc_duration = target_config.health_check_duration;
         }
-        let tc = TargetClient {
+        let target_client = TargetClient {
             client: api,
             health_check_duration: hc_duration,
-            replicate_sync: tcfg.replication_sync,
-            bucket: tcfg.target_bucket.clone(),
-            storage_class: tcfg.storage_class.clone(),
-            disable_proxy: tcfg.disable_proxy,
-            arn: tcfg.arn.clone(),
-            reset_id: tcfg.reset_id.clone(),
-            endpoint: tcfg.endpoint.clone(),
-            secure: tcfg.secure,
+            replicate_sync: target_config.replication_sync,
+            bucket: target_config.target_bucket.clone(),
+            storage_class: target_config.storage_class.clone(),
+            disable_proxy: target_config.disable_proxy,
+            arn: target_config.arn.clone(),
+            reset_id: target_config.reset_id.clone(),
+            endpoint: target_config.endpoint.clone(),
+            secure: target_config.secure,
         };
-        Ok(tc)
+        Ok(target_client)
     }
 
     /// getRemoteARN gets existing ARN for an endpoint or generates a new one.
     pub fn get_remote_arn(&self, bucket: &str, target: Option<&admin_types::BucketTarget>, depl_id: &str) -> (String, bool) {
-        let sys = self;
         let arn = String::new();
         let exists = false;
         let Some(target) = target else { return (arn, exists) };
-        let _g = sys.r_lock();
-        let tgts = sys.targets_map.lock().get(bucket).cloned().unwrap_or_default();
-        for tgt in tgts.iter() {
-            if tgt.type_ == target.type_
-                && tgt.target_bucket == target.target_bucket
-                && target.url().to_string() == tgt.url().to_string()
-                && tgt.credentials.access_key == target.credentials.access_key
-            {
-                return (tgt.arn.clone(), true);
-            }
+        let _guard = self.r_lock();
+        let existing = self.targets_map.lock().get(bucket).cloned().unwrap_or_default();
+        let known = existing.iter().find(|known| {
+            known.type_ == target.type_ && known.target_bucket == target.target_bucket && target.url().to_string() == known.url().to_string() && known.credentials.access_key == target.credentials.access_key
+        });
+        if let Some(known) = known {
+            return (known.arn.clone(), true);
         }
         if !target.type_.is_valid() {
             return (arn, exists);
@@ -341,39 +289,32 @@ impl BucketTargetSys {
 
     /// getRemoteARNForPeer returns the remote target for a peer site in site replication
     pub(crate) fn get_remote_arn_for_peer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
-        let sys = self;
-        let _g = sys.r_lock();
-        let tgts = sys.targets_map.lock().get(bucket).cloned().unwrap_or_default();
-        for target in tgts.iter() {
-            let ep = url::Url::parse(&peer.endpoint).ok();
-            let (ephost, epscheme) = match &ep {
-                Some(u) => (url_host(u), u.scheme().to_string()),
-                None => (String::new(), String::new()),
-            };
-            if target.source_bucket == bucket
+        let _guard = self.r_lock();
+        let targets = self.targets_map.lock().get(bucket).cloned().unwrap_or_default();
+        let peer_url = url::Url::parse(&peer.endpoint).ok();
+        let (peer_host, peer_scheme) = match &peer_url {
+            Some(parsed) => (url_host(parsed), parsed.scheme().to_string()),
+            None => (String::new(), String::new()),
+        };
+        let matching = targets.iter().find(|target| {
+            target.source_bucket == bucket
                 && target.target_bucket == bucket
-                && target.endpoint == ephost
-                && target.secure == (epscheme == "https")
+                && target.endpoint == peer_host
+                && target.secure == (peer_scheme == "https")
                 && target.type_ == admin_types::REPLICATION_SERVICE
-            {
-                return target.arn.clone();
-            }
-        }
-        String::new()
+        });
+        matching.map(|target| target.arn.clone()).unwrap_or_default()
     }
 }
 
 /// generate ARN that is unique to this target type
-pub(crate) fn generate_arn(t: &admin_types::BucketTarget, depl_id: &str) -> String {
-    let mut uuid = depl_id.to_string();
-    if uuid.is_empty() {
-        uuid = must_get_uuid();
-    }
+pub(crate) fn generate_arn(target: &admin_types::BucketTarget, depl_id: &str) -> String {
+    let uuid = if depl_id.is_empty() { must_get_uuid() } else { depl_id.to_string() };
     let arn = admin_types::ARN {
-        type_: t.type_.clone(),
+        type_: target.type_.clone(),
         id: uuid,
-        region: t.region.clone(),
-        bucket: t.target_bucket.clone(),
+        region: target.region.clone(),
+        bucket: target.target_bucket.clone(),
     };
     arn.string()
 }

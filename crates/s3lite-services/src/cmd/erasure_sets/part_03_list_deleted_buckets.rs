@@ -217,11 +217,11 @@ impl ErasureSets {
     }
 
     pub async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        self.get_hashed_set(args.prefix).list_multipart_uploads(args.bucket, args.prefix, args.key_marker, args.upload_id_marker, args.delimiter, args.max_uploads).await
+        self.get_hashed_set(args.prefix).list_multipart_uploads(args).await
     }
 
     pub(crate) async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
-        self.get_hashed_set(object).list_multipart_uploads_exact(bucket, object, "", "", "", MAX_UPLOADS_LIST as i32).await
+        self.get_hashed_set(object).list_multipart_uploads_exact(ListUploadsArgs { bucket, prefix: object, key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: MAX_UPLOADS_LIST as i32 }).await
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.
@@ -234,7 +234,7 @@ impl ErasureSets {
     pub async fn put_object_part(&self, part: PartRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
         let UploadRef { bucket, object, upload_id } = part.upload;
         let set = self.get_hashed_set(object);
-        set.put_object_part(bucket, object, upload_id, part.part_id, data, options).await
+        set.put_object_part(part, data, options).await
     }
 
     // GetMultipartInfo - return multipart metadata info uploaded at hashedSet.
@@ -246,7 +246,7 @@ impl ErasureSets {
     // ListObjectParts - lists all uploaded parts to an object in hashedSet.
     pub async fn list_object_parts(&self, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
         let set = self.get_hashed_set(upload.object);
-        set.list_object_parts(upload.bucket, upload.object, upload.upload_id, page.part_number_marker, page.max_parts, options).await
+        set.list_object_parts(upload, page, options).await
     }
 
     // Aborts an in-progress multipart operation on hashedSet based on the object name.
@@ -258,7 +258,7 @@ impl ErasureSets {
     // CompleteMultipartUpload - completes a pending multipart transaction, on hashedSet based on object name.
     pub async fn complete_multipart_upload(&self, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
         let set = self.get_hashed_set(upload.object);
-        set.complete_multipart_upload(upload.bucket, upload.object, upload.upload_id, &uploaded_parts, options).await
+        set.complete_multipart_upload(upload, &uploaded_parts, options).await
     }
 }
 

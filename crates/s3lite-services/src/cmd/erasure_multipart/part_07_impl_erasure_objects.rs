@@ -11,36 +11,30 @@ impl ErasureObjects {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "AbortMultipartUpload", object, self);
         }
-        let Ok(b) = RawURLEncoding.decode(upload_id) else {
-            return Err(MalformedUploadID {
-                upload_id: upload_id.to_string(),
-            }
-            .into());
-        };
-        let bs = String::from_utf8_lossy(&b).to_string();
-        let internal_id = match bs.split_once('.') {
-            Some((_, id)) => id.to_string(),
-            None => String::new(),
-        };
-        let ok = bs.split_once('.').is_some();
-        if !ok || internal_id.is_empty() || internal_id == "." || internal_id == ".." || internal_id.contains(['/', '\\']) {
-            return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
-        }
+        Self::check_upload_id_format(bucket, object, upload_id)?;
         // defer er.deleteAll(...) is emulated at the end
-        let r = self.check_upload_id_exists(bucket, object, upload_id, false).await;
-        let out: Result<bool> = match r {
+        let found = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
             Ok(_) => Ok(true),
             Err(error) => {
                 let error = to_object_err(error, &[bucket, object, upload_id]);
-                if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() {
-                    Ok(false)
-                } else {
-                    Err(error)
-                }
+                if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() { Ok(false) } else { Err(error) }
             }
         };
         self.delete_all(self.sys().multipart(), &self.get_upload_id_dir(bucket, object, upload_id)).await;
-        out
+        found
+    }
+
+    /// An upload ID decodes to a text with an internal ID that is a plain name.
+    fn check_upload_id_format(bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+        let Ok(decoded) = RawURLEncoding.decode(upload_id) else {
+            return Err(MalformedUploadID { upload_id: upload_id.to_string() }.into());
+        };
+        let decoded = String::from_utf8_lossy(&decoded);
+        let internal_id = decoded.split_once('.').map_or("", |(_, id)| id);
+        if internal_id.is_empty() || internal_id == "." || internal_id == ".." || internal_id.contains(['/', '\\']) {
+            return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
+        }
+        Ok(())
     }
 
     // AbortMultipartUpload cancels an upload using read-quorum validation.

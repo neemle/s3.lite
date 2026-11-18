@@ -99,8 +99,8 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 size = obj_info.size;
             } else {
                 match obj_info.get_actual_size() {
-                    Ok(s) => {
-                        size = s;
+                    Ok(actual_size) => {
+                        size = actual_size;
                     }
                     Err(err) => {
                         repl_log_if(ctx, err, &[]);
@@ -135,10 +135,10 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             rinfo.size = size;
             rinfo.replication_action = r_action;
             // use core client to avoid doing multipart on PUT
-            let c = s3c::Core { client: tgt.client.clone(), ..Default::default() };
+            let core = s3c::Core { client: tgt.client.clone(), ..Default::default() };
 
             let (put_opts, is_mp) = match put_replication_opts(&app.cfg, ctx, &tgt.storage_class, &obj_info).await {
-                Ok(v) => v,
+                Ok(replication_options) => replication_options,
                 Err(err) => {
                     rinfo.replication_status = replication::FAILED.clone();
                     repl_log_if(ctx, anyhow!("failure setting options for replication bucket:{bucket} err:{err}"), &[]);
@@ -156,8 +156,8 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
             };
 
             let mut header_size: usize = 0;
-            for (k, v) in put_opts.header().iter() {
-                header_size += k.len() + v.len();
+            for (k, replication_options) in put_opts.header().iter() {
+                header_size += k.len() + replication_options.len();
             }
 
             let options = bandwidth::MonitorReaderOptions {
@@ -175,21 +175,21 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 new_ctx = nc;
                 cancel = Some(c_);
             }
-            let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
+            let mut reader = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
             let perr: Option<Error>;
             if is_mp {
-                perr = replicate_object_with_multipart(&app.cfg, ctx, &c, &tgt.bucket, &object, &mut r, &obj_info, put_opts).await.err();
+                perr = replicate_object_with_multipart(&app.cfg, ctx, &core, &tgt.bucket, &object, &mut reader, &obj_info, put_opts).await.err();
             } else {
-                perr = c.put_object(ctx, &tgt.bucket, &object, &mut r, size, "", "", put_opts).await.err();
+                perr = core.put_object(ctx, &tgt.bucket, &object, &mut reader, size, "", "", put_opts).await.err();
             }
             rinfo.err = perr.map(Arc::new);
-            if let Some(e) = rinfo.err.clone() {
-                if s3c::to_error_response(&e).code != "PreconditionFailed" {
+            if let Some(error) = rinfo.err.clone() {
+                if s3c::to_error_response(&error).code != "PreconditionFailed" {
                     rinfo.replication_status = replication::FAILED.clone();
                     repl_log_if(ctx, anyhow!("unable to replicate for object {}/{}({}): to (target: {}): {}",
-                        bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), e), &[]);
+                        bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), error), &[]);
                 }
-                if s3c::is_network_or_host_down(&e, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                if s3c::is_network_or_host_down(&error, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
                     repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                 }
             }

@@ -11,7 +11,7 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), obj_info: &ObjectInfo, mut options: s3c::PutObjectOptions) -> Result<()> {
+pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState, ctx: &Ctx, core: &s3c::Core, bucket: &str, object: &str, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin), obj_info: &ObjectInfo, mut options: s3c::PutObjectOptions) -> Result<()> {
     let mut uploaded_parts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
     options.internal.source_m_time = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
@@ -20,7 +20,7 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
     let mut err: Option<Error> = None;
     while attempts <= 3 {
         let nctx = ctx.with_timeout(Duration::from_secs(60));
-        let res = c.new_multipart_upload(&nctx, bucket, object, options.clone()).await;
+        let res = core.new_multipart_upload(&nctx, bucket, object, options.clone()).await;
         nctx.cancel();
         match res {
             Ok(id) => {
@@ -28,11 +28,11 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
                 err = None;
                 break;
             }
-            Err(e) => {
-                if s3c::to_error_response(&e).code == "PreconditionFailed" {
+            Err(error) => {
+                if s3c::to_error_response(&error).code == "PreconditionFailed" {
                     return Ok(());
                 }
-                err = Some(e);
+                err = Some(error);
             }
         }
         attempts += 1;
@@ -50,17 +50,17 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
         for part_info in obj_info.parts.iter() {
             let mut hr: hash::Reader;
             if is_ssec {
-                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.size)), hash::Options { size: part_info.size, actual_size: part_info.actual_size, ..Default::default() })?;
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *reader, part_info.size)), hash::Options { size: part_info.size, actual_size: part_info.actual_size, ..Default::default() })?;
             } else {
-                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.actual_size)), hash::Options { size: part_info.actual_size, actual_size: part_info.actual_size, ..Default::default() })?;
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *reader, part_info.actual_size)), hash::Options { size: part_info.actual_size, actual_size: part_info.actual_size, ..Default::default() })?;
             }
 
             let mut c_header = s3c::Header::default();
             c_header.add_entry(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "true");
             if !is_ssec {
                 let (cs, _) = get_crc_meta(config, obj_info, part_info.number as i32, None).await;
-                for (k, v) in cs.iter() {
-                    c_header.add_entry(k, v);
+                for (k, value) in cs.iter() {
+                    c_header.add_entry(k, value);
                 }
             }
             let popts = s3c::PutObjectPartOptions {
@@ -75,7 +75,7 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
             } else {
                 size = part_info.actual_size;
             }
-            let p_info = c.put_object_part(ctx, bucket, object, &upload_id, part_info.number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
+            let p_info = core.put_object_part(ctx, bucket, object, &upload_id, part_info.number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
             if p_info.size != size {
                 return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", is_ssec, p_info.size, size));
             }
@@ -102,11 +102,11 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
 
         if !obj_info.checksum.is_empty() {
             let (cs, _) = get_crc_meta(config, obj_info, 0, None).await;
-            for (k, v) in cs.iter() {
-                user_meta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
+            for (k, value) in cs.iter() {
+                user_meta.insert(k.clone(), value.split('-').next().unwrap_or("").to_string());
             }
         }
-        let res = c.complete_multipart_upload(&cctx, bucket, object, &upload_id, uploaded_parts, s3c::PutObjectOptions {
+        let res = core.complete_multipart_upload(&cctx, bucket, object, &upload_id, uploaded_parts, s3c::PutObjectOptions {
             user_metadata: user_meta,
             internal: s3c::AdvancedPutOptions {
                 source_m_time: obj_info.mod_time,
@@ -126,7 +126,7 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
         let mut attempts = 1;
         while attempts <= 3 {
             let actx = ctx.with_timeout(Duration::from_secs(60));
-            let aerr = c.abort_multipart_upload(&actx, bucket, object, &upload_id).await;
+            let aerr = core.abort_multipart_upload(&actx, bucket, object, &upload_id).await;
             actx.cancel();
             if aerr.is_ok() {
                 return res;
@@ -197,7 +197,7 @@ pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &C
     }).await;
     let (object_info, error) = match res {
         Ok(object_info) => (object_info, None),
-        Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
+        Err(error) => (object_info_of_err(&error).unwrap_or_default(), Some(error)),
     };
     if serr_is(is_err_object_not_found, &error) || serr_is(is_err_version_not_found, &error) {
         return CREATION_STALE;
@@ -366,9 +366,9 @@ pub(crate) struct PartReader {
 unsafe impl Send for PartReader {}
 
 impl PartReader {
-    pub fn new(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), n: i64) -> PartReader {
-        let p: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static) = unsafe { std::mem::transmute(r as *mut (dyn tokio::io::AsyncRead + Send + Unpin)) };
-        PartReader { r: p, remaining: n }
+    pub fn new(source: &mut (dyn tokio::io::AsyncRead + Send + Unpin), n: i64) -> PartReader {
+        let source_pointer: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static) = unsafe { std::mem::transmute(source as *mut (dyn tokio::io::AsyncRead + Send + Unpin)) };
+        PartReader { r: source_pointer, remaining: n }
     }
 }
 
@@ -378,8 +378,8 @@ impl std::io::Read for PartReader {
             return Ok(0);
         }
         let max = std::cmp::min(buffer.len() as i64, self.remaining) as usize;
-        let r: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.r };
-        let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(r, &mut buffer[..max]))?;
+        let source: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.r };
+        let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(source, &mut buffer[..max]))?;
         self.remaining -= n as i64;
         Ok(n)
     }
