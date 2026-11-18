@@ -4,8 +4,8 @@ use super::*;
 
 pub(super) fn read_bin_header(bytes: &[u8]) -> Result<(usize, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    match l {
+    let lead = bytes[0];
+    match lead {
         0xc4 => {
             need(bytes, 2)?;
             Ok((bytes[1] as usize, &bytes[2..]))
@@ -18,7 +18,7 @@ pub(super) fn read_bin_header(bytes: &[u8]) -> Result<(usize, &[u8])> {
             need(bytes, 5)?;
             Ok((be32(&bytes[1..]) as usize, &bytes[5..]))
         }
-        _ => Err(type_err(Type::BinType, l)),
+        _ => Err(type_err(Type::BinType, lead)),
     }
 }
 
@@ -48,9 +48,9 @@ pub(crate) fn read_string_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
 
 /// ReadStringBytes reads a 'str' object from 'b' and returns its value and the remaining bytes.
 pub fn read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
-    let (v, rest) = read_string_zc(bytes)?;
+    let (value, rest) = read_string_zc(bytes)?;
     // Go strings are arbitrary bytes: keep them all (see GoStringFromBytes)
-    Ok((go_string_from_bytes(v), rest))
+    Ok((go_string_from_bytes(value), rest))
 }
 
 /// ReadBytesZC extracts the messagepack-encoded byte array from the front of 'b' without copying.
@@ -62,17 +62,17 @@ pub fn read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
 
 /// ReadBytesBytes reads a 'bin' object from 'b' into an owned vec.
 pub fn read_bytes_bytes(bytes: &[u8]) -> Result<(Vec<u8>, &[u8])> {
-    let (v, rest) = read_bytes_zc(bytes)?;
-    Ok((v.to_vec(), rest))
+    let (value, rest) = read_bytes_zc(bytes)?;
+    Ok((value.to_vec(), rest))
 }
 
 /// ReadExactBytes reads a MessagePack 'bin'-encoded object off of 'b' into 'into' without copying more than len(into) bytes.
 pub fn read_exact_bytes<'a>(bytes: &'a [u8], into: &mut [u8]) -> Result<&'a [u8]> {
-    let (v, rest) = read_bytes_zc(bytes)?;
-    if v.len() != into.len() {
-        return Err(Error::new(ArrayError { wanted: into.len() as u32, got: v.len() as u32 }));
+    let (value, rest) = read_bytes_zc(bytes)?;
+    if value.len() != into.len() {
+        return Err(Error::new(ArrayError { wanted: into.len() as u32, got: value.len() as u32 }));
     }
-    into.copy_from_slice(v);
+    into.copy_from_slice(value);
     Ok(rest)
 }
 
@@ -82,37 +82,37 @@ pub fn read_bool_bytes(bytes: &[u8]) -> Result<(bool, &[u8])> {
     match bytes[0] {
         0xc3 => Ok((true, &bytes[1..])),
         0xc2 => Ok((false, &bytes[1..])),
-        o => Err(type_err(Type::BoolType, o)),
+        other => Err(type_err(Type::BoolType, other)),
     }
 }
 
 /// ReadIntBytes attempts to read a signed integer (any width) off of 'b'.
 pub fn read_int64_bytes(bytes: &[u8]) -> Result<(i64, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    if l & 0x80 == 0 {
-        return Ok((l as i64, &bytes[1..]));
+    let lead = bytes[0];
+    if lead & 0x80 == 0 {
+        return Ok((lead as i64, &bytes[1..]));
     }
-    if l & 0xe0 == 0xe0 {
-        return Ok(((l as i8) as i64, &bytes[1..]));
+    if lead & 0xe0 == 0xe0 {
+        return Ok(((lead as i8) as i64, &bytes[1..]));
     }
-    match l {
-        0xd0..=0xd3 => read_int_item(bytes, l),
+    match lead {
+        0xd0..=0xd3 => read_int_item(bytes, lead),
         0xcc..=0xcf => {
-            let (u, rest) = read_uint_item(bytes, l)?;
-            if u > i64::MAX as u64 {
-                return Err(Error::new(IntOverflow { value: u as i64, failed_bitsize: 64 }));
+            let (unsigned, rest) = read_uint_item(bytes, lead)?;
+            if unsigned > i64::MAX as u64 {
+                return Err(Error::new(IntOverflow { value: unsigned as i64, failed_bitsize: 64 }));
             }
-            Ok((u as i64, rest))
+            Ok((unsigned as i64, rest))
         }
-        _ => Err(type_err(Type::IntType, l)),
+        _ => Err(type_err(Type::IntType, lead)),
     }
 }
 
 /// The signed integer item (int8..int64, marker `l` in 0xd0..=0xd3) at the start of 'b' and the bytes after it.
 #[inline]
-fn read_int_item(bytes: &[u8], l: u8) -> Result<(i64, &[u8])> {
-    match l {
+fn read_int_item(bytes: &[u8], lead: u8) -> Result<(i64, &[u8])> {
+    match lead {
         0xd0 => {
             need(bytes, 2)?;
             Ok(((bytes[1] as i8) as i64, &bytes[2..]))
@@ -134,8 +134,8 @@ fn read_int_item(bytes: &[u8], l: u8) -> Result<(i64, &[u8])> {
 
 /// The unsigned integer item (uint8..uint64, marker `l` in 0xcc..=0xcf) at the start of 'b' and the bytes after it.
 #[inline]
-fn read_uint_item(bytes: &[u8], l: u8) -> Result<(u64, &[u8])> {
-    match l {
+fn read_uint_item(bytes: &[u8], lead: u8) -> Result<(u64, &[u8])> {
+    match lead {
         0xcc => {
             need(bytes, 2)?;
             Ok((bytes[1] as u64, &bytes[2..]))
@@ -178,12 +178,12 @@ pub fn read_int8_bytes(bytes: &[u8]) -> Result<(i8, &[u8])> {
 /// ReadUint64Bytes reads an unsigned integer (any width) off of 'b'.
 pub fn read_uint64_bytes(bytes: &[u8]) -> Result<(u64, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    if l & 0x80 == 0 {
-        return Ok((l as u64, &bytes[1..]));
+    let lead = bytes[0];
+    if lead & 0x80 == 0 {
+        return Ok((lead as u64, &bytes[1..]));
     }
-    match l {
-        0xcc..=0xcf => read_uint_item(bytes, l),
+    match lead {
+        0xcc..=0xcf => read_uint_item(bytes, lead),
         0xd0..=0xd3 => {
             let (i, rest) = read_int64_bytes(bytes)?;
             if i < 0 {
@@ -191,8 +191,8 @@ pub fn read_uint64_bytes(bytes: &[u8]) -> Result<(u64, &[u8])> {
             }
             Ok((i as u64, rest))
         }
-        _ if l & 0xe0 == 0xe0 => Err(Error::new(UintBelowZero { value: (l as i8) as i64 })),
-        _ => Err(type_err(Type::UintType, l)),
+        _ if lead & 0xe0 == 0xe0 => Err(Error::new(UintBelowZero { value: (lead as i8) as i64 })),
+        _ => Err(type_err(Type::UintType, lead)),
     }
 }
 
@@ -201,19 +201,19 @@ pub fn read_uint_bytes(bytes: &[u8]) -> Result<(u64, &[u8])> {
 }
 
 pub fn read_uint32_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
-    let (u, rest) = read_uint64_bytes(bytes)?;
-    if u > u32::MAX as u64 {
-        return Err(Error::new(UintOverflow { value: u, failed_bitsize: 32 }));
+    let (unsigned, rest) = read_uint64_bytes(bytes)?;
+    if unsigned > u32::MAX as u64 {
+        return Err(Error::new(UintOverflow { value: unsigned, failed_bitsize: 32 }));
     }
-    Ok((u as u32, rest))
+    Ok((unsigned as u32, rest))
 }
 
 pub fn read_uint8_bytes(bytes: &[u8]) -> Result<(u8, &[u8])> {
-    let (u, rest) = read_uint64_bytes(bytes)?;
-    if u > u8::MAX as u64 {
-        return Err(Error::new(UintOverflow { value: u, failed_bitsize: 8 }));
+    let (unsigned, rest) = read_uint64_bytes(bytes)?;
+    if unsigned > u8::MAX as u64 {
+        return Err(Error::new(UintOverflow { value: unsigned, failed_bitsize: 8 }));
     }
-    Ok((u as u8, rest))
+    Ok((unsigned as u8, rest))
 }
 
 /// ReadFloat64Bytes reads a float64 (a float32 is widened) off of 'b'.
@@ -228,7 +228,7 @@ pub fn read_float64_bytes(bytes: &[u8]) -> Result<(f64, &[u8])> {
             need(bytes, 5)?;
             Ok((f32::from_bits(be32(&bytes[1..])) as f64, &bytes[5..]))
         }
-        o => Err(type_err(Type::Float64Type, o)),
+        other => Err(type_err(Type::Float64Type, other)),
     }
 }
 
@@ -240,7 +240,7 @@ pub fn read_float32_bytes(bytes: &[u8]) -> Result<(f32, &[u8])> {
             need(bytes, 5)?;
             Ok((f32::from_bits(be32(&bytes[1..])), &bytes[5..]))
         }
-        o => Err(type_err(Type::Float32Type, o)),
+        other => Err(type_err(Type::Float32Type, other)),
     }
 }
 
@@ -257,8 +257,8 @@ pub fn read_time_bytes(bytes: &[u8]) -> Result<(Timestamp, &[u8])> {
     }
     let sec = be64(&bytes[3..]) as i64;
     let nsec = be32(&bytes[11..]);
-    let t = chrono::DateTime::<chrono::Utc>::from_timestamp(sec, nsec).ok_or_else(|| anyhow!("msgp: invalid time"))?;
-    Ok((Timestamp(t), &bytes[15..]))
+    let time = chrono::DateTime::<chrono::Utc>::from_timestamp(sec, nsec).ok_or_else(|| anyhow!("msgp: invalid time"))?;
+    Ok((Timestamp(time), &bytes[15..]))
 }
 
 pub(super) fn skip_n(bytes: &[u8], n: usize) -> Result<&[u8]> {
@@ -280,8 +280,8 @@ pub(super) fn skip_depth(bytes: &[u8], depth: usize) -> Result<&[u8]> {
         return Err(Error::new(RecursionError));
     }
     need(bytes, 1)?;
-    let l = bytes[0];
-    match l {
+    let lead = bytes[0];
+    match lead {
         0x00..=0x7f | 0xe0..=0xff | 0xc0 | 0xc2 | 0xc3 => Ok(&bytes[1..]),
         0x80..=0x8f | 0xde | 0xdf => {
             let (n, rest) = read_map_header_bytes(bytes)?;
@@ -299,10 +299,10 @@ pub(super) fn skip_depth(bytes: &[u8], depth: usize) -> Result<&[u8]> {
             let (size, rest) = read_bin_header(bytes)?;
             skip_n(rest, size)
         }
-        0xc7..=0xc9 => skip_ext(bytes, l),
-        _ => match fixed_item_len(l) {
+        0xc7..=0xc9 => skip_ext(bytes, lead),
+        _ => match fixed_item_len(lead) {
             Some(n) => skip_n(bytes, n),
-            None => Err(anyhow!("msgp: unknown prefix byte 0x{l:02x}")),
+            None => Err(anyhow!("msgp: unknown prefix byte 0x{lead:02x}")),
         },
     }
 }
@@ -363,8 +363,8 @@ pub fn append_nil(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
-pub fn append_bool(mut bytes: Vec<u8>, t: bool) -> Vec<u8> {
-    bytes.push(if t { 0xc3 } else { 0xc2 });
+pub fn append_bool(mut bytes: Vec<u8>, value: bool) -> Vec<u8> {
+    bytes.push(if value { 0xc3 } else { 0xc2 });
     bytes
 }
 

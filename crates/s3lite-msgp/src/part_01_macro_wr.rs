@@ -3,8 +3,8 @@ use super::*;
 
 macro_rules! wr {
     ($self:ident, $f:ident ( $($a:expr_2021),* )) => {{
-        let b = std::mem::take(&mut $self.buf);
-        $self.buf = $f(b, $($a),*);
+        let buffer = std::mem::take(&mut $self.buf);
+        $self.buf = $f(buffer, $($a),*);
         $self.maybe_flush()
     }};
 }
@@ -201,9 +201,9 @@ pub fn wrap_error(err: Error, ctx: &[&str]) -> Error {
     match err.downcast::<WrappedError>() {
         Ok(mut w) => {
             // ctx given at the outer level precedes the context from deeper levels.
-            let mut c: Vec<String> = ctx.iter().map(std::string::ToString::to_string).collect();
-            c.extend(w.ctx.drain(..));
-            w.ctx = c;
+            let mut path: Vec<String> = ctx.iter().map(std::string::ToString::to_string).collect();
+            path.extend(w.ctx.drain(..));
+            w.ctx = path;
             Error::new(w)
         }
         Err(err) => Error::new(WrappedError { cause: err, ctx: ctx.iter().map(std::string::ToString::to_string).collect() }),
@@ -253,23 +253,23 @@ pub(crate) fn next_type(bytes: &[u8]) -> Type {
     if bytes.is_empty() {
         return Type::InvalidType;
     }
-    let t = get_type(bytes[0]);
-    if t == Type::ExtensionType {
+    let kind = get_type(bytes[0]);
+    if kind == Type::ExtensionType {
         // extension -1 is time, 5 is msgp time
         if let Some(et) = extension_type(bytes)
             && (et == 5 || et == -1) {
                 return Type::TimeType;
             }
     }
-    t
+    kind
 }
 
 pub(super) fn extension_type(bytes: &[u8]) -> Option<i8> {
     match bytes.first()? {
-        0xd4..=0xd8 => bytes.get(1).map(|v| *v as i8),
-        0xc7 => bytes.get(2).map(|v| *v as i8),
-        0xc8 => bytes.get(3).map(|v| *v as i8),
-        0xc9 => bytes.get(5).map(|v| *v as i8),
+        0xd4..=0xd8 => bytes.get(1).map(|byte| *byte as i8),
+        0xc7 => bytes.get(2).map(|byte| *byte as i8),
+        0xc8 => bytes.get(3).map(|byte| *byte as i8),
+        0xc9 => bytes.get(5).map(|byte| *byte as i8),
         _ => None,
     }
 }
@@ -321,11 +321,11 @@ pub fn read_map_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
 /// does not hold the entries yet.
 pub(super) fn read_map_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    if l & 0xf0 == 0x80 {
-        return Ok(((l & 0x0f) as u32, &bytes[1..]));
+    let lead = bytes[0];
+    if lead & 0xf0 == 0x80 {
+        return Ok(((lead & 0x0f) as u32, &bytes[1..]));
     }
-    match l {
+    match lead {
         0xde => {
             need(bytes, 3)?;
             Ok((be16(&bytes[1..]) as u32, &bytes[3..]))
@@ -334,7 +334,7 @@ pub(super) fn read_map_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
             need(bytes, 5)?;
             Ok((be32(&bytes[1..]), &bytes[5..]))
         }
-        _ => Err(type_err(Type::MapType, l)),
+        _ => Err(type_err(Type::MapType, lead)),
     }
 }
 
@@ -348,11 +348,11 @@ pub fn read_array_header_bytes(bytes: &[u8]) -> Result<(u32, &[u8])> {
 /// ReadArrayHeaderRaw is ReadArrayHeaderBytes without the count check (streaming Reader).
 pub(super) fn read_array_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    if l & 0xf0 == 0x90 {
-        return Ok(((l & 0x0f) as u32, &bytes[1..]));
+    let lead = bytes[0];
+    if lead & 0xf0 == 0x90 {
+        return Ok(((lead & 0x0f) as u32, &bytes[1..]));
     }
-    match l {
+    match lead {
         0xdc => {
             need(bytes, 3)?;
             Ok((be16(&bytes[1..]) as u32, &bytes[3..]))
@@ -361,7 +361,7 @@ pub(super) fn read_array_header_raw(bytes: &[u8]) -> Result<(u32, &[u8])> {
             need(bytes, 5)?;
             Ok((be32(&bytes[1..]), &bytes[5..]))
         }
-        _ => Err(type_err(Type::ArrayType, l)),
+        _ => Err(type_err(Type::ArrayType, lead)),
     }
 }
 
@@ -375,23 +375,23 @@ fn bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<(u32, &[u8])> {
 
 pub(super) fn read_str_header(bytes: &[u8], allow_bin: bool) -> Result<(usize, &[u8])> {
     need(bytes, 1)?;
-    let l = bytes[0];
-    if l & 0xe0 == 0xa0 {
-        return Ok(((l & 0x1f) as usize, &bytes[1..]));
+    let lead = bytes[0];
+    if lead & 0xe0 == 0xa0 {
+        return Ok(((lead & 0x1f) as usize, &bytes[1..]));
     }
-    match l {
-        0xd9 | 0xc4 if l == 0xd9 || allow_bin => {
+    match lead {
+        0xd9 | 0xc4 if lead == 0xd9 || allow_bin => {
             need(bytes, 2)?;
             Ok((bytes[1] as usize, &bytes[2..]))
         }
-        0xda | 0xc5 if l == 0xda || allow_bin => {
+        0xda | 0xc5 if lead == 0xda || allow_bin => {
             need(bytes, 3)?;
             Ok((be16(&bytes[1..]) as usize, &bytes[3..]))
         }
-        0xdb | 0xc6 if l == 0xdb || allow_bin => {
+        0xdb | 0xc6 if lead == 0xdb || allow_bin => {
             need(bytes, 5)?;
             Ok((be32(&bytes[1..]) as usize, &bytes[5..]))
         }
-        _ => Err(type_err(Type::StrType, l)),
+        _ => Err(type_err(Type::StrType, lead)),
     }
 }

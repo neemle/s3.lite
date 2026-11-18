@@ -13,7 +13,7 @@ pub use readahead::ReadAhead;
 /// on both methods): what an object stream owned by several holders needs. The native form is an `AsyncRead` that is
 /// closed by dropping it; this trait is what is left of Go's `io.ReadCloser` until the holders are rewritten.
 pub trait ReadCloser: Send + Sync {
-    fn read_into(&self, p: &mut [u8]) -> anyhow::Result<usize>;
+    fn read_into(&self, buffer: &mut [u8]) -> anyhow::Result<usize>;
     fn close(&self) -> anyhow::Result<()>;
 }
 
@@ -87,10 +87,10 @@ where
         let got = match source.read(&mut buffer[..want]).await {
             Ok(0) => return (copied, Ok(false)),
             Ok(got) => got,
-            Err(e) => return (copied, Err(e)),
+            Err(error) => return (copied, Err(error)),
         };
-        if let Err(e) = destination.write_all(&buffer[..got]).await {
-            return (copied, Err(e));
+        if let Err(error) = destination.write_all(&buffer[..got]).await {
+            return (copied, Err(error));
         }
         copied += got as u64;
     }

@@ -18,8 +18,8 @@ use super::*;
 // Quoting unconditionally rather than only when required keeps the two cases
 // from diverging: libpq treats 'localhost' and localhost identically, so there
 // is nothing to gain by deciding per value which form to emit.
-pub fn quote_conn_param(v: &str) -> String {
-    "'".to_string() + &v.replace('\\', "\\\\").replace('\'', "\\'") + "'"
+pub fn quote_conn_param(value: &str) -> String {
+    "'".to_string() + &value.replace('\\', "\\\\").replace('\'', "\\'") + "'"
 }
 
 // The libpq keyword/value connection string: the configured one, or one made of the separate settings.
@@ -101,13 +101,13 @@ pub fn validate_psql_table_name(name: &str) -> Result<()> {
     // normalize the name to letters, digits, _ or $
     let mut valid = true;
     let mut cleaned = String::new();
-    for r in name.chars() {
-        if r.is_alphabetic() {
+    for character in name.chars() {
+        if character.is_alphabetic() {
             cleaned.push('a');
-        } else if r.is_numeric() {
+        } else if character.is_numeric() {
             cleaned.push('0');
-        } else if r == '_' || r == '$' {
-            cleaned.push(r);
+        } else if character == '_' || character == '$' {
+            cleaned.push(character);
         } else {
             valid = false;
             // return -1: dropped

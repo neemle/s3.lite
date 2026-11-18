@@ -14,23 +14,23 @@ impl StorageRESTClient {
         let mut options = options;
         // Ensure remote has the same disk ID.
         options.disk_id = client.disk_id.read().clone();
-        let b = options.marshal_msg(Vec::new()).map_err(to_storage_err)?;
+        let bytes = options.marshal_msg(Vec::new()).map_err(to_storage_err)?;
 
-        let mut state = client.grid_conn.new_stream(ctx.clone(), grid::HANDLER_WALK_DIR, &b).await.map_err(to_storage_err)?;
+        let mut state = client.grid_conn.new_stream(ctx.clone(), grid::HANDLER_WALK_DIR, &bytes).await.map_err(to_storage_err)?;
         let mut wr = wr;
         // Results takes a sync callback: forward frames through a channel to the async writer.
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
         let results_fut = async {
-            let r = state.results(|inb: Vec<u8>| sender.send(inb).map_err(|e| anyhow::Error::msg(e.to_string()))).await;
+            let result = state.results(|inb: Vec<u8>| sender.send(inb).map_err(|error| anyhow::Error::msg(error.to_string()))).await;
             drop(sender);
-            r
+            result
         };
-        let (r, wres) = tokio::join!(results_fut, write_frames(&mut receiver, &mut wr));
-        let r = match (r, wres) {
-            (Ok(()), Err(e)) => Err(e),
-            (r, _) => r,
+        let (result, wres) = tokio::join!(results_fut, write_frames(&mut receiver, &mut wr));
+        let result = match (result, wres) {
+            (Ok(()), Err(error)) => Err(error),
+            (result, _) => result,
         };
-        r.map_err(to_storage_err)
+        result.map_err(to_storage_err)
     }
 }
 

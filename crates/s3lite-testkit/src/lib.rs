@@ -12,11 +12,11 @@ pub fn catch_panic<R>(f: impl FnOnce() -> R) -> Result<R, String> {
 
 /// Best-effort text of a panic payload (`&str` and `String` payloads; anything else is named).
 pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-    if let Some(s) = payload.downcast_ref::<&str>() {
-        return (*s).to_string();
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        return (*message).to_string();
     }
-    if let Some(s) = payload.downcast_ref::<String>() {
-        return s.clone();
+    if let Some(message) = payload.downcast_ref::<String>() {
+        return message.clone();
     }
     "non-string panic payload".to_string()
 }
@@ -43,7 +43,7 @@ mod tests {
 
     #[test]
     fn names_other_payloads() {
-        let r = catch_panic(|| -> u8 { std::panic::panic_any(42_u32) });
-        assert_eq!(r, Err("non-string panic payload".to_string()));
+        let outcome = catch_panic(|| -> u8 { std::panic::panic_any(42_u32) });
+        assert_eq!(outcome, Err("non-string panic payload".to_string()));
     }
 }

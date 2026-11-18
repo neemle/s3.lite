@@ -230,22 +230,22 @@ fn mux_connect_error_ping_and_pong() {
     assert_eq!(hex(&e.marshal_msg(Vec::new()).unwrap()), "81a54572726f72a4626f6f6d");
 
     // pingMsg: map(1) "t" -> ext5 time (msg_gen.go:842-849)
-    let p = PingMsg { t: t0() };
+    let p = PingMsg { time: t0() };
     let b = p.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("81a174{}", T_EXT.replace(' ', "")));
     let mut back = PingMsg::default();
     back.unmarshal_msg(&b).unwrap();
-    assert_eq!(back.t, t0());
+    assert_eq!(back.time, t0());
 
     // pongMsg: map(3) "nf" bool, "e" nil or str (allownil), "t" time (msg_gen.go:996-1013)
-    let pong = PongMsg { not_found: true, err: None, t: t0() };
+    let pong = PongMsg { not_found: true, err: None, time: t0() };
     let b = pong.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("83a26e66c3a165c0a174{}", T_EXT.replace(' ', "")));
     let mut back = PongMsg::default();
     back.unmarshal_msg(&b).unwrap();
-    assert_eq!((back.not_found, back.err.clone(), back.t), (true, None, t0()));
+    assert_eq!((back.not_found, back.err.clone(), back.time), (true, None, t0()));
 
-    let pong = PongMsg { not_found: false, err: Some("x".to_string()), t: t0() };
+    let pong = PongMsg { not_found: false, err: Some("x".to_string()), time: t0() };
     let b = pong.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("83a26e66c2a165a178a174{}", T_EXT.replace(' ', "")));
     let mut back = PongMsg::default();
@@ -257,12 +257,12 @@ fn mux_connect_error_ping_and_pong() {
 fn time_before_the_epoch_and_go_zero_time() {
     // time.Time{} is year 1: seconds -62135596800 = 0xFFFFFFF1886E0900 (see DOS-83 inventory), nanoseconds 0.
     // The Rust "unset" time (UNIX_EPOCH) is written as that, and read back as UNIX_EPOCH.
-    let p = PingMsg { t: SystemTime::UNIX_EPOCH };
+    let p = PingMsg { time: SystemTime::UNIX_EPOCH };
     let b = p.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), "81a174c70c05fffffff1886e090000000000");
-    let mut back = PingMsg { t: t0() };
+    let mut back = PingMsg { time: t0() };
     back.unmarshal_msg(&b).unwrap();
-    assert_eq!(back.t, SystemTime::UNIX_EPOCH);
+    assert_eq!(back.time, SystemTime::UNIX_EPOCH);
 }
 
 #[test]
@@ -406,7 +406,7 @@ fn merged_message_layout() {
 fn connection_level_ping_frame() {
     // connection.go writeStream: pingFrame = message{Op: OpPing, DeadlineMS: connPingInterval (10000 ms), Payload: pingMsg}
     // without base flags (so no CRC), MuxID 0.
-    let ping = PingMsg { t: t0() }.marshal_msg(Vec::new()).unwrap();
+    let ping = PingMsg { time: t0() }.marshal_msg(Vec::new()).unwrap();
     assert_eq!(ping.len(), 18);
     let frame = Message { op: OP_PING, deadline_ms: CONN_PING_INTERVAL.as_millis() as u32, payload: Some(ping.clone()), ..Default::default() };
     let b = frame.marshal_msg(Vec::new()).unwrap();

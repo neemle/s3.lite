@@ -155,7 +155,7 @@ fn check_target_state(target: &Arc<dyn event::Target>, must_be_online: bool) -> 
     let error = match active {
         Ok(true) => return Ok(()),
         Ok(false) => err_targets_offline(),
-        Err(e) => e,
+        Err(error) => error,
     };
     Err(anyhow!("error ({}): {}", target.id(), error))
 }
@@ -211,17 +211,17 @@ pub async fn fetch_sub_sys_targets(
     let root_c_as = transport_root_c_as(&transport);
 
     match sub_sys {
-        config::NOTIFY_AMQP_SUB_SYS => collect_enabled(get_notify_amqp(sub)?, |a| a.enable, new_amqp_target),
-        config::NOTIFY_ES_SUB_SYS => collect_enabled(get_notify_es(sub, transport)?, |a| a.enable, new_elasticsearch_target),
-        config::NOTIFY_KAFKA_SUB_SYS => collect_enabled(get_notify_kafka(sub)?, |a| a.enable, |id, mut a| {
-            a.tls.root_c_as = root_c_as.clone();
-            new_kafka_target(id, a)
+        config::NOTIFY_AMQP_SUB_SYS => collect_enabled(get_notify_amqp(sub)?, |args| args.enable, new_amqp_target),
+        config::NOTIFY_ES_SUB_SYS => collect_enabled(get_notify_es(sub, transport)?, |args| args.enable, new_elasticsearch_target),
+        config::NOTIFY_KAFKA_SUB_SYS => collect_enabled(get_notify_kafka(sub)?, |args| args.enable, |id, mut args| {
+            args.tls.root_c_as = root_c_as.clone();
+            new_kafka_target(id, args)
         }),
-        config::NOTIFY_MQTT_SUB_SYS => collect_enabled(get_notify_mqtt(sub, root_c_as.clone())?, |a| a.enable, |id, mut a| {
-            a.root_c_as = root_c_as.clone();
-            new_mqtt_target(id, a)
+        config::NOTIFY_MQTT_SUB_SYS => collect_enabled(get_notify_mqtt(sub, root_c_as.clone())?, |args| args.enable, |id, mut args| {
+            args.root_c_as = root_c_as.clone();
+            new_mqtt_target(id, args)
         }),
-        config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, |a| a.enable, new_my_sql_target),
+        config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, |args| args.enable, new_my_sql_target),
         _ => fetch_store_targets(ctx, sub, sub_sys, transport, root_c_as),
     }
 }
@@ -235,12 +235,12 @@ fn fetch_store_targets(
     root_c_as: Option<Vec<u8>>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
     match sub_sys {
-        config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, |a| a.enable, new_nats_target),
-        config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, |a| a.enable, new_nsq_target),
-        config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, |a| a.enable, new_postgre_sql_target),
-        config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, |a| a.enable, new_redis_target),
-        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |a| a.enable, |id, a| {
-            Ok(target::new_webhook_target(ctx.clone(), id, a, Arc::new(log_once_if), transport.clone().map(Arc::new))?)
+        config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, |args| args.enable, new_nats_target),
+        config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, |args| args.enable, new_nsq_target),
+        config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, |args| args.enable, new_postgre_sql_target),
+        config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, |args| args.enable, new_redis_target),
+        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |args| args.enable, |id, args| {
+            Ok(target::new_webhook_target(ctx.clone(), id, args, Arc::new(log_once_if), transport.clone().map(Arc::new))?)
         }),
         _ => Ok(Vec::new()),
     }
@@ -263,8 +263,8 @@ pub async fn fetch_enabled_targets(
     let target_list = event::new_target_list(&s3lite_ctx::Ctx::from(ctx));
     for sub_sys in config::NOTIFY_SUB_SYSTEMS.to_slice() {
         let targets = fetch_sub_sys_targets(ctx, cfg, &sub_sys, transport.clone()).await?;
-        for t in targets {
-            target_list.add_entry(vec![t])?;
+        for target in targets {
+            target_list.add_entry(vec![target])?;
         }
     }
     Ok(target_list)
@@ -272,18 +272,18 @@ pub async fn fetch_enabled_targets(
 
 // DefaultNotificationKVS - default notification list of kvs.
 pub static DEFAULT_NOTIFICATION_KVS: LazyLock<HashMap<String, KVS>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(config::NOTIFY_AMQP_SUB_SYS.to_string(), DEFAULT_AMQPKVS.clone());
-    m.insert(config::NOTIFY_KAFKA_SUB_SYS.to_string(), DEFAULT_KAFKA_KVS.clone());
-    m.insert(config::NOTIFY_MQTT_SUB_SYS.to_string(), DEFAULT_MQTTKVS.clone());
-    m.insert(config::NOTIFY_MY_SQL_SUB_SYS.to_string(), DEFAULT_MY_SQLKVS.clone());
-    m.insert(config::NOTIFY_NATS_SUB_SYS.to_string(), DEFAULT_NATSKVS.clone());
-    m.insert(config::NOTIFY_NSQ_SUB_SYS.to_string(), DEFAULT_NSQKVS.clone());
-    m.insert(config::NOTIFY_POSTGRES_SUB_SYS.to_string(), DEFAULT_POSTGRES_KVS.clone());
-    m.insert(config::NOTIFY_REDIS_SUB_SYS.to_string(), DEFAULT_REDIS_KVS.clone());
-    m.insert(config::NOTIFY_WEBHOOK_SUB_SYS.to_string(), DEFAULT_WEBHOOK_KVS.clone());
-    m.insert(config::NOTIFY_ES_SUB_SYS.to_string(), DEFAULT_ESKVS.clone());
-    m
+    let mut map = HashMap::new();
+    map.insert(config::NOTIFY_AMQP_SUB_SYS.to_string(), DEFAULT_AMQPKVS.clone());
+    map.insert(config::NOTIFY_KAFKA_SUB_SYS.to_string(), DEFAULT_KAFKA_KVS.clone());
+    map.insert(config::NOTIFY_MQTT_SUB_SYS.to_string(), DEFAULT_MQTTKVS.clone());
+    map.insert(config::NOTIFY_MY_SQL_SUB_SYS.to_string(), DEFAULT_MY_SQLKVS.clone());
+    map.insert(config::NOTIFY_NATS_SUB_SYS.to_string(), DEFAULT_NATSKVS.clone());
+    map.insert(config::NOTIFY_NSQ_SUB_SYS.to_string(), DEFAULT_NSQKVS.clone());
+    map.insert(config::NOTIFY_POSTGRES_SUB_SYS.to_string(), DEFAULT_POSTGRES_KVS.clone());
+    map.insert(config::NOTIFY_REDIS_SUB_SYS.to_string(), DEFAULT_REDIS_KVS.clone());
+    map.insert(config::NOTIFY_WEBHOOK_SUB_SYS.to_string(), DEFAULT_WEBHOOK_KVS.clone());
+    map.insert(config::NOTIFY_ES_SUB_SYS.to_string(), DEFAULT_ESKVS.clone());
+    map
 });
 
 // legacyNATSUserCredentialsKey is the NATS user credentials env var name, which
@@ -312,9 +312,9 @@ pub fn check_valid_notification_keys_for_sub_sys(sub_sys: &str, tgt: &HashMap<St
         if tname != config::DEFAULT {
             sub_sys_target = sub_sys.to_string() + config::SUB_SYSTEM_SEPARATOR + tname;
         }
-        let (v, ok) = kv.lookup(config::ENABLE);
+        let (value, ok) = kv.lookup(config::ENABLE);
         if ok
-            && v == config::ENABLE_ON {
+            && value == config::ENABLE_ON {
                 config::check_valid_keys(&sub_sys_target, kv, valid_kvs, &deprecated_keys)?;
             }
     }
@@ -353,7 +353,7 @@ macro_rules! impl_event_target {
         impl event::Target for $t {
             fn id(&self) -> event::TargetID { <$t>::id(self) }
             fn is_active(&self) -> Result<bool> { <$t>::is_active(self) }
-            fn save(&self, e: event::Event) -> Result<()> { <$t>::save(self, e) }
+            fn save(&self, event: event::Event) -> Result<()> { <$t>::save(self, event) }
             fn send_from_store(&self, key: crate::internal::store::Key) -> Result<()> { <$t>::send_from_store(self, key) }
             fn close(&self) -> Result<()> { <$t>::close(self) }
             fn store(&self) -> Option<&dyn crate::internal::store::Store<event::Event>> { <$t>::store(self) }

@@ -8,14 +8,14 @@ use crate::prelude::*;
 pub fn open_file_direct_io(file_path: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
     // TODO(port): github.com/ncw/directio.OpenFile (adds O_DIRECT on linux)
     use std::os::unix::fs::OpenOptionsExt;
-    let mut o = std::fs::OpenOptions::new();
+    let mut options = std::fs::OpenOptions::new();
     let flag = flag | libc::O_DIRECT;
-    o.custom_flags(flag).mode(perm);
-    o.read(true);
+    options.custom_flags(flag).mode(perm);
+    options.read(true);
     if flag & (libc::O_WRONLY | libc::O_RDWR) != 0 {
-        o.write(true);
+        options.write(true);
     }
-    Ok(o.open(file_path)?)
+    Ok(options.open(file_path)?)
 }
 
 // DisableDirectIO - disables directio mode.
@@ -27,8 +27,8 @@ pub fn disable_direct_io(f: &std::fs::File) -> Result<()> {
         return Err(std::io::Error::last_os_error().into());
     }
     let flag = flag & !libc::O_DIRECT;
-    let r = unsafe { libc::fcntl(fd, libc::F_SETFL, flag) };
-    if r < 0 {
+    let result = unsafe { libc::fcntl(fd, libc::F_SETFL, flag) };
+    if result < 0 {
         return Err(std::io::Error::last_os_error().into());
     }
     Ok(())

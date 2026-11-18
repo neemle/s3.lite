@@ -13,8 +13,8 @@ impl MuxClient {
         // Listen for client messages.
         if !self.forward_requests(err_resp, requests, &mut ping_timer).await {
             // Drain requests.
-            while let Ok(r) = requests.try_recv() {
-                put_byte_buffer(r);
+            while let Ok(request) = requests.try_recv() {
+                put_byte_buffer(request);
             }
             return;
         }
@@ -116,8 +116,8 @@ impl MuxClient {
         msg.set_zero_payload_flag();
         let payload = msg.payload.clone();
         let error = self.send(msg);
-        if let Some(p) = payload {
-            put_byte_buffer(p);
+        if let Some(bytes) = payload {
+            put_byte_buffer(bytes);
         }
         let Err(error) = error else {
             return true;
@@ -146,13 +146,13 @@ impl MuxClient {
                     }
                     continue; // goto sendReq
                 }
-                p = async {
+                outcome = async {
                     match &out_block {
                         Some(ob) => ob.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget).ok(),
                         None => futures::future::pending::<Option<()>>().await,
                     }
                 } => {
-                    let _ = p;
+                    let _ = outcome;
                     return true;
                 }
             }
@@ -176,28 +176,28 @@ impl MuxClient {
     // response will send handleIncoming response to client.
     // may never block.
     // Should return whether the next call would block.
-    pub fn response(&self, seq: u32, mut r: Response) {
+    pub fn response(&self, seq: u32, mut response: Response) {
         if DEBUG_REQS {
             println!("{} {} RESP", self.mux_id.load(Ordering::SeqCst), self.parent.string());
         }
         if DEBUG_PRINT {
-            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.mux_id.load(Ordering::SeqCst), seq, r.msg.as_ref().map(std::vec::Vec::len).unwrap_or(0), r.err);
+            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.mux_id.load(Ordering::SeqCst), seq, response.msg.as_ref().map(std::vec::Vec::len).unwrap_or(0), response.err);
         }
         if !self.check_seq(seq) {
             if DEBUG_REQS {
                 println!("{} {} CHECKSEQ FAIL {} {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), self.recv_seq.load(Ordering::SeqCst), seq);
             }
-            if let Some(m) = r.msg.take() {
-                put_byte_buffer(m);
+            if let Some(message) = response.msg.take() {
+                put_byte_buffer(message);
             }
-            r.msg = None;
-            r.err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
-            self.add_response(r);
+            response.msg = None;
+            response.err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
+            self.add_response(response);
             return;
         }
         self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         // keep the payload to recycle it if the response could not be delivered
-        let _ok = self.add_response(r);
+        let _ok = self.add_response(response);
         // (Go: if !ok { PutByteBuffer(r.Msg) }; payload ownership moved into addResponse)
     }
 
@@ -241,8 +241,8 @@ impl MuxClient {
     pub fn pong(&self, message: PongMsg) {
         if message.not_found || message.err.is_some() {
             let mut error = anyhow!("remote terminated call");
-            if let Some(e) = &message.err {
-                error = anyhow!("remove pong failed: {e:?}");
+            if let Some(failure) = &message.err {
+                error = anyhow!("remove pong failed: {failure:?}");
             }
             self.add_response(Response { err: Some(error), msg: None });
             return;
@@ -252,15 +252,15 @@ impl MuxClient {
 
     // addResponse will add a response to the response channel.
     // This function will never block
-    pub(crate) fn add_response(&self, r: Response) -> bool {
+    pub(crate) fn add_response(&self, response: Response) -> bool {
         let mut state = self.resp_mu.lock();
         if state.closed {
             return false;
         }
-        let has_err = r.err.is_some();
+        let has_err = response.err.is_some();
         let sent = match &state.resp_wait {
-            Some(sender) => sender.try_send(r),
-            None => Err(r),
+            Some(sender) => sender.try_send(response),
+            None => Err(response),
         };
         if sent.is_ok() {
             if has_err {
@@ -290,7 +290,7 @@ impl MuxClient {
             println!("closing outgoing mux {}", self.mux_id.load(Ordering::SeqCst));
         }
         let mut state = match self.resp_mu.try_lock() {
-            Some(g) => g,
+            Some(value) => value,
             None => {
                 // Cancel before locking - will unblock any pending sends.
                 self.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));

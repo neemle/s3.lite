@@ -10,38 +10,38 @@ use super::*;
 /// Conversion of the concrete adapter into whatever the caller wants (`Box<dyn Read + Send>`,
 /// `Box<dyn AsyncRead + Send + Unpin>`, `Box<dyn AsyncWrite + Send + Unpin>`, the adapter itself, ...).
 pub trait FromDare<T> {
-    fn from_dare(t: T) -> Self;
+    fn from_dare(source: T) -> Self;
 }
 
 impl<R> FromDare<DareReader<R>> for DareReader<R> {
-    fn from_dare(t: DareReader<R>) -> Self {
-        t
+    fn from_dare(reader: DareReader<R>) -> Self {
+        reader
     }
 }
 impl<R: Read + Send + 'static> FromDare<DareReader<R>> for Box<dyn Read + Send> {
-    fn from_dare(t: DareReader<R>) -> Self {
-        Box::new(t)
+    fn from_dare(reader: DareReader<R>) -> Self {
+        Box::new(reader)
     }
 }
 impl<R: AsyncRead + Send + Unpin + 'static> FromDare<DareReader<R>> for Box<dyn AsyncRead + Send + Unpin> {
-    fn from_dare(t: DareReader<R>) -> Self {
-        Box::new(t)
+    fn from_dare(reader: DareReader<R>) -> Self {
+        Box::new(reader)
     }
 }
 
 impl<W> FromDare<DareWriter<W>> for DareWriter<W> {
-    fn from_dare(t: DareWriter<W>) -> Self {
-        t
+    fn from_dare(writer: DareWriter<W>) -> Self {
+        writer
     }
 }
 impl<W: Write + Send + 'static> FromDare<DareWriter<W>> for Box<dyn Write + Send> {
-    fn from_dare(t: DareWriter<W>) -> Self {
-        Box::new(t)
+    fn from_dare(writer: DareWriter<W>) -> Self {
+        Box::new(writer)
     }
 }
 impl<W: AsyncWrite + Send + Unpin + 'static> FromDare<DareWriter<W>> for Box<dyn AsyncWrite + Send + Unpin> {
-    fn from_dare(t: DareWriter<W>) -> Self {
-        Box::new(t)
+    fn from_dare(writer: DareWriter<W>) -> Self {
+        Box::new(writer)
     }
 }
 
@@ -181,15 +181,15 @@ impl std::fmt::Display for Algorithm {
 }
 
 impl Serialize for Algorithm {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(self.name())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
     }
 }
 
 impl<'de> Deserialize<'de> for Algorithm {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        match s.as_str() {
+        let text = String::deserialize(deserializer)?;
+        match text.as_str() {
             "AES-256-GCM" | "AES_256_GCM" => Ok(Algorithm::Aes256Gcm),
             "ChaCha20Poly1305" | "CHACHA20_POLY1305" | "ChaCha20-Poly1305" => Ok(Algorithm::ChaCha20Poly1305),
             other => Err(serde::de::Error::custom(format!("sio: unknown algorithm '{other}'"))),
@@ -244,8 +244,8 @@ impl Stream {
 /// supplied associated data, the sealed empty message is the 16 byte tag.
 fn stream_header(aead: &AEAD, nonce: &[u8], ad: Option<&[u8]>) -> ([u8; 8], Vec<u8>) {
     let mut n = [0u8; 8];
-    let l = std::cmp::min(8, nonce.len());
-    n[..l].copy_from_slice(&nonce[..l]);
+    let length = std::cmp::min(8, nonce.len());
+    n[..length].copy_from_slice(&nonce[..length]);
     let mut n0 = [0u8; 12];
     n0[..8].copy_from_slice(&n);
     let tag = aead.seal(&n0, ad.unwrap_or(&[]), &[]);
@@ -285,8 +285,8 @@ impl<R: Read> StreamReader<R> {
 
     pub(super) fn step(&mut self) {
         let in_chunk = if self.encrypt { self.buf_size } else { self.buf_size + TAG_SIZE };
-        if let Err(e) = self.fill(in_chunk) {
-            self.err = Some(e);
+        if let Err(error) = self.fill(in_chunk) {
+            self.err = Some(error);
             return;
         }
         let (chunk, last): (Vec<u8>, bool) = if self.pending.len() > in_chunk {
@@ -297,8 +297,8 @@ impl<R: Read> StreamReader<R> {
         let nonce = self.chunk_nonce();
         let mut ad_frag = self.ad.clone();
         ad_frag[0] = if last { 0x80 } else { 0x00 };
-        if let Err(e) = self.transform(&nonce, &ad_frag, &chunk) {
-            self.err = Some(e);
+        if let Err(error) = self.transform(&nonce, &ad_frag, &chunk) {
+            self.err = Some(error);
             return;
         }
         self.counter = self.counter.wrapping_add(1);
@@ -339,8 +339,8 @@ impl<R: Read> StreamReader<R> {
     /// Moves what has been produced into `dst`.
     fn copy_out(&mut self, destination: &mut [u8]) -> usize {
         let n = std::cmp::min(destination.len(), self.out.len());
-        for (i, b) in self.out.drain(..n).enumerate() {
-            destination[i] = b;
+        for (i, byte) in self.out.drain(..n).enumerate() {
+            destination[i] = byte;
         }
         n
     }
@@ -352,8 +352,8 @@ impl<R: Read> Read for StreamReader<R> {
             if !self.out.is_empty() {
                 return Ok(self.copy_out(destination));
             }
-            if let Some(e) = self.err {
-                return Err(io_err(e));
+            if let Some(error) = self.err {
+                return Err(io_err(error));
             }
             if self.finished {
                 return Ok(0);
@@ -400,17 +400,17 @@ impl<W: Write> StreamWriter<W> {
 }
 
 impl<W: Write> Write for StreamWriter<W> {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         if self.closed {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "sio: write on closed writer"));
         }
-        self.buf.extend_from_slice(p);
+        self.buf.extend_from_slice(buffer);
         while self.buf.len() > self.buf_size {
             let rest = self.buf.split_off(self.buf_size);
             let frag = std::mem::replace(&mut self.buf, rest);
             self.seal(&frag, false)?;
         }
-        Ok(p.len())
+        Ok(buffer.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {

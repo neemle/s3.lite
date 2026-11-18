@@ -69,8 +69,8 @@ impl MQTTArgs {
         if !self.enable {
             return Ok(());
         }
-        let u = xnet::parse_url(&self.broker.string())?;
-        match u.scheme.as_str() {
+        let url = xnet::parse_url(&self.broker.string())?;
+        match url.scheme.as_str() {
             "ws" | "wss" | "tcp" | "ssl" | "tls" | "tcps" => {}
             _ => {
                 return Err(anyhow!("unknown protocol in broker address"));
@@ -134,7 +134,7 @@ impl MQTTTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
@@ -169,7 +169,7 @@ impl MQTTTarget {
         match client.client.try_publish(self.args.topic.clone(), qos, false, data) {
             Ok(()) => Ok(()),
             Err(rumqttc::ClientError::TryRequest(_)) => Err(store::StoreError::NotConnected.into()),
-            Err(e) => Err(e.into()),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -181,7 +181,7 @@ impl MQTTTarget {
         self.check_active()?;
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(error) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.

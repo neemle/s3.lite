@@ -42,12 +42,12 @@ fn integers_are_minimal_twos_complement() {
         (i64::MAX, "02087fffffffffffffff"),
         (i64::MIN, "02088000000000000000"),
     ];
-    for (v, want) in cases {
-        assert_eq!(hex(&enc_int(TAG_INTEGER, v)), want, "{}", v);
-        let enc = enc_int(TAG_INTEGER, v);
-        let (e, rest) = decode_elem(&enc).unwrap();
+    for (input, want) in cases {
+        assert_eq!(hex(&enc_int(TAG_INTEGER, input)), want, "{}", input);
+        let enc = enc_int(TAG_INTEGER, input);
+        let (element, rest) = decode_elem(&enc).unwrap();
         assert!(rest.is_empty());
-        assert_eq!(e.int().unwrap(), v, "round trip of {}", v);
+        assert_eq!(element.int().unwrap(), input, "round trip of {}", input);
     }
     assert_eq!(hex(&enc_int(TAG_ENUMERATED, 2)), "0a0102");
     assert_eq!(hex(&enc_bool(true)), "0101ff");
@@ -108,9 +108,9 @@ fn runes_are_decoded_by_byte_offset() {
 fn hex_pairs_name_the_first_bad_byte() {
     assert_eq!(hex_pair(b'4', b'1').unwrap(), 0x41);
     assert_eq!(hex_pair(b'F', b'f').unwrap(), 0xff);
-    for (h, l, shown) in [(b'g', b'1', "U+0067 'g'"), (b'1', b'g', "U+0067 'g'"), (b'z', b'z', "U+007A 'z'"), (0x01, b'0', "U+0001"), (b'0', 0xe9, "U+00E9"), (0x7f, b'0', "U+007F")] {
-        let e = hex_pair(h, l).unwrap_err().to_string();
-        assert!(e.ends_with(&format!("invalid byte: {}", shown)), "{}", e);
+    for (high, low, shown) in [(b'g', b'1', "U+0067 'g'"), (b'1', b'g', "U+0067 'g'"), (b'z', b'z', "U+007A 'z'"), (0x01, b'0', "U+0001"), (b'0', 0xe9, "U+00E9"), (0x7f, b'0', "U+007F")] {
+        let error = hex_pair(high, low).unwrap_err().to_string();
+        assert!(error.ends_with(&format!("invalid byte: {}", shown)), "{}", error);
     }
 }
 

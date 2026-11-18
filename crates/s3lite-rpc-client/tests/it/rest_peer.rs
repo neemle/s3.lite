@@ -60,7 +60,7 @@ async fn verify_binary_sends_url_hex_sum_release_info_and_the_body() {
     let u = s3lite_urlkit::parse_text("https://dl.example.test/s3lite").unwrap();
     let body = s3lite_http::internal::rest::RequestBody::Buffer(bytes::Bytes::from_static(b"binary-bytes"));
 
-    c.verify_binary(&gctx(), &u, &[0xab, 0xcd], "release-1", body)
+    c.verify_binary(&gctx(), &BinaryRelease { url: &u, sha256_sum: &[0xab, 0xcd], release_info: "release-1" }, body)
         .await
         .unwrap();
 
@@ -98,7 +98,7 @@ async fn a_refused_connection_is_reported_as_peer_not_reachable() {
 
 #[tokio::test]
 async fn a_missing_client_is_not_reachable_either() {
-    let error = PeerRESTClient::call_with_context_opt(None, &gctx(), PEER_REST_METHOD_HEALTH, PeerRequest { values: None, body: None, length: -1 })
+    let error = PeerRESTClient::call_with_context_opt(None, &gctx(), PEER_REST_METHOD_HEALTH, PeerRequest::empty())
         .await
         .err()
         .unwrap();

@@ -20,7 +20,7 @@ async fn with_timeout<T>(ctx: &Ctx, fut: impl std::future::Future<Output = Resul
     let timeout_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
     let _cancel = scopeguard::guard((), |_| timeout_ctx.cancel());
     tokio::select! {
-        r = fut => r,
+        result = fut => result,
         _ = timeout_ctx.cancelled() => Err(anyhow::Error::new(timeout_ctx.err().unwrap_or(s3lite_ctx::CtxError::DeadlineExceeded))),
     }
 }

@@ -90,8 +90,8 @@ pub(crate) fn recycle_func<RT: RoundTripper>(new_rt: Arc<dyn Fn() -> RT + Send +
     if r_any.as_recycler().is_some() {
         return (
             new_rt,
-            Arc::new(|mut r: RT| {
-                if let Some(rc) = r.as_recycler() {
+            Arc::new(|mut round_tripper: RT| {
+                if let Some(rc) = round_tripper.as_recycler() {
                     rc.recycle();
                 }
             }),
@@ -105,8 +105,8 @@ pub(crate) fn recycle_func<RT: RoundTripper>(new_rt: Arc<dyn Fn() -> RT + Send +
     let pool2 = pool.clone();
     (
         Arc::new(move || pool.get_value()),
-        Arc::new(move |r: RT| {
-            pool2.put(r);
+        Arc::new(move |round_tripper: RT| {
+            pool2.put(round_tripper);
         }),
     )
 }
@@ -114,11 +114,11 @@ pub(crate) fn recycle_func<RT: RoundTripper>(new_rt: Arc<dyn Fn() -> RT + Send +
 // NewSingleHandler creates a typed handler that can provide Marshal/Unmarshal.
 // Use Register to register a server handler.
 // Use Call to initiate a clientside call.
-pub fn new_single_handler<Req: RoundTripper, Resp: RoundTripper>(h: HandlerID, new_req: Arc<dyn Fn() -> Req + Send + Sync>, new_resp: Arc<dyn Fn() -> Resp + Send + Sync>) -> SingleHandler<Req, Resp> {
+pub fn new_single_handler<Req: RoundTripper, Resp: RoundTripper>(handler_id: HandlerID, new_req: Arc<dyn Fn() -> Req + Send + Sync>, new_resp: Arc<dyn Fn() -> Resp + Send + Sync>) -> SingleHandler<Req, Resp> {
     let (nr, rr) = recycle_func::<Req>(new_req.clone());
     let (nrs, rrs) = recycle_func::<Resp>(new_resp);
-    let mut s = SingleHandler::<Req, Resp> {
-        id: h,
+    let mut handler = SingleHandler::<Req, Resp> {
+        id: handler_id,
         shared_resp: false,
         call_reuse_req: false,
         ignore_nil_conn: false,
@@ -128,23 +128,23 @@ pub fn new_single_handler<Req: RoundTripper, Resp: RoundTripper>(h: HandlerID, n
         recycle_resp: rrs,
     };
     if new_req().as_recycler().is_some() {
-        s.call_reuse_req = true;
+        handler.call_reuse_req = true;
     }
-    s
+    handler
 }
 
 impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     // PutResponse will accept a response for reuse.
     // This can be used by a caller to recycle a response after receiving it from a Call.
-    pub fn put_response(&self, r: Resp) {
-        (self.recycle_resp)(r)
+    pub fn put_response(&self, response: Resp) {
+        (self.recycle_resp)(response)
     }
 
     // AllowCallRequestPool indicates it is safe to reuse the request
     // on the client side, meaning the request is recycled/pooled when a request is sent.
     // CAREFUL: This should only be used when there are no pointers, slices that aren't freshly constructed.
-    pub fn allow_call_request_pool(mut self, b: bool) -> Self {
-        self.call_reuse_req = b;
+    pub fn allow_call_request_pool(mut self, allow: bool) -> Self {
+        self.call_reuse_req = allow;
         self
     }
 
@@ -184,10 +184,10 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
 
     // Register a handler for a Req -> Resp roundtrip.
     // Requests are automatically recycled.
-    pub fn register_handler(&self, m: &Manager, handle: Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>, subroute: &[&str]) -> Result<()> {
+    pub fn register_handler(&self, manager: &Manager, handle: Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>, subroute: &[&str]) -> Result<()> {
         // (Go: h.newReq == nil / h.newResp == nil checks; always set in Rust)
-        let h = self.clone();
-        m.register_single_handler(self.id, Arc::new(move |payload: Vec<u8>| h.serve(&handle, payload)), subroute)
+        let handler = self.clone();
+        manager.register_single_handler(self.id, Arc::new(move |payload: Vec<u8>| handler.serve(&handle, payload)), subroute)
     }
 
     // Unmarshals the request, runs the handler on it and marshals its response.
@@ -200,8 +200,8 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         let error = request.unmarshal_msg(&payload).map(|_| ());
         if let Err(error) = error {
             put_byte_buffer(payload);
-            let r = RemoteErr(error.to_string());
-            return (None, Some(r));
+            let remote_error = RemoteErr(error.to_string());
+            return (None, Some(remote_error));
         }
         let (response, rerr) = handle(&mut request);
         (self.recycle_req)(request);
@@ -217,8 +217,8 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         }
         match res {
             Err(error) => {
-                let r = RemoteErr(error.to_string());
-                (None, Some(r))
+                let remote_error = RemoteErr(error.to_string());
+                (None, Some(remote_error))
             }
             Ok(payload) => (Some(payload), None),
         }
@@ -227,11 +227,11 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     // Call the remote with the request and return the response.
     // The response should be returned with PutResponse when no error.
     // If no deadline is set, a 1-minute deadline is added.
-    pub async fn call(&self, ctx: Ctx, c: Option<&dyn Requester>, req: Req) -> Result<Resp>
+    pub async fn call(&self, ctx: Ctx, requester: Option<&dyn Requester>, req: Req) -> Result<Resp>
     where
         Resp: Default,
     {
-        let Some(c) = c else {
+        let Some(requester) = requester else {
             if self.ignore_nil_conn {
                 return Ok(Resp::default());
             }
@@ -240,20 +240,20 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         let payload = req.marshal_msg(get_byte_buffer_cap(req.msgsize()))?;
         let ctx = with_trace_param(ctx, &req);
         // defer h.recycleReq(req) when callReuseReq (done below after Request returns)
-        let res = c.request(ctx, self.id, &payload).await;
+        let res = requester.request(ctx, self.id, &payload).await;
         put_byte_buffer(payload);
         if self.call_reuse_req {
             (self.recycle_req)(req);
         }
         let res = res?;
-        let mut r = self.new_response();
-        let error = r.unmarshal_msg(&res).map(|_| ());
+        let mut response = self.new_response();
+        let error = response.unmarshal_msg(&res).map(|_| ());
         put_byte_buffer(res); // defer PutByteBuffer(res)
         if let Err(error) = error {
-            self.put_response(r);
+            self.put_response(response);
             return Err(error);
         }
-        Ok(r)
+        Ok(response)
     }
 }
 
@@ -261,11 +261,11 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
 fn with_trace_param<Req: RoundTripper>(ctx: Ctx, request: &Req) -> Ctx {
     // switch any(req).(type)
     let req_any: &dyn Any = request;
-    if let Some(v) = req_any.downcast_ref::<MSS>() {
-        return ctx.with_value(TraceParam::MSS(v.clone()));
+    if let Some(map) = req_any.downcast_ref::<MSS>() {
+        return ctx.with_value(TraceParam::MSS(map.clone()));
     }
-    if let Some(v) = req_any.downcast_ref::<URLValues>() {
-        return ctx.with_value(TraceParam::URLValues(v.clone()));
+    if let Some(values) = req_any.downcast_ref::<URLValues>() {
+        return ctx.with_value(TraceParam::URLValues(values.clone()));
     }
     if req_any.is::<NoPayload>() || req_any.is::<Bytes>() {
         // do not need to trace nopayload and bytes payload
@@ -277,7 +277,7 @@ fn with_trace_param<Req: RoundTripper>(ctx: Ctx, request: &Req) -> Ctx {
 // Requester is able to send requests to a remote.
 #[async_trait::async_trait]
 pub trait Requester: Send + Sync {
-    async fn request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>>;
+    async fn request(&self, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>>;
 }
 
 // RemoteClient contains information about the caller.
@@ -345,33 +345,33 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> Clone for Str
 // newPayload can be nil. In that case payloads will always be nil.
 // newReq can be nil. In that case no input stream is expected and the handler will be called with nil 'in' channel.
 pub fn new_stream<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(
-    h: HandlerID,
+    handler_id: HandlerID,
     new_payload: Option<Arc<dyn Fn() -> Payload + Send + Sync>>,
     new_req: Option<Arc<dyn Fn() -> Req + Send + Sync>>,
     new_resp: Option<Arc<dyn Fn() -> Resp + Send + Sync>>,
 ) -> StreamTypeHandler<Payload, Req, Resp> {
     let Some(new_resp) = new_resp else { panic!("newResp missing in NewStream") };
 
-    let mut s = new_stream_handler::<Payload, Req, Resp>(h);
+    let mut handler = new_stream_handler::<Payload, Req, Resp>(handler_id);
     if let Some(new_req) = new_req {
-        Arc::get_mut(&mut s.req_pool).unwrap().new = Some(Box::new(move || new_req()));
+        Arc::get_mut(&mut handler.req_pool).unwrap().new = Some(Box::new(move || new_req()));
     } else {
-        s.in_capacity = 0;
+        handler.in_capacity = 0;
     }
-    Arc::get_mut(&mut s.resp_pool).unwrap().new = Some(Box::new(move || new_resp()));
-    s.with_payload = new_payload.is_some();
-    s.new_payload = new_payload;
-    s
+    Arc::get_mut(&mut handler.resp_pool).unwrap().new = Some(Box::new(move || new_resp()));
+    handler.with_payload = new_payload.is_some();
+    handler.new_payload = new_payload;
+    handler
 }
 
-pub(crate) fn new_stream_handler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(h: HandlerID) -> StreamTypeHandler<Payload, Req, Resp> {
+pub(crate) fn new_stream_handler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(handler_id: HandlerID) -> StreamTypeHandler<Payload, Req, Resp> {
     StreamTypeHandler {
         with_payload: false,
         out_capacity: 1,
         in_capacity: 1,
         req_pool: Arc::new(bpool::Pool::default()),
         resp_pool: Arc::new(bpool::Pool::default()),
-        id: h,
+        id: handler_id,
         new_payload: None,
         shared_response: false,
     }

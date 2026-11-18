@@ -57,58 +57,58 @@ pub fn err_disconnected() -> Error {
 
 // xsync.MapOf
 pub struct MapOf<K, V> {
-    pub m: parking_lot::RwLock<HashMap<K, V>>,
+    pub entries: parking_lot::RwLock<HashMap<K, V>>,
 }
 
 impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
     pub(crate) fn new_map_of_presized(n: usize) -> MapOf<K, V> {
-        MapOf { m: parking_lot::RwLock::new(HashMap::with_capacity(n)) }
+        MapOf { entries: parking_lot::RwLock::new(HashMap::with_capacity(n)) }
     }
     pub fn load(&self, k: &K) -> Option<V> {
-        self.m.read().get(k).cloned()
+        self.entries.read().get(k).cloned()
     }
-    pub fn store(&self, k: K, v: V) {
-        self.m.write().insert(k, v);
+    pub fn store(&self, k: K, value: V) {
+        self.entries.write().insert(k, value);
     }
     // returns (actual, loaded)
-    pub(crate) fn load_or_store(&self, k: K, v: V) -> (V, bool) {
-        let mut g = self.m.write();
-        if let Some(e) = g.get(&k) {
-            return (e.clone(), true);
+    pub(crate) fn load_or_store(&self, k: K, value: V) -> (V, bool) {
+        let mut guard = self.entries.write();
+        if let Some(existing) = guard.get(&k) {
+            return (existing.clone(), true);
         }
-        g.insert(k, v.clone());
-        (v, false)
+        guard.insert(k, value.clone());
+        (value, false)
     }
     pub(crate) fn load_or_compute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
-        let mut g = self.m.write();
-        if let Some(e) = g.get(&k) {
-            return (e.clone(), true);
+        let mut guard = self.entries.write();
+        if let Some(existing) = guard.get(&k) {
+            return (existing.clone(), true);
         }
-        let v = f();
-        g.insert(k, v.clone());
-        (v, false)
+        let value = f();
+        guard.insert(k, value.clone());
+        (value, false)
     }
     pub(crate) fn load_and_delete(&self, k: &K) -> (Option<V>, bool) {
-        let v = self.m.write().remove(k);
-        let loaded = v.is_some();
-        (v, loaded)
+        let value = self.entries.write().remove(k);
+        let loaded = value.is_some();
+        (value, loaded)
     }
     pub fn delete(&self, k: &K) {
-        self.m.write().remove(k);
+        self.entries.write().remove(k);
     }
     pub fn range(&self, mut f: impl FnMut(&K, &V) -> bool) {
-        let snap: Vec<(K, V)> = self.m.read().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        for (k, v) in snap.iter() {
-            if !f(k, v) {
+        let snap: Vec<(K, V)> = self.entries.read().iter().map(|(k, value)| (k.clone(), value.clone())).collect();
+        for (k, value) in snap.iter() {
+            if !f(k, value) {
                 break;
             }
         }
     }
     pub fn clear(&self) {
-        self.m.write().clear();
+        self.entries.write().clear();
     }
     pub fn size(&self) -> usize {
-        self.m.read().len()
+        self.entries.read().len()
     }
 }
 
@@ -120,9 +120,9 @@ pub struct WaitGroup {
 }
 
 impl WaitGroup {
-    pub fn add_entry(&self, d: i64) {
-        let v = self.n.fetch_add(d, Ordering::SeqCst) + d;
-        if v <= 0 {
+    pub fn add_entry(&self, delta: i64) {
+        let total = self.n.fetch_add(delta, Ordering::SeqCst) + delta;
+        if total <= 0 {
             self.notify.notify_waiters();
         }
     }
@@ -169,7 +169,7 @@ pub mod msgp {
         if bytes.is_empty() {
             return Err(anyhow!("msgp: too few bytes left to read object"));
         }
-        let (hdr, l) = match bytes[0] {
+        let (hdr, length) = match bytes[0] {
             0xc4 => {
                 if bytes.len() < 2 {
                     return Err(anyhow!("msgp: too few bytes left to read object"));
@@ -190,10 +190,10 @@ pub mod msgp {
             }
             _ => return Err(anyhow!("msgp: attempted to decode type not bin")),
         };
-        if bytes.len() < hdr + l {
+        if bytes.len() < hdr + length {
             return Err(anyhow!("msgp: too few bytes left to read object"));
         }
-        Ok((&bytes[hdr..hdr + l], &bytes[hdr + l..]))
+        Ok((&bytes[hdr..hdr + length], &bytes[hdr + length..]))
     }
 
     // AppendBytes appends a msgpack bin.
@@ -272,8 +272,8 @@ pub mod ws {
     }
 
     
-    pub(crate) fn new_frame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
-        Frame { header: Header { fin: fin, rsv: 0, op_code: op, masked: false, mask: [0; 4], length: p.len() as i64 }, payload: p }
+    pub(crate) fn new_frame<'a>(op: OpCode, fin: bool, payload: &'a mut [u8]) -> Frame<'a> {
+        Frame { header: Header { fin: fin, rsv: 0, op_code: op, masked: false, mask: [0; 4], length: payload.len() as i64 }, payload: payload }
     }
 
     // MaskFrameInPlace masks frame with a random mask.
@@ -286,8 +286,8 @@ pub mod ws {
     }
 
     pub fn cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
-        for (i, b) in payload.iter_mut().enumerate() {
-            *b ^= mask[(offset + i) % 4];
+        for (i, byte) in payload.iter_mut().enumerate() {
+            *byte ^= mask[(offset + i) % 4];
         }
     }
 
@@ -296,18 +296,18 @@ pub mod ws {
     async fn read_length<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n7: u8) -> std::io::Result<i64> {
         match n7 {
             126 => {
-                let mut b = [0u8; 2];
-                reader.read_exact(&mut b).await?;
-                Ok(u16::from_be_bytes(b) as i64)
+                let mut buffer = [0u8; 2];
+                reader.read_exact(&mut buffer).await?;
+                Ok(u16::from_be_bytes(buffer) as i64)
             }
             127 => {
-                let mut b = [0u8; 8];
-                reader.read_exact(&mut b).await?;
-                let l = u64::from_be_bytes(b);
-                if l > MAX_FRAME_LENGTH as u64 {
+                let mut buffer = [0u8; 8];
+                reader.read_exact(&mut buffer).await?;
+                let length = u64::from_be_bytes(buffer);
+                if length > MAX_FRAME_LENGTH as u64 {
                     return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "header length is unexpected"));
                 }
-                Ok(l as i64)
+                Ok(length as i64)
             }
             n => Ok(n as i64),
         }
@@ -317,15 +317,15 @@ pub mod ws {
     pub async fn read_header<R: tokio::io::AsyncRead + Unpin>(reader: &mut R) -> std::io::Result<Header> {
         let mut bytes = [0u8; 2];
         reader.read_exact(&mut bytes).await?;
-        let mut h = Header { fin: bytes[0] & 0x80 != 0, rsv: (bytes[0] & 0x70) >> 4, op_code: OpCode(bytes[0] & 0x0f), masked: bytes[1] & 0x80 != 0, mask: [0; 4], length: 0 };
-        h.length = read_length(reader, bytes[1] & 0x7f).await?;
-        if h.op_code.is_control() && h.length > MAX_CONTROL_LENGTH {
+        let mut header = Header { fin: bytes[0] & 0x80 != 0, rsv: (bytes[0] & 0x70) >> 4, op_code: OpCode(bytes[0] & 0x0f), masked: bytes[1] & 0x80 != 0, mask: [0; 4], length: 0 };
+        header.length = read_length(reader, bytes[1] & 0x7f).await?;
+        if header.op_code.is_control() && header.length > MAX_CONTROL_LENGTH {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control frame payload too large"));
         }
-        if h.masked {
-            reader.read_exact(&mut h.mask).await?;
+        if header.masked {
+            reader.read_exact(&mut header.mask).await?;
         }
-        Ok(h)
+        Ok(header)
     }
 
     // Websocket framing failures.

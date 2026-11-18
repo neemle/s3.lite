@@ -11,14 +11,14 @@ use crate::internal::logger::target::loggertypes as types;
 pub(crate) async fn init_kafka_targets(ctx: &Ctx, cfg_map: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
     let mut tgts: Vec<Arc<dyn Target>> = Vec::new();
     let mut errs: Vec<Error> = Vec::new();
-    for (_, l) in cfg_map.iter() {
-        if l.enabled {
-            let t = kafka::new(l.clone());
-            tgts.push(t.clone());
+    for (_, config) in cfg_map.iter() {
+        if config.enabled {
+            let target = kafka::new(config.clone());
+            tgts.push(target.clone());
 
-            let e = t.initialize(ctx).await;
-            if let Err(e) = e {
-                errs.push(e);
+            let outcome = target.initialize(ctx).await;
+            if let Err(error) = outcome {
+                errs.push(error);
             }
         }
     }
@@ -37,15 +37,15 @@ pub async fn update_audit_webhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Confi
 
 pub async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targets_list: &TargetsList) -> Vec<Error> {
     let (tgts, mut errs) = new_http_targets(cfgs);
-    let mut new_webhooks: Vec<Arc<dyn Target>> = tgts.iter().map(|t| t.clone() as Arc<dyn Target>).collect();
+    let mut new_webhooks: Vec<Arc<dyn Target>> = tgts.iter().map(|target| target.clone() as Arc<dyn Target>).collect();
 
     let (old_targets, others) = split_targets(&targets_list.get(), types::TARGET_HTTP);
     new_webhooks.extend(others);
 
     migrate_to_new_targets(&old_targets, &tgts);
 
-    for t in tgts.iter() {
-        let err = t.initialize(ctx).await;
+    for target in tgts.iter() {
+        let err = target.initialize(ctx).await;
         if let Err(err) = err {
             errs.push(err);
         }
@@ -65,7 +65,7 @@ fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Targ
     for (_, cfg) in cfgs.iter().filter(|(_, cfg)| cfg.enabled) {
         // NOTE(port): Go appends `t` even when http.New returned an error; we skip it here.
         match http::new(cfg.clone()) {
-            Ok(t) => tgts.push(t),
+            Ok(target) => tgts.push(target),
             Err(err) => errs.push(err),
         }
     }
@@ -76,7 +76,7 @@ fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Targ
 fn migrate_to_new_targets(old_targets: &[Arc<dyn Target>], tgts: &[Arc<http::Target>]) {
     for old in old_targets {
         let Some(current_tgt) = old.as_any().downcast_ref::<http::Target>() else { continue };
-        if let Some(new_tgt) = tgts.iter().find(|t| current_tgt.name() == t.name()) {
+        if let Some(new_tgt) = tgts.iter().find(|candidate| current_tgt.name() == candidate.name()) {
             current_tgt.assign_migrate_target(new_tgt.clone());
             http::create_or_adjust_global_buffer(current_tgt, new_tgt);
         }

@@ -44,20 +44,20 @@ impl Connection {
         let _ = drain.await;
     }
 
-    pub fn update_state(&self, s: State) {
+    pub fn update_state(&self, state: State) {
         let _l = self.conn_change_l.lock();
 
         // We may have reads that aren't locked, so update atomically.
         let got_state = self.state.load(Ordering::SeqCst);
-        if got_state == STATE_SHUTDOWN || got_state == s {
+        if got_state == STATE_SHUTDOWN || got_state == state {
             return;
         }
-        if s == STATE_CONNECTED {
+        if state == STATE_CONNECTED {
             self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         }
-        self.state.store(s, Ordering::SeqCst);
+        self.state.store(state, Ordering::SeqCst);
         if DEBUG_PRINT {
-            println!("{} updateState: {} -> {}", self.local, got_state, s);
+            println!("{} updateState: {} -> {}", self.local, got_state, state);
         }
         self.conn_change.notify_waiters();
     }
@@ -81,7 +81,7 @@ impl Connection {
 }
 
 pub(crate) fn unix_nano_now() -> i64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|elapsed| elapsed.as_nanos() as i64).unwrap_or(0)
 }
 
 impl Connection {
@@ -132,9 +132,9 @@ impl Connection {
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), connection, ctrl_w, closer.clone())).catch_unwind().await;
+        let result = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), connection, ctrl_w, closer.clone())).catch_unwind().await;
         // defer
-        if let Err(rec) = r {
+        if let Err(rec) = result {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
@@ -187,12 +187,12 @@ impl Connection {
                 message = Vec::new();
             }
 
-            let r = tokio::select! {
+            let result = tokio::select! {
                 _ = closer.close_ch.cancelled() => { return; }
                 _ = ctx.cancelled() => { return; }
-                r = self.read_data_into(&mut ws_reader, std::mem::take(&mut message), ws::OP_BINARY) => r,
+                result = self.read_data_into(&mut ws_reader, std::mem::take(&mut message), ws::OP_BINARY) => result,
             };
-            let Ok(read) = r.inspect_err(|error| log_read_error(&ctx, error)) else {
+            let Ok(read) = result.inspect_err(|error| log_read_error(&ctx, error)) else {
                 return;
             };
             message = read;
@@ -223,24 +223,24 @@ impl Connection {
     // Parses and handles one received websocket message (merged or not); false when the read loop has to stop.
     async fn handle_received(self: &Arc<Self>, ctx: &Ctx, msg: &[u8]) -> bool {
         // Parse the received message
-        let mut m = Message::default();
-        let Ok((sub_id, remain)) = m.parse(msg).inspect_err(|error| log_unless_net_down(ctx, "ws parse package", error)) else {
+        let mut message = Message::default();
+        let Ok((sub_id, remain)) = message.parse(msg).inspect_err(|error| log_unless_net_down(ctx, "ws parse package", error)) else {
             return false;
         };
         if DEBUG_PRINT {
-            println!("{} Got msg: {}", self.local, m);
+            println!("{} Got msg: {}", self.local, message);
         }
-        if m.op != OP_MERGED {
+        if message.op != OP_MERGED {
             self.in_messages.fetch_add(1, Ordering::SeqCst);
-            self.handle_msg(ctx, m, sub_id).await;
+            self.handle_msg(ctx, message, sub_id).await;
             return true;
         }
-        self.handle_merged(ctx, m, remain).await
+        self.handle_merged(ctx, message, remain).await
     }
 
     // Handle merged messages: m.Seq messages, each a msgp bin in `remain`.
-    async fn handle_merged(self: &Arc<Self>, ctx: &Ctx, mut m: Message, mut remain: &[u8]) -> bool {
-        let messages = m.seq as i64;
+    async fn handle_merged(self: &Arc<Self>, ctx: &Ctx, mut message: Message, mut remain: &[u8]) -> bool {
+        let messages = message.seq as i64;
         self.in_messages.fetch_add(messages, Ordering::SeqCst);
         for _ in 0..messages {
             if self.state.load(Ordering::SeqCst) != STATE_CONNECTED {
@@ -252,11 +252,11 @@ impl Connection {
             };
             remain = rem;
 
-            m.payload = None;
-            let Ok((sub_id, _)) = m.parse(next).inspect_err(|error| log_unless_net_down(ctx, "ws parse merged", error)) else {
+            message.payload = None;
+            let Ok((sub_id, _)) = message.parse(next).inspect_err(|error| log_unless_net_down(ctx, "ws parse merged", error)) else {
                 return false;
             };
-            let mm = std::mem::take(&mut m);
+            let mm = std::mem::take(&mut message);
             self.handle_msg(ctx, mm, sub_id).await;
         }
         true
@@ -273,9 +273,9 @@ impl Connection {
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
+        let result = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
         // defer
-        if let Err(rec) = r {
+        if let Err(rec) = result {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
@@ -301,14 +301,14 @@ impl Connection {
     pub(super) async fn write_buffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, connection: &Arc<tokio::sync::Mutex<W>>, buffer: &mut Vec<u8>) -> bool {
         // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
-        let r = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {
+        let result = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {
             let mut w = connection.lock().await;
             w.write_all(buffer).await
         })
         .await;
-        let err: Option<Error> = match r {
+        let err: Option<Error> = match result {
             Ok(Ok(())) => None,
-            Ok(Err(e)) => Some(e.into()),
+            Ok(Err(error)) => Some(error.into()),
             Err(_) => Some(anyhow!("i/o timeout")),
         };
         if let Some(err) = err {
@@ -327,21 +327,21 @@ impl Connection {
 }
 
 // Drops the messages queued for a connection that is being reset, so blocked senders can proceed.
-async fn drain_out_queue(c: Arc<Connection>, stop: CancellationToken) {
+async fn drain_out_queue(connection: Arc<Connection>, stop: CancellationToken) {
     while !stop.is_cancelled() {
-        if c.out_queue_tx.capacity() > 100 {
+        if connection.out_queue_tx.capacity() > 100 {
             // Queue is not full, wait a bit.
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         }
-        let Ok(mut receiver) = c.out_queue_rx.try_lock() else {
+        let Ok(mut receiver) = connection.out_queue_rx.try_lock() else {
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         };
         tokio::select! {
-            v = receiver.recv() => {
-                if let Some(v) = v {
-                    put_byte_buffer(v);
+            received = receiver.recv() => {
+                if let Some(item) = received {
+                    put_byte_buffer(item);
                 }
             }
             _ = stop.cancelled() => {
@@ -355,8 +355,8 @@ async fn drain_out_queue(c: Arc<Connection>, stop: CancellationToken) {
 fn log_read_error(ctx: &Ctx, err: &Error) {
     // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
     // reports it as UnexpectedEof ("early eof").
-    let closed = err.chain().any(|e| {
-        s3lite_errkit::find::<_, std::io::Error>(&e)
+    let closed = err.chain().any(|cause| {
+        s3lite_errkit::find::<_, std::io::Error>(&cause)
             .is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)
     });
     if !closed && !xnet::is_network_or_host_down(err, true) {

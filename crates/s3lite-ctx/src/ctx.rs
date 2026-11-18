@@ -120,10 +120,10 @@ impl Ctx {
                 .node
                 .slot
                 .as_ref()
-                .filter(|s| s.key == key)
-                .and_then(|s| s.val.downcast_ref::<V>());
-            if let Some(v) = hit {
-                return Some(v.clone());
+                .filter(|entry| entry.key == key)
+                .and_then(|entry| entry.val.downcast_ref::<V>());
+            if let Some(value) = hit {
+                return Some(value.clone());
             }
             current = ctx.node.parent.as_ref();
         }

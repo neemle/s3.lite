@@ -37,9 +37,9 @@ impl Done {
     }
 
     fn wait(&self) {
-        let mut g = self.flag.lock().unwrap();
-        while !*g {
-            g = self.cv.wait(g).unwrap();
+        let mut guard = self.flag.lock().unwrap();
+        while !*guard {
+            guard = self.cv.wait(guard).unwrap();
         }
     }
 }

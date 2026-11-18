@@ -7,9 +7,9 @@ use super::*;
 
 // NewJSONPool returns a new JSONPool.
 pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
-    let t = T::default();
+    let item = T::default();
     let mut size = 128;
-    match serde_json::to_vec(&t) {
+    match serde_json::to_vec(&item) {
         // NOTE: Go bug retained: `err != nil` then len(b) (b is empty on error).
         Err(_) => {
             size = 0;
@@ -25,9 +25,9 @@ pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> 
 impl<T: Default + Serialize + serde::de::DeserializeOwned> JSONPool<T> {
     pub fn new(&self) -> Box<T> {
         let zero = T::default();
-        if let Some(mut t) = self.pool.lock().pop() {
-            *t = zero;
-            return t;
+        if let Some(mut item) = self.pool.lock().pop() {
+            *item = zero;
+            return item;
         }
         Box::new(zero)
     }
@@ -36,19 +36,19 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned> JSONPool<T> {
     // No initial value is set.
     pub fn new_json(self: &Arc<Self>) -> JSON<T> {
         
-        JSON { p: self.clone(), val: None }
+        JSON { pool: self.clone(), val: None }
     }
 
     // NewJSONWith returns a new JSON with the provided value.
     pub fn new_json_with(self: &Arc<Self>, value: Box<T>) -> JSON<T> {
-        JSON { p: self.clone(), val: Some(value) }
+        JSON { pool: self.clone(), val: Some(value) }
     }
 }
 
 // JSON is a wrapper around a T object that can be serialized.
 // There is an internal value
 pub struct JSON<T> {
-    pub p: Arc<JSONPool<T>>,
+    pub pool: Arc<JSONPool<T>>,
     pub val: Option<Box<T>>,
 }
 
@@ -57,7 +57,7 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     // If not set yet, a new value is created.
     pub fn value(&mut self) -> &mut T {
         if self.val.is_none() {
-            self.val = Some(self.p.new());
+            self.val = Some(self.pool.new());
         }
         self.val.as_mut().unwrap()
     }
@@ -67,19 +67,19 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     pub fn value_or_zero(&self) -> T {
         match &self.val {
             None => T::default(),
-            Some(v) => (**v).clone(),
+            Some(value) => (**value).clone(),
         }
     }
 
     // Set the underlying value.
-    pub fn set(&mut self, v: Option<Box<T>>) {
-        self.val = v;
+    pub fn set(&mut self, value: Option<Box<T>>) {
+        self.val = value;
     }
 
     // Recycle the underlying value.
     pub fn recycle(&mut self) {
-        if let Some(v) = self.val.take() {
-            self.p.pool.lock().push(v);
+        if let Some(value) = self.val.take() {
+            self.pool.pool.lock().push(value);
         }
     }
 
@@ -89,9 +89,9 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
         let mut buffer = get_byte_buffer();
         buffer.truncate(0);
         // enc.Encode appends a trailing newline
-        let r = serde_json::to_writer(&mut buffer, &**value);
+        let result = serde_json::to_writer(&mut buffer, &**value);
         buffer.push(b'\n');
-        let res = match r {
+        let res = match result {
             Err(err) => Err(Error::from(err)),
             Ok(()) => Ok(msgp_append_bytes(bytes, &buffer)),
         };
@@ -103,31 +103,31 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     // Nil values are supported.
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
-            if let Some(v) = self.val.take() {
-                self.p.pool.lock().push(v);
+            if let Some(value) = self.val.take() {
+                self.pool.pool.lock().push(value);
             }
             self.val = None;
             return Ok(bytes);
         }
         let (value, bytes) = msgp_read_bytes_zc(bytes)?;
         if self.val.is_none() {
-            self.val = Some(self.p.new());
+            self.val = Some(self.pool.new());
         } else {
-            let t = T::default();
-            **self.val.as_mut().unwrap() = t;
+            let item = T::default();
+            **self.val.as_mut().unwrap() = item;
         }
         match serde_json::from_slice::<T>(value) {
-            Ok(v) => {
-                **self.val.as_mut().unwrap() = v;
+            Ok(value) => {
+                **self.val.as_mut().unwrap() = value;
                 Ok(bytes)
             }
-            Err(e) => Err(Error::from(e)),
+            Err(error) => Err(Error::from(error)),
         }
     }
 
     // Msgsize returns the size of an empty JSON object.
     pub fn msgsize(&self) -> usize {
-        self.p.empty_sz
+        self.pool.empty_sz
     }
 }
 
@@ -183,7 +183,7 @@ impl<T: RoundTripper> ArrayOf<T> {
     // New returns a new empty Array.
     pub fn new(self: &Arc<Self>) -> Array<T> {
         Array {
-            p: self.clone(),
+            pool: self.clone(),
             val: None,
         }
     }
@@ -191,7 +191,7 @@ impl<T: RoundTripper> ArrayOf<T> {
     // NewWith returns a new Array with the provided value (not copied).
     pub fn new_with(self: &Arc<Self>, value: Vec<T>) -> Array<T> {
         Array {
-            p: self.clone(),
+            pool: self.clone(),
             val: Some(value),
         }
     }
@@ -206,13 +206,13 @@ impl<T: RoundTripper> ArrayOf<T> {
         }
     }
 
-    pub(crate) fn put_a(&self, mut v: Vec<T>) {
+    pub(crate) fn put_a(&self, mut values: Vec<T>) {
         // var zero T // nil
-        for t in v.drain(..) {
-            self.e_pool.put(t);
+        for item in values.drain(..) {
+            self.e_pool.put(item);
         }
         // v = v[:0]; aPool.Put(&v)
-        self.a_pool.lock().push(v);
+        self.a_pool.lock().push(values);
     }
 
     pub(crate) fn new_e(&self) -> T {
@@ -222,7 +222,7 @@ impl<T: RoundTripper> ArrayOf<T> {
 
 // Array provides a wrapper for an underlying array of serializable objects.
 pub struct Array<T: RoundTripper> {
-    pub p: Arc<ArrayOf<T>>,
+    pub pool: Arc<ArrayOf<T>>,
     pub val: Option<Vec<T>>,
 }
 
@@ -231,8 +231,8 @@ impl<T: RoundTripper> Array<T> {
     pub fn msgsize(&self) -> usize {
         let Some(value) = &self.val else { return MSGP_NIL_SIZE };
         let mut size = MSGP_ARRAY_HEADER_SIZE;
-        for v in value.iter() {
-            size += v.msgsize();
+        for element in value.iter() {
+            size += element.msgsize();
         }
         size
     }
@@ -242,18 +242,18 @@ impl<T: RoundTripper> Array<T> {
     // If no value has been set yet, a new array is created.
     pub fn value(&mut self) -> &mut Vec<T> {
         if self.val.is_none() {
-            self.val = Some(self.p.new_a(10));
+            self.val = Some(self.pool.new_a(10));
         }
         self.val.as_mut().unwrap()
     }
 
     // Append a value to the underlying array.
     // The returned Array is always the same as the one called.
-    pub fn append(&mut self, v: Vec<T>) -> &mut Self {
+    pub fn append(&mut self, value: Vec<T>) -> &mut Self {
         if self.val.is_none() {
-            self.val = Some(self.p.new_a(v.len() as u32));
+            self.val = Some(self.pool.new_a(value.len() as u32));
         }
-        self.val.as_mut().unwrap().extend(v);
+        self.val.as_mut().unwrap().extend(value);
         self
     }
 
@@ -264,8 +264,8 @@ impl<T: RoundTripper> Array<T> {
 
     // Recycle the underlying value.
     pub fn recycle(&mut self) {
-        if let Some(v) = self.val.take() {
-            self.p.put_a(v);
+        if let Some(value) = self.val.take() {
+            self.pool.put_a(value);
         }
     }
 
@@ -276,8 +276,8 @@ impl<T: RoundTripper> Array<T> {
             return Err(anyhow!("array: length of array exceeds math.MaxUint32"));
         }
         let mut bytes = msgp_append_array_header(bytes, value.len() as u32);
-        for v in value.iter() {
-            bytes = v.marshal_msg(bytes)?;
+        for element in value.iter() {
+            bytes = element.marshal_msg(bytes)?;
         }
         Ok(bytes)
     }
@@ -286,22 +286,22 @@ impl<T: RoundTripper> Array<T> {
     // Nil values are supported.
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
-            if let Some(v) = self.val.take() {
-                self.p.put_a(v);
+            if let Some(value) = self.val.take() {
+                self.pool.put_a(value);
             }
             self.val = None;
             return Ok(bytes);
         }
-        let (l, mut bytes) = msgp_read_array_header_bytes(bytes)?;
+        let (length, mut bytes) = msgp_read_array_header_bytes(bytes)?;
         if self.val.is_none() {
-            self.val = Some(self.p.new_a(l));
+            self.val = Some(self.pool.new_a(length));
         } else {
             self.val.as_mut().unwrap().clear();
         }
-        for _ in 0..l {
-            let mut v = self.p.new_e();
-            bytes = v.unmarshal_msg(bytes)?;
-            self.val.as_mut().unwrap().push(v);
+        for _ in 0..length {
+            let mut element = self.pool.new_e();
+            bytes = element.unmarshal_msg(bytes)?;
+            self.val.as_mut().unwrap().push(element);
         }
         Ok(bytes)
     }
@@ -340,8 +340,8 @@ pub(crate) fn msgp_append_string(mut bytes: Vec<u8>, text: &str) -> Vec<u8> {
     bytes
 }
 
-pub(crate) fn msgp_append_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
-    rmp::encode::write_bin(&mut bytes, s).unwrap();
+pub(crate) fn msgp_append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
+    rmp::encode::write_bin(&mut bytes, data).unwrap();
     bytes
 }
 
@@ -373,8 +373,8 @@ pub(crate) fn msgp_read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
     if reader.len() < n {
         bail!("msgp: too short");
     }
-    let s = String::from_utf8(reader[..n].to_vec())?;
-    Ok((s, &reader[n..]))
+    let text = String::from_utf8(reader[..n].to_vec())?;
+    Ok((text, &reader[n..]))
 }
 
 pub(crate) fn msgp_read_nil_bytes(bytes: &[u8]) -> Result<&[u8]> {

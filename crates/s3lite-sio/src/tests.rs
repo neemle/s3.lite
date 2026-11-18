@@ -29,8 +29,8 @@ fn dec(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
 fn dare20_vectors() {
     let key: Vec<u8> = (0u8..32).collect();
     let mut rand = [0u8; 12];
-    for (i, b) in rand.iter_mut().enumerate() {
-        *b = 50 + i as u8;
+    for (i, byte) in rand.iter_mut().enumerate() {
+        *byte = 50 + i as u8;
     }
     let cfg = || Config { key: key.clone(), nonce: Some(rand), ..Default::default() };
     let mut out = Vec::new();

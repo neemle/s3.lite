@@ -10,13 +10,13 @@ fn eof_error() -> anyhow::Error {
     anyhow::Error::new(SyntaxError { msg: "EOF".to_string(), line: 0 })
 }
 
-fn strip_bom(d: &[u8]) -> &[u8] {
-    d.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(d)
+fn strip_bom(data: &[u8]) -> &[u8] {
+    data.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(data)
 }
 
 fn from_slice<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
-    let s = std::str::from_utf8(data).map_err(|e| syntax_error(format!("invalid UTF-8: {}", e)))?;
-    quick_xml::de::from_str::<T>(s).map_err(syntax_error)
+    let text = std::str::from_utf8(data).map_err(|error| syntax_error(format!("invalid UTF-8: {}", error)))?;
+    quick_xml::de::from_str::<T>(text).map_err(syntax_error)
 }
 
 /// Parse a whole XML document (a leading BOM is skipped, an empty input is an EOF syntax error).
@@ -69,8 +69,8 @@ pub fn root_name(data: &[u8]) -> Option<String> {
     loop {
         buffer.clear();
         match rd.read_event_into(&mut buffer).ok()? {
-            Event::Start(e) | Event::Empty(e) => {
-                let name = e.name().as_ref().to_owned();
+            Event::Start(element) | Event::Empty(element) => {
+                let name = element.name().as_ref().to_owned();
                 return Some(name.rsplit(':').next().unwrap_or(&name).to_string());
             }
             Event::Eof => return None,
@@ -88,29 +88,29 @@ mod tests {
     #[serde(rename = "Tagging")]
     struct T {
         #[serde(rename = "A", default)]
-        a: String,
+        text: String,
     }
 
     #[test]
     fn unmarshal_and_decode_first_agree() {
         let doc = b"\xEF\xBB\xBF<?xml version=\"1.0\"?><!-- c --><Tagging><A>x</A></Tagging>";
-        assert_eq!(unmarshal::<T>(doc).unwrap().a, "x");
-        assert_eq!(decode_first::<T>(doc).unwrap().a, "x");
+        assert_eq!(unmarshal::<T>(doc).unwrap().text, "x");
+        assert_eq!(decode_first::<T>(doc).unwrap().text, "x");
     }
 
     #[test]
     fn decode_first_ignores_trailing_content() {
         let doc = b"  <Tagging><A>x</A></Tagging><Other/>garbage";
-        assert_eq!(decode_first::<T>(doc).unwrap().a, "x");
+        assert_eq!(decode_first::<T>(doc).unwrap().text, "x");
         assert_eq!(decode_first::<T>(b"<Tagging/>").unwrap(), T::default());
     }
 
     #[test]
     fn empty_and_truncated_input() {
-        let e = decode_first::<T>(b"  ").unwrap_err();
-        assert_eq!(e.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
-        let e = unmarshal::<T>(b"").unwrap_err();
-        assert_eq!(e.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
+        let error = decode_first::<T>(b"  ").unwrap_err();
+        assert_eq!(error.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
+        let error = unmarshal::<T>(b"").unwrap_err();
+        assert_eq!(error.downcast_ref::<SyntaxError>().unwrap().msg, "EOF");
         assert!(decode_first::<T>(b"<Tagging><A>").is_err());
     }
 
@@ -125,10 +125,10 @@ mod tests {
 /// The text a quick-xml general reference event stands for: the reader delivers `&amp;`, `&#34;` and the like as
 /// `Event::GeneralRef` between the `Event::Text` pieces, where encoding/xml hands over one unescaped CharData. `&#34;` /
 /// `&#x22;` and the five predefined entities are text; an unknown entity or a bad number is an error text.
-pub fn ref_text(r: &quick_xml::events::BytesRef<'_>) -> std::result::Result<String, String> {
-    if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
-        return Ok(c.to_string());
+pub fn ref_text(bytes_ref: &quick_xml::events::BytesRef<'_>) -> std::result::Result<String, String> {
+    if let Some(character) = bytes_ref.resolve_char_ref().map_err(|error| error.to_string())? {
+        return Ok(character.to_string());
     }
-    let name = r.xml10_content();
-    quick_xml::escape::unescape(&format!("&{name};")).map(std::borrow::Cow::into_owned).map_err(|e| e.to_string())
+    let name = bytes_ref.xml10_content();
+    quick_xml::escape::unescape(&format!("&{name};")).map(std::borrow::Cow::into_owned).map_err(|error| error.to_string())
 }

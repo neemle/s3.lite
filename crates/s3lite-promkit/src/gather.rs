@@ -26,7 +26,7 @@ impl<G: Gather + ?Sized> Gather for std::sync::Arc<G> {
 
 /// Gathers every source and merges families of the same name (metrics appended, sorted by family name).
 pub fn gather_all(sources: &[&dyn Gather]) -> Vec<MetricFamily> {
-    merge(sources.iter().map(|g| g.gather()).collect())
+    merge(sources.iter().map(|gatherer| gatherer.gather()).collect())
 }
 
 /// Merges family lists: families of the same name get their metrics appended; the result is sorted by family name.
@@ -64,9 +64,9 @@ mod tests {
 
     #[test]
     fn merge_and_encode() {
-        let a = Fixed(vec![Sample::counter("x_total", "X help", 1.0).label("k", "v")]);
-        let b = Fixed(vec![Sample::counter("x_total", "X help", 2.0).label("k", "w"), Sample::gauge("y", "Y", 3.5)]);
-        let text = String::from_utf8(encode_text(&gather_all(&[&a, &b])).unwrap()).unwrap();
+        let first = Fixed(vec![Sample::counter("x_total", "X help", 1.0).label("k", "v")]);
+        let second = Fixed(vec![Sample::counter("x_total", "X help", 2.0).label("k", "w"), Sample::gauge("y", "Y", 3.5)]);
+        let text = String::from_utf8(encode_text(&gather_all(&[&first, &second])).unwrap()).unwrap();
         let want = "# HELP x_total X help\n# TYPE x_total counter\nx_total{k=\"v\"} 1\nx_total{k=\"w\"} 2\n# HELP y Y\n# TYPE y gauge\ny 3.5\n";
         assert_eq!(text, want);
     }

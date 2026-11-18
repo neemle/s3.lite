@@ -97,8 +97,8 @@ impl AlignedBuf {
             return AlignedBuf { ptr: std::ptr::NonNull::new(ALIGNED_BUF_ALIGN as *mut u8).unwrap(), len: 0 };
         }
         let layout = std::alloc::Layout::from_size_align(len, ALIGNED_BUF_ALIGN).expect("aligned block layout");
-        let p = unsafe { std::alloc::alloc_zeroed(layout) };
-        match std::ptr::NonNull::new(p) {
+        let pointer = unsafe { std::alloc::alloc_zeroed(layout) };
+        match std::ptr::NonNull::new(pointer) {
             Some(ptr) => AlignedBuf { ptr, len },
             None => std::alloc::handle_alloc_error(layout),
         }
@@ -113,9 +113,9 @@ impl Default for AlignedBuf {
 
 impl Clone for AlignedBuf {
     fn clone(&self) -> Self {
-        let mut b = AlignedBuf::new(self.len);
-        b.copy_from_slice(self);
-        b
+        let mut buffer = AlignedBuf::new(self.len);
+        buffer.copy_from_slice(self);
+        buffer
     }
 }
 

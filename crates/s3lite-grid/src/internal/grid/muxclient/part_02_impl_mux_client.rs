@@ -8,13 +8,13 @@ use super::*;
 impl MuxClient {
     // roundtrip performs a roundtrip, returning the first response.
     // This cannot be used concurrently.
-    pub async fn roundtrip(&self, h: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
+    pub async fn roundtrip(&self, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
         if self.init.load(Ordering::SeqCst) {
             return Err(anyhow!("mux client already used"));
         }
         self.init.store(true, Ordering::SeqCst);
         self.single_resp.store(true, Ordering::SeqCst);
-        let mut message = self.request_msg(h, request);
+        let mut message = self.request_msg(handler_id, request);
         let mut ch_rx = self.register_resp_wait()?;
         let mut ctx = self.ctx.clone();
 
@@ -35,11 +35,11 @@ impl MuxClient {
     }
 
     // The request message of a single roundtrip.
-    fn request_msg(&self, h: HandlerID, request: Vec<u8>) -> Message {
+    fn request_msg(&self, handler_id: HandlerID, request: Vec<u8>) -> Message {
         let mut msg = Message {
             op: OP_REQUEST,
             mux_id: self.mux_id.load(Ordering::SeqCst),
-            handler: h,
+            handler: handler_id,
             flags: self.base_flags | FLAG_EOF,
             payload: Some(request),
             deadline_ms: self.deadline.lock().as_millis() as u32,
@@ -71,22 +71,22 @@ impl MuxClient {
         }
         // Wait for response or context.
         tokio::select! {
-            v = ch_rx.recv() => self.single_result(v),
+            received = ch_rx.recv() => self.single_result(received),
             _ = ctx.cancelled() => Err(self.cancel_cause(ctx)),
         }
     }
 
-    fn single_result(&self, v: Option<Response>) -> Result<Vec<u8>> {
-        let Some(mut v) = v else {
+    fn single_result(&self, response: Option<Response>) -> Result<Vec<u8>> {
+        let Some(mut response) = response else {
             return Err(err_disconnected());
         };
-        if DEBUG_REQS && v.err.is_some() {
-            let error = v.err.take().unwrap();
-            v.err = Some(anyhow!("{} {} RESP ERR: {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), error));
+        if DEBUG_REQS && response.err.is_some() {
+            let error = response.err.take().unwrap();
+            response.err = Some(anyhow!("{} {} RESP ERR: {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), error));
         }
-        match v.err {
-            Some(e) => Err(e),
-            None => Ok(v.msg.unwrap_or_default()),
+        match response.err {
+            Some(error) => Err(error),
+            None => Ok(response.msg.unwrap_or_default()),
         }
     }
 
@@ -131,8 +131,8 @@ impl MuxClient {
             }
         }
         if msg.flags & FLAG_CR_CXXH3 != Flags(0) {
-            let h = xxhash_rust::xxh3::xxh3_64(&destination);
-            destination.extend_from_slice(&(h as u32).to_le_bytes());
+            let hash = xxhash_rust::xxh3::xxh3_64(&destination);
+            destination.extend_from_slice(&(hash as u32).to_le_bytes());
         }
         self.parent.send_sync(&self.ctx, destination)
     }
@@ -141,7 +141,7 @@ impl MuxClient {
     // 'requests' can be nil, in which case only req is sent as input.
     // It will however take less resources.
     // requests: (sender handed to the caller via Stream.Requests, receiver, capacity)
-    pub(crate) async fn request_stream(self: &Arc<Self>, h: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
+    pub(crate) async fn request_stream(self: &Arc<Self>, handler_id: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
         if self.init.load(Ordering::SeqCst) {
             return Err(anyhow!("mux client already used"));
         }
@@ -149,10 +149,10 @@ impl MuxClient {
         self.init.store(true, Ordering::SeqCst);
         let resp_tx = ChanTx::new(resp_tx);
         self.route_responses(&resp_tx)?;
-        self.grab_initial_block(requests.as_ref().map(|r| r.2));
+        self.grab_initial_block(requests.as_ref().map(|request| request.2));
 
         // Send...
-        self.send(self.stream_connect_msg(h, payload, requests.is_none()))?;
+        self.send(self.stream_connect_msg(handler_id, payload, requests.is_none()))?;
         if DEBUG_PRINT {
             println!("Connecting Mux {} ,to {}", self.mux_id.load(Ordering::SeqCst), self.parent.remote_host);
         }
@@ -163,16 +163,16 @@ impl MuxClient {
 
         // Spawn simple disconnect
         let Some((req_tx, req_rx, _)) = requests else {
-            let m = self.clone();
-            tokio::spawn(async move { m.handle_one_way_stream(response_ch, resp_rx).await });
+            let client = self.clone();
+            tokio::spawn(async move { client.handle_one_way_stream(response_ch, resp_rx).await });
             return Ok(self.new_stream(response_rx, None));
         };
 
         // Deliver responses and send unblocks back to the server.
-        let m = self.clone();
-        tokio::spawn(async move { m.handle_twoway_responses(response_ch, resp_rx).await });
-        let m = self.clone();
-        tokio::spawn(async move { m.handle_twoway_requests(resp_tx, req_rx).await });
+        let client = self.clone();
+        tokio::spawn(async move { client.handle_twoway_responses(response_ch, resp_rx).await });
+        let client = self.clone();
+        tokio::spawn(async move { client.handle_twoway_requests(resp_tx, req_rx).await });
 
         Ok(self.new_stream(response_rx, Some(req_tx)))
     }
@@ -188,10 +188,10 @@ impl MuxClient {
     }
 
     // The message that opens a stream; `eof` when the caller sends no requests.
-    fn stream_connect_msg(&self, h: HandlerID, payload: &[u8], eof: bool) -> Message {
+    fn stream_connect_msg(&self, handler_id: HandlerID, payload: &[u8], eof: bool) -> Message {
         let mut msg = Message {
             op: OP_CONNECT_MUX,
-            handler: h,
+            handler: handler_id,
             payload: Some(payload.to_vec()),
             deadline_ms: self.deadline.lock().as_millis() as u32,
             ..Default::default()
@@ -313,8 +313,8 @@ impl MuxClient {
         loop {
             tokio::select! {
                 permit = resp_handler.reserve() => {
-                    if let Some(p) = permit {
-                        p.send(resp.take().unwrap());
+                    if let Some(held) = permit {
+                        held.send(resp.take().unwrap());
                         self.unblock_server();
                     }
                     return true;
@@ -365,8 +365,8 @@ impl MuxClient {
         // Send new ping
         let error = self.send_locked(&mut state, Message { op: OP_PING, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() });
         drop(state);
-        if let Err(e) = error {
-            self.add_error_non_blocking_close(resp_handler, e);
+        if let Err(failure) = error {
+            self.add_error_non_blocking_close(resp_handler, failure);
             return false;
         }
         true
@@ -403,10 +403,10 @@ fn deliver_error_and_close(resp_handler: &ChanTx<Response>, send_err: Error) {
         Ok(()) => {
             resp_handler.close();
         }
-        Err(r) => {
+        Err(error) => {
             let rh = resp_handler.clone();
             tokio::spawn(async move {
-                let _ = rh.send(r).await;
+                let _ = rh.send(error).await;
                 rh.close();
             });
         }

@@ -4,9 +4,9 @@ use super::*;
 
 // Reads one varint off the front of `b`.
 fn read_varint_advance(bytes: &mut &[u8]) -> Result<i64> {
-    let (v, n) = read_varint(bytes).ok_or_else(err_corrupt)?;
+    let (value, n) = read_varint(bytes).ok_or_else(err_corrupt)?;
     *bytes = &bytes[n..];
-    Ok(v)
+    Ok(value)
 }
 
 // The delta-coded index offset `delta` resolved against the previous entry (None for the first one): the
@@ -58,8 +58,8 @@ impl Index {
             if latest.uncompressed_offset == uncompressed_offset {
                 // Uncompressed didn't change, don't add entry,
                 // but update start index.
-                let l = self.info.len();
-                self.info[l - 1].compressed_offset = compressed_offset;
+                let length = self.info.len();
+                self.info[length - 1].compressed_offset = compressed_offset;
                 return;
             }
             if latest.compressed_offset > compressed_offset || latest.uncompressed_offset > uncompressed_offset {
@@ -101,8 +101,8 @@ impl Index {
             if n == 0 {
                 return Ok((0, 0));
             }
-            let m = &self.info[n - 1];
-            return Ok((m.compressed_offset, m.uncompressed_offset));
+            let last = &self.info[n - 1];
+            return Ok((last.compressed_offset, last.uncompressed_offset));
         }
         let mut compressed_off = 0i64;
         let mut uncompressed_off = 0i64;
@@ -151,12 +151,12 @@ impl Index {
     // Add uncompressed offsets
     fn append_uncompressed_offsets(&self, bytes: &mut Vec<u8>) {
         for (index, info) in self.info.iter().enumerate() {
-            let mut v = info.uncompressed_offset;
+            let mut offset = info.uncompressed_offset;
             if index > 0 {
                 let previous = &self.info[index - 1];
-                v -= previous.uncompressed_offset + self.est_block_uncomp;
+                offset -= previous.uncompressed_offset + self.est_block_uncomp;
             }
-            append_varint(bytes, v);
+            append_varint(bytes, offset);
         }
     }
 
@@ -164,14 +164,14 @@ impl Index {
     fn append_compressed_offsets(&self, bytes: &mut Vec<u8>) {
         let mut c_predict = self.est_block_uncomp / 2;
         for (index, info) in self.info.iter().enumerate() {
-            let mut v = info.compressed_offset;
+            let mut offset = info.compressed_offset;
             if index > 0 {
                 let previous = &self.info[index - 1];
-                v -= previous.compressed_offset + c_predict;
+                offset -= previous.compressed_offset + c_predict;
                 // Update compressed size prediction, with half the error.
-                c_predict += v / 2;
+                c_predict += offset / 2;
             }
-            append_varint(bytes, v);
+            append_varint(bytes, offset);
         }
     }
 
@@ -208,11 +208,11 @@ impl Index {
     // The index fields after the header: the totals and the entry count (the entries are allocated, not read yet).
     // Returns the flag of whether the uncompressed offsets are stored.
     fn load_fields(&mut self, bytes: &mut &[u8]) -> Result<u8> {
-        let v = read_varint_advance(bytes)?;
-        if v < 0 {
+        let value = read_varint_advance(bytes)?;
+        if value < 0 {
             return Err(err_corrupt());
         }
-        self.total_uncompressed = v;
+        self.total_uncompressed = value;
         // Total compressed size is -1 when unknown (e.g. padded streams).
         self.total_compressed = read_varint_advance(bytes)?;
         self.est_block_uncomp = read_varint_advance(bytes)?;
@@ -238,7 +238,7 @@ impl Index {
     fn load_uncompressed_offsets(&mut self, bytes: &mut &[u8], has_uncompressed: u8) -> Result<()> {
         for index in 0..self.info.len() {
             let delta = if has_uncompressed != 0 { read_varint_advance(bytes)? } else { 0 };
-            let previous = index.checked_sub(1).map(|p| self.info[p].uncompressed_offset);
+            let previous = index.checked_sub(1).map(|position| self.info[position].uncompressed_offset);
             let u_off = resolve_offset(delta, previous, self.est_block_uncomp)?;
             self.info[index].uncompressed_offset = if has_uncompressed == 0 { index as i64 * self.est_block_uncomp } else { u_off };
         }
@@ -251,7 +251,7 @@ impl Index {
         let mut c_predict = self.est_block_uncomp / 2;
         for index in 0..self.info.len() {
             let delta = read_varint_advance(bytes)?;
-            let previous = index.checked_sub(1).map(|p| self.info[p].compressed_offset);
+            let previous = index.checked_sub(1).map(|position| self.info[position].compressed_offset);
             self.info[index].compressed_offset = resolve_offset(delta, previous, c_predict)?;
             if index > 0 {
                 // Update compressed size prediction, with half the error.
@@ -350,20 +350,20 @@ pub fn restore_index_headers(input: &[u8]) -> Vec<u8> {
     if input.is_empty() {
         return Vec::new();
     }
-    let mut b: Vec<u8> = Vec::with_capacity(4 + S2_INDEX_HEADER.len() + input.len() + S2_INDEX_TRAILER.len() + 4);
-    b.extend_from_slice(&[CHUNK_TYPE_INDEX, 0, 0, 0]);
-    b.extend_from_slice(S2_INDEX_HEADER);
-    b.extend_from_slice(input);
+    let mut buffer: Vec<u8> = Vec::with_capacity(4 + S2_INDEX_HEADER.len() + input.len() + S2_INDEX_TRAILER.len() + 4);
+    buffer.extend_from_slice(&[CHUNK_TYPE_INDEX, 0, 0, 0]);
+    buffer.extend_from_slice(S2_INDEX_HEADER);
+    buffer.extend_from_slice(input);
     // Total size, including the 4 byte size and trailer.
-    let total = (b.len() + 4 + S2_INDEX_TRAILER.len()) as u32;
-    b.extend_from_slice(&total.to_le_bytes());
+    let total = (buffer.len() + 4 + S2_INDEX_TRAILER.len()) as u32;
+    buffer.extend_from_slice(&total.to_le_bytes());
     // Trailer
-    b.extend_from_slice(S2_INDEX_TRAILER);
-    let chunk_len = b.len() - SKIPPABLE_FRAME_HEADER;
-    b[1] = chunk_len as u8;
-    b[2] = (chunk_len >> 8) as u8;
-    b[3] = (chunk_len >> 16) as u8;
-    b
+    buffer.extend_from_slice(S2_INDEX_TRAILER);
+    let chunk_len = buffer.len() - SKIPPABLE_FRAME_HEADER;
+    buffer[1] = chunk_len as u8;
+    buffer[2] = (chunk_len >> 8) as u8;
+    buffer[3] = (chunk_len >> 16) as u8;
+    buffer
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -47,8 +47,8 @@ pub(super) fn err_eof() -> Error {
 }
 
 pub(super) fn crc(bytes: &[u8]) -> u32 {
-    let c = crc32c::crc32c(bytes);
-    ((c >> 15) | (c << 17)).wrapping_add(0xa282ead8)
+    let checksum = crc32c::crc32c(bytes);
+    ((checksum >> 15) | (checksum << 17)).wrapping_add(0xa282ead8)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -64,16 +64,16 @@ pub(super) fn append_uvarint(bytes: &mut Vec<u8>, mut x: u64) {
 
 pub(super) fn read_uvarint(bytes: &[u8]) -> Option<(u64, usize)> {
     let mut x: u64 = 0;
-    let mut s: u32 = 0;
-    for (i, &c) in bytes.iter().enumerate() {
+    let mut state: u32 = 0;
+    for (i, &byte) in bytes.iter().enumerate() {
         if i >= 10 {
             return None;
         }
-        if c < 0x80 {
-            return Some((x | ((c as u64) << s), i + 1));
+        if byte < 0x80 {
+            return Some((x | ((byte as u64) << state), i + 1));
         }
-        x |= ((c & 0x7f) as u64) << s;
-        s += 7;
+        x |= ((byte & 0x7f) as u64) << state;
+        state += 7;
     }
     None
 }
@@ -162,28 +162,28 @@ pub fn max_encoded_len(src_len: usize) -> i64 {
 
 // DecodedLen returns the length of the decoded block.
 pub fn decoded_len(source: &[u8]) -> Result<usize> {
-    let (v, _n) = read_uvarint(source).ok_or_else(err_corrupt)?;
-    if v > 0xffff_ffff {
+    let (value, _n) = read_uvarint(source).ok_or_else(err_corrupt)?;
+    if value > 0xffff_ffff {
         return Err(err_too_large());
     }
-    Ok(v as usize)
+    Ok(value as usize)
 }
 
 // The `n` byte little endian number at `s`.
 #[inline]
-fn read_le(source: &[u8], s: usize, n: usize) -> Result<usize> {
-    if s + n > source.len() {
+fn read_le(source: &[u8], start: usize, n: usize) -> Result<usize> {
+    if start + n > source.len() {
         return Err(err_corrupt());
     }
-    Ok((0..n).fold(0usize, |v, i| v | (source[s + i] as usize) << (8 * i)))
+    Ok((0..n).fold(0usize, |accumulator, i| accumulator | (source[start + i] as usize) << (8 * i)))
 }
 
 // The literal run at `s` (tag 0): checks it against `src` and the output size and appends it to `dst`; returns the
 // position after the run.
 #[inline]
-fn decode_literal(source: &[u8], s: usize, destination: &mut Vec<u8>, dlen: usize) -> Result<usize> {
-    let x = (source[s] >> 2) as usize;
-    let (length, start) = if x < 60 { (x + 1, s + 1) } else { (read_le(source, s + 1, x - 59)? + 1, s + x - 58) };
+fn decode_literal(source: &[u8], offset: usize, destination: &mut Vec<u8>, dlen: usize) -> Result<usize> {
+    let x = (source[offset] >> 2) as usize;
+    let (length, start) = if x < 60 { (x + 1, offset + 1) } else { (read_le(source, offset + 1, x - 59)? + 1, offset + x - 58) };
     if start + length > source.len() || destination.len() + length > dlen {
         return Err(err_corrupt());
     }
@@ -194,34 +194,34 @@ fn decode_literal(source: &[u8], s: usize, destination: &mut Vec<u8>, dlen: usiz
 // The S2 repeat code (a tag 1 copy with offset 0): its length, which is extended by 0 to 3 bytes at `s` for the
 // length codes 5, 6 and 7; returns (length, position after the extension).
 #[inline]
-fn decode_repeat_length(source: &[u8], s: usize, length: usize) -> Result<(usize, usize)> {
+fn decode_repeat_length(source: &[u8], start: usize, length: usize) -> Result<(usize, usize)> {
     let (extra, base) = match length {
         5 => (1, 8),
         6 => (2, 260),
         7 => (3, 65540),
-        _ => return Ok((length + 4, s)),
+        _ => return Ok((length + 4, start)),
     };
-    Ok((read_le(source, s, extra)? + base, s + extra))
+    Ok((read_le(source, start, extra)? + base, start + extra))
 }
 
 // The copy element at `s` (tags 1 to 3): (length, offset, position after the element). `lastOffset` is what an
 // S2 repeat code takes the offset from.
 #[inline]
-fn decode_copy(source: &[u8], s: usize, last_offset: usize) -> Result<(usize, usize, usize)> {
-    let tag = source[s];
+fn decode_copy(source: &[u8], start: usize, last_offset: usize) -> Result<(usize, usize, usize)> {
+    let tag = source[start];
     let length = (tag >> 2) as usize + 1;
     match tag & 3 {
         1 => {
             let length = ((tag >> 2) & 7) as usize;
-            let offset = (((tag as usize) & 0xe0) << 3) | read_le(source, s + 1, 1)?;
+            let offset = (((tag as usize) & 0xe0) << 3) | read_le(source, start + 1, 1)?;
             if offset != 0 {
-                return Ok((length + 4, offset, s + 2));
+                return Ok((length + 4, offset, start + 2));
             }
-            let (length, next) = decode_repeat_length(source, s + 2, length)?;
+            let (length, next) = decode_repeat_length(source, start + 2, length)?;
             Ok((length, last_offset, next))
         }
-        2 => Ok((length, read_le(source, s + 1, 2)?, s + 3)),
-        _ => Ok((length, read_le(source, s + 1, 4)?, s + 5)),
+        2 => Ok((length, read_le(source, start + 1, 2)?, start + 3)),
+        _ => Ok((length, read_le(source, start + 1, 4)?, start + 5)),
     }
 }
 
@@ -233,34 +233,34 @@ fn copy_back(destination: &mut Vec<u8>, offset: usize, length: usize) {
         destination.extend_from_within(start..start + length);
     } else {
         for i in 0..length {
-            let b = destination[start + i];
-            destination.push(b);
+            let byte = destination[start + i];
+            destination.push(byte);
         }
     }
 }
 
 // The decoded length of a block (read from the block itself, up to 2 GiB) and the position after it.
 fn decode_header(source: &[u8]) -> Result<(usize, usize)> {
-    let (dlen, s) = read_uvarint(source).ok_or_else(err_corrupt)?;
+    let (dlen, start) = read_uvarint(source).ok_or_else(err_corrupt)?;
     if dlen > (1u64 << 31) {
         return Err(err_too_large());
     }
-    Ok((dlen as usize, s))
+    Ok((dlen as usize, start))
 }
 
 // Decode returns the decoded form of src (a single S2/snappy block).
 pub fn decode_value(source: &[u8]) -> Result<Vec<u8>> {
-    let (dlen, mut s) = decode_header(source)?;
+    let (dlen, mut start) = decode_header(source)?;
     // `dlen` is read from the block itself (up to 2 GiB): the output grows with the bytes that really decode
     let mut destination: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
     let mut last_offset: usize = 0;
-    while s < source.len() {
-        if source[s] & 3 == 0 {
-            s = decode_literal(source, s, &mut destination, dlen)?;
+    while start < source.len() {
+        if source[start] & 3 == 0 {
+            start = decode_literal(source, start, &mut destination, dlen)?;
             continue;
         }
-        let (length, offset, next) = decode_copy(source, s, last_offset)?;
-        s = next;
+        let (length, offset, next) = decode_copy(source, start, last_offset)?;
+        start = next;
         if offset == 0 || offset > destination.len() || destination.len() + length > dlen {
             return Err(err_corrupt());
         }

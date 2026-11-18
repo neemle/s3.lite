@@ -579,7 +579,7 @@ async fn hand_written_client_connects_requests_and_pings() {
 
     // connection level ping (mux 0): the pong echoes pingMsg.T
     let pt = std::time::SystemTime::now();
-    let ping = PingMsg { t: pt }.marshal_msg(Vec::new()).unwrap();
+    let ping = PingMsg { time: pt }.marshal_msg(Vec::new()).unwrap();
     let frame = Message { op: OP_PING, deadline_ms: 10000, payload: Some(ping), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     wsutil::write_message(&mut s, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, frame).await.unwrap();
     let pong = next_message(&mut s, |m| m.op == OP_PONG).await;
@@ -587,7 +587,7 @@ async fn hand_written_client_connects_requests_and_pings() {
     pm.unmarshal_msg(pong.payload.as_deref().unwrap()).unwrap();
     assert_eq!(pong.mux_id, 0);
     assert!(!pm.not_found);
-    assert_eq!(pm.t, pt);
+    assert_eq!(pm.time, pt);
 
     // single request on mux 1 to the echo handler: OpRequest -> OpResponse with the same mux id and FlagEOF
     let rq = Message { op: OP_REQUEST, mux_id: 1, seq: 0, handler: HANDLER_TEST, flags: FLAG_EOF, deadline_ms: 5000, payload: Some(b"derived".to_vec()), ..Default::default() };

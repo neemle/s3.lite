@@ -9,7 +9,7 @@ use std::os::unix::io::AsRawFd;
 // blocking and non blocking lock type.
 pub(crate) fn open_locked_file_with_type(path: &str, flag: i32, perm: u32, lock_type: i32) -> Result<LockedFile> {
     let lock_type = match flock_type_for(flag) {
-        Some(t) => lock_type | t,
+        Some(flags) => lock_type | flags,
         None => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -53,11 +53,11 @@ pub(super) fn flock_fd(fd: i32, lock_type: i32) -> Result<()> {
     if rc == 0 {
         return Ok(());
     }
-    let e = std::io::Error::last_os_error();
-    if e.raw_os_error() == Some(libc::EWOULDBLOCK) {
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
         return Err(ERR_ALREADY_LOCKED.into());
     }
-    Err(e.into())
+    Err(error.into())
 }
 
 // openRaw - open with raw libc flags; the access mode comes from `flag` like os.OpenFile.

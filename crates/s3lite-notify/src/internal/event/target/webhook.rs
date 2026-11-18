@@ -119,17 +119,17 @@ impl WebhookTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     pub fn check_active(&self) -> Result<bool> {
         use std::net::ToSocketAddrs;
         let connection = (|| -> Result<std::net::TcpStream> {
-            let a = self.addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("no address"))?;
-            Ok(std::net::TcpStream::connect_timeout(&a, Duration::from_secs(5))?)
+            let address = self.addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("no address"))?;
+            Ok(std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5))?)
         })();
         let _conn = match connection {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) => {
                 if crate::pkg::net::is_network_or_host_down(&error, false) {
                     return Err(store::StoreError::NotConnected.into());
@@ -204,7 +204,7 @@ impl WebhookTarget {
         self.init()?;
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(e_err) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and would've been already been sent successfully.
@@ -242,15 +242,15 @@ impl WebhookTarget {
         let transport = self.transport.clone();
 
         // http.Client{Transport: transport}
-        let mut client = Some(transport.map(|t| (*t).clone()).unwrap_or_default());
+        let mut client = Some(transport.map(|transport_client| (*transport_client).clone()).unwrap_or_default());
         if args.client_cert != "" && args.client_key != "" {
             // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
             // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
             let manager = crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair)?;
             manager.reload_on_signal(libc::SIGHUP); // allow reloads upon SIGHUP
             let get_cert: crate::internal::http::GetClientCertificateFunc = {
-                let m = manager;
-                Arc::new(move || m.get_client_certificate())
+                let event_manager = manager;
+                Arc::new(move || event_manager.get_client_certificate())
             };
             // A reqwest::Client cannot be re-configured once built, so a client with the same client-certificate
             // resolver (re-read on every handshake, hence picking up reloads) replaces the shared transport.
@@ -316,7 +316,7 @@ fn webhook_addr(args: &WebhookArgs) -> Result<String> {
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missing_port = crate::pkg::net::split_host_and_port(&args.endpoint.host)
         .err()
-        .is_some_and(|e| e.to_string().contains("missing port in address"));
+        .is_some_and(|error| error.to_string().contains("missing port in address"));
     if missing_port {
         match args.endpoint.scheme.to_lowercase().as_str() {
             "http" => address += ":80",

@@ -69,10 +69,10 @@ impl TestLogger {
     fn set_tb(self: &Arc<Self>, tb: Arc<dyn TB>, action: i32) -> Box<dyn FnOnce()> {
         let old = self.action.swap(action, Ordering::SeqCst);
         *self.current.lock() = Some(tb);
-        let t = self.clone();
+        let target = self.clone();
         Box::new(move || {
-            *t.current.lock() = None;
-            t.action.store(old, Ordering::SeqCst);
+            *target.current.lock() = None;
+            target.action.store(old, Ordering::SeqCst);
         })
     }
 
@@ -167,36 +167,36 @@ impl crate::internal::logger::Target for TestLogger {
 
 fn tb_sink(tbb: Arc<dyn TB>, action: i32) -> Box<dyn Fn(String)> {
     match action {
-        ERROR_MESSAGE => Box::new(move |s| tbb.errorf(&s)),
-        FATAL_MESSAGE => Box::new(move |s| tbb.fatalf(&s)),
-        _ => Box::new(move |s| tbb.logf(&s)),
+        ERROR_MESSAGE => Box::new(move |message| tbb.errorf(&message)),
+        FATAL_MESSAGE => Box::new(move |message| tbb.fatalf(&message)),
+        _ => Box::new(move |message| tbb.logf(&message)),
     }
 }
 
 fn std_sink(action: i32) -> Box<dyn Fn(String)> {
     match action {
-        ERROR_MESSAGE | FATAL_MESSAGE => Box::new(|s| {
-            let _ = writeln!(std::io::stderr(), "{s}");
+        ERROR_MESSAGE | FATAL_MESSAGE => Box::new(|message| {
+            let _ = writeln!(std::io::stderr(), "{message}");
         }),
-        _ => Box::new(|s| {
-            let _ = writeln!(std::io::stdout(), "{s}");
+        _ => Box::new(|message| {
+            let _ = writeln!(std::io::stdout(), "{message}");
         }),
     }
 }
 
 // formatEntry is the text of one log entry; its stack trace frames follow the message.
 fn format_entry(entry: &dyn std::any::Any) -> String {
-    let Some(v) = entry.downcast_ref::<log::Entry>() else {
+    let Some(log_entry) = entry.downcast_ref::<log::Entry>() else {
         // TODO(port): Go prints "%+v (%T)" of the dynamic value; no equivalent for &dyn Any
         return format!("{:?} ({:?})", entry, entry.type_id());
     };
-    let Some(trace) = &v.trace else { return format!("{}: {}", v.level, v.message) };
-    let mut msg = format!("{}: {:?}", v.level, trace.message);
-    for (i, m) in trace.source.iter().enumerate() {
-        if i == 0 && m.contains("logger.go:") {
+    let Some(trace) = &log_entry.trace else { return format!("{}: {}", log_entry.level, log_entry.message) };
+    let mut msg = format!("{}: {:?}", log_entry.level, trace.message);
+    for (i, frame) in trace.source.iter().enumerate() {
+        if i == 0 && frame.contains("logger.go:") {
             continue;
         }
-        msg += &format!("\n{m}");
+        msg += &format!("\n{frame}");
     }
     msg
 }

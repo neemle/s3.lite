@@ -183,7 +183,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         values.set(PEER_REST_ENABLE_MULTIPART, options.enable_multipart.to_string());
         values.set(PEER_REST_ACCESS_KEY, &options.creds.access_key);
 
-        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_SPEED_TEST, Some(values), None, -1).await?;
+        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_SPEED_TEST, PeerRequest::query(values)).await?;
         let wait_reader = peer_wait_for_http_response(&mut resp_body).await;
         let wait_reader = match wait_reader {
             Ok(r) => r,

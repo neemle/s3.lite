@@ -9,7 +9,7 @@ pub fn new_client_v7(args: &ElasticsearchArgs) -> Result<EsClientV7> {
     // Addresses: []string{args.URL.String()}, Transport: args.Transport, MaxRetries: 10
     // TODO(port): MaxRetries: 10 not mapped
     let http = match &args.transport {
-        Some(t) => (**t).clone(),
+        Some(client) => (**client).clone(),
         None => reqwest::Client::new(),
     };
     let mut elastic_config = EsClientV7 {
@@ -30,11 +30,11 @@ pub fn new_client_v7(args: &ElasticsearchArgs) -> Result<EsClientV7> {
 
 impl EsClientV7 {
     pub(super) fn req(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> reqwest::RequestBuilder {
-        let mut r = self.http.request(method, format!("{}{}", self.base, path)).timeout(ctx);
+        let mut request = self.http.request(method, format!("{}{}", self.base, path)).timeout(ctx);
         if self.username != "" {
-            r = r.basic_auth(&self.username, Some(&self.password));
+            request = request.basic_auth(&self.username, Some(&self.password));
         }
-        r
+        request
     }
 
     pub fn get_server_support_status(&self, ctx: Ctx) -> Result<(ESSupportStatus, String)> {
@@ -42,17 +42,17 @@ impl EsClientV7 {
             return Err(store::StoreError::NotConnected.into());
         };
 
-        let m: HashMap<String, serde_json::Value> = match es_block(response.json()) {
-            Ok(m) => m,
+        let body: HashMap<String, serde_json::Value> = match es_block(response.json()) {
+            Ok(parsed) => parsed,
             Err(error) => return Err(anyhow!("unable to get ES Server version - json parse error: {error}")),
         };
 
-        if let Some(v) = m.get("version").and_then(|v| v.as_object())
-            && let Some(ver) = v.get("number").and_then(|v| v.as_str()) {
+        if let Some(version) = body.get("version").and_then(|value| value.as_object())
+            && let Some(ver) = version.get("number").and_then(|value| value.as_str()) {
                 let status = get_es_version_support_status(ver)?;
                 return Ok((status, ver.to_string()));
             }
-        Err(anyhow!("Unable to get ES Server Version - got INFO response: {m:?}"))
+        Err(anyhow!("Unable to get ES Server Version - got INFO response: {body:?}"))
     }
 }
 
@@ -65,12 +65,12 @@ impl EsClient for EsClientV7 {
     fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
         let res = es_block(async { self.req(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5)).send().await })?;
 
-        let v: HashMap<String, serde_json::Value> = match es_block(res.json()) {
-            Ok(v) => v,
+        let body: HashMap<String, serde_json::Value> = match es_block(res.json()) {
+            Ok(parsed) => parsed,
             Err(error) => return Err(anyhow!("Error parsing response body: {error}")),
         };
 
-        let found = v.get("indices").and_then(|v| v.as_array()).is_some_and(|indices| {
+        let found = body.get("indices").and_then(|value| value.as_array()).is_some_and(|indices| {
             indices.iter().any(|index| {
                 index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.index.as_str())
             })
@@ -81,7 +81,7 @@ impl EsClient for EsClientV7 {
 
         let response = es_block(async { self.req(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).send().await })?;
         if !response.status().is_success() {
-            return Err(anyhow!("Create index err: {v:?}"));
+            return Err(anyhow!("Create index err: {body:?}"));
         }
         Ok(())
     }

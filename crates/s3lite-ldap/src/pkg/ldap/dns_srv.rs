@@ -29,11 +29,11 @@ pub(crate) struct DNSError {
 
 impl std::fmt::Display for DNSError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut s = format!("lookup {}", self.name);
+        let mut text = format!("lookup {}", self.name);
         if !self.server.is_empty() {
-            s += &format!(" on {}", self.server);
+            text += &format!(" on {}", self.server);
         }
-        write!(f, "{}: {}", s, self.err)
+        write!(f, "{}: {}", text, self.err)
     }
 }
 
@@ -52,33 +52,33 @@ pub struct DnsConf {
 impl DnsConf {
     /// parse - dnsReadConfig of the contents of a resolv.conf (defaults: 127.0.0.1:53 and [::1]:53, ndots 1, 5s, 2 attempts).
     pub fn parse(text: &str, hostname: &str) -> DnsConf {
-        let mut c = DnsConf { servers: Vec::new(), search: Vec::new(), ndots: 1, timeout: Duration::from_secs(5), attempts: 2 };
+        let mut config = DnsConf { servers: Vec::new(), search: Vec::new(), ndots: 1, timeout: Duration::from_secs(5), attempts: 2 };
         for line in text.lines() {
             let f: Vec<&str> = line.split_whitespace().collect();
             match f.first().copied() {
-                Some("nameserver") if f.len() > 1 && c.servers.len() < 3 => c.servers.push(join_host_port53(f[1])),
-                Some("domain") if f.len() > 1 => c.search = vec![ensure_rooted(f[1])],
-                Some("search") => c.search = f[1..].iter().map(|s| ensure_rooted(s)).collect(),
-                Some("options") => c.options(&f[1..]),
+                Some("nameserver") if f.len() > 1 && config.servers.len() < 3 => config.servers.push(join_host_port53(f[1])),
+                Some("domain") if f.len() > 1 => config.search = vec![ensure_rooted(f[1])],
+                Some("search") => config.search = f[1..].iter().map(|name| ensure_rooted(name)).collect(),
+                Some("options") => config.options(&f[1..]),
                 _ => {}
             }
         }
-        if c.servers.is_empty() {
-            c.servers = vec!["127.0.0.1:53".to_string(), "[::1]:53".to_string()];
+        if config.servers.is_empty() {
+            config.servers = vec!["127.0.0.1:53".to_string(), "[::1]:53".to_string()];
         }
-        if c.search.is_empty() {
-            c.search = default_search(hostname);
+        if config.search.is_empty() {
+            config.search = default_search(hostname);
         }
-        c
+        config
     }
 
     fn options(&mut self, opts: &[&str]) {
-        for o in opts {
-            if let Some(n) = o.strip_prefix("ndots:") {
+        for option in opts {
+            if let Some(n) = option.strip_prefix("ndots:") {
                 self.ndots = n.parse::<usize>().unwrap_or(1).min(15);
-            } else if let Some(n) = o.strip_prefix("timeout:") {
+            } else if let Some(n) = option.strip_prefix("timeout:") {
                 self.timeout = Duration::from_secs(n.parse::<u64>().unwrap_or(5).clamp(1, 30));
-            } else if let Some(n) = o.strip_prefix("attempts:") {
+            } else if let Some(n) = option.strip_prefix("attempts:") {
                 self.attempts = n.parse::<usize>().unwrap_or(2).max(1);
             }
         }
@@ -86,9 +86,9 @@ impl DnsConf {
 
     /// nameList - the fully qualified names to try, in order (dnsConfig.nameList).
     pub fn name_list(&self, name: &str) -> Vec<String> {
-        let l = name.len();
-        let rooted = l > 0 && name.ends_with('.');
-        if l > 254 || (l == 254 && !rooted) {
+        let length = name.len();
+        let rooted = length > 0 && name.ends_with('.');
+        if length > 254 || (length == 254 && !rooted) {
             return Vec::new();
         }
         if rooted {
@@ -121,11 +121,11 @@ fn default_search(hostname: &str) -> Vec<String> {
     }
 }
 
-fn join_host_port53(h: &str) -> String {
-    if h.contains(':') {
-        format!("[{}]:53", h)
+fn join_host_port53(host: &str) -> String {
+    if host.contains(':') {
+        format!("[{}]:53", host)
     } else {
-        format!("{}:53", h)
+        format!("{}:53", host)
     }
 }
 
@@ -159,7 +159,7 @@ pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -
     if !cname.is_empty() && !is_domain_name(&cname) {
         return Err(DNSError { err: "SRV header name is invalid".into(), name: name.to_string(), server: String::new() }.into());
     }
-    let good: Vec<SRV> = addrs.iter().filter(|a| is_domain_name(&a.target)).cloned().collect();
+    let good: Vec<SRV> = addrs.iter().filter(|record| is_domain_name(&record.target)).cloned().collect();
     if good.len() != addrs.len() {
         let error = DNSError { err: "DNS response contained records which contain invalid names".into(), name: name.to_string(), server: String::new() };
         return Err(error.into());
@@ -175,7 +175,7 @@ fn lookup(conf: &DnsConf, target: &str) -> Result<(String, Vec<SRV>)> {
             match try_servers(conf, &fqdn, target) {
                 Ok(Some(found)) => return Ok(found),
                 Ok(None) => {}
-                Err(e) => last = e,
+                Err(error) => last = error,
             }
         }
     }
@@ -191,7 +191,7 @@ fn try_servers(conf: &DnsConf, fqdn: &str, target: &str) -> std::result::Result<
             Ok(Reply::Answers(cname, addrs)) => return Ok(Some((cname, addrs))),
             Ok(Reply::NoSuchHost) => return Err(fail("no such host")),
             Ok(Reply::Misbehaving) => last = Some(fail("server misbehaving")),
-            Err(e) => last = Some(fail(&e)),
+            Err(error) => last = Some(fail(&error)),
         }
     }
     last.map_or(Ok(None), Err)
@@ -205,19 +205,19 @@ enum Reply {
 
 fn exchange(conf: &DnsConf, server: &str, fqdn: &str) -> std::result::Result<Reply, String> {
     let id: u16 = rand::random();
-    let q = build_query(id, fqdn)?;
-    let mut response = udp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
+    let query = build_query(id, fqdn)?;
+    let mut response = udp_exchange(conf, server, &query).map_err(|error| io_message(&error, server))?;
     if response.len() >= 4 && response[2] & 0x02 != 0 {
-        response = tcp_exchange(conf, server, &q).map_err(|e| io_message(&e, server))?;
+        response = tcp_exchange(conf, server, &query).map_err(|error| io_message(&error, server))?;
     }
     parse_reply(id, &response)
 }
 
-fn io_message(e: &std::io::Error, _server: &str) -> String {
-    match e.kind() {
+fn io_message(error: &std::io::Error, _server: &str) -> String {
+    match error.kind() {
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => "i/o timeout".to_string(),
         std::io::ErrorKind::ConnectionRefused => "connection refused".to_string(),
-        _ => e.to_string(),
+        _ => error.to_string(),
     }
 }
 
@@ -228,67 +228,67 @@ fn first_addr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<So
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))
 }
 
-fn udp_exchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
+fn udp_exchange(conf: &DnsConf, server: &str, query: &[u8]) -> std::io::Result<Vec<u8>> {
     let address = first_addr(&mut server.to_socket_addrs()?)?;
     let sock = UdpSocket::bind(if address.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     sock.set_read_timeout(Some(conf.timeout))?;
     sock.connect(address)?;
-    sock.send(q)?;
+    sock.send(query)?;
     let mut buffer = vec![0u8; 65535];
     let n = sock.recv(&mut buffer)?;
     buffer.truncate(n);
     Ok(buffer)
 }
 
-fn tcp_exchange(conf: &DnsConf, server: &str, q: &[u8]) -> std::io::Result<Vec<u8>> {
+fn tcp_exchange(conf: &DnsConf, server: &str, query: &[u8]) -> std::io::Result<Vec<u8>> {
     let address = first_addr(&mut server.to_socket_addrs()?)?;
-    let mut s = TcpStream::connect_timeout(&address, conf.timeout)?;
-    s.set_read_timeout(Some(conf.timeout))?;
-    let mut message = (q.len() as u16).to_be_bytes().to_vec();
-    message.extend_from_slice(q);
-    s.write_all(&message)?;
-    let mut l = [0u8; 2];
-    s.read_exact(&mut l)?;
-    let mut buffer = vec![0u8; u16::from_be_bytes(l) as usize];
-    s.read_exact(&mut buffer)?;
+    let mut stream = TcpStream::connect_timeout(&address, conf.timeout)?;
+    stream.set_read_timeout(Some(conf.timeout))?;
+    let mut message = (query.len() as u16).to_be_bytes().to_vec();
+    message.extend_from_slice(query);
+    stream.write_all(&message)?;
+    let mut length_prefix = [0u8; 2];
+    stream.read_exact(&mut length_prefix)?;
+    let mut buffer = vec![0u8; u16::from_be_bytes(length_prefix) as usize];
+    stream.read_exact(&mut buffer)?;
     Ok(buffer)
 }
 
 fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, String> {
-    let mut m = Vec::new();
-    m.extend_from_slice(&id.to_be_bytes());
-    m.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]); // RD, one question
+    let mut reply = Vec::new();
+    reply.extend_from_slice(&id.to_be_bytes());
+    reply.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]); // RD, one question
     for label in fqdn.trim_end_matches('.').split('.') {
         if label.is_empty() || label.len() > 63 {
             return Err("invalid domain name".to_string());
         }
-        m.push(label.len() as u8);
-        m.extend_from_slice(label.as_bytes());
+        reply.push(label.len() as u8);
+        reply.extend_from_slice(label.as_bytes());
     }
-    m.push(0);
-    m.extend_from_slice(&[0, 33, 0, 1]); // SRV, IN
-    Ok(m)
+    reply.push(0);
+    reply.extend_from_slice(&[0, 33, 0, 1]); // SRV, IN
+    Ok(reply)
 }
 
-fn parse_reply(id: u16, m: &[u8]) -> std::result::Result<Reply, String> {
-    if m.len() < 12 || u16::from_be_bytes([m[0], m[1]]) != id {
+fn parse_reply(id: u16, message: &[u8]) -> std::result::Result<Reply, String> {
+    if message.len() < 12 || u16::from_be_bytes([message[0], message[1]]) != id {
         return Err("server misbehaving".to_string());
     }
-    match m[3] & 0x0f {
+    match message[3] & 0x0f {
         0 => {}
         3 => return Ok(Reply::NoSuchHost),
         _ => return Ok(Reply::Misbehaving),
     }
-    let (qd, an) = (u16::from_be_bytes([m[4], m[5]]) as usize, u16::from_be_bytes([m[6], m[7]]) as usize);
+    let (qd, an) = (u16::from_be_bytes([message[4], message[5]]) as usize, u16::from_be_bytes([message[6], message[7]]) as usize);
     let mut pos = 12;
     for _ in 0..qd {
-        pos = skip_name(m, pos)? + 4;
+        pos = skip_name(message, pos)? + 4;
     }
     let (mut cname, mut out) = (String::new(), Vec::new());
     for _ in 0..an {
-        let (name, typ, reader, rdlen) = read_header(m, pos)?;
+        let (name, typ, reader, rdlen) = read_header(message, pos)?;
         if typ == 33 {
-            out.push(read_srv(m, reader)?);
+            out.push(read_srv(message, reader)?);
             if cname.is_empty() {
                 cname = name;
             }
@@ -302,54 +302,54 @@ fn parse_reply(id: u16, m: &[u8]) -> std::result::Result<Reply, String> {
 }
 
 // readHeader - owner name, type, rdata offset and rdata length of the resource record at `pos`
-fn read_header(m: &[u8], pos: usize) -> std::result::Result<(String, u16, usize, usize), String> {
-    let (name, p) = read_name(m, pos)?;
-    let rr = m.get(p..p + 10).ok_or("short read")?;
-    Ok((name, u16::from_be_bytes([rr[0], rr[1]]), p + 10, u16::from_be_bytes([rr[8], rr[9]]) as usize))
+fn read_header(message: &[u8], pos: usize) -> std::result::Result<(String, u16, usize, usize), String> {
+    let (name, position) = read_name(message, pos)?;
+    let rr = message.get(position..position + 10).ok_or("short read")?;
+    Ok((name, u16::from_be_bytes([rr[0], rr[1]]), position + 10, u16::from_be_bytes([rr[8], rr[9]]) as usize))
 }
 
 // readSRV - priority, weight, port and target of the SRV rdata at `rd`
-fn read_srv(m: &[u8], reader: usize) -> std::result::Result<SRV, String> {
-    let f = m.get(reader..reader + 6).ok_or("short read")?;
-    let (target, _) = read_name(m, reader + 6)?;
+fn read_srv(message: &[u8], reader: usize) -> std::result::Result<SRV, String> {
+    let f = message.get(reader..reader + 6).ok_or("short read")?;
+    let (target, _) = read_name(message, reader + 6)?;
     Ok(SRV { priority: u16::from_be_bytes([f[0], f[1]]), weight: u16::from_be_bytes([f[2], f[3]]), port: u16::from_be_bytes([f[4], f[5]]), target: target })
 }
 
-fn skip_name(m: &[u8], mut pos: usize) -> std::result::Result<usize, String> {
+fn skip_name(message: &[u8], mut pos: usize) -> std::result::Result<usize, String> {
     loop {
-        let l = *m.get(pos).ok_or("short read")? as usize;
-        if l == 0 {
+        let length = *message.get(pos).ok_or("short read")? as usize;
+        if length == 0 {
             return Ok(pos + 1);
         }
-        if l & 0xc0 == 0xc0 {
+        if length & 0xc0 == 0xc0 {
             return Ok(pos + 2);
         }
-        pos += 1 + l;
+        pos += 1 + length;
     }
 }
 
 // readName - a (possibly compressed) domain name, rooted: "ldap1.example.com."
-fn read_name(m: &[u8], mut pos: usize) -> std::result::Result<(String, usize), String> {
+fn read_name(message: &[u8], mut pos: usize) -> std::result::Result<(String, usize), String> {
     let mut name = String::new();
     let mut end: Option<usize> = None;
     for _ in 0..128 {
-        let l = *m.get(pos).ok_or("short read")? as usize;
-        if l == 0 {
+        let length = *message.get(pos).ok_or("short read")? as usize;
+        if length == 0 {
             if name.is_empty() {
                 name.push('.');
             }
             return Ok((name, end.unwrap_or(pos + 1)));
         }
-        if l & 0xc0 == 0xc0 {
-            let lo = *m.get(pos + 1).ok_or("short read")? as usize;
+        if length & 0xc0 == 0xc0 {
+            let lo = *message.get(pos + 1).ok_or("short read")? as usize;
             end.get_or_insert(pos + 2);
-            pos = ((l & 0x3f) << 8) | lo;
+            pos = ((length & 0x3f) << 8) | lo;
             continue;
         }
-        let label = m.get(pos + 1..pos + 1 + l).ok_or("short read")?;
+        let label = message.get(pos + 1..pos + 1 + length).ok_or("short read")?;
         name.push_str(&String::from_utf8_lossy(label));
         name.push('.');
-        pos += 1 + l;
+        pos += 1 + length;
     }
     Err("too many compression pointers".to_string())
 }
@@ -363,20 +363,20 @@ fn is_domain_name(text: &str) -> bool {
         return false;
     }
     let (mut last, mut non_numeric, mut partlen) = (b'.', false, 0);
-    for &c in text.as_bytes() {
-        if !domain_byte_ok(c, last, partlen) {
+    for &byte in text.as_bytes() {
+        if !domain_byte_ok(byte, last, partlen) {
             return false;
         }
-        non_numeric |= c.is_ascii_alphabetic() || c == b'_' || c == b'-';
-        partlen = if c == b'.' { 0 } else { partlen + 1 };
-        last = c;
+        non_numeric |= byte.is_ascii_alphabetic() || byte == b'_' || byte == b'-';
+        partlen = if byte == b'.' { 0 } else { partlen + 1 };
+        last = byte;
     }
     last != b'-' && partlen <= 63 && non_numeric
 }
 
 // domainByteOK - may byte `c` follow `last` inside a label that already has `partlen` bytes
-fn domain_byte_ok(c: u8, last: u8, partlen: usize) -> bool {
-    match c {
+fn domain_byte_ok(byte: u8, last: u8, partlen: usize) -> bool {
+    match byte {
         b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'0'..=b'9' => true,
         b'-' => last != b'.',
         b'.' => last != b'.' && last != b'-' && partlen <= 63,
@@ -385,37 +385,37 @@ fn domain_byte_ok(c: u8, last: u8, partlen: usize) -> bool {
 }
 
 // byPriorityWeight.sort: ascending priority and weight, then a weighted random order inside each priority (RFC 2782)
-fn sort_by_priority_weight(s: &mut Vec<SRV>) {
-    s.sort_by(|a, b| (a.priority, a.weight).cmp(&(b.priority, b.weight)));
+fn sort_by_priority_weight(records: &mut Vec<SRV>) {
+    records.sort_by(|left, right| (left.priority, left.weight).cmp(&(right.priority, right.weight)));
     let mut i = 0;
-    while i < s.len() {
+    while i < records.len() {
         let mut j = i + 1;
-        while j < s.len() && s[j].priority == s[i].priority {
+        while j < records.len() && records[j].priority == records[i].priority {
             j += 1;
         }
-        shuffle_by_weight(&mut s[i..j]);
+        shuffle_by_weight(&mut records[i..j]);
         i = j;
     }
 }
 
-fn shuffle_by_weight(g: &mut [SRV]) {
-    let mut sum: u32 = g.iter().map(|a| a.weight as u32).sum();
-    for i in 0..g.len() {
+fn shuffle_by_weight(records: &mut [SRV]) {
+    let mut sum: u32 = records.iter().map(|record| record.weight as u32).sum();
+    for i in 0..records.len() {
         let mut k = 0;
         let mut n = 0u32;
         if sum > 0 {
             n = rand::random::<u32>() % (sum + 1);
         }
         let mut acc = 0u32;
-        for (index, a) in g[i..].iter().enumerate() {
-            acc += a.weight as u32;
+        for (index, record) in records[i..].iter().enumerate() {
+            acc += record.weight as u32;
             k = index;
             if acc >= n {
                 break;
             }
         }
-        g.swap(i, i + k);
-        sum -= g[i].weight as u32;
+        records.swap(i, i + k);
+        sum -= records[i].weight as u32;
     }
 }
 

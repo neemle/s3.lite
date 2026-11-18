@@ -43,7 +43,7 @@ pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
 
 // os.IsNotExist
 pub(super) fn is_not_exist(err: &Error) -> bool {
-    err.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    err.downcast_ref::<std::io::Error>().is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
 }
 
 // maxWorkers is the maximum number of concurrent http loggers
@@ -186,8 +186,8 @@ impl Target {
     // Stats returns the target statistics.
     pub fn stats(&self) -> types::TargetStats {
         let queue_length = {
-            let g = self.log_ch.read();
-            match &*g {
+            let guard = self.log_ch.read();
+            match &*guard {
                 Some((_, receiver)) => receiver.len(),
                 None => 0,
             }
@@ -212,10 +212,10 @@ impl Target {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         if self.config.queue_dir != "" {
             let me = self.clone();
-            return self.init_queue_once.do_with_context(ctx, move |c| async move { me.init_disk_store(c).await }).await;
+            return self.init_queue_once.do_with_context(ctx, move |context| async move { me.init_disk_store(context).await }).await;
         }
         let me = self.clone();
-        self.init_queue_once.do_with_context(ctx, move |c| async move { me.init_memory_store(c).await }).await
+        self.init_queue_once.do_with_context(ctx, move |context| async move { me.init_memory_store(context).await }).await
     }
 
     pub async fn init_disk_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
@@ -239,8 +239,8 @@ impl Target {
         *self.last_started.lock() = Instant::now();
         {
             let me = self.clone();
-            let c = ctx.clone();
-            tokio::task::spawn_blocking(move || me.start_queue_processor(c, true));
+            let queue_context = ctx.clone();
+            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
         }
         store::stream_items(queue_store as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.store_log_once());
 
@@ -250,11 +250,11 @@ impl Target {
     // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
     fn store_log_once(&self) -> crate::internal::logger::LogOnce {
         let f = self.config.log_once_if.clone();
-        Arc::new(move |c, e, id, _| {
+        Arc::new(move |context, error, id, _| {
             if let Some(f) = &f
-                && let Some(e) = e
+                && let Some(error) = error
             {
-                f(c.to_token(), e, id);
+                f(context.to_token(), error, id);
             }
         })
     }
@@ -265,8 +265,8 @@ impl Target {
         *self.last_started.lock() = Instant::now();
         {
             let me = self.clone();
-            let c = ctx;
-            tokio::task::spawn_blocking(move || me.start_queue_processor(c, true));
+            let queue_context = ctx;
+            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
         }
         Ok(())
     }
@@ -303,8 +303,8 @@ impl Target {
         let request = self.build_request(payload)?;
         let transport = self.config.transport.clone().unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
         let sent = tokio::select! {
-            r = tokio::time::timeout(timeout, transport.round_trip(request)) => {
-                r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
+            result = tokio::time::timeout(timeout, transport.round_trip(request)) => {
+                result.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
             _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         };

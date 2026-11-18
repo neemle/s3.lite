@@ -163,8 +163,8 @@ impl RedisArgs {
     }
 #[cfg(feature = "redis")]
 
-    pub fn validate_format(&self, c: &mut RedisConn) -> Result<()> {
-        let type_available: String = ::redis::cmd("TYPE").arg(&self.key).query(c)?;
+    pub fn validate_format(&self, connection: &mut RedisConn) -> Result<()> {
+        let type_available: String = ::redis::cmd("TYPE").arg(&self.key).query(connection)?;
 
         if type_available != "none" {
             let mut expected_type = "hash";
@@ -209,7 +209,7 @@ impl RedisTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
@@ -285,7 +285,7 @@ impl RedisTarget {
 
         let queue = self.store.as_ref().unwrap();
         let event_data = match queue.get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and would've been already been sent successfully.
             Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
@@ -347,8 +347,8 @@ pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce)
         3,
         Duration::from_mins(2),
         Box::new(move || dial_redis(&args2)),
-        Box::new(|c: &mut RedisConn, _t: SystemTime| {
-            ::redis::cmd("PING").query::<()>(c)?;
+        Box::new(|connection: &mut RedisConn, _t: SystemTime| {
+            ::redis::cmd("PING").query::<()>(connection)?;
             Ok(())
         }),
     );
@@ -422,8 +422,8 @@ fn ping_redis(connection: &mut RedisConn) -> Result<()> {
 
 // A refused connection means the target is offline.
 #[cfg(feature = "redis")]
-fn not_connected_if_refused<T>(r: Result<T>) -> Result<T> {
-    r.map_err(|e| if crate::pkg::net::is_conn_refused_err(&e) { store::StoreError::NotConnected.into() } else { e })
+fn not_connected_if_refused<T>(result: Result<T>) -> Result<T> {
+    result.map_err(|error| if crate::pkg::net::is_conn_refused_err(&error) { store::StoreError::NotConnected.into() } else { error })
 }
 
 #[cfg(feature = "redis")]
@@ -451,21 +451,21 @@ mod pool_tests {
 
     // A mock Redis server that answers every command with +PONG.
     fn mock_redis() -> u16 {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            for s in l.incoming().map_while(std::result::Result::ok) {
-                std::thread::spawn(move || answer_pong(s));
+            for stream in listener.incoming().map_while(std::result::Result::ok) {
+                std::thread::spawn(move || answer_pong(stream));
             }
         });
         port
     }
 
-    fn answer_pong(mut s: std::net::TcpStream) {
-        let mut b = [0u8; 1024];
-        while let Ok(n) = s.read(&mut b) {
-            let cmds = b[..n].iter().filter(|c| **c == 42).count().max(1);
-            if n == 0 || s.write_all("+PONG\r\n".repeat(cmds).as_bytes()).is_err() {
+    fn answer_pong(mut stream: std::net::TcpStream) {
+        let mut buffer = [0u8; 1024];
+        while let Ok(n) = stream.read(&mut buffer) {
+            let cmds = buffer[..n].iter().filter(|byte| **byte == 42).count().max(1);
+            if n == 0 || stream.write_all("+PONG\r\n".repeat(cmds).as_bytes()).is_err() {
                 return;
             }
         }
@@ -475,25 +475,25 @@ mod pool_tests {
     fn pool_reuses_connections() {
         let port = mock_redis();
         let dials = Arc::new(AtomicUsize::new(0));
-        let d = dials.clone();
+        let thread_dials = dials.clone();
         let pool = RedisPool::new(
             1,
             Duration::from_mins(1),
             Box::new(move || {
-                d.fetch_add(1, Ordering::SeqCst);
+                thread_dials.fetch_add(1, Ordering::SeqCst);
                 Ok(::redis::Client::open(format!("redis://127.0.0.1:{port}"))?.get_connection()?)
             }),
-            Box::new(|c: &mut RedisConn, _t: SystemTime| {
-                ::redis::cmd("PING").query::<()>(c)?;
+            Box::new(|connection: &mut RedisConn, _t: SystemTime| {
+                ::redis::cmd("PING").query::<()>(connection)?;
                 Ok(())
             }),
         );
-        let c = pool.get_value().unwrap();
-        pool.put(c);
-        let mut c = pool.get_value().unwrap(); // idle connection, health-checked with PING
-        ::redis::cmd("PING").query::<()>(&mut c).unwrap();
+        let connection = pool.get_value().unwrap();
+        pool.put(connection);
+        let mut connection = pool.get_value().unwrap(); // idle connection, health-checked with PING
+        ::redis::cmd("PING").query::<()>(&mut connection).unwrap();
         assert_eq!(dials.load(Ordering::SeqCst), 1);
-        pool.put(c);
+        pool.put(connection);
         pool.close().unwrap();
         assert!(pool.get_value().is_err());
     }

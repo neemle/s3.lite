@@ -50,7 +50,7 @@ impl MSS {
         // TODO(port): Go handles a nil *MSS receiver; callers use Option<&MSS> if needed.
         match &self.0 {
             None => String::new(),
-            Some(m) => m.get(key).cloned().unwrap_or_default(),
+            Some(values) => values.get(key).cloned().unwrap_or_default(),
         }
     }
 
@@ -71,22 +71,22 @@ impl MSS {
             self.0 = None;
             return Ok(bytes);
         }
-        let (mut zb0002, rest) = msgp_read_map_header_bytes(bytes).map_err(|e| anyhow!("Values: {e}"))?;
+        let (mut zb0002, rest) = msgp_read_map_header_bytes(bytes).map_err(|error| anyhow!("Values: {error}"))?;
         bytes = rest;
         let mut destination = match self.0.take() {
             None => HashMap::with_capacity(zb0002 as usize),
-            Some(mut d) => {
-                if !d.is_empty() {
-                    d.clear();
+            Some(mut existing) => {
+                if !existing.is_empty() {
+                    existing.clear();
                 }
-                d
+                existing
             }
         };
         while zb0002 > 0 {
             zb0002 -= 1;
-            let (za0001, rest) = msgp_read_string_bytes(bytes).map_err(|e| anyhow!("Values: {e}"))?;
+            let (za0001, rest) = msgp_read_string_bytes(bytes).map_err(|error| anyhow!("Values: {error}"))?;
             bytes = rest;
-            let (za0002, rest) = msgp_read_string_bytes(bytes).map_err(|e| anyhow!("Values/{za0001}: {e}"))?;
+            let (za0002, rest) = msgp_read_string_bytes(bytes).map_err(|error| anyhow!("Values/{za0001}: {error}"))?;
             bytes = rest;
             destination.insert(za0001, za0002);
         }
@@ -96,54 +96,54 @@ impl MSS {
 
     // MarshalMsg appends the bytes representation of b to the provided byte slice.
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(m) = &self.0 else { return Ok(msgp_append_nil(bytes)) };
-        let mut o = msgp_append_map_header(bytes, m.len() as u32);
-        for (za0001, za0002) in m.iter() {
-            o = msgp_append_string(o, za0001);
-            o = msgp_append_string(o, za0002);
+        let Some(map) = &self.0 else { return Ok(msgp_append_nil(bytes)) };
+        let mut output = msgp_append_map_header(bytes, map.len() as u32);
+        for (za0001, za0002) in map.iter() {
+            output = msgp_append_string(output, za0001);
+            output = msgp_append_string(output, za0002);
         }
-        Ok(o)
+        Ok(output)
     }
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message.
     pub fn msgsize(&self) -> usize {
-        let Some(m) = &self.0 else { return MSGP_NIL_SIZE };
-        let mut s = MSGP_MAP_HEADER_SIZE;
-        for (za0001, za0002) in m.iter() {
-            s += MSGP_STRING_PREFIX_SIZE + za0001.len() + MSGP_STRING_PREFIX_SIZE + za0002.len();
+        let Some(map) = &self.0 else { return MSGP_NIL_SIZE };
+        let mut size = MSGP_MAP_HEADER_SIZE;
+        for (za0001, za0002) in map.iter() {
+            size += MSGP_STRING_PREFIX_SIZE + za0001.len() + MSGP_STRING_PREFIX_SIZE + za0002.len();
         }
-        s
+        size
     }
 
     // Recycle the underlying map.
     pub fn recycle(&mut self) {
-        if let Some(m) = self.0.take() {
-            MSS_POOL.put(m);
+        if let Some(map) = self.0.take() {
+            MSS_POOL.put(map);
         }
     }
 
     // ToQuery constructs a URL query string from the MSS, including "?" if there are any keys.
     pub fn to_query(&self) -> String {
-        let Some(m) = &self.0 else { return String::new() };
-        if m.is_empty() {
+        let Some(map) = &self.0 else { return String::new() };
+        if map.is_empty() {
             return String::new();
         }
         let mut buffer = String::new();
         buffer.push('?');
-        let mut keys: Vec<&String> = Vec::with_capacity(m.len());
-        for k in m.keys() {
+        let mut keys: Vec<&String> = Vec::with_capacity(map.len());
+        for k in map.keys() {
             keys.push(k);
         }
         keys.sort();
         for k in keys {
-            let v = &m[k];
+            let value = &map[k];
             let key_escaped = url_QueryEscape(k);
             if buffer.len() > 1 {
                 buffer.push('&');
             }
             buffer.push_str(&key_escaped);
             buffer.push('=');
-            buffer.push_str(&url_QueryEscape(v));
+            buffer.push_str(&url_QueryEscape(value));
         }
         buffer
     }
@@ -157,9 +157,9 @@ impl Recycler for MSS {
 
 // NewMSS returns a new MSS.
 pub fn new_mss() -> MSS {
-    let mut m = MSS_POOL.get_value();
-    m.clear();
-    MSS(Some(m))
+    let mut map = MSS_POOL.get_value();
+    map.clear();
+    MSS(Some(map))
 }
 
 // NewMSSWith returns a new MSS with the given map.
@@ -175,9 +175,9 @@ pub(crate) static MSS_POOL: LazyLock<bpool::Pool<HashMap<String, String>>> = Laz
 // NewBytes returns a new Bytes.
 // A slice is preallocated.
 pub fn new_bytes() -> Bytes {
-    let mut v = get_byte_buffer();
-    v.truncate(0);
-    Bytes(Some(v))
+    let mut buffer = get_byte_buffer();
+    buffer.truncate(0);
+    Bytes(Some(buffer))
 }
 
 // NewBytesCap returns an empty Bytes with the given capacity.
@@ -188,15 +188,15 @@ pub(crate) fn new_bytes_cap(size: usize) -> Bytes {
 // NewBytesWith returns a new Bytes with the provided content.
 // When sent as a parameter, the caller gives up ownership of the byte slice.
 // When returned as response, the handler also gives up ownership of the byte slice.
-pub fn new_bytes_with(b: Vec<u8>) -> Bytes {
-    Bytes(Some(b))
+pub fn new_bytes_with(bytes: Vec<u8>) -> Bytes {
+    Bytes(Some(bytes))
 }
 
 // NewBytesWithCopyOf returns a new byte slice with a copy of the provided content.
-pub fn new_bytes_with_copy_of(b: Option<&[u8]>) -> Bytes {
-    let Some(b) = b else { return Bytes(None) };
-    let mut bb = new_bytes_cap(b.len());
-    bb.0.as_mut().unwrap().extend_from_slice(b);
+pub fn new_bytes_with_copy_of(bytes: Option<&[u8]>) -> Bytes {
+    let Some(bytes) = bytes else { return Bytes(None) };
+    let mut bb = new_bytes_cap(bytes.len());
+    bb.0.as_mut().unwrap().extend_from_slice(bytes);
     bb
 }
 
@@ -210,20 +210,20 @@ impl Bytes {
     // remainder of bytes.
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
-            if let Some(v) = self.0.take() {
-                put_byte_buffer(v);
+            if let Some(buffer) = self.0.take() {
+                put_byte_buffer(buffer);
             }
             self.0 = None;
             return Ok(bytes);
         }
         let (value, bytes) = msgp_read_bytes_zc(bytes)?;
-        let mut b = match self.0.take() {
-            Some(b) if b.capacity() >= value.len() => b,
+        let mut buffer = match self.0.take() {
+            Some(buffer) if buffer.capacity() >= value.len() => buffer,
             current => Self::replacement_buffer(current, value.len()),
         };
-        b.clear();
-        b.extend_from_slice(value);
-        self.0 = Some(b);
+        buffer.clear();
+        buffer.extend_from_slice(value);
+        self.0 = Some(buffer);
         Ok(bytes)
     }
 
@@ -232,8 +232,8 @@ impl Bytes {
         if current.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && n <= MAX_BUFFER_SIZE {
             return get_byte_buffer_cap(n);
         }
-        if let Some(c) = current {
-            put_byte_buffer(c);
+        if let Some(value) = current {
+            put_byte_buffer(value);
         }
         Vec::with_capacity(n)
     }
@@ -242,7 +242,7 @@ impl Bytes {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         match &self.0 {
             None => Ok(msgp_append_nil(bytes)),
-            Some(b) => Ok(msgp_append_bytes(bytes, b)),
+            Some(data) => Ok(msgp_append_bytes(bytes, data)),
         }
     }
 
@@ -250,15 +250,15 @@ impl Bytes {
     pub fn msgsize(&self) -> usize {
         match &self.0 {
             None => MSGP_NIL_SIZE,
-            Some(b) => MSGP_ARRAY_HEADER_SIZE + b.len(),
+            Some(data) => MSGP_ARRAY_HEADER_SIZE + data.len(),
         }
     }
 
     // Recycle puts the Bytes back into the pool.
     pub fn recycle(&mut self) {
-        if let Some(mut b) = self.0.take() {
-            b.truncate(0);
-            put_byte_buffer(b);
+        if let Some(mut buffer) = self.0.take() {
+            buffer.truncate(0);
+            put_byte_buffer(buffer);
         }
     }
 }
@@ -295,7 +295,7 @@ impl URLValues {
     pub fn get_all_values(&self) -> url_Values {
         match &self.0 {
             None => url_Values::default(),
-            Some(m) => url_Values(m.clone()),
+            Some(map) => url_Values(map.clone()),
         }
     }
 
@@ -310,18 +310,18 @@ impl URLValues {
     // MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let empty = HashMap::new();
-        let u = self.0.as_ref().unwrap_or(&empty);
-        let mut o = bytes;
-        o.reserve(self.msgsize());
-        o = msgp_append_map_header(o, u.len() as u32);
-        for (zb0006, zb0007) in u.iter() {
-            o = msgp_append_string(o, zb0006);
-            o = msgp_append_array_header(o, zb0007.len() as u32);
+        let values = self.0.as_ref().unwrap_or(&empty);
+        let mut output = bytes;
+        output.reserve(self.msgsize());
+        output = msgp_append_map_header(output, values.len() as u32);
+        for (zb0006, zb0007) in values.iter() {
+            output = msgp_append_string(output, zb0006);
+            output = msgp_append_array_header(output, zb0007.len() as u32);
             for zb0008 in 0..zb0007.len() {
-                o = msgp_append_string(o, &zb0007[zb0008]);
+                output = msgp_append_string(output, &zb0007[zb0008]);
             }
         }
-        Ok(o)
+        Ok(output)
     }
 
     // UnmarshalMsg implements msgp.Unmarshaler
@@ -332,38 +332,38 @@ impl URLValues {
         if self.0.is_none() {
             self.0 = Some(URL_VALUES_POOL.get_value());
         }
-        let u = self.0.as_mut().unwrap();
-        if !u.is_empty() {
-            u.clear();
+        let values = self.0.as_mut().unwrap();
+        if !values.is_empty() {
+            values.clear();
         }
 
         while zb0004 > 0 {
             zb0004 -= 1;
             let (zb0001, rest) = msgp_read_string_bytes(bytes)?;
             bytes = rest;
-            let (zb0005, rest) = msgp_read_array_header_bytes(bytes).map_err(|e| anyhow!("{zb0001}: {e}"))?;
+            let (zb0005, rest) = msgp_read_array_header_bytes(bytes).map_err(|error| anyhow!("{zb0001}: {error}"))?;
             bytes = rest;
             let mut zb0002: Vec<String> = Vec::with_capacity(zb0005 as usize);
             for zb0003 in 0..zb0005 as usize {
-                let (s, rest) = msgp_read_string_bytes(bytes).map_err(|e| anyhow!("{zb0001}/{zb0003}: {e}"))?;
+                let (text, rest) = msgp_read_string_bytes(bytes).map_err(|error| anyhow!("{zb0001}/{zb0003}: {error}"))?;
                 bytes = rest;
-                zb0002.push(s);
+                zb0002.push(text);
             }
-            u.insert(zb0001, zb0002);
+            values.insert(zb0001, zb0002);
         }
         Ok(bytes)
     }
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
     pub fn msgsize(&self) -> usize {
-        let mut s = MSGP_MAP_HEADER_SIZE;
-        if let Some(u) = &self.0 {
-            for (zb0006, zb0007) in u.iter() {
-                s += MSGP_STRING_PREFIX_SIZE + zb0006.len() + MSGP_ARRAY_HEADER_SIZE;
-                s += zb0007.iter().map(|zb0008| MSGP_STRING_PREFIX_SIZE + zb0008.len()).sum::<usize>();
+        let mut size = MSGP_MAP_HEADER_SIZE;
+        if let Some(values) = &self.0 {
+            for (zb0006, zb0007) in values.iter() {
+                size += MSGP_STRING_PREFIX_SIZE + zb0006.len() + MSGP_ARRAY_HEADER_SIZE;
+                size += zb0007.iter().map(|zb0008| MSGP_STRING_PREFIX_SIZE + zb0008.len()).sum::<usize>();
             }
         }
-        s
+        size
     }
 }
 

@@ -140,7 +140,7 @@ impl Config {
 
         // If none of the servers could connect, we all the errors.
         let err_msgs: Vec<String> =
-            errs.iter().enumerate().map(|(i, e)| format!("Connect err to {}:{} - {}", addrs[i].target, addrs[i].port, e)).collect();
+            errs.iter().enumerate().map(|(i, error)| format!("Connect err to {}:{} - {}", addrs[i].target, addrs[i].port, error)).collect();
         Err(anyhow!("could not connect to any LDAP server: {}", err_msgs.join("; ")))
     }
 
@@ -221,7 +221,7 @@ impl Config {
 fn get_groups(connection: &mut goldap::Conn, sreq: &goldap::SearchRequest) -> Result<Vec<String>> {
     let mut groups: Vec<String> = Vec::new();
     let sres = match connection.search_entries(sreq) {
-        Ok(r) => r,
+        Ok(value) => value,
         Err(error) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
@@ -302,14 +302,14 @@ impl Config {
         if !self.enabled {
             return Validation { result: CONFIG_OK, detail: "Config is not enabled".to_string(), ..Default::default() };
         }
-        if let Some(v) = self.check_connection_params() {
-            return v;
+        if let Some(failure) = self.check_connection_params() {
+            return failure;
         }
 
         let mut connection: Option<goldap::Conn> = None;
         if !offline {
             match self.open_connection() {
-                Ok(c) => connection = Some(c),
+                Ok(established) => connection = Some(established),
                 Err(error) => {
                     let detail = format!("Could not connect to LDAP server: {}", error);
                     return failure(CONNECTIVITY_ERROR, detail, &error, CONNECT_SUGGESTION);
@@ -318,8 +318,8 @@ impl Config {
         }
         // defer conn.Close()
         let res = self.validate_with_conn(offline, connection.as_mut());
-        if let Some(c) = connection.as_mut() {
-            let _ = c.close();
+        if let Some(active) = connection.as_mut() {
+            let _ = active.close();
         }
         res
     }
@@ -335,14 +335,14 @@ impl Config {
         }
 
         // Validate User Lookup parameters
-        if let Some(v) = self.check_user_search(offline, connection.as_deref_mut()) {
-            return v;
+        if let Some(failure) = self.check_user_search(offline, connection.as_deref_mut()) {
+            return failure;
         }
         // If group lookup is not configured, it's ok.
         if (self.group_search_base_dist_name != "" || self.group_search_filter != "")
-            && let Some(v) = self.check_group_search(offline, connection)
+            && let Some(failure) = self.check_group_search(offline, connection)
         {
-            return v;
+            return failure;
         }
 
         Validation { result: CONFIG_OK, ..Default::default() }
@@ -355,7 +355,7 @@ impl Config {
     fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
         let user_base_dn_list = split_and_trim(&self.user_dn_search_base_dist_name, DN_DELIMITER);
         match parse_base_d_ns(offline, connection, &user_base_dn_list) {
-            Ok(l) => self.user_dn_search_base_dist_names = l,
+            Ok(names) => self.user_dn_search_base_dist_names = names,
             Err(error) => {
                 self.user_dn_search_base_dist_names = Vec::new();
                 return Some(Validation::of(
@@ -439,7 +439,7 @@ impl Config {
     fn check_group_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
         let group_base_dn_list = split_and_trim(&self.group_search_base_dist_name, DN_DELIMITER);
         match parse_base_d_ns(offline, connection, &group_base_dn_list) {
-            Ok(l) => self.group_search_base_dist_names = l,
+            Ok(names) => self.group_search_base_dist_names = names,
             Err(error) => {
                 self.group_search_base_dist_names = Vec::new();
                 return Some(Validation::of(
@@ -503,13 +503,13 @@ impl Config {
             return (None, Validation::of(USER_DN_LOOKUP_ERROR, "Provided username is empty", ""));
         }
 
-        let r = self.ensure_valid();
-        if !r.is_ok() {
-            return (None, r);
+        let result = self.ensure_valid();
+        if !result.is_ok() {
+            return (None, result);
         }
 
         let mut connection = match self.open_connection() {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) => {
                 let detail = format!("Could not connect to LDAP server: {}", error);
                 return (None, failure(CONNECTIVITY_ERROR, detail, &error, LOOKUP_CONNECT_SUGGESTION));
@@ -527,7 +527,7 @@ impl Config {
 
         // Lookup the given username.
         let dn_result = match self.lookup_username(connection, test_username) {
-            Ok(r) => r,
+            Ok(value) => value,
             Err(error) => {
                 let detail = format!("Got an error when looking up user ({}) DN: {}", test_username, error);
                 let suggestion = "Check if this is a temporary error and try again.\n    Perhaps there is an error in the user search filter or user search base DN.";
@@ -537,7 +537,7 @@ impl Config {
 
         // Lookup groups.
         let groups = match self.search_for_user_groups(connection, test_username, &dn_result.norm_dn) {
-            Ok(g) => g,
+            Ok(value) => value,
             Err(error) => {
                 let detail = format!("Got an error when looking up groups for user(=>{}, dn=>{}): {}", test_username, dn_result.norm_dn, error);
                 let suggestion = "Check if this is a temporary error and try again.\n    Perhaps there is an error in the group search filter or group search base DN.";
@@ -554,7 +554,7 @@ impl Config {
 
 // Splits on given delimiter, trims leading/trailing whitespace and removes empty values.
 pub(super) fn split_and_trim(text: &str, sep: &str) -> Vec<String> {
-    text.split(sep).map(|p| p.trim_matches(|c: char| c.is_whitespace()).to_string()).filter(|v| v.len() > 0).collect()
+    text.split(sep).map(|part| part.trim_matches(|character: char| character.is_whitespace()).to_string()).filter(|entry| entry.len() > 0).collect()
 }
 
 // Validates that the given DNs are present in the LDAP server.
@@ -562,7 +562,7 @@ fn validate_and_parse_base_dn_list(connection: &mut goldap::Conn, base_dn_list: 
     let mut res: Vec<BaseDNInfo> = Vec::new();
     for dn in base_dn_list.iter() {
         let lookup_result = match lookup_dn(connection, dn, &[]) {
-            Ok(r) => r,
+            Ok(value) => value,
             Err(error) => return Err(anyhow!("base DN `{}` lookup failed: {}", dn, error)),
         };
         let Some(lookup_result) = lookup_result else {
@@ -580,7 +580,7 @@ fn parse_base_dn_list_offline(base_dn_list: &[String]) -> Result<Vec<BaseDNInfo>
     let mut res: Vec<BaseDNInfo> = Vec::new();
     for dn in base_dn_list.iter() {
         let parsed = match goldap::parse_dn(dn) {
-            Ok(p) => p,
+            Ok(value) => value,
             Err(error) => return Err(anyhow!("unexpectedly failed to parse DN `{}`: {}", dn, error)),
         };
         res.push(BaseDNInfo { original: dn.clone(), server_dn: String::new(), parsed: parsed });
@@ -599,14 +599,14 @@ fn validate_attributes(attributes: &[String]) -> Result<()> {
 }
 
 // checks if given DNs overlap - returns the first pair of DNs having an overlap or empty strings.
-fn check_for_dn_overlaps(s: &[BaseDNInfo]) -> (String, String) {
-    let n = s.len();
+fn check_for_dn_overlaps(infos: &[BaseDNInfo]) -> (String, String) {
+    let n = infos.len();
     for i in 0..n {
         for j in (i + 1)..n {
-            if s[i].parsed.ancestor_of(&s[j].parsed) {
-                return (s[i].original.clone(), s[j].original.clone());
-            } else if s[j].parsed.ancestor_of(&s[i].parsed) {
-                return (s[j].original.clone(), s[i].original.clone());
+            if infos[i].parsed.ancestor_of(&infos[j].parsed) {
+                return (infos[i].original.clone(), infos[j].original.clone());
+            } else if infos[j].parsed.ancestor_of(&infos[i].parsed) {
+                return (infos[j].original.clone(), infos[i].original.clone());
             }
         }
     }

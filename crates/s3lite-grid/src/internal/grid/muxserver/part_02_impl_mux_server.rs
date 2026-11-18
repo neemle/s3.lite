@@ -14,21 +14,21 @@ impl MuxServer {
     }
 
     // handleInbound sends unblocks when we have delivered the message to the handler.
-    pub(crate) async fn handle_inbound(&self, c: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handler_in: mpsc::Sender<Vec<u8>>) {
+    pub(crate) async fn handle_inbound(&self, connection: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handler_in: mpsc::Sender<Vec<u8>>) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
                     return;
                 }
-                r = inbound.recv() => {
-                    let Some(inb) = r else { return };
+                result = inbound.recv() => {
+                    let Some(inb) = result else { return };
                     tokio::select! {
                         _ = self.ctx.cancelled() => {
                             return;
                         }
-                        r = handler_in.send(inb) => {
-                            if r.is_err() { return; }
-                            self.send(Message { op: OP_UNBLOCK_CL_MUX, mux_id: self.id, flags: c.base_flags, ..Default::default() });
+                        result = handler_in.send(inb) => {
+                            if result.is_err() { return; }
+                            self.send(Message { op: OP_UNBLOCK_CL_MUX, mux_id: self.id, flags: connection.base_flags, ..Default::default() });
                         }
                     }
                 }
@@ -46,7 +46,7 @@ impl MuxServer {
         loop {
             // Process outgoing message.
             let payload = tokio::select! {
-                p = to_send.recv() => p,
+                payload = to_send.recv() => payload,
                 _ = self.ctx.cancelled() => {
                     return;
                 }
@@ -106,11 +106,11 @@ impl MuxServer {
         };
         let handler_err = match res {
             // handlerErr is guarded by 'send' channel.
-            Ok(e) => e,
-            Err(r) => {
-                let r = panic_text(r.as_ref());
-                grid_log_if(&self.ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.handler, r));
-                Some(RemoteErr(format!("handler panic: {r}")))
+            Ok(value) => value,
+            Err(panic_payload) => {
+                let text = panic_text(panic_payload.as_ref());
+                grid_log_if(&self.ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.handler, text));
+                Some(RemoteErr(format!("handler panic: {text}")))
             }
         };
         if DEBUG_PRINT {
@@ -124,14 +124,14 @@ impl MuxServer {
 
     // checkRemoteAlive will check if the remote is alive.
     pub(crate) async fn check_remote_alive(&self) {
-        let mut t = tokio::time::interval(self.client_ping_interval);
-        t.tick().await;
+        let mut ticker = tokio::time::interval(self.client_ping_interval);
+        ticker.tick().await;
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
                     return;
                 }
-                _ = t.tick() => {
+                _ = ticker.tick() => {
                     let lp = self.last_ping.load(Ordering::SeqCst);
                     let last = Duration::from_secs((Timestamp::now().timestamp() - lp).max(0) as u64);
                     if last > 4 * self.client_ping_interval {

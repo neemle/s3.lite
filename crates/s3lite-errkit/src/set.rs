@@ -28,11 +28,11 @@ impl ErrorSet {
 
 impl fmt::Display for ErrorSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, e) in self.errs.iter().enumerate() {
+        for (i, error) in self.errs.iter().enumerate() {
             if i > 0 {
                 f.write_str("\n")?;
             }
-            write!(f, "{e}")?;
+            write!(f, "{error}")?;
         }
         Ok(())
     }

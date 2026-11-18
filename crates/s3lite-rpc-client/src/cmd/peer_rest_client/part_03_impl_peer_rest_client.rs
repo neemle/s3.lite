@@ -67,7 +67,7 @@ impl PeerRESTClient {
         }
 
         let payload = match gojson::to_vec(&trace_opts).map_err(anyhow::Error::from) {
-            Ok(p) => p,
+            Ok(value) => value,
             Err(err) => {
                 bug_log_if(&Ctx::background(), Some(&err), &[]);
                 return;
@@ -76,12 +76,12 @@ impl PeerRESTClient {
 
         let state = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
         let mut state = match state {
-            Ok(s) => s,
+            Ok(value) => value,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = state.results(|b: Vec<u8>| -> Result<()> {
-            forward_trace_frame(trace_ch, b);
+        let _ = state.results(|bytes: Vec<u8>| -> Result<()> {
+            forward_trace_frame(trace_ch, bytes);
             Ok(())
         }).await;
     }
@@ -105,12 +105,12 @@ impl PeerRESTClient {
             (PEER_REST_LOG_MASK.to_string(), (kind.0 as isize).to_string()),
         ]))).await;
         let mut state = match state {
-            Ok(s) => s,
+            Ok(value) => value,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = state.results(|b: grid::Bytes| -> Result<()> {
-            forward_log_frame(log_ch, b);
+        let _ = state.results(|bytes: grid::Bytes| -> Result<()> {
+            forward_log_frame(log_ch, bytes);
             Ok(())
         }).await;
     }
@@ -146,10 +146,10 @@ fn forward_trace_frame(trace_ch: &mpsc::Sender<Vec<u8>>, bytes: Vec<u8>) {
 }
 
 // A console log frame goes to the receiver; a slow receiver does not block, the response is just recycled.
-fn forward_log_frame(log_ch: &mpsc::Sender<Vec<u8>>, mut b: grid::Bytes) {
-    let data = b.0.take().unwrap_or_default();
+fn forward_log_frame(log_ch: &mpsc::Sender<Vec<u8>>, mut bytes: grid::Bytes) {
+    let data = bytes.0.take().unwrap_or_default();
     if log_ch.try_send(data).is_err() {
-        CONSOLE_LOG_RPC.put_response(b);
+        CONSOLE_LOG_RPC.put_response(bytes);
     }
 }
 

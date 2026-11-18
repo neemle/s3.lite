@@ -54,7 +54,7 @@ pub const ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL: &str = "S3LITE_NOTIFY_KAFKA_PROD
 // The Kafka version setting is only validated: the producer negotiates the protocol versions with the broker.
 pub fn parse_kafka_version(text: &str) -> Result<()> {
     let parts: Vec<&str> = text.split('.').collect();
-    if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
+    if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|part| part.is_empty() || !part.chars().all(|character| character.is_ascii_digit())) {
         return Err(anyhow!("invalid version `{text}`"));
     }
     Ok(())
@@ -137,8 +137,8 @@ impl KafkaArgs {
         if self.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for b in self.brokers.iter() {
-            xnet::parse_host(&b.string())?;
+        for broker in self.brokers.iter() {
+            xnet::parse_host(&broker.string())?;
         }
         if self.queue_dir != ""
             && !Path::new(&self.queue_dir).is_absolute() {

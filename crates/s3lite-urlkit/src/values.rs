@@ -31,7 +31,7 @@ impl Values {
 
     /// Get gets the first value associated with the key ("" when there is none).
     pub fn get_value<K: AsRef<str>>(&self, key: K) -> String {
-        self.0.get(key.as_ref()).and_then(|v| v.first()).cloned().unwrap_or_default()
+        self.0.get(key.as_ref()).and_then(|values| values.first()).cloned().unwrap_or_default()
     }
 
     /// Set sets the key to value, replacing any existing values.
@@ -64,7 +64,7 @@ impl Values {
         let mut pairs: Vec<String> = Vec::new();
         for k in keys {
             let ke = s3_escape(k);
-            pairs.extend(self.0[k].iter().map(|v| format!("{}={}", ke, s3_escape(v))));
+            pairs.extend(self.0[k].iter().map(|value| format!("{}={}", ke, s3_escape(value))));
         }
         pairs.join("&")
     }
@@ -83,14 +83,14 @@ impl From<&HashMap<String, Vec<String>>> for Values {
 }
 
 impl From<Values> for HashMap<String, Vec<String>> {
-    fn from(v: Values) -> Self {
-        v.0
+    fn from(values: Values) -> Self {
+        values.0
     }
 }
 
 impl<K: Into<String>, const N: usize> From<[(K, Vec<String>); N]> for Values {
-    fn from(a: [(K, Vec<String>); N]) -> Self {
-        Values(a.into_iter().map(|(k, v)| (k.into(), v)).collect())
+    fn from(pairs: [(K, Vec<String>); N]) -> Self {
+        Values(pairs.into_iter().map(|(k, value)| (k.into(), value)).collect())
     }
 }
 
@@ -120,32 +120,32 @@ fn parse_pair(pair: &str) -> Result<(String, String), String> {
     if pair.contains(';') {
         return Err("invalid semicolon separator in query".to_string());
     }
-    let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-    let k = unescape(k, Mode::Query).map_err(|e| e.to_string())?;
-    let v = unescape(v, Mode::Query).map_err(|e| e.to_string())?;
-    Ok((k, v))
+    let (k, value) = pair.split_once('=').unwrap_or((pair, ""));
+    let k = unescape(k, Mode::Query).map_err(|error| error.to_string())?;
+    let value = unescape(value, Mode::Query).map_err(|error| error.to_string())?;
+    Ok((k, value))
 }
 
 /// Parses the query, continuing past malformed pairs (they are skipped); returns the values and the first error.
 pub fn parse_query_partial(query: &str) -> (Values, Option<anyhow::Error>) {
-    let mut m = Values::new();
+    let mut values = Values::new();
     let mut first: Option<String> = None;
-    for pair in query.split('&').filter(|p| !p.is_empty()) {
+    for pair in query.split('&').filter(|part| !part.is_empty()) {
         match parse_pair(pair) {
-            Ok((k, v)) => m.0.entry(k).or_default().push(v),
-            Err(e) => {
-                first.get_or_insert(e);
+            Ok((k, value)) => values.0.entry(k).or_default().push(value),
+            Err(error) => {
+                first.get_or_insert(error);
             }
         }
     }
-    (m, first.map(|e| anyhow!("{}", e)))
+    (values, first.map(|error| anyhow!("{}", error)))
 }
 
 /// url.ParseQuery: the values, or the first error.
 pub fn parse_query(query: &str) -> Result<Values> {
     match parse_query_partial(query) {
-        (m, None) => Ok(m),
-        (_, Some(e)) => Err(e),
+        (values, None) => Ok(values),
+        (_, Some(error)) => Err(error),
     }
 }
 
@@ -155,17 +155,17 @@ mod tests {
 
     #[test]
     fn encode_is_sorted_and_s3_escaped() {
-        let mut v = Values::new();
-        v.add_entry("z", "1");
-        v.add_entry("a b", "x*y");
-        v.add_entry("a b", "2");
-        assert_eq!(v.encode_value(), "a+b=x%2Ay&a+b=2&z=1");
+        let mut values = Values::new();
+        values.add_entry("z", "1");
+        values.add_entry("a b", "x*y");
+        values.add_entry("a b", "2");
+        assert_eq!(values.encode_value(), "a+b=x%2Ay&a+b=2&z=1");
     }
 
     #[test]
     fn parse_skips_bad_pairs_and_reports_the_first_error() {
-        let (v, e) = parse_query_partial("a=1&b=%zz&c=3;d&e");
-        assert_eq!((v.get_value("a"), v.get_value("b"), v.has("c"), v.has("e")), ("1".into(), String::new(), false, true));
-        assert!(e.unwrap().to_string().contains("invalid URL escape"));
+        let (values, error) = parse_query_partial("a=1&b=%zz&c=3;d&e");
+        assert_eq!((values.get_value("a"), values.get_value("b"), values.has("c"), values.has("e")), ("1".into(), String::new(), false, true));
+        assert!(error.unwrap().to_string().contains("invalid URL escape"));
     }
 }

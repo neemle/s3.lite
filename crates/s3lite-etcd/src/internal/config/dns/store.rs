@@ -16,8 +16,8 @@ pub struct ErrInvalidBucketName(pub Error);
 
 impl std::fmt::Display for ErrInvalidBucketName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let e = &self.0;
-        write!(f, "{}", e.bucket.clone() + " invalid bucket name error: " + &e.err.to_string())
+        let inner = &self.0;
+        write!(f, "{}", inner.bucket.clone() + " invalid bucket name error: " + &inner.err.to_string())
     }
 }
 impl std::error::Error for ErrInvalidBucketName {}
@@ -35,8 +35,8 @@ pub struct ErrBucketConflict(pub Error);
 
 impl std::fmt::Display for ErrBucketConflict {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let e = &self.0;
-        write!(f, "{}", e.bucket.clone() + " bucket conflict error: " + &e.err.to_string())
+        let inner = &self.0;
+        write!(f, "{}", inner.bucket.clone() + " bucket conflict error: " + &inner.err.to_string())
     }
 }
 impl std::error::Error for ErrBucketConflict {}

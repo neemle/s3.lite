@@ -30,7 +30,7 @@ impl AsyncRead for StorageRespBody {
         // TODO(compile): blocking read inside poll_read (rest client bodies are sync io::Read)
         let n = match std::io::Read::read(&mut self.0, buffer.initialize_unfilled()) {
             Ok(n) => n,
-            Err(e) => return std::task::Poll::Ready(Err(e)),
+            Err(error) => return std::task::Poll::Ready(Err(error)),
         };
         buffer.advance(n);
         std::task::Poll::Ready(Ok(()))
@@ -43,8 +43,8 @@ pub(crate) struct SyncReqBody(pub Box<dyn AsyncRead + Unpin + Send>);
 impl std::io::Read for SyncReqBody {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         // TODO(compile): blocks on the runtime; requires a multi-thread tokio runtime.
-        let r = &mut self.0;
-        s3lite_rt::block_on(r.read(buffer))
+        let inner = &mut self.0;
+        s3lite_rt::block_on(inner.read(buffer))
     }
 }
 
@@ -56,8 +56,8 @@ impl xioutil::IoCloser for SyncReqBody {
 
 // Helper standing in for errors.Is(err, target): walks the error chain and compares messages.
 pub fn storage_errors_is(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
-    let t = target.to_string();
-    err.chain().any(|e| e.to_string() == t)
+    let target_text = target.to_string();
+    err.chain().any(|cause| cause.to_string() == target_text)
 }
 
 // Helper standing in for context.WithTimeout: returns child ctx and a cancel guard (cancels on drop).
@@ -69,8 +69,8 @@ impl Drop for CancelFunc {
     }
 }
 
-pub fn context_with_timeout(ctx: &Ctx, d: Duration) -> (Ctx, CancelFunc) {
-    let child = ctx.with_timeout(d); let cancel = child.clone();
+pub fn context_with_timeout(ctx: &Ctx, duration: Duration) -> (Ctx, CancelFunc) {
+    let child = ctx.with_timeout(duration); let cancel = child.clone();
     (child, CancelFunc(cancel))
 }
 
@@ -113,14 +113,14 @@ pub fn to_storage_err(err: anyhow::Error) -> anyhow::Error {
     if is_network_error(Some(&err)) {
         return StorageError::DiskNotFound.into();
     }
-    let s = err.to_string();
+    let text = err.to_string();
     // a stale drive is an offline drive for the caller
-    match StorageError::from_wire(&s) {
+    match StorageError::from_wire(&text) {
         Some(StorageError::DiskStale) => return StorageError::DiskNotFound.into(),
         Some(known) => return known.into(),
         None => {}
     }
-    restore_foreign_sentinel(&s).or_else(|| restore_transport(&s)).unwrap_or(err)
+    restore_foreign_sentinel(&text).or_else(|| restore_transport(&text)).unwrap_or(err)
 }
 
 // The sentinels of other layers that a storage peer answers with (still text identical on both sides).
@@ -176,17 +176,17 @@ pub struct StorageRESTClient {
 pub async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
     let mut reader = BufReader::new(resp_body);
     loop {
-        let b = match reader.read_u8().await {
+        let byte = match reader.read_u8().await {
             Err(error) => {
                 if error.kind() == std::io::ErrorKind::UnexpectedEof {
                     return Err(anyhow::anyhow!("EOF")); // io.EOF
                 }
                 return Err(error.into());
             }
-            Ok(b) => b,
+            Ok(byte) => byte,
         };
         // Check if we have a response ready or a filler byte.
-        match b {
+        match byte {
             0 => return Ok(Box::new(reader)),
             1 => {
                 let mut error_text = Vec::new();
@@ -194,7 +194,7 @@ pub async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>
                 return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&error_text)));
             }
             32 => continue,
-            _ => return Err(anyhow::anyhow!("unexpected filler byte: {b}")),
+            _ => return Err(anyhow::anyhow!("unexpected filler byte: {byte}")),
         }
     }
 }

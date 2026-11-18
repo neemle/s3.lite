@@ -36,24 +36,24 @@ impl std::fmt::Display for SyntaxError {
 
 impl std::error::Error for SyntaxError {}
 
-pub(crate) fn syntax_error<E: std::fmt::Display>(e: E) -> anyhow::Error {
-    anyhow::Error::new(SyntaxError { msg: e.to_string(), line: 0 })
+pub(crate) fn syntax_error<E: std::fmt::Display>(error: E) -> anyhow::Error {
+    anyhow::Error::new(SyntaxError { msg: error.to_string(), line: 0 })
 }
 
 /// Replace the characters XML 1.0 does not allow by U+FFFD, like Go's `EscapeText`.
 fn sanitize(text: String) -> String {
-    let bad = |c: char| {
-        !(matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}') || c >= '\u{10000}')
+    let bad = |character: char| {
+        !(matches!(character, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}') || character >= '\u{10000}')
     };
     if text.chars().any(bad) {
-        text.chars().map(|c| if bad(c) { '\u{FFFD}' } else { c }).collect()
+        text.chars().map(|character| if bad(character) { '\u{FFFD}' } else { character }).collect()
     } else {
         text
     }
 }
 
 /// The XML encoding of `v` in Go's byte form.
-pub fn marshal<T: serde::Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
-    let s = quick_xml::se::to_string(v).map_err(|e| anyhow!("xml: {}", e))?;
-    Ok(sanitize(go_style(&s)).into_bytes())
+pub fn marshal<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
+    let xml = quick_xml::se::to_string(value).map_err(|error| anyhow!("xml: {}", error))?;
+    Ok(sanitize(go_style(&xml)).into_bytes())
 }

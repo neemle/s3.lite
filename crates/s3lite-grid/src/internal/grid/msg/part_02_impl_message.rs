@@ -8,35 +8,35 @@ impl Message {
     pub fn parse<'a>(&mut self, bytes: &'a [u8]) -> Result<(Option<SubHandlerID>, &'a [u8])> {
         let mut sub: Option<SubHandlerID> = None;
         if self.payload.is_none() {
-            let mut p = get_byte_buffer();
-            p.truncate(0);
-            self.payload = Some(p);
+            let mut buffer = get_byte_buffer();
+            buffer.truncate(0);
+            self.payload = Some(buffer);
         }
-        let mut h = self.unmarshal_msg(bytes).map_err(|error| anyhow!("read write: {error}"))?;
+        let mut header = self.unmarshal_msg(bytes).map_err(|error| anyhow!("read write: {error}"))?;
         if self.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.flags & FLAG_PAYLOAD_IS_ZERO == Flags(0) {
-            if let Some(p) = self.payload.take() {
-                put_byte_buffer(p);
+            if let Some(payload) = self.payload.take() {
+                put_byte_buffer(payload);
             }
             self.payload = None;
         }
         if self.flags & FLAG_CR_CXXH3 != Flags(0) {
-            h = check_crc(bytes, h)?;
+            header = check_crc(bytes, header)?;
         }
         // Extract subroute if any.
         if self.flags & FLAG_SUBROUTE != Flags(0) {
-            let (sub_id, rest) = split_subroute(h)?;
+            let (sub_id, rest) = split_subroute(header)?;
             sub = Some(sub_id);
             // Add if more modifications to h is needed
-            h = rest;
+            header = rest;
         }
-        Ok((sub, h))
+        Ok((sub, header))
     }
 
     // setZeroPayloadFlag will clear or set the FlagPayloadIsZero if
     // m.Payload is length 0, but not nil.
     pub(crate) fn set_zero_payload_flag(&mut self) {
         self.flags &= !FLAG_PAYLOAD_IS_ZERO;
-        if self.payload.as_ref().is_some_and(|p| p.is_empty()) {
+        if self.payload.as_ref().is_some_and(|payload| payload.is_empty()) {
             self.flags |= FLAG_PAYLOAD_IS_ZERO;
         }
     }
@@ -105,7 +105,7 @@ impl MuxConnectError {
 pub struct PongMsg {
     pub not_found: bool,
     pub err: Option<String>,
-    pub t: SystemTime,
+    pub time: SystemTime,
 }
 
 
@@ -117,7 +117,7 @@ impl PongMsg {
 
 #[derive(Clone, Debug)]
 pub struct PingMsg {
-    pub t: SystemTime,
+    pub time: SystemTime,
 }
 
 
@@ -137,37 +137,37 @@ impl Default for ConnectReq {
 
 impl Default for PongMsg {
     fn default() -> Self {
-        PongMsg { not_found: false, err: None, t: SystemTime::UNIX_EPOCH }
+        PongMsg { not_found: false, err: None, time: SystemTime::UNIX_EPOCH }
     }
 }
 
 impl Default for PingMsg {
     fn default() -> Self {
-        PingMsg { t: SystemTime::UNIX_EPOCH }
+        PingMsg { time: SystemTime::UNIX_EPOCH }
     }
 }
 
 // Verifies the trailing checksum of the message bytes `b` and returns `h` without it.
 #[inline]
-fn check_crc<'a>(bytes: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
+fn check_crc<'a>(bytes: &[u8], header: &'a [u8]) -> Result<&'a [u8]> {
     const HASH_LEN: usize = 4;
-    if h.len() < HASH_LEN {
-        return Err(anyhow!("want crc len 4, got {}", h.len()));
+    if header.len() < HASH_LEN {
+        return Err(anyhow!("want crc len 4, got {}", header.len()));
     }
     let got = xxhash_rust::xxh3::xxh3_64(&bytes[..bytes.len() - HASH_LEN]) as u32;
-    let want = u32::from_le_bytes(h[h.len() - HASH_LEN..].try_into().unwrap());
+    let want = u32::from_le_bytes(header[header.len() - HASH_LEN..].try_into().unwrap());
     if got != want {
         return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));
     }
-    Ok(&h[..h.len() - HASH_LEN])
+    Ok(&header[..header.len() - HASH_LEN])
 }
 
 // Splits the trailing subroute off `h`.
 #[inline]
-fn split_subroute(h: &[u8]) -> Result<(SubHandlerID, &[u8])> {
-    if h.len() < 32 {
-        return Err(anyhow!("want subroute len 32, got {}", h.len()));
+fn split_subroute(header: &[u8]) -> Result<(SubHandlerID, &[u8])> {
+    if header.len() < 32 {
+        return Err(anyhow!("want subroute len 32, got {}", header.len()));
     }
-    let sub_id: [u8; 32] = h[h.len() - 32..].try_into().unwrap();
-    Ok((SubHandlerID(sub_id), &h[..h.len() - 32]))
+    let sub_id: [u8; 32] = header[header.len() - 32..].try_into().unwrap();
+    Ok((SubHandlerID(sub_id), &header[..header.len() - 32]))
 }

@@ -40,13 +40,13 @@ impl StorageRESTClient {
             Ok(state) => state,
         };
         let resp2 = response.clone();
-        let r = state
-            .results(move |r: CheckPartsResp| -> Result<()> {
-                *resp2.lock() = Some(Box::new(r));
+        let result = state
+            .results(move |response: CheckPartsResp| -> Result<()> {
+                *resp2.lock() = Some(Box::new(response));
                 Ok(())
             })
             .await;
-        match r {
+        match result {
             Err(error) => Err(to_storage_err(error)),
             Ok(()) => Ok(response.lock().take().unwrap_or_default()),
         }
@@ -74,7 +74,7 @@ impl StorageRESTClient {
         };
         let response = match response {
             Err(error) => return Err(to_storage_err(error)),
-            Ok(r) => r,
+            Ok(value) => value,
         };
 
         let res = response.clone();
@@ -113,38 +113,38 @@ macro_rules! msgp_type {
 msgp_type!(FileInfo, RawFileInfo, FileInfoVersions, DeleteVersionsErrsResp, ReadPartsReq, ReadPartsResp, CheckPartsResp, StatInfo, DeleteBulkReq);
 
 /// msgpMarshal is `v.MarshalMsg(nil)`.
-pub fn msgp_marshal<T: MsgpType>(v: &T) -> Result<Vec<u8>> {
-    v.msgp_marshal(Vec::new())
+pub fn msgp_marshal<T: MsgpType>(value: &T) -> Result<Vec<u8>> {
+    value.msgp_marshal(Vec::new())
 }
 
 /// msgpDecode is `v.DecodeMsg(dec)`: decodes one msgp object at the reader position and advances past it.
 pub fn msgp_decode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
     let pos = (dec.position() as usize).min(dec.get_ref().len());
-    let mut v = T::default();
+    let mut value = T::default();
     let rest_len = {
         let data = &dec.get_ref()[pos..];
-        v.msgp_unmarshal(data)?.len()
+        value.msgp_unmarshal(data)?.len()
     };
     let used = dec.get_ref().len() - pos - rest_len;
     dec.set_position((pos + used) as u64);
-    Ok(v)
+    Ok(value)
 }
 
 /// msgpDecodeBytes is `msgp.Decode(r.Body, &v)` over a buffered body: the first object is decoded, anything
 /// after it is ignored (the Go reader stops after one object as well).
 pub fn msgp_decode_bytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
-    let mut v = T::default();
-    v.msgp_unmarshal(raw)?;
-    Ok(v)
+    let mut value = T::default();
+    value.msgp_unmarshal(raw)?;
+    Ok(value)
 }
 
 // mspNewReader returns a *Reader that reads from the provided reader.
 // The reader will be buffered.
 // Return with readMsgpReaderPoolPut when done.
-pub(crate) async fn msgp_new_reader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
+pub(crate) async fn msgp_new_reader(reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
     // TODO(port): streaming decode; whole stream is buffered here.
     let mut buffer = Vec::new();
-    r.read_to_end(&mut buffer).await?;
+    reader.read_to_end(&mut buffer).await?;
     Ok(std::io::Cursor::new(buffer))
 }
 

@@ -53,9 +53,9 @@ pub const ERR_PAYLOAD_TOO_SHORT: SioError = SioError("sio: payload too short");
 pub const ERR_PLAINTEXT_TOO_LARGE: SioError = SioError("sio: plaintext is too large");
 pub const ERR_CIPHERTEXT_TOO_LARGE: SioError = SioError("sio: ciphertext is too large");
 
-pub(super) fn io_err(e: SioError) -> std::io::Error {
-    let kind = if e == ERR_UNEXPECTED_EOF { std::io::ErrorKind::UnexpectedEof } else { std::io::ErrorKind::InvalidData };
-    std::io::Error::new(kind, e)
+pub(super) fn io_err(error: SioError) -> std::io::Error {
+    let kind = if error == ERR_UNEXPECTED_EOF { std::io::ErrorKind::UnexpectedEof } else { std::io::ErrorKind::InvalidData };
+    std::io::Error::new(kind, error)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -105,8 +105,8 @@ impl Config {
         if (min != VERSION10 && min != VERSION20) || (max != VERSION10 && max != VERSION20) || min > max {
             return Err(ERR_UNSUPPORTED_VERSION);
         }
-        for c in self.cipher_suites.iter() {
-            if *c != AES_GCM && *c != CHACHA20_POLY1305 {
+        for suite in self.cipher_suites.iter() {
+            if *suite != AES_GCM && *suite != CHACHA20_POLY1305 {
                 return Err(ERR_UNSUPPORTED_CIPHER);
             }
         }
@@ -150,9 +150,9 @@ pub fn encrypted_size(size: u64) -> Result<u64> {
         return Err(anyhow::Error::new(ERR_PLAINTEXT_TOO_LARGE));
     }
     let mut enc_size = (size / MAX_PAYLOAD_SIZE as u64) * MAX_PACKAGE_SIZE as u64;
-    let m = size % MAX_PAYLOAD_SIZE as u64;
-    if m > 0 {
-        enc_size += m + (HEADER_SIZE + TAG_SIZE) as u64;
+    let remainder = size % MAX_PAYLOAD_SIZE as u64;
+    if remainder > 0 {
+        enc_size += remainder + (HEADER_SIZE + TAG_SIZE) as u64;
     }
     Ok(enc_size)
 }
@@ -163,12 +163,12 @@ pub fn decrypted_size(size: u64) -> Result<u64> {
         return Err(anyhow::Error::new(ERR_CIPHERTEXT_TOO_LARGE));
     }
     let mut dec_size = (size / MAX_PACKAGE_SIZE as u64) * MAX_PAYLOAD_SIZE as u64;
-    let m = size % MAX_PACKAGE_SIZE as u64;
-    if m > 0 {
-        if m <= (HEADER_SIZE + TAG_SIZE) as u64 {
+    let remainder = size % MAX_PACKAGE_SIZE as u64;
+    if remainder > 0 {
+        if remainder <= (HEADER_SIZE + TAG_SIZE) as u64 {
             return Err(anyhow::Error::new(ERR_PAYLOAD_TOO_SHORT));
         }
-        dec_size += m - (HEADER_SIZE + TAG_SIZE) as u64;
+        dec_size += remainder - (HEADER_SIZE + TAG_SIZE) as u64;
     }
     Ok(dec_size)
 }
@@ -192,19 +192,19 @@ impl AEAD {
 
     pub(super) fn seal(&self, nonce: &[u8], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
         let n = Array::try_from(nonce).expect("AEAD nonce length");
-        let p = Payload { msg: plaintext, aad };
+        let payload = Payload { msg: plaintext, aad };
         match self {
-            AEAD::Aes(c) => c.encrypt(&n, p).expect("aead seal"),
-            AEAD::ChaCha(c) => c.encrypt(&n, p).expect("aead seal"),
+            AEAD::Aes(cipher) => cipher.encrypt(&n, payload).expect("aead seal"),
+            AEAD::ChaCha(cipher) => cipher.encrypt(&n, payload).expect("aead seal"),
         }
     }
 
     pub(super) fn open(&self, nonce: &[u8], aad: &[u8], ciphertext: &[u8]) -> std::result::Result<Vec<u8>, SioError> {
         let n = Array::try_from(nonce).expect("AEAD nonce length");
-        let p = Payload { msg: ciphertext, aad };
+        let payload = Payload { msg: ciphertext, aad };
         match self {
-            AEAD::Aes(c) => c.decrypt(&n, p).map_err(|_| NOT_AUTHENTIC),
-            AEAD::ChaCha(c) => c.decrypt(&n, p).map_err(|_| NOT_AUTHENTIC),
+            AEAD::Aes(cipher) => cipher.decrypt(&n, payload).map_err(|_| NOT_AUTHENTIC),
+            AEAD::ChaCha(cipher) => cipher.decrypt(&n, payload).map_err(|_| NOT_AUTHENTIC),
         }
     }
 }

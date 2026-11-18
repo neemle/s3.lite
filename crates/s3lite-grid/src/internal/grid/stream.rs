@@ -37,10 +37,10 @@ impl Stream {
     pub async fn deliver_entry(&self, bytes: Vec<u8>) -> Result<()> {
         let Some(requests) = &self.requests else { return Err(anyhow!("stream does not accept requests")) };
         tokio::select! {
-            r = requests.send(bytes) => {
-                match r {
+            result = requests.send(bytes) => {
+                match result {
                     Ok(()) => Ok(()),
-                    Err(e) => Err(anyhow::Error::new(e)),
+                    Err(error) => Err(anyhow::Error::new(error)),
                 }
             }
             _ = self.ctx.cancelled() => {
@@ -58,7 +58,7 @@ impl Stream {
     // If any error is returned by the callback, the stream will be canceled.
     // If the context is canceled, the stream will be canceled.
     pub async fn results(&mut self, mut next: impl FnMut(Vec<u8>) -> Result<()>) -> Result<()> {
-        self.results_async(move |b: Vec<u8>| std::future::ready(next(b))).await
+        self.results_async(move |bytes: Vec<u8>| std::future::ready(next(bytes))).await
     }
 
     // ResultsAsync is Results with an async per-response callback (awaited between responses, so the callback can
@@ -88,9 +88,9 @@ impl Stream {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled(), if done_ch => {
-                    let e = self.underlying_cause();
-                    if !s3lite_errkit::has(&e, &StreamError::StreamEof) {
-                        return Err(Shared::new(e));
+                    let cause = self.underlying_cause();
+                    if !s3lite_errkit::has(&cause, &StreamError::StreamEof) {
+                        return Err(Shared::new(cause));
                     }
                     // Fall through to be sure we have returned all responses.
                     done_ch = false;

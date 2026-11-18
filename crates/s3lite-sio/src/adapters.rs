@@ -46,9 +46,9 @@ impl DecCore {
             match self.decrypt_next_package() {
                 Ok(true) => {}
                 Ok(false) => return Ok(()),
-                Err(e) => {
+                Err(error) => {
                     self.failed = true;
-                    return Err(e);
+                    return Err(error);
                 }
             }
         }
@@ -111,7 +111,7 @@ impl DecCore {
         // into its last four bytes; all packages of a stream carry the same value apart from the flag.
         let is_final = header[4] & FINAL_FLAG != 0;
         let mut ref_nonce = match self.ref_nonce {
-            Some(r) => r,
+            Some(value) => value,
             None => {
                 self.ref_nonce = Some(nonce);
                 nonce
@@ -176,38 +176,38 @@ pub(super) enum Core {
 impl Core {
     pub(super) fn available(&self) -> &[u8] {
         match self {
-            Core::Enc(c) => c.available(),
-            Core::Dec(c) => c.available(),
+            Core::Enc(encryptor) => encryptor.available(),
+            Core::Dec(decryptor) => decryptor.available(),
         }
     }
     pub(super) fn consume(&mut self, n: usize) {
         match self {
-            Core::Enc(c) => c.consume(n),
-            Core::Dec(c) => c.consume(n),
+            Core::Enc(encryptor) => encryptor.consume(n),
+            Core::Dec(decryptor) => decryptor.consume(n),
         }
     }
     pub(super) fn drained(&self) -> bool {
         match self {
-            Core::Enc(c) => c.drained(),
-            Core::Dec(c) => c.drained(),
+            Core::Enc(encryptor) => encryptor.drained(),
+            Core::Dec(decryptor) => decryptor.drained(),
         }
     }
     pub(super) fn feed(&mut self, data: &[u8]) -> std::result::Result<(), SioError> {
         match self {
-            Core::Enc(c) => {
-                c.feed(data);
+            Core::Enc(encryptor) => {
+                encryptor.feed(data);
                 Ok(())
             }
-            Core::Dec(c) => c.feed(data),
+            Core::Dec(decryptor) => decryptor.feed(data),
         }
     }
     pub(super) fn finish(&mut self) -> std::result::Result<(), SioError> {
         match self {
-            Core::Enc(c) => {
-                c.finish();
+            Core::Enc(encryptor) => {
+                encryptor.finish();
                 Ok(())
             }
-            Core::Dec(c) => c.finish(),
+            Core::Dec(decryptor) => decryptor.finish(),
         }
     }
 }
@@ -253,8 +253,8 @@ impl<R> DareReader<R> {
         } else {
             self.core.feed(&self.buf[..n])
         };
-        if let Err(e) = res {
-            self.err = Some(e);
+        if let Err(error) = res {
+            self.err = Some(error);
         }
     }
 }
@@ -268,8 +268,8 @@ impl<R: Read> Read for DareReader<R> {
             if !self.core.drained() {
                 return Ok(self.copy_out(destination));
             }
-            if let Some(e) = self.err {
-                return Err(io_err(e));
+            if let Some(error) = self.err {
+                return Err(io_err(error));
             }
             if self.src_done {
                 return Ok(0);
@@ -288,8 +288,8 @@ impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
                 this.copy_out_buf(destination);
                 return Poll::Ready(Ok(()));
             }
-            if let Some(e) = this.err {
-                return Poll::Ready(Err(io_err(e)));
+            if let Some(error) = this.err {
+                return Poll::Ready(Err(io_err(error)));
             }
             if this.src_done {
                 return Poll::Ready(Ok(()));
@@ -297,7 +297,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
             let mut rb = ReadBuf::new(&mut this.buf);
             match Pin::new(&mut this.src).poll_read(context, &mut rb) {
                 Poll::Pending => return Poll::Pending,
-                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
                 Poll::Ready(Ok(())) => {
                     let n = rb.filled().len();
                     this.absorb(n);
@@ -375,13 +375,13 @@ impl<W: Write> Write for DareWriter<W> {
 impl<W: AsyncWrite + Unpin> DareWriter<W> {
     pub(super) fn poll_drain(&mut self, context: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
         while !self.core.drained() {
-            let r = {
+            let result = {
                 let avail = self.core.available();
                 Pin::new(&mut self.dst).poll_write(context, avail)
             };
-            match r {
+            match result {
                 Poll::Pending => return Poll::Pending,
-                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
                 Poll::Ready(Ok(0)) => return Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "failed to write"))),
                 Poll::Ready(Ok(n)) => self.core.consume(n),
             }
@@ -398,11 +398,11 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
         }
         match this.poll_drain(context) {
             Poll::Pending => return Poll::Pending,
-            Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+            Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
             Poll::Ready(Ok(())) => {}
         }
-        if let Err(e) = this.core.feed(buffer) {
-            return Poll::Ready(Err(io_err(e)));
+        if let Err(error) = this.core.feed(buffer) {
+            return Poll::Ready(Err(io_err(error)));
         }
         Poll::Ready(Ok(buffer.len()))
     }
@@ -419,8 +419,8 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
         let this = self.get_mut();
         if !this.closed {
             this.closed = true;
-            if let Err(e) = this.core.finish() {
-                return Poll::Ready(Err(io_err(e)));
+            if let Err(error) = this.core.finish() {
+                return Poll::Ready(Err(io_err(error)));
             }
         }
         match this.poll_drain(context) {

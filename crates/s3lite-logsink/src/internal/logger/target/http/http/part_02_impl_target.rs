@@ -38,7 +38,7 @@ impl Target {
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let state = self.store.read().clone().unwrap();
         let event_data = match state.get_raw(&key) {
-            Ok(d) => d,
+            Ok(value) => value,
             Err(error) => {
                 if is_not_exist(&error) {
                     return Ok(());
@@ -48,9 +48,9 @@ impl Target {
         };
 
         let mut count: isize = 1;
-        let v: Vec<&str> = key.name.split(':').collect();
-        if v.len() == 2 {
-            count = v[0].parse::<isize>()?;
+        let parts: Vec<&str> = key.name.split(':').collect();
+        if parts.len() == 2 {
+            count = parts[0].parse::<isize>()?;
         }
 
         let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
@@ -72,8 +72,8 @@ impl Target {
             return Ok(());
         }
 
-        let g = self.log_ch.read();
-        let Some((sender, _)) = &*g else { return Ok(()) };
+        let guard = self.log_ch.read();
+        let Some((sender, _)) = &*guard else { return Ok(()) };
 
         match sender.try_send(entry) {
             Ok(()) => {
@@ -99,8 +99,8 @@ impl Target {
     // All messages sent to the target after this function has been called will be dropped.
     pub fn cancel(&self) {
         self.status.store(STATUS_CLOSED, Ordering::SeqCst);
-        if let Some(c) = self.store_ctx_cancel.lock().as_ref() {
-            c.cancel();
+        if let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
+            cancel.cancel();
         }
 
         // Wait for messages to be sent...
@@ -122,8 +122,8 @@ impl Target {
         let _l = LOG_CH_LOCK.lock();
         let migrate_buffer = LOG_CH_BUFFERS.lock().get(&self.name()).cloned();
         let (Some(migrate_buffer), Some((_, receiver))) = (migrate_buffer, log_ch) else { return };
-        while let Ok(v) = receiver.try_recv() {
-            if migrate_buffer.0.try_send(v).is_err() {
+        while let Ok(value) = receiver.try_recv() {
+            if migrate_buffer.0.try_send(value).is_err() {
                 break;
             }
         }
@@ -176,14 +176,14 @@ impl crate::internal::logger::Target for Target {
 
 // entryToValue converts a log entry handed to the logger Target interface into its JSON value.
 fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
-    if let Some(v) = entry.downcast_ref::<Value>() {
-        return Ok(v.clone());
+    if let Some(value) = entry.downcast_ref::<Value>() {
+        return Ok(value.clone());
     }
-    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
-        return Ok(serde_json::to_value(e)?);
+    if let Some(log_entry) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
+        return Ok(serde_json::to_value(log_entry)?);
     }
-    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
-        return Ok(serde_json::to_value(e)?);
+    if let Some(audit_entry) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
+        return Ok(serde_json::to_value(audit_entry)?);
     }
     Err(anyhow!("unexpected log entry structure"))
 }

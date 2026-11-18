@@ -44,16 +44,16 @@ fn connect_options(config: &EtcdConfig) -> Result<ConnectOptions> {
 }
 
 fn tls_options(tls: &EtcdTls) -> Result<TlsOptions> {
-    let mut o = TlsOptions::new();
+    let mut options = TlsOptions::new();
     if !tls.ca_pem.is_empty() {
-        o = o.ca_certificate(Certificate::from_pem(&tls.ca_pem));
+        options = options.ca_certificate(Certificate::from_pem(&tls.ca_pem));
     }
     if !tls.client_cert_file.is_empty() && !tls.client_key_file.is_empty() {
-        let cert = std::fs::read(&tls.client_cert_file).map_err(|e| anyhow!("{}: {}", tls.client_cert_file, e))?;
-        let key = std::fs::read(&tls.client_key_file).map_err(|e| anyhow!("{}: {}", tls.client_key_file, e))?;
-        o = o.identity(Identity::from_pem(cert, key));
+        let cert = std::fs::read(&tls.client_cert_file).map_err(|error| anyhow!("{}: {}", tls.client_cert_file, error))?;
+        let key = std::fs::read(&tls.client_key_file).map_err(|error| anyhow!("{}: {}", tls.client_key_file, error))?;
+        options = options.identity(Identity::from_pem(cert, key));
     }
-    Ok(o)
+    Ok(options)
 }
 
 /// The cluster behind gRPC channels (one per client, the sub-clients share it).
@@ -69,11 +69,11 @@ impl GrpcBackend {
         let dial = if config.dial_timeout.is_zero() { Duration::from_secs(30) } else { config.dial_timeout };
         let connect = Client::connect(&config.endpoints, Some(connect_options(config)?));
         let client = match tokio::time::timeout(dial, connect).await {
-            Ok(r) => r?,
+            Ok(value) => value?,
             Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
         };
         match tokio::time::timeout(dial, client.maintenance_client().status()).await {
-            Ok(r) => r.map(|_| ())?,
+            Ok(value) => value.map(|_| ())?,
             Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
         }
         Ok(GrpcBackend { client, endpoints: config.endpoints.clone() })
@@ -127,7 +127,7 @@ impl KvBackend for GrpcBackend {
         let (mut keeper, mut responses) = self.client.lease_client().keep_alive(lease).await?;
         keeper.keep_alive().await?;
         match responses.message().await? {
-            Some(r) if r.ttl() > 0 => Ok(()),
+            Some(lease) if lease.ttl() > 0 => Ok(()),
             _ => Err(anyhow!("lease {lease} is gone")),
         }
     }
@@ -162,7 +162,7 @@ impl RawWatch for GrpcWatch {
                 .events()
                 .iter()
                 .filter_map(|ev| ev.kv().map(|kv| (ev.event_type(), kv.key().to_vec())))
-                .map(|(t, key)| match t {
+                .map(|(kind, key)| match kind {
                     EventType::Put => RawEvent::Put(key),
                     EventType::Delete => RawEvent::Delete(key),
                 })

@@ -65,7 +65,7 @@ pub fn get_es_version_support_status(version: &str) -> Result<ESSupportStatus> {
     }
 
     let major_version: i64 = match parts[0].parse::<i64>() {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(_) => {
             return Err(anyhow!("bad ES version string: {version}"));
         }
@@ -172,7 +172,7 @@ impl ElasticsearchTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
@@ -202,12 +202,12 @@ impl ElasticsearchTarget {
 
         self.check_and_init_client(ctx)?;
 
-        let r = self.send(event_data);
-        if let Err(error) = &r
+        let result = self.send(event_data);
+        if let Err(error) = &result
             && xnet::is_network_or_host_down(error, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
-        r
+        result
     }
 
     // send - sends the event to the target.
@@ -239,7 +239,7 @@ impl ElasticsearchTarget {
         self.check_and_init_client(ctx)?;
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and wouldve been already been sent successfully.
             Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
@@ -386,9 +386,9 @@ fn document_id(at_least_v7: bool, event_data: &event::Event) -> Result<String> {
         k[i] = u64::from_le_bytes(MAGIC_HIGHWAY_HASH256_KEY[i * 8..i * 8 + 8].try_into().unwrap());
     }
     let hh = highway::HighwayHasher::new(highway::Key(k));
-    let h = hh.hash256(key.as_bytes()); // hh.Write(key); hh.Sum(nil)
+    let hash = hh.hash256(key.as_bytes()); // hh.Write(key); hh.Sum(nil)
     let mut hash_bytes: Vec<u8> = Vec::with_capacity(32);
-    for w in h.iter() {
+    for w in hash.iter() {
         hash_bytes.extend_from_slice(&w.to_le_bytes());
     }
     Ok(base64::engine::general_purpose::URL_SAFE.encode(&hash_bytes))

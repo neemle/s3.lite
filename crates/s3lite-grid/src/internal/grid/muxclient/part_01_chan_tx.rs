@@ -47,24 +47,24 @@ impl<T: Send + 'static> ChanTx<T> {
     }
 
     // non-blocking send; Err(value) if full or closed.
-    pub fn try_send(&self, v: T) -> std::result::Result<(), T> {
-        let g = self.inner.lock();
-        match &*g {
-            None => Err(v),
-            Some(sender) => match sender.try_send(v) {
+    pub fn try_send(&self, value: T) -> std::result::Result<(), T> {
+        let guard = self.inner.lock();
+        match &*guard {
+            None => Err(value),
+            Some(sender) => match sender.try_send(value) {
                 Ok(()) => Ok(()),
-                Err(mpsc::error::TrySendError::Full(v)) => Err(v),
-                Err(mpsc::error::TrySendError::Closed(v)) => Err(v),
+                Err(mpsc::error::TrySendError::Full(value)) => Err(value),
+                Err(mpsc::error::TrySendError::Closed(value)) => Err(value),
             },
         }
     }
 
     // blocking send; Err(value) if closed.
-    pub async fn send(&self, v: T) -> std::result::Result<(), T> {
+    pub async fn send(&self, value: T) -> std::result::Result<(), T> {
         let sender = self.inner.lock().clone();
         match sender {
-            None => Err(v),
-            Some(sender) => sender.send(v).await.map_err(|e| e.0),
+            None => Err(value),
+            Some(sender) => sender.send(value).await.map_err(|error| error.0),
         }
     }
 
@@ -79,10 +79,10 @@ impl<T: Send + 'static> ChanTx<T> {
 }
 
 // Optional ticker: pending forever when None (nil channel).
-pub(crate) async fn tick_opt(t: &mut Option<tokio::time::Interval>) {
-    match t {
-        Some(t) => {
-            t.tick().await;
+pub(crate) async fn tick_opt(interval: &mut Option<tokio::time::Interval>) {
+    match interval {
+        Some(interval) => {
+            interval.tick().await;
         }
         None => futures::future::pending::<()>().await,
     }

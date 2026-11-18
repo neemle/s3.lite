@@ -59,9 +59,9 @@ fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
 }
 
 /// pushRune - the UTF-8 bytes of `c` go to the builder.
-fn push_rune(c: char, builder: &mut Vec<u8>) {
+fn push_rune(character: char, builder: &mut Vec<u8>) {
     let mut buffer = [0u8; 4];
-    builder.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
+    builder.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
 }
 
 fn hex_digit(byte: u8) -> Option<u8> {
@@ -74,24 +74,24 @@ fn hex_digit(byte: u8) -> Option<u8> {
 }
 
 // decodeEscape - the escape sequence at s[i] (a backslash) goes to the builder, returns the number of runes it took.
-fn decode_escape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
+fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     // If the escape character is the last character, it's a corrupted escaped character
-    if i + 1 >= s.len() {
-        let all: String = s.iter().collect();
+    if i + 1 >= characters.len() {
+        let all: String = characters.iter().collect();
         return Err(goldap::new_error(34, format!("got corrupted escaped character: '{}'", all)));
     }
     // If the escaped character is a special character, just add it to the builder and continue
-    if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
-        push_rune(s[i + 1], builder);
+    if matches!(characters[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
+        push_rune(characters[i + 1], builder);
         return Ok(2);
     }
     // If the escaped character is not a special character, it should be a hex-encoded character of the form \XX
     // if it's not at least two characters long, it's a corrupted escaped character
-    if i + 2 >= s.len() {
-        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1])));
+    if i + 2 >= characters.len() {
+        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", characters[i + 1])));
     }
     // Get the runes for the two characters after the escape character and convert them to a byte slice
-    let xx: String = s[i + 1..i + 3].iter().collect();
+    let xx: String = characters[i + 1..i + 3].iter().collect();
     let xx = xx.as_bytes();
     // If the two runes are not hex characters and result in more than two bytes when converted to a byte slice,
     // it's a corrupted escaped character
@@ -99,27 +99,27 @@ fn decode_escape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
         return Err(goldap::new_error(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
     }
     // Decode the hex-encoded character and add it to the builder
-    let (Some(a), Some(b)) = (hex_digit(xx[0]), hex_digit(xx[1])) else {
+    let (Some(high), Some(low)) = (hex_digit(xx[0]), hex_digit(xx[1])) else {
         // hex.InvalidByteError: "encoding/hex: invalid byte: %#U" of the first invalid byte.
         let bad = if hex_digit(xx[0]).is_none() { xx[0] } else { xx[1] };
         return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmt_sharp_u(bad))));
     };
-    builder.push(a << 4 | b);
+    builder.push(high << 4 | low);
     Ok(3)
 }
 
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
-    let s: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
+    let characters: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
-    while i < s.len() {
-        if s[i] == '\\' {
-            i += decode_escape(&s, i, &mut builder)?;
+    while i < characters.len() {
+        if characters[i] == '\\' {
+            i += decode_escape(&characters, i, &mut builder)?;
         } else {
             // If the character is not an escape character, just add it to the builder and continue
-            push_rune(s[i], &mut builder);
+            push_rune(characters[i], &mut builder);
             i += 1;
         }
     }
@@ -129,9 +129,9 @@ pub fn decode_dn(str_: &str) -> Result<String> {
 
 // fmt's %#U of a byte value: "U+0067 'g'" (the character is only shown when printable).
 fn fmt_sharp_u(byte: u8) -> String {
-    let c = byte as char;
+    let character = byte as char;
     if (0x20..0x7f).contains(&byte) {
-        format!("U+{:04X} '{}'", byte, c)
+        format!("U+{:04X} '{}'", byte, character)
     } else {
         format!("U+{:04X}", byte)
     }
@@ -154,7 +154,7 @@ pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> R
 
     // This search should return at most one result as it is a base object search.
     let search_result = match connection.search_entries(&search_request) {
-        Ok(r) => r,
+        Ok(value) => value,
         Err(error) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
@@ -289,7 +289,7 @@ impl TlsConfig {
     // to the dialer as `DialOpt::InsecureSkipVerify` instead of being handled here.
     pub fn to_rustls(&self) -> Result<Arc<rustls::ClientConfig>> {
         let roots: rustls::RootCertStore =
-            self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |r| (**r).clone());
+            self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |roots| (**roots).clone());
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
         Ok(Arc::new(config))
     }

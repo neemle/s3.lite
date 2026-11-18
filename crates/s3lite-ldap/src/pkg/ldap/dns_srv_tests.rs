@@ -2,28 +2,28 @@
 use super::*;
 
 fn header(id: u16, rcode: u8, qd: u16, an: u16) -> Vec<u8> {
-    let mut h = id.to_be_bytes().to_vec();
-    h.extend_from_slice(&[0x81, 0x80 | rcode]);
-    h.extend_from_slice(&qd.to_be_bytes());
-    h.extend_from_slice(&an.to_be_bytes());
-    h.extend_from_slice(&[0, 0, 0, 0]);
-    h
+    let mut header = id.to_be_bytes().to_vec();
+    header.extend_from_slice(&[0x81, 0x80 | rcode]);
+    header.extend_from_slice(&qd.to_be_bytes());
+    header.extend_from_slice(&an.to_be_bytes());
+    header.extend_from_slice(&[0, 0, 0, 0]);
+    header
 }
 
 // a resource record: owner name bytes, type, class IN, ttl 60, rdata
 fn rr(owner: &[u8], typ: u16, rdata: &[u8]) -> Vec<u8> {
-    let mut r = owner.to_vec();
-    r.extend_from_slice(&typ.to_be_bytes());
-    r.extend_from_slice(&[0, 1, 0, 0, 0, 60]);
-    r.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
-    r.extend_from_slice(rdata);
-    r
+    let mut record = owner.to_vec();
+    record.extend_from_slice(&typ.to_be_bytes());
+    record.extend_from_slice(&[0, 1, 0, 0, 0, 60]);
+    record.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    record.extend_from_slice(rdata);
+    record
 }
 
 fn srv_data(prio: u16, weight: u16, port: u16, target: &[u8]) -> Vec<u8> {
-    let mut d = [prio, weight, port].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
-    d.extend_from_slice(target);
-    d
+    let mut data = [prio, weight, port].iter().flat_map(|value| value.to_be_bytes()).collect::<Vec<u8>>();
+    data.extend_from_slice(target);
+    data
 }
 
 // "ldap.org."
@@ -52,7 +52,7 @@ fn domain_names_follow_net_is_domain_name() {
 
 #[test]
 fn domain_bytes_depend_on_their_neighbours() {
-    for (c, last, partlen, ok) in [
+    for (byte, last, partlen, ok) in [
         (b'a', b'.', 0, true),
         (b'Z', b'x', 5, true),
         (b'_', b'.', 0, true),
@@ -66,7 +66,7 @@ fn domain_bytes_depend_on_their_neighbours() {
         (b' ', b'a', 1, false),
         (b'/', b'a', 1, false),
     ] {
-        assert_eq!(domain_byte_ok(c, last, partlen), ok, "{:?} after {:?}, label length {}", c as char, last as char, partlen);
+        assert_eq!(domain_byte_ok(byte, last, partlen), ok, "{:?} after {:?}, label length {}", byte as char, last as char, partlen);
     }
 }
 
@@ -74,8 +74,8 @@ fn domain_bytes_depend_on_their_neighbours() {
 fn names_are_read_with_compression_pointers() {
     assert_eq!(read_name(&[0], 0).unwrap(), (".".to_string(), 1), "the root");
     assert_eq!(read_name(NAME, 0).unwrap(), ("ldap.org.".to_string(), 10));
-    let m = [vec![3, b'f', b'o', b'o', 0], vec![3, b'b', b'a', b'r', 0xc0, 0]].concat();
-    assert_eq!(read_name(&m, 5).unwrap(), ("bar.foo.".to_string(), 11), "the name ends behind the first pointer");
+    let message = [vec![3, b'f', b'o', b'o', 0], vec![3, b'b', b'a', b'r', 0xc0, 0]].concat();
+    assert_eq!(read_name(&message, 5).unwrap(), ("bar.foo.".to_string(), 11), "the name ends behind the first pointer");
     assert_eq!(read_name(&[0xc0, 0x00], 0).unwrap_err(), "too many compression pointers");
     assert_eq!(read_name(&[0xc0], 0).unwrap_err(), "short read");
     assert_eq!(read_name(&[5, b'a'], 0).unwrap_err(), "short read");
@@ -94,14 +94,14 @@ fn names_are_skipped_by_their_encoded_length() {
 
 #[test]
 fn headers_and_srv_data_must_be_complete() {
-    let m = rr(&[0], 33, &srv_data(1, 2, 3, &[0]));
-    let (name, typ, reader, rdlen) = read_header(&m, 0).unwrap();
+    let message = rr(&[0], 33, &srv_data(1, 2, 3, &[0]));
+    let (name, typ, reader, rdlen) = read_header(&message, 0).unwrap();
     assert_eq!((name.as_str(), typ, reader, rdlen), (".", 33, 11, 7));
-    assert_eq!(read_srv(&m, reader).unwrap(), SRV { priority: 1, weight: 2, port: 3, target: ".".into() });
-    assert_eq!(read_header(&m[..8], 0).unwrap_err(), "short read");
+    assert_eq!(read_srv(&message, reader).unwrap(), SRV { priority: 1, weight: 2, port: 3, target: ".".into() });
+    assert_eq!(read_header(&message[..8], 0).unwrap_err(), "short read");
     assert_eq!(read_header(&[], 0).unwrap_err(), "short read");
-    assert_eq!(read_srv(&m, m.len() - 3).unwrap_err(), "short read");
-    assert_eq!(read_srv(&m[..reader + 6], reader).unwrap_err(), "short read", "no target name");
+    assert_eq!(read_srv(&message, message.len() - 3).unwrap_err(), "short read");
+    assert_eq!(read_srv(&message[..reader + 6], reader).unwrap_err(), "short read", "no target name");
 }
 
 fn question() -> Vec<u8> {
@@ -118,8 +118,8 @@ fn cname_record() -> Vec<u8> {
 
 #[test]
 fn replies_with_answers_are_parsed() {
-    let m = [header(7, 0, 1, 1), question(), good_srv()].concat();
-    match parse_reply(7, &m).unwrap() {
+    let message = [header(7, 0, 1, 1), question(), good_srv()].concat();
+    match parse_reply(7, &message).unwrap() {
         Reply::Answers(cname, recs) => {
             assert_eq!(cname, "ldap.org.", "the owner of the first SRV record");
             assert_eq!(recs, vec![SRV { target: "ldap.org.".into(), port: 389, priority: 5, weight: 6 }]);
@@ -127,11 +127,11 @@ fn replies_with_answers_are_parsed() {
         _ => panic!("expected answers"),
     }
     // other record types are skipped, and the question may use a pointer
-    let m = [header(7, 0, 1, 2), question(), cname_record(), good_srv()].concat();
-    assert!(matches!(parse_reply(7, &m).unwrap(), Reply::Answers(_, r) if r.len() == 1));
+    let message = [header(7, 0, 1, 2), question(), cname_record(), good_srv()].concat();
+    assert!(matches!(parse_reply(7, &message).unwrap(), Reply::Answers(_, records) if records.len() == 1));
     let ptr_question = vec![0xc0, 0x00, 0, 33, 0, 1];
-    let m = [header(7, 0, 1, 1), ptr_question, good_srv()].concat();
-    assert!(matches!(parse_reply(7, &m).unwrap(), Reply::Answers(..)));
+    let message = [header(7, 0, 1, 1), ptr_question, good_srv()].concat();
+    assert!(matches!(parse_reply(7, &message).unwrap(), Reply::Answers(..)));
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn replies_without_srv_records_or_with_error_codes_are_classified() {
 
 #[test]
 fn malformed_replies_are_rejected() {
-    let error = |id: u16, m: &[u8]| parse_reply(id, m).err();
+    let error = |id: u16, message: &[u8]| parse_reply(id, message).err();
     assert_eq!(error(8, &header(7, 0, 0, 0)).as_deref(), Some("server misbehaving"), "another query's id");
     assert_eq!(error(7, &[0; 11]).as_deref(), Some("server misbehaving"));
     let cut_question = [header(7, 0, 1, 1), vec![3, b'a']].concat();
@@ -159,10 +159,10 @@ fn malformed_replies_are_rejected() {
 
 #[test]
 fn queries_are_built_from_rooted_names() {
-    let q = build_query(0x1234, "ldap.org.").unwrap();
-    assert_eq!(&q[..2], &[0x12, 0x34]);
-    assert_eq!(&q[2..12], &[1, 0, 0, 1, 0, 0, 0, 0, 0, 0], "recursion desired, one question");
-    assert_eq!(&q[12..], &[NAME, &[0, 33, 0, 1]].concat()[..]);
+    let query = build_query(0x1234, "ldap.org.").unwrap();
+    assert_eq!(&query[..2], &[0x12, 0x34]);
+    assert_eq!(&query[2..12], &[1, 0, 0, 1, 0, 0, 0, 0, 0, 0], "recursion desired, one question");
+    assert_eq!(&query[12..], &[NAME, &[0, 33, 0, 1]].concat()[..]);
     assert_eq!(build_query(1, "ldap.org").unwrap(), build_query(1, "ldap.org.").unwrap());
     assert_eq!(build_query(1, "a..org").unwrap_err(), "invalid domain name");
     assert_eq!(build_query(1, &format!("{}.org", "x".repeat(64))).unwrap_err(), "invalid domain name");
@@ -191,10 +191,10 @@ fn server_names_must_resolve_to_an_address() {
 #[test]
 fn records_are_ordered_by_priority_and_shuffled_by_weight() {
     let mut recs: Vec<SRV> = (0..40u16).map(|i| SRV { target: format!("h{}.", i), port: i, priority: (i * 7) % 5, weight: (i * 13) % 11 }).collect();
-    let mut before: Vec<u16> = recs.iter().map(|r| r.port).collect();
+    let mut before: Vec<u16> = recs.iter().map(|record| record.port).collect();
     sort_by_priority_weight(&mut recs);
     assert!(recs.windows(2).all(|w| w[0].priority <= w[1].priority), "priorities never go down");
-    let mut after: Vec<u16> = recs.iter().map(|r| r.port).collect();
+    let mut after: Vec<u16> = recs.iter().map(|record| record.port).collect();
     before.sort();
     after.sort();
     assert_eq!(before, after, "nothing lost, nothing duplicated");
@@ -202,9 +202,9 @@ fn records_are_ordered_by_priority_and_shuffled_by_weight() {
     // a single heavy record wins nearly always; with weight 0 everywhere the order is still a permutation
     let mut first_is_heavy = 0;
     for _ in 0..200 {
-        let mut g = vec![SRV { target: "a.".into(), port: 1, priority: 1, weight: 1000 }, SRV { target: "b.".into(), port: 2, priority: 1, weight: 1 }];
-        shuffle_by_weight(&mut g);
-        first_is_heavy += (g[0].port == 1) as usize;
+        let mut records = vec![SRV { target: "a.".into(), port: 1, priority: 1, weight: 1000 }, SRV { target: "b.".into(), port: 2, priority: 1, weight: 1 }];
+        shuffle_by_weight(&mut records);
+        first_is_heavy += (records[0].port == 1) as usize;
     }
     assert!(first_is_heavy > 150, "{} of 200", first_is_heavy);
     let mut z = vec![SRV { target: "a.".into(), port: 1, priority: 1, weight: 0 }; 3];

@@ -100,81 +100,81 @@ pub const HANDLER_LAST: HandlerID = HandlerID(81);
 // handlerPrefixes are prefixes for handler IDs used for tracing.
 // If a handler is not listed here, it will be traced with "grid" prefix.
 pub(crate) const HANDLER_PREFIXES: [&str; HANDLER_LAST.0 as usize] = {
-    let mut a = [""; HANDLER_LAST.0 as usize];
-    a[HANDLER_LOCK_LOCK.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_LOCK_R_LOCK.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_LOCK_UNLOCK.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_LOCK_R_UNLOCK.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_LOCK_REFRESH.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_LOCK_FORCE_UNLOCK.0 as usize] = LOCK_PREFIX;
-    a[HANDLER_WALK_DIR.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_STAT_VOL.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_DISK_INFO.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_NS_SCANNER.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_READ_XL.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_READ_VERSION.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_DELETE_FILE.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_DELETE_VERSION.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_UPDATE_METADATA.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_WRITE_METADATA.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_CHECK_PARTS.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_RENAME_DATA.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_RENAME_FILE.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_READ_ALL.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_WRITE_ALL.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_SERVER_VERIFY.0 as usize] = BOOTSTRAP_PREFIX;
-    a[HANDLER_TRACE.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LISTEN.0 as usize] = PEER_PREFIX;
-    a[HANDLER_DELETE_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
-    a[HANDLER_RELOAD_SITE_REPLICATION_CONFIG.0 as usize] = PEER_PREFIX;
-    a[HANDLER_RELOAD_POOL_META.0 as usize] = PEER_PREFIX;
-    a[HANDLER_STOP_REBALANCE.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_REBALANCE_META.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_TRANSITION_TIER_CONFIG.0 as usize] = PEER_PREFIX;
-    a[HANDLER_DELETE_POLICY.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_POLICY.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_POLICY_MAPPING.0 as usize] = PEER_PREFIX;
-    a[HANDLER_DELETE_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
-    a[HANDLER_DELETE_USER.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_USER.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LOAD_GROUP.0 as usize] = PEER_PREFIX;
-    a[HANDLER_MAKE_BUCKET.0 as usize] = PEER_PREFIX_S3;
-    a[HANDLER_HEAD_BUCKET.0 as usize] = PEER_PREFIX_S3;
-    a[HANDLER_DELETE_BUCKET.0 as usize] = PEER_PREFIX_S3;
-    a[HANDLER_HEAL_BUCKET.0 as usize] = HEAL_PREFIX;
-    a[HANDLER_GET_METRICS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_RESOURCE_METRICS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_MEM_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_PROC_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_OS_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_PARTITIONS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_NET_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_CP_US.0 as usize] = PEER_PREFIX;
-    a[HANDLER_SERVER_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_SYS_CONFIG.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_SYS_SERVICES.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_SYS_ERRORS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_ALL_BUCKET_STATS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_BUCKET_STATS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_SR_METRICS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_PEER_METRICS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
-    a[HANDLER_UPDATE_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
-    a[HANDLER_GET_PEER_BUCKET_METRICS.0 as usize] = PEER_PREFIX;
-    a[HANDLER_STORAGE_INFO.0 as usize] = PEER_PREFIX;
-    a[HANDLER_CONSOLE_LOG.0 as usize] = PEER_PREFIX;
-    a[HANDLER_LIST_DIR.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_LIST_BUCKETS.0 as usize] = PEER_PREFIX_S3;
-    a[HANDLER_RENAME_DATA_INLINE.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_RENAME_DATA2.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_CHECK_PARTS2.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_CHECK_PARTS3.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_RENAME_PART.0 as usize] = STORAGE_PREFIX;
-    a[HANDLER_CLEAR_UPLOAD_ID.0 as usize] = PEER_PREFIX;
-    a[HANDLER_RESTORE_CAPABILITY.0 as usize] = PEER_PREFIX;
-    a
+    let mut names = [""; HANDLER_LAST.0 as usize];
+    names[HANDLER_LOCK_LOCK.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_LOCK_R_LOCK.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_LOCK_UNLOCK.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_LOCK_R_UNLOCK.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_LOCK_REFRESH.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_LOCK_FORCE_UNLOCK.0 as usize] = LOCK_PREFIX;
+    names[HANDLER_WALK_DIR.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_STAT_VOL.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_DISK_INFO.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_NS_SCANNER.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_READ_XL.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_READ_VERSION.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_DELETE_FILE.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_DELETE_VERSION.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_UPDATE_METADATA.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_WRITE_METADATA.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_CHECK_PARTS.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_RENAME_DATA.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_RENAME_FILE.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_READ_ALL.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_WRITE_ALL.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_SERVER_VERIFY.0 as usize] = BOOTSTRAP_PREFIX;
+    names[HANDLER_TRACE.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LISTEN.0 as usize] = PEER_PREFIX;
+    names[HANDLER_DELETE_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
+    names[HANDLER_RELOAD_SITE_REPLICATION_CONFIG.0 as usize] = PEER_PREFIX;
+    names[HANDLER_RELOAD_POOL_META.0 as usize] = PEER_PREFIX;
+    names[HANDLER_STOP_REBALANCE.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_REBALANCE_META.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_TRANSITION_TIER_CONFIG.0 as usize] = PEER_PREFIX;
+    names[HANDLER_DELETE_POLICY.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_POLICY.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_POLICY_MAPPING.0 as usize] = PEER_PREFIX;
+    names[HANDLER_DELETE_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
+    names[HANDLER_DELETE_USER.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_USER.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LOAD_GROUP.0 as usize] = PEER_PREFIX;
+    names[HANDLER_MAKE_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    names[HANDLER_HEAD_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    names[HANDLER_DELETE_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    names[HANDLER_HEAL_BUCKET.0 as usize] = HEAL_PREFIX;
+    names[HANDLER_GET_METRICS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_RESOURCE_METRICS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_MEM_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_PROC_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_OS_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_PARTITIONS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_NET_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_CP_US.0 as usize] = PEER_PREFIX;
+    names[HANDLER_SERVER_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_SYS_CONFIG.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_SYS_SERVICES.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_SYS_ERRORS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_ALL_BUCKET_STATS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_BUCKET_STATS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_SR_METRICS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_PEER_METRICS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
+    names[HANDLER_UPDATE_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
+    names[HANDLER_GET_PEER_BUCKET_METRICS.0 as usize] = PEER_PREFIX;
+    names[HANDLER_STORAGE_INFO.0 as usize] = PEER_PREFIX;
+    names[HANDLER_CONSOLE_LOG.0 as usize] = PEER_PREFIX;
+    names[HANDLER_LIST_DIR.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_LIST_BUCKETS.0 as usize] = PEER_PREFIX_S3;
+    names[HANDLER_RENAME_DATA_INLINE.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_RENAME_DATA2.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_CHECK_PARTS2.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_CHECK_PARTS3.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_RENAME_PART.0 as usize] = STORAGE_PREFIX;
+    names[HANDLER_CLEAR_UPLOAD_ID.0 as usize] = PEER_PREFIX;
+    names[HANDLER_RESTORE_CAPABILITY.0 as usize] = PEER_PREFIX;
+    names
 };
 
 pub(crate) const LOCK_PREFIX: &str = "lockR";
@@ -224,22 +224,22 @@ impl From<String> for RemoteErr {
 // The error type is not preserved.
 pub fn new_remote_err(err: Option<&Error>) -> Option<RemoteErr> {
     let err = err?;
-    let r = RemoteErr(err.to_string());
-    Some(r)
+    let remote_error = RemoteErr(err.to_string());
+    Some(remote_error)
 }
 
 // NewNPErr is a helper to no payload and optional remote error.
 // The error type is not preserved.
 pub fn new_np_err(err: Option<&Error>) -> (NoPayload, Option<RemoteErr>) {
     let Some(err) = err else { return (NoPayload::default(), None) };
-    let r = RemoteErr(err.to_string());
-    (NoPayload::default(), Some(r))
+    let remote_error = RemoteErr(err.to_string());
+    (NoPayload::default(), Some(remote_error))
 }
 
 // NewRemoteErrString creates a new remote error from a string.
 pub fn new_remote_err_string(message: &str) -> Option<RemoteErr> {
-    let r = RemoteErr(message.to_string());
-    Some(r)
+    let remote_error = RemoteErr(message.to_string());
+    Some(remote_error)
 }
 
 impl RemoteErr {
@@ -250,9 +250,9 @@ impl RemoteErr {
     // Is returns if the string representation matches.
     // (Go: r == nil || other == nil => r == other; else errors.As(other,&o) => r == &o which compares
     // pointers and is therefore always false.)
-    pub fn is(r: Option<&RemoteErr>, other: Option<&Error>) -> bool {
-        if r.is_none() || other.is_none() {
-            return r.is_none() && other.is_none();
+    pub fn is(remote_error: Option<&RemoteErr>, other: Option<&Error>) -> bool {
+        if remote_error.is_none() || other.is_none() {
+            return remote_error.is_none() && other.is_none();
         }
         let other = other.unwrap();
         if is_remote_err(other).is_some() {
@@ -272,9 +272,9 @@ impl std::error::Error for RemoteErr {}
 
 // IsRemoteErr returns the value if the error is a RemoteErr.
 pub fn is_remote_err(err: &Error) -> Option<RemoteErr> {
-    for e in err.chain() {
-        if let Some(r) = s3lite_errkit::find::<_, RemoteErr>(&e) {
-            return Some(r.clone());
+    for cause in err.chain() {
+        if let Some(remote_error) = s3lite_errkit::find::<_, RemoteErr>(&cause) {
+            return Some(remote_error.clone());
         }
     }
     None
@@ -330,10 +330,10 @@ impl Default for SubHandlerID {
 }
 
 pub fn make_sub_handler_id(id: HandlerID, sub_route: &str) -> SubHandlerID {
-    let mut b = SubHandlerID(crate::internal::hash::sha256::sum256(sub_route.as_bytes()));
-    b.0[0] = id.0;
-    b.0[1] = 0; // Reserved
-    b
+    let mut handler_id = SubHandlerID(crate::internal::hash::sha256::sum256(sub_route.as_bytes()));
+    handler_id.0[0] = id.0;
+    handler_id.0[1] = 0; // Reserved
+    handler_id
 }
 
 impl SubHandlerID {
@@ -345,14 +345,14 @@ impl SubHandlerID {
 
     // (Go: nil receiver returns "")
     pub fn string(&self) -> String {
-        self.0.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
     }
 }
 
 pub(crate) fn make_zero_sub_handler_id(id: HandlerID) -> SubHandlerID {
-    let mut b = [0u8; 32];
-    b[0] = id.0;
-    SubHandlerID(b)
+    let mut bytes = [0u8; 32];
+    bytes[0] = id.0;
+    SubHandlerID(bytes)
 }
 
 // Cancellation causes the grid sends to its peers as text.

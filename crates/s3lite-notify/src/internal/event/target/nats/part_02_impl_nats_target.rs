@@ -22,7 +22,7 @@ impl NATSTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
@@ -50,7 +50,7 @@ impl NATSTarget {
     // caller to report. An existing connection that is not connected is an offline target.
     fn check_stan_conn(&self) -> Result<Option<Error>> {
         let mut stan_conn = self.stan_conn.lock().unwrap();
-        if stan_conn.as_ref().is_none_or(|c| c.nats_conn().is_none()) {
+        if stan_conn.as_ref().is_none_or(|connection| connection.nats_conn().is_none()) {
             return Ok(store_dialed(&mut stan_conn, self.args.connect_stan().map(Arc::new)));
         }
         if stan_conn.as_ref().unwrap().nats_conn().unwrap().connection_state() != async_nats::connection::State::Connected {
@@ -130,7 +130,7 @@ impl NATSTarget {
         self.check_active()?;
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and wouldve been already been sent successfully.
             Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
@@ -197,13 +197,13 @@ impl NATSTarget {
 #[cfg(feature = "nats")]
 fn store_dialed<C>(slot: &mut Option<C>, dialed: Result<C>) -> Option<Error> {
     match dialed {
-        Ok(c) => {
-            *slot = Some(c);
+        Ok(value) => {
+            *slot = Some(value);
             None
         }
-        Err(e) => {
+        Err(error) => {
             *slot = None;
-            Some(e)
+            Some(error)
         }
     }
 }

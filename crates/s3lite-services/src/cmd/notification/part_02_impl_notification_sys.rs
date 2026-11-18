@@ -331,7 +331,7 @@ impl NotificationSys {
             ng.go(ctx, move || {
                 let (client, ctx, u, sha256_sum, release_info, bin) = (c.clone(), ctx2.clone(), u2.clone(), sha2.clone(), ri2.clone(), bin2.clone());
                 Box::pin(async move {
-                    client.verify_binary(&ctx, &u, &sha256_sum, &release_info, crate::internal::rest::RequestBody::BytesReader(Bytes::from(bin))).await
+                    client.verify_binary(&ctx, &BinaryRelease { url: &u, sha256_sum: &sha256_sum, release_info: &release_info }, crate::internal::rest::RequestBody::BytesReader(Bytes::from(bin))).await
                 })
             }, index, client.host.clone()).await;
         }

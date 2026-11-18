@@ -42,11 +42,11 @@ async fn forward_scanner_resp(
     fin: &Mutex<Option<Box<DataUsageCache>>>,
 ) -> Result<()> {
     if let Some(upd) = response.update
-        && let Some(u) = updates
+        && let Some(update) = updates
     {
         tokio::select! {
             _ = ctx.cancelled() => {}
-            _ = u.send(*upd) => {}
+            _ = update.send(*upd) => {}
         }
     }
     if let Some(f) = response.final_ {
@@ -135,13 +135,13 @@ impl StorageRESTClient {
         };
         let fin: Arc<Mutex<Option<Box<DataUsageCache>>>> = Arc::new(Mutex::new(None));
         let (fin2, ctx2, updates2) = (fin.clone(), ctx.clone(), opts.updates.clone());
-        let r = state
+        let result = state
             .results_async(move |response: NsScannerResp| {
                 let (updates2, ctx2, fin2) = (updates2.clone(), ctx2.clone(), fin2.clone());
                 async move { forward_scanner_resp(response, &ctx2, &updates2, &fin2).await }
             })
             .await;
-        if let Err(error) = r {
+        if let Err(error) = result {
             return Err(to_storage_err(error));
         }
         let fin = fin.lock().take();
@@ -246,7 +246,7 @@ impl StorageRESTClient {
     // StatVol - get volume info over the network.
     pub async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
         let ctx: Ctx = ctx.clone();
-        let v = match STORAGE_STAT_VOL_RPC
+        let response = match STORAGE_STAT_VOL_RPC
             .call(
                 ctx,
                 Some(&*self.grid_conn),
@@ -258,11 +258,11 @@ impl StorageRESTClient {
             .await
         {
             Err(error) => return Err(to_storage_err(error)),
-            Ok(v) => v,
+            Ok(response) => response,
         };
-        let vol = v.clone();
+        let vol = response.clone();
         // Performs shallow copy, so we can reuse.
-        STORAGE_STAT_VOL_RPC.put_response(v);
+        STORAGE_STAT_VOL_RPC.put_response(response);
         Ok(vol)
     }
 
@@ -283,11 +283,11 @@ impl StorageRESTClient {
         Ok(())
     }
 
-    pub async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, source: FileSource<'_>) -> Result<()> {
+    pub async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
-        values.set(STORAGE_REST_VOLUME, &p.volume);
-        values.set(STORAGE_REST_FILE_PATH, &p.path);
+        values.set(STORAGE_REST_VOLUME, &path.volume);
+        values.set(STORAGE_REST_FILE_PATH, &path.path);
         values.set(STORAGE_REST_LENGTH, &(source.size as isize).to_string());
         values.set(STORAGE_REST_ORIG_VOLUME, &origvolume);
 
@@ -300,7 +300,7 @@ impl StorageRESTClient {
         }
     }
 
-    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, file_info: FileInfo) -> Result<()> {
+    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -311,8 +311,8 @@ impl StorageRESTClient {
                 MetadataHandlerParams {
                     disk_id: self.disk_id.read().clone(),
                     orig_volume: origvolume,
-                    volume: p.volume,
-                    file_path: p.path,
+                    volume: path.volume,
+                    file_path: path.path,
                     fi: file_info,
                     ..Default::default()
                 },
@@ -322,7 +322,7 @@ impl StorageRESTClient {
             .map_err(to_storage_err)
     }
 
-    pub async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+    pub async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -332,8 +332,8 @@ impl StorageRESTClient {
                 Some(&*self.grid_conn),
                 MetadataHandlerParams {
                     disk_id: self.disk_id.read().clone(),
-                    volume: p.volume,
-                    file_path: p.path,
+                    volume: path.volume,
+                    file_path: path.path,
                     update_opts: options,
                     fi: file_info,
                     ..Default::default()
@@ -344,7 +344,7 @@ impl StorageRESTClient {
             .map_err(to_storage_err)
     }
 
-    pub async fn delete_version(&self, ctx: &Ctx, p: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+    pub async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -354,8 +354,8 @@ impl StorageRESTClient {
                 Some(&*self.grid_conn),
                 DeleteVersionHandlerParams {
                     disk_id: self.disk_id.read().clone(),
-                    volume: p.volume,
-                    file_path: p.path,
+                    volume: path.volume,
+                    file_path: path.path,
                     force_del_marker: del.force_del_marker,
                     fi: file_info,
                     opts: del.opts,

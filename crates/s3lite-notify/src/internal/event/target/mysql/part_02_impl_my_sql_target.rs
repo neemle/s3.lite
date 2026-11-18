@@ -26,7 +26,7 @@ impl MySQLTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // db.Ping()
@@ -118,7 +118,7 @@ impl MySQLTarget {
             }
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(e_err) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.
@@ -168,8 +168,8 @@ impl MySQLTarget {
 
     // Executes the table creation statements.
     pub fn execute_stmts(&self) -> Result<()> {
-        let r = self.db_exec(&mysql_fmt(MYSQL_TABLE_EXISTS, &self.args.table), ());
-        if r.is_err() {
+        let result = self.db_exec(&mysql_fmt(MYSQL_TABLE_EXISTS, &self.args.table), ());
+        if result.is_err() {
             let mut create_stmt = MYSQL_CREATE_NAMESPACE_TABLE;
             if self.args.format == event::ACCESS_FORMAT {
                 create_stmt = MYSQL_CREATE_ACCESS_TABLE;
@@ -231,15 +231,15 @@ impl MySQLTarget {
     // Pings the server, then creates the tables and statements; the error of the first step that fails.
     // A refused or reset connection is the normal "target offline" case and not logged.
     fn ping_and_prepare(&self) -> Option<Error> {
-        if let Some(e) = self.db_ping().err() {
-            if !xnet::is_conn_refused_err(&e) && !xnet::is_conn_reset_err(&e) {
-                self.log_failure(&e);
+        if let Some(error) = self.db_ping().err() {
+            if !xnet::is_conn_refused_err(&error) && !xnet::is_conn_reset_err(&error) {
+                self.log_failure(&error);
             }
-            return Some(e);
+            return Some(error);
         }
-        if let Some(e) = self.execute_stmts().err() {
-            self.log_failure(&e);
-            return Some(e);
+        if let Some(error) = self.execute_stmts().err() {
+            self.log_failure(&error);
+            return Some(error);
         }
         self.first_ping.store(true, Ordering::SeqCst);
         None

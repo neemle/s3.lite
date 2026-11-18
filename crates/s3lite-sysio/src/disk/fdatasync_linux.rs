@@ -14,8 +14,8 @@ use crate::prelude::*;
 // do not require all metadata to be synchronized with the disk.
 pub fn fdatasync(f: &std::fs::File) -> Result<()> {
     use std::os::unix::io::AsRawFd;
-    let r = unsafe { libc::fdatasync(f.as_raw_fd()) };
-    if r < 0 {
+    let result = unsafe { libc::fdatasync(f.as_raw_fd()) };
+    if result < 0 {
         return Err(std::io::Error::last_os_error().into());
     }
     Ok(())

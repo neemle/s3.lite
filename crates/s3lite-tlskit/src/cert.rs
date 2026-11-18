@@ -16,11 +16,11 @@ impl TlsCertificate {
     pub fn from_pem(cert_pem: &[u8], key_pem: &[u8]) -> Result<TlsCertificate> {
         let chain = CertificateDer::pem_slice_iter(cert_pem)
             .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|e| anyhow!("tls: failed to parse certificate PEM data: {e}"))?;
+            .map_err(|error| anyhow!("tls: failed to parse certificate PEM data: {error}"))?;
         if chain.is_empty() {
             return Err(anyhow!("tls: failed to find any certificate PEM data in certificate input"));
         }
-        let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|e| anyhow!("tls: failed to parse private key PEM data: {e}"))?;
+        let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|error| anyhow!("tls: failed to parse private key PEM data: {error}"))?;
         Ok(TlsCertificate { certificate: chain, private_key: Some(key) })
     }
 
@@ -29,6 +29,6 @@ impl TlsCertificate {
 /// A root store of the parsable certificates of a DER list (unparsable entries are skipped).
 pub fn root_store_from_der<'a>(ders: impl IntoIterator<Item = &'a Vec<u8>>) -> RootCertStore {
     let mut store = RootCertStore::empty();
-    store.add_parsable_certificates(ders.into_iter().map(|d| CertificateDer::from(d.clone())));
+    store.add_parsable_certificates(ders.into_iter().map(|der| CertificateDer::from(der.clone())));
     store
 }

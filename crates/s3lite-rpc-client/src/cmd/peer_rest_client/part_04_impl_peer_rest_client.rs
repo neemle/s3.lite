@@ -34,10 +34,10 @@ impl PeerRESTClient {
         query_vals.set("blocksize", &options.block_size.to_string());
         query_vals.set("filesize", &options.file_size.to_string());
 
-        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DRIVE_SPEED_TEST, Some(query_vals), None, -1).await?;
+        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DRIVE_SPEED_TEST, PeerRequest::query(query_vals)).await?;
         let wait_reader = peer_wait_for_http_response(&mut resp_body).await;
         let wait_reader = match wait_reader {
-            Ok(r) => r,
+            Ok(value) => value,
             Err(err) => {
                 xhttp::drain_body(Some(resp_body as Box<dyn xioutil::IoReadCloser>));
                 return Err(err);
@@ -55,8 +55,8 @@ impl PeerRESTClient {
 
 
     // DevNull - Used by netperf to pump data to peer
-    pub async fn dev_null(&self, ctx: &grid::Ctx, r: rest::RequestBody) -> Result<()> {
-        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DEV_NULL, None, Some(r), -1).await?;
+    pub async fn dev_null(&self, ctx: &grid::Ctx, body: rest::RequestBody) -> Result<()> {
+        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DEV_NULL, PeerRequest::empty().with_body(body)).await?;
         xhttp::drain_body(Some(resp_body));
         Ok(())
     }
@@ -65,7 +65,7 @@ impl PeerRESTClient {
     pub async fn netperf(&self, _ctx: &grid::Ctx, duration: Duration) -> Result<admin_types::NetperfNodeResult> {
         let mut values = url::Values::default();
         values.set(PEER_REST_DURATION, &s3lite_time::duration_string(duration));
-        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_NETPERF, Some(values), None, -1).await?;
+        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_NETPERF, PeerRequest::query(values)).await?;
         let result = gob::new_decoder(&mut *resp_body).decode_value::<admin_types::NetperfNodeResult>();
         xhttp::drain_body(Some(resp_body));
         result
@@ -76,7 +76,7 @@ impl PeerRESTClient {
         let mut values = url::Values::default();
         values.set(PEER_REST_BUCKET, bucket);
 
-        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_GET_REPLICATION_MRF, Some(values), None, -1).await?;
+        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_GET_REPLICATION_MRF, PeerRequest::query(values)).await?;
         let (ch, receiver) = mpsc::channel::<admin_types::ReplicationMRF>(1);
         let ctx = ctx.clone();
         tokio::spawn(async move {
@@ -90,8 +90,8 @@ impl PeerRESTClient {
                     _ = ctx.cancelled() => {
                         break;
                     }
-                    r = ch.send(entry) => {
-                        if r.is_err() {
+                    result = ch.send(entry) => {
+                        if result.is_err() {
                             break;
                         }
                     }
@@ -111,8 +111,8 @@ impl PeerRESTClient {
 pub async fn peer_wait_for_http_response(resp_body: &mut Box<dyn xioutil::IoReadCloser + Send>) -> Result<Vec<u8>> {
     let mut buffer: Vec<u8> = Vec::new();
     s3lite_rt::blocking(|| std::io::Read::read_to_end(&mut **resp_body, &mut buffer))?;
-    let mut r = wait_for_http_response(Box::new(std::io::Cursor::new(buffer))).await?;
+    let mut response = wait_for_http_response(Box::new(std::io::Cursor::new(buffer))).await?;
     let mut out: Vec<u8> = Vec::new();
-    tokio::io::AsyncReadExt::read_to_end(&mut r, &mut out).await?;
+    tokio::io::AsyncReadExt::read_to_end(&mut response, &mut out).await?;
     Ok(out)
 }

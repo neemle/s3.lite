@@ -19,8 +19,8 @@ impl Target {
         if self.kconfig.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for b in self.kconfig.brokers.iter() {
-            xnet::parse_host(&b.string())?;
+        for broker in self.kconfig.brokers.iter() {
+            xnet::parse_host(&broker.string())?;
         }
         Ok(())
     }
@@ -43,8 +43,8 @@ impl Target {
     // Stats returns the target statistics.
     pub fn stats(&self) -> types::TargetStats {
         let queue_length = {
-            let g = self.log_ch.read();
-            match &*g {
+            let guard = self.log_ch.read();
+            match &*guard {
                 Some((_, receiver)) => receiver.len(),
                 None => 0,
             }
@@ -66,7 +66,7 @@ impl Target {
         self.validate()?;
         if self.kconfig.queue_dir != "" {
             let me = self.clone();
-            self.init_queue_store_once.do_with_context(ctx, move |c| async move { me.init_queue_store(c).await }).await?;
+            self.init_queue_store_once.do_with_context(ctx, move |context| async move { me.init_queue_store(context).await }).await?;
             let me = self.clone();
             return self.init_kafka_once.execute(move || me.init());
         }
@@ -93,11 +93,11 @@ impl Target {
     // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
     fn store_log_once(&self) -> crate::internal::logger::LogOnce {
         let f = self.kconfig.log_once.clone();
-        Arc::new(move |c, e, id, _| {
+        Arc::new(move |context, error, id, _| {
             if let Some(f) = &f
-                && let Some(e) = e
+                && let Some(error) = error
             {
-                f(c.to_token(), e, id);
+                f(context.to_token(), error, id);
             }
         })
     }
@@ -105,8 +105,8 @@ impl Target {
     // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn start_kafka_logger(self: &Arc<Self>) {
         let (log_ch, _tracked) = {
-            let g = self.log_ch.read();
-            let log_ch: Option<Receiver<Value>> = g.as_ref().map(|(_, receiver)| receiver.clone());
+            let guard = self.log_ch.read();
+            let log_ch: Option<Receiver<Value>> = guard.as_ref().map(|(_, receiver)| receiver.clone());
             // We are not allowed to track when logCh is nil
             let tracked = log_ch.is_some().then(|| self.tracker.token());
             (log_ch, tracked)
@@ -136,9 +136,9 @@ impl Target {
         self.init_kafka_once.execute(|| self.init())?;
         let log_json = serde_json::to_vec(&entry)?;
         let producer = self.producer.lock().clone().ok_or_else(|| anyhow!("kafka: the producer is not connected"))?;
-        let r = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.topic, log_json));
-        self.status.store(if r.is_err() { STATUS_OFFLINE } else { STATUS_ONLINE }, Ordering::SeqCst);
-        Ok(r?)
+        let result = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.topic, log_json));
+        self.status.store(if result.is_err() { STATUS_OFFLINE } else { STATUS_ONLINE }, Ordering::SeqCst);
+        Ok(result?)
     }
 
     // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
@@ -185,8 +185,8 @@ impl Target {
             state.put(entry)?;
             return Ok(());
         }
-        let g = self.log_ch.read();
-        let Some((sender, _)) = &*g else { return Ok(()) };
+        let guard = self.log_ch.read();
+        let Some((sender, _)) = &*guard else { return Ok(()) };
 
         match sender.try_send(entry) {
             Ok(()) => {}
@@ -210,7 +210,7 @@ impl Target {
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let state = self.store.read().clone().unwrap();
         let audit_entry = match state.get_value(&key) {
-            Ok(e) => e,
+            Ok(value) => value,
             Err(error) => {
                 if is_not_exist(&error) {
                     return Ok(());
@@ -232,8 +232,8 @@ impl Target {
         // If queuestore is configured, cancel it's context to
         // stop the replay go-routine.
         if self.store.read().is_some()
-            && let Some(c) = self.store_ctx_cancel.lock().as_ref() {
-                c.cancel();
+            && let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
+                cancel.cancel();
             }
 
         // Set logch to nil and close it.
@@ -241,9 +241,9 @@ impl Target {
         // and finish the existing ones.
         // All future ones will be discarded.
         {
-            let mut g = self.log_ch.write();
+            let mut guard = self.log_ch.write();
             // xioutil.SafeClose(h.logCh); h.logCh = nil
-            *g = None;
+            *guard = None;
         }
 
         self.producer.lock().take();
@@ -325,14 +325,14 @@ impl crate::internal::logger::Target for Target {
 
 // entryToValue converts a log entry handed to the logger Target interface into its JSON value.
 fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
-    if let Some(v) = entry.downcast_ref::<Value>() {
-        return Ok(v.clone());
+    if let Some(value) = entry.downcast_ref::<Value>() {
+        return Ok(value.clone());
     }
-    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
-        return Ok(serde_json::to_value(e)?);
+    if let Some(log_entry) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
+        return Ok(serde_json::to_value(log_entry)?);
     }
-    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
-        return Ok(serde_json::to_value(e)?);
+    if let Some(audit_entry) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
+        return Ok(serde_json::to_value(audit_entry)?);
     }
     Err(anyhow!("unexpected log entry structure"))
 }

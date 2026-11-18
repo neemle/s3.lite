@@ -35,7 +35,7 @@ pub fn verify(secret: &str, path: &str, time_nanos: i64, token_hex: &str) -> boo
 
 /// The current unix time in nanoseconds.
 pub fn now_nanos() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| i64::try_from(elapsed.as_nanos()).unwrap_or(i64::MAX))
 }
 
 /// Whether a call made at `time_nanos` is within [`MAX_SKEW`] of `now_nanos`.

@@ -86,3 +86,25 @@ fn truncated_and_mistyped_input_is_an_error_not_a_panic() {
     // A corrupt 32-bit array count must not be accepted as a size.
     assert!(msgp::read_array_header_bytes(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
 }
+
+#[test]
+fn an_optional_box_is_cleared_by_nil_and_decoded_otherwise() {
+    fn decode<'a>(value: &mut i64, input: &'a [u8]) -> anyhow::Result<&'a [u8]> {
+        let (decoded, rest) = msgp::read_int_bytes(input)?;
+        *value = decoded;
+        Ok(rest)
+    }
+    let mut slot: Option<Box<i64>> = Some(Box::new(7));
+
+    let nil = msgp::append_nil(Vec::new());
+    assert!(msgp::read_opt_box(&nil, &mut slot, &["Slot"], decode).unwrap().is_empty());
+    assert!(slot.is_none());
+
+    let number = msgp::append_int(Vec::new(), -3);
+    assert!(msgp::read_opt_box(&number, &mut slot, &["Slot"], decode).unwrap().is_empty());
+    assert_eq!(slot.as_deref(), Some(&-3));
+
+    let error = msgp::read_opt_box(&[0xc1], &mut slot, &["Slot"], decode).unwrap_err();
+    assert!(error.to_string().contains("Slot"), "{error}");
+    assert_eq!(slot.as_deref(), Some(&-3), "a failed decode leaves the slot alone");
+}

@@ -20,7 +20,7 @@ pub(crate) const MAX_CONCURRENT_ASYNC_SEND: usize = 50000;
 pub trait EventTarget: Send + Sync {
     fn id(&self) -> TargetID;
     fn is_active(&self) -> Result<bool>;
-    fn save(&self, e: Event) -> Result<()>;
+    fn save(&self, event: Event) -> Result<()>;
     fn send_from_store(&self, key: store::Key) -> Result<()>;
     fn close(&self) -> Result<()>;
     fn store(&self) -> Option<&dyn store::Store<Event>>;
@@ -97,7 +97,7 @@ impl TargetList {
 
         let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
-            Some(s) => s.clone(),
+            Some(target) => target.clone(),
             None => TargetStatSnapshot::default(),
         };
 
@@ -110,7 +110,7 @@ impl TargetList {
 
         let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
-            Some(s) => s.clone(),
+            Some(target) => target.clone(),
             None => {
                 // should not happen
                 return;
@@ -126,7 +126,7 @@ impl TargetList {
 
         let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
-            Some(s) => s.clone(),
+            Some(target) => target.clone(),
             None => TargetStatSnapshot::default(),
         };
 
@@ -139,7 +139,7 @@ impl TargetList {
 
         let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
-            Some(s) => s.clone(),
+            Some(target) => target.clone(),
             None => TargetStatSnapshot::default(),
         };
 
@@ -156,13 +156,13 @@ pub(crate) struct AsyncEvent {
 impl TargetList {
     // Add - adds unique target to target list.
     pub fn add_entry(&self, targets: Vec<Arc<dyn Target>>) -> Result<()> {
-        let mut g = self.targets.write();
+        let mut registry = self.targets.write();
 
         for target in targets {
-            if g.contains_key(&target.id()) {
+            if registry.contains_key(&target.id()) {
                 return Err(anyhow!("target {} already exists", target.id()));
             }
-            g.insert(target.id(), target);
+            registry.insert(target.id(), target);
         }
 
         Ok(())
@@ -170,9 +170,9 @@ impl TargetList {
 
     // Exists - checks whether target by target ID exists or not.
     pub fn exists(&self, id: &TargetID) -> bool {
-        let g = self.targets.read();
+        let registry = self.targets.read();
 
-        g.contains_key(id)
+        registry.contains_key(id)
     }
 }
 
@@ -185,12 +185,12 @@ impl TargetLookup for TargetList {
 impl TargetList {
     // Remove - closes and removes targets by given target IDs.
     pub fn remove_entries(&self, target_id_set: &TargetIDSet) {
-        let mut g = self.targets.write();
+        let mut registry = self.targets.write();
 
         for id in target_id_set.iter() {
-            if let Some(target) = g.get(id) {
+            if let Some(target) = registry.get(id) {
                 let _ = target.close();
-                g.remove(id);
+                registry.remove(id);
             }
         }
     }
@@ -200,10 +200,10 @@ impl TargetList {
     // Targets - list all targets
     // (Go: nil-receiver safe; use Option<&TargetList> via TargetsOpt if needed)
     pub fn targets(&self) -> Vec<Arc<dyn Target>> {
-        let g = self.targets.read();
+        let registry = self.targets.read();
 
         let mut targets: Vec<Arc<dyn Target>> = vec![];
-        for tgt in g.values() {
+        for tgt in registry.values() {
             targets.push(tgt.clone());
         }
 
@@ -212,10 +212,10 @@ impl TargetList {
 
     // List - returns available target IDs.
     pub fn list_all(&self) -> Vec<TargetID> {
-        let g = self.targets.read();
+        let registry = self.targets.read();
 
         let mut keys: Vec<TargetID> = vec![];
-        for k in g.keys() {
+        for k in registry.keys() {
             keys.push(k.clone());
         }
 
@@ -223,19 +223,19 @@ impl TargetList {
     }
 
     pub fn get(&self, id: &TargetID) -> Option<Arc<dyn Target>> {
-        let g = self.targets.read();
+        let registry = self.targets.read();
 
-        g.get(id).cloned()
+        registry.get(id).cloned()
     }
 
     // TargetMap - returns available targets.
     pub fn target_map(&self) -> HashMap<TargetID, Arc<dyn Target>> {
-        let g = self.targets.read();
+        let registry = self.targets.read();
 
-        let mut ntargets: HashMap<TargetID, Arc<dyn Target>> = HashMap::with_capacity(g.len());
+        let mut ntargets: HashMap<TargetID, Arc<dyn Target>> = HashMap::with_capacity(registry.len());
         // maps.Copy(ntargets, list.targets)
-        for (k, v) in g.iter() {
-            ntargets.insert(k.clone(), v.clone());
+        for (k, target) in registry.iter() {
+            ntargets.insert(k.clone(), target.clone());
         }
         ntargets
     }
@@ -307,22 +307,22 @@ impl TargetList {
     // Stats returns stats for targets.
     // (Go: nil-receiver returns empty Stats; callers hold Option<&TargetList>)
     pub fn stats(&self) -> Stats {
-        let mut t = Stats::default();
-        t.current_send_calls = self.current_send_calls.load(Ordering::SeqCst);
-        t.events_skipped = self.events_skipped.load(Ordering::SeqCst);
-        t.total_events = self.total_events.load(Ordering::SeqCst);
-        t.current_queued_calls = self.queue_len() as i64;
-        t.events_errors_total = self.events_errors_total.load(Ordering::SeqCst);
+        let mut snapshot = Stats::default();
+        snapshot.current_send_calls = self.current_send_calls.load(Ordering::SeqCst);
+        snapshot.events_skipped = self.events_skipped.load(Ordering::SeqCst);
+        snapshot.total_events = self.total_events.load(Ordering::SeqCst);
+        snapshot.current_queued_calls = self.queue_len() as i64;
+        snapshot.events_errors_total = self.events_errors_total.load(Ordering::SeqCst);
 
-        let g = self.targets.read();
-        t.target_stats = HashMap::with_capacity(g.len());
-        for (id, target) in g.iter() {
+        let registry = self.targets.read();
+        snapshot.target_stats = HashMap::with_capacity(registry.len());
+        for (id, target) in registry.iter() {
             let mut current_queue: usize = 0;
             if let Some(state) = target.store() {
                 current_queue = state.length() as usize;
             }
             let stats = self.get_stats_by_target_id(id);
-            t.target_stats.insert(id.clone(), TargetStat {
+            snapshot.target_stats.insert(id.clone(), TargetStat {
                 current_send_calls: stats.current_send_calls,
                 current_queue: current_queue,
                 failed_events: stats.failed_events,
@@ -330,7 +330,7 @@ impl TargetList {
             });
         }
 
-        t
+        snapshot
     }
 
     pub async fn start_send_workers(self: Arc<Self>, worker_count: usize) {

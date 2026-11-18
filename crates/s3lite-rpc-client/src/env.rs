@@ -71,7 +71,7 @@ impl RpcClientHost for DefaultRpcClientHost {}
 
 pub fn internode_transport(host: &dyn RpcClientHost) -> Arc<dyn crate::internal::rest::RoundTripper> {
     match host.internode_transport() {
-        Some(t) => Arc::new(xhttp::RestAdapter(t)),
+        Some(transport) => Arc::new(xhttp::RestAdapter(transport)),
         None => Arc::new(NoTransport),
     }
 }

@@ -48,7 +48,7 @@ async fn pump_async<R: AsyncRead + Unpin>(mut source: R, sender: mpsc::Sender<Bl
         match status {
             Status::Full => {}
             Status::End => return,
-            Status::Failed(e) => return drop(sender.send(Err(e)).await),
+            Status::Failed(error) => return drop(sender.send(Err(error)).await),
         }
     }
 }
@@ -64,15 +64,15 @@ fn pump_blocking<R: io::Read>(mut source: R, sender: mpsc::Sender<Block>, size: 
         match status {
             Status::Full => {}
             Status::End => return,
-            Status::Failed(e) => return drop(sender.blocking_send(Err(e))),
+            Status::Failed(error) => return drop(sender.blocking_send(Err(error))),
         }
     }
 }
 
 impl Drop for ReadAhead {
     fn drop(&mut self) {
-        if let Some(a) = &self.abort {
-            a.abort();
+        if let Some(abort_handle) = &self.abort {
+            abort_handle.abort();
         }
     }
 }
@@ -95,7 +95,7 @@ async fn fill_async<R: AsyncRead + Unpin>(source: &mut R, buffer: &mut [u8]) -> 
         match source.read(&mut buffer[n..]).await {
             Ok(0) => return (n, Status::End),
             Ok(k) => n += k,
-            Err(e) => return (n, Status::Failed(e)),
+            Err(error) => return (n, Status::Failed(error)),
         }
     }
     (n, Status::Full)
@@ -107,8 +107,8 @@ fn fill_blocking<R: io::Read>(source: &mut R, buffer: &mut [u8]) -> (usize, Stat
         match source.read(&mut buffer[n..]) {
             Ok(0) => return (n, Status::End),
             Ok(k) => n += k,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return (n, Status::Failed(e)),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return (n, Status::Failed(error)),
         }
     }
     (n, Status::Full)
@@ -133,9 +133,9 @@ impl AsyncRead for ReadAhead {
                     this.cur = block;
                     this.pos = 0;
                 }
-                Poll::Ready(Some(Err(e))) => {
+                Poll::Ready(Some(Err(error))) => {
                     this.done = true;
-                    return Poll::Ready(Err(e));
+                    return Poll::Ready(Err(error));
                 }
                 Poll::Ready(None) => this.done = true,
             }

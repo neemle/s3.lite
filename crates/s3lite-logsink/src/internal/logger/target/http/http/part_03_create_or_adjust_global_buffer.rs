@@ -41,8 +41,8 @@ pub fn create_or_adjust_global_buffer(current_tgt: &Target, new_tgt: &Target) {
 
 // moveQueued drains everything queued in `from` into `to`.
 fn move_queued(from: &Receiver<Value>, to: &Sender<Value>) {
-    while let Ok(v) = from.try_recv() {
-        let _ = to.send(v);
+    while let Ok(value) = from.try_recv() {
+        let _ = to.send(value);
     }
 }
 
@@ -68,7 +68,7 @@ pub fn new(config: Config) -> Result<Arc<Target>> {
     let log_ch = bounded::<Value>(config.queue_size.max(0) as usize);
     let batch_size = config.batch_size;
     let http_timeout = config.http_timeout;
-    let h = Target {
+    let target = Target {
         total_messages: AtomicI64::new(0),
         failed_messages: AtomicI64::new(0),
         status: AtomicI32::new(STATUS_OFFLINE),
@@ -91,7 +91,7 @@ pub fn new(config: Config) -> Result<Arc<Target>> {
     // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
     // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is
     // not applied to it; the default transport honours the proxy environment variables.
-    let h = Arc::new(h);
-    let _ = h.self_ref.set(Arc::downgrade(&h));
-    Ok(h)
+    let shared = Arc::new(target);
+    let _ = shared.self_ref.set(Arc::downgrade(&shared));
+    Ok(shared)
 }

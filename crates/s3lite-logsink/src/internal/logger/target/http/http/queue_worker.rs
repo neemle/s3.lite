@@ -99,12 +99,12 @@ impl<'a> QueueWorker<'a> {
             LOG_CH_BUFFERS.lock().get(&self.name).cloned()
         };
         let Some(current) = current else { return };
-        for v in self.entries {
-            let _ = current.0.try_send(v);
+        for entry in self.entries {
+            let _ = current.0.try_send(entry);
         }
         if self.main_worker {
-            while let Ok(v) = self.log_rx.try_recv() {
-                let _ = current.0.send(v);
+            while let Ok(entry) = self.log_rx.try_recv() {
+                let _ = current.0.send(entry);
             }
         }
     }
@@ -112,8 +112,8 @@ impl<'a> QueueWorker<'a> {
     fn await_event(&self) -> Event {
         select! {
             recv(self.ticker) -> _ => Event::Tick,
-            recv(self.global_buffer.1) -> v => v.map_or(Event::Idle, Event::Entry),
-            recv(self.log_rx) -> v => v.map_or(Event::Closed, Event::Entry),
+            recv(self.global_buffer.1) -> received => received.map_or(Event::Idle, Event::Entry),
+            recv(self.log_rx) -> received => received.map_or(Event::Closed, Event::Entry),
             recv(self.ctx_poll) -> _ => Event::Poll,
         }
     }
@@ -147,9 +147,9 @@ impl<'a> QueueWorker<'a> {
 
     fn append_encoded(&mut self, entry: &Value) -> bool {
         match serde_json::to_vec(entry) {
-            Ok(mut b) => {
-                b.push(b'\n');
-                self.buf.extend_from_slice(&b);
+            Ok(mut bytes) => {
+                bytes.push(b'\n');
+                self.buf.extend_from_slice(&bytes);
                 true
             }
             Err(error) => {
@@ -223,8 +223,8 @@ impl<'a> QueueWorker<'a> {
             && target.last_started.lock().elapsed().as_millis() > 10
         {
             *target.last_started.lock() = Instant::now();
-            let (me, c) = (target.clone(), self.ctx.clone());
-            tokio::task::spawn_blocking(move || me.start_queue_processor(c, false));
+            let (me, context) = (target.clone(), self.ctx.clone());
+            tokio::task::spawn_blocking(move || me.start_queue_processor(context, false));
         }
     }
 

@@ -16,11 +16,11 @@ use crate::pkg::net as xnet;
 
 // grid::Connection as the Requester / Streamer the grid handlers take (nil connection => None).
 pub fn as_requester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
-    conn.as_ref().map(|c| &**c as &dyn grid::Requester)
+    conn.as_ref().map(|connection| &**connection as &dyn grid::Requester)
 }
 
 pub(crate) fn as_streamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
-    conn.as_ref().map(|c| &**c as &dyn grid::Streamer)
+    conn.as_ref().map(|connection| &**connection as &dyn grid::Streamer)
 }
 
 // rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
@@ -50,10 +50,10 @@ fn peer_health_check(
             let ctx = Ctx::background().with_timeout(timeout);
             let _defer = scopeguard::guard((), |_| ctx.cancel());
             let (resp_body, error) = match hc.call(&ctx.to_token(), PEER_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
-                Ok(b) => (Some(b), None),
-                Err(e) => (None, Some(e)),
+                Ok(body) => (Some(body), None),
+                Err(error) => (None, Some(error)),
             };
-            xhttp::drain_body(resp_body.map(|b| b as Box<dyn xioutil::IoReadCloser>));
+            xhttp::drain_body(resp_body.map(|body| body as Box<dyn xioutil::IoReadCloser>));
             !is_network_error(error.as_ref())
         })
     })

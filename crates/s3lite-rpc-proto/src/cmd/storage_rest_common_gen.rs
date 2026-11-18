@@ -9,20 +9,20 @@ impl NsScannerOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "id");
-        o = msgp::append_string(o, &z.disk_id);
-        o = msgp::append_string(o, "m");
-        o = msgp::append_int(o, (*(&z.scan_mode)) as i64);
-        o = msgp::append_string(o, "c");
+        let mut output = bytes;
+        output = msgp::append_map_header(output, 3);
+        output = msgp::append_string(output, "id");
+        output = msgp::append_string(output, &z.disk_id);
+        output = msgp::append_string(output, "m");
+        output = msgp::append_int(output, (*(&z.scan_mode)) as i64);
+        output = msgp::append_string(output, "c");
         match z.cache.as_ref() {
-            None => { o = msgp::append_nil(o); }
+            None => { output = msgp::append_nil(output); }
             Some(zv1) => {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
+            output = msgp::wrap(zv1.marshal_msg(output), &[])?;
             }
         }
-        Ok(o)
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -35,24 +35,17 @@ impl NsScannerOptions {
             bytes = rest;
             match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["DiskID"])?;
-                    z.disk_id = v.into();
-                    bytes = r;
+                    let (value, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["DiskID"])?;
+                    z.disk_id = value.into();
+                    bytes = rest;
                 }
                 "m" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ScanMode"])?;
-                    z.scan_mode = v as _;
-                    bytes = r;
+                    let (value, rest) = msgp::wrap(msgp::read_int_bytes(bytes), &["ScanMode"])?;
+                    z.scan_mode = value as _;
+                    bytes = rest;
                 }
                 "c" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.cache = None;
-                    } else {
-                        let mut zv2 = msgp::opt_box_default(&z.cache);
-                        bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Cache"])?;
-                        z.cache = Some(Box::new(zv2));
-                    }
+                    bytes = msgp::read_opt_box(bytes, &mut z.cache, &["Cache"], |value, input| value.unmarshal_msg(input))?;
                 }
                 _ => {
                     bytes = msgp::wrap(msgp::skip(bytes), &[])?;
@@ -67,23 +60,23 @@ impl NsScannerResp {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "u");
+        let mut output = bytes;
+        output = msgp::append_map_header(output, 2);
+        output = msgp::append_string(output, "u");
         match z.update.as_ref() {
-            None => { o = msgp::append_nil(o); }
+            None => { output = msgp::append_nil(output); }
             Some(zv1) => {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
+            output = msgp::wrap(zv1.marshal_msg(output), &[])?;
             }
         }
-        o = msgp::append_string(o, "f");
+        output = msgp::append_string(output, "f");
         match z.final_.as_ref() {
-            None => { o = msgp::append_nil(o); }
+            None => { output = msgp::append_nil(output); }
             Some(zv2) => {
-            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
+            output = msgp::wrap(zv2.marshal_msg(output), &[])?;
             }
         }
-        Ok(o)
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -96,24 +89,10 @@ impl NsScannerResp {
             bytes = rest;
             match msgp::unsafe_string(field) {
                 "u" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.update = None;
-                    } else {
-                        let mut zv3 = msgp::opt_box_default(&z.update);
-                        bytes = msgp::wrap(zv3.unmarshal_msg(bytes), &["Update"])?;
-                        z.update = Some(Box::new(zv3));
-                    }
+                    bytes = msgp::read_opt_box(bytes, &mut z.update, &["Update"], |value, input| value.unmarshal_msg(input))?;
                 }
                 "f" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.final_ = None;
-                    } else {
-                        let mut zv4 = msgp::opt_box_default(&z.final_);
-                        bytes = msgp::wrap(zv4.unmarshal_msg(bytes), &["Final"])?;
-                        z.final_ = Some(Box::new(zv4));
-                    }
+                    bytes = msgp::read_opt_box(bytes, &mut z.final_, &["Final"], |value, input| value.unmarshal_msg(input))?;
                 }
                 _ => {
                     bytes = msgp::wrap(msgp::skip(bytes), &[])?;

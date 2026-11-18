@@ -32,13 +32,13 @@ pub(super) fn get_info_from(path: &str, first_time: bool, diskstats_path: &Path,
 
 // statfsInfo - capacity, inodes, fs type and device numbers of the filesystem holding `path`.
 pub(super) fn statfs_info(path: &str) -> Result<Info> {
-    let mut s: libc::statfs = unsafe { std::mem::zeroed() };
+    let mut stats: libc::statfs = unsafe { std::mem::zeroed() };
     let cpath = std::ffi::CString::new(path)?;
-    let r = unsafe { libc::statfs(cpath.as_ptr(), &mut s) };
-    if r != 0 {
+    let result = unsafe { libc::statfs(cpath.as_ptr(), &mut stats) };
+    if result != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    let mut info = info_from_statfs(&s);
+    let mut info = info_from_statfs(&stats);
 
     use std::os::unix::fs::MetadataExt;
     let state = std::fs::metadata(path)?;
@@ -54,14 +54,14 @@ pub(super) fn statfs_info(path: &str) -> Result<Info> {
 // infoFromStatfs - the Go arithmetic on unsigned 64 bit values: it wraps instead of trapping, and
 // checkFreeSpace rejects the nonsense that a corrupted filesystem can produce.
 #[expect(clippy::unnecessary_cast, reason = "the statfs field types differ per target")]
-pub(super) fn info_from_statfs(s: &libc::statfs) -> Info {
-    let reserved_blocks = (s.f_bfree as u64).wrapping_sub(s.f_bavail as u64);
+pub(super) fn info_from_statfs(stats: &libc::statfs) -> Info {
+    let reserved_blocks = (stats.f_bfree as u64).wrapping_sub(stats.f_bavail as u64);
     Info {
-        total: (s.f_frsize as u64).wrapping_mul((s.f_blocks as u64).wrapping_sub(reserved_blocks)),
-        free: (s.f_frsize as u64).wrapping_mul(s.f_bavail as u64),
-        files: s.f_files as u64,
-        ffree: s.f_ffree as u64,
-        fs_type: get_fs_type(s.f_type as i64),
+        total: (stats.f_frsize as u64).wrapping_mul((stats.f_blocks as u64).wrapping_sub(reserved_blocks)),
+        free: (stats.f_frsize as u64).wrapping_mul(stats.f_bavail as u64),
+        files: stats.f_files as u64,
+        ffree: stats.f_ffree as u64,
+        fs_type: get_fs_type(stats.f_type as i64),
         ..Default::default()
     }
 }
@@ -111,8 +111,8 @@ pub(super) fn queue_stats_with_parent_fallback(sys_root: &Path, dev_name: &str) 
         Ok(parent_dev_path) => {
             let parent_dev = parent_dev_path
                 .parent()
-                .and_then(|p| p.file_name())
-                .map(|p| p.to_string_lossy().to_string())
+                .and_then(|path| path.file_name())
+                .map(|path| path.to_string_lossy().to_string())
                 .unwrap_or_default();
             sys_block_device_queue_stats(sys_root, &parent_dev)
         }
@@ -184,9 +184,9 @@ pub(crate) fn read_drive_stats(stats_file: &str) -> Result<IOStats> {
 pub(crate) fn read_stat(file_name: &str) -> Result<Vec<u64>> {
     let file = std::fs::File::open(file_name)?;
 
-    let mut s = String::new();
-    BufReader::new(file).read_line(&mut s)?;
-    let stat_line = s.trim();
+    let mut buffer = String::new();
+    BufReader::new(file).read_line(&mut buffer)?;
+    let stat_line = buffer.trim();
     let mut stats: Vec<u64> = Vec::new();
     for token in stat_line.split_whitespace() {
         let ui64: u64 = token.parse()?;

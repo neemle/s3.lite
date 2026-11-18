@@ -57,16 +57,16 @@ pub fn escape(text: &str, mode: Mode) -> String {
     if mode != Mode::Query {
         return utf8_percent_encode(text, set).to_string();
     }
-    text.split(' ').map(|p| utf8_percent_encode(p, set).to_string()).collect::<Vec<_>>().join("+")
+    text.split(' ').map(|part| utf8_percent_encode(part, set).to_string()).collect::<Vec<_>>().join("+")
 }
 
 /// Whether `c` must be escaped in the component `mode`.
-pub(crate) fn should_escape(c: u8, mode: Mode) -> bool {
-    c >= 0x80 || !c.is_ascii_graphic() || escape(&(c as char).to_string(), mode) != (c as char).to_string()
+pub(crate) fn should_escape(byte: u8, mode: Mode) -> bool {
+    byte >= 0x80 || !byte.is_ascii_graphic() || escape(&(byte as char).to_string(), mode) != (byte as char).to_string()
 }
 
-fn host_char_ok(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:[]<>\"".contains(&c)
+fn host_char_ok(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:[]<>\"".contains(&byte)
 }
 
 fn esc_err(text: &str) -> EscapeError {
@@ -74,34 +74,34 @@ fn esc_err(text: &str) -> EscapeError {
 }
 
 fn hex_value(bytes: &[u8]) -> Option<u8> {
-    let h = (bytes[0] as char).to_digit(16)?;
-    let l = (bytes[1] as char).to_digit(16)?;
-    Some((h * 16 + l) as u8)
+    let high = (bytes[0] as char).to_digit(16)?;
+    let low = (bytes[1] as char).to_digit(16)?;
+    Some((high * 16 + low) as u8)
 }
 
 fn percent_ok(text: &str, i: usize, mode: Mode) -> Result<(), EscapeError> {
-    let v = text.as_bytes().get(i + 1..i + 3).and_then(hex_value).ok_or_else(|| esc_err(&text[i..]))?;
+    let decoded = text.as_bytes().get(i + 1..i + 3).and_then(hex_value).ok_or_else(|| esc_err(&text[i..]))?;
     let lit = &text[i..i + 3];
     // RFC 3986: %-encoding in a host is for non-ASCII bytes only (and "%25" introducing a zone).
     let bad = match mode {
-        Mode::Host => v < 0x80 && lit != "%25",
-        Mode::Zone => lit != "%25" && v != b' ' && !host_char_ok(v),
+        Mode::Host => decoded < 0x80 && lit != "%25",
+        Mode::Zone => lit != "%25" && decoded != b' ' && !host_char_ok(decoded),
         _ => false,
     };
     if bad { Err(esc_err(lit)) } else { Ok(()) }
 }
 
 fn check_escapes(text: &str, mode: Mode) -> Result<(), EscapeError> {
-    let b = text.as_bytes();
+    let bytes = text.as_bytes();
     let host = matches!(mode, Mode::Host | Mode::Zone);
     let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
             percent_ok(text, i, mode)?;
             i += 3;
             continue;
         }
-        if host && b[i] < 0x80 && !host_char_ok(b[i]) {
+        if host && bytes[i] < 0x80 && !host_char_ok(bytes[i]) {
             return Err(esc_err(&text[i..i + 1]));
         }
         i += 1;

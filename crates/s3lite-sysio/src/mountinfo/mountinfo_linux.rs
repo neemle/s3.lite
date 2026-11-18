@@ -26,8 +26,8 @@ pub fn is_likely_mount_point(path: &str) -> bool {
 
     let trimmed = path.strip_suffix("/").unwrap_or(path);
     let directory = match Path::new(trimmed).parent() {
-        Some(p) if p.as_os_str().is_empty() => Path::new("."),
-        Some(p) => p,
+        Some(path) if path.as_os_str().is_empty() => Path::new("."),
+        Some(path) => path,
         None => Path::new(trimmed),
     };
     let Ok(s2) = std::fs::symlink_metadata(directory) else {
@@ -111,13 +111,13 @@ pub(crate) fn parse_mount_from(file: &mut dyn Read) -> Result<MountInfos> {
         }
 
         // Freq should be an integer.
-        if let Err(e) = fields[4].parse::<isize>() {
-            return Err(e.into());
+        if let Err(error) = fields[4].parse::<isize>() {
+            return Err(error.into());
         }
 
         // Pass should be an integer.
-        if let Err(e) = fields[5].parse::<isize>() {
-            return Err(e.into());
+        if let Err(error) = fields[5].parse::<isize>() {
+            return Err(error.into());
         }
 
         mounts.0.push(MountInfo {

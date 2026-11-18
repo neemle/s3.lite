@@ -70,8 +70,8 @@ impl Connection {
                 // Returning error here is too noisy.
                 Ok(())
             }
-            r = self.out_queue_tx.send(message) => {
-                let _ = r;
+            result = self.out_queue_tx.send(message) => {
+                let _ = result;
                 Ok(())
             }
         }
@@ -85,8 +85,8 @@ impl Connection {
         // This cannot encode subroute.
         msg.flags.clear(FLAG_SUBROUTE);
         let destination = encode_frame(&msg)?;
-        if let Some(p) = msg.payload.take() {
-            put_byte_buffer(p);
+        if let Some(payload) = msg.payload.take() {
+            put_byte_buffer(payload);
         }
         self.send_sync(&self.ctx, destination)
     }
@@ -101,14 +101,14 @@ impl Connection {
         if let Some(payload) = payload {
             let mut pb = payload_buffer(&mut msg, payload.msgsize());
             pb.truncate(0);
-            let r = payload.marshal_msg(pb);
+            let result = payload.marshal_msg(pb);
             msg.op = payload.op();
-            msg.payload = Some(r?);
+            msg.payload = Some(result?);
         }
         let res = encode_frame(&msg);
         // defer PutByteBuffer(msg.Payload)
-        if let Some(p) = msg.payload.take() {
-            put_byte_buffer(p);
+        if let Some(payload) = msg.payload.take() {
+            put_byte_buffer(payload);
         }
         let destination = res?;
         self.send(&self.ctx, destination).await
@@ -120,11 +120,11 @@ impl Connection {
             let pb = payload_buffer(&mut msg, payload.msgsize());
             msg.payload = Some(payload.marshal_msg(pb)?);
         }
-        let r = encode_frame(&msg);
-        if let Some(p) = msg.payload.take() {
-            put_byte_buffer(p); // defer PutByteBuffer(msg.Payload)
+        let result = encode_frame(&msg);
+        if let Some(payload) = msg.payload.take() {
+            put_byte_buffer(payload); // defer PutByteBuffer(msg.Payload)
         }
-        let destination = r?;
+        let destination = result?;
         if DEBUG_PRINT {
             println!("{} sendMsg: Sending {} as {} bytes", self.local, msg.op, destination.len());
         }
@@ -133,7 +133,7 @@ impl Connection {
         }
         // conn.SetWriteDeadline(now + connWriteTimeout)
         match tokio::time::timeout(CONN_WRITE_TIMEOUT, wsutil::write_message(connection, self.side, ws::OP_BINARY, destination)).await {
-            Ok(r) => r,
+            Ok(value) => value,
             Err(_) => Err(anyhow!("i/o timeout")),
         }
     }
@@ -149,10 +149,10 @@ impl Connection {
             if DEBUG_PRINT {
                 println!("{} Connecting to  {}", self.local, self.remote_host);
             }
-            let Some((mut connection, closer, r)) = self.dial_and_handshake(dial_started).await else {
+            let Some((mut connection, closer, response)) = self.dial_and_handshake(dial_started).await else {
                 continue;
             };
-            self.adopt_remote(r.id).await;
+            self.adopt_remote(response.id).await;
             if DEBUG_PRINT {
                 println!("{} Connected Waiting for Messages", self.local);
             }
@@ -173,7 +173,7 @@ impl Connection {
     async fn dial_and_handshake(&self, dial_started: tokio::time::Instant) -> Option<(NetConn, ConnHandle, ConnectResp)> {
         let connection = (self.dial)(self.ctx.clone(), self.remote_host.clone()).await;
         let mut connection = match connection {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) => {
                 self.conn_mu.lock().debug_out_conn = None;
                 self.connect_retry(dial_started, error).await;
@@ -183,7 +183,7 @@ impl Connection {
         let closer = ConnHandle::new();
         self.conn_mu.lock().debug_out_conn = Some(closer.clone());
         match self.connect_exchange(&mut connection).await {
-            Ok(r) => Some((connection, closer, r)),
+            Ok(response) => Some((connection, closer, response)),
             Err(error) => {
                 self.connect_retry(dial_started, error).await;
                 None
@@ -194,7 +194,7 @@ impl Connection {
     // Sends the connect message and returns the accepted response of the remote.
     async fn connect_exchange(&self, connection: &mut NetConn) -> Result<ConnectResp> {
         // Send connect message.
-        let m = Message { op: OP_CONNECT, ..Default::default() };
+        let message = Message { op: OP_CONNECT, ..Default::default() };
         let mut request = ConnectReq {
             host: self.local.clone(),
             id: *self.id.as_bytes(),
@@ -202,29 +202,29 @@ impl Connection {
             ..Default::default()
         };
         request.add_token(&self.auth_fn);
-        self.send_msg(connection, m, Some(&request)).await?;
+        self.send_msg(connection, message, Some(&request)).await?;
         // Wait for response
-        let mut r = ConnectResp::default();
-        if let Err(error) = self.receive(connection, &mut r).await {
+        let mut response = ConnectResp::default();
+        if let Err(error) = self.receive(connection, &mut response).await {
             if DEBUG_PRINT {
                 println!("{} receive err: {} side: {:?}", self.local, error, self.side);
             }
             return Err(error);
         }
         if DEBUG_PRINT {
-            println!("{} Got connectResp: {:?}", self.local, r);
+            println!("{} Got connectResp: {:?}", self.local, response);
         }
-        if !r.accepted {
-            return Err(anyhow!("connection rejected: {}", r.rejected_reason));
+        if !response.accepted {
+            return Err(anyhow!("connection rejected: {}", response.rejected_reason));
         }
-        Ok(r)
+        Ok(response)
     }
 
     // Records the accepted remote; closes the requests of its previous incarnation.
     // Prevents other connections from connecting while we process (reconnectMu is released by handleMessages).
     async fn adopt_remote(self: &Arc<Self>, id: [u8; 16]) {
-        let t = SystemTime::now();
-        *self.last_connect.lock() = Some(t);
+        let now = SystemTime::now();
+        *self.last_connect.lock() = Some(now);
         std::mem::forget(self.reconnect_mu.lock());
         let remote_uuid = uuid::Uuid::from_bytes(id);
         if self.remote_id.lock().is_some() {
@@ -273,21 +273,21 @@ impl Connection {
         self.in_stream.clear();
     }
 
-    pub async fn receive(&self, connection: &mut NetConn, r: &mut dyn Receiver) -> Result<()> {
-        let (b, op) = wsutil::read_data(connection, self.side).await?;
+    pub async fn receive(&self, connection: &mut NetConn, receiver: &mut dyn Receiver) -> Result<()> {
+        let (bytes, op) = wsutil::read_data(connection, self.side).await?;
         if op != ws::OP_BINARY {
             return Err(anyhow!("unexpected connect response type {op:?}"));
         }
         if let Some(f) = &self.incoming_bytes {
-            f(b.len() as i64);
+            f(bytes.len() as i64);
         }
 
-        let mut m = Message::default();
-        m.parse(&b)?;
-        if m.op != r.op() {
-            return Err(anyhow!("unexpected response OP, want {}, got {}", r.op(), m.op));
+        let mut message = Message::default();
+        message.parse(&bytes)?;
+        if message.op != receiver.op() {
+            return Err(anyhow!("unexpected response OP, want {}, got {}", receiver.op(), message.op));
         }
-        r.unmarshal_msg(m.payload.as_deref().unwrap_or(&[]))?;
+        receiver.unmarshal_msg(message.payload.as_deref().unwrap_or(&[]))?;
         Ok(())
     }
 
@@ -334,13 +334,13 @@ impl Connection {
 // The payload buffer of `msg` when it is big enough for `sz` bytes, else a fresh one (the old one is recycled).
 fn payload_buffer(msg: &mut Message, size: usize) -> Vec<u8> {
     match msg.payload.take() {
-        Some(p) if p.capacity() >= size => return p,
-        Some(p) => put_byte_buffer(p),
+        Some(buffer) if buffer.capacity() >= size => return buffer,
+        Some(buffer) => put_byte_buffer(buffer),
         None => {}
     }
-    let mut b = get_byte_buffer_cap(size);
-    b.truncate(0);
-    b
+    let mut buffer = get_byte_buffer_cap(size);
+    buffer.truncate(0);
+    buffer
 }
 
 // Marshals msg, plus the checksum the connection asked for, into a fresh frame buffer.
@@ -348,8 +348,8 @@ fn encode_frame(msg: &Message) -> Result<Vec<u8>> {
     let destination = get_byte_buffer_cap(msg.msgsize());
     let mut destination = msg.marshal_msg(destination)?;
     if msg.flags & FLAG_CR_CXXH3 != Flags(0) {
-        let h = xxhash_rust::xxh3::xxh3_64(&destination);
-        destination.extend_from_slice(&(h as u32).to_le_bytes());
+        let hash = xxhash_rust::xxh3::xxh3_64(&destination);
+        destination.extend_from_slice(&(hash as u32).to_le_bytes());
     }
     Ok(destination)
 }

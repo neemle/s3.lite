@@ -130,28 +130,28 @@ struct ManagerSetup {
     auth_fn: AuthFn,
 }
 
-fn manager_setup(o: &ManagerOptions) -> Result<ManagerSetup> {
-    let Some(auth_token) = o.auth_token.clone() else { return Err(anyhow!("grid: AuthToken not set")) };
-    let Some(dialer) = o.dialer.clone() else { return Err(anyhow!("grid: Dialer not set")) };
-    let Some(auth_fn) = o.auth_fn.clone() else { return Err(anyhow!("grid: AuthFn not set")) };
+fn manager_setup(options: &ManagerOptions) -> Result<ManagerSetup> {
+    let Some(auth_token) = options.auth_token.clone() else { return Err(anyhow!("grid: AuthToken not set")) };
+    let Some(dialer) = options.dialer.clone() else { return Err(anyhow!("grid: Dialer not set")) };
+    let Some(auth_fn) = options.auth_fn.clone() else { return Err(anyhow!("grid: AuthFn not set")) };
     Ok(ManagerSetup { auth_token, dialer, auth_fn })
 }
 
 // NewManager creates a new grid manager
-pub fn new_manager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
-    let setup = manager_setup(&o)?;
-    let mut m = Manager {
+pub fn new_manager(ctx: Ctx, options: ManagerOptions) -> Result<Arc<Manager>> {
+    let setup = manager_setup(&options)?;
+    let mut manager = Manager {
         id: uuid::Uuid::new_v4(),
-        targets: HashMap::with_capacity(o.hosts.len()),
-        local: o.local.clone(),
+        targets: HashMap::with_capacity(options.hosts.len()),
+        local: options.local.clone(),
         auth_token: setup.auth_token.clone(),
-        route_path: o.route_path.clone(),
+        route_path: options.route_path.clone(),
         handlers: Arc::new(parking_lot::RwLock::new(handlers::Handlers::default())),
     };
-    m.handlers.write().init();
-    m.connect_peers(&ctx, &o, &setup)?;
+    manager.handlers.write().init();
+    manager.connect_peers(&ctx, &options, &setup)?;
 
-    Ok(Arc::new(m))
+    Ok(Arc::new(manager))
 }
 
 fn mark_local_host(found: &mut bool) -> Result<()> {
@@ -164,37 +164,37 @@ fn mark_local_host(found: &mut bool) -> Result<()> {
 
 impl Manager {
     // Creates the connection to every host of the grid but the local one, which must be in the list once.
-    fn connect_peers(&mut self, ctx: &Ctx, o: &ManagerOptions, setup: &ManagerSetup) -> Result<()> {
+    fn connect_peers(&mut self, ctx: &Ctx, options: &ManagerOptions, setup: &ManagerSetup) -> Result<()> {
         let mut found = false;
-        for host in &o.hosts {
-            if *host == o.local {
+        for host in &options.hosts {
+            if *host == options.local {
                 mark_local_host(&mut found)?;
                 // No connection to local.
                 continue;
             }
-            let parameters = self.peer_params(ctx, o, setup, host);
+            let parameters = self.peer_params(ctx, options, setup, host);
             self.targets.insert(host.clone(), new_connection(parameters));
         }
         if !found {
-            return Err(anyhow!("grid: local host ({}) not found in cluster setup", o.local));
+            return Err(anyhow!("grid: local host ({}) not found in cluster setup", options.local));
         }
         Ok(())
     }
 
-    fn peer_params(&self, ctx: &Ctx, o: &ManagerOptions, setup: &ManagerSetup, host: &str) -> ConnectionParams {
+    fn peer_params(&self, ctx: &Ctx, options: &ManagerOptions, setup: &ManagerSetup, host: &str) -> ConnectionParams {
         ConnectionParams {
             ctx: ctx.clone(),
             id: self.id,
-            local: o.local.clone(),
+            local: options.local.clone(),
             remote: host.to_string(),
             handlers: self.handlers.clone(),
-            block_connect: o.block_connect.clone(),
-            publisher: o.trace_to.clone(),
-            incoming_bytes: o.incoming.clone(),
-            outgoing_bytes: o.outgoing.clone(),
+            block_connect: options.block_connect.clone(),
+            publisher: options.trace_to.clone(),
+            incoming_bytes: options.incoming.clone(),
+            outgoing_bytes: options.outgoing.clone(),
             dialer: setup.dialer.clone(),
             auth_fn: setup.auth_fn.clone(),
-            single_request_timeout: o.single_request_timeout,
+            single_request_timeout: options.single_request_timeout,
         }
     }
 }
@@ -204,9 +204,9 @@ impl Manager {
     // Handler returns a handler that can be used to serve grid requests.
     // This should be connected on RoutePath to the main server.
     pub fn handler(self: &Arc<Self>, auth_req: AuthReqFn) -> HttpHandlerFunc {
-        let m = self.clone();
+        let manager = self.clone();
         Arc::new(move |request: HttpRequest| {
-            Box::pin(m.clone().handle_http_recovering(request, auth_req.clone())) as BoxFuture<'static, HttpResponse>
+            Box::pin(manager.clone().handle_http_recovering(request, auth_req.clone())) as BoxFuture<'static, HttpResponse>
         })
     }
 
@@ -216,11 +216,11 @@ impl Manager {
         let method = request.method.clone();
         let url = request.url.clone();
         // defer func() { ... recover() ... }()
-        let r = std::panic::AssertUnwindSafe(self.handle_http(request, auth_req)).catch_unwind().await;
+        let result = std::panic::AssertUnwindSafe(self.handle_http(request, auth_req)).catch_unwind().await;
         if DEBUG_PRINT {
             println!("grid: Handler returning from: {method} {url}");
         }
-        match r {
+        match result {
             Ok(response) => response,
             Err(rec) => {
                 // debug.PrintStack()
@@ -242,7 +242,7 @@ impl Manager {
             return HttpResponse::status(403);
         }
         let connection = match upgrade_http(&request).await {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) => {
                 if DEBUG_PRINT {
                     println!("grid: Unable to upgrade: {}. http.ResponseWriter is type {}", error, "ResponseWriter");
@@ -250,7 +250,7 @@ impl Manager {
                 // gobwas answers a rejected handshake itself (405, 400 or 426 with Sec-WebSocket-Version); anything
                 // else (the connection could not be taken over) is the handler's http.StatusUpgradeRequired.
                 return match s3lite_errkit::find::<_, WsHandshakeError>(&error) {
-                    Some(e) => HttpResponse { status: e.status, header: e.header.clone() },
+                    Some(error) => HttpResponse { status: error.status, header: error.header.clone() },
                     None => HttpResponse::status(426), // http.StatusUpgradeRequired
                 };
             }
@@ -262,15 +262,15 @@ impl Manager {
     // will write an OpConnectResponse message to the remote and log it once locally.
     pub(super) async fn write_err(&self, ctx: &Ctx, remote_addr: &str, connection: &mut NetConn, err: Option<Error>) {
         let Some(err) = err else { return };
-        if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)) {
+        if err.chain().any(|cause| s3lite_errkit::find::<_, std::io::Error>(&cause).is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)) {
             return;
         }
         grid_log_once_if(ctx, &err, remote_addr);
         let response = ConnectResp { id: *self.id.as_bytes(), accepted: false, rejected_reason: err.to_string() };
-        if let Ok(b) = response.marshal_msg(Vec::new()) {
-            let msg = Message { op: OP_CONNECT_RESPONSE, payload: Some(b), ..Default::default() };
-            if let Ok(b) = msg.marshal_msg(Vec::new()) {
-                let _ = wsutil::write_message(connection, ws::STATE_SERVER_SIDE, ws::OP_BINARY, b).await;
+        if let Ok(bytes) = response.marshal_msg(Vec::new()) {
+            let msg = Message { op: OP_CONNECT_RESPONSE, payload: Some(bytes), ..Default::default() };
+            if let Ok(bytes) = msg.marshal_msg(Vec::new()) {
+                let _ = wsutil::write_message(connection, ws::STATE_SERVER_SIDE, ws::OP_BINARY, bytes).await;
             }
         }
     }
@@ -289,7 +289,7 @@ impl Manager {
         }
 
         let (remote, c_req) = match self.read_connect(&mut connection).await {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(error) => {
                 self.write_err(&ctx, &remote_addr, &mut connection, Some(error)).await;
                 return;
@@ -298,8 +298,8 @@ impl Manager {
         if DEBUG_PRINT {
             println!("handler: Got Connect Req {c_req:?}");
         }
-        let r = remote.handle_incoming(ctx.clone(), &mut connection, c_req).await;
-        self.write_err(&ctx, &remote_addr, &mut connection, r.err()).await;
+        let result = remote.handle_incoming(ctx.clone(), &mut connection, c_req).await;
+        self.write_err(&ctx, &remote_addr, &mut connection, result.err()).await;
     }
 
     // Reads the connect request of an incoming connection and checks who sends it.
@@ -321,8 +321,8 @@ impl Manager {
             return Err(anyhow!("unknown incoming host: {}", c_req.host));
         };
         let diff = match SystemTime::now().duration_since(c_req.time) {
-            Ok(d) => d,
-            Err(e) => e.duration(),
+            Ok(value) => value,
+            Err(error) => error.duration(),
         };
         if diff > Duration::from_mins(5) {
             return Err(anyhow!("time difference too large between servers: {diff:?}"));

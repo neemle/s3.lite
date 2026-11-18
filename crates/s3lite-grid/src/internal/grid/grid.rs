@@ -49,21 +49,21 @@ pub use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put
 // A successful call returns err == nil, not err == EOF. Because readAllInto is
 // defined to read from src until EOF, it does not treat an EOF from Read
 // as an error to be reported.
-pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut bytes: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
+pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut bytes: Vec<u8>, reader: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
     let mut read = 0i64;
     loop {
         if bytes.len() == bytes.capacity() {
             // Add more capacity (let append pick how much).
             bytes.reserve(1);
         }
-        let l = bytes.len();
+        let length = bytes.len();
         let cp = bytes.capacity();
         bytes.resize(cp, 0);
-        let (n, error) = match r.read_into(&mut bytes[l..cp]).await {
+        let (n, error) = match reader.read_into(&mut bytes[length..cp]).await {
             Ok(n) => (n, None),
-            Err(e) => (0, Some(e)),
+            Err(error) => (0, Some(error)),
         };
-        bytes.truncate(l + n);
+        bytes.truncate(length + n);
         if let Some(error) = error {
             return read_ended(bytes, error, read + n as i64, want);
         }
@@ -88,14 +88,14 @@ fn read_ended(bytes: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Resul
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
-pub(crate) fn get_deadline(d: Duration) -> Duration {
-    if d < Duration::from_millis(1) {
+pub(crate) fn get_deadline(duration: Duration) -> Duration {
+    if duration < Duration::from_millis(1) {
         return Duration::ZERO;
     }
-    if d > MAX_DEADLINE {
+    if duration > MAX_DEADLINE {
         return MAX_DEADLINE;
     }
-    d
+    duration
 }
 
 pub struct WriterWrapper {
@@ -104,14 +104,14 @@ pub struct WriterWrapper {
 }
 
 impl WriterWrapper {
-    pub async fn write_from(&mut self, p: &[u8]) -> Result<usize> {
-        let mut buffer = get_byte_buffer_cap(p.len());
-        buffer.resize(p.len(), 0);
-        buffer.copy_from_slice(p);
+    pub async fn write_from(&mut self, data: &[u8]) -> Result<usize> {
+        let mut buffer = get_byte_buffer_cap(data.len());
+        buffer.resize(data.len(), 0);
+        buffer.copy_from_slice(data);
         tokio::select! {
-            r = self.ch.send(buffer) => {
-                match r {
-                    Ok(()) => Ok(p.len()),
+            result = self.ch.send(buffer) => {
+                match result {
+                    Ok(()) => Ok(data.len()),
                     Err(_) => Err(anyhow!("channel closed")),
                 }
             }
@@ -124,17 +124,17 @@ impl WriterWrapper {
 }
 
 impl tokio::io::AsyncWrite for WriterWrapper {
-    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, data: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         use tokio::sync::mpsc::error::TrySendError;
         let this = self.get_mut();
         if this.ctx.err().is_some() {
             return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
         }
-        let mut buffer = get_byte_buffer_cap(p.len());
-        buffer.resize(p.len(), 0);
-        buffer.copy_from_slice(p);
+        let mut buffer = get_byte_buffer_cap(data.len());
+        buffer.resize(data.len(), 0);
+        buffer.copy_from_slice(data);
         match this.ch.try_send(buffer) {
-            Ok(()) => std::task::Poll::Ready(Ok(p.len())),
+            Ok(()) => std::task::Poll::Ready(Ok(data.len())),
             Err(TrySendError::Full(_)) => {
                 // TODO(compile): no waker on a full bounded channel; yield and retry.
                 cx.waker().wake_by_ref();
@@ -195,8 +195,8 @@ pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls
                 ("X-Minio-Time".to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
             ];
             let target = ws_parse_url(&to_dial)?;
-            let o = WsDialOptions { dial, tls, timeout: DEFAULT_DIAL_TIMEOUT };
-            ws_dial(ctx, o, &target, header).await
+            let options = WsDialOptions { dial, tls, timeout: DEFAULT_DIAL_TIMEOUT };
+            ws_dial(ctx, options, &target, header).await
         }) as std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>>
     })
 }
@@ -210,16 +210,16 @@ pub fn connect_ws(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rus
 // wsDialTLS wraps a dialed stream in TLS for wss:// targets.
 async fn ws_dial_tls(connection: NetConn, host: &str, config: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
     let config = match config {
-        Some(c) => c,
+        Some(value) => value,
         None => {
             let mut roots = rustls::RootCertStore::empty();
-            for c in rustls_native_certs::load_native_certs().certs {
-                let _ = roots.add(c);
+            for certificate in rustls_native_certs::load_native_certs().certs {
+                let _ = roots.add(certificate);
             }
             Arc::new(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())
         }
     };
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {host:?}: {e}"))?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|error| anyhow!("tls: invalid server name {host:?}: {error}"))?;
     let tls = tokio_rustls::TlsConnector::from(config).connect(name, connection).await.map_err(crate::internal::http::go_tls_connect_error)?;
     Ok(Box::new(tls))
 }
@@ -232,10 +232,10 @@ pub(crate) struct WsDialOptions {
     pub timeout: Duration,
 }
 
-pub(crate) async fn ws_dial(ctx: Ctx, o: WsDialOptions, target: &WsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
+pub(crate) async fn ws_dial(ctx: Ctx, options: WsDialOptions, target: &WsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
     tokio::select! {
-        r = tokio::time::timeout(o.timeout, ws_connect(&ctx, &o, target, &header)) => match r {
-            Ok(r) => r,
+        result = tokio::time::timeout(options.timeout, ws_connect(&ctx, &options, target, &header)) => match result {
+            Ok(value) => value,
             Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
         _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
@@ -243,19 +243,19 @@ pub(crate) async fn ws_dial(ctx: Ctx, o: WsDialOptions, target: &WsTarget, heade
 }
 
 // Dials the target (TLS for wss://) and runs the websocket handshake.
-async fn ws_connect(ctx: &Ctx, o: &WsDialOptions, target: &WsTarget, header: &[(String, String)]) -> Result<NetConn> {
-    let connection: NetConn = match &o.dial {
-        Some(d) => d
+async fn ws_connect(ctx: &Ctx, options: &WsDialOptions, target: &WsTarget, header: &[(String, String)]) -> Result<NetConn> {
+    let connection: NetConn = match &options.dial {
+        Some(value) => value
             .dial_context(ctx.clone(), "tcp".to_string(), target.address.clone())
             .await
-            .map_err(|e| crate::internal::http::go_dial_error(&target.address, e))?,
+            .map_err(|error| crate::internal::http::go_dial_error(&target.address, error))?,
         None => {
-            let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
-            let _ = s.set_nodelay(true);
-            Box::new(s)
+            let stream = tokio::net::TcpStream::connect(target.address.clone()).await?;
+            let _ = stream.set_nodelay(true);
+            Box::new(stream)
         }
     };
-    let mut connection = if target.secure { ws_dial_tls(connection, &target.host, o.tls.clone()).await? } else { connection };
+    let mut connection = if target.secure { ws_dial_tls(connection, &target.host, options.tls.clone()).await? } else { connection };
     ws_client_handshake(&mut connection, target, header).await?;
     Ok(connection)
 }

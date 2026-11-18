@@ -18,17 +18,17 @@ pub struct Producer {
     topics: Mutex<HashMap<String, TopicPartitions>>,
 }
 
-fn wire_sasl(s: &SaslConfig) -> WireSasl {
-    let creds = Credentials::new(s.username.clone(), s.password.clone());
-    match s.mechanism {
+fn wire_sasl(sasl: &SaslConfig) -> WireSasl {
+    let creds = Credentials::new(sasl.username.clone(), sasl.password.clone());
+    match sasl.mechanism {
         SaslMechanism::Plain => WireSasl::Plain(creds),
         SaslMechanism::ScramSha256 => WireSasl::ScramSha256(creds),
         SaslMechanism::ScramSha512 => WireSasl::ScramSha512(creds),
     }
 }
 
-fn wire_compression(c: Compression) -> WireCompression {
-    match c {
+fn wire_compression(compression: Compression) -> WireCompression {
+    match compression {
         Compression::None => WireCompression::NoCompression,
         Compression::Gzip => WireCompression::Gzip,
         Compression::Snappy => WireCompression::Snappy,
@@ -43,14 +43,14 @@ pub const MAX_RESPONSE_LEN: usize = 32 << 20;
 
 fn builder(config: &KafkaConfig) -> Result<ClientBuilder> {
     let backoff = BackoffConfig { deadline: Some(config.deadline), ..Default::default() };
-    let mut b = ClientBuilder::new(config.brokers.clone()).backoff_config(backoff).max_message_size(MAX_RESPONSE_LEN);
-    if let Some(t) = &config.tls {
-        b = b.tls_config(tls::client_config(t)?);
+    let mut builder = ClientBuilder::new(config.brokers.clone()).backoff_config(backoff).max_message_size(MAX_RESPONSE_LEN);
+    if let Some(tls_settings) = &config.tls {
+        builder = builder.tls_config(tls::client_config(tls_settings)?);
     }
-    if let Some(s) = &config.sasl {
-        b = b.sasl_config(wire_sasl(s));
+    if let Some(sasl_config) = &config.sasl {
+        builder = builder.sasl_config(wire_sasl(sasl_config));
     }
-    Ok(b)
+    Ok(builder)
 }
 
 fn record(key: Option<Vec<u8>>, value: Vec<u8>) -> Record {
@@ -69,11 +69,11 @@ impl Producer {
 
     async fn partitions(&self, topic: &str) -> Result<TopicPartitions> {
         let mut topics = self.topics.lock().await;
-        if let Some(p) = topics.get(topic) {
-            return Ok(p.clone());
+        if let Some(partitions) = topics.get(topic) {
+            return Ok(partitions.clone());
         }
         let all = self.client.list_topics().await?;
-        let ids = all.into_iter().find(|t| t.name == topic).map(|t| t.partitions).unwrap_or_default();
+        let ids = all.into_iter().find(|candidate| candidate.name == topic).map(|found| found.partitions).unwrap_or_default();
         let mut clients = Vec::with_capacity(ids.len());
         for id in ids {
             clients.push(Arc::new(self.client.partition_client(topic, id, UnknownTopicHandling::Retry).await?));
@@ -105,6 +105,6 @@ impl Producer {
 
 // the clock's nanoseconds spread key-less messages well enough
 fn random_index(n: usize) -> usize {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.subsec_nanos()).unwrap_or(0);
     nanos as usize % n
 }

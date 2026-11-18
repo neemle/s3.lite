@@ -42,60 +42,25 @@ const MAX_MESSAGE: u64 = 1 << 30;
 
 // ---- primitives ----
 
-fn put_uint(out: &mut Vec<u8>, u: u64) {
-    if u < 128 {
-        out.push(u as u8);
+fn put_uint(out: &mut Vec<u8>, value: u64) {
+    if value < 128 {
+        out.push(value as u8);
         return;
     }
-    let b = u.to_be_bytes();
-    let skip = b.iter().take_while(|x| **x == 0).count();
+    let bytes = value.to_be_bytes();
+    let skip = bytes.iter().take_while(|x| **x == 0).count();
     out.push((256 - (8 - skip)) as u8);
-    out.extend_from_slice(&b[skip..]);
+    out.extend_from_slice(&bytes[skip..]);
 }
 
 fn put_int(out: &mut Vec<u8>, i: i64) {
-    let u = if i < 0 { (!(i as u64) << 1) | 1 } else { (i as u64) << 1 };
-    put_uint(out, u);
+    let unsigned = if i < 0 { (!(i as u64) << 1) | 1 } else { (i as u64) << 1 };
+    put_uint(out, unsigned);
 }
 
 fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     put_uint(out, bytes.len() as u64);
     out.extend_from_slice(bytes);
-}
-
-fn take<'a>(c: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
-    if c.len() < n {
-        return Err(anyhow!("unexpected EOF"));
-    }
-    let (a, b) = c.split_at(n);
-    *c = b;
-    Ok(a)
-}
-
-fn get_uint(c: &mut &[u8]) -> Result<u64> {
-    let b = take(c, 1)?[0];
-    if b < 128 {
-        return Ok(b as u64);
-    }
-    let n = 256 - b as usize;
-    if n == 0 || n > 8 {
-        return Err(anyhow!("gob: encoded unsigned integer out of range"));
-    }
-    Ok(take(c, n)?.iter().fold(0u64, |a, x| (a << 8) | *x as u64))
-}
-
-fn get_int(c: &mut &[u8]) -> Result<i64> {
-    let u = get_uint(c)?;
-    Ok(if u & 1 != 0 { !(u >> 1) as i64 } else { (u >> 1) as i64 })
-}
-
-fn get_bytes(c: &mut &[u8]) -> Result<Vec<u8>> {
-    let n = get_uint(c)? as usize;
-    Ok(take(c, n)?.to_vec())
-}
-
-fn get_string(c: &mut &[u8]) -> Result<String> {
-    Ok(String::from_utf8_lossy(&get_bytes(c)?).to_string())
 }
 
 // ---- encoder ----
@@ -106,20 +71,20 @@ pub struct Encoder {
     ids: Vec<(String, i64)>,
 }
 
-fn type_name(s: &Schema) -> String {
-    match s {
+fn type_name(schema: &Schema) -> String {
+    match schema {
         Schema::Int => "int".into(),
         Schema::Uint => "uint".into(),
         Schema::Bytes => "[]uint8".into(),
         Schema::Str => "string".into(),
-        Schema::Slice(e) => format!("[]{}", type_name(e)),
-        Schema::Map(k, v) => format!("map[{}]{}", type_name(k), type_name(v)),
+        Schema::Slice(element) => format!("[]{}", type_name(element)),
+        Schema::Map(k, value) => format!("map[{}]{}", type_name(k), type_name(value)),
         Schema::Struct(n, _) => n.to_string(),
     }
 }
 
-fn basic_id(s: &Schema) -> Option<i64> {
-    Some(match s {
+fn basic_id(schema: &Schema) -> Option<i64> {
+    Some(match schema {
         Schema::Int => 2,
         Schema::Uint => 3,
         Schema::Bytes => 5,
@@ -128,11 +93,11 @@ fn basic_id(s: &Schema) -> Option<i64> {
     })
 }
 
-fn children(s: &Schema) -> Vec<&Schema> {
-    match s {
-        Schema::Slice(e) => vec![&**e],
-        Schema::Map(k, v) => vec![&**k, &**v],
-        Schema::Struct(_, f) => f.iter().map(|(_, _, t)| t).collect(),
+fn children(schema: &Schema) -> Vec<&Schema> {
+    match schema {
+        Schema::Slice(element) => vec![&**element],
+        Schema::Map(k, value) => vec![&**k, &**value],
+        Schema::Struct(_, f) => f.iter().map(|(_, _, field_schema)| field_schema).collect(),
         _ => vec![],
     }
 }
@@ -156,42 +121,42 @@ impl Encoder {
         Encoder::default()
     }
 
-    fn id_of(&self, s: &Schema) -> i64 {
-        let n = type_name(s);
-        basic_id(s).or_else(|| self.ids.iter().find(|(k, _)| *k == n).map(|(_, i)| *i)).unwrap_or(0)
+    fn id_of(&self, schema: &Schema) -> i64 {
+        let n = type_name(schema);
+        basic_id(schema).or_else(|| self.ids.iter().find(|(k, _)| *k == n).map(|(_, i)| *i)).unwrap_or(0)
     }
 
     // assign gives every new composite type of `s` an id (parent before children, as Go does) and queues it.
-    fn assign<'a>(&mut self, s: &'a Schema, queue: &mut Vec<&'a Schema>) {
-        if basic_id(s).is_some() || self.ids.iter().any(|(k, _)| *k == type_name(s)) {
+    fn assign<'a>(&mut self, schema: &'a Schema, queue: &mut Vec<&'a Schema>) {
+        if basic_id(schema).is_some() || self.ids.iter().any(|(k, _)| *k == type_name(schema)) {
             return;
         }
-        self.ids.push((type_name(s), FIRST_USER_ID + self.ids.len() as i64));
-        queue.push(s);
-        for c in children(s) {
-            self.assign(c, queue);
+        self.ids.push((type_name(schema), FIRST_USER_ID + self.ids.len() as i64));
+        queue.push(schema);
+        for child in children(schema) {
+            self.assign(child, queue);
         }
     }
 
-    fn def_message(&self, s: &Schema) -> Vec<u8> {
-        let (name, id) = (type_name(s), self.id_of(s));
-        let mut b = Vec::new();
-        put_int(&mut b, -id);
-        match s {
-            Schema::Struct(_, f) => self.put_struct_def(&mut b, &name, id, f),
+    fn def_message(&self, schema: &Schema) -> Vec<u8> {
+        let (name, id) = (type_name(schema), self.id_of(schema));
+        let mut buffer = Vec::new();
+        put_int(&mut buffer, -id);
+        match schema {
+            Schema::Struct(_, f) => self.put_struct_def(&mut buffer, &name, id, f),
             _ => {
-                put_uint(&mut b, if matches!(s, Schema::Slice(_)) { 2 } else { 4 });
-                put_common(&mut b, &name, id);
-                for c in children(s) {
-                    put_uint(&mut b, 1);
-                    put_int(&mut b, self.id_of(c));
+                put_uint(&mut buffer, if matches!(schema, Schema::Slice(_)) { 2 } else { 4 });
+                put_common(&mut buffer, &name, id);
+                for child in children(schema) {
+                    put_uint(&mut buffer, 1);
+                    put_int(&mut buffer, self.id_of(child));
                 }
             }
         }
-        put_uint(&mut b, 0);
-        put_uint(&mut b, 0);
+        put_uint(&mut buffer, 0);
+        put_uint(&mut buffer, 0);
         let mut out = Vec::new();
-        message(&mut out, &b);
+        message(&mut out, &buffer);
         out
     }
 
@@ -210,60 +175,60 @@ impl Encoder {
     }
 
     /// Encode returns the bytes to send for one value: the definitions of the types not sent yet, then the value.
-    pub fn encode(&mut self, schema: &Schema, v: &Val) -> Result<Vec<u8>> {
+    pub fn encode(&mut self, schema: &Schema, value: &Val) -> Result<Vec<u8>> {
         let mut queue = Vec::new();
         self.assign(schema, &mut queue);
         let mut out = Vec::new();
-        for s in queue {
-            out.extend(self.def_message(s));
+        for queued in queue {
+            out.extend(self.def_message(queued));
         }
         let mut body = Vec::new();
         put_int(&mut body, self.id_of(schema));
         if !matches!(schema, Schema::Struct(..)) {
             put_uint(&mut body, 0); // a value that is not a struct is sent as a "singleton": field delta 0 first
         }
-        put_val(&mut body, schema, v)?;
+        put_val(&mut body, schema, value)?;
         message(&mut out, &body);
         Ok(out)
     }
 }
 
-fn is_zero(v: &Val) -> bool {
-    match v {
-        Val::Bool(b) => !*b,
+fn is_zero(value: &Val) -> bool {
+    match value {
+        Val::Bool(flag) => !*flag,
         Val::Int(i) => *i == 0,
-        Val::Uint(u) => *u == 0,
+        Val::Uint(number) => *number == 0,
         Val::Float(f) => *f == 0.0,
-        Val::Bytes(b) => b.is_empty(),
-        Val::Str(s) => s.is_empty(),
-        Val::List(l) => l.is_empty(),
-        Val::Map(m) => m.is_empty(),
+        Val::Bytes(bytes) => bytes.is_empty(),
+        Val::Str(text) => text.is_empty(),
+        Val::List(list) => list.is_empty(),
+        Val::Map(map) => map.is_empty(),
         Val::Struct(_) => false,
     }
 }
 
-fn put_val(bytes: &mut Vec<u8>, s: &Schema, v: &Val) -> Result<()> {
-    match (s, v) {
-        (Schema::Slice(e), Val::List(l)) => {
-            put_uint(bytes, l.len() as u64);
-            l.iter().try_for_each(|x| put_val(bytes, e, x))
+fn put_val(bytes: &mut Vec<u8>, schema: &Schema, value: &Val) -> Result<()> {
+    match (schema, value) {
+        (Schema::Slice(element), Val::List(list)) => {
+            put_uint(bytes, list.len() as u64);
+            list.iter().try_for_each(|x| put_val(bytes, element, x))
         }
-        (Schema::Map(k, e), Val::Map(m)) => {
-            put_uint(bytes, m.len() as u64);
-            m.iter().try_for_each(|(x, y)| put_val(bytes, k, x).and_then(|_| put_val(bytes, e, y)))
+        (Schema::Map(k, element), Val::Map(map)) => {
+            put_uint(bytes, map.len() as u64);
+            map.iter().try_for_each(|(x, y)| put_val(bytes, k, x).and_then(|_| put_val(bytes, element, y)))
         }
         (Schema::Struct(_, f), Val::Struct(values)) => put_struct(bytes, f, values),
-        _ => put_scalar(bytes, s, v),
+        _ => put_scalar(bytes, schema, value),
     }
 }
 
-fn put_scalar(b: &mut Vec<u8>, s: &Schema, v: &Val) -> Result<()> {
-    match (s, v) {
-        (Schema::Int, Val::Int(x)) => put_int(b, *x),
-        (Schema::Uint, Val::Uint(x)) => put_uint(b, *x),
-        (Schema::Bytes, Val::Bytes(x)) => put_bytes(b, x),
-        (Schema::Str, Val::Str(x)) => put_bytes(b, x.as_bytes()),
-        _ => return Err(anyhow!("gob: value does not match type {}", type_name(s))),
+fn put_scalar(buffer: &mut Vec<u8>, schema: &Schema, value: &Val) -> Result<()> {
+    match (schema, value) {
+        (Schema::Int, Val::Int(x)) => put_int(buffer, *x),
+        (Schema::Uint, Val::Uint(x)) => put_uint(buffer, *x),
+        (Schema::Bytes, Val::Bytes(x)) => put_bytes(buffer, x),
+        (Schema::Str, Val::Str(x)) => put_bytes(buffer, x.as_bytes()),
+        _ => return Err(anyhow!("gob: value does not match type {}", type_name(schema))),
     }
     Ok(())
 }
@@ -271,13 +236,13 @@ fn put_scalar(b: &mut Vec<u8>, s: &Schema, v: &Val) -> Result<()> {
 fn put_struct(bytes: &mut Vec<u8>, fields: &[(&'static str, &'static str, Schema)], values: &[(String, Val)]) -> Result<()> {
     let mut previous: i64 = -1;
     for (i, (name, _, ft)) in fields.iter().enumerate() {
-        let Some((_, v)) = values.iter().find(|(n, _)| n == name) else { continue };
-        if is_zero(v) {
+        let Some((_, value)) = values.iter().find(|(n, _)| n == name) else { continue };
+        if is_zero(value) {
             continue;
         }
         put_uint(bytes, (i as i64 - previous) as u64);
         previous = i as i64;
-        put_val(bytes, ft, v)?;
+        put_val(bytes, ft, value)?;
     }
     put_uint(bytes, 0);
     Ok(())
@@ -298,102 +263,148 @@ pub struct Decoder {
     defs: HashMap<i64, Def>,
 }
 
-// walk reads a struct body: for every field present it calls `f(field index, body)`.
-fn walk(c: &mut &[u8], mut f: impl FnMut(i64, &mut &[u8]) -> Result<()>) -> Result<()> {
-    let mut index: i64 = -1;
-    loop {
-        let delta = get_uint(c)?;
-        if delta == 0 {
-            return Ok(());
-        }
-        index += delta as i64;
-        f(index, c)?;
+/// A read position in one gob message body: the primitives consume from the front and advance it.
+struct Cursor<'a> {
+    remaining: &'a [u8],
+}
+
+impl<'a> Cursor<'a> {
+    fn new(body: &'a [u8]) -> Self {
+        Self { remaining: body }
     }
-}
 
-fn read_common(c: &mut &[u8]) -> Result<(String, i64)> {
-    let (mut name, mut id) = (String::new(), 0);
-    walk(c, |i, c| {
-        match i {
-            0 => name = get_string(c)?,
-            1 => id = get_int(c)?,
-            _ => return Err(anyhow!("gob: bad CommonType")),
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        if self.remaining.len() < n {
+            return Err(anyhow!("unexpected EOF"));
         }
-        Ok(())
-    })?;
-    Ok((name, id))
-}
+        let (head, tail) = self.remaining.split_at(n);
+        self.remaining = tail;
+        Ok(head)
+    }
 
-fn read_fields(c: &mut &[u8]) -> Result<Vec<(String, i64)>> {
-    let n = get_uint(c)? as usize;
-    let mut out = Vec::new();
-    for _ in 0..n.min(c.len()) {
+    fn uint(&mut self) -> Result<u64> {
+        let byte = self.take(1)?[0];
+        if byte < 128 {
+            return Ok(byte as u64);
+        }
+        let n = 256 - byte as usize;
+        if n == 0 || n > 8 {
+            return Err(anyhow!("gob: encoded unsigned integer out of range"));
+        }
+        Ok(self.take(n)?.iter().fold(0u64, |accumulator, x| (accumulator << 8) | *x as u64))
+    }
+
+    fn int(&mut self) -> Result<i64> {
+        let unsigned = self.uint()?;
+        Ok(if unsigned & 1 != 0 { !(unsigned >> 1) as i64 } else { (unsigned >> 1) as i64 })
+    }
+
+    fn bytes(&mut self) -> Result<Vec<u8>> {
+        let n = self.uint()? as usize;
+        Ok(self.take(n)?.to_vec())
+    }
+
+    fn string(&mut self) -> Result<String> {
+        Ok(String::from_utf8_lossy(&self.bytes()?).to_string())
+    }
+
+    // walk reads a struct body: for every field present it calls `f(field index, body)`.
+    fn walk(&mut self, mut f: impl FnMut(i64, &mut Self) -> Result<()>) -> Result<()> {
+        let mut index: i64 = -1;
+        loop {
+            let delta = self.uint()?;
+            if delta == 0 {
+                return Ok(());
+            }
+            index += delta as i64;
+            f(index, self)?;
+        }
+    }
+
+    fn common(&mut self) -> Result<(String, i64)> {
         let (mut name, mut id) = (String::new(), 0);
-        walk(c, |i, c| {
-            match i {
-                0 => name = get_string(c)?,
-                _ => id = get_int(c)?,
+        self.walk(|index, cursor| {
+            match index {
+                0 => name = cursor.string()?,
+                1 => id = cursor.int()?,
+                _ => return Err(anyhow!("gob: bad CommonType")),
             }
             Ok(())
         })?;
-        out.push((name, id));
+        Ok((name, id))
     }
-    Ok(out)
-}
 
-fn read_slice_def(c: &mut &[u8]) -> Result<Def> {
-    let mut element = 0;
-    walk(c, |i, c| {
-        match i {
-            0 => drop(read_common(c)?),
-            1 => element = get_int(c)?,
-            _ => return Err(anyhow!("gob: bad sliceType")),
+    fn fields(&mut self) -> Result<Vec<(String, i64)>> {
+        let n = self.uint()? as usize;
+        let mut out = Vec::new();
+        for _ in 0..n.min(self.remaining.len()) {
+            let (mut name, mut id) = (String::new(), 0);
+            self.walk(|index, cursor| {
+                match index {
+                    0 => name = cursor.string()?,
+                    _ => id = cursor.int()?,
+                }
+                Ok(())
+            })?;
+            out.push((name, id));
         }
-        Ok(())
-    })?;
-    Ok(Def::Slice(element))
-}
+        Ok(out)
+    }
 
-fn read_map_def(c: &mut &[u8]) -> Result<Def> {
-    let (mut key, mut element) = (0, 0);
-    walk(c, |i, c| {
-        match i {
-            0 => drop(read_common(c)?),
-            1 => key = get_int(c)?,
-            2 => element = get_int(c)?,
-            _ => return Err(anyhow!("gob: bad mapType")),
-        }
-        Ok(())
-    })?;
-    Ok(Def::Map(key, element))
-}
+    fn slice_def(&mut self) -> Result<Def> {
+        let mut element = 0;
+        self.walk(|index, cursor| {
+            match index {
+                0 => drop(cursor.common()?),
+                1 => element = cursor.int()?,
+                _ => return Err(anyhow!("gob: bad sliceType")),
+            }
+            Ok(())
+        })?;
+        Ok(Def::Slice(element))
+    }
 
-fn read_struct_def(c: &mut &[u8]) -> Result<Def> {
-    let mut fields = Vec::new();
-    walk(c, |i, c| {
-        match i {
-            0 => drop(read_common(c)?),
-            1 => fields = read_fields(c)?,
-            _ => return Err(anyhow!("gob: bad structType")),
-        }
-        Ok(())
-    })?;
-    Ok(Def::Struct(fields))
-}
+    fn map_def(&mut self) -> Result<Def> {
+        let (mut key, mut element) = (0, 0);
+        self.walk(|index, cursor| {
+            match index {
+                0 => drop(cursor.common()?),
+                1 => key = cursor.int()?,
+                2 => element = cursor.int()?,
+                _ => return Err(anyhow!("gob: bad mapType")),
+            }
+            Ok(())
+        })?;
+        Ok(Def::Map(key, element))
+    }
 
-// read_def parses the wireType struct that follows a negative type id.
-fn read_def(c: &mut &[u8]) -> Result<Def> {
-    let mut found = None;
-    walk(c, |kind, c| {
-        found = Some(match kind {
-            1 => read_slice_def(c)?,
-            2 => read_struct_def(c)?,
-            3 => read_map_def(c)?,
-            _ => return Err(anyhow!("gob: unsupported type definition")),
-        });
-        Ok(())
-    })?;
-    found.ok_or_else(|| anyhow!("gob: empty type definition"))
+    fn struct_def(&mut self) -> Result<Def> {
+        let mut fields = Vec::new();
+        self.walk(|index, cursor| {
+            match index {
+                0 => drop(cursor.common()?),
+                1 => fields = cursor.fields()?,
+                _ => return Err(anyhow!("gob: bad structType")),
+            }
+            Ok(())
+        })?;
+        Ok(Def::Struct(fields))
+    }
+
+    // def parses the wireType struct that follows a negative type id.
+    fn def(&mut self) -> Result<Def> {
+        let mut found = None;
+        self.walk(|kind, cursor| {
+            found = Some(match kind {
+                1 => cursor.slice_def()?,
+                2 => cursor.struct_def()?,
+                3 => cursor.map_def()?,
+                _ => return Err(anyhow!("gob: unsupported type definition")),
+            });
+            Ok(())
+        })?;
+        found.ok_or_else(|| anyhow!("gob: empty type definition"))
+    }
 }
 
 fn read_message<R: Read>(reader: &mut R) -> Result<Vec<u8>> {
@@ -428,58 +439,58 @@ impl Decoder {
     pub fn decode<R: Read>(&mut self, reader: &mut R) -> Result<Val> {
         loop {
             let body = read_message(reader)?;
-            let mut c = &body[..];
-            let id = get_int(&mut c)?;
+            let mut cursor = Cursor::new(&body);
+            let id = cursor.int()?;
             if id < 0 {
-                let def = read_def(&mut c)?;
+                let def = cursor.def()?;
                 self.defs.insert(-id, def);
                 continue;
             }
             if !matches!(self.defs.get(&id), Some(Def::Struct(_))) {
-                get_uint(&mut c)?;
+                cursor.uint()?;
             }
-            return self.read_val(id, &mut c, 0);
+            return self.read_val(id, &mut cursor, 0);
         }
     }
 
-    fn read_val(&self, id: i64, c: &mut &[u8], depth: u32) -> Result<Val> {
+    fn read_val(&self, id: i64, cursor: &mut Cursor<'_>, depth: u32) -> Result<Val> {
         if depth > 32 {
             return Err(anyhow!("gob: type too deep"));
         }
         Ok(match id {
-            1 => Val::Bool(get_uint(c)? != 0),
-            2 => Val::Int(get_int(c)?),
-            3 => Val::Uint(get_uint(c)?),
-            4 => Val::Float(f64::from_bits(get_uint(c)?.swap_bytes())),
-            5 => Val::Bytes(get_bytes(c)?),
-            6 => Val::Str(get_string(c)?),
-            _ => self.read_composite(id, c, depth)?,
+            1 => Val::Bool(cursor.uint()? != 0),
+            2 => Val::Int(cursor.int()?),
+            3 => Val::Uint(cursor.uint()?),
+            4 => Val::Float(f64::from_bits(cursor.uint()?.swap_bytes())),
+            5 => Val::Bytes(cursor.bytes()?),
+            6 => Val::Str(cursor.string()?),
+            _ => self.read_composite(id, cursor, depth)?,
         })
     }
 
-    fn read_composite(&self, id: i64, c: &mut &[u8], depth: u32) -> Result<Val> {
+    fn read_composite(&self, id: i64, cursor: &mut Cursor<'_>, depth: u32) -> Result<Val> {
         match self.defs.get(&id) {
-            Some(Def::Slice(e)) => {
-                let n = get_uint(c)? as usize;
-                let mut l = Vec::new();
-                for _ in 0..n.min(c.len()) {
-                    l.push(self.read_val(*e, c, depth + 1)?);
+            Some(Def::Slice(element)) => {
+                let n = cursor.uint()? as usize;
+                let mut list = Vec::new();
+                for _ in 0..n.min(cursor.remaining.len()) {
+                    list.push(self.read_val(*element, cursor, depth + 1)?);
                 }
-                Ok(Val::List(l))
+                Ok(Val::List(list))
             }
-            Some(Def::Map(k, e)) => {
-                let n = get_uint(c)? as usize;
-                let mut m = Vec::new();
-                for _ in 0..n.min(c.len()) {
-                    m.push((self.read_val(*k, c, depth + 1)?, self.read_val(*e, c, depth + 1)?));
+            Some(Def::Map(k, element)) => {
+                let n = cursor.uint()? as usize;
+                let mut map = Vec::new();
+                for _ in 0..n.min(cursor.remaining.len()) {
+                    map.push((self.read_val(*k, cursor, depth + 1)?, self.read_val(*element, cursor, depth + 1)?));
                 }
-                Ok(Val::Map(m))
+                Ok(Val::Map(map))
             }
             Some(Def::Struct(f)) => {
                 let mut out = Vec::new();
-                walk(c, |i, c| {
+                cursor.walk(|i, cursor| {
                     let (name, fid) = f.get(i as usize).ok_or_else(|| anyhow!("gob: bad field number {i}"))?;
-                    out.push((name.clone(), self.read_val(*fid, c, depth + 1)?));
+                    out.push((name.clone(), self.read_val(*fid, cursor, depth + 1)?));
                     Ok(())
                 })?;
                 Ok(Val::Struct(out))
@@ -491,75 +502,74 @@ impl Decoder {
 
 // ---- serde_json <-> gob values, for the types known by name ----
 
-use Schema as S;
 
 fn st(name: &'static str, f: Vec<(&'static str, &'static str, Schema)>) -> Schema {
-    S::Struct(name, f)
+    Schema::Struct(name, f)
 }
 
-fn list(e: Schema) -> Schema {
-    S::Slice(Box::new(e))
+fn list(element: Schema) -> Schema {
+    Schema::Slice(Box::new(element))
 }
 
 fn drive_perf() -> Schema {
     st("DrivePerf", vec![
-        ("Path", "path", S::Str),
-        ("ReadThroughput", "readThroughput", S::Uint),
-        ("WriteThroughput", "writeThroughput", S::Uint),
-        ("Error", "error", S::Str),
+        ("Path", "path", Schema::Str),
+        ("ReadThroughput", "readThroughput", Schema::Uint),
+        ("WriteThroughput", "writeThroughput", Schema::Uint),
+        ("Error", "error", Schema::Str),
     ])
 }
 
 fn drive_speed_test_result() -> Schema {
     st("DriveSpeedTestResult", vec![
-        ("Version", "version", S::Str),
-        ("Endpoint", "endpoint", S::Str),
+        ("Version", "version", Schema::Str),
+        ("Endpoint", "endpoint", Schema::Str),
         ("DrivePerf", "drivePerf", list(drive_perf())),
-        ("Error", "string", S::Str),
+        ("Error", "string", Schema::Str),
     ])
 }
 
 fn speed_test_result() -> Schema {
     st("SpeedTestResult", vec![
-        ("Endpoint", "Endpoint", S::Str),
-        ("Uploads", "Uploads", S::Uint),
-        ("Downloads", "Downloads", S::Uint),
-        ("UploadTimes", "UploadTimes", list(S::Int)),
-        ("DownloadTimes", "DownloadTimes", list(S::Int)),
-        ("DownloadTTFB", "DownloadTTFB", list(S::Int)),
-        ("Error", "Error", S::Str),
+        ("Endpoint", "Endpoint", Schema::Str),
+        ("Uploads", "Uploads", Schema::Uint),
+        ("Downloads", "Downloads", Schema::Uint),
+        ("UploadTimes", "UploadTimes", list(Schema::Int)),
+        ("DownloadTimes", "DownloadTimes", list(Schema::Int)),
+        ("DownloadTTFB", "DownloadTTFB", list(Schema::Int)),
+        ("Error", "Error", Schema::Str),
     ])
 }
 
 fn netperf_node_result() -> Schema {
     st("NetperfNodeResult", vec![
-        ("Endpoint", "endpoint", S::Str),
-        ("TX", "tx", S::Uint),
-        ("RX", "rx", S::Uint),
-        ("Error", "error", S::Str),
+        ("Endpoint", "endpoint", Schema::Str),
+        ("TX", "tx", Schema::Uint),
+        ("RX", "rx", Schema::Uint),
+        ("Error", "error", Schema::Str),
     ])
 }
 
 fn site_net_perf_node_result() -> Schema {
     st("SiteNetPerfNodeResult", vec![
-        ("Endpoint", "endpoint", S::Str),
-        ("TX", "tx", S::Uint),
-        ("TXTotalDuration", "txTotalDuration", S::Int),
-        ("RX", "rx", S::Uint),
-        ("RXTotalDuration", "rxTotalDuration", S::Int),
-        ("TotalConn", "totalConn", S::Uint),
-        ("Error", "error", S::Str),
+        ("Endpoint", "endpoint", Schema::Str),
+        ("TX", "tx", Schema::Uint),
+        ("TXTotalDuration", "txTotalDuration", Schema::Int),
+        ("RX", "rx", Schema::Uint),
+        ("RXTotalDuration", "rxTotalDuration", Schema::Int),
+        ("TotalConn", "totalConn", Schema::Uint),
+        ("Error", "error", Schema::Str),
     ])
 }
 
 fn replication_mrf() -> Schema {
     st("ReplicationMRF", vec![
-        ("NodeName", "nodeName", S::Str),
-        ("Bucket", "bucket", S::Str),
-        ("Object", "object", S::Str),
-        ("VersionID", "versionId", S::Str),
-        ("RetryCount", "retryCount", S::Int),
-        ("Err", "error", S::Str),
+        ("NodeName", "nodeName", Schema::Str),
+        ("Bucket", "bucket", Schema::Str),
+        ("Object", "object", Schema::Str),
+        ("VersionID", "versionId", Schema::Str),
+        ("RetryCount", "retryCount", Schema::Int),
+        ("Err", "error", Schema::Str),
     ])
 }
 
@@ -573,88 +583,88 @@ pub(crate) fn schema_for(rust_type: &str) -> Option<Schema> {
         "SiteNetPerfNodeResult" => Some(site_net_perf_node_result()),
         "ReplicationMRF" => Some(replication_mrf()),
         _ if rust_type.ends_with("HashMap<alloc::string::String, alloc::vec::Vec<u8>>") => {
-            Some(S::Map(Box::new(S::Str), Box::new(S::Bytes)))
+            Some(Schema::Map(Box::new(Schema::Str), Box::new(Schema::Bytes)))
         }
         _ => None,
     }
 }
 
-fn json_bytes(v: &Value) -> Vec<u8> {
-    v.as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect()).unwrap_or_default()
+fn json_bytes(value: &Value) -> Vec<u8> {
+    value.as_array().map(|array| array.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect()).unwrap_or_default()
 }
 
-fn json_list(e: &Schema, v: &Value) -> Result<Vec<Val>> {
-    v.as_array().map(std::vec::Vec::as_slice).unwrap_or(&[]).iter().map(|x| to_val(e, x)).collect()
+fn json_list(element: &Schema, value: &Value) -> Result<Vec<Val>> {
+    value.as_array().map(std::vec::Vec::as_slice).unwrap_or(&[]).iter().map(|x| to_val(element, x)).collect()
 }
 
-fn json_fields(f: &[(&'static str, &'static str, Schema)], v: &Value) -> Result<Vec<(String, Val)>> {
-    f.iter().map(|(go, js, t)| to_val(t, &v[*js]).map(|x| (go.to_string(), x))).collect()
+fn json_fields(f: &[(&'static str, &'static str, Schema)], value: &Value) -> Result<Vec<(String, Val)>> {
+    f.iter().map(|(go, js, field_schema)| to_val(field_schema, &value[*js]).map(|x| (go.to_string(), x))).collect()
 }
 
 /// to_val converts the JSON form of a Rust value into a gob value of type `s` (null and missing members are zero).
-pub(crate) fn to_val(s: &Schema, v: &Value) -> Result<Val> {
-    Ok(match s {
-        S::Int => Val::Int(v.as_i64().unwrap_or(0)),
-        S::Uint => Val::Uint(v.as_u64().unwrap_or(0)),
-        S::Str => Val::Str(v.as_str().unwrap_or("").to_string()),
-        S::Bytes => Val::Bytes(json_bytes(v)),
-        S::Slice(e) => Val::List(json_list(e, v)?),
-        S::Map(k, e) => Val::Map(map_pairs(k, e, v)?),
-        S::Struct(_, f) => Val::Struct(json_fields(f, v)?),
+pub(crate) fn to_val(schema: &Schema, value: &Value) -> Result<Val> {
+    Ok(match schema {
+        Schema::Int => Val::Int(value.as_i64().unwrap_or(0)),
+        Schema::Uint => Val::Uint(value.as_u64().unwrap_or(0)),
+        Schema::Str => Val::Str(value.as_str().unwrap_or("").to_string()),
+        Schema::Bytes => Val::Bytes(json_bytes(value)),
+        Schema::Slice(element) => Val::List(json_list(element, value)?),
+        Schema::Map(k, element) => Val::Map(map_pairs(k, element, value)?),
+        Schema::Struct(_, f) => Val::Struct(json_fields(f, value)?),
     })
 }
 
-fn map_pairs(k: &Schema, e: &Schema, v: &Value) -> Result<Vec<(Val, Val)>> {
-    let Some(o) = v.as_object() else { return Ok(Vec::new()) };
-    o.iter().map(|(key, x)| Ok((to_val(k, &Value::String(key.clone()))?, to_val(e, x)?))).collect()
+fn map_pairs(k: &Schema, element: &Schema, value: &Value) -> Result<Vec<(Val, Val)>> {
+    let Some(object) = value.as_object() else { return Ok(Vec::new()) };
+    object.iter().map(|(key, x)| Ok((to_val(k, &Value::String(key.clone()))?, to_val(element, x)?))).collect()
 }
 
-fn zero_json(s: &Schema) -> Value {
-    match s {
-        S::Int | S::Uint => Value::from(0),
-        S::Str => Value::String(String::new()),
-        S::Bytes | S::Slice(_) => Value::Array(Vec::new()),
-        S::Map(..) => Value::Object(Default::default()),
-        S::Struct(_, f) => Value::Object(f.iter().map(|(_, js, t)| (js.to_string(), zero_json(t))).collect()),
+fn zero_json(schema: &Schema) -> Value {
+    match schema {
+        Schema::Int | Schema::Uint => Value::from(0),
+        Schema::Str => Value::String(String::new()),
+        Schema::Bytes | Schema::Slice(_) => Value::Array(Vec::new()),
+        Schema::Map(..) => Value::Object(Default::default()),
+        Schema::Struct(_, f) => Value::Object(f.iter().map(|(_, js, field_schema)| (js.to_string(), zero_json(field_schema))).collect()),
     }
 }
 
 fn struct_json(f: &[(&'static str, &'static str, Schema)], values: &[(String, Val)]) -> Value {
-    Value::Object(f.iter().map(|(go, js, t)| {
-        let x = values.iter().find(|(n, _)| n == go).map(|(_, x)| from_val(t, x));
-        (js.to_string(), x.unwrap_or_else(|| zero_json(t)))
+    Value::Object(f.iter().map(|(go, js, field_schema)| {
+        let x = values.iter().find(|(n, _)| n == go).map(|(_, x)| from_val(field_schema, x));
+        (js.to_string(), x.unwrap_or_else(|| zero_json(field_schema)))
     }).collect())
 }
 
 /// from_val converts a decoded gob value into the JSON form of the Rust type `s` describes (absent members are zero).
-pub(crate) fn from_val(s: &Schema, v: &Val) -> Value {
-    match (s, v) {
-        (S::Int, Val::Int(i)) => Value::from(*i),
-        (S::Int, Val::Uint(u)) => Value::from(*u as i64),
-        (S::Uint, Val::Uint(u)) => Value::from(*u),
-        (S::Uint, Val::Int(i)) => Value::from((*i).max(0) as u64),
-        (S::Str, Val::Str(x)) => Value::String(x.clone()),
-        (S::Bytes, Val::Bytes(x)) => Value::Array(x.iter().map(|b| Value::from(*b)).collect()),
-        (S::Slice(e), Val::List(l)) => Value::Array(l.iter().map(|x| from_val(e, x)).collect()),
-        (S::Map(k, e), Val::Map(m)) => map_json(k, e, m),
-        (S::Struct(_, f), Val::Struct(values)) => struct_json(f, values),
-        _ => zero_json(s),
+pub(crate) fn from_val(schema: &Schema, value: &Val) -> Value {
+    match (schema, value) {
+        (Schema::Int, Val::Int(i)) => Value::from(*i),
+        (Schema::Int, Val::Uint(number)) => Value::from(*number as i64),
+        (Schema::Uint, Val::Uint(number)) => Value::from(*number),
+        (Schema::Uint, Val::Int(i)) => Value::from((*i).max(0) as u64),
+        (Schema::Str, Val::Str(x)) => Value::String(x.clone()),
+        (Schema::Bytes, Val::Bytes(x)) => Value::Array(x.iter().map(|byte| Value::from(*byte)).collect()),
+        (Schema::Slice(element), Val::List(list)) => Value::Array(list.iter().map(|x| from_val(element, x)).collect()),
+        (Schema::Map(k, element), Val::Map(map)) => map_json(k, element, map),
+        (Schema::Struct(_, f), Val::Struct(values)) => struct_json(f, values),
+        _ => zero_json(schema),
     }
 }
 
-fn map_json(k: &Schema, e: &Schema, m: &[(Val, Val)]) -> Value {
-    Value::Object(m.iter().filter_map(|(key, x)| match from_val(k, key) {
-        Value::String(name) => Some((name, from_val(e, x))),
+fn map_json(k: &Schema, element: &Schema, map: &[(Val, Val)]) -> Value {
+    Value::Object(map.iter().filter_map(|(key, x)| match from_val(k, key) {
+        Value::String(name) => Some((name, from_val(element, x))),
         _ => None,
     }).collect())
 }
 
 /// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise).
-pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, v: &T) -> Option<Result<Vec<u8>>> {
+pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, item: &T) -> Option<Result<Vec<u8>>> {
     let schema = schema_for(std::any::type_name::<T>())?;
-    let json = match serde_json::to_value(v) {
+    let json = match serde_json::to_value(item) {
         Ok(j) => j,
-        Err(e) => return Some(Err(anyhow!("gob: encode: {e}"))),
+        Err(error) => return Some(Err(anyhow!("gob: encode: {error}"))),
     };
     Some(to_val(&schema, &json).and_then(|value| enc.encode(&schema, &value)))
 }
@@ -664,7 +674,7 @@ pub(crate) fn decode_value<T: serde::de::DeserializeOwned, R: Read>(dec: &mut De
     let schema = schema_for(std::any::type_name::<T>())?;
     let json = match dec.decode(reader) {
         Ok(value) => from_val(&schema, &value),
-        Err(e) => return Some(Err(e)),
+        Err(error) => return Some(Err(error)),
     };
-    Some(serde_json::from_value(json).map_err(|e| anyhow!("gob: decode: {e}")))
+    Some(serde_json::from_value(json).map_err(|error| anyhow!("gob: decode: {error}")))
 }

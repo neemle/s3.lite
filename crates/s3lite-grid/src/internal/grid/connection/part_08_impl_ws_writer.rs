@@ -4,17 +4,17 @@ use super::*;
 
 impl WsWriter {
     // writeMessage writes a message to w without allocations.
-    pub fn write_message(&mut self, w: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) -> Result<()> {
+    pub fn write_message(&mut self, w: &mut Vec<u8>, state: ws::State, op: ws::OpCode, frame_payload: &mut [u8]) -> Result<()> {
         let fin = true;
         let frame: ws::Frame;
-        if s.client_side() {
+        if state.client_side() {
             // We do not need to copy the payload, since we own it.
-            let payload = p;
+            let payload = frame_payload;
 
             let f = ws::new_frame(op, fin, payload);
             frame = ws::mask_frame_in_place(f);
         } else {
-            frame = ws::new_frame(op, fin, p);
+            frame = ws::new_frame(op, fin, frame_payload);
         }
 
         self.write_frame(w, frame)

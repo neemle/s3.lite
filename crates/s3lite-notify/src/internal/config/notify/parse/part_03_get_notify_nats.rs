@@ -9,37 +9,37 @@ use super::*;
 
 // GetNotifyNATS - returns a map of registered notification 'nats' targets
 pub(crate) fn get_notify_nats(nats_kvs: &HashMap<String, KVS>, root_c_as: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
-    collect_targets(nats_kvs, target::ENV_NATS_ENABLE, &DEFAULT_NATSKVS, |e| nats_args_from(e, root_c_as.clone()))
+    collect_targets(nats_kvs, target::ENV_NATS_ENABLE, &DEFAULT_NATSKVS, |target_env| nats_args_from(target_env, root_c_as.clone()))
 }
 
-fn nats_args_from(e: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::NATSArgs> {
-    let address = xnet::parse_host(&e.get(target::ENV_NATS_ADDRESS, target::NATS_ADDRESS))?;
-    let ping_interval: i64 = e.parse(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL)?;
-    let queue_limit: u64 = e.parse(target::ENV_NATS_QUEUE_LIMIT, target::NATS_QUEUE_LIMIT)?;
+fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::NATSArgs> {
+    let address = xnet::parse_host(&target_env.get(target::ENV_NATS_ADDRESS, target::NATS_ADDRESS))?;
+    let ping_interval: i64 = target_env.parse(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL)?;
+    let queue_limit: u64 = target_env.parse(target::ENV_NATS_QUEUE_LIMIT, target::NATS_QUEUE_LIMIT)?;
 
     let mut nats_args = target::NATSArgs {
         enable: true,
         address: address,
-        subject: e.get(target::ENV_NATS_SUBJECT, target::NATS_SUBJECT),
-        username: e.get(target::ENV_NATS_USERNAME, target::NATS_USERNAME),
-        user_credentials: e.or_env(target::ENV_NATS_USER_CREDENTIALS, &nats_user_credentials(e)),
-        password: e.get(target::ENV_NATS_PASSWORD, target::NATS_PASSWORD),
-        cert_authority: e.get(target::ENV_NATS_CERT_AUTHORITY, target::NATS_CERT_AUTHORITY),
-        client_cert: e.get(target::ENV_NATS_CLIENT_CERT, target::NATS_CLIENT_CERT),
-        client_key: e.get(target::ENV_NATS_CLIENT_KEY, target::NATS_CLIENT_KEY),
-        token: e.get(target::ENV_NATS_TOKEN, target::NATS_TOKEN),
-        n_key_seed: e.get(target::ENV_NATSN_KEY_SEED, target::NATSN_KEY_SEED),
-        tls: e.is_on(target::ENV_NATSTLS, target::NATSTLS),
-        tls_skip_verify: e.is_on(target::ENV_NATSTLS_SKIP_VERIFY, target::NATSTLS_SKIP_VERIFY),
-        tls_handshake_first: e.is_on(target::ENV_NATS_TLS_HANDSHAKE_FIRST, target::NATSTLS_HANDSHAKE_FIRST),
+        subject: target_env.get(target::ENV_NATS_SUBJECT, target::NATS_SUBJECT),
+        username: target_env.get(target::ENV_NATS_USERNAME, target::NATS_USERNAME),
+        user_credentials: target_env.or_env(target::ENV_NATS_USER_CREDENTIALS, &nats_user_credentials(target_env)),
+        password: target_env.get(target::ENV_NATS_PASSWORD, target::NATS_PASSWORD),
+        cert_authority: target_env.get(target::ENV_NATS_CERT_AUTHORITY, target::NATS_CERT_AUTHORITY),
+        client_cert: target_env.get(target::ENV_NATS_CLIENT_CERT, target::NATS_CLIENT_CERT),
+        client_key: target_env.get(target::ENV_NATS_CLIENT_KEY, target::NATS_CLIENT_KEY),
+        token: target_env.get(target::ENV_NATS_TOKEN, target::NATS_TOKEN),
+        n_key_seed: target_env.get(target::ENV_NATSN_KEY_SEED, target::NATSN_KEY_SEED),
+        tls: target_env.is_on(target::ENV_NATSTLS, target::NATSTLS),
+        tls_skip_verify: target_env.is_on(target::ENV_NATSTLS_SKIP_VERIFY, target::NATSTLS_SKIP_VERIFY),
+        tls_handshake_first: target_env.is_on(target::ENV_NATS_TLS_HANDSHAKE_FIRST, target::NATSTLS_HANDSHAKE_FIRST),
         ping_interval: ping_interval,
-        queue_dir: e.get(target::ENV_NATS_QUEUE_DIR, target::NATS_QUEUE_DIR),
+        queue_dir: target_env.get(target::ENV_NATS_QUEUE_DIR, target::NATS_QUEUE_DIR),
         queue_limit: queue_limit,
         root_c_as: root_c_as,
         ..Default::default()
     };
-    nats_args.jet_stream.enable = e.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
-    apply_nats_streaming(e, &mut nats_args)?;
+    nats_args.jet_stream.enable = target_env.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
+    apply_nats_streaming(target_env, &mut nats_args)?;
     nats_args.ensure_valid()?;
     Ok(nats_args)
 }
@@ -47,19 +47,19 @@ fn nats_args_from(e: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::N
 // The user credentials from the config; falls back to the legacy key written by pre-fix migration
 // code, tolerated for compatibility. The proper user_credentials key wins when both are present,
 // and the environment still overrides both.
-fn nats_user_credentials(e: &TargetEnv) -> String {
-    let user_credentials = e.raw(target::NATS_USER_CREDENTIALS);
-    if user_credentials.is_empty() { e.raw(LEGACY_NATS_USER_CREDENTIALS_KEY) } else { user_credentials }
+fn nats_user_credentials(target_env: &TargetEnv) -> String {
+    let user_credentials = target_env.raw(target::NATS_USER_CREDENTIALS);
+    if user_credentials.is_empty() { target_env.raw(LEGACY_NATS_USER_CREDENTIALS_KEY) } else { user_credentials }
 }
 
-fn apply_nats_streaming(e: &TargetEnv, nats_args: &mut target::NATSArgs) -> Result<()> {
-    if !e.is_on(target::ENV_NATS_STREAMING, target::NATS_STREAMING) {
+fn apply_nats_streaming(target_env: &TargetEnv, nats_args: &mut target::NATSArgs) -> Result<()> {
+    if !target_env.is_on(target::ENV_NATS_STREAMING, target::NATS_STREAMING) {
         return Ok(());
     }
-    let max_pub_acks_inflight: i64 = e.parse(target::ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT)?;
+    let max_pub_acks_inflight: i64 = target_env.parse(target::ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT)?;
     nats_args.streaming.enable = true;
-    nats_args.streaming.cluster_id = e.get(target::ENV_NATS_STREAMING_CLUSTER_ID, target::NATS_STREAMING_CLUSTER_ID);
-    nats_args.streaming.async_ = e.is_on(target::ENV_NATS_STREAMING_ASYNC, target::NATS_STREAMING_ASYNC);
+    nats_args.streaming.cluster_id = target_env.get(target::ENV_NATS_STREAMING_CLUSTER_ID, target::NATS_STREAMING_CLUSTER_ID);
+    nats_args.streaming.async_ = target_env.is_on(target::ENV_NATS_STREAMING_ASYNC, target::NATS_STREAMING_ASYNC);
     nats_args.streaming.max_pub_acks_inflight = max_pub_acks_inflight as _;
     Ok(())
 }
@@ -82,20 +82,20 @@ pub(crate) fn get_notify_nsq(nsq_kvs: &HashMap<String, KVS>) -> Result<HashMap<S
     collect_targets(nsq_kvs, target::ENV_NSQ_ENABLE, &DEFAULT_NSQKVS, nsq_args_from)
 }
 
-fn nsq_args_from(e: &TargetEnv) -> Result<target::NSQArgs> {
-    let nsqd_address = xnet::parse_host(&e.get(target::ENV_NSQ_ADDRESS, target::NSQ_ADDRESS))?;
-    let queue_limit: u64 = e.parse(target::ENV_NSQ_QUEUE_LIMIT, target::NSQ_QUEUE_LIMIT)?;
+fn nsq_args_from(target_env: &TargetEnv) -> Result<target::NSQArgs> {
+    let nsqd_address = xnet::parse_host(&target_env.get(target::ENV_NSQ_ADDRESS, target::NSQ_ADDRESS))?;
+    let queue_limit: u64 = target_env.parse(target::ENV_NSQ_QUEUE_LIMIT, target::NSQ_QUEUE_LIMIT)?;
 
     let mut nsq_args = target::NSQArgs {
         enable: true,
         nsqd_address: nsqd_address,
-        topic: e.get(target::ENV_NSQ_TOPIC, target::NSQ_TOPIC),
-        queue_dir: e.get(target::ENV_NSQ_QUEUE_DIR, target::NSQ_QUEUE_DIR),
+        topic: target_env.get(target::ENV_NSQ_TOPIC, target::NSQ_TOPIC),
+        queue_dir: target_env.get(target::ENV_NSQ_QUEUE_DIR, target::NSQ_QUEUE_DIR),
         queue_limit: queue_limit,
         ..Default::default()
     };
-    nsq_args.tls.enable = e.is_on(target::ENV_NSQTLS, target::NSQTLS);
-    nsq_args.tls.skip_verify = e.is_on(target::ENV_NSQTLS_SKIP_VERIFY, target::NSQTLS_SKIP_VERIFY);
+    nsq_args.tls.enable = target_env.is_on(target::ENV_NSQTLS, target::NSQTLS);
+    nsq_args.tls.skip_verify = target_env.is_on(target::ENV_NSQTLS_SKIP_VERIFY, target::NSQTLS_SKIP_VERIFY);
     nsq_args.ensure_valid()?;
     Ok(nsq_args)
 }
@@ -118,15 +118,15 @@ pub(crate) fn get_notify_postgres(postgres_kvs: &HashMap<String, KVS>) -> Result
     collect_targets(postgres_kvs, target::ENV_POSTGRES_ENABLE, &DEFAULT_POSTGRES_KVS, psql_args_from)
 }
 
-fn psql_args_from(e: &TargetEnv) -> Result<target::PostgreSQLArgs> {
-    let queue_limit: i64 = e.parse(target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = e.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
+fn psql_args_from(target_env: &TargetEnv) -> Result<target::PostgreSQLArgs> {
+    let queue_limit: i64 = target_env.parse(target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
+    let max_open_connections: i64 = target_env.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
     let psql_args = target::PostgreSQLArgs {
         enable: true,
-        format: e.get(target::ENV_POSTGRES_FORMAT, target::POSTGRES_FORMAT),
-        connection_string: e.get(target::ENV_POSTGRES_CONNECTION_STRING, target::POSTGRES_CONNECTION_STRING),
-        table: e.get(target::ENV_POSTGRES_TABLE, target::POSTGRES_TABLE),
-        queue_dir: e.get(target::ENV_POSTGRES_QUEUE_DIR, target::POSTGRES_QUEUE_DIR),
+        format: target_env.get(target::ENV_POSTGRES_FORMAT, target::POSTGRES_FORMAT),
+        connection_string: target_env.get(target::ENV_POSTGRES_CONNECTION_STRING, target::POSTGRES_CONNECTION_STRING),
+        table: target_env.get(target::ENV_POSTGRES_TABLE, target::POSTGRES_TABLE),
+        queue_dir: target_env.get(target::ENV_POSTGRES_QUEUE_DIR, target::POSTGRES_QUEUE_DIR),
         queue_limit: queue_limit as u64,
         max_open_connections: max_open_connections as _,
         ..Default::default()

@@ -8,6 +8,6 @@ pub trait WireCode: StdError + Clone + 'static {
 
     /// The variant whose wire text equals `text`.
     fn from_wire(text: &str) -> Option<Self> {
-        Self::ALL.iter().find(|v| v.to_string() == text).cloned()
+        Self::ALL.iter().find(|variant| variant.to_string() == text).cloned()
     }
 }

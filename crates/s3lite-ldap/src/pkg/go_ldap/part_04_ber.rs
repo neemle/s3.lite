@@ -15,10 +15,10 @@ pub(super) fn enc_len(out: &mut Vec<u8>, n: usize) {
     if n < 0x80 {
         out.push(n as u8);
     } else {
-        let b = (n as u64).to_be_bytes();
-        let skip = b.iter().take_while(|x| **x == 0).count();
+        let bytes = (n as u64).to_be_bytes();
+        let skip = bytes.iter().take_while(|x| **x == 0).count();
         out.push(0x80 | (8 - skip) as u8);
-        out.extend_from_slice(&b[skip..]);
+        out.extend_from_slice(&bytes[skip..]);
     }
 }
 
@@ -31,25 +31,25 @@ pub(super) fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(super) fn enc_int(tag: u8, v: i64) -> Vec<u8> {
-    let b = v.to_be_bytes();
+pub(super) fn enc_int(tag: u8, value: i64) -> Vec<u8> {
+    let bytes = value.to_be_bytes();
     let mut start = 0;
-    while start < 7 && ((b[start] == 0 && b[start + 1] & 0x80 == 0) || (b[start] == 0xff && b[start + 1] & 0x80 != 0)) {
+    while start < 7 && ((bytes[start] == 0 && bytes[start + 1] & 0x80 == 0) || (bytes[start] == 0xff && bytes[start + 1] & 0x80 != 0)) {
         start += 1;
     }
-    tlv(tag, &b[start..])
+    tlv(tag, &bytes[start..])
 }
 
-pub(super) fn enc_bool(v: bool) -> Vec<u8> {
-    tlv(TAG_BOOLEAN, &[if v { 0xff } else { 0x00 }])
+pub(super) fn enc_bool(value: bool) -> Vec<u8> {
+    tlv(TAG_BOOLEAN, &[if value { 0xff } else { 0x00 }])
 }
 
-pub(super) fn enc_octets(tag: u8, v: &[u8]) -> Vec<u8> {
-    tlv(tag, v)
+pub(super) fn enc_octets(tag: u8, content: &[u8]) -> Vec<u8> {
+    tlv(tag, content)
 }
 
 pub(super) fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
-    parts.iter().flat_map(|p| p.iter().copied()).collect()
+    parts.iter().flat_map(|part| part.iter().copied()).collect()
 }
 
 /// A decoded BER element (borrowing its contents from the input buffer).
@@ -65,9 +65,9 @@ impl<'a> Elem<'a> {
         let mut rest = self.content;
         let mut out = Vec::new();
         while !rest.is_empty() {
-            let (e, r) = decode_elem(rest)?;
-            out.push(e);
-            rest = r;
+            let (element, remaining) = decode_elem(rest)?;
+            out.push(element);
+            rest = remaining;
         }
         Ok(out)
     }
@@ -75,11 +75,11 @@ impl<'a> Elem<'a> {
         if self.content.is_empty() || self.content.len() > 8 {
             return Err(anyhow!("ber: bad integer length {}", self.content.len()));
         }
-        let mut v: i64 = if self.content[0] & 0x80 != 0 { -1 } else { 0 };
-        for b in self.content {
-            v = (v << 8) | *b as i64;
+        let mut value: i64 = if self.content[0] & 0x80 != 0 { -1 } else { 0 };
+        for byte in self.content {
+            value = (value << 8) | *byte as i64;
         }
-        Ok(v)
+        Ok(value)
     }
     pub fn string(&self) -> String {
         String::from_utf8_lossy(self.content).into_owned()
@@ -102,11 +102,11 @@ pub(super) fn decode_elem(buffer: &[u8]) -> Result<(Elem<'_>, &[u8])> {
         if n == 0 || n > 4 || buffer.len() < 2 + n {
             return Err(anyhow!("ber: unsupported length encoding"));
         }
-        let mut l = 0usize;
-        for b in &buffer[2..2 + n] {
-            l = (l << 8) | *b as usize;
+        let mut length = 0usize;
+        for byte in &buffer[2..2 + n] {
+            length = (length << 8) | *byte as usize;
         }
-        (l, 2 + n)
+        (length, 2 + n)
     };
     if buffer.len() < hdr + len {
         return Err(anyhow!("ber: truncated element"));
@@ -165,25 +165,25 @@ impl Pkt {
 // DecodeRuneInString: (RuneError, 0) at the end of the string.
 fn decode_rune(text: &str, pos: usize) -> (char, usize) {
     text.get(pos..)
-        .and_then(|r| r.chars().next())
-        .map_or(('\u{fffd}', 0), |c| (c, c.len_utf8()))
+        .and_then(|text| text.chars().next())
+        .map_or(('\u{fffd}', 0), |character| (character, character.len_utf8()))
 }
 
 // closeParen - the position after the ')' expected at `pos`.
 fn close_paren(filter: &str, pos: usize) -> Result<usize> {
-    let b = filter.as_bytes();
-    if pos >= b.len() {
+    let bytes = filter.as_bytes();
+    if pos >= bytes.len() {
         return Err(filter_err("ldap: unexpected end of filter"));
     }
-    if b[pos] != b')' {
+    if bytes[pos] != b')' {
         return Err(filter_err(format!("ldap: expected ')' at position {}", pos)));
     }
     Ok(pos + 1)
 }
 
 fn compile_filter_set(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
-    let b = filter.as_bytes();
-    while pos < b.len() && b[pos] == b'(' {
+    let bytes = filter.as_bytes();
+    while pos < bytes.len() && bytes[pos] == b'(' {
         let (child, new_pos) = compile_filter_expression(filter, pos + 1)?;
         pos = new_pos;
         parent.kids.push(child);
@@ -277,7 +277,7 @@ impl SimpleFilter {
     }
 
     fn step_attr(&mut self, remaining: &str, current: char, width: usize) -> usize {
-        let Some((op, tag, dn, next)) = ATTR_OPERATORS.iter().find(|o| remaining.starts_with(o.0)).copied() else {
+        let Some((op, tag, dn, next)) = ATTR_OPERATORS.iter().find(|operator| remaining.starts_with(operator.0)).copied() else {
             self.attribute.push(current);
             return width;
         };
@@ -337,7 +337,7 @@ fn substring_parts(condition: &str) -> Result<Vec<Vec<u8>>> {
         _ => 0x81,
     };
     let mut seq = Vec::new();
-    for (i, part) in parts.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
+    for (i, part) in parts.iter().enumerate().filter(|(_, part)| !part.is_empty()) {
         seq.push(enc_octets(tag_of(i), &decode_escaped_symbols(part)?));
     }
     Ok(seq)
@@ -367,17 +367,17 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
 
 // decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.
 fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
-    let b = source.as_bytes();
-    let mut buffer: Vec<u8> = Vec::with_capacity(b.len());
+    let bytes = source.as_bytes();
+    let mut buffer: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0usize;
-    while i < b.len() {
-        if b[i] != b'\\' {
-            buffer.push(b[i]);
+    while i < bytes.len() {
+        if bytes[i] != b'\\' {
+            buffer.push(bytes[i]);
             i += 1;
             continue;
         }
         // io.ReadFull(reader, byteHex[2]) reads BYTES
-        let rest = &b[i + 1..];
+        let rest = &bytes[i + 1..];
         match rest.len() {
             0 => return Err(filter_err("ldap: invalid characters for escape in filter: EOF")),
             1 => return Err(filter_err("ldap: missing characters for escape in filter")),
@@ -389,11 +389,11 @@ fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
 }
 
 // hexPair - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
-fn hex_pair(h: u8, l: u8) -> Result<u8> {
-    match (hexval(h), hexval(l)) {
-        (Some(a), Some(b)) => Ok(a << 4 | b),
-        (a, _) => {
-            let bad = if a.is_none() { h } else { l };
+fn hex_pair(high_char: u8, low_char: u8) -> Result<u8> {
+    match (hexval(high_char), hexval(low_char)) {
+        (Some(high), Some(low)) => Ok(high << 4 | low),
+        (high, _) => {
+            let bad = if high.is_none() { high_char } else { low_char };
             let shown = if (0x20..0x7f).contains(&bad) { format!("U+{:04X} '{}'", bad, bad as char) } else { format!("U+{:04X}", bad) };
             Err(filter_err(format!("ldap: invalid characters for escape in filter: encoding/hex: invalid byte: {}", shown)))
         }

@@ -29,7 +29,7 @@ impl<B: SiteBackend> SiteService<B> {
     /// Checks the token of the call to `method` against the secret key of the account it names.
     async fn guard<T>(&self, req: &Request<T>, method: &str, perm: Perm) -> Result<(), Status> {
         let md = req.metadata();
-        let text = |name: &str| md.get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| Status::unauthenticated(format!("missing {name}")));
+        let text = |name: &str| md.get(name).and_then(|header| header.to_str().ok()).ok_or_else(|| Status::unauthenticated(format!("missing {name}")));
         let (key, time, token) = (text(KEY_HEADER)?, text(TIME_HEADER)?, text(TOKEN_HEADER)?);
         let time: i64 = time.parse().map_err(|_| Status::unauthenticated("bad request time"))?;
         if !skew_ok(time, now_nanos()) {

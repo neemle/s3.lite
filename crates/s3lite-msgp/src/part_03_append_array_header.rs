@@ -65,33 +65,33 @@ pub fn append_int32(bytes: Vec<u8>, i: i32) -> Vec<u8> {
     append_int64(bytes, i as i64)
 }
 
-pub fn append_uint64(mut bytes: Vec<u8>, u: u64) -> Vec<u8> {
-    if u <= i8::MAX as u64 {
-        bytes.push(u as u8);
-    } else if u <= u8::MAX as u64 {
+pub fn append_uint64(mut bytes: Vec<u8>, value: u64) -> Vec<u8> {
+    if value <= i8::MAX as u64 {
+        bytes.push(value as u8);
+    } else if value <= u8::MAX as u64 {
         bytes.push(0xcc);
-        bytes.push(u as u8);
-    } else if u <= u16::MAX as u64 {
+        bytes.push(value as u8);
+    } else if value <= u16::MAX as u64 {
         bytes.push(0xcd);
-        bytes.extend_from_slice(&(u as u16).to_be_bytes());
-    } else if u <= u32::MAX as u64 {
+        bytes.extend_from_slice(&(value as u16).to_be_bytes());
+    } else if value <= u32::MAX as u64 {
         bytes.push(0xce);
-        bytes.extend_from_slice(&(u as u32).to_be_bytes());
+        bytes.extend_from_slice(&(value as u32).to_be_bytes());
     } else {
         bytes.push(0xcf);
-        bytes.extend_from_slice(&u.to_be_bytes());
+        bytes.extend_from_slice(&value.to_be_bytes());
     }
     bytes
 }
 
-pub fn append_uint(bytes: Vec<u8>, u: u64) -> Vec<u8> {
-    append_uint64(bytes, u)
+pub fn append_uint(bytes: Vec<u8>, value: u64) -> Vec<u8> {
+    append_uint64(bytes, value)
 }
-pub fn append_uint32(bytes: Vec<u8>, u: u32) -> Vec<u8> {
-    append_uint64(bytes, u as u64)
+pub fn append_uint32(bytes: Vec<u8>, value: u32) -> Vec<u8> {
+    append_uint64(bytes, value as u64)
 }
-pub fn append_uint8(bytes: Vec<u8>, u: u8) -> Vec<u8> {
-    append_uint64(bytes, u as u64)
+pub fn append_uint8(bytes: Vec<u8>, value: u8) -> Vec<u8> {
+    append_uint64(bytes, value as u64)
 }
 
 pub fn append_float64(mut bytes: Vec<u8>, f: f64) -> Vec<u8> {
@@ -106,8 +106,8 @@ pub fn append_float32(mut bytes: Vec<u8>, f: f32) -> Vec<u8> {
     bytes
 }
 
-pub fn append_duration(bytes: Vec<u8>, d: i64) -> Vec<u8> {
-    append_int64(bytes, d)
+pub fn append_duration(bytes: Vec<u8>, nanoseconds: i64) -> Vec<u8> {
+    append_int64(bytes, nanoseconds)
 }
 
 pub fn append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
@@ -131,8 +131,8 @@ pub fn append_string(bytes: Vec<u8>, text: &str) -> Vec<u8> {
     append_string_from_bytes(bytes, &go_string_to_bytes(text))
 }
 
-pub fn append_string_from_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
-    let size = s.len();
+pub fn append_string_from_bytes(mut bytes: Vec<u8>, source: &[u8]) -> Vec<u8> {
+    let size = source.len();
     if size < 32 {
         bytes.push(0xa0 | size as u8);
     } else if size <= u8::MAX as usize {
@@ -145,23 +145,23 @@ pub fn append_string_from_bytes(mut bytes: Vec<u8>, s: &[u8]) -> Vec<u8> {
         bytes.push(0xdb);
         bytes.extend_from_slice(&(size as u32).to_be_bytes());
     }
-    bytes.extend_from_slice(s);
+    bytes.extend_from_slice(source);
     bytes
 }
 
-pub fn append_time(mut bytes: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
-    let t = t.into().0;
+pub fn append_time(mut bytes: Vec<u8>, time: impl Into<Timestamp>) -> Vec<u8> {
+    let timestamp = time.into().0;
     bytes.extend_from_slice(&[0xc7, 12, 5]);
-    bytes.extend_from_slice(&t.timestamp().to_be_bytes());
-    bytes.extend_from_slice(&t.timestamp_subsec_nanos().to_be_bytes());
+    bytes.extend_from_slice(&timestamp.timestamp().to_be_bytes());
+    bytes.extend_from_slice(&timestamp.timestamp_subsec_nanos().to_be_bytes());
     bytes
 }
 
 pub fn append_map_str_str(mut bytes: Vec<u8>, map: &HashMap<String, String>) -> Vec<u8> {
     bytes = append_map_header(bytes, map.len() as u32);
-    for (k, v) in map.iter() {
+    for (k, value) in map.iter() {
         bytes = append_string(bytes, k);
-        bytes = append_string(bytes, v);
+        bytes = append_string(bytes, value);
     }
     bytes
 }
@@ -169,14 +169,14 @@ pub fn append_map_str_str(mut bytes: Vec<u8>, map: &HashMap<String, String>) -> 
 pub fn read_map_str_str_bytes(bytes: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
     let (size, mut rest) = read_map_header_bytes(bytes)?;
     // every entry takes at least two bytes: never allocate from the declared size alone
-    let mut m = HashMap::with_capacity((size as usize).min(rest.len() / 2));
+    let mut map = HashMap::with_capacity((size as usize).min(rest.len() / 2));
     for _ in 0..size {
-        let (k, r) = read_string_bytes(rest)?;
-        let (v, r) = read_string_bytes(r)?;
-        m.insert(k, v);
-        rest = r;
+        let (k, remaining) = read_string_bytes(rest)?;
+        let (value, remaining) = read_string_bytes(remaining)?;
+        map.insert(k, value);
+        rest = remaining;
     }
-    Ok((m, rest))
+    Ok((map, rest))
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +201,7 @@ pub trait Encodable {
 
 /// Decodable is the interface fulfilled by objects that know how to read themselves from a msgp.Reader.
 pub trait Decodable {
-    fn decode_msg(&mut self, r: &mut Reader) -> Result<()>;
+    fn decode_msg(&mut self, reader: &mut Reader) -> Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -214,20 +214,20 @@ pub(super) fn unexpected_eof() -> Error {
 
 /// Reader is a buffered MessagePack decoder over an io.Reader.
 pub struct Reader {
-    pub(super) r: Box<dyn Read + Send>,
+    pub(super) source: Box<dyn Read + Send>,
     pub(super) buf: Vec<u8>,
     pub(super) pos: usize,
     pub(super) eof: bool,
 }
 
 /// NewReader returns a *Reader that reads from the provided reader.
-pub fn new_reader<R: Read + Send + 'static>(r: R) -> Reader {
-    Reader { r: Box::new(r), buf: Vec::new(), pos: 0, eof: false }
+pub fn new_reader<R: Read + Send + 'static>(source: R) -> Reader {
+    Reader { source: Box::new(source), buf: Vec::new(), pos: 0, eof: false }
 }
 
 /// NewReaderSize is NewReader with a buffer size hint.
-pub fn new_reader_size<R: Read + Send + 'static>(r: R, size: usize) -> Reader {
-    let mut rd = new_reader(r);
+pub fn new_reader_size<R: Read + Send + 'static>(source: R, size: usize) -> Reader {
+    let mut rd = new_reader(source);
     rd.buf.reserve(size);
     rd
 }

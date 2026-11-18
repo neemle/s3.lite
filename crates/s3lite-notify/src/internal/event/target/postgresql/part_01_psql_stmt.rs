@@ -173,23 +173,23 @@ impl PostgreSQLTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     pub(super) fn db_client(&self) -> Result<Arc<tokio_postgres::Client>> {
         match self.db.lock().unwrap().clone() {
-            Some(c) => Ok(c),
+            Some(client) => Ok(client),
             None => Err(anyhow!("sql: database is closed")),
         }
     }
 
     // db.Ping()
     pub(super) fn db_ping(&self) -> Result<()> {
-        let c = self.db_client()?;
-        if c.is_closed() {
+        let client = self.db_client()?;
+        if client.is_closed() {
             return Err(anyhow!("invalid connection"));
         }
-        psql_block(c.simple_query("SELECT 1"))?;
+        psql_block(client.simple_query("SELECT 1"))?;
         Ok(())
     }
 
@@ -228,15 +228,15 @@ impl PostgreSQLTarget {
             let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
             let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
-            let c = self.db_client()?;
+            let client = self.db_client()?;
             if event_data.event_name == event::OBJECT_REMOVED_DELETE {
                 let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
-                psql_block(c.execute(stmt.as_str(), &[&key]))?;
+                psql_block(client.execute(stmt.as_str(), &[&key]))?;
             } else {
                 let data = serde_json::json!({ "Records": vec![event_data] });
 
                 let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
-                psql_block(c.execute(stmt.as_str(), &[&key, &data]))?;
+                psql_block(client.execute(stmt.as_str(), &[&key, &data]))?;
             }
             return Ok(());
         }
@@ -248,9 +248,9 @@ impl PostgreSQLTarget {
 
             let data = serde_json::json!({ "Records": vec![event_data] });
 
-            let c = self.db_client()?;
+            let client = self.db_client()?;
             let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
-            psql_block(c.execute(stmt.as_str(), &[&event_time, &data]))?;
+            psql_block(client.execute(stmt.as_str(), &[&event_time, &data]))?;
         }
 
         Ok(())
@@ -270,7 +270,7 @@ impl PostgreSQLTarget {
             }
 
         let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(e_err) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.
@@ -319,15 +319,15 @@ impl PostgreSQLTarget {
 
     // Executes the table creation statements.
     pub fn execute_stmts(&self) -> Result<()> {
-        let c = self.db_client()?;
-        let r = psql_block(c.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
-        if r.is_err() {
+        let client = self.db_client()?;
+        let result = psql_block(client.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
+        if result.is_err() {
             let mut create_stmt = PSQL_CREATE_NAMESPACE_TABLE;
             if self.args.format == event::ACCESS_FORMAT {
                 create_stmt = PSQL_CREATE_ACCESS_TABLE;
             }
 
-            psql_block(c.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[]))?;
+            psql_block(client.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[]))?;
         }
 
         match self.args.format.as_str() {
@@ -390,15 +390,15 @@ impl PostgreSQLTarget {
     // Pings the server, then creates the tables and statements; the error of the first step that fails.
     // A refused or reset connection is the normal "target offline" case and not logged.
     fn ping_and_prepare(&self) -> Option<Error> {
-        if let Some(e) = self.db_ping().err() {
-            if !xnet::is_conn_refused_err(&e) && !xnet::is_conn_reset_err(&e) {
-                self.log_failure(&e);
+        if let Some(error) = self.db_ping().err() {
+            if !xnet::is_conn_refused_err(&error) && !xnet::is_conn_reset_err(&error) {
+                self.log_failure(&error);
             }
-            return Some(e);
+            return Some(error);
         }
-        if let Some(e) = self.execute_stmts().err() {
-            self.log_failure(&e);
-            return Some(e);
+        if let Some(error) = self.execute_stmts().err() {
+            self.log_failure(&error);
+            return Some(error);
         }
         self.first_ping.store(true, Ordering::SeqCst);
         None

@@ -1,7 +1,7 @@
 use super::*;
 
-fn err_text(r: Result<impl std::fmt::Debug>) -> String {
-    r.unwrap_err().to_string()
+fn err_text(result: Result<impl std::fmt::Debug>) -> String {
+    result.unwrap_err().to_string()
 }
 
 #[test]
@@ -21,8 +21,8 @@ fn setting_the_current_open_file_limit_changes_nothing() {
 #[test]
 fn soft_open_file_limit_above_the_hard_limit_is_rejected() {
     let before = get_max_open_file_limit().unwrap();
-    let e = set_max_open_file_limit(2, 1).unwrap_err();
-    assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
+    let error = set_max_open_file_limit(2, 1).unwrap_err();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
     assert_eq!(get_max_open_file_limit().unwrap(), before, "a rejected call leaves the limit alone");
 }
 
@@ -37,21 +37,21 @@ fn memory_limit_round_trips_without_change() {
 #[test]
 fn memory_limit_soft_above_hard_is_rejected() {
     let before = get_max_memory_limit().unwrap();
-    let e = set_max_memory_limit(2, 1).unwrap_err();
-    assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
+    let error = set_max_memory_limit(2, 1).unwrap_err();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
     assert_eq!(get_max_memory_limit().unwrap(), before);
 }
 
 #[test]
 fn getrlimit_reports_the_os_error_for_an_unknown_resource() {
-    let e = getrlimit(9999).unwrap_err();
-    assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
+    let error = getrlimit(9999).unwrap_err();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
 }
 
 #[test]
 fn setrlimit_reports_the_os_error_for_an_unknown_resource() {
-    let e = setrlimit(9999, 1, 1).unwrap_err();
-    assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
+    let error = setrlimit(9999, 1, 1).unwrap_err();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
 }
 
 #[test]

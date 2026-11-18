@@ -12,57 +12,57 @@ pub(crate) fn get_notify_kafka(kafka_kvs: &HashMap<String, KVS>) -> Result<HashM
     collect_targets(kafka_kvs, target::ENV_KAFKA_ENABLE, &DEFAULT_KAFKA_KVS, kafka_args_from)
 }
 
-fn kafka_args_from(e: &TargetEnv) -> Result<target::KafkaArgs> {
-    let brokers = kafka_brokers(e)?;
-    let queue_limit: u64 = e.parse(target::ENV_KAFKA_QUEUE_LIMIT, target::KAFKA_QUEUE_LIMIT)?;
-    let client_auth: i64 = e.parse(target::ENV_KAFKA_TLS_CLIENT_AUTH, target::KAFKA_TLS_CLIENT_AUTH)?;
-    let batch_size: u32 = e.parse(target::ENV_KAFKA_BATCH_SIZE, target::KAFKA_BATCH_SIZE)?;
-    let batch_commit_timeout = s3lite_time::parse_signed_duration(&e.get(target::ENV_KAFKA_BATCH_COMMIT_TIMEOUT, target::KAFKA_BATCH_COMMIT_TIMEOUT))?;
+fn kafka_args_from(target_env: &TargetEnv) -> Result<target::KafkaArgs> {
+    let brokers = kafka_brokers(target_env)?;
+    let queue_limit: u64 = target_env.parse(target::ENV_KAFKA_QUEUE_LIMIT, target::KAFKA_QUEUE_LIMIT)?;
+    let client_auth: i64 = target_env.parse(target::ENV_KAFKA_TLS_CLIENT_AUTH, target::KAFKA_TLS_CLIENT_AUTH)?;
+    let batch_size: u32 = target_env.parse(target::ENV_KAFKA_BATCH_SIZE, target::KAFKA_BATCH_SIZE)?;
+    let batch_commit_timeout = s3lite_time::parse_signed_duration(&target_env.get(target::ENV_KAFKA_BATCH_COMMIT_TIMEOUT, target::KAFKA_BATCH_COMMIT_TIMEOUT))?;
     let mut kafka_args = target::KafkaArgs {
         enable: true,
         brokers: brokers,
-        topic: e.get(target::ENV_KAFKA_TOPIC, target::KAFKA_TOPIC),
-        queue_dir: e.get(target::ENV_KAFKA_QUEUE_DIR, target::KAFKA_QUEUE_DIR),
+        topic: target_env.get(target::ENV_KAFKA_TOPIC, target::KAFKA_TOPIC),
+        queue_dir: target_env.get(target::ENV_KAFKA_QUEUE_DIR, target::KAFKA_QUEUE_DIR),
         queue_limit: queue_limit,
-        version: e.get(target::ENV_KAFKA_VERSION, target::KAFKA_VERSION),
+        version: target_env.get(target::ENV_KAFKA_VERSION, target::KAFKA_VERSION),
         batch_size: batch_size,
         batch_commit_timeout: batch_commit_timeout.to_std(),
         ..Default::default()
     };
-    apply_kafka_tls(e, &mut kafka_args, client_auth);
-    apply_kafka_producer(e, &mut kafka_args);
-    apply_kafka_sasl(e, &mut kafka_args);
+    apply_kafka_tls(target_env, &mut kafka_args, client_auth);
+    apply_kafka_producer(target_env, &mut kafka_args);
+    apply_kafka_sasl(target_env, &mut kafka_args);
     kafka_args.ensure_valid()?;
     Ok(kafka_args)
 }
 
-fn kafka_brokers(e: &TargetEnv) -> Result<Vec<xnet::Host>> {
-    let kafka_brokers = e.get(target::ENV_KAFKA_BROKERS, target::KAFKA_BROKERS);
+fn kafka_brokers(target_env: &TargetEnv) -> Result<Vec<xnet::Host>> {
+    let kafka_brokers = target_env.get(target::ENV_KAFKA_BROKERS, target::KAFKA_BROKERS);
     if kafka_brokers.is_empty() {
         return Err(config::errorf("kafka 'brokers' cannot be empty"));
     }
-    kafka_brokers.split(config::VALUE_SEPARATOR).map(|s| Ok(xnet::parse_host(s)?)).collect()
+    kafka_brokers.split(config::VALUE_SEPARATOR).map(|broker| Ok(xnet::parse_host(broker)?)).collect()
 }
 
-fn apply_kafka_tls(e: &TargetEnv, kafka_args: &mut target::KafkaArgs, client_auth: i64) {
-    kafka_args.tls.enable = e.is_on(target::ENV_KAFKA_TLS, target::KAFKA_TLS);
-    kafka_args.tls.skip_verify = e.is_on(target::ENV_KAFKA_TLS_SKIP_VERIFY, target::KAFKA_TLS_SKIP_VERIFY);
+fn apply_kafka_tls(target_env: &TargetEnv, kafka_args: &mut target::KafkaArgs, client_auth: i64) {
+    kafka_args.tls.enable = target_env.is_on(target::ENV_KAFKA_TLS, target::KAFKA_TLS);
+    kafka_args.tls.skip_verify = target_env.is_on(target::ENV_KAFKA_TLS_SKIP_VERIFY, target::KAFKA_TLS_SKIP_VERIFY);
     kafka_args.tls.client_auth = client_auth as _; // tls.ClientAuthType(clientAuth)
-    kafka_args.tls.client_tls_cert = e.get(target::ENV_KAFKA_CLIENT_TLS_CERT, target::KAFKA_CLIENT_TLS_CERT);
-    kafka_args.tls.client_tls_key = e.get(target::ENV_KAFKA_CLIENT_TLS_KEY, target::KAFKA_CLIENT_TLS_KEY);
+    kafka_args.tls.client_tls_cert = target_env.get(target::ENV_KAFKA_CLIENT_TLS_CERT, target::KAFKA_CLIENT_TLS_CERT);
+    kafka_args.tls.client_tls_key = target_env.get(target::ENV_KAFKA_CLIENT_TLS_KEY, target::KAFKA_CLIENT_TLS_KEY);
 }
 
-fn apply_kafka_producer(e: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
-    kafka_args.producer.compression = e.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_CODEC, target::KAFKA_COMPRESSION_CODEC);
-    let compression_level: i64 = e.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL, target::KAFKA_COMPRESSION_LEVEL).parse().unwrap_or(0);
+fn apply_kafka_producer(target_env: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
+    kafka_args.producer.compression = target_env.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_CODEC, target::KAFKA_COMPRESSION_CODEC);
+    let compression_level: i64 = target_env.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL, target::KAFKA_COMPRESSION_LEVEL).parse().unwrap_or(0);
     kafka_args.producer.compression_level = compression_level as _;
 }
 
-fn apply_kafka_sasl(e: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
-    kafka_args.sasl.enable = e.is_on(target::ENV_KAFKA_SASL_ENABLE, target::KAFKA_SASL);
-    kafka_args.sasl.user = e.get(target::ENV_KAFKA_SASL_USERNAME, target::KAFKA_SASL_USERNAME);
-    kafka_args.sasl.password = e.get(target::ENV_KAFKA_SASL_PASSWORD, target::KAFKA_SASL_PASSWORD);
-    kafka_args.sasl.mechanism = e.get(target::ENV_KAFKA_SASL_MECHANISM, target::KAFKA_SASL_MECHANISM);
+fn apply_kafka_sasl(target_env: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
+    kafka_args.sasl.enable = target_env.is_on(target::ENV_KAFKA_SASL_ENABLE, target::KAFKA_SASL);
+    kafka_args.sasl.user = target_env.get(target::ENV_KAFKA_SASL_USERNAME, target::KAFKA_SASL_USERNAME);
+    kafka_args.sasl.password = target_env.get(target::ENV_KAFKA_SASL_PASSWORD, target::KAFKA_SASL_PASSWORD);
+    kafka_args.sasl.mechanism = target_env.get(target::ENV_KAFKA_SASL_MECHANISM, target::KAFKA_SASL_MECHANISM);
 }
 
 // DefaultMQTTKVS - default MQTT config
@@ -83,28 +83,28 @@ pub(crate) static DEFAULT_MQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
 
 // GetNotifyMQTT - returns a map of registered notification 'mqtt' targets
 pub(crate) fn get_notify_mqtt(mqtt_kvs: &HashMap<String, KVS>, root_c_as: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
-    collect_targets(mqtt_kvs, target::ENV_MQTT_ENABLE, &DEFAULT_MQTTKVS, |e| mqtt_args_from(e, root_c_as.clone()))
+    collect_targets(mqtt_kvs, target::ENV_MQTT_ENABLE, &DEFAULT_MQTTKVS, |target_env| mqtt_args_from(target_env, root_c_as.clone()))
 }
 
-fn mqtt_args_from(e: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
-    let broker_url = xnet::parse_url(&e.get(target::ENV_MQTT_BROKER, target::MQTT_BROKER))?;
-    let reconnect_interval = s3lite_time::parse_signed_duration(&e.get(target::ENV_MQTT_RECONNECT_INTERVAL, target::MQTT_RECONNECT_INTERVAL))?;
-    let keep_alive_interval = s3lite_time::parse_signed_duration(&e.get(target::ENV_MQTT_KEEP_ALIVE_INTERVAL, target::MQTT_KEEP_ALIVE_INTERVAL))?;
-    let queue_limit: u64 = e.parse(target::ENV_MQTT_QUEUE_LIMIT, target::MQTT_QUEUE_LIMIT)?;
+fn mqtt_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
+    let broker_url = xnet::parse_url(&target_env.get(target::ENV_MQTT_BROKER, target::MQTT_BROKER))?;
+    let reconnect_interval = s3lite_time::parse_signed_duration(&target_env.get(target::ENV_MQTT_RECONNECT_INTERVAL, target::MQTT_RECONNECT_INTERVAL))?;
+    let keep_alive_interval = s3lite_time::parse_signed_duration(&target_env.get(target::ENV_MQTT_KEEP_ALIVE_INTERVAL, target::MQTT_KEEP_ALIVE_INTERVAL))?;
+    let queue_limit: u64 = target_env.parse(target::ENV_MQTT_QUEUE_LIMIT, target::MQTT_QUEUE_LIMIT)?;
     // Parse uint8 value
-    let qos: u8 = e.parse(target::ENV_MQTT_QO_S, target::MQTT_QO_S)?;
+    let qos: u8 = target_env.parse(target::ENV_MQTT_QO_S, target::MQTT_QO_S)?;
 
     let mqtt_args = target::MQTTArgs {
         enable: true,
         broker: broker_url,
-        topic: e.get(target::ENV_MQTT_TOPIC, target::MQTT_TOPIC),
+        topic: target_env.get(target::ENV_MQTT_TOPIC, target::MQTT_TOPIC),
         qo_s: qos,
-        user: e.get(target::ENV_MQTT_USERNAME, target::MQTT_USERNAME),
-        password: e.get(target::ENV_MQTT_PASSWORD, target::MQTT_PASSWORD),
+        user: target_env.get(target::ENV_MQTT_USERNAME, target::MQTT_USERNAME),
+        password: target_env.get(target::ENV_MQTT_PASSWORD, target::MQTT_PASSWORD),
         max_reconnect_interval: reconnect_interval.to_std(),
         keep_alive: keep_alive_interval.to_std(),
         root_c_as: root_c_as,
-        queue_dir: e.get(target::ENV_MQTT_QUEUE_DIR, target::MQTT_QUEUE_DIR),
+        queue_dir: target_env.get(target::ENV_MQTT_QUEUE_DIR, target::MQTT_QUEUE_DIR),
         queue_limit: queue_limit,
         ..Default::default()
     };
@@ -130,15 +130,15 @@ pub(crate) fn get_notify_my_sql(mysql_kvs: &HashMap<String, KVS>) -> Result<Hash
     collect_targets(mysql_kvs, target::ENV_MY_SQL_ENABLE, &DEFAULT_MY_SQLKVS, mysql_args_from)
 }
 
-fn mysql_args_from(e: &TargetEnv) -> Result<target::MySQLArgs> {
-    let queue_limit: u64 = e.parse(target::ENV_MY_SQL_QUEUE_LIMIT, target::MY_SQL_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = e.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
+fn mysql_args_from(target_env: &TargetEnv) -> Result<target::MySQLArgs> {
+    let queue_limit: u64 = target_env.parse(target::ENV_MY_SQL_QUEUE_LIMIT, target::MY_SQL_QUEUE_LIMIT)?;
+    let max_open_connections: i64 = target_env.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
     let mysql_args = target::MySQLArgs {
         enable: true,
-        format: e.get(target::ENV_MY_SQL_FORMAT, target::MY_SQL_FORMAT),
-        dsn: e.get(target::ENV_MY_SQLDSN_STRING, target::MY_SQLDSN_STRING),
-        table: e.get(target::ENV_MY_SQL_TABLE, target::MY_SQL_TABLE),
-        queue_dir: e.get(target::ENV_MY_SQL_QUEUE_DIR, target::MY_SQL_QUEUE_DIR),
+        format: target_env.get(target::ENV_MY_SQL_FORMAT, target::MY_SQL_FORMAT),
+        dsn: target_env.get(target::ENV_MY_SQLDSN_STRING, target::MY_SQLDSN_STRING),
+        table: target_env.get(target::ENV_MY_SQL_TABLE, target::MY_SQL_TABLE),
+        queue_dir: target_env.get(target::ENV_MY_SQL_QUEUE_DIR, target::MY_SQL_QUEUE_DIR),
         queue_limit: queue_limit,
         max_open_connections: max_open_connections as _,
         ..Default::default()

@@ -39,7 +39,7 @@ struct Leave<'a, V> {
 impl<V> Drop for Leave<'_, V> {
     fn drop(&mut self) {
         let mut calls = self.group.lock();
-        let ours = calls.get(self.key).is_some_and(|c| Arc::ptr_eq(c, &self.call));
+        let ours = calls.get(self.key).is_some_and(|current| Arc::ptr_eq(current, &self.call));
         // Two owners are the map and this guard: nobody else waits on an unfinished call.
         if ours && (self.call.cell.initialized() || Arc::strong_count(&self.call) <= 2) {
             calls.remove(self.key);
@@ -82,8 +82,8 @@ impl<V: Clone> Group<V> {
     {
         Box::pin(async move {
             let leave = Leave { group: self, key, call: self.join(key) };
-            let v = leave.call.cell.get_or_init(work).await.clone();
-            (v, leave.call.dups.load(Ordering::SeqCst) > 0)
+            let value = leave.call.cell.get_or_init(work).await.clone();
+            (value, leave.call.dups.load(Ordering::SeqCst) > 0)
         })
     }
 

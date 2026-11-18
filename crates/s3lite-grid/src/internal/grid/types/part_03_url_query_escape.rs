@@ -11,22 +11,22 @@ pub use s3lite_urlkit::{s3_escape as url_QueryEscape, Values as url_Values};
 // Hand written grid types delegate to their inherent msgp methods; every other
 // payload type goes through serde + rmp-serde (map encoded, like msgp structs).
 // ---------------------------------------------------------------------------
-pub fn rt_serde_marshal<T: Serialize>(v: &T, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
-    let w = rmp_serde::to_vec_named(v)?;
+pub fn rt_serde_marshal<T: Serialize>(value: &T, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let w = rmp_serde::to_vec_named(value)?;
     bytes.extend_from_slice(&w);
     Ok(bytes)
 }
 
-pub fn rt_serde_unmarshal<'a, T: serde::de::DeserializeOwned>(v: &mut T, bytes: &'a [u8]) -> Result<&'a [u8]> {
+pub fn rt_serde_unmarshal<'a, T: serde::de::DeserializeOwned>(value: &mut T, bytes: &'a [u8]) -> Result<&'a [u8]> {
     let mut de = rmp_serde::Deserializer::new(std::io::Cursor::new(bytes));
     let nv: T = serde::Deserialize::deserialize(&mut de)?;
     let pos = de.get_ref().position() as usize;
-    *v = nv;
+    *value = nv;
     Ok(&bytes[pos..])
 }
 
-pub fn rt_serde_size<T: Serialize>(v: &T) -> usize {
-    rmp_serde::to_vec_named(v).map(|v| v.len()).unwrap_or(0)
+pub fn rt_serde_size<T: Serialize>(value: &T) -> usize {
+    rmp_serde::to_vec_named(value).map(|bytes| bytes.len()).unwrap_or(0)
 }
 
 impl_round_tripper_inherent!(MSS, crate::internal::grid::Bytes, URLValues, NoPayload);
@@ -162,7 +162,7 @@ fn msgp_skip_value(bytes: &[u8]) -> Result<&[u8]> {
     use serde::Deserialize;
     let mut rest = bytes;
     let mut de = rmp_serde::Deserializer::new(&mut rest);
-    serde::de::IgnoredAny::deserialize(&mut de).map_err(|e| anyhow!("msgp: {e}"))?;
+    serde::de::IgnoredAny::deserialize(&mut de).map_err(|error| anyhow!("msgp: {error}"))?;
     drop(de);
     Ok(rest)
 }

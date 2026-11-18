@@ -7,8 +7,8 @@ pub const DEFAULT_TTL: u32 = 30;
 pub const DEFAULT_CONTEXT_TIMEOUT: Duration = Duration::from_mins(5);
 
 // helper for serde: Go's `omitempty`
-pub fn omitempty<T: Default + PartialEq>(v: &T) -> bool {
-    *v == T::default()
+pub fn omitempty<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 // SrvRecord - represents a DNS service record

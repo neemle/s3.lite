@@ -150,18 +150,18 @@ fn emit_copy_no_repeat(destination: &mut Vec<u8>, offset: usize, length: usize) 
 }
 
 #[inline]
-fn match_len(source: &[u8], a: usize, b: usize) -> usize {
+fn match_len(source: &[u8], left: usize, right: usize) -> usize {
     // a < b; counts equal bytes src[a+i] == src[b+i].
-    let max = source.len() - b;
+    let max = source.len() - right;
     let mut n = 0usize;
     while n + 8 <= max {
-        let x = load64(source, a + n) ^ load64(source, b + n);
+        let x = load64(source, left + n) ^ load64(source, right + n);
         if x != 0 {
             return n + (x.trailing_zeros() / 8) as usize;
         }
         n += 8;
     }
-    while n < max && source[a + n] == source[b + n] {
+    while n < max && source[left + n] == source[right + n] {
         n += 1;
     }
     n
@@ -184,19 +184,19 @@ impl HashTables {
     }
 
     #[inline]
-    fn hash8(&self, v: u64) -> usize {
-        (v.wrapping_mul(0xcf1b_bcdc_b7a5_6463) >> (64 - self.bits)) as usize
+    fn hash8(&self, value: u64) -> usize {
+        (value.wrapping_mul(0xcf1b_bcdc_b7a5_6463) >> (64 - self.bits)) as usize
     }
 
     #[inline]
-    fn hash4(&self, v: u32) -> usize {
-        (v.wrapping_mul(0x1e35_a7bd) >> (32 - self.short_bits)) as usize
+    fn hash4(&self, value: u32) -> usize {
+        (value.wrapping_mul(0x1e35_a7bd) >> (32 - self.short_bits)) as usize
     }
 
     /// Records position `pos` (its 8 bytes are `v`) and returns what the long and the short table held before.
     #[inline]
-    fn swap(&mut self, v: u64, pos: usize) -> [usize; 2] {
-        let (hl, hs) = (self.hash8(v), self.hash4(v as u32));
+    fn swap(&mut self, value: u64, pos: usize) -> [usize; 2] {
+        let (hl, hs) = (self.hash8(value), self.hash4(value as u32));
         let previous = [self.long[hl] as usize, self.short[hs] as usize];
         self.long[hl] = pos as u32;
         self.short[hs] = pos as u32;
@@ -224,11 +224,11 @@ impl<'a> BlockEncoder<'a> {
 
     /// Looks `c` up as a match start for position `s` and keeps it in `best` (candidate, length) when it is longer.
     #[inline]
-    fn consider(&self, s: usize, c: usize, best: &mut (usize, usize)) {
-        if c < s && load32(self.src, c) == load32(self.src, s) {
-            let l = match_len(self.src, c, s);
-            if l > best.1 + 1 || best.0 == usize::MAX {
-                *best = (c, l);
+    fn consider(&self, position: usize, candidate: usize, best: &mut (usize, usize)) {
+        if candidate < position && load32(self.src, candidate) == load32(self.src, position) {
+            let length = match_len(self.src, candidate, position);
+            if length > best.1 + 1 || best.0 == usize::MAX {
+                *best = (candidate, length);
             }
         }
     }
@@ -236,34 +236,34 @@ impl<'a> BlockEncoder<'a> {
     /// Indexes position `s` and picks its match: the repeat offset first (S2 only), then the long and the short hash
     /// candidate. `(usize::MAX, 0)` when nothing matches.
     #[inline]
-    fn candidate(&mut self, s: usize) -> (usize, usize) {
+    fn candidate(&mut self, position: usize) -> (usize, usize) {
         let source = self.src;
-        let [cl, cs] = self.tbl.swap(load64(source, s), s);
+        let [cl, cs] = self.tbl.swap(load64(source, position), position);
         let mut best = (usize::MAX, 0usize);
-        if !self.snappy && self.rep > 0 && s >= self.rep && load32(source, s) == load32(source, s - self.rep) {
-            best = (s - self.rep, match_len(source, s - self.rep, s));
+        if !self.snappy && self.rep > 0 && position >= self.rep && load32(source, position) == load32(source, position - self.rep) {
+            best = (position - self.rep, match_len(source, position - self.rep, position));
         }
-        self.consider(s, cl, &mut best);
-        self.consider(s, cs, &mut best);
+        self.consider(position, cl, &mut best);
+        self.consider(position, cs, &mut best);
         best
     }
 
     /// Extends the match of `cand` and `s` backwards (not below `next_emit`): the new start and length.
     #[inline]
-    fn extend_backwards(&self, s: usize, cand: usize, mlen: usize) -> (usize, usize) {
-        let (mut m, mut c, mut mlen) = (s, cand, mlen);
-        while m > self.next_emit && c > 0 && self.src[m - 1] == self.src[c - 1] {
-            m -= 1;
-            c -= 1;
+    fn extend_backwards(&self, position: usize, cand: usize, mlen: usize) -> (usize, usize) {
+        let (mut match_start, mut candidate_position, mut mlen) = (position, cand, mlen);
+        while match_start > self.next_emit && candidate_position > 0 && self.src[match_start - 1] == self.src[candidate_position - 1] {
+            match_start -= 1;
+            candidate_position -= 1;
             mlen += 1;
         }
-        (m, mlen)
+        (match_start, mlen)
     }
 
     /// Emits the literals up to `m` and the match at `m`; returns the position after the match.
     #[inline]
-    fn emit(&mut self, destination: &mut Vec<u8>, m: usize, offset: usize, mlen: usize) -> usize {
-        emit_literal(destination, &self.src[self.next_emit..m]);
+    fn emit(&mut self, destination: &mut Vec<u8>, match_start: usize, offset: usize, mlen: usize) -> usize {
+        emit_literal(destination, &self.src[self.next_emit..match_start]);
         if self.snappy {
             emit_copy_no_repeat(destination, offset, mlen);
         } else if offset == self.rep {
@@ -272,16 +272,16 @@ impl<'a> BlockEncoder<'a> {
             emit_copy(destination, offset, mlen);
         }
         self.rep = offset;
-        self.next_emit = m + mlen;
+        self.next_emit = match_start + mlen;
         self.next_emit
     }
 
     /// Indexes positions inside the match so later data can reference them.
     #[inline]
-    fn index_match_tail(&mut self, s: usize, m: usize, s_limit: usize) {
-        self.tbl.swap(load64(self.src, s - 2), s - 2);
-        if m + 1 < s_limit {
-            self.tbl.swap(load64(self.src, m + 1), m + 1);
+    fn index_match_tail(&mut self, position: usize, match_start: usize, s_limit: usize) {
+        self.tbl.swap(load64(self.src, position - 2), position - 2);
+        if match_start + 1 < s_limit {
+            self.tbl.swap(load64(self.src, match_start + 1), match_start + 1);
         }
     }
 }
@@ -298,22 +298,22 @@ pub(super) fn encode_block(destination: &mut Vec<u8>, source: &[u8], snappy: boo
     let limit = source.len() - (source.len() >> 5) - 5; // output must be at most this
     let mut enc = BlockEncoder::new(source, snappy);
     let s_limit = source.len() - INPUT_MARGIN;
-    let mut s = 1usize;
-    while s < s_limit {
-        let (cand, mlen) = enc.candidate(s);
-        if cand == usize::MAX || mlen < 4 || (s - cand >= 65536 && mlen < 8) {
-            s += 1 + ((s - enc.next_emit) >> 7);
+    let mut position = 1usize;
+    while position < s_limit {
+        let (cand, mlen) = enc.candidate(position);
+        if cand == usize::MAX || mlen < 4 || (position - cand >= 65536 && mlen < 8) {
+            position += 1 + ((position - enc.next_emit) >> 7);
             continue;
         }
-        let (m, mlen) = enc.extend_backwards(s, cand, mlen);
-        s = enc.emit(destination, m, s - cand, mlen);
+        let (match_start, mlen) = enc.extend_backwards(position, cand, mlen);
+        position = enc.emit(destination, match_start, position - cand, mlen);
         if destination.len() - start > limit {
             return false;
         }
-        if s >= s_limit {
+        if position >= s_limit {
             break;
         }
-        enc.index_match_tail(s, m, s_limit);
+        enc.index_match_tail(position, match_start, s_limit);
     }
     emit_literal(destination, &source[enc.next_emit..]);
     destination.len() - start <= limit

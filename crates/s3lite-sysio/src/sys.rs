@@ -49,17 +49,17 @@ pub fn set_max_memory_limit(cur_limit: u64, max_limit: u64) -> Result<()> {
 
 /// GetMaxThreads - returns the maximum number of threads that the system can create (/proc/sys/kernel/threads-max).
 pub fn get_max_threads() -> Result<i64> {
-    let b = std::fs::read_to_string("/proc/sys/kernel/threads-max")?;
-    parse_atoi(&b)
+    let contents = std::fs::read_to_string("/proc/sys/kernel/threads-max")?;
+    parse_atoi(&contents)
 }
 
 // strconv.Atoi on the trimmed text: an optional sign and decimal digits, with Go's error texts.
 fn parse_atoi(text: &str) -> Result<i64> {
-    let t = text.trim();
-    t.parse::<i64>().map_err(|_| {
-        let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
-        let why = if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) { "value out of range" } else { "invalid syntax" };
-        anyhow!("strconv.Atoi: parsing {:?}: {}", t, why)
+    let trimmed = text.trim();
+    trimmed.parse::<i64>().map_err(|_| {
+        let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+        let why = if !digits.is_empty() && digits.chars().all(|character| character.is_ascii_digit()) { "value out of range" } else { "invalid syntax" };
+        anyhow!("strconv.Atoi: parsing {:?}: {}", trimmed, why)
     })
 }
 

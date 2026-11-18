@@ -37,9 +37,9 @@ impl<T: ?Sized> Svc<T> {
 
     /// A slot that already holds `value` (constructor for tests and partial states).
     pub fn with(value: Arc<T>) -> Self {
-        let s = Self::new();
-        s.svc_set(Some(value));
-        s
+        let instance = Self::new();
+        instance.svc_set(Some(value));
+        instance
     }
 
     fn tail(&self) -> &Node<T> {
@@ -88,7 +88,7 @@ impl<T: ?Sized> Svc<T> {
     /// The service, or the typed error while the slot is empty: the entry points that can answer an error use this.
     pub fn svc_get(&self) -> Result<&T, NotInitialized> {
         match self.read() {
-            Some(v) => Ok(&**v),
+            Some(value) => Ok(&**value),
             None => Err(NotInitialized::of::<T>()),
         }
     }
@@ -117,8 +117,8 @@ impl<T: ?Sized> Deref for Svc<T> {
     /// The service; an empty slot raises [`NotInitialized`] (Go: nil dereference).
     fn deref(&self) -> &T {
         match self.svc_get() {
-            Ok(v) => v,
-            Err(e) => e.raise(),
+            Ok(value) => value,
+            Err(error) => error.raise(),
         }
     }
 }
@@ -152,8 +152,8 @@ impl<T: ?Sized> Drop for SvcWrite<'_, T> {
     }
 }
 
-fn same<T: ?Sized>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
-    match (a, b) {
+fn same<T: ?Sized>(left: &Option<Arc<T>>, right: &Option<Arc<T>>) -> bool {
+    match (left, right) {
         (None, None) => true,
         (Some(x), Some(y)) => Arc::ptr_eq(x, y),
         _ => false,

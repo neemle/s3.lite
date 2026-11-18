@@ -5,7 +5,7 @@ use super::*;
 impl Reader {
     /// Reset resets the Reader to read from r.
     pub fn reset<R: Read + Send + 'static>(&mut self, reader: R) {
-        self.r = Box::new(reader);
+        self.source = Box::new(reader);
         self.buf.clear();
         self.pos = 0;
         self.eof = false;
@@ -21,7 +21,7 @@ impl Reader {
         }
         let mut chunk = [0u8; 8192];
         loop {
-            match self.r.read(&mut chunk) {
+            match self.source.read(&mut chunk) {
                 Ok(0) => {
                     self.eof = true;
                     return Ok(false);
@@ -30,8 +30,8 @@ impl Reader {
                     self.buf.extend_from_slice(&chunk[..n]);
                     return Ok(true);
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e.into()),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.into()),
             }
         }
     }
@@ -40,13 +40,13 @@ impl Reader {
         loop {
             let avail = &self.buf[self.pos..];
             match f(avail) {
-                Ok((v, rest)) => {
+                Ok((value, rest)) => {
                     let used = avail.len() - rest.len();
                     self.pos += used;
-                    return Ok(v);
+                    return Ok(value);
                 }
-                Err(e) if e.is::<ShortBytes>() => self.refill_after_short()?,
-                Err(e) => return Err(e),
+                Err(error) if error.is::<ShortBytes>() => self.refill_after_short()?,
+                Err(error) => return Err(error),
             }
         }
     }
@@ -77,7 +77,7 @@ impl Reader {
     }
 
     pub fn read_map_key(&mut self) -> Result<Vec<u8>> {
-        self.rd(|b| read_map_key_zc(b).map(|(v, r)| (v.to_vec(), r)))
+        self.rd(|bytes| read_map_key_zc(bytes).map(|(key, rest)| (key.to_vec(), rest)))
     }
 
     pub fn read_string(&mut self) -> Result<String> {
@@ -94,11 +94,11 @@ impl Reader {
 
     /// ReadExactBytes reads a bin object into `into`, failing if the sizes differ.
     pub fn read_exact_bytes(&mut self, into: &mut [u8]) -> Result<()> {
-        let v = self.read_bytes()?;
-        if v.len() != into.len() {
-            return Err(Error::new(ArrayError { wanted: into.len() as u32, got: v.len() as u32 }));
+        let bytes = self.read_bytes()?;
+        if bytes.len() != into.len() {
+            return Err(Error::new(ArrayError { wanted: into.len() as u32, got: bytes.len() as u32 }));
         }
-        into.copy_from_slice(&v);
+        into.copy_from_slice(&bytes);
         Ok(())
     }
 
@@ -112,24 +112,24 @@ impl Reader {
 
     /// Skip skips over the next object, regardless of its type.
     pub fn skip(&mut self) -> Result<()> {
-        self.rd(|b| skip(b).map(|r| ((), r)))
+        self.rd(|bytes| skip(bytes).map(|rest| ((), rest)))
     }
 
     /// Read implements io.Reader on the remaining raw bytes.
-    pub fn read_into(&mut self, p: &mut [u8]) -> Result<usize> {
+    pub fn read_into(&mut self, buffer: &mut [u8]) -> Result<usize> {
         if self.pos >= self.buf.len() && !self.more()? {
             return Ok(0);
         }
-        let n = std::cmp::min(p.len(), self.buf.len() - self.pos);
-        p[..n].copy_from_slice(&self.buf[self.pos..self.pos + n]);
+        let n = std::cmp::min(buffer.len(), self.buf.len() - self.pos);
+        buffer[..n].copy_from_slice(&self.buf[self.pos..self.pos + n]);
         self.pos += n;
         Ok(n)
     }
 }
 
 impl Read for Reader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.read_into(p).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.read_into(buffer).map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))
     }
 }
 
@@ -174,33 +174,33 @@ impl Writer {
         self.buf.len()
     }
 
-    pub fn write_from(&mut self, p: &[u8]) -> Result<usize> {
-        self.buf.extend_from_slice(p);
+    pub fn write_from(&mut self, data: &[u8]) -> Result<usize> {
+        self.buf.extend_from_slice(data);
         self.maybe_flush()?;
-        Ok(p.len())
+        Ok(data.len())
     }
 
-    pub fn write_bool(&mut self, v: bool) -> Result<()> {
-        wr!(self, append_bool(v))
+    pub fn write_bool(&mut self, value: bool) -> Result<()> {
+        wr!(self, append_bool(value))
     }
-    pub fn write_string(&mut self, v: &str) -> Result<()> {
-        wr!(self, append_string(v))
+    pub fn write_string(&mut self, text: &str) -> Result<()> {
+        wr!(self, append_string(text))
     }
-    pub fn write_bytes(&mut self, v: &[u8]) -> Result<()> {
-        wr!(self, append_bytes(v))
+    pub fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        wr!(self, append_bytes(bytes))
     }
-    pub fn write_byte(&mut self, v: u8) -> Result<()> {
-        wr!(self, append_uint8(v))
+    pub fn write_byte(&mut self, value: u8) -> Result<()> {
+        wr!(self, append_uint8(value))
     }
 }
 
 impl Write for Writer {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.buf.extend_from_slice(p);
-        Ok(p.len())
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.flush_pending().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+        self.flush_pending().map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))
     }
 }
 
@@ -223,19 +223,19 @@ pub(super) mod tests {
 
     #[test]
     fn roundtrip() {
-        let mut b = Vec::new();
-        b = append_map_header(b, 2);
-        b = append_string(b, "a");
-        b = append_int(b, -5);
-        b = append_string(b, "b");
-        b = append_bytes(b, b"xyz");
-        let (n, r) = read_map_header_bytes(&b).unwrap();
+        let mut buffer = Vec::new();
+        buffer = append_map_header(buffer, 2);
+        buffer = append_string(buffer, "a");
+        buffer = append_int(buffer, -5);
+        buffer = append_string(buffer, "b");
+        buffer = append_bytes(buffer, b"xyz");
+        let (n, rest) = read_map_header_bytes(&buffer).unwrap();
         assert_eq!(n, 2);
-        let (k, r) = read_map_key_zc(r).unwrap();
+        let (k, rest) = read_map_key_zc(rest).unwrap();
         assert_eq!(k, b"a");
-        let (i, _r) = read_int_bytes(r).unwrap();
+        let (i, _r) = read_int_bytes(rest).unwrap();
         assert_eq!(i, -5);
-        assert!(skip(&b).unwrap().is_empty());
+        assert!(skip(&buffer).unwrap().is_empty());
     }
 
     #[test]

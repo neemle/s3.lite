@@ -89,7 +89,7 @@ fn lookup_webhook_targets(
 ) -> Result<()> {
     let sub = scfg.get(spec.sub_sys).cloned().unwrap_or_default();
     for (k, kv) in config::merge(&sub, spec.env.enable, defaults) {
-        if targets.get(&k).is_some_and(|v| v.enabled) {
+        if targets.get(&k).is_some_and(|config| config.enabled) {
             // This target is already enabled using the
             // legacy environment variables, ignore.
             continue;

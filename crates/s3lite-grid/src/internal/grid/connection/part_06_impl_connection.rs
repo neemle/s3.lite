@@ -18,7 +18,7 @@ impl Connection {
         let mut receiver = self.out_queue_rx.lock().await;
         loop {
             let to_send = match self.next_outgoing(&mut state, &mut receiver, &ctx, &closer).await {
-                Outgoing::Send(b) => b,
+                Outgoing::Send(bytes) => bytes,
                 Outgoing::Skip => continue,
                 Outgoing::Stop => return,
             };
@@ -35,99 +35,99 @@ impl Connection {
         }
     }
 
-    pub(crate) async fn handle_msg(self: &Arc<Self>, ctx: &Ctx, m: Message, sub_id: Option<SubHandlerID>) {
-        match m.op {
-            OP_MUX_SERVER_MSG => self.handle_mux_server_msg(ctx, m).await,
-            OP_RESPONSE => self.handle_response(m),
-            OP_MUX_CLIENT_MSG => self.handle_mux_client_msg(ctx, m).await,
-            OP_UNBLOCK_SRV_MUX => self.handle_unblock_srv_mux(m),
-            OP_UNBLOCK_CL_MUX => self.handle_unblock_cl_mux(m),
-            OP_DISCONNECT_SERVER_MUX => self.handle_disconnect_server_mux(m),
-            OP_DISCONNECT_CLIENT_MUX => self.handle_disconnect_client_mux(m),
-            OP_PING => self.handle_ping(ctx, m).await,
-            OP_PONG => self.handle_pong(ctx, m).await,
-            OP_REQUEST => self.handle_request(ctx, m, sub_id).await,
-            OP_ACK_MUX => self.handle_ack_mux(ctx, m).await,
-            OP_CONNECT_MUX => self.handle_connect_mux(ctx, m, sub_id).await,
-            OP_MUX_CONNECT_ERROR => self.handle_connect_mux_error(ctx, m),
+    pub(crate) async fn handle_msg(self: &Arc<Self>, ctx: &Ctx, message: Message, sub_id: Option<SubHandlerID>) {
+        match message.op {
+            OP_MUX_SERVER_MSG => self.handle_mux_server_msg(ctx, message).await,
+            OP_RESPONSE => self.handle_response(message),
+            OP_MUX_CLIENT_MSG => self.handle_mux_client_msg(ctx, message).await,
+            OP_UNBLOCK_SRV_MUX => self.handle_unblock_srv_mux(message),
+            OP_UNBLOCK_CL_MUX => self.handle_unblock_cl_mux(message),
+            OP_DISCONNECT_SERVER_MUX => self.handle_disconnect_server_mux(message),
+            OP_DISCONNECT_CLIENT_MUX => self.handle_disconnect_client_mux(message),
+            OP_PING => self.handle_ping(ctx, message).await,
+            OP_PONG => self.handle_pong(ctx, message).await,
+            OP_REQUEST => self.handle_request(ctx, message, sub_id).await,
+            OP_ACK_MUX => self.handle_ack_mux(ctx, message).await,
+            OP_CONNECT_MUX => self.handle_connect_mux(ctx, message, sub_id).await,
+            OP_MUX_CONNECT_ERROR => self.handle_connect_mux_error(ctx, message),
             _ => {
-                grid_log_if(ctx, anyhow!("unknown message type: {}", m.op));
+                grid_log_if(ctx, anyhow!("unknown message type: {}", message.op));
             }
         }
     }
 
-    pub(crate) async fn handle_connect_mux(self: &Arc<Self>, ctx: &Ctx, m: Message, sub_id: Option<SubHandlerID>) {
+    pub(crate) async fn handle_connect_mux(self: &Arc<Self>, ctx: &Ctx, message: Message, sub_id: Option<SubHandlerID>) {
         // Stateless stream:
-        if m.flags & FLAG_STATELESS != Flags(0) {
+        if message.flags & FLAG_STATELESS != Flags(0) {
             // Reject for now, so we can safely add it later.
-            self.reject_mux(ctx, m, "Stateless streams not supported".to_string()).await;
+            self.reject_mux(ctx, message, "Stateless streams not supported".to_string()).await;
             return;
         }
         // Stream:
-        if sub_id.is_none() && !m.handler.valid() {
-            self.reject_mux(ctx, m, "Invalid Handler".to_string()).await;
+        if sub_id.is_none() && !message.handler.valid() {
+            self.reject_mux(ctx, message, "Invalid Handler".to_string()).await;
             return;
         }
-        let Some(handler) = self.stream_handler(&m, &sub_id) else {
-            let text = invalid_handler_text(&m, &sub_id);
-            self.reject_mux(ctx, m, text).await;
+        let Some(handler) = self.stream_handler(&message, &sub_id) else {
+            let text = invalid_handler_text(&message, &sub_id);
+            self.reject_mux(ctx, message, text).await;
             return;
         };
 
         // Start a new server handler if none exists.
         let _ = self
             .in_stream
-            .load_or_compute(m.mux_id, || new_mux_stream(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
+            .load_or_compute(message.mux_id, || new_mux_stream(&ctx.clone(), message.clone(), self.clone(), (*handler).clone()));
     }
 
     // handleConnectMuxError when mux connect was rejected.
-    pub(crate) fn handle_connect_mux_error(&self, ctx: &Ctx, m: Message) {
-        if let Some(v) = self.outgoing.load(&m.mux_id) {
+    pub(crate) fn handle_connect_mux_error(&self, ctx: &Ctx, message: Message) {
+        if let Some(mux_client) = self.outgoing.load(&message.mux_id) {
             let mut c_err = MuxConnectError::default();
-            let r = c_err.unmarshal_msg(m.payload.as_deref().unwrap_or(&[])).map(|_| ());
-            grid_log_if(ctx, r);
-            v.error(RemoteErr(c_err.error));
+            let result = c_err.unmarshal_msg(message.payload.as_deref().unwrap_or(&[])).map(|_| ());
+            grid_log_if(ctx, result);
+            mux_client.error(RemoteErr(c_err.error));
             return;
         }
-        if let Some(p) = m.payload {
-            put_byte_buffer(p);
+        if let Some(payload) = message.payload {
+            put_byte_buffer(payload);
         }
     }
 
-    pub(crate) async fn handle_ack_mux(&self, ctx: &Ctx, m: Message) {
-        if let Some(p) = m.payload {
-            put_byte_buffer(p);
+    pub(crate) async fn handle_ack_mux(&self, ctx: &Ctx, message: Message) {
+        if let Some(payload) = message.payload {
+            put_byte_buffer(payload);
         }
-        let Some(v) = self.outgoing.load(&m.mux_id) else {
-            if m.flags & FLAG_EOF == Flags(0) {
-                grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: m.mux_id, ..Default::default() }, None).await);
+        let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
+            if message.flags & FLAG_EOF == Flags(0) {
+                grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
             }
             return;
         };
         if DEBUG_PRINT {
-            println!("{} Mux {} Acknowledged", self.local, m.mux_id);
+            println!("{} Mux {} Acknowledged", self.local, message.mux_id);
         }
-        v.ack(m.seq);
+        mux_client.ack(message.seq);
     }
 
-    pub async fn handle_request(self: &Arc<Self>, ctx: &Ctx, m: Message, sub_id: Option<SubHandlerID>) {
-        if !m.handler.valid() {
-            self.reject_mux(ctx, m, "Invalid Handler".to_string()).await;
+    pub async fn handle_request(self: &Arc<Self>, ctx: &Ctx, message: Message, sub_id: Option<SubHandlerID>) {
+        if !message.handler.valid() {
+            self.reject_mux(ctx, message, "Invalid Handler".to_string()).await;
             return;
         }
         if DEBUG_REQS {
-            println!("{} {} INCOMING", m.mux_id, self.string_reverse());
+            println!("{} {} INCOMING", message.mux_id, self.string_reverse());
         }
         // Singleshot message
-        let Some(handler) = self.single_handler(&m, &sub_id) else {
-            let text = invalid_handler_text(&m, &sub_id);
-            self.reject_mux(ctx, m, text).await;
+        let Some(handler) = self.single_handler(&message, &sub_id) else {
+            let text = invalid_handler_text(&message, &sub_id);
+            self.reject_mux(ctx, message, text).await;
             return;
         };
 
         // TODO: This causes allocations, but escape analysis doesn't really show the cause.
         // If another faithful engineer wants to take a stab, feel free.
-        tokio::spawn(answer_request(self.clone(), ctx.clone(), m, handler));
+        tokio::spawn(answer_request(self.clone(), ctx.clone(), message, handler));
     }
 }
 
@@ -136,14 +136,14 @@ impl Connection {
 // handler is answered as an error (the connection keeps serving).
 type HandlerAnswer = (Option<Vec<u8>>, Option<RemoteErr>);
 
-async fn run_single_handler(c: &Arc<Connection>, ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8>) -> HandlerAnswer {
+async fn run_single_handler(connection: &Arc<Connection>, ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8>) -> HandlerAnswer {
     let call = move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(payload)));
     let joined = tokio::task::spawn_blocking(call).await;
     let rec = match joined {
         Ok(Ok(res)) => {
             if DEBUG_PRINT {
                 let shown = bytes_or_length(res.0.as_deref().unwrap_or(&[]));
-                println!("{} Handler returned payload: {} err: {:?}", c.local, shown, res.1);
+                println!("{} Handler returned payload: {} err: {:?}", connection.local, shown, res.1);
             }
             return res;
         }
@@ -151,8 +151,8 @@ async fn run_single_handler(c: &Arc<Connection>, ctx: &Ctx, handler: SingleHandl
         Err(join) => join.to_string(),
     };
     let err = new_remote_err_string(&format!("handleMessages: panic recovered: {rec}"));
-    if let Some(e) = &err {
-        grid_log_if(ctx, anyhow::Error::new(e.clone()));
+    if let Some(failure) = &err {
+        grid_log_if(ctx, anyhow::Error::new(failure.clone()));
     }
     (None, err)
 }
@@ -200,18 +200,18 @@ impl WriteLoopState {
     // Packs the queued messages into one OpMerged message in `merged`; false when marshalling failed.
     fn merge_queued(&mut self, ctx: &Ctx) -> bool {
         self.merged.truncate(0);
-        let m = Message { op: OP_MERGED, seq: self.queue.len() as u32, ..Default::default() };
-        self.merged = match m.marshal_msg(std::mem::take(&mut self.merged)) {
-            Ok(v) => v,
+        let message = Message { op: OP_MERGED, seq: self.queue.len() as u32, ..Default::default() };
+        self.merged = match message.marshal_msg(std::mem::take(&mut self.merged)) {
+            Ok(value) => value,
             Err(error) => {
                 grid_log_if(ctx, anyhow!("msg.MarshalMsg: {error}"));
                 return false;
             }
         };
         // Append as byte slices.
-        for q in self.queue.drain(..) {
-            self.merged = msgp::append_bytes(std::mem::take(&mut self.merged), &q);
-            put_byte_buffer(q);
+        for queued in self.queue.drain(..) {
+            self.merged = msgp::append_bytes(std::mem::take(&mut self.merged), &queued);
+            put_byte_buffer(queued);
         }
         self.queue_size = 0;
         true
@@ -231,10 +231,10 @@ impl Connection {
             _ = ctx.cancelled() => Outgoing::Stop,
             _ = closer.close_ch.cancelled() => Outgoing::Stop,
             _ = state.ping.tick() => self.on_ping_tick(ctx, state.ping_intv, &mut state.ping_frame),
-            v = receiver.recv() => match v {
+            received = receiver.recv() => match received {
                 None => Outgoing::Stop,
-                Some(v) if v.is_empty() => Outgoing::Skip,
-                Some(v) => Outgoing::Send(v),
+                Some(bytes) if bytes.is_empty() => Outgoing::Skip,
+                Some(bytes) => Outgoing::Send(bytes),
             },
         }
     }
@@ -246,14 +246,14 @@ impl Connection {
         }
         let last_pong = self.last_pong.load(Ordering::SeqCst);
         if last_pong > 0 {
-            let d = Duration::from_nanos((unix_nano_now() - last_pong).max(0) as u64);
-            if d > conn_ping_intv * 2 {
-                grid_log_if(ctx, anyhow!("host {} last pong too old ({:?}); disconnecting", self.remote_host, d));
+            let elapsed = Duration::from_nanos((unix_nano_now() - last_pong).max(0) as u64);
+            if elapsed > conn_ping_intv * 2 {
+                grid_log_if(ctx, anyhow!("host {} last pong too old ({:?}); disconnecting", self.remote_host, elapsed));
                 return Outgoing::Stop;
             }
         }
         match marshal_ping_frame(ctx, ping_frame) {
-            Some(b) => Outgoing::Send(b),
+            Some(bytes) => Outgoing::Send(bytes),
             None => {
                 // Fake it... Though this should never fail.
                 self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
@@ -365,28 +365,28 @@ impl Connection {
     }
 
     // Answers a mux connect or request with a muxConnectError.
-    async fn reject_mux(&self, ctx: &Ctx, m: Message, error: String) {
-        grid_log_if(ctx, self.queue_msg(m, Some(&MuxConnectError { error: error })).await);
+    async fn reject_mux(&self, ctx: &Ctx, message: Message, error: String) {
+        grid_log_if(ctx, self.queue_msg(message, Some(&MuxConnectError { error })).await);
     }
 
-    fn stream_handler(&self, m: &Message, sub_id: &Option<SubHandlerID>) -> Option<Arc<StreamHandler>> {
+    fn stream_handler(&self, message: &Message, sub_id: &Option<SubHandlerID>) -> Option<Arc<StreamHandler>> {
         match sub_id {
-            None => self.handlers.read().streams[m.handler.0 as usize].clone(),
+            None => self.handlers.read().streams[message.handler.0 as usize].clone(),
             Some(sub) => self.handlers.read().sub_streams.get(sub).cloned(),
         }
     }
 
-    fn single_handler(&self, m: &Message, sub_id: &Option<SubHandlerID>) -> Option<SingleHandlerFn> {
+    fn single_handler(&self, message: &Message, sub_id: &Option<SubHandlerID>) -> Option<SingleHandlerFn> {
         match sub_id {
-            None => self.handlers.read().single[m.handler.0 as usize].clone(),
+            None => self.handlers.read().single[message.handler.0 as usize].clone(),
             Some(sub) => self.handlers.read().sub_single.get(sub).cloned(),
         }
     }
 
     // True when the handler took longer than the deadline the request carried.
-    fn deadline_exceeded(&self, m: &Message, start: tokio::time::Instant) -> bool {
+    fn deadline_exceeded(&self, message: &Message, start: tokio::time::Instant) -> bool {
         let add_deadline = *self.add_deadline.lock();
-        m.deadline_ms > 0 && (start.elapsed().as_millis() as i64 + add_deadline.as_millis() as i64) > m.deadline_ms as i64
+        message.deadline_ms > 0 && (start.elapsed().as_millis() as i64 + add_deadline.as_millis() as i64) > message.deadline_ms as i64
     }
 }
 
@@ -394,17 +394,17 @@ impl Connection {
 fn marshal_ping_frame(ctx: &Ctx, ping_frame: &mut Message) -> Option<Vec<u8>> {
     let mut pl = ping_frame.payload.take().unwrap_or_default();
     pl.truncate(0);
-    match (PingMsg { t: SystemTime::now() }).marshal_msg(pl) {
+    match (PingMsg { time: SystemTime::now() }).marshal_msg(pl) {
         Ok(pl) => ping_frame.payload = Some(pl),
         Err(error) => {
             grid_log_if(ctx, error);
             return None;
         }
     }
-    let mut b = get_byte_buffer();
-    b.truncate(0);
-    match ping_frame.marshal_msg(b) {
-        Ok(b) => Some(b),
+    let mut buffer = get_byte_buffer();
+    buffer.truncate(0);
+    match ping_frame.marshal_msg(buffer) {
+        Ok(buffer) => Some(buffer),
         Err(error) => {
             grid_log_if(ctx, error);
             None
@@ -412,43 +412,43 @@ fn marshal_ping_frame(ctx: &Ctx, ping_frame: &mut Message) -> Option<Vec<u8>> {
     }
 }
 
-fn invalid_handler_text(m: &Message, sub_id: &Option<SubHandlerID>) -> String {
+fn invalid_handler_text(message: &Message, sub_id: &Option<SubHandlerID>) -> String {
     match sub_id {
         Some(sub) => format!("Invalid Handler for type: {}", sub.string()),
-        None => format!("Invalid Handler for type: {}", m.handler),
+        None => format!("Invalid Handler for type: {}", message.handler),
     }
 }
 
 // Runs a single-shot request on the blocking pool and queues the response, unless its deadline passed meanwhile.
-async fn answer_request(c: Arc<Connection>, ctx: Ctx, mut m: Message, handler: SingleHandlerFn) {
+async fn answer_request(connection: Arc<Connection>, ctx: Ctx, mut message: Message, handler: SingleHandlerFn) {
     let start = tokio::time::Instant::now();
-    let payload = m.payload.take().unwrap_or_default();
-    let (b, error) = run_single_handler(&c, &ctx, handler, payload).await;
+    let payload = message.payload.take().unwrap_or_default();
+    let (bytes, error) = run_single_handler(&connection, &ctx, handler, payload).await;
 
-    if c.deadline_exceeded(&m, start) {
+    if connection.deadline_exceeded(&message, start) {
         if DEBUG_REQS {
-            println!("{} {} DEADLINE EXCEEDED", m.mux_id, c.string_reverse());
+            println!("{} {} DEADLINE EXCEEDED", message.mux_id, connection.string_reverse());
         }
         // No need to return result
-        if let Some(b) = b {
-            put_byte_buffer(b);
+        if let Some(bytes) = bytes {
+            put_byte_buffer(bytes);
         }
         return;
     }
     if DEBUG_REQS {
-        println!("{} {} RESPONDING", m.mux_id, c.string_reverse());
+        println!("{} {} RESPONDING", message.mux_id, connection.string_reverse());
     }
-    grid_log_if(&ctx, c.queue_msg(single_response(&m, b, error), None).await);
+    grid_log_if(&ctx, connection.queue_msg(single_response(&message, bytes, error), None).await);
 }
 
 fn single_response(request: &Message, payload: Option<Vec<u8>>, error: Option<RemoteErr>) -> Message {
-    let mut m = Message { mux_id: request.mux_id, seq: request.seq, op: OP_RESPONSE, flags: FLAG_EOF, ..Default::default() };
+    let mut response = Message { mux_id: request.mux_id, seq: request.seq, op: OP_RESPONSE, flags: FLAG_EOF, ..Default::default() };
     if let Some(error) = error {
-        m.flags |= FLAG_PAYLOAD_IS_ERR;
-        m.payload = Some(error.0.into_bytes());
+        response.flags |= FLAG_PAYLOAD_IS_ERR;
+        response.payload = Some(error.0.into_bytes());
     } else {
-        m.payload = payload;
-        m.set_zero_payload_flag();
+        response.payload = payload;
+        response.set_zero_payload_flag();
     }
-    m
+    response
 }

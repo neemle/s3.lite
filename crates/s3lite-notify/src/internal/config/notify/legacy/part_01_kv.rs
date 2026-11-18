@@ -14,44 +14,44 @@ pub(super) fn kv(key: &str, value: String) -> KV {
 }
 
 // Go's time.Duration.String() formatting (used by MQTT interval values below).
-pub(super) fn go_duration_string(d: Duration) -> String {
-    let u = d.as_nanos();
-    if u == 0 {
+pub(super) fn go_duration_string(duration: Duration) -> String {
+    let nanos = duration.as_nanos();
+    if nanos == 0 {
         return "0s".to_string();
     }
-    if u < 1_000_000_000 {
-        return go_sub_second_string(u);
+    if nanos < 1_000_000_000 {
+        return go_sub_second_string(nanos);
     }
-    let h = u / 3_600_000_000_000;
-    let rem = u % 3_600_000_000_000;
-    let m = rem / 60_000_000_000;
-    let s = rem % 60_000_000_000;
+    let hours = nanos / 3_600_000_000_000;
+    let rem = nanos % 3_600_000_000_000;
+    let minutes = rem / 60_000_000_000;
+    let seconds = rem % 60_000_000_000;
     let mut out = String::new();
-    if h > 0 {
-        out += &format!("{h}h");
+    if hours > 0 {
+        out += &format!("{hours}h");
     }
-    if h > 0 || m > 0 {
-        out += &format!("{m}m");
+    if hours > 0 || minutes > 0 {
+        out += &format!("{minutes}m");
     }
-    out += &format!("{}s", fmt_frac(s, 9));
+    out += &format!("{}s", fmt_frac(seconds, 9));
     out
 }
 
 // A duration below one second (given in nanoseconds) as ns, µs or ms.
-fn go_sub_second_string(u: u128) -> String {
-    if u < 1_000 {
-        format!("{u}ns")
-    } else if u < 1_000_000 {
-        format!("{}µs", fmt_frac(u, 3))
+fn go_sub_second_string(nanos: u128) -> String {
+    if nanos < 1_000 {
+        format!("{nanos}ns")
+    } else if nanos < 1_000_000 {
+        format!("{}µs", fmt_frac(nanos, 3))
     } else {
-        format!("{}ms", fmt_frac(u, 6))
+        format!("{}ms", fmt_frac(nanos, 6))
     }
 }
 
-fn fmt_frac(v: u128, prec: u32) -> String {
-    let p = 10u128.pow(prec);
-    let ip = v / p;
-    let fp = v % p;
+fn fmt_frac(value: u128, prec: u32) -> String {
+    let divisor = 10u128.pow(prec);
+    let ip = value / divisor;
+    let fp = value % divisor;
     if fp == 0 {
         return format!("{ip}");
     }
@@ -92,8 +92,8 @@ impl std::fmt::Display for LegacyDatabaseTargetError {
 impl std::error::Error for LegacyDatabaseTargetError {}
 
 // Stores the migrated key/value set of one target under its sub-system.
-fn insert_target(s: &mut config::Config, sub_sys: &str, name: &str, kvs: KVS) {
-    s.get_mut(sub_sys).unwrap().insert(name.to_string(), kvs);
+fn insert_target(config: &mut config::Config, sub_sys: &str, name: &str, kvs: KVS) {
+    config.get_mut(sub_sys).unwrap().insert(name.to_string(), kvs);
 }
 
 fn enabled_kv() -> KV {
@@ -101,14 +101,14 @@ fn enabled_kv() -> KV {
 }
 
 // SetNotifyKafka - helper for config migration from older config.
-pub fn set_notify_kafka(s: &mut config::Config, name: &str, cfg: target::KafkaArgs) -> Result<()> {
+pub fn set_notify_kafka(config: &mut config::Config, name: &str, cfg: target::KafkaArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_KAFKA_SUB_SYS, name, kafka_kvs(&cfg));
+    insert_target(config, config::NOTIFY_KAFKA_SUB_SYS, name, kafka_kvs(&cfg));
     Ok(())
 }
 
@@ -134,14 +134,14 @@ fn kafka_kvs(cfg: &target::KafkaArgs) -> KVS {
 }
 
 // SetNotifyAMQP - helper for config migration from older config.
-pub fn set_notify_amqp(s: &mut config::Config, amqp_name: &str, cfg: target::AMQPArgs) -> Result<()> {
+pub fn set_notify_amqp(config: &mut config::Config, amqp_name: &str, cfg: target::AMQPArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_AMQP_SUB_SYS, amqp_name, amqp_kvs(&cfg));
+    insert_target(config, config::NOTIFY_AMQP_SUB_SYS, amqp_name, amqp_kvs(&cfg));
     Ok(())
 }
 
@@ -165,14 +165,14 @@ fn amqp_kvs(cfg: &target::AMQPArgs) -> KVS {
 }
 
 // SetNotifyES - helper for config migration from older config.
-pub fn set_notify_es(s: &mut config::Config, es_name: &str, cfg: target::ElasticsearchArgs) -> Result<()> {
+pub fn set_notify_es(config: &mut config::Config, es_name: &str, cfg: target::ElasticsearchArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_ES_SUB_SYS, es_name, es_kvs(&cfg));
+    insert_target(config, config::NOTIFY_ES_SUB_SYS, es_name, es_kvs(&cfg));
     Ok(())
 }
 
@@ -190,14 +190,14 @@ fn es_kvs(config: &target::ElasticsearchArgs) -> KVS {
 }
 
 // SetNotifyRedis - helper for config migration from older config.
-pub fn set_notify_redis(s: &mut config::Config, redis_name: &str, cfg: target::RedisArgs) -> Result<()> {
+pub fn set_notify_redis(config: &mut config::Config, redis_name: &str, cfg: target::RedisArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_REDIS_SUB_SYS, redis_name, redis_kvs(&cfg));
+    insert_target(config, config::NOTIFY_REDIS_SUB_SYS, redis_name, redis_kvs(&cfg));
     Ok(())
 }
 
@@ -215,14 +215,14 @@ fn redis_kvs(config: &target::RedisArgs) -> KVS {
 }
 
 // SetNotifyWebhook - helper for config migration from older config.
-pub fn set_notify_webhook(s: &mut config::Config, wh_name: &str, cfg: target::WebhookArgs) -> Result<()> {
+pub fn set_notify_webhook(config: &mut config::Config, wh_name: &str, cfg: target::WebhookArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_WEBHOOK_SUB_SYS, wh_name, webhook_kvs(&cfg));
+    insert_target(config, config::NOTIFY_WEBHOOK_SUB_SYS, wh_name, webhook_kvs(&cfg));
     Ok(())
 }
 
@@ -262,7 +262,7 @@ fn check_legacy_database_target(
 }
 
 // SetNotifyPostgres - helper for config migration from older config.
-pub fn set_notify_postgres(s: &mut config::Config, psq_name: &str, cfg: target::PostgreSQLArgs) -> Result<()> {
+pub fn set_notify_postgres(config: &mut config::Config, psq_name: &str, cfg: target::PostgreSQLArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
@@ -270,7 +270,7 @@ pub fn set_notify_postgres(s: &mut config::Config, psq_name: &str, cfg: target::
     let sub_sys = config::NOTIFY_POSTGRES_SUB_SYS;
     check_legacy_database_target(sub_sys, psq_name, target::POSTGRES_CONNECTION_STRING, &cfg.connection_string, || cfg.ensure_valid())?;
 
-    insert_target(s, sub_sys, psq_name, postgres_kvs(&cfg));
+    insert_target(config, sub_sys, psq_name, postgres_kvs(&cfg));
     Ok(())
 }
 
@@ -287,14 +287,14 @@ fn postgres_kvs(config: &target::PostgreSQLArgs) -> KVS {
 }
 
 // SetNotifyNSQ - helper for config migration from older config.
-pub fn set_notify_nsq(s: &mut config::Config, nsq_name: &str, cfg: target::NSQArgs) -> Result<()> {
+pub fn set_notify_nsq(config: &mut config::Config, nsq_name: &str, cfg: target::NSQArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_NSQ_SUB_SYS, nsq_name, nsq_kvs(&cfg));
+    insert_target(config, config::NOTIFY_NSQ_SUB_SYS, nsq_name, nsq_kvs(&cfg));
     Ok(())
 }
 
@@ -311,14 +311,14 @@ fn nsq_kvs(cfg: &target::NSQArgs) -> KVS {
 }
 
 // SetNotifyNATS - helper for config migration from older config.
-pub fn set_notify_nats(s: &mut config::Config, nats_name: &str, cfg: target::NATSArgs) -> Result<()> {
+pub fn set_notify_nats(config: &mut config::Config, nats_name: &str, cfg: target::NATSArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    insert_target(s, config::NOTIFY_NATS_SUB_SYS, nats_name, nats_kvs(&cfg));
+    insert_target(config, config::NOTIFY_NATS_SUB_SYS, nats_name, nats_kvs(&cfg));
     Ok(())
 }
 
@@ -350,7 +350,7 @@ fn nats_kvs(cfg: &target::NATSArgs) -> KVS {
 }
 
 // SetNotifyMySQL - helper for config migration from older config.
-pub fn set_notify_my_sql(s: &mut config::Config, sql_name: &str, cfg: target::MySQLArgs) -> Result<()> {
+pub fn set_notify_my_sql(config: &mut config::Config, sql_name: &str, cfg: target::MySQLArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
@@ -358,7 +358,7 @@ pub fn set_notify_my_sql(s: &mut config::Config, sql_name: &str, cfg: target::My
     let sub_sys = config::NOTIFY_MY_SQL_SUB_SYS;
     check_legacy_database_target(sub_sys, sql_name, target::MY_SQLDSN_STRING, &cfg.dsn, || cfg.ensure_valid())?;
 
-    insert_target(s, sub_sys, sql_name, mysql_kvs(&cfg));
+    insert_target(config, sub_sys, sql_name, mysql_kvs(&cfg));
     Ok(())
 }
 

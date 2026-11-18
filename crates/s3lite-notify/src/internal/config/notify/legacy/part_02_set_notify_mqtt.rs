@@ -6,14 +6,14 @@ use crate::internal::event::target;
 use super::*;
 
 // SetNotifyMQTT - helper for config migration from older config.
-pub fn set_notify_mqtt(s: &mut config::Config, mqtt_name: &str, cfg: target::MQTTArgs) -> Result<()> {
+pub fn set_notify_mqtt(config: &mut config::Config, mqtt_name: &str, cfg: target::MQTTArgs) -> Result<()> {
     if !cfg.enable {
         return Ok(());
     }
 
     cfg.ensure_valid()?;
 
-    s.get_mut(config::NOTIFY_MQTT_SUB_SYS).unwrap().insert(
+    config.get_mut(config::NOTIFY_MQTT_SUB_SYS).unwrap().insert(
         mqtt_name.to_string(),
         KVS(vec![
             kv(config::ENABLE, config::ENABLE_ON.to_string()),

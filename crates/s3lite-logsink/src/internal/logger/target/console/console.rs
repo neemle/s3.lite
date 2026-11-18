@@ -31,8 +31,8 @@ impl Target {
     }
 
     // Send log message 'e' to console
-    pub fn deliver_entry(&self, e: &dyn std::any::Any) -> Result<()> {
-        let Some(entry) = e.downcast_ref::<log::Entry>() else { return Err(anyhow!("Uexpected log entry structure")) };
+    pub fn deliver_entry(&self, log_entry: &dyn std::any::Any) -> Result<()> {
+        let Some(entry) = log_entry.downcast_ref::<log::Entry>() else { return Err(anyhow!("Uexpected log entry structure")) };
         let mut out = self.output.lock();
         if logger::is_json() {
             let log_json = serde_json::to_string(&entry)?;
@@ -55,7 +55,7 @@ fn format_plain(entry: &log::Entry) -> String {
     // an entry has no trace when no stack frames could be resolved (stripped binaries): print it without one
     let no_trace;
     let e_trace = match entry.trace.as_ref() {
-        Some(t) => t,
+        Some(value) => value,
         None => {
             no_trace = log::Trace { message: entry.message.clone(), ..Default::default() };
             &no_trace
@@ -109,25 +109,25 @@ fn format_tags(e_trace: &log::Trace) -> String {
 fn format_api(api: Option<&log::API>) -> String {
     let Some(api) = api else { return "INTERNAL".to_string() };
     let api_string = "API: ".to_string() + &api.name;
-    let a = api.args.as_ref().map(format_api_args).unwrap_or_default();
-    if a.is_empty() { api_string } else { api_string + "(" + &a + ")" }
+    let arguments = api.args.as_ref().map(format_api_args).unwrap_or_default();
+    if arguments.is_empty() { api_string } else { api_string + "(" + &arguments + ")" }
 }
 
 fn format_api_args(args: &log::Args) -> String {
-    let mut a = String::new();
+    let mut buffer = String::new();
     if args.bucket != "" {
-        a = a + "bucket=" + &args.bucket;
+        buffer = buffer + "bucket=" + &args.bucket;
     }
     if args.object != "" {
-        a = a + ", object=" + &args.object;
+        buffer = buffer + ", object=" + &args.object;
     }
     if args.version_id != "" {
-        a = a + ", versionId=" + &args.version_id;
+        buffer = buffer + ", versionId=" + &args.version_id;
     }
     if !args.objects.is_empty() {
-        a = a + ", multiObject=true, numberOfObjects=" + &args.objects.len().to_string();
+        buffer = buffer + ", multiObject=true, numberOfObjects=" + &args.objects.len().to_string();
     }
-    a
+    buffer
 }
 
 // New initializes a new logger target

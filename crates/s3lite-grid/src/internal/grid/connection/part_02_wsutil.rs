@@ -18,8 +18,8 @@ pub mod wsutil {
     }
 
     // errors.Is(err, io.EOF)
-    pub fn is_eof(e: &std::io::Error) -> bool {
-        e.kind() == std::io::ErrorKind::Other && e.to_string() == "EOF"
+    pub fn is_eof(error: &std::io::Error) -> bool {
+        error.kind() == std::io::ErrorKind::Other && error.to_string() == "EOF"
     }
 
     #[derive(Debug)]
@@ -56,11 +56,11 @@ pub mod wsutil {
             if self.frame.is_some() && self.remain > 0 {
                 self.discard().await?;
             }
-            let h = ws::read_header(&mut self.source).await?;
-            self.frame = Some(h);
-            self.remain = h.length;
+            let header = ws::read_header(&mut self.source).await?;
+            self.frame = Some(header);
+            self.remain = header.length;
             self.mask_pos = 0;
-            Ok(h)
+            Ok(header)
         }
 
         // Discard the rest of the current frame.
@@ -75,18 +75,18 @@ pub mod wsutil {
         }
 
         // Read data of the current message (spans continuation frames); io.EOF at end of message.
-        pub async fn read_into(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        pub async fn read_into(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
             let mut hdr = self.frame.ok_or_else(io_eof)?;
             while self.remain == 0 {
                 hdr = self.next_continuation(hdr).await?;
             }
-            let n = std::cmp::min(p.len() as i64, self.remain) as usize;
+            let n = std::cmp::min(buffer.len() as i64, self.remain) as usize;
             if n == 0 {
                 return Ok(0);
             }
-            self.source.read_exact(&mut p[..n]).await?;
+            self.source.read_exact(&mut buffer[..n]).await?;
             if hdr.masked {
-                ws::cipher(&mut p[..n], hdr.mask, self.mask_pos);
+                ws::cipher(&mut buffer[..n], hdr.mask, self.mask_pos);
                 self.mask_pos += n;
             }
             self.remain -= n as i64;
@@ -127,23 +127,23 @@ pub mod wsutil {
         }
 
         // Answers a ping with a pong of the same payload.
-        async fn answer_ping(w: Option<ConnWriterRef<'_>>, s: ws::State, payload: &mut [u8]) -> std::io::Result<()> {
+        async fn answer_ping(w: Option<ConnWriterRef<'_>>, state: ws::State, payload: &mut [u8]) -> std::io::Result<()> {
             let Some(w) = w else {
                 return Ok(());
             };
             let mut w = w.lock().await;
             let mut out = Vec::new();
-            write_frame(&mut out, s, ws::OP_PONG, payload);
+            write_frame(&mut out, state, ws::OP_PONG, payload);
             w.write_all(&out).await
         }
 
         // Echoes the close frame back and returns the error that ends the reader.
-        async fn answer_close(w: Option<ConnWriterRef<'_>>, s: ws::State, mut payload: Vec<u8>) -> std::io::Error {
+        async fn answer_close(w: Option<ConnWriterRef<'_>>, state: ws::State, mut payload: Vec<u8>) -> std::io::Error {
             let (code, reason) = close_reason(&payload);
             if let Some(w) = w {
                 let mut w = w.lock().await;
                 let mut out = Vec::new();
-                write_frame(&mut out, s, ws::OP_CLOSE, &mut payload);
+                write_frame(&mut out, state, ws::OP_CLOSE, &mut payload);
                 let _ = w.write_all(&out).await;
             }
             std::io::Error::new(std::io::ErrorKind::ConnectionAborted, ClosedError { code: code, reason: reason })
@@ -151,9 +151,9 @@ pub mod wsutil {
     }
 
     // frame (bytes) for state s
-    pub(crate) fn write_frame(out: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) {
+    pub(crate) fn write_frame(out: &mut Vec<u8>, state: ws::State, op: ws::OpCode, payload: &mut [u8]) {
         let mut ww = WsWriter { tmp: [0u8; ws::MAX_HEADER_SIZE] };
-        let frame = if s.client_side() { ws::mask_frame_in_place(ws::new_frame(op, true, p)) } else { ws::new_frame(op, true, p) };
+        let frame = if state.client_side() { ws::mask_frame_in_place(ws::new_frame(op, true, payload)) } else { ws::new_frame(op, true, payload) };
         let _ = ww.write_frame(out, frame);
     }
 
@@ -169,24 +169,24 @@ pub mod wsutil {
     }
 
     // ReadData reads the next data message from rw.
-    pub async fn read_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, s: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
+    pub async fn read_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, state: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
         let mut data: Vec<u8> = Vec::new();
         let mut op = ws::OP_CONTINUATION;
         loop {
-            let h = ws::read_header(rw).await?;
-            let mut payload = read_payload(rw, h.length).await?;
-            if h.masked {
-                ws::cipher(&mut payload, h.mask, 0);
+            let header = ws::read_header(rw).await?;
+            let mut payload = read_payload(rw, header.length).await?;
+            if header.masked {
+                ws::cipher(&mut payload, header.mask, 0);
             }
-            if h.op_code.is_control() {
-                answer_control(rw, s, h.op_code, &mut payload).await?;
+            if header.op_code.is_control() {
+                answer_control(rw, state, header.op_code, &mut payload).await?;
                 continue;
             }
-            if h.op_code != ws::OP_CONTINUATION {
-                op = h.op_code;
+            if header.op_code != ws::OP_CONTINUATION {
+                op = header.op_code;
             }
             data.extend_from_slice(&payload);
-            if h.fin {
+            if header.fin {
                 return Ok((data, op));
             }
         }
@@ -195,14 +195,14 @@ pub mod wsutil {
     // Answers a control frame read by ReadData: pongs a ping, fails on close.
     async fn answer_control<W: tokio::io::AsyncWrite + Unpin>(
         writer: &mut W,
-        s: ws::State,
+        state: ws::State,
         op: ws::OpCode,
         payload: &mut [u8],
     ) -> Result<()> {
         match op {
             ws::OP_PING => {
                 let mut out = Vec::new();
-                write_frame(&mut out, s, ws::OP_PONG, payload);
+                write_frame(&mut out, state, ws::OP_PONG, payload);
                 writer.write_all(&out).await?;
             }
             ws::OP_CLOSE => {
@@ -227,9 +227,9 @@ pub mod wsutil {
     }
 
     // WriteMessage writes a single frame with payload p.
-    pub async fn write_message<W: tokio::io::AsyncWrite + Unpin>(writer: &mut W, s: ws::State, op: ws::OpCode, mut p: Vec<u8>) -> Result<()> {
-        let mut out = Vec::with_capacity(p.len() + ws::MAX_HEADER_SIZE);
-        write_frame(&mut out, s, op, &mut p);
+    pub async fn write_message<W: tokio::io::AsyncWrite + Unpin>(writer: &mut W, state: ws::State, op: ws::OpCode, mut payload: Vec<u8>) -> Result<()> {
+        let mut out = Vec::with_capacity(payload.len() + ws::MAX_HEADER_SIZE);
+        write_frame(&mut out, state, op, &mut payload);
         writer.write_all(&out).await?;
         Ok(())
     }
@@ -238,26 +238,26 @@ pub mod wsutil {
 pub(crate) fn grid_log_if(ctx: &Ctx, error: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = error.as_err() {
-        logger::log_if(ctx, "grid", e, &[]);
+    if let Some(cause) = error.as_err() {
+        logger::log_if(ctx, "grid", cause, &[]);
     }
 }
 
 pub(crate) fn grid_log_if_not(ctx: &Ctx, error: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = error.as_err() {
+    if let Some(cause) = error.as_err() {
         // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
-        let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|s| s3lite_errkit::ErrText(s)).collect();
-        logger::log_if_not(ctx, "grid", Some(e), &s3lite_errkit::as_matchers(&texts));
+        let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|text| s3lite_errkit::ErrText(text)).collect();
+        logger::log_if_not(ctx, "grid", Some(cause), &s3lite_errkit::as_matchers(&texts));
     }
 }
 
 pub(crate) fn grid_log_once_if(ctx: &Ctx, error: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(e) = error.as_err() {
-        logger::log_once_if(ctx, "grid", e, id, &[]);
+    if let Some(cause) = error.as_err() {
+        logger::log_once_if(ctx, "grid", cause, id, &[]);
     }
 }
 

@@ -7,11 +7,11 @@
 
 /// The message of a panic payload: the text of a `&str` or `String` payload, `"non-string panic payload"` otherwise.
 pub fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
-    if let Some(s) = payload.downcast_ref::<&str>() {
-        return (*s).to_string();
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        return (*text).to_string();
     }
-    if let Some(s) = payload.downcast_ref::<String>() {
-        return s.clone();
+    if let Some(text) = payload.downcast_ref::<String>() {
+        return text.clone();
     }
     "non-string panic payload".to_string()
 }

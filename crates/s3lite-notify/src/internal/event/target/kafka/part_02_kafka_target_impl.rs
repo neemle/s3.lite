@@ -55,7 +55,7 @@ impl KafkaTarget {
     }
 
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     pub fn is_active(&self) -> Result<bool> {
@@ -86,7 +86,7 @@ impl KafkaTarget {
 
     fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
         match self.producer.lock().unwrap().clone() {
-            Some(p) => Ok(p),
+            Some(value) => Ok(value),
             None => Err(store::StoreError::NotConnected.into()),
         }
     }
@@ -168,7 +168,7 @@ impl KafkaTarget {
             }
 
         let producer = match kafka_block(sk::Producer::connect(&producer_config(args))) {
-            Ok(p) => p,
+            Ok(value) => value,
             Err(error) => {
                 // a broker that cannot be reached is the normal "target offline" case and not logged
                 if !error.is_connection() {
@@ -246,9 +246,9 @@ fn new_kafka_batch(
 // do not exist anymore and were already sent successfully: a missing item is None, not an error.
 fn existing_only<T>(read: Result<T>) -> Result<Option<T>> {
     match read {
-        Ok(v) => Ok(Some(v)),
-        Err(e) if crate::pkg::os::is_not_exist(&e) => Ok(None),
-        Err(e) => Err(e),
+        Ok(value) => Ok(Some(value)),
+        Err(error) if crate::pkg::os::is_not_exist(&error) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -263,6 +263,6 @@ impl store::Target for KafkaTarget {
 
 // isKafkaConnErr - a produce error that means the broker is (still) unavailable.
 pub fn is_kafka_conn_err(err: &Error) -> bool {
-    let s = err.to_string();
-    s.contains("LeaderNotAvailable") || s.contains("Connection error") || s.contains("Retry exceeded deadline")
+    let text = err.to_string();
+    text.contains("LeaderNotAvailable") || text.contains("Connection error") || text.contains("Retry exceeded deadline")
 }

@@ -31,11 +31,11 @@ pub fn new_encoder<W: std::io::Write>(writer: W) -> Encoder<W> {
 
 impl<W: std::io::Write> Encoder<W> {
     /// Encode transmits the data item represented by the argument.
-    pub fn encode_value<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
-        if let Some(bytes) = encode_value(&mut self.go, v) {
+    pub fn encode_value<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<()> {
+        if let Some(bytes) = encode_value(&mut self.go, value) {
             return Ok(self.w.write_all(&bytes?)?);
         }
-        let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {e}"))?;
+        let body = rmp_serde::to_vec_named(value).map_err(|error| anyhow!("gob: encode: {error}"))?;
         if body.len() > MAX_FRAME {
             return Err(anyhow!("gob: encoded message too large"));
         }
@@ -49,13 +49,13 @@ impl<W: std::io::Write> Encoder<W> {
 
 /// A Decoder manages the receipt of type and data information read from the remote side of a connection.
 pub struct Decoder<R: Read> {
-    r: R,
+    reader: R,
     go: GoDecoder,
 }
 
 /// NewDecoder returns a new decoder that reads from the reader.
 pub fn new_decoder<R: Read>(reader: R) -> Decoder<R> {
-    Decoder { r: reader, go: GoDecoder::new() }
+    Decoder { reader, go: GoDecoder::new() }
 }
 
 /// The end of the input after `got` bytes of a frame header: a clean EOF between frames, else an unexpected one.
@@ -68,33 +68,33 @@ impl<R: Read> Decoder<R> {
         let mut hdr = [0u8; 4];
         let mut got = 0;
         while got < 4 {
-            let n = self.r.read(&mut hdr[got..])?;
+            let n = self.reader.read(&mut hdr[got..])?;
             if n == 0 {
                 return Err(eof_after(got));
             }
             got += n;
         }
-        let l = u32::from_be_bytes(hdr) as usize;
-        if l > MAX_FRAME {
+        let length = u32::from_be_bytes(hdr) as usize;
+        if length > MAX_FRAME {
             return Err(anyhow!("gob: message too large"));
         }
         // `l` is the sender's claim (up to maxFrame): the buffer grows only as bytes arrive
-        s3lite_rt::bounded::read_exact_vec(&mut self.r, l).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+        s3lite_rt::bounded::read_exact_vec(&mut self.reader, length).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::UnexpectedEof {
                 anyhow!("unexpected EOF")
             } else {
-                Error::from(e)
+                Error::from(error)
             }
         })
     }
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).
     pub fn decode_value<T: DeserializeOwned>(&mut self) -> Result<T> {
-        if let Some(v) = decode_value::<T, R>(&mut self.go, &mut self.r) {
-            return v;
+        if let Some(value) = decode_value::<T, R>(&mut self.go, &mut self.reader) {
+            return value;
         }
         let body = self.read_frame()?;
-        rmp_serde::from_slice::<T>(&body).map_err(|e| anyhow!("gob: decode: {e}"))
+        rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))
     }
 
 }
@@ -111,15 +111,15 @@ mod tests {
     fn roundtrip() {
         let mut buffer: Vec<u8> = Vec::new();
         {
-            let mut e = new_encoder(&mut buffer);
-            e.encode_value(&HashMap::from([("a".to_string(), vec![1u8, 2])])).unwrap();
-            e.encode_value(&HashMap::from([("b".to_string(), vec![3u8])])).unwrap();
+            let mut encoder = new_encoder(&mut buffer);
+            encoder.encode_value(&HashMap::from([("a".to_string(), vec![1u8, 2])])).unwrap();
+            encoder.encode_value(&HashMap::from([("b".to_string(), vec![3u8])])).unwrap();
         }
-        let mut d = new_decoder(std::io::Cursor::new(buffer));
-        let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();
-        assert_eq!(m["a"], vec![1, 2]);
-        let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();
-        assert_eq!(m["b"], vec![3]);
-        assert!(d.decode_value::<HashMap<String, Vec<u8>>>().is_err());
+        let mut decoder = new_decoder(std::io::Cursor::new(buffer));
+        let map: HashMap<String, Vec<u8>> = decoder.decode_value().unwrap();
+        assert_eq!(map["a"], vec![1, 2]);
+        let map: HashMap<String, Vec<u8>> = decoder.decode_value().unwrap();
+        assert_eq!(map["b"], vec![3]);
+        assert!(decoder.decode_value::<HashMap<String, Vec<u8>>>().is_err());
     }
 }

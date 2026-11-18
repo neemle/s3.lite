@@ -4,13 +4,13 @@
 /// The index into the sorted partition list a message with `key` goes to.
 pub fn hash_partition(key: &[u8], partitions: usize) -> usize {
     assert!(partitions > 0, "a topic has at least one partition");
-    let mut h: u32 = 0x811c_9dc5;
-    for b in key {
-        h ^= u32::from(*b);
-        h = h.wrapping_mul(0x0100_0193);
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in key {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
     }
-    let r = i64::from(h as i32) % partitions as i64;
-    r.unsigned_abs() as usize
+    let remainder = i64::from(hash as i32) % partitions as i64;
+    remainder.unsigned_abs() as usize
 }
 
 #[cfg(test)]

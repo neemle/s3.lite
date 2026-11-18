@@ -43,26 +43,26 @@ fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<A
         Obj(AmqpUriObj),
     }
     Ok(match Repr::deserialize(de)? {
-        Repr::Str(s) => s,
-        Repr::Obj(o) => amqp_uri_string(&o),
+        Repr::Str(text) => text,
+        Repr::Obj(object) => amqp_uri_string(&object),
     })
 }
 
 /// amqpURIString is amqp091.URI.String(): guest/guest and the default port of the scheme are left out, the default
 /// vhost "/" is the path "/".
-fn amqp_uri_string(o: &AmqpUriObj) -> String {
-    let AmqpUriObj { scheme, host, port, username, password, vhost } = o;
+fn amqp_uri_string(object: &AmqpUriObj) -> String {
+    let AmqpUriObj { scheme, host, port, username, password, vhost } = object;
     let port = *port;
     if scheme.is_empty() && host.is_empty() {
         return String::new(); // the zero URI of a target that was never configured
     }
-    let Ok(mut u) = url::Url::parse(&format!("{scheme}://{host}")) else {
+    let Ok(mut url) = url::Url::parse(&format!("{scheme}://{host}")) else {
         return String::new();
     };
     if username != "guest" || password != "guest" {
-        let _ = u.set_username(username);
+        let _ = url.set_username(username);
         if password != "guest" {
-            let _ = u.set_password(Some(password));
+            let _ = url.set_password(Some(password));
         }
     }
     let default_port = match scheme.as_str() {
@@ -71,20 +71,20 @@ fn amqp_uri_string(o: &AmqpUriObj) -> String {
         _ => None,
     };
     if default_port != Some(port) && port > 0 && port <= u16::MAX as i64 {
-        let _ = u.set_port(Some(port as u16));
+        let _ = url.set_port(Some(port as u16));
     }
-    u.set_path(if vhost == "/" || vhost.is_empty() { "/" } else { vhost });
-    u.to_string()
+    url.set_path(if vhost == "/" || vhost.is_empty() { "/" } else { vhost });
+    url.to_string()
 }
 /// amqpDialURI - amqp091.Dial parses the URL with ParseURI: an empty path is the default vhost "/" (lapin keeps it empty,
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
 fn amqp_dial_uri(url: &str) -> lapin::uri::AMQPUri {
-    let mut u = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
-    if u.vhost.is_empty() {
-        u.vhost = "/".to_string();
+    let mut uri = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
+    if uri.vhost.is_empty() {
+        uri.vhost = "/".to_string();
     }
-    u
+    uri
 }
 
 #[cfg(feature = "amqp")]
@@ -95,8 +95,8 @@ pub type AmqpChannel = lapin::Channel;
 // err == amqp091.ErrClosed || net.OpError "use of closed network connection"
 #[cfg(feature = "amqp")]
 fn is_amqp_closed_err(err: &Error) -> bool {
-    let s = err.to_string();
-    s.contains("closed") || s.contains("use of closed network connection")
+    let text = err.to_string();
+    text.contains("closed") || text.contains("use of closed network connection")
 }
 
 // Opens a connection to the broker.
@@ -193,7 +193,7 @@ impl AMQPArgs {
         }
         // amqp091.ParseURI(a.URL.String())
         #[cfg(feature = "amqp")]
-        lapin::uri::AMQPUri::from_str(&self.url).map_err(|e| anyhow!("{e}"))?;
+        lapin::uri::AMQPUri::from_str(&self.url).map_err(|error| anyhow!("{error}"))?;
         #[cfg(not(feature = "amqp"))]
         validate_amqp_url_without_client(&self.url)?;
         if self.queue_dir != ""
@@ -234,7 +234,7 @@ impl AMQPTarget {
 
     // Store returns any underlying store if set.
     pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
-        self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
+        self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
@@ -263,7 +263,7 @@ impl AMQPTarget {
         }
 
         let connection = match dial_amqp(&self.args.url) {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) if xnet::is_conn_refused_err(&error) => return Err(store::StoreError::NotConnected.into()),
             Err(error) => return Err(error),
         };
@@ -371,9 +371,9 @@ impl AMQPTarget {
         self.init()?;
         let (ch, confirms) = self.channel()?;
         // defer ch.Close()
-        let r = self.send(event_data, &ch, confirms);
+        let result = self.send(event_data, &ch, confirms);
         let _ = amqp_block(ch.close(200, "OK".into()));
-        r
+        result
     }
 
     // SendFromStore - reads an event from store and sends it to AMQP091.
@@ -382,15 +382,15 @@ impl AMQPTarget {
 
         let (ch, confirms) = self.channel()?;
         // defer ch.Close()
-        let r = self.send_stored(&key, &ch, confirms);
+        let result = self.send_stored(&key, &ch, confirms);
         let _ = amqp_block(ch.close(200, "OK".into()));
-        r
+        result
     }
 
     fn send_stored(&self, key: &store::Key, ch: &AmqpChannel, confirms: bool) -> Result<()> {
         let queue = self.store.as_ref().unwrap();
         let event_data = match queue.get_value(key) {
-            Ok(v) => v,
+            Ok(value) => value,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and wouldve been already been sent successfully.
             Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
@@ -418,7 +418,7 @@ impl AMQPTarget {
 
     pub fn init_amqp(&self) -> Result<()> {
         let connection = match dial_amqp(&self.args.url) {
-            Ok(c) => c,
+            Ok(value) => value,
             Err(error) => {
                 if xnet::is_conn_refused_err(&error) || xnet::is_conn_reset_err(&error) {
                     (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);

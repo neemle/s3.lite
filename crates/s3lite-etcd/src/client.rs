@@ -18,7 +18,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 async fn bounded<T>(fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     match tokio::time::timeout(CALL_TIMEOUT, fut).await {
-        Ok(r) => r,
+        Ok(value) => value,
         Err(_) => Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
     }
 }
@@ -103,13 +103,13 @@ impl EtcdClient {
     pub async fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let full = self.full(key);
         let kvs = bounded(self.backend.range(full.clone(), false, false)).await?;
-        Ok(kvs.into_iter().find(|(k, _)| *k == full).map(|(_, v)| v))
+        Ok(kvs.into_iter().find(|(k, _)| *k == full).map(|(_, value)| value))
     }
 
     /// The keys below `prefix` with their values (empty values with `keys_only`).
     pub async fn get_prefix(&self, prefix: &str, keys_only: bool) -> Result<Vec<KeyValue>> {
         let kvs = bounded(self.backend.range(self.full(prefix), true, keys_only)).await?;
-        Ok(kvs.into_iter().map(|(k, v)| KeyValue { key: self.strip(&k), value: v }).collect())
+        Ok(kvs.into_iter().map(|(k, value)| KeyValue { key: self.strip(&k), value }).collect())
     }
 
     /// Writes a key, attached to `lease` when given (the key goes away with the lease).
@@ -193,8 +193,8 @@ impl Drop for EtcdLock {
         let revoke = async move {
             let _ = tokio::time::timeout(Duration::from_secs(5), client.revoke(lease)).await;
         };
-        if let Ok(h) = tokio::runtime::Handle::try_current() {
-            h.spawn(revoke);
+        if let Ok(runtime_handle) = tokio::runtime::Handle::try_current() {
+            runtime_handle.spawn(revoke);
         }
     }
 }

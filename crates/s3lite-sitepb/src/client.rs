@@ -24,7 +24,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// or is completed with it) and over plain HTTP/2 (prior knowledge) otherwise. The connection is made with the first call.
 pub fn dial(host_port: &str, secure: bool, tls: Option<Arc<rustls::ClientConfig>>, key: &str, secret: &str) -> anyhow::Result<Rpc> {
     let authority: http::uri::Authority = host_port.parse().with_context(|| format!("bad peer address {host_port}"))?;
-    let name = rustls::pki_types::ServerName::try_from(authority.host().trim_matches(['[', ']']).to_string()).map_err(|e| anyhow!("bad peer name {host_port}: {e}"))?;
+    let name = rustls::pki_types::ServerName::try_from(authority.host().trim_matches(['[', ']']).to_string()).map_err(|error| anyhow!("bad peer name {host_port}: {error}"))?;
     let tls = match (secure, tls) {
         (true, Some(config)) => Some(tokio_rustls::TlsConnector::from(with_h2(config))),
         (true, None) => return Err(anyhow!("no TLS configuration for the https peer {host_port}")),
@@ -57,7 +57,7 @@ fn typed(channel: Channel, key: &str, secret: &str) -> Rpc {
 }
 
 fn with_h2(config: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
-    if config.alpn_protocols.iter().any(|p| p == b"h2") {
+    if config.alpn_protocols.iter().any(|protocol| protocol == b"h2") {
         return config;
     }
     let mut config = (*config).clone();

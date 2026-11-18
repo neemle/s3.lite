@@ -6,202 +6,202 @@ use super::*;
 
 impl Connection {
 
-    pub(crate) async fn handle_pong(&self, ctx: &Ctx, mut m: Message) {
+    pub(crate) async fn handle_pong(&self, ctx: &Ctx, mut message: Message) {
         let mut pong = PongMsg::default();
-        let error = pong.unmarshal_msg(m.payload.as_deref().unwrap_or(&[])).map(|_| ());
-        if let Some(p) = m.payload.take() {
-            put_byte_buffer(p);
+        let error = pong.unmarshal_msg(message.payload.as_deref().unwrap_or(&[])).map(|_| ());
+        if let Some(payload) = message.payload.take() {
+            put_byte_buffer(payload);
         }
-        m.payload = None;
+        message.payload = None;
 
-        if m.mux_id == 0 {
+        if message.mux_id == 0 {
             self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
-            let since = SystemTime::now().duration_since(pong.t).unwrap_or(Duration::ZERO);
+            let since = SystemTime::now().duration_since(pong.time).unwrap_or(Duration::ZERO);
             self.last_ping_dur.store(since.as_nanos() as i64, Ordering::SeqCst);
             return;
         }
         grid_log_if(ctx, error);
-        if m.mux_id == 0 {
+        if message.mux_id == 0 {
             self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
             return;
         }
-        match self.outgoing.load(&m.mux_id) { Some(v) => {
-            v.pong(pong);
+        match self.outgoing.load(&message.mux_id) { Some(mux_client) => {
+            mux_client.pong(pong);
         } _ => {
             // We don't care if the client was removed in the meantime,
             // but we send a disconnect message to the server just in case.
-            grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: m.mux_id, ..Default::default() }, None).await);
+            grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
         }}
     }
 
-    pub(crate) async fn handle_ping(&self, ctx: &Ctx, m: Message) {
+    pub(crate) async fn handle_ping(&self, ctx: &Ctx, message: Message) {
         let mut ping = PingMsg::default();
-        if m.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
-            let r = ping.unmarshal_msg(m.payload.as_deref().unwrap()).map(|_| ());
-            if let Err(error) = r {
+        if message.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
+            let result = ping.unmarshal_msg(message.payload.as_deref().unwrap()).map(|_| ());
+            if let Err(error) = result {
                 grid_log_if(ctx, error);
             }
         }
         // c.queueMsg will reuse m.Payload
 
-        if m.mux_id == 0 {
-            grid_log_if(ctx, self.queue_msg(m, Some(&PongMsg { t: ping.t, ..Default::default() })).await);
+        if message.mux_id == 0 {
+            grid_log_if(ctx, self.queue_msg(message, Some(&PongMsg { time: ping.time, ..Default::default() })).await);
             return;
         }
         // Single calls do not support pinging.
-        match self.in_stream.load(&m.mux_id) { Some(v) => {
-            let mut pong = v.ping(m.seq);
-            pong.t = ping.t;
-            grid_log_if(ctx, self.queue_msg(m, Some(&pong)).await);
+        match self.in_stream.load(&message.mux_id) { Some(mux_server) => {
+            let mut pong = mux_server.ping(message.seq);
+            pong.time = ping.time;
+            grid_log_if(ctx, self.queue_msg(message, Some(&pong)).await);
         } _ => {
-            let pong = PongMsg { not_found: true, t: ping.t, ..Default::default() };
-            grid_log_if(ctx, self.queue_msg(m, Some(&pong)).await);
+            let pong = PongMsg { not_found: true, time: ping.time, ..Default::default() };
+            grid_log_if(ctx, self.queue_msg(message, Some(&pong)).await);
         }}
     }
 
-    pub(crate) fn handle_disconnect_client_mux(&self, m: Message) {
-        if let Some(v) = self.outgoing.load(&m.mux_id) {
-            if m.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
-                v.error(RemoteErr(String::from_utf8_lossy(m.payload.as_deref().unwrap_or(&[])).to_string()));
+    pub(crate) fn handle_disconnect_client_mux(&self, message: Message) {
+        if let Some(mux_client) = self.outgoing.load(&message.mux_id) {
+            if message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
+                mux_client.error(RemoteErr(String::from_utf8_lossy(message.payload.as_deref().unwrap_or(&[])).to_string()));
             } else {
-                v.error(ERR_DISCONNECTED.clone());
+                mux_client.error(ERR_DISCONNECTED.clone());
             }
             return;
         }
-        if let Some(p) = m.payload {
-            put_byte_buffer(p);
+        if let Some(payload) = message.payload {
+            put_byte_buffer(payload);
         }
     }
 
-    pub(crate) fn handle_disconnect_server_mux(&self, mut m: Message) {
+    pub(crate) fn handle_disconnect_server_mux(&self, mut message: Message) {
         if DEBUG_PRINT {
-            println!("{} Disconnect server mux: {}", self.local, m.mux_id);
+            println!("{} Disconnect server mux: {}", self.local, message.mux_id);
         }
-        if let Some(p) = m.payload.take() {
-            put_byte_buffer(p);
+        if let Some(payload) = message.payload.take() {
+            put_byte_buffer(payload);
         }
-        m.payload = None;
-        if let Some(v) = self.in_stream.load(&m.mux_id) {
-            v.close();
+        message.payload = None;
+        if let Some(mux_server) = self.in_stream.load(&message.mux_id) {
+            mux_server.close();
         }
     }
 
-    pub(crate) fn handle_unblock_cl_mux(&self, mut m: Message) {
-        if let Some(p) = m.payload.take() {
-            put_byte_buffer(p);
+    pub(crate) fn handle_unblock_cl_mux(&self, mut message: Message) {
+        if let Some(payload) = message.payload.take() {
+            put_byte_buffer(payload);
         }
-        m.payload = None;
-        let Some(v) = self.outgoing.load(&m.mux_id) else {
+        message.payload = None;
+        let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
             if DEBUG_PRINT {
-                println!("{} Unblock: Unknown Mux: {}", self.local, m.mux_id);
+                println!("{} Unblock: Unknown Mux: {}", self.local, message.mux_id);
             }
             // We can expect to receive unblocks for closed muxes
             return;
         };
-        v.unblock_send(m.seq);
+        mux_client.unblock_send(message.seq);
     }
 
-    pub(crate) fn handle_unblock_srv_mux(&self, mut m: Message) {
-        if let Some(p) = m.payload.take() {
-            put_byte_buffer(p);
+    pub(crate) fn handle_unblock_srv_mux(&self, mut message: Message) {
+        if let Some(payload) = message.payload.take() {
+            put_byte_buffer(payload);
         }
-        m.payload = None;
-        if let Some(v) = self.in_stream.load(&m.mux_id) {
-            v.unblock_send(m.seq);
+        message.payload = None;
+        if let Some(mux_server) = self.in_stream.load(&message.mux_id) {
+            mux_server.unblock_send(message.seq);
             return;
         }
         // We can expect to receive unblocks for closed muxes
         if DEBUG_PRINT {
-            println!("{} Unblock: Unknown Mux: {}", self.local, m.mux_id);
+            println!("{} Unblock: Unknown Mux: {}", self.local, message.mux_id);
         }
     }
 
-    pub(crate) async fn handle_mux_client_msg(&self, ctx: &Ctx, mut m: Message) {
-        let Some(v) = self.in_stream.load(&m.mux_id) else {
+    pub(crate) async fn handle_mux_client_msg(&self, ctx: &Ctx, mut message: Message) {
+        let Some(mux_server) = self.in_stream.load(&message.mux_id) else {
             if DEBUG_PRINT {
-                println!("{} OpMuxClientMsg: Unknown Mux: {}", self.local, m.mux_id);
+                println!("{} OpMuxClientMsg: Unknown Mux: {}", self.local, message.mux_id);
             }
-            grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: m.mux_id, ..Default::default() }, None).await);
-            if let Some(p) = m.payload.take() {
-                put_byte_buffer(p);
+            grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
+            if let Some(payload) = message.payload.take() {
+                put_byte_buffer(payload);
             }
             return;
         };
-        v.message(m);
+        mux_server.message(message);
     }
 
-    pub(crate) fn handle_response(&self, mut m: Message) {
+    pub(crate) fn handle_response(&self, mut message: Message) {
         if DEBUG_PRINT {
-            println!("{} Got mux response: {}", self.local, m);
+            println!("{} Got mux response: {}", self.local, message);
         }
-        let Some(v) = self.outgoing.load(&m.mux_id) else {
+        let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
             if DEBUG_REQS {
-                println!("{} {} Got response for unknown mux", m.mux_id, self.string());
+                println!("{} {} Got response for unknown mux", message.mux_id, self.string());
             }
-            if let Some(p) = m.payload.take() {
-                put_byte_buffer(p);
+            if let Some(payload) = message.payload.take() {
+                put_byte_buffer(payload);
             }
             return;
         };
-        if m.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
-            v.response(m.seq, Response { msg: None, err: Some(Error::from(RemoteErr(String::from_utf8_lossy(m.payload.as_deref().unwrap_or(&[])).to_string()))) });
-            if let Some(p) = m.payload.take() {
-                put_byte_buffer(p);
+        if message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
+            mux_client.response(message.seq, Response { msg: None, err: Some(Error::from(RemoteErr(String::from_utf8_lossy(message.payload.as_deref().unwrap_or(&[])).to_string()))) });
+            if let Some(payload) = message.payload.take() {
+                put_byte_buffer(payload);
             }
         } else {
-            v.response(m.seq, Response { msg: m.payload.take(), err: None });
+            mux_client.response(message.seq, Response { msg: message.payload.take(), err: None });
         }
-        v.close();
+        mux_client.close();
         if DEBUG_REQS {
-            println!("{} {} handleResponse: closing mux", m.mux_id, self.string());
+            println!("{} {} handleResponse: closing mux", message.mux_id, self.string());
         }
     }
 
-    pub(crate) async fn handle_mux_server_msg(&self, ctx: &Ctx, mut m: Message) {
+    pub(crate) async fn handle_mux_server_msg(&self, ctx: &Ctx, mut message: Message) {
         if DEBUG_PRINT {
-            println!("{} Got mux msg: {}", self.local, m);
+            println!("{} Got mux msg: {}", self.local, message);
         }
-        let Some(v) = self.outgoing.load(&m.mux_id) else {
-            if m.flags & FLAG_EOF == Flags(0) {
-                grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: m.mux_id, ..Default::default() }, None).await);
+        let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
+            if message.flags & FLAG_EOF == Flags(0) {
+                grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
             }
-            if let Some(p) = m.payload.take() {
-                put_byte_buffer(p);
+            if let Some(payload) = message.payload.take() {
+                put_byte_buffer(payload);
             }
             return;
         };
-        if m.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
-            self.fail_outgoing_mux(&v, &mut m);
+        if message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
+            self.fail_outgoing_mux(&mux_client, &mut message);
             return;
         }
         // Return payload.
-        if m.payload.is_some() {
-            v.response(m.seq, Response { msg: m.payload.take(), err: None });
+        if message.payload.is_some() {
+            mux_client.response(message.seq, Response { msg: message.payload.take(), err: None });
         }
         // Close when EOF.
-        if m.flags & FLAG_EOF != Flags(0) {
-            self.close_outgoing_mux_on_eof(&v, m.mux_id);
+        if message.flags & FLAG_EOF != Flags(0) {
+            self.close_outgoing_mux_on_eof(&mux_client, message.mux_id);
         }
     }
 
     // The server answered with an error: hand it to the waiting caller and drop the mux.
-    fn fail_outgoing_mux(&self, v: &Arc<MuxClient>, m: &mut Message) {
-        let rerr = RemoteErr(String::from_utf8_lossy(m.payload.as_deref().unwrap_or(&[])).to_string());
-        v.response(m.seq, Response { msg: None, err: Some(Error::from(rerr.clone())) });
-        v.cancel_fn.cancel_with_cause(Some(Error::from(rerr)));
-        if let Some(p) = m.payload.take() {
-            put_byte_buffer(p);
+    fn fail_outgoing_mux(&self, mux_client: &Arc<MuxClient>, message: &mut Message) {
+        let rerr = RemoteErr(String::from_utf8_lossy(message.payload.as_deref().unwrap_or(&[])).to_string());
+        mux_client.response(message.seq, Response { msg: None, err: Some(Error::from(rerr.clone())) });
+        mux_client.cancel_fn.cancel_with_cause(Some(Error::from(rerr)));
+        if let Some(payload) = message.payload.take() {
+            put_byte_buffer(payload);
         }
-        v.close();
-        self.outgoing.delete(&m.mux_id);
+        mux_client.close();
+        self.outgoing.delete(&message.mux_id);
     }
 
-    fn close_outgoing_mux_on_eof(&self, v: &Arc<MuxClient>, mux_id: u64) {
+    fn close_outgoing_mux_on_eof(&self, mux_client: &Arc<MuxClient>, mux_id: u64) {
         // We must obtain the lock before closing
         // Otherwise others may pick up the error before close is called.
         {
-            let mut state = v.resp_mu.lock();
-            v.close_locked(&mut state);
+            let mut state = mux_client.resp_mu.lock();
+            mux_client.close_locked(&mut state);
         }
         if DEBUG_REQS {
             println!("{} {} handleMuxServerMsg: DELETING MUX", mux_id, self.string());
@@ -221,12 +221,12 @@ impl Connection {
         if DEBUG_PRINT {
             println!("deleteMux: disconnect incoming mux {mux_id}");
         }
-        let (v, loaded) = self.in_stream.load_and_delete(&mux_id);
-        let Some(v) = v.filter(|_| loaded) else {
+        let (mux_server, loaded) = self.in_stream.load_and_delete(&mux_id);
+        let Some(mux_server) = mux_server.filter(|_| loaded) else {
             return;
         };
         self.queue_mux_op(&self.ctx, OP_DISCONNECT_CLIENT_MUX, mux_id).await;
-        v.close();
+        mux_server.close();
     }
 
     // Queues a message without payload for the mux; failing to is logged.
@@ -238,14 +238,14 @@ impl Connection {
         if DEBUG_PRINT {
             println!("deleteMux: disconnect outgoing mux {mux_id}");
         }
-        let (v, loaded) = self.outgoing.load_and_delete(&mux_id);
-        let Some(v) = v.filter(|_| loaded) else {
+        let (mux_client, loaded) = self.outgoing.load_and_delete(&mux_id);
+        let Some(mux_client) = mux_client.filter(|_| loaded) else {
             return;
         };
         if DEBUG_REQS {
             println!("{} {} deleteMux: DELETING MUX", mux_id, self.string());
         }
-        v.close();
+        mux_client.close();
         self.queue_mux_op(&self.ctx, OP_DISCONNECT_SERVER_MUX, mux_id).await;
     }
 
@@ -260,7 +260,7 @@ impl Connection {
         let last_conn = (*self.last_connect.lock()).unwrap_or(SystemTime::UNIX_EPOCH);
         let ping_ms = self.last_ping_dur.load(Ordering::SeqCst) as f64 / 1_000_000f64;
         let last_pong = self.last_pong.load(Ordering::SeqCst);
-        let mut m = crate::admin_types::RPCMetrics {
+        let mut metrics = crate::admin_types::RPCMetrics {
             collected_at: SystemTime::now(),
             connected: connection,
             disconnected: 1 - connection,
@@ -278,16 +278,16 @@ impl Connection {
             max_ping_dur_ms: ping_ms,
             ..Default::default()
         };
-        m.by_destination = HashMap::from([(self.remote_host.clone(), m.clone())]);
-        m
+        metrics.by_destination = HashMap::from([(self.remote_host.clone(), metrics.clone())]);
+        metrics
     }
 
-    pub fn debug_msg(&self, d: DebugMsg, args: &[DebugArg]) {
+    pub fn debug_msg(&self, debug_message: DebugMsg, args: &[DebugArg]) {
         if DEBUG_PRINT {
-            println!("debug: sending message {} {:?}", d, args.len());
+            println!("debug: sending message {} {:?}", debug_message, args.len());
         }
 
-        match d {
+        match debug_message {
             DEBUG_SHUTDOWN => {
                 self.update_state(STATE_SHUTDOWN);
             }
@@ -303,9 +303,9 @@ impl Connection {
             }
             DEBUG_IS_OUTGOING_CLOSED => self.debug_is_outgoing_closed(args),
             DEBUG_BLOCK_INBOUND_MESSAGES => {
-                let mut g = self.conn_mu.lock();
-                if let Some(DebugArg::Chan(a)) = args.first() {
-                    g.block_messages = Some(a.clone());
+                let mut connection_state = self.conn_mu.lock();
+                if let Some(DebugArg::Chan(channel)) = args.first() {
+                    connection_state.block_messages = Some(channel.clone());
                 }
             }
             _ => {}
@@ -313,19 +313,19 @@ impl Connection {
     }
 
     fn debug_kill_conn(&self, which: &str) {
-        let g = self.conn_mu.lock();
-        if let Some(c) = &g.debug_in_conn {
+        let connection_state = self.conn_mu.lock();
+        if let Some(connection) = &connection_state.debug_in_conn {
             if DEBUG_PRINT {
                 println!("debug: closing {which} connection");
             }
-            c.close();
+            connection.close();
         }
     }
 
     fn debug_set_conn_ping(&self, args: &[DebugArg]) {
-        let mut g = self.conn_mu.lock();
-        g.conn_ping_interval = duration_arg(args);
-        if g.conn_ping_interval < Duration::from_secs(1) {
+        let mut connection_state = self.conn_mu.lock();
+        connection_state.conn_ping_interval = duration_arg(args);
+        if connection_state.conn_ping_interval < Duration::from_secs(1) {
             panic!("CONN ping interval too low");
         }
     }
@@ -341,7 +341,7 @@ impl Connection {
     // params: muxID uint64, isClosed func(bool)
     fn debug_is_outgoing_closed(&self, args: &[DebugArg]) {
         let mux_id = match args.first() {
-            Some(DebugArg::U64(v)) => *v,
+            Some(DebugArg::U64(value)) => *value,
             _ => 0,
         };
         let response = match args.get(1) {
@@ -363,7 +363,7 @@ impl Connection {
 // The Duration among the debug arguments; zero when absent.
 fn duration_arg(args: &[DebugArg]) -> Duration {
     match args.first() {
-        Some(DebugArg::Duration(d)) => *d,
+        Some(DebugArg::Duration(duration)) => *duration,
         _ => Duration::ZERO,
     }
 }

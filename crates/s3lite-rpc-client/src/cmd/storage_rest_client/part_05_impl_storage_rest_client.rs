@@ -52,7 +52,7 @@ impl StorageRESTClient {
 
         let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
             Err(error) => return Err(to_storage_err(error)),
-            Ok(r) => r,
+            Ok(value) => value,
         };
 
         let mut dec = msgp_new_reader(&mut resp_reader).await?;
@@ -60,7 +60,7 @@ impl StorageRESTClient {
         let verify_resp: CheckPartsResp = match msgp_decode(&mut dec) {
             // verifyResp.DecodeMsg(dec)
             Err(error) => return Err(to_storage_err(error.into())),
-            Ok(v) => v,
+            Ok(value) => value,
         };
         read_msgp_reader_pool_put(Some(dec));
 
@@ -94,7 +94,7 @@ impl StorageRESTClient {
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_STAT_INFO_FILE, RestReq::query(values)).await?;
         let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
             Err(error) => return Err(to_storage_err(error)),
-            Ok(r) => r,
+            Ok(value) => value,
         };
         let mut reader = msgp_new_reader(&mut resp_reader).await?;
         let stat = decode_stat_infos(&mut reader);
@@ -142,11 +142,11 @@ fn storage_health_check(
         Box::pin(async move {
             let _cancel = cancel; // cancelled (dropped) when the probe ends
             let (resp_body, error) = match hc.call(&ctx.to_token(), STORAGE_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
-                Ok(b) => (Some(b), None),
-                Err(e) => (None, Some(e)),
+                Ok(body) => (Some(body), None),
+                Err(error) => (None, Some(error)),
             };
-            xhttp::drain_body(resp_body.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-            error.is_none_or(|e| to_storage_err(e).to_string() != StorageError::DiskNotFound.to_string())
+            xhttp::drain_body(resp_body.map(|body| body as Box<dyn xioutil::IoReadCloser>));
+            error.is_none_or(|inner| to_storage_err(inner).to_string() != StorageError::DiskNotFound.to_string())
         })
     })
 }
@@ -157,12 +157,12 @@ pub fn new_storage_rest_client(endpoint: Endpoint, health_check: bool, gm: &grid
     // path.Join(storageRESTPrefix, endpoint.Path, storageRESTVersion)
     server_url.set_path(&path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str(), STORAGE_REST_VERSION]));
 
-    let transport: Arc<dyn rest::RoundTripper> = host.internode_transport().map(|t| Arc::new(xhttp::RestAdapter(t)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
+    let transport: Arc<dyn rest::RoundTripper> = host.internode_transport().map(|transport| Arc::new(xhttp::RestAdapter(transport)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
     let mut rest_client = rest::new_client(&server_url, transport.clone(), Some(Arc::from(host.cached_auth_token())));
     if health_check {
         rest_client.health_check_fn = Some(storage_health_check(&server_url, transport, &*host, rest_client.health_check_timeout));
     }
-    let conn = gm.connection(&endpoint.grid_host()).and_then(|c| c.subroute(&endpoint.path)).ok_or_else(|| {
+    let conn = gm.connection(&endpoint.grid_host()).and_then(|connection| connection.subroute(&endpoint.path)).ok_or_else(|| {
         anyhow::anyhow!("unable to find connection for {} in targets: {:?}", endpoint.grid_host(), gm.targets())
     })?;
     let client = StorageRESTClient {
@@ -196,8 +196,8 @@ impl Values {
     pub fn new() -> Values {
         Values(HashMap::new())
     }
-    pub fn set(&mut self, key: &str, v: &str) {
-        self.0.insert(key.to_string(), vec![v.to_string()]);
+    pub fn set(&mut self, key: &str, value: &str) {
+        self.0.insert(key.to_string(), vec![value.to_string()]);
     }
 }
 
@@ -268,7 +268,7 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
     }
     async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let wire = self.host.meta_prefix();
-        let versions = versions.into_iter().map(|v| v.for_wire(wire)).collect();
+        let versions = versions.into_iter().map(|version| version.for_wire(wire)).collect();
         self.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
@@ -293,7 +293,7 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
         self.list_dir(ctx, origvolume, directory, count).await
     }
     async fn read_file(&self, ctx: &Ctx, path: StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        self.read_file(ctx, path, destination, verifier.map(|v| &*v)).await
+        self.read_file(ctx, path, destination, verifier.map(|value| &*value)).await
     }
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
         self.append_file(ctx, volume, path, buffer).await
@@ -339,13 +339,13 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
 // Lifetime erasure for the Box<dyn ..> parameters of the inherent WalkDir/CreateFile (Go has no borrow
 // checker here). The callee only uses the box for the duration of the awaited call.
 pub fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
-    let b: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
+    let boxed: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): see above.
-    unsafe { std::mem::transmute(b) }
+    unsafe { std::mem::transmute(boxed) }
 }
 
-pub(crate) fn erase_reader_lifetime<'a>(r: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
-    let b: Box<dyn tokio::io::AsyncRead + Unpin + Send + 'a> = Box::new(r);
+pub(crate) fn erase_reader_lifetime<'a>(reader: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
+    let boxed: Box<dyn tokio::io::AsyncRead + Unpin + Send + 'a> = Box::new(reader);
     // SAFETY(port): see above.
-    unsafe { std::mem::transmute(b) }
+    unsafe { std::mem::transmute(boxed) }
 }

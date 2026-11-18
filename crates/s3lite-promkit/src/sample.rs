@@ -29,7 +29,7 @@ pub struct Sample {
 
 /// Joins the non-empty parts with `_` (the fully qualified metric name).
 pub fn fq_name(namespace: &str, subsystem: &str, name: &str) -> String {
-    let parts: Vec<&str> = [namespace, subsystem, name].into_iter().filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = [namespace, subsystem, name].into_iter().filter(|part| !part.is_empty()).collect();
     parts.join("_")
 }
 
@@ -54,15 +54,15 @@ impl Sample {
 
     /// Adds label names zipped with label values (extra values or names are ignored).
     pub fn labels<N: AsRef<str>, V: AsRef<str>>(mut self, names: &[N], values: &[V]) -> Sample {
-        for (n, v) in names.iter().zip(values) {
-            self.labels.push((n.as_ref().to_string(), v.as_ref().to_string()));
+        for (n, value) in names.iter().zip(values) {
+            self.labels.push((n.as_ref().to_string(), value.as_ref().to_string()));
         }
         self
     }
 
     /// Adds constant labels from a map.
     pub fn const_labels(mut self, labels: &HashMap<String, String>) -> Sample {
-        self.labels.extend(labels.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.labels.extend(labels.iter().map(|(k, value)| (k.clone(), value.clone())));
         self
     }
 
@@ -84,21 +84,21 @@ impl Sample {
     }
 
     fn to_metric(&self) -> Metric {
-        let mut pairs: Vec<LabelPair> = self.labels.iter().map(|(n, v)| label_pair(n, v)).collect();
-        pairs.sort_by(|a, b| a.name().cmp(b.name()));
-        let mut m = Metric::default();
-        m.set_label(pairs);
+        let mut pairs: Vec<LabelPair> = self.labels.iter().map(|(n, value)| label_pair(n, value)).collect();
+        pairs.sort_by(|left, right| left.name().cmp(right.name()));
+        let mut metric = Metric::default();
+        metric.set_label(pairs);
         match self.kind {
-            Kind::Counter => m.set_counter(counter(self.value)),
-            Kind::Gauge => m.set_gauge(gauge(self.value)),
+            Kind::Counter => metric.set_counter(counter(self.value)),
+            Kind::Gauge => metric.set_gauge(gauge(self.value)),
         }
-        m
+        metric
     }
 }
 
 fn valid_name(text: &str, colon: bool) -> bool {
-    let ok = |c: char| c.is_ascii_alphanumeric() || c == '_' || (colon && c == ':');
-    text.chars().next().is_some_and(|c| !c.is_ascii_digit()) && text.chars().all(ok)
+    let ok = |character: char| character.is_ascii_alphanumeric() || character == '_' || (colon && character == ':');
+    text.chars().next().is_some_and(|character| !character.is_ascii_digit()) && text.chars().all(ok)
 }
 
 fn label_pair(name: &str, value: &str) -> LabelPair {
@@ -108,25 +108,25 @@ fn label_pair(name: &str, value: &str) -> LabelPair {
     lp
 }
 
-fn counter(v: f64) -> Counter {
-    let mut c = Counter::default();
-    c.set_value(v);
-    c
+fn counter(value: f64) -> Counter {
+    let mut counter = Counter::default();
+    counter.set_value(value);
+    counter
 }
 
-fn gauge(v: f64) -> Gauge {
-    let mut g = Gauge::default();
-    g.set_value(v);
-    g
+fn gauge(value: f64) -> Gauge {
+    let mut gauge = Gauge::default();
+    gauge.set_value(value);
+    gauge
 }
 
 /// Groups samples into metric families by name (sorted by name; the help and kind of the first sample win).
 /// Samples that break the naming rules are dropped (see [`Sample::validate`]).
 pub fn families(samples: Vec<Sample>) -> Vec<MetricFamily> {
     let mut by_name: BTreeMap<String, (MetricFamily, Vec<Metric>)> = BTreeMap::new();
-    for s in samples.into_iter().filter(|s| s.validate().is_ok()) {
-        let entry = by_name.entry(s.name.clone()).or_insert_with(|| (new_family(&s), Vec::new()));
-        entry.1.push(s.to_metric());
+    for item in samples.into_iter().filter(|sample| sample.validate().is_ok()) {
+        let entry = by_name.entry(item.name.clone()).or_insert_with(|| (new_family(&item), Vec::new()));
+        entry.1.push(item.to_metric());
     }
     by_name
         .into_values()
@@ -137,11 +137,11 @@ pub fn families(samples: Vec<Sample>) -> Vec<MetricFamily> {
         .collect()
 }
 
-fn new_family(s: &Sample) -> MetricFamily {
+fn new_family(sample: &Sample) -> MetricFamily {
     let mut mf = MetricFamily::default();
-    mf.set_name(s.name.clone());
-    mf.set_help(s.help.clone());
-    mf.set_field_type(match s.kind {
+    mf.set_name(sample.name.clone());
+    mf.set_help(sample.help.clone());
+    mf.set_field_type(match sample.kind {
         Kind::Counter => MetricType::COUNTER,
         Kind::Gauge => MetricType::GAUGE,
     });
@@ -207,12 +207,12 @@ mod tests {
 
     #[test]
     fn families_group_by_name_and_sort_labels() {
-        let s = vec![
+        let batch = vec![
             Sample::gauge("b_total", "B", 2.0).label("z", "1").label("a", "2"),
             Sample::gauge("a_total", "A", 1.0),
             Sample::gauge("b_total", "ignored", 3.0).label("a", "x"),
         ];
-        let f = families(s);
+        let f = families(batch);
         assert_eq!(f.len(), 2);
         assert_eq!(f[0].name(), "a_total");
         assert_eq!(f[1].help(), "B");

@@ -17,7 +17,7 @@ pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // os.IsNotExist
 pub(super) fn is_not_exist(err: &Error) -> bool {
-    err.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    err.downcast_ref::<std::io::Error>().is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
 }
 
 // the suffix for the configured queue dir where the logs will be persisted.

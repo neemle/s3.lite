@@ -77,7 +77,7 @@ impl std::ops::Deref for Shared {
 /// A copy of an `io::Error` that keeps the kind, the OS error code and a [`Shared`] payload (the typed failure of an
 /// `AsyncRead` chain); any other payload is reduced to its text.
 pub fn dup_io(err: &std::io::Error) -> std::io::Error {
-    if let Some(shared) = err.get_ref().and_then(|p| p.downcast_ref::<Shared>()) {
+    if let Some(shared) = err.get_ref().and_then(|inner| inner.downcast_ref::<Shared>()) {
         return std::io::Error::new(err.kind(), shared.clone());
     }
     match err.raw_os_error() {

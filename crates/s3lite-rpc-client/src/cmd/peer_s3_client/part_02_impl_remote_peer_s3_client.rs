@@ -16,7 +16,7 @@ impl RemotePeerS3Client {
         let bi = LIST_BUCKETS_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                grid_conn.as_deref().map(|c| c as &dyn grid::Requester),
+                grid_conn.as_deref().map(|connection| connection as &dyn grid::Requester),
                 options,
             )
             .await;
@@ -28,9 +28,9 @@ impl RemotePeerS3Client {
             Ok(bi) => bi,
         };
         let mut buckets: Vec<BucketInfo> = Vec::with_capacity(bi.value().len());
-        for b in bi.value().iter() {
+        for entry in bi.value().iter() {
             // Go: if b != nil
-            buckets.push(b.clone());
+            buckets.push(entry.clone());
         }
         bi.recycle(); // BucketInfo has no internal pointers, so it's safe to recycle.
         ctx.cancel();
@@ -51,7 +51,7 @@ impl RemotePeerS3Client {
         let response = HEAL_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                connection.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|connection| connection as &dyn grid::Requester),
                 mss,
             )
             .await;
@@ -80,14 +80,14 @@ impl RemotePeerS3Client {
         let vol_info = HEAD_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                connection.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|connection| connection as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
         let vol_info = match vol_info {
             Err(error) => return Err(to_storage_err(error)),
-            Ok(v) => v,
+            Ok(value) => value,
         };
 
         Ok(BucketInfo {
@@ -113,15 +113,15 @@ impl RemotePeerS3Client {
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let r = MAKE_BUCKET_RPC
+        let result = MAKE_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                connection.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|connection| connection as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
-        match r {
+        match result {
             Ok(_) => Ok(()),
             Err(error) => Err(to_storage_err(error)),
         }
@@ -142,15 +142,15 @@ impl RemotePeerS3Client {
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let r = DELETE_BUCKET_RPC
+        let result = DELETE_BUCKET_RPC
             .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                connection.as_deref().map(|c| c as &dyn grid::Requester),
+                connection.as_deref().map(|connection| connection as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
-        match r {
+        match result {
             Ok(_) => Ok(()),
             Err(error) => Err(to_storage_err(error)),
         }
@@ -166,10 +166,10 @@ impl RemotePeerS3Client {
         client.pools.lock().clone()
     }
 
-    pub fn set_pools(&self, p: Vec<i64>) {
+    pub fn set_pools(&self, pool_ids: Vec<i64>) {
         let client = self;
-        let mut pools = vec![0i64; p.len()];
-        pools.copy_from_slice(&p);
+        let mut pools = vec![0i64; pool_ids.len()];
+        pools.copy_from_slice(&pool_ids);
         *client.pools.lock() = pools;
     }
 }

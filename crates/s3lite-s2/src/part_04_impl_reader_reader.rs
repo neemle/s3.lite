@@ -23,7 +23,7 @@ impl Reader {
     /// Reads the next piece of compressed input into the decoder (an empty read is the end of the source).
     fn poll_more(&mut self, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let mut rb = ReadBuf::new(&mut self.tmp);
-        ready!(Pin::new(&mut self.r).poll_read(cx, &mut rb))?;
+        ready!(Pin::new(&mut self.source).poll_read(cx, &mut rb))?;
         match rb.filled().len() {
             0 => self.eof = true,
             n => self.dec.push(&self.tmp[..n]),
@@ -38,8 +38,8 @@ impl Reader {
             let step = self.dec.next(self.eof);
             self.skip = self.dec.skip;
             match step.map_err(std::io::Error::other)? {
-                Step::Data(d) => {
-                    self.out = d;
+                Step::Data(data) => {
+                    self.out = data;
                     self.out_pos = 0;
                     return Poll::Ready(Ok(true));
                 }
@@ -71,7 +71,7 @@ impl AsyncRead for Reader {
 
 // ReaderSync is the std::io::Read form of Reader.
 pub struct ReaderSync<R: std::io::Read> {
-    pub(super) r: R,
+    pub(super) source: R,
     pub(super) dec: Decoder,
     pub(super) out: Vec<u8>,
     pub(super) out_pos: usize,
@@ -86,7 +86,7 @@ pub fn new_reader_sync<R: std::io::Read>(reader: R) -> ReaderSync<R> {
 
 // NewReaderSyncOpts is NewReaderSync with reader options.
 pub fn new_reader_sync_opts<R: std::io::Read>(reader: R, options: Vec<ReaderOption>) -> ReaderSync<R> {
-    ReaderSync { r: reader, dec: Decoder::new(&options), out: Vec::new(), out_pos: 0, skip: 0, eof: false }
+    ReaderSync { source: reader, dec: Decoder::new(&options), out: Vec::new(), out_pos: 0, skip: 0, eof: false }
 }
 
 impl<R: std::io::Read> ReaderSync<R> {
@@ -114,14 +114,14 @@ impl<R: std::io::Read> ReaderSync<R> {
         let mut buffer = vec![0u8; want];
         let mut got = 0;
         while got < want {
-            match self.r.read(&mut buffer[got..]) {
+            match self.source.read(&mut buffer[got..]) {
                 Ok(0) => {
                     self.eof = true;
                     break;
                 }
                 Ok(n) => got += n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
             }
         }
         self.dec.push(&buffer[..got]);
@@ -130,16 +130,16 @@ impl<R: std::io::Read> ReaderSync<R> {
 }
 
 impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if p.is_empty() {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if buffer.is_empty() {
             return Ok(0);
         }
-        let mk = |e: Error| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string());
+        let mk = |error: Error| std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string());
         loop {
             self.skip_decoded();
             if self.out_pos < self.out.len() {
-                let n = std::cmp::min(p.len(), self.out.len() - self.out_pos);
-                p[..n].copy_from_slice(&self.out[self.out_pos..self.out_pos + n]);
+                let n = std::cmp::min(buffer.len(), self.out.len() - self.out_pos);
+                buffer[..n].copy_from_slice(&self.out[self.out_pos..self.out_pos + n]);
                 self.out_pos += n;
                 return Ok(n);
             }
@@ -147,8 +147,8 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
             let step = self.dec.next(self.eof);
             self.skip = self.dec.skip;
             match step.map_err(mk)? {
-                Step::Data(d) => {
-                    self.out = d;
+                Step::Data(data) => {
+                    self.out = data;
                     self.out_pos = 0;
                 }
                 Step::Done => return Ok(0),

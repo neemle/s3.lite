@@ -20,17 +20,41 @@ pub struct PeerRequest {
     pub length: i64,
 }
 
+impl PeerRequest {
+    /// A request without query values and without a body.
+    pub fn empty() -> Self {
+        Self { values: None, body: None, length: -1 }
+    }
+
+    /// A request that carries query values only.
+    pub fn query(values: url::Values) -> Self {
+        Self { values: Some(values), ..Self::empty() }
+    }
+
+    /// The same request with a body of unknown length.
+    pub fn with_body(self, body: rest::RequestBody) -> Self {
+        Self { body: Some(body), ..self }
+    }
+}
+
+/// The release a peer is asked to verify: where it came from, its SHA-256 sum and the release description.
+pub struct BinaryRelease<'a> {
+    pub url: &'a url::URL,
+    pub sha256_sum: &'a [u8],
+    pub release_info: &'a str,
+}
+
 impl PeerRESTClient {
     // Wrapper to restClient.Call to handle network errors, in case of network error the connection is marked disconnected
     // permanently. The only way to restore the connection is at the xl-sets layer by xlsets.monitorAndConnectEndpoints()
     // after verifying format.json
     // NOTE: Go checks `client == nil` => errPeerNotReachable; callers hold Option<Arc<peerRESTClient>> here, see callWithContextOpt.
-    pub async fn call_with_context(&self, ctx: &grid::Ctx, method: &str, values: Option<url::Values>, body: Option<rest::RequestBody>, length: i64) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
-        let values = values.unwrap_or_default();
+    pub async fn call_with_context(&self, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
+        let values = request.values.unwrap_or_default();
 
-        let resp_body = self.rest_client.call(&ctx.to_token(), method, &values, body, length).await;
+        let resp_body = self.rest_client.call(&ctx.to_token(), method, &values, request.body, request.length).await;
         match resp_body {
-            Ok(b) => Ok(b),
+            Ok(value) => Ok(value),
             Err(err) => {
                 if xnet::is_network_or_host_down(&err, true) {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
@@ -45,7 +69,7 @@ impl PeerRESTClient {
     pub async fn call_with_context_opt(client: Option<&PeerRESTClient>, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
         match client {
             None => Err(anyhow::Error::new(PeerReachError::PeerNotReachable)),
-            Some(c) => c.call_with_context(ctx, method, request.values, request.body, request.length).await,
+            Some(connection) => connection.call_with_context(ctx, method, request).await,
         }
     }
 
@@ -128,16 +152,16 @@ impl PeerRESTClient {
         let connection = (self.grid_conn)();
         let response = GET_SYS_CONFIG_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await;
         let mut info = match &response {
-            Ok(r) => r.value_or_zero(),
+            Ok(response) => response.value_or_zero(),
             Err(_) => admin_types::SysConfig::default(),
         };
         // if ti, ok := info.Config["time-info"].(admin_types.TimeInfo); ok {
-        if let Some(v) = info.config.get_mut("time-info")
-            && let Ok(mut ti) = serde_json::from_value::<admin_types::TimeInfo>(v.clone()) {
+        if let Some(value) = info.config.get_mut("time-info")
+            && let Ok(mut ti) = serde_json::from_value::<admin_types::TimeInfo>(value.clone()) {
                 let runtime = sent.elapsed().as_millis() as i32;
                 ti.roundtrip_duration = runtime;
                 if let Ok(nv) = serde_json::to_value(&ti) {
-                    *v = nv;
+                    *value = nv;
                 }
             }
         response.map(|_| info)
@@ -169,14 +193,14 @@ impl PeerRESTClient {
     pub async fn start_profiling(&self, ctx: &grid::Ctx, profiler: &str) -> Result<()> {
         let mut values = url::Values::default();
         values.set(PEER_REST_PROFILER, profiler);
-        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_START_PROFILING, Some(values), None, -1).await?;
+        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_START_PROFILING, PeerRequest::query(values)).await?;
         xhttp::drain_body(Some(resp_body));
         Ok(())
     }
 
     // DownloadProfileData - download profiled data from a remote node.
     pub async fn download_profile_data(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<u8>>> {
-        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, None, None, -1).await?;
+        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, PeerRequest::empty()).await?;
         let data = gob::new_decoder(&mut *resp_body).decode_value::<HashMap<String, Vec<u8>>>();
         xhttp::drain_body(Some(resp_body));
         data
@@ -303,20 +327,20 @@ impl PeerRESTClient {
     }
 
     // VerifyBinary - sends verify binary message to remote peers.
-    pub async fn verify_binary(&self, ctx: &grid::Ctx, u: &url::URL, sha256_sum: &[u8], release_info: &str, reader: rest::RequestBody) -> Result<()> {
+    pub async fn verify_binary(&self, ctx: &grid::Ctx, release: &BinaryRelease<'_>, reader: rest::RequestBody) -> Result<()> {
         let mut values = url::Values::default();
-        values.set(PEER_RESTURL, &u.string());
-        values.set(PEER_REST_SHA256_SUM, &hex::encode(sha256_sum));
-        values.set(PEER_REST_RELEASE_INFO, release_info);
+        values.set(PEER_RESTURL, &release.url.string());
+        values.set(PEER_REST_SHA256_SUM, &hex::encode(release.sha256_sum));
+        values.set(PEER_REST_RELEASE_INFO, release.release_info);
 
-        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_VERIFY_BINARY, Some(values), Some(reader), -1).await?;
+        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_VERIFY_BINARY, PeerRequest::query(values).with_body(reader)).await?;
         xhttp::drain_body(Some(resp_body));
         Ok(())
     }
 
     // CommitBinary - sends commit binary message to remote peers.
     pub async fn commit_binary(&self, ctx: &grid::Ctx) -> Result<()> {
-        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_COMMIT_BINARY, None, None, -1).await?;
+        let resp_body = self.call_with_context(ctx, PEER_REST_METHOD_COMMIT_BINARY, PeerRequest::empty()).await?;
         xhttp::drain_body(Some(resp_body));
         Ok(())
     }

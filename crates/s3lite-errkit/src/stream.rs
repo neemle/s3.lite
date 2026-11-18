@@ -41,15 +41,15 @@ pub fn short_write() -> Error {
     Error::new(ErrorKind::WriteZero, SHORT_WRITE_TEXT)
 }
 
-fn is_kind(c: &(dyn std::error::Error + 'static), kind: ErrorKind) -> Option<bool> {
-    c.downcast_ref::<Error>().map(|e| e.kind() == kind)
+fn is_kind(cause: &(dyn std::error::Error + 'static), kind: ErrorKind) -> Option<bool> {
+    cause.downcast_ref::<Error>().map(|io_error| io_error.kind() == kind)
 }
 
 /// Does the chain hold a truncated input: a [`Truncated`], any `UnexpectedEof` `io::Error`, or the wire text
 /// `unexpected EOF` (an error that came back from a peer as plain text)?
 pub fn is_unexpected_eof<E: ErrSource + ?Sized>(error: &E) -> bool {
-    has_where(error, |c| {
-        is_kind(c, ErrorKind::UnexpectedEof).unwrap_or(false) || c.is::<Truncated>() || c.to_string() == UNEXPECTED_EOF_TEXT
+    has_where(error, |cause| {
+        is_kind(cause, ErrorKind::UnexpectedEof).unwrap_or(false) || cause.is::<Truncated>() || cause.to_string() == UNEXPECTED_EOF_TEXT
     })
 }
 
@@ -57,11 +57,11 @@ pub fn is_unexpected_eof<E: ErrSource + ?Sized>(error: &E) -> bool {
 /// `io::Error` of another origin that stands for the end (the tar, csv and rpc readers report their end that way)
 /// but not a [`Truncated`]?
 pub fn is_stream_end<E: ErrSource + ?Sized>(err: &E) -> bool {
-    has_where(err, |c| {
-        let foreign_eof = c
+    has_where(err, |cause| {
+        let foreign_eof = cause
             .downcast_ref::<Error>()
-            .is_some_and(|e| e.kind() == ErrorKind::UnexpectedEof && !e.get_ref().is_some_and(<dyn std::error::Error + std::marker::Send + std::marker::Sync + 'static>::is::<Truncated>));
-        foreign_eof || c.is::<StreamEnd>() || c.to_string() == STREAM_END_TEXT
+            .is_some_and(|io_error| io_error.kind() == ErrorKind::UnexpectedEof && !io_error.get_ref().is_some_and(<dyn std::error::Error + std::marker::Send + std::marker::Sync + 'static>::is::<Truncated>));
+        foreign_eof || cause.is::<StreamEnd>() || cause.to_string() == STREAM_END_TEXT
     })
 }
 

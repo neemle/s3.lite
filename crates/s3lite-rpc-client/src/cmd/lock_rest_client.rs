@@ -17,7 +17,7 @@ pub struct LockRESTClient {
 impl LockRESTClient {
     // IsOnline - returns whether REST client failed to connect or not.
     pub fn is_online(&self) -> bool {
-        self.connection.as_ref().is_some_and(|c| c.state() == grid::STATE_CONNECTED)
+        self.connection.as_ref().is_some_and(|connection| connection.state() == grid::STATE_CONNECTED)
     }
 
     // Not a local locker
@@ -32,15 +32,15 @@ impl LockRESTClient {
 
     // String - returns the remote host of the connection.
     pub fn string(&self) -> String {
-        self.connection.as_ref().map_or_else(String::new, |c| c.remote_host.clone())
+        self.connection.as_ref().map_or_else(String::new, |connection| connection.remote_host.clone())
     }
 
-    pub async fn call(&self, ctx: CancellationToken, h: &grid::SingleHandler<dsync::LockArgs, dsync::LockResp>, args: dsync::LockArgs) -> Result<bool> {
+    pub async fn call(&self, ctx: CancellationToken, handler: &grid::SingleHandler<dsync::LockArgs, dsync::LockResp>, args: dsync::LockArgs) -> Result<bool> {
         let gctx = grid::Ctx::from(ctx);
-        let r = h.call(gctx, self.connection.as_deref().map(|c| c as &dyn grid::Requester), args).await?;
-        let ok = r.code == dsync::RESP_OK;
+        let result = handler.call(gctx, self.connection.as_deref().map(|connection| connection as &dyn grid::Requester), args).await?;
+        let ok = result.code == dsync::RESP_OK;
         let mut error: Result<bool> = Ok(ok);
-        match r.code {
+        match result.code {
             dsync::RESP_LOCK_CONFLICT | dsync::RESP_LOCK_NOT_FOUND | dsync::RESP_OK => {
                 // no error
             }
@@ -48,10 +48,10 @@ impl LockRESTClient {
                 error = Err(LockError::NotInitialized.into());
             }
             _ => {
-                error = Err(anyhow!("{}", r.err));
+                error = Err(anyhow!("{}", result.err));
             }
         }
-        h.put_response(r);
+        handler.put_response(result);
         error
     }
 
@@ -134,6 +134,6 @@ pub static LOCK_RPC_UNLOCK: LazyLock<grid::SingleHandler<dsync::LockArgs, dsync:
 pub static LOCK_RPCR_LOCK: LazyLock<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = LazyLock::new(|| new_lock_handler(grid::HANDLER_LOCK_R_LOCK));
 pub static LOCK_RPCR_UNLOCK: LazyLock<grid::SingleHandler<dsync::LockArgs, dsync::LockResp>> = LazyLock::new(|| new_lock_handler(grid::HANDLER_LOCK_R_UNLOCK));
 
-pub fn new_lock_handler(h: grid::HandlerID) -> grid::SingleHandler<dsync::LockArgs, dsync::LockResp> {
-    grid::new_single_handler::<dsync::LockArgs, dsync::LockResp>(h, Arc::new(dsync::LockArgs::default), Arc::new(dsync::LockResp::default))
+pub fn new_lock_handler(handler_id: grid::HandlerID) -> grid::SingleHandler<dsync::LockArgs, dsync::LockResp> {
+    grid::new_single_handler::<dsync::LockArgs, dsync::LockResp>(handler_id, Arc::new(dsync::LockArgs::default), Arc::new(dsync::LockResp::default))
 }

@@ -163,7 +163,7 @@ const RESULT_CODE_NAMES: &[(u16, &str)] = &[
 
 /// LDAPResultCodeMap - human readable names for result codes.
 pub fn ldap_result_code_map(code: u16) -> Option<&'static str> {
-    RESULT_CODE_NAMES.iter().find(|(c, _)| *c == code).map(|(_, name)| *name)
+    RESULT_CODE_NAMES.iter().find(|(entry_code, _)| *entry_code == code).map(|(_, name)| *name)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -184,7 +184,7 @@ pub struct Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.err {
-            Some(e) => write!(f, "LDAP Result Code {} {:?}: {}", self.result_code, ldap_result_code_map(self.result_code).unwrap_or(""), e),
+            Some(error) => write!(f, "LDAP Result Code {} {:?}: {}", self.result_code, ldap_result_code_map(self.result_code).unwrap_or(""), error),
             None => write!(f, "LDAP Result Code {} {:?}", self.result_code, ldap_result_code_map(self.result_code).unwrap_or("")),
         }
     }
@@ -210,7 +210,7 @@ pub fn get_ldap_error(err: &anyhow::Error) -> Option<&Error> {
 /// IsErrorAnyOf - returns true if the given error is an LDAP error with any one of the given error codes.
 pub fn is_error_any_of(err: &anyhow::Error, codes: &[u16]) -> bool {
     err.downcast_ref::<Error>()
-        .is_some_and(|e| codes.contains(&e.result_code))
+        .is_some_and(|error| codes.contains(&error.result_code))
 }
 
 /// IsErrorWithCode - returns true if the given error is an LDAP error with the given error code.
@@ -250,13 +250,13 @@ impl AttributeTypeAndValue {
 }
 
 // strings.EqualFold (Unicode simple folding approximated with lower/upper case mapping).
-fn go_equal_fold(a: &str, b: &str) -> bool {
-    let (mut x, mut y) = (a.chars(), b.chars());
+fn go_equal_fold(left: &str, right: &str) -> bool {
+    let (mut x, mut y) = (left.chars(), right.chars());
     loop {
         match (x.next(), y.next()) {
             (None, None) => return true,
-            (Some(c), Some(d)) => {
-                if c != d && fold_rune(c) != fold_rune(d) {
+            (Some(left_char), Some(right_char)) => {
+                if left_char != right_char && fold_rune(left_char) != fold_rune(right_char) {
                     return false;
                 }
             }
@@ -266,18 +266,18 @@ fn go_equal_fold(a: &str, b: &str) -> bool {
 }
 
 // foldRune returns the smallest rune for all runes in the same fold set (approximation of unicode.SimpleFold).
-fn fold_rune(r: char) -> char {
-    match r {
+fn fold_rune(character: char) -> char {
+    match character {
         '\u{212a}' => return 'K',
         '\u{17f}' => return 'S',
         _ => {}
     }
-    let mut best = r;
-    let mut lower = r.to_lowercase();
+    let mut best = character;
+    let mut lower = character.to_lowercase();
     if lower.len() == 1 {
         best = best.min(lower.next().unwrap());
     }
-    let mut upper = r.to_uppercase();
+    let mut upper = character.to_uppercase();
     if upper.len() == 1 {
         best = best.min(upper.next().unwrap());
     }
@@ -287,7 +287,7 @@ fn fold_rune(r: char) -> char {
 // foldString returns a folded string such that foldString(x) == foldString(y) is identical to bytes.EqualFold(x, y):
 // ASCII is lower-cased, other runes map to the smallest rune of their fold set.
 pub(super) fn fold_string(text: &str) -> String {
-    text.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { fold_rune(c) }).collect()
+    text.chars().map(|character| if character.is_ascii() { character.to_ascii_lowercase() } else { fold_rune(character) }).collect()
 }
 
 impl fmt::Display for AttributeTypeAndValue {

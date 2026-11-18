@@ -255,8 +255,8 @@ fn kafka_target_config(key: &str, kv: &KVS) -> Result<kafka::Config> {
         return Err(config::errorf("kafka 'brokers' cannot be empty".to_string()).into());
     }
     let mut brokers: Vec<xnet::Host> = Vec::new();
-    for s in kafka_brokers.split(config::VALUE_SEPARATOR) {
-        brokers.push(xnet::parse_host(s)?);
+    for broker in kafka_brokers.split(config::VALUE_SEPARATOR) {
+        brokers.push(xnet::parse_host(broker)?);
     }
 
     let client_auth_cfg_val = get_cfg_val(ENV_KAFKA_TLS_CLIENT_AUTH, key, &kv.get_value(KAFKA_TLS_CLIENT_AUTH));

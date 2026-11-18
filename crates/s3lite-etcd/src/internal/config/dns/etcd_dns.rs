@@ -10,18 +10,18 @@ pub const ETCD_PATH_SEPARATOR: &str = "/";
 // stands in for context.WithTimeout(context.Background(), defaultContextTimeout) + cancel()
 async fn with_default_timeout<T>(fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     match tokio::time::timeout(DEFAULT_CONTEXT_TIMEOUT, fut).await {
-        Ok(r) => r,
+        Ok(value) => value,
         Err(_) => Err(anyhow!("context deadline exceeded")),
     }
 }
 
 // create a new coredns service record for the bucket.
-pub fn new_core_dns_msg(ip: &str, port: &str, ttl: u32, t: Timestamp) -> Result<Vec<u8>> {
+pub fn new_core_dns_msg(ip: &str, port: &str, ttl: u32, timestamp: Timestamp) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&SrvRecord {
         host: ip.to_string(),
         port: Some(port.parse::<serde_json::Number>()?),
         ttl: ttl,
-        creation_date: t,
+        creation_date: timestamp,
         ..Default::default()
     })?)
 }
@@ -73,7 +73,7 @@ impl CoreDNS {
             srv_record.key = msg_un_path(&srv_record.key);
             srv_records.push(srv_record);
         }
-        srv_records.sort_by(|a, b| a.key.cmp(&b.key));
+        srv_records.sort_by(|left, right| left.key.cmp(&right.key));
         Ok(srv_records)
     }
 }
@@ -131,9 +131,9 @@ impl Store for CoreDNS {
         let _ = self.delete(bucket).await; // delete any existing entries.
 
         let etcd_client = self.etcd_client.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
-        let t = Timestamp::now();
+        let timestamp = Timestamp::now();
         for ip in &self.domain_i_ps {
-            let bucket_msg = new_core_dns_msg(ip, &self.domain_port, DEFAULT_TTL, t)?;
+            let bucket_msg = new_core_dns_msg(ip, &self.domain_port, DEFAULT_TTL, timestamp)?;
             for domain_name in &self.domain_names {
                 let mut key = msg_path(&format!("{bucket}.{domain_name}"), &self.prefix_path);
                 key = key + ETCD_PATH_SEPARATOR + ip;

@@ -13,13 +13,13 @@ impl Manager {
     // RegisterSingleHandler will register a stateless handler that serves
     // []byte -> ([]byte, error) requests.
     // subroutes are joined with "/" to a single subroute.
-    pub fn register_single_handler(&self, id: HandlerID, h: SingleHandlerFn, subroute: &[&str]) -> Result<()> {
+    pub fn register_single_handler(&self, id: HandlerID, handler: SingleHandlerFn, subroute: &[&str]) -> Result<()> {
         if !id.valid() {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
-        let s = subroute.join("/");
+        let route = subroute.join("/");
         if DEBUG_PRINT {
-            println!("RegisterSingleHandler:  {} subroute: {}", id.string(), s);
+            println!("RegisterSingleHandler:  {} subroute: {}", id.string(), route);
         }
 
         let mut hs = self.handlers.write();
@@ -28,16 +28,16 @@ impl Manager {
                 return Err(anyhow!("handler {}: {}", id.string(), MuxProtoError::HandlerAlreadyExists));
             }
 
-            hs.single[id.0 as usize] = Some(h);
+            hs.single[id.0 as usize] = Some(handler);
             return Ok(());
         }
-        let sub_id = make_sub_handler_id(id, &s);
+        let sub_id = make_sub_handler_id(id, &route);
         if hs.has_subhandler(sub_id) && !id.is_test_handler() {
-            return Err(anyhow!("handler {}, subroute:{}: {}", id.string(), s, MuxProtoError::HandlerAlreadyExists));
+            return Err(anyhow!("handler {}, subroute:{}: {}", id.string(), route, MuxProtoError::HandlerAlreadyExists));
         }
-        hs.sub_single.insert(sub_id, h.clone());
+        hs.sub_single.insert(sub_id, handler.clone());
         // Copy so clients can also pick it up for other subpaths.
-        hs.sub_single.insert(make_zero_sub_handler_id(id), h);
+        hs.sub_single.insert(make_zero_sub_handler_id(id), handler);
         Ok(())
     }
 
@@ -59,29 +59,29 @@ impl Manager {
 
     // RegisterStreamingHandler will register a stateless handler that serves
     // two-way streaming requests.
-    pub fn register_streaming_handler(&self, id: HandlerID, h: StreamHandler) -> Result<()> {
+    pub fn register_streaming_handler(&self, id: HandlerID, handler: StreamHandler) -> Result<()> {
         if !id.valid() {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
         if DEBUG_PRINT {
-            println!("RegisterStreamingHandler: subroute: {}", h.subroute);
+            println!("RegisterStreamingHandler: subroute: {}", handler.subroute);
         }
         let mut hs = self.handlers.write();
-        if h.subroute == "" {
+        if handler.subroute == "" {
             if hs.has_any(id) && !id.is_test_handler() {
                 return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
             }
-            hs.streams[id.0 as usize] = Some(Arc::new(h));
+            hs.streams[id.0 as usize] = Some(Arc::new(handler));
             return Ok(());
         }
-        let sub_id = make_sub_handler_id(id, &h.subroute);
+        let sub_id = make_sub_handler_id(id, &handler.subroute);
         if hs.has_subhandler(sub_id) && !id.is_test_handler() {
             return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
         }
-        let h = Arc::new(h);
-        hs.sub_streams.insert(sub_id, h.clone());
+        let handler = Arc::new(handler);
+        hs.sub_streams.insert(sub_id, handler.clone());
         // Copy so clients can also pick it up for other subpaths.
-        hs.sub_streams.insert(make_zero_sub_handler_id(id), h);
+        hs.sub_streams.insert(make_zero_sub_handler_id(id), handler);
         Ok(())
     }
 
@@ -102,18 +102,18 @@ impl Manager {
     // debugMsg should *only* be used by tests.
     //
     //lint:ignore U1000 This is used by tests.
-    pub fn debug_msg(&self, d: DebugMsg, args: &[DebugArg]) {
-        for c in self.targets.values() {
-            c.debug_msg(d, args);
+    pub fn debug_msg(&self, message: DebugMsg, args: &[DebugArg]) {
+        for target in self.targets.values() {
+            target.debug_msg(message, args);
         }
     }
 
     // ConnStats returns the connection statistics for all connections.
     pub fn conn_stats(&self) -> crate::admin_types::RPCMetrics {
         let mut res = crate::admin_types::RPCMetrics::default();
-        for c in self.targets.values() {
-            let t = c.stats();
-            res.merge(&t);
+        for target in self.targets.values() {
+            let stats = target.stats();
+            res.merge(&stats);
         }
         res
     }

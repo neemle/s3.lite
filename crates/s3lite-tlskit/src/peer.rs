@@ -43,25 +43,25 @@ pub struct CertSummary {
 }
 
 fn values<'a, 'b: 'a>(it: impl Iterator<Item = &'a AttributeTypeAndValue<'b>>) -> Vec<String> {
-    it.filter_map(|a| a.as_str().ok().map(str::to_string)).collect()
+    it.filter_map(|attribute| attribute.as_str().ok().map(str::to_string)).collect()
 }
 
 fn first_cn(name: &X509Name<'_>) -> String {
     values(name.iter_common_name()).into_iter().next().unwrap_or_default()
 }
 
-fn time_of(t: &ASN1Time) -> Timestamp {
-    Timestamp::from_unix(t.timestamp(), 0).unwrap_or_default()
+fn time_of(asn1_time: &ASN1Time) -> Timestamp {
+    Timestamp::from_unix(asn1_time.timestamp(), 0).unwrap_or_default()
 }
 
-fn alt_names(c: &X509Certificate<'_>) -> (Vec<String>, Vec<String>, Vec<String>) {
+fn alt_names(certificate: &X509Certificate<'_>) -> (Vec<String>, Vec<String>, Vec<String>) {
     let (mut dns, mut mail, mut uris) = (Vec::new(), Vec::new(), Vec::new());
-    if let Ok(Some(san)) = c.subject_alternative_name() {
+    if let Ok(Some(san)) = certificate.subject_alternative_name() {
         for gn in &san.value.general_names {
             match gn {
-                GeneralName::DNSName(s) => dns.push(s.to_string()),
-                GeneralName::RFC822Name(s) => mail.push(s.to_string()),
-                GeneralName::URI(s) => uris.push(s.to_string()),
+                GeneralName::DNSName(name) => dns.push(name.to_string()),
+                GeneralName::RFC822Name(name) => mail.push(name.to_string()),
+                GeneralName::URI(name) => uris.push(name.to_string()),
                 _ => {}
             }
         }
@@ -71,27 +71,27 @@ fn alt_names(c: &X509Certificate<'_>) -> (Vec<String>, Vec<String>, Vec<String>)
 
 /// Parses a DER certificate (nothing may follow it) into its [`CertSummary`].
 pub fn summarize(der: &[u8]) -> Result<CertSummary> {
-    let (rest, c) = parse_x509_certificate(der).map_err(|e| anyhow!("x509: malformed certificate: {e}"))?;
+    let (rest, certificate) = parse_x509_certificate(der).map_err(|error| anyhow!("x509: malformed certificate: {error}"))?;
     if !rest.is_empty() {
         bail!("x509: trailing data");
     }
-    let (dns_names, email_addresses, uris) = alt_names(&c);
-    let client_auth_usage = matches!(c.extended_key_usage(), Ok(Some(eku)) if eku.value.any || eku.value.client_auth);
+    let (dns_names, email_addresses, uris) = alt_names(&certificate);
+    let client_auth_usage = matches!(certificate.extended_key_usage(), Ok(Some(eku)) if eku.value.any || eku.value.client_auth);
     Ok(CertSummary {
-        is_ca: c.is_ca(),
+        is_ca: certificate.is_ca(),
         client_auth_usage,
-        subject_cn: first_cn(c.subject()),
-        subject_orgs: values(c.subject().iter_organization()),
-        issuer_cn: first_cn(c.issuer()),
-        issuer_raw: c.issuer().as_raw().to_vec(),
-        subject_raw: c.subject().as_raw().to_vec(),
-        not_before: time_of(&c.validity().not_before),
-        not_after: time_of(&c.validity().not_after),
+        subject_cn: first_cn(certificate.subject()),
+        subject_orgs: values(certificate.subject().iter_organization()),
+        issuer_cn: first_cn(certificate.issuer()),
+        issuer_raw: certificate.issuer().as_raw().to_vec(),
+        subject_raw: certificate.subject().as_raw().to_vec(),
+        not_before: time_of(&certificate.validity().not_before),
+        not_after: time_of(&certificate.validity().not_after),
         dns_names,
         email_addresses,
         uris,
-        public_key_algorithm: c.public_key().algorithm.algorithm.to_id_string(),
-        signature_algorithm: c.signature_algorithm.algorithm.to_id_string(),
+        public_key_algorithm: certificate.public_key().algorithm.algorithm.to_id_string(),
+        signature_algorithm: certificate.signature_algorithm.algorithm.to_id_string(),
     })
 }
 
@@ -102,11 +102,11 @@ pub fn verify_client_chain(roots: &[Vec<u8>], end_entity: &[u8], intermediates: 
     let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(store), provider)
         .build()
-        .map_err(|e| anyhow!("x509: {e}"))?;
+        .map_err(|error| anyhow!("x509: {error}"))?;
     let end = CertificateDer::from(end_entity);
-    let inter: Vec<CertificateDer<'_>> = intermediates.iter().map(|d| CertificateDer::from(d.as_slice())).collect();
+    let inter: Vec<CertificateDer<'_>> = intermediates.iter().map(|der| CertificateDer::from(der.as_slice())).collect();
     verifier
         .verify_client_cert(&end, &inter, UnixTime::now())
         .map(|_| ())
-        .map_err(|e| anyhow!("x509: {e}"))
+        .map_err(|error| anyhow!("x509: {error}"))
 }

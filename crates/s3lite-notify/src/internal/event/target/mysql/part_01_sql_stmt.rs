@@ -78,20 +78,20 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         None => (userinfo, ""),
     };
     let (host, port) = mysql_host_port(mysql_net_addr(netaddr));
-    let b = ::mysql::OptsBuilder::new()
+    let builder = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
         .ip_or_hostname(Some(host))
         .tcp_port(port)
         .db_name(if dbname == "" { None } else { Some(dbname) });
-    Ok(b.into())
+    Ok(builder.into())
 }
 
 // net(addr) -> addr
 #[cfg(feature = "mysql")]
 fn mysql_net_addr(netaddr: &str) -> &str {
     match (netaddr.find('('), netaddr.rfind(')')) {
-        (Some(a), Some(b)) if b > a => &netaddr[a + 1..b],
+        (Some(open), Some(close)) if close > open => &netaddr[open + 1..close],
         _ => "127.0.0.1:3306",
     }
 }

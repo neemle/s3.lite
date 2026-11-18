@@ -31,17 +31,17 @@ thread_local! {
     static REGISTERED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn remember(h: &tokio::runtime::Handle) {
-    if REGISTERED.with(|r| r.replace(true)) {
+fn remember(handle: &tokio::runtime::Handle) {
+    if REGISTERED.with(|registered| registered.replace(true)) {
         return;
     }
-    if let Ok(mut g) = RT_HANDLE.write() {
-        *g = Some(h.clone());
+    if let Ok(mut guard) = RT_HANDLE.write() {
+        *guard = Some(handle.clone());
     }
 }
 
 fn remembered() -> Option<tokio::runtime::Handle> {
-    RT_HANDLE.read().ok().and_then(|g| g.clone())
+    RT_HANDLE.read().ok().and_then(|guard| guard.clone())
 }
 
 struct ThreadWaker(std::thread::Thread);
@@ -63,7 +63,7 @@ fn park_block_on<F: Future>(f: F) -> F::Output {
     let mut cx = Context::from_waker(&waker);
     loop {
         match f.as_mut().poll(&mut cx) {
-            Poll::Ready(v) => return v,
+            Poll::Ready(value) => return value,
             Poll::Pending => std::thread::park(),
         }
     }
@@ -82,16 +82,16 @@ fn park_block_on<F: Future>(f: F) -> F::Output {
 /// Never panics because of the runtime flavor or because it is called outside a runtime.
 pub fn block_on<F: Future>(f: F) -> F::Output {
     match tokio::runtime::Handle::try_current() {
-        Ok(h) => {
-            if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread {
-                remember(&h);
-                tokio::task::block_in_place(|| h.block_on(f))
+        Ok(handle) => {
+            if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread {
+                remember(&handle);
+                tokio::task::block_in_place(|| handle.block_on(f))
             } else {
                 park_block_on(f)
             }
         }
         Err(_) => match remembered() {
-            Some(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => h.block_on(f),
+            Some(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => handle.block_on(f),
             _ => park_block_on(f),
         },
     }
@@ -103,7 +103,7 @@ pub fn block_on<F: Future>(f: F) -> F::Output {
 /// no runtime) the call just runs inline and never panics.
 pub fn blocking<R>(f: impl FnOnce() -> R) -> R {
     match tokio::runtime::Handle::try_current() {
-        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
         _ => f(),
     }
 }
@@ -121,9 +121,9 @@ mod tests {
     use std::time::Duration;
 
     // A future that needs the tokio timer driver: proves the work really runs on the runtime.
-    async fn slow_value(v: u32) -> u32 {
+    async fn slow_value(value: u32) -> u32 {
         tokio::time::sleep(Duration::from_millis(10)).await;
-        v
+        value
     }
 
     // The bridge called from a worker, from a nested call, from a spawn_blocking thread and from a plain thread.

@@ -16,7 +16,7 @@ pub struct OperatorDNS {
 }
 
 impl OperatorDNS {
-    pub(crate) fn add_auth_header(&self, r: &mut reqwest::Request) -> Result<()> {
+    pub(crate) fn add_auth_header(&self, request: &mut reqwest::Request) -> Result<()> {
         if self.username == "" || self.password == "" {
             return Ok(());
         }
@@ -31,7 +31,7 @@ impl OperatorDNS {
         let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
         let ss = jsonwebtoken::encode(&header, &claims, &jsonwebtoken::EncodingKey::from_secret(self.password.as_bytes()))?;
 
-        r.headers_mut().insert(
+        request.headers_mut().insert(
             reqwest::header::AUTHORIZATION,
             reqwest::header::HeaderValue::from_str(&("Bearer ".to_string() + &ss))?,
         );
@@ -39,21 +39,21 @@ impl OperatorDNS {
     }
 
     pub fn endpoint(&self, bucket: &str, del: bool) -> Result<String> {
-        let mut u = url::Url::parse(&self.endpoint)?;
+        let mut url = url::Url::parse(&self.endpoint)?;
         // q := u.Query(); q.Add(..); u.RawQuery = q.Encode()
         // Go's Encode() sorts by key; "bucket" < "delete" so appending preserves order for the new keys.
-        let mut pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        let mut pairs: Vec<(String, String)> = url.query_pairs().map(|(k, value)| (k.into_owned(), value.into_owned())).collect();
         pairs.push(("bucket".to_string(), bucket.to_string()));
         pairs.push(("delete".to_string(), del.to_string()));
-        pairs.sort_by(|a, b| a.0.cmp(&b.0)); // stable, like url.Values.Encode()
-        u.query_pairs_mut().clear().extend_pairs(pairs.iter());
-        Ok(u.to_string())
+        pairs.sort_by(|left, right| left.0.cmp(&right.0)); // stable, like url.Values.Encode()
+        url.query_pairs_mut().clear().extend_pairs(pairs.iter());
+        Ok(url.to_string())
     }
 
     // The POST request that adds (`del` false) or removes (`del` true) the DNS entry of a bucket.
     fn request(&self, bucket: &str, del: bool) -> Result<reqwest::Request> {
-        let e = self.endpoint(bucket, del)?;
-        let mut req = self.http_client.post(e).timeout(DEFAULT_OPERATOR_CONTEXT_TIMEOUT).build()?;
+        let endpoint = self.endpoint(bucket, del)?;
+        let mut req = self.http_client.post(endpoint).timeout(DEFAULT_OPERATOR_CONTEXT_TIMEOUT).build()?;
         self.add_auth_header(&mut req)?;
         Ok(req)
     }
@@ -74,7 +74,7 @@ impl Store for OperatorDNS {
         // ctx with defaultOperatorContextTimeout
         let req = self.request(bucket, false).map_err(|error| new_error(bucket, error))?;
         let response = match self.http_client.execute(req).await {
-            Ok(r) => r,
+            Ok(value) => value,
             Err(error) => return Err(self.undo_put(bucket, error.into()).await),
         };
 
@@ -133,11 +133,11 @@ impl Store for OperatorDNS {
 }
 
 pub fn new_error(bucket: &str, err: anyhow::Error) -> anyhow::Error {
-    let e = super::Error { bucket: bucket.to_string(), err: err };
-    if e.err.to_string().contains("invalid bucket name") {
-        return anyhow::Error::new(ErrInvalidBucketName(e));
+    let error = super::Error { bucket: bucket.to_string(), err: err };
+    if error.err.to_string().contains("invalid bucket name") {
+        return anyhow::Error::new(ErrInvalidBucketName(error));
     }
-    anyhow::Error::new(e)
+    anyhow::Error::new(error)
 }
 
 // OperatorOption - functional options pattern style for OperatorDNS

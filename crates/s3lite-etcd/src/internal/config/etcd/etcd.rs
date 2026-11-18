@@ -76,12 +76,12 @@ pub fn parse_endpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
 
     let mut etcd_secure: bool = false;
     for endpoint in &etcd_endpoints {
-        let u = xnet::parse_httpurl(endpoint)?;
-        if etcd_secure && u.scheme.as_str() == "http" {
+        let url = xnet::parse_httpurl(endpoint)?;
+        if etcd_secure && url.scheme.as_str() == "http" {
             return Err(config::errorf(&format!("all endpoints should be https or http: {endpoint}")).into());
         }
         // If one of the endpoint is https, we will use https directly.
-        etcd_secure = etcd_secure || u.scheme.as_str() == "https";
+        etcd_secure = etcd_secure || url.scheme.as_str() == "https";
     }
 
     Ok((etcd_endpoints, etcd_secure))
