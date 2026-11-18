@@ -232,7 +232,7 @@ impl ErasureSets {
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
     pub async fn put_object_part(&self, part: PartRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
-        let UploadRef { bucket, object, upload_id } = part.upload;
+        let object = part.upload.object;
         let set = self.get_hashed_set(object);
         set.put_object_part(part, data, options).await
     }
