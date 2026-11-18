@@ -57,7 +57,7 @@ fn tls_options(tls: &EtcdTls) -> Result<TlsOptions> {
 }
 
 /// The cluster behind gRPC channels (one per client, the sub-clients share it).
-pub struct GrpcBackend {
+pub(crate) struct GrpcBackend {
     client: Client,
     endpoints: Vec<String>,
 }

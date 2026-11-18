@@ -15,7 +15,7 @@ pub const Endpoints: &str = "endpoints";
 pub const PathPrefix: &str = "path_prefix";
 pub const CoreDNSPath: &str = "coredns_path";
 pub const ClientCert: &str = "client_cert";
-pub const ClientCertKey: &str = "client_cert_key";
+pub(crate) const ClientCertKey: &str = "client_cert_key";
 
 pub const EnvEtcdEndpoints: &str = "S3LITE_ETCD_ENDPOINTS";
 pub const EnvEtcdPathPrefix: &str = "S3LITE_ETCD_PATH_PREFIX";
@@ -140,7 +140,7 @@ fn lookupTLS(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<EtcdTls
 }
 
 // DER certificates as one PEM bundle
-pub fn pemCertificates(ders: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn pemCertificates(ders: &[Vec<u8>]) -> Vec<u8> {
     let mut out = String::new();
     for der in ders {
         out.push_str("-----BEGIN CERTIFICATE-----\n");

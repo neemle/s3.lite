@@ -16,7 +16,7 @@ pub struct OperatorDNS {
 }
 
 impl OperatorDNS {
-    pub fn addAuthHeader(&self, r: &mut reqwest::Request) -> Result<()> {
+    pub(crate) fn addAuthHeader(&self, r: &mut reqwest::Request) -> Result<()> {
         if self.username == "" || self.password == "" {
             return Ok(());
         }
