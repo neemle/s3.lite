@@ -16,6 +16,7 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-http = { path = "../s3lite-http" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
@@ -33,7 +34,6 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 serde_yaml_ng = { workspace = true }
 http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
-rustls = { workspace = true }
 url = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 rand = { workspace = true }

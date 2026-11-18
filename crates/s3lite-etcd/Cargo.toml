@@ -33,6 +33,7 @@ url = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 etcd-client = { workspace = true, features = ["build-server"] }
 futures = { workspace = true }
 hmac = { workspace = true }
