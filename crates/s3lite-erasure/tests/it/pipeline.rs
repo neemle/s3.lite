@@ -244,12 +244,12 @@ async fn decode_into_a_blocking_std_sink_returns_the_payload() {
     let data = payload(777);
     encode(&ds, &e, &data, &[], 5).await.unwrap();
     let rs = readers(&ds, &e, 100, 500, 777, &[1]);
-    let mut sink = s3lite_rt::io::BlockingWrite(Vec::<u8>::new());
+    let mut sink = Vec::<u8>::new();
     let prefer = vec![false; ds.len()];
     let (n, error) = e.decode_value(&ctx(), &mut sink, rs, &DecodeRequest { range: DecodeRange { offset: 100, length: 500 }, plan: ReadPlan { total_length: 777, prefer: &prefer } }).await;
     assert!(error.is_none(), "{error:?}");
     assert_eq!(n, 500);
-    assert_eq!(sink.0, &data[100..600]);
+    assert_eq!(sink, &data[100..600]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

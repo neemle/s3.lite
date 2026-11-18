@@ -55,24 +55,6 @@ pub async fn read_full_or_end<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, buf
     Ok(n)
 }
 
-/// A blocking `std::io::Write` as an `AsyncWrite`: the write runs inline in `poll_write` (never `Pending`), the mirror
-/// of `BlockingRead`. It is meant for sinks that are in memory, file backed or an already blocking pipe.
-pub struct BlockingWrite<W>(pub W);
-
-impl<W: io::Write + Unpin> AsyncWrite for BlockingWrite<W> {
-    fn poll_write(self: Pin<&mut Self>, _cx: &mut Context<'_>, buffer: &[u8]) -> Poll<io::Result<usize>> {
-        Poll::Ready(self.get_mut().0.write(buffer))
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Poll::Ready(self.get_mut().0.flush())
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.poll_flush(cx)
-    }
-}
-
 /// Copies up to `n` bytes from `src` to `dst`: the number copied and whether all `n` arrived (`Ok(false)`: the source
 /// ended first). Unlike `tokio::io::copy` the count survives a failing read or write.
 pub async fn copy_n<R, W>(destination: &mut W, source: &mut R, n: u64) -> (u64, io::Result<bool>)

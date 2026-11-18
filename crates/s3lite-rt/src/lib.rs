@@ -20,37 +20,40 @@ pub mod io;
 pub mod singleflight;
 pub mod supervisor;
 
-/// Handle of the server runtime, remembered by `block_on` calls made on a multi-thread runtime thread. Sync
+/// The handle of the server runtime, remembered by `block_on` calls made on a multi-thread runtime thread. Sync
 /// Go-style helper threads (S3 Select's jstream scanner / PReader splitter, ...) are plain `std::thread`s that
 /// carry no tokio context; their blocking reads of async object readers must still run on the server runtime.
 /// The latest registration wins so that a handle of a runtime that has since been dropped (tests create one
 /// runtime per test) is replaced as soon as any thread of a newer runtime calls `block_on`.
-static RT_HANDLE: std::sync::RwLock<Option<tokio::runtime::Handle>> = std::sync::RwLock::new(None);
-
-thread_local! {
-    static REGISTERED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+struct RuntimeMemory {
+    handle: std::sync::RwLock<Option<tokio::runtime::Handle>>,
 }
 
-fn remember(handle: &tokio::runtime::Handle) {
-    if REGISTERED.with(|registered| registered.replace(true)) {
-        return;
+impl RuntimeMemory {
+    const fn new() -> RuntimeMemory {
+        RuntimeMemory { handle: std::sync::RwLock::new(None) }
     }
-    if let Ok(mut guard) = RT_HANDLE.write() {
-        *guard = Some(handle.clone());
+
+    fn remember(&self, handle: &tokio::runtime::Handle) {
+        let known = self.handle.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if known.as_ref().is_some_and(|remembered| remembered.id() == handle.id()) {
+            return;
+        }
+        drop(known);
+        *self.handle.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle.clone());
+    }
+
+    fn recall(&self) -> Option<tokio::runtime::Handle> {
+        self.handle.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 }
 
-fn remembered() -> Option<tokio::runtime::Handle> {
-    RT_HANDLE.read().ok().and_then(|guard| guard.clone())
-}
+static SERVER_RUNTIME: RuntimeMemory = RuntimeMemory::new();
 
 struct ThreadWaker(std::thread::Thread);
 
 impl Wake for ThreadWaker {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
-    }
-    fn wake_by_ref(self: &Arc<Self>) {
         self.0.unpark();
     }
 }
@@ -81,18 +84,19 @@ fn park_block_on<F: Future>(f: F) -> F::Output {
 ///
 /// Never panics because of the runtime flavor or because it is called outside a runtime.
 pub fn block_on<F: Future>(f: F) -> F::Output {
+    block_on_with(&SERVER_RUNTIME, f)
+}
+
+fn block_on_with<F: Future>(memory: &RuntimeMemory, f: F) -> F::Output {
     match tokio::runtime::Handle::try_current() {
-        Ok(handle) => {
-            if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread {
-                remember(&handle);
-                tokio::task::block_in_place(|| handle.block_on(f))
-            } else {
-                park_block_on(f)
-            }
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            memory.remember(&handle);
+            tokio::task::block_in_place(|| handle.block_on(f))
         }
-        Err(_) => match remembered() {
-            Some(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => handle.block_on(f),
-            _ => park_block_on(f),
+        Ok(_) => park_block_on(f),
+        Err(_) => match memory.recall() {
+            Some(handle) => handle.block_on(f),
+            None => park_block_on(f),
         },
     }
 }
@@ -116,55 +120,4 @@ pub fn close_and_wait(tracker: &tokio_util::task::TaskTracker) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{block_on, close_and_wait};
-    use std::time::Duration;
-
-    // A future that needs the tokio timer driver: proves the work really runs on the runtime.
-    async fn slow_value(value: u32) -> u32 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        value
-    }
-
-    // The bridge called from a worker, from a nested call, from a spawn_blocking thread and from a plain thread.
-    async fn block_on_inside_runtime() {
-        let on_worker = tokio::spawn(async { block_on(slow_value(7)) }).await.unwrap();
-        assert_eq!(on_worker, 7);
-        let nested = tokio::spawn(async { block_on(async { block_on(slow_value(3)) + 1 }) }).await.unwrap();
-        assert_eq!(nested, 4);
-        let on_blocking = tokio::task::spawn_blocking(|| block_on(slow_value(9))).await.unwrap();
-        assert_eq!(on_blocking, 9);
-        let on_thread = std::thread::spawn(|| block_on(slow_value(11))).join().unwrap();
-        assert_eq!(on_thread, 11);
-    }
-
-    #[test]
-    fn block_on_bridge_never_panics() {
-        // Outside any runtime: ready futures resolve on the park/unpark executor.
-        assert_eq!(block_on(async { 1 + 1 }), 2);
-
-        // Inside a multi-thread runtime: from a worker (block_in_place), from a spawn_blocking thread, from a
-        // nested call, and from a plain std::thread that remembers the runtime handle.
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-        rt.block_on(block_on_inside_runtime());
-
-        // a tracker drains once its token is released, from a plain thread as well
-        let tracker = tokio_util::task::TaskTracker::new();
-        let token = tracker.token();
-        let waiter = {
-            let tracker = tracker.clone();
-            std::thread::spawn(move || close_and_wait(&tracker))
-        };
-        std::thread::sleep(Duration::from_millis(20));
-        assert!(!waiter.is_finished());
-        drop(token);
-        waiter.join().unwrap();
-        assert!(tracker.is_empty());
-
-        // current_thread runtime: must not panic (block_in_place would).
-        let ct = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        ct.block_on(async {
-            assert_eq!(block_on(async { 5 }), 5);
-        });
-    }
-}
+mod tests;

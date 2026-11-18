@@ -13,36 +13,43 @@ use std::cell::RefCell;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures::FutureExt;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// Restart delays: the first restart waits `initial`, every further one doubles up to `max`; a run that lasted
 /// `healthy_after` before panicking starts again from `initial`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Backoff {
-    pub initial: Duration,
-    pub max: Duration,
-    pub healthy_after: Duration,
+struct Backoff {
+    initial: Duration,
+    max: Duration,
+    healthy_after: Duration,
 }
 
-pub(crate) const DEFAULT_BACKOFF: Backoff =
-    Backoff { initial: Duration::from_secs(1), max: Duration::from_secs(60), healthy_after: Duration::from_secs(300) };
+/// Where the supervisor's report goes: the sink the bootstrap installed, stderr until then.
+struct LogSink(OnceLock<fn(&str)>);
 
-static SINK: OnceLock<fn(&str)> = OnceLock::new();
+impl LogSink {
+    fn install(&self, sink: fn(&str)) {
+        let _ = self.0.set(sink);
+    }
+
+    fn write(&self, message: &str) {
+        match self.0.get() {
+            Some(sink) => sink(message),
+            None => eprintln!("{message}"),
+        }
+    }
+}
+
+static SERVER_LOG: LogSink = LogSink(OnceLock::new());
 
 /// Sends the supervisor's report to the server log (bootstrap installs the console logger; stderr until then).
-pub fn set_log_sink(f: fn(&str)) {
-    let _ = SINK.set(f);
-}
-
-fn log(message: &str) {
-    match SINK.get() {
-        Some(f) => f(message),
-        None => eprintln!("{message}"),
-    }
+pub fn set_log_sink(sink: fn(&str)) {
+    SERVER_LOG.install(sink);
 }
 
 thread_local! {
@@ -71,13 +78,16 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "non-string panic payload".to_string())
 }
 
-fn report(name: &str, payload: &(dyn std::any::Any + Send), restart_in: Duration, restarts: u64) {
-    let bt = take_backtrace();
-    log(&format!(
-        "background loop `{name}` panicked: {} (restart #{restarts} in {restart_in:?})\nstack:\n{bt}",
-        panic_text(payload)
-    ));
+/// Restarts a background loop after every panic, waiting `backoff` (doubling) in between, and reports to `log`.
+struct Supervisor {
+    backoff: Backoff,
+    log: &'static LogSink,
 }
+
+static SERVER_SUPERVISOR: Supervisor = Supervisor {
+    backoff: Backoff { initial: Duration::from_secs(1), max: Duration::from_secs(60), healthy_after: Duration::from_secs(300) },
+    log: &SERVER_LOG,
+};
 
 /// Spawns `make()` as a supervised task with the default back-off.
 pub fn spawn_supervised<F, Fut>(name: &'static str, token: CancellationToken, make: F) -> JoinHandle<()>
@@ -85,43 +95,49 @@ where
     F: Fn() -> Fut + Send + Sync + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    spawn_supervised_with(DEFAULT_BACKOFF, name, token, make)
+    SERVER_SUPERVISOR.spawn(name, token, make)
 }
 
-/// Same with an explicit back-off (tests use millisecond delays).
-pub(crate) fn spawn_supervised_with<F, Fut>(
-    policy: Backoff,
-    name: &'static str,
-    token: CancellationToken,
-    make: F,
-) -> JoinHandle<()>
-where
-    F: Fn() -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = ()> + Send + 'static,
-{
-    tokio::spawn(supervise(policy, name, token, make))
-}
+impl Supervisor {
+    fn spawn<F, Fut>(&'static self, name: &'static str, token: CancellationToken, make: F) -> JoinHandle<()>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        tokio::spawn(self.supervise(name, token, make))
+    }
 
-async fn supervise<F, Fut>(policy: Backoff, name: &'static str, token: CancellationToken, make: F)
-where
-    F: Fn() -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = ()> + Send + 'static,
-{
-    let mut delay = policy.initial;
-    let mut restarts = 0u64;
-    loop {
-        let started = Instant::now();
-        let run = AssertUnwindSafe(async { make().await }).catch_unwind().await;
-        let Err(payload) = run else { return };
-        if started.elapsed() >= policy.healthy_after {
-            delay = policy.initial;
+    async fn supervise<F, Fut>(&self, name: &'static str, token: CancellationToken, make: F)
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let mut delay = self.backoff.initial;
+        let mut restarts = 0u64;
+        loop {
+            let started = Instant::now();
+            let run = AssertUnwindSafe(async { make().await }).catch_unwind().await;
+            let Err(payload) = run else { return };
+            if started.elapsed() >= self.backoff.healthy_after {
+                delay = self.backoff.initial;
+            }
+            restarts += 1;
+            self.report(name, payload.as_ref(), delay, restarts);
+            if !wait_or_cancel(&token, delay).await {
+                return;
+            }
+            delay = (delay * 2).min(self.backoff.max);
         }
-        restarts += 1;
-        report(name, payload.as_ref(), delay, restarts);
-        if !wait_or_cancel(&token, delay).await {
-            return;
-        }
-        delay = (delay * 2).min(policy.max);
+    }
+
+    fn report(&self, name: &str, payload: &(dyn std::any::Any + Send), restart_in: Duration, restarts: u64) {
+        let backtrace = take_backtrace();
+        self.log.write(&format!(
+            "background loop `{name}` panicked: {} (restart #{restarts} in {restart_in:?})
+stack:
+{backtrace}",
+            panic_text(payload)
+        ));
     }
 }
 
@@ -134,109 +150,4 @@ async fn wait_or_cancel(token: &CancellationToken, delay: Duration) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::Arc;
-
-    const FAST: Backoff = Backoff {
-        initial: Duration::from_millis(5),
-        max: Duration::from_millis(20),
-        healthy_after: Duration::from_secs(60),
-    };
-
-    /// Polls `cond` for up to 10 s: capturing the backtrace of a panic can take a while in a debug build.
-    async fn wait_until(cond: impl Fn() -> bool) {
-        for _ in 0..1000 {
-            if cond() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("condition not reached in 10 s");
-    }
-
-    /// A loop that panics on its first run, then works until the shutdown token is cancelled.
-    async fn dies_first_then_ticks(runs: Arc<AtomicU32>, ticks: Arc<AtomicU32>, token: CancellationToken) {
-        if runs.fetch_add(1, Ordering::SeqCst) == 0 {
-            panic!("first run dies");
-        }
-        // A well-behaved loop: works until the shutdown token is cancelled.
-        while !token.is_cancelled() {
-            ticks.fetch_add(1, Ordering::SeqCst);
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
-    }
-
-    async fn dies_three_times(runs: Arc<AtomicU32>) {
-        if runs.fetch_add(1, Ordering::SeqCst) < 3 {
-            panic!("boom {}", runs.load(Ordering::SeqCst));
-        }
-    }
-
-    async fn always_dies(runs: Arc<AtomicU32>) {
-        runs.fetch_add(1, Ordering::SeqCst);
-        panic!("always");
-    }
-
-    /// A factory that panics (before producing a future) on its first five calls.
-    fn factory_dies_five_times(times: &parking_lot::Mutex<Vec<Instant>>) -> std::future::Ready<()> {
-        let mut guard = times.lock();
-        guard.push(Instant::now());
-        if guard.len() < 6 {
-            panic!("factory");
-        }
-        std::future::ready(())
-    }
-
-    #[tokio::test]
-    async fn loop_survives_a_panic_keeps_working_and_stops_on_shutdown() {
-        let runs = Arc::new(AtomicU32::new(0));
-        let ticks = Arc::new(AtomicU32::new(0));
-        let token = CancellationToken::new();
-        let (task_runs, task_ticks, tk) = (runs.clone(), ticks.clone(), token.clone());
-        let handle = spawn_supervised_with(FAST, "test-survive", token.clone(), move || {
-            dies_first_then_ticks(task_runs.clone(), task_ticks.clone(), tk.clone())
-        });
-        wait_until(|| ticks.load(Ordering::SeqCst) > 3).await;
-        assert_eq!(runs.load(Ordering::SeqCst), 2, "restarted exactly once");
-        token.cancel();
-        tokio::time::timeout(Duration::from_secs(5), handle).await.unwrap().unwrap();
-    }
-
-    #[tokio::test]
-    async fn panicking_loop_is_restarted_until_it_returns() {
-        let runs = Arc::new(AtomicU32::new(0));
-        let task_runs = runs.clone();
-        let handle = spawn_supervised_with(FAST, "test-loop", CancellationToken::new(), move || dies_three_times(task_runs.clone()));
-        tokio::time::timeout(Duration::from_secs(5), handle).await.unwrap().unwrap();
-        assert_eq!(runs.load(Ordering::SeqCst), 4);
-    }
-
-    #[tokio::test]
-    async fn cancelled_token_stops_restarts() {
-        let runs = Arc::new(AtomicU32::new(0));
-        let task_runs = runs.clone();
-        let token = CancellationToken::new();
-        let handle = spawn_supervised_with(FAST, "test-cancel", token.clone(), move || always_dies(task_runs.clone()));
-        wait_until(|| runs.load(Ordering::SeqCst) >= 2).await;
-        token.cancel();
-        tokio::time::timeout(Duration::from_secs(10), handle).await.unwrap().unwrap();
-        let seen = runs.load(Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(runs.load(Ordering::SeqCst), seen, "no restart after cancel");
-    }
-
-    #[tokio::test]
-    async fn factory_panic_is_supervised_and_backoff_is_capped() {
-        let times = Arc::new(parking_lot::Mutex::new(Vec::<Instant>::new()));
-        let task_times = times.clone();
-        let token = CancellationToken::new();
-        let handle = spawn_supervised_with(FAST, "test-factory", token.clone(), move || factory_dies_five_times(&task_times));
-        tokio::time::timeout(Duration::from_secs(5), handle).await.unwrap().unwrap();
-        let guard = times.lock();
-        assert_eq!(guard.len(), 6);
-        let last = guard[5] - guard[4];
-        assert!(last < Duration::from_millis(200), "delay is capped near 20ms, was {last:?}");
-    }
-}
+mod tests;

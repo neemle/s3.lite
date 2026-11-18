@@ -18,12 +18,3 @@ pub fn read_exact_vec<R: Read + ?Sized>(reader: &mut R, n: usize) -> io::Result<
     }
     Ok(out)
 }
-
-/// Reads and drops exactly `n` bytes of `r` through a small fixed buffer (`UnexpectedEof` if the stream is shorter).
-pub fn skip_exact<R: Read + ?Sized>(reader: &mut R, n: u64) -> io::Result<()> {
-    let copied = io::copy(&mut reader.take(n), &mut io::sink())?;
-    if copied < n {
-        return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
-    }
-    Ok(())
-}

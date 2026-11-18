@@ -5445,7 +5445,6 @@ dependencies = [
  "anyhow",
  "bytes",
  "futures",
- "parking_lot 0.13.0",
  "tokio",
  "tokio-util",
 ]

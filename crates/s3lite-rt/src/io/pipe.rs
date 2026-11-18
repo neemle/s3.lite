@@ -6,7 +6,7 @@ use bytes::Bytes;
 use futures::Stream;
 use std::io;
 use std::pin::Pin;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::mpsc;
@@ -32,15 +32,13 @@ struct Done {
 
 impl Done {
     fn set(&self) {
-        *self.flag.lock().unwrap() = true;
+        *self.flag.lock().unwrap_or_else(PoisonError::into_inner) = true;
         self.cv.notify_all();
     }
 
     fn wait(&self) {
-        let mut guard = self.flag.lock().unwrap();
-        while !*guard {
-            guard = self.cv.wait(guard).unwrap();
-        }
+        let guard = self.flag.lock().unwrap_or_else(PoisonError::into_inner);
+        drop(self.cv.wait_while(guard, |finished| !*finished).unwrap_or_else(PoisonError::into_inner));
     }
 }
 
@@ -51,7 +49,7 @@ impl Stream for Chunks {
     type Item = Item;
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Item>> {
-        let mut side = self.0.lock().unwrap();
+        let mut side = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let poll = match side.rx.as_mut() {
             Some(receiver) => receiver.poll_recv(cx),
             None => return Poll::Ready(Some(Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed")))),
@@ -93,7 +91,7 @@ pub struct PipeHandle {
 impl PipeHandle {
     /// Drops the receiver: the writer's next write (or a write blocked on a full channel) fails with `BrokenPipe`.
     pub fn close(&self) {
-        let mut side = self.rx.lock().unwrap();
+        let mut side = self.rx.lock().unwrap_or_else(PoisonError::into_inner);
         side.rx.take();
         if let Some(w) = side.waker.take() {
             w.wake();
@@ -151,15 +149,13 @@ impl AsyncWrite for PipeWriter {
         if buffer.is_empty() {
             return Poll::Ready(Ok(0));
         }
-        match self.tx.poll_reserve(cx) {
+        // A reserved permit cannot be refused by `send_item`, so both failures are the closed channel.
+        let reserved = match self.tx.poll_reserve(cx) {
             Poll::Pending => return Poll::Pending,
-            Poll::Ready(Err(_)) => return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
-            Poll::Ready(Ok(())) => {}
-        }
-        match self.tx.send_item(Ok(Bytes::copy_from_slice(buffer))) {
-            Ok(()) => Poll::Ready(Ok(buffer.len())),
-            Err(_) => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
-        }
+            Poll::Ready(reserved) => reserved,
+        };
+        let sent = reserved.and_then(|()| self.tx.send_item(Ok(Bytes::copy_from_slice(buffer))));
+        Poll::Ready(sent.map(|()| buffer.len()).map_err(|_| io::ErrorKind::BrokenPipe.into()))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {

@@ -1,0 +1,79 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-rt",
+ "gate": 100,
+ "lines": {
+  "covered": 397,
+  "total": 397,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 83,
+  "total": 83,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 481,
+  "total": 481,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 60,
+  "total": 60,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-rt/src/bounded.rs": {
+   "lines": [8, 8],
+   "functions": [1, 1],
+   "regions": [10, 10],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-rt/src/io.rs": {
+   "lines": [43, 43],
+   "functions": [8, 8],
+   "regions": [54, 54],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-rt/src/io/pipe.rs": {
+   "lines": [93, 93],
+   "functions": [24, 24],
+   "regions": [106, 106],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-rt/src/io/readahead.rs": {
+   "lines": [85, 85],
+   "functions": [12, 12],
+   "regions": [120, 120],
+   "branches": [22, 22]
+  },
+  "crates/s3lite-rt/src/lib.rs": {
+   "lines": [49, 49],
+   "functions": [11, 11],
+   "regions": [55, 55],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-rt/src/singleflight.rs": {
+   "lines": [42, 42],
+   "functions": [9, 9],
+   "regions": [50, 50],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-rt/src/supervisor.rs": {
+   "lines": [77, 77],
+   "functions": [18, 18],
+   "regions": [86, 86],
+   "branches": [8, 8]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable toolchain, RUSTC_BOOTSTRAP=1 --branch)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}
