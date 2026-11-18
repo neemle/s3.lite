@@ -5,6 +5,10 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl BatchExpireJobError {
+    fn new(description: impl Into<String>) -> Self {
+        BatchExpireJobError { description: description.into() }
+    }
+
     pub fn error(&self) -> String {
         self.description.clone()
     }
@@ -24,47 +28,31 @@ pub(crate) const MAX_BATCH_RULES: usize = 50;
 impl BatchJobExpire {
     // Validate validates the job definition input
     // (Go allows a nil receiver here; callers holding an Option should skip the call)
-    pub async fn ensure_valid(&self, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&self, ctx: &Ctx, _job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
         if self.api_version != BATCH_EXPIRE_API_VERSION {
-            return Err(BatchExpireJobError {
-                description: "Unsupported batch expire API version".to_string(),
-            }.into());
+            return Err(BatchExpireJobError::new("Unsupported batch expire API version").into());
         }
-
         if self.bucket.is_empty() {
-            return Err(BatchExpireJobError {
-                description: "Bucket argument missing".to_string(),
-            }.into());
+            return Err(BatchExpireJobError::new("Bucket argument missing").into());
         }
-
-        if let Err(error) = o.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
-            if is_err_bucket_not_found(&error) {
-                return Err(BatchExpireJobError {
-                    description: "The specified source bucket does not exist".to_string(),
-                }.into());
-            }
-            return Err(error);
-        }
-
+        self.ensure_bucket_exists(ctx, object_layer).await?;
         if self.rules.len() > MAX_BATCH_RULES {
-            return Err(BatchExpireJobError {
-                description: "Too many rules. Batch expire job can't have more than 100 rules".to_string(),
-            }.into());
+            return Err(BatchExpireJobError::new("Too many rules. Batch expire job can't have more than 100 rules").into());
         }
-
         for rule in self.rules.iter() {
-            if let Err(error) = rule.ensure_valid() {
-                return Err(BatchExpireJobError {
-                    description: format!("Invalid batch expire rule: {error}"),
-                }.into());
-            }
+            rule.ensure_valid().map_err(|error| BatchExpireJobError::new(format!("Invalid batch expire rule: {error}")))?;
         }
-
-        if let Err(error) = self.retry.ensure_valid() {
-            return Err(BatchExpireJobError {
-                description: format!("Invalid batch expire retry configuration: {error}"),
-            }.into());
-        }
+        self.retry.ensure_valid().map_err(|error| BatchExpireJobError::new(format!("Invalid batch expire retry configuration: {error}")))?;
         Ok(())
+    }
+
+    async fn ensure_bucket_exists(&self, ctx: &Ctx, object_layer: &dyn ObjectLayer) -> Result<()> {
+        let Err(error) = object_layer.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await else {
+            return Ok(());
+        };
+        if is_err_bucket_not_found(&error) {
+            return Err(BatchExpireJobError::new("The specified source bucket does not exist").into());
+        }
+        Err(error)
     }
 }

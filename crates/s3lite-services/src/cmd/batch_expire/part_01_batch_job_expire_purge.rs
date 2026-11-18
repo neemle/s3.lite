@@ -142,120 +142,103 @@ pub struct BatchJobExpireFilter {
 impl BatchJobExpireFilter {
     // Matches returns true if obj matches the filter conditions specified in ef.
     pub fn matches(&self, object: &ObjectInfo, now: Timestamp) -> bool {
-        if self.type_ == BATCH_JOB_EXPIRE_OBJECT {
-            if object.delete_marker {
-                return false;
-            }
-        } else if self.type_ == BATCH_JOB_EXPIRE_DELETED {
-            if !object.delete_marker {
-                return false;
-            }
-        } else {
-            // we should never come here, Validate should have caught this.
-            batch_log_once_if(&Ctx::default(), anyhow!("invalid filter type: {}", self.type_), &self.type_, &[]);
-            return false;
-        }
+        self.matches_type(object)
+            && self.matches_name_and_age(object, now)
+            && self.matches_tags(object)
+            && self.matches_metadata(object)
+            && self.size.in_range(object.size)
+    }
 
+    /// Whether the object is of the kind the filter expires: a regular version, or a delete marker.
+    fn matches_type(&self, object: &ObjectInfo) -> bool {
+        match self.type_.as_str() {
+            BATCH_JOB_EXPIRE_OBJECT => !object.delete_marker,
+            BATCH_JOB_EXPIRE_DELETED => object.delete_marker,
+            _ => {
+                // we should never come here, Validate should have caught this.
+                batch_log_once_if(&Ctx::default(), anyhow!("invalid filter type: {}", self.type_), &self.type_, &[]);
+                false
+            }
+        }
+    }
+
+    /// Whether the object name matches and its modification time is old enough and before the creation date.
+    fn matches_name_and_age(&self, object: &ObjectInfo, now: Timestamp) -> bool {
         if !self.name.is_empty() && !wildcard::match_(&self.name, &object.name) {
             return false;
         }
-        if self.older_than.std_duration() > Duration::ZERO && now.signed_duration_since(*object.mod_time) <= chrono::Duration::from_std(self.older_than.std_duration()).unwrap() {
+        if self.is_too_recent(object, now) {
             return false;
         }
+        self.created_before.as_ref().is_none_or(|created_before| object.mod_time < *created_before)
+    }
 
-        if let Some(created_before) = self.created_before.as_ref()
-            && !(object.mod_time < *created_before) {
-                return false;
-            }
+    fn is_too_recent(&self, object: &ObjectInfo, now: Timestamp) -> bool {
+        let older_than = self.older_than.std_duration();
+        older_than > Duration::ZERO && now.signed_duration_since(*object.mod_time) <= chrono::Duration::from_std(older_than).unwrap()
+    }
 
-        if !self.tags.is_empty() && !object.delete_marker {
-            // Only parse object tags if tags filter is specified.
-            let mut tag_map: HashMap<String, String> = HashMap::new();
-            if !object.user_tags.is_empty() {
-                let t = match tags::parse_object_tags(&object.user_tags) {
-                    Ok(t) => t,
-                    Err(_err) => return false,
-                };
-                tag_map = t.to_map();
-            }
-
-            for kv in self.tags.iter() {
-                // Object (version) must match all tags specified in
-                // the filter
-                let mut matched = false;
-                for (t, v) in tag_map.iter() {
-                    if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
-                        matched = true;
-                    }
-                }
-                if !matched {
-                    return false;
-                }
-            }
+    /// Whether the version carries every tag of the filter; delete markers are not checked.
+    fn matches_tags(&self, object: &ObjectInfo) -> bool {
+        if self.tags.is_empty() || object.delete_marker {
+            return true;
         }
+        // Only parse object tags if tags filter is specified.
+        let Some(tag_map) = parse_tag_map(&object.user_tags) else {
+            return false;
+        };
+        every_filter_matches(&self.tags, tag_map.iter())
+    }
 
-        if !self.metadata.is_empty() && !object.delete_marker {
-            for kv in self.metadata.iter() {
-                // Object (version) must match all x-amz-meta and
-                // standard metadata headers
-                // specified in the filter
-                let mut matched = false;
-                for (k, v) in object.user_defined.iter() {
-                    if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
-                        continue;
-                    }
-                    // We only need to match x-amz-meta or standardHeaders
-                    if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
-                        matched = true;
-                    }
-                }
-                if !matched {
-                    return false;
-                }
-            }
+    /// Whether the version has every metadata entry of the filter among its x-amz-meta and standard headers; delete
+    /// markers are not checked.
+    fn matches_metadata(&self, object: &ObjectInfo) -> bool {
+        if self.metadata.is_empty() || object.delete_marker {
+            return true;
         }
-
-        self.size.in_range(object.size)
+        let headers = object.user_defined.iter().filter(|(key, _)| strings_has_prefix_fold(key, "x-amz-meta-") || is_standard_header(key));
+        every_filter_matches(&self.metadata, headers)
     }
 
     // Validate returns nil if ef has valid fields, validation error otherwise.
     pub fn ensure_valid(&self) -> Result<()> {
-        if self.type_ == BATCH_JOB_EXPIRE_OBJECT {
-        } else if self.type_ == BATCH_JOB_EXPIRE_DELETED {
-            if !self.tags.is_empty() || !self.metadata.is_empty() {
-                return Err(BatchJobYamlErr {
-                    line: self.line,
-                    col: self.col,
-                    msg: "delete type filter can't have tags or metadata".to_string(),
-                }.into());
-            }
-        } else {
-            return Err(BatchJobYamlErr {
-                line: self.line,
-                col: self.col,
-                msg: "invalid batch-expire type".to_string(),
-            }.into());
-        }
-
-        for tag in self.tags.iter() {
-            tag.ensure_valid()?;
-        }
-
-        for meta in self.metadata.iter() {
-            meta.ensure_valid()?;
-        }
+        self.ensure_valid_type()?;
+        self.tags.iter().chain(&self.metadata).try_for_each(BatchJobKV::ensure_valid)?;
         self.purge.ensure_valid()?;
         self.size.ensure_valid()?;
-        if let Some(created_before) = self.created_before.as_ref()
-            && !(*created_before < Timestamp::now()) {
-                return Err(BatchJobYamlErr {
-                    line: self.line,
-                    col: self.col,
-                    msg: "CreatedBefore is in the future".to_string(),
-                }.into());
-            }
-        Ok(())
+        match self.created_before.as_ref() {
+            Some(created_before) if *created_before >= Timestamp::now() => Err(self.yaml_error("CreatedBefore is in the future")),
+            _ => Ok(()),
+        }
     }
+
+    fn ensure_valid_type(&self) -> Result<()> {
+        match self.type_.as_str() {
+            BATCH_JOB_EXPIRE_OBJECT => Ok(()),
+            BATCH_JOB_EXPIRE_DELETED if !self.tags.is_empty() || !self.metadata.is_empty() => {
+                Err(self.yaml_error("delete type filter can't have tags or metadata"))
+            }
+            BATCH_JOB_EXPIRE_DELETED => Ok(()),
+            _ => Err(self.yaml_error("invalid batch-expire type")),
+        }
+    }
+
+    fn yaml_error(&self, msg: &str) -> Error {
+        BatchJobYamlErr { line: self.line, col: self.col, msg: msg.to_string() }.into()
+    }
+}
+
+/// The tags of an encoded tag string as a map, or `None` when the string does not parse.
+pub(crate) fn parse_tag_map(encoded: &str) -> Option<HashMap<String, String>> {
+    if encoded.is_empty() {
+        return Some(HashMap::new());
+    }
+    tags::parse_object_tags(encoded).ok().map(|parsed| parsed.to_map())
+}
+
+/// Whether every filter matches one of the key/value `pairs`.
+fn every_filter_matches<'a>(filters: &[BatchJobKV], pairs: impl Iterator<Item = (&'a String, &'a String)> + Clone) -> bool {
+    filters.iter().all(|filter| pairs.clone().any(|(key, value)| filter.match_(&BatchJobKV { key: key.clone(), value: value.clone(), ..Default::default() })))
 }
 
 // BatchJobExpireObject - object type
@@ -299,10 +282,10 @@ impl BatchJobExpire {
                 req = req.header("Authorization", self.notification_cfg.token.as_str());
             }
 
-            let Some(clnt) = replication.instance_transport() else {
+            let Some(transport) = replication.instance_transport() else {
                 return Err(anyhow!("remote instance transport is not initialized"));
             };
-            let response = clnt.round_trip(req.body(Bytes::from(body))?).await?;
+            let response = transport.round_trip(req.body(Bytes::from(body))?).await?;
 
             if response.status() != ::http::StatusCode::OK {
                 return Err(anyhow!("{}", response.status()));
@@ -311,8 +294,8 @@ impl BatchJobExpire {
             Ok(())
         };
         tokio::select! {
-            r = tokio::time::timeout(Duration::from_secs(10), fut) => {
-                r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
+            outcome = tokio::time::timeout(Duration::from_secs(10), fut) => {
+                outcome.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
             _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         }

@@ -13,209 +13,293 @@ use super::*;
 impl BatchJobKeyRotateV1 {
     // rotateAuthzRequests are the actions of rotating one version: it is read and
     // written again in place with the new key.
-    pub(crate) fn rotate_authz_requests(&self, oi: &ObjectInfo) -> Vec<BatchAuthzRequest> {
-        let r = self;
-        let mut version_id = oi.version_id.clone();
-        if version_id.is_empty() {
-            version_id = NULL_VERSION_ID.to_string();
-        }
-        // The encryption the rewrite leaves: SSE-KMS takes the requested key,
-        // including when migrating an SSE-S3 version to SSE-KMS.
+    pub(crate) fn rotate_authz_requests(&self, object: &ObjectInfo) -> Vec<BatchAuthzRequest> {
+        let version_id = if object.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { object.version_id.clone() };
+        let request_for = |action: policy::Action, values: HashMap<String, Vec<String>>| BatchAuthzRequest {
+            action,
+            bucket: self.bucket.clone(),
+            object: object.name.clone(),
+            version_id: version_id.clone(),
+            tags: object.user_tags.clone(),
+            values,
+            ..Default::default()
+        };
+        vec![
+            request_for(policy::GET_OBJECT_ACTION, HashMap::new()),
+            request_for(policy::GET_OBJECT_VERSION_ACTION, HashMap::new()),
+            request_for(policy::PUT_OBJECT_ACTION, self.rewrite_encryption_values(object)),
+        ]
+    }
+
+    /// The encryption the rewrite leaves: SSE-KMS takes the requested key, including when migrating an SSE-S3 version to
+    /// SSE-KMS.
+    fn rewrite_encryption_values(&self, object: &ObjectInfo) -> HashMap<String, Vec<String>> {
         let mut values: HashMap<String, Vec<String>> = HashMap::new();
-        if crypto::S3KMS.is_encrypted(&oi.user_defined) || r.encryption.type_ == SSEKMS {
+        let requested = &self.encryption;
+        if crypto::S3KMS.is_encrypted(&object.user_defined) || requested.type_ == SSEKMS {
             values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION.to_lowercase(), vec![xhttp::AMZ_ENCRYPTION_KMS.to_string()]);
-            if r.encryption.type_ == SSEKMS && !r.encryption.key.is_empty() {
-                values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID.to_lowercase(), vec![r.encryption.key.clone()]);
+            if requested.type_ == SSEKMS && !requested.key.is_empty() {
+                values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID.to_lowercase(), vec![requested.key.clone()]);
             }
-        } else if crypto::S3.is_encrypted(&oi.user_defined) {
+        } else if crypto::S3.is_encrypted(&object.user_defined) {
             values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION.to_lowercase(), vec![xhttp::AMZ_ENCRYPTION_AES.to_string()]);
         }
-        vec![
-            BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
-            BatchAuthzRequest { action: policy::GET_OBJECT_VERSION_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
-            BatchAuthzRequest { action: policy::PUT_OBJECT_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id, tags: oi.user_tags.clone(), values: values, ..Default::default() },
-        ]
+        values
+    }
+
+    /// Whether the encryption of the object allows a rotation, and whether it is SSE-KMS: an unencrypted object, and an
+    /// SSE-KMS one when the job asks for SSE-S3, are not rotated.
+    fn check_rotatable(&self, object: &ObjectInfo) -> Result<bool> {
+        let sse_kms = crypto::S3KMS.is_encrypted(&object.user_defined);
+        let sse_s3 = crypto::S3.is_encrypted(&object.user_defined);
+        if (!sse_kms && !sse_s3) || (sse_kms && self.encryption.type_ == SSES3) {
+            return Err(EncryptionError::InvalidEncryptionParameters.into());
+        }
+        Ok(sse_kms)
     }
 
     // KeyRotate rotates encryption key of an object. A version that Object Lock
     // protects is not rewritten: it returns ObjectLocked.
     pub(crate) async fn key_rotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, obj_info: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
-        let r = self;
-        let src_bucket = r.bucket.clone();
-        let src_object = obj_info.name.clone();
-
         if obj_info.delete_marker || !obj_info.version_purge_status.empty() {
             return Ok(());
         }
-        let sse_kms = crypto::S3KMS.is_encrypted(&obj_info.user_defined);
-        let sse_s3 = crypto::S3.is_encrypted(&obj_info.user_defined);
-        if !sse_kms && !sse_s3 {
-            // neither sse-s3 nor sse-kms disallowed
-            return Err(EncryptionError::InvalidEncryptionParameters.into());
-        }
-        if sse_kms && r.encryption.type_ == SSES3 {
-            // previously encrypted with sse-kms, now sse-s3 disallowed
-            return Err(EncryptionError::InvalidEncryptionParameters.into());
-        }
-        let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&src_bucket, &src_object).await;
-        let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&src_bucket, &src_object).await;
+        let sse_kms = self.check_rotatable(&obj_info)?;
+        let versioning = &app.buckets.bucket_versioning_sys;
+        let versioned = versioning.prefix_enabled(&self.bucket, &obj_info.name).await;
+        let version_suspended = versioning.prefix_suspended(&self.bucket, &obj_info.name).await;
 
         // Lock the name writers lock: the stored name of a directory object.
-        let lock = api.new_object_ns_lock(&r.bucket, &encode_dir_object(&obj_info.name));
-        let lkctx = lock.get_lock(ctx, &app.infra.operation_timeout).await?;
-        let ctx = &lkctx.context();
-        // defer lock.Unlock(lkctx) -- done after the body below
+        let lock = api.new_object_ns_lock(&self.bucket, &encode_dir_object(&obj_info.name));
+        let lock_ctx = lock.get_lock(ctx, &app.infra.operation_timeout).await?;
+        let locked = lock_ctx.context();
+        let rewrite = ObjectRewrite { rotate: self, ctx: &locked, api, app, sse_kms, versioned, version_suspended };
+        let result = rewrite.run(sub, &obj_info).await;
+        lock.unlock_exclusive(lock_ctx);
+        result
+    }
+}
 
-        let res: Result<()> = async {
-            let options = ObjectOptions {
-                version_id: obj_info.version_id.clone(),
-                versioned: versioned,
-                version_suspended: version_suspended,
-                no_lock: true,
-                ..Default::default()
-            };
-            let (obj, pool) = batch_rotate_read(ctx, api, &r.bucket, &obj_info.name, options).await?;
-            // Decide on the version as it is under the lock that the rewrite holds,
-            // before any key is requested, with the metadata of all its copies.
-            let logical = batch_authoritative_version(ctx, api, &r.bucket, &obj_info.name, obj.clone()).await?;
-            if enforce_retention_for_deletion(ctx, &logical) {
-                return Err(ObjectLocked { bucket: r.bucket.clone(), object: obj.name.clone(), version_id: obj.version_id.clone(), ..Default::default() }.into());
-            }
-            let p = Some(sub.clone()).principal(AuthCtx::of(app), ctx).await?;
-            // Authorize the copy that is read and rewritten, and the version as all
-            // its copies describe it.
-            for v in [&obj, &logical] {
-                for request in r.rotate_authz_requests(v) {
-                    p.authorize(request).await?;
-                }
-            }
-            let mut oi = obj.duplicate();
-            let mut new_key_id = String::new();
-            let mut new_key_context = kms::Context::default();
-            let mut replace_context = false;
-            let mut target_is_kms = false;
-            if sse_kms || r.encryption.type_ == SSEKMS {
-                target_is_kms = true;
-            }
-            let target_kind: Option<&'static dyn crypto::Type> = if target_is_kms { Some(&crypto::S3KMS) } else { Some(&crypto::S3) };
-            if (sse_kms || sse_s3) && r.encryption.type_ == SSEKMS {
-                new_key_context = r.encryption.validate(&app.cfg).await?;
-                new_key_id = r.encryption.key.strip_prefix(crypto::ARN_PREFIX).unwrap_or(&r.encryption.key).to_string();
-                replace_context = !r.encryption.context.is_empty();
-            }
+/// How a rotation encrypts an object again.
+struct NewEncryption {
+    kms_target: bool,
+    key_id: String,
+    context: kms::Context,
+    replace_context: bool,
+}
 
-            let src_opts = ObjectOptions { version_id: oi.version_id.clone(), ..Default::default() };
-            let mut dst_opts = ObjectOptions {
-                version_id: oi.version_id.clone(),
-                versioned: versioned,
-                version_suspended: version_suspended,
-                no_lock: true,
-                ..Default::default()
-            };
+impl NewEncryption {
+    fn kind(&self) -> &'static dyn crypto::Type {
+        if self.kms_target { &crypto::S3KMS } else { &crypto::S3 }
+    }
+}
 
-            if oi.legacy {
-                if target_is_kms && !replace_context && new_key_context.0.is_empty() && sse_kms {
-                    let (_, _, _, kc) = crypto::S3KMS.parse_metadata(&oi.user_defined)?;
-                    if let Some(kc) = kc {
-                        new_key_context = kc;
-                    }
-                }
-                let read_opts = ObjectOptions {
-                    version_id: oi.version_id.clone(),
-                    versioned: versioned,
-                    version_suspended: version_suspended,
-                    no_lock: true,
-                    no_audit_log: true,
-                    ..Default::default()
-                };
-                let gr: GetObjectReader = match api.as_any().downcast_ref::<ErasureServerPools>() {
-                    Some(z) if pool >= 0 => {
-                        z.server_pools[pool as usize].get_object_n_info(ObjectRef::new(&r.bucket, &encode_dir_object(&oi.name)), None, &::http::HeaderMap::default(), read_opts).await?
-                    }
-                    _ => api.get_object_n_info(ctx, ObjectRef::new(&r.bucket, &oi.name), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, read_opts).await?,
-                };
-                // gr is closed when the reader that owns it is dropped (defer gr.Close()).
-                let actual_size = gr.obj_info.get_actual_size()?;
-                let raw_reader = Arc::new(hash::new_reader(ctx, Box::new(BatchRotateSrcReader(gr)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
-                let mut p_reader = new_put_obj_reader(raw_reader.clone());
-                let mut enc_metadata: HashMap<String, String> = HashMap::new();
-                let (enc_reader, obj_enc_key) = new_encrypt_reader(&app.cfg, &ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), SealRequest { kind: target_kind, key_id: &new_key_id, key: &[], bucket: &r.bucket, object: &oi.name, crypto_ctx: new_key_context.clone() }, &mut enc_metadata).await?;
-                crypto::remove_internal_entries(&mut oi.user_defined);
-                oi.user_defined.remove(crypto::META_CONTEXT);
-                oi.user_defined.remove(&format!("{RESERVED_METADATA_PREFIX}compression"));
-                oi.user_defined.remove(&format!("{RESERVED_METADATA_PREFIX}actual-size"));
-                oi.user_defined.extend(enc_metadata);
+/// An object on its way to the copy that holds the new key: the object as it will be written, how, and the pool of the
+/// copy that was read (-1 with a single pool).
+struct RewritePlan {
+    object: ObjectInfo,
+    destination: ObjectOptions,
+    pool: i64,
+    encryption: NewEncryption,
+}
 
-                let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
-                let wrapped = BatchRotateTagged { inner: enc_reader, tag: raw_reader.clone() };
-                let h_reader = Arc::new(hash::new_reader(ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() })?);
-                p_reader.with_encryption(h_reader, &obj_enc_key)?;
-                oi.put_obj_reader = Some(Arc::new(p_reader));
-                oi.metadata_only = false;
-                oi.key_rotation = true;
-                dst_opts.encrypt_fn = Some(metadata_encrypter(obj_enc_key));
-                if dst_opts.version_id.is_empty() && (versioned || version_suspended) {
-                    dst_opts.version_id = NULL_VERSION_ID.to_string();
-                }
-            } else {
-                let mut enc_metadata: HashMap<String, String> = HashMap::new();
-                for (k, v) in oi.user_defined.iter() {
-                    if has_internal_prefix(k) {
-                        enc_metadata.insert(k.clone(), v.clone());
-                    }
-                }
-                let rot = KeyRotation { old_key: &[], target_kind, new_key_id: &new_key_id, new_key: &[], bucket: &r.bucket, object: &oi.name, crypto_ctx: new_key_context.clone(), replace_context };
-                rotate_key_with_target_with(&app.cfg, ctx, rot, &mut enc_metadata).await?;
-                // Since we are rotating the keys, make sure to update the metadata.
-                oi.metadata_only = true;
-                oi.key_rotation = true;
-                oi.user_defined.remove(crypto::META_SEALED_KEY_S3);
-                oi.user_defined.remove(crypto::META_SEALED_KEY_KMS);
-                oi.user_defined.remove(crypto::META_KEY_ID);
-                oi.user_defined.remove(crypto::META_DATA_ENCRYPTION_KEY);
-                oi.user_defined.remove(crypto::META_CONTEXT);
-                oi.user_defined.extend(enc_metadata);
-            }
-            // The rewrite replaces the stored metadata with UserDefined, which a
-            // read returns without the tags and the expiry: keep them.
-            if !oi.user_tags.is_empty() {
-                oi.user_defined.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), oi.user_tags.clone());
-            }
-            if !oi.expires.is_zero() {
-                oi.user_defined.insert("expires".to_string(), oi.expires_str());
-            }
-            match api.as_any().downcast_ref::<ErasureServerPools>() {
-                Some(z) if pool >= 0 => {
-                    // Rewrite the copy that was read and authorized. The pools layer
-                    // would route the rewrite by the latest version of the key, which
-                    // can be in a pool that holds another write of this version ID.
-                    //
-                    // Check the pool's state again where the pools layer checks it,
-                    // right before the write: a move can have started since the read.
-                    if z.is_suspended(pool as usize) || z.is_pool_rebalancing(pool as usize) {
-                        return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
-                    }
-                    // method value z.replicaObjectInfo as a func field
-                    let zc = z.arc();
-                    let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, options: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
-                        let zc = zc.clone();
-                        Box::pin(async move { zc.replica_object_info(&ctx, &b, &o, options).await })
-                    });
-                    dst_opts.replica_object_info = Some(replica_fn);
-                    let name = encode_dir_object(&oi.name);
-                    z.server_pools[pool as usize].copy_object(CopySpec { src_bucket: &r.bucket, src_object: &name, dst_bucket: &r.bucket, dst_object: &name, src_info: oi, src_opts, dst_opts }).await?;
-                }
-                _ => {
-                    let oi_name = oi.name.clone();
-                    api.copy_object(ctx, CopySpec { src_bucket: &r.bucket, src_object: &oi_name, dst_bucket: &r.bucket, dst_object: &oi_name, src_info: oi, src_opts, dst_opts }).await?;
-                }
-            }
-            Ok(())
+/// The rewrite of one object, under its write lock, with the new key of a rotation job.
+struct ObjectRewrite<'a> {
+    rotate: &'a BatchJobKeyRotateV1,
+    ctx: &'a Ctx,
+    api: &'a dyn ObjectLayer,
+    app: &'static AppState,
+    sse_kms: bool,
+    versioned: bool,
+    version_suspended: bool,
+}
+
+impl ObjectRewrite<'_> {
+    async fn run(&self, submitter: &BatchJobSubmitter, listed: &ObjectInfo) -> Result<()> {
+        let bucket = &self.rotate.bucket;
+        let (current, pool) = batch_rotate_read(self.ctx, self.api, bucket, &listed.name, self.options_of(&listed.version_id)).await?;
+        // Decide on the version as it is under the lock that the rewrite holds,
+        // before any key is requested, with the metadata of all its copies.
+        let logical = batch_authoritative_version(self.ctx, self.api, bucket, &listed.name, current.clone()).await?;
+        if enforce_retention_for_deletion(self.ctx, &logical) {
+            return Err(ObjectLocked { bucket: bucket.clone(), object: current.name.clone(), version_id: current.version_id.clone(), ..Default::default() }.into());
         }
-        .await;
-        lock.unlock_exclusive(lkctx);
-        res
+        self.authorize(submitter, [&current, &logical]).await?;
+        let mut plan = RewritePlan { destination: self.options_of(&current.version_id), object: current.duplicate(), pool, encryption: self.new_encryption().await? };
+        if plan.object.legacy {
+            self.reencrypt_data(&mut plan).await?;
+        } else {
+            self.rotate_metadata(&mut plan).await?;
+        }
+        keep_tags_and_expiry(&mut plan.object);
+        self.copy_over(plan).await
+    }
+
+    fn options_of(&self, version_id: &str) -> ObjectOptions {
+        ObjectOptions { version_id: version_id.to_string(), versioned: self.versioned, version_suspended: self.version_suspended, no_lock: true, ..Default::default() }
+    }
+
+    /// Authorizes the copy that is read and rewritten, and the version as all its copies describe it.
+    async fn authorize(&self, submitter: &BatchJobSubmitter, versions: [&ObjectInfo; 2]) -> Result<()> {
+        let principal = Some(submitter.clone()).principal(AuthCtx::of(self.app), self.ctx).await?;
+        for version in versions {
+            for request in self.rotate.rotate_authz_requests(version) {
+                principal.authorize(request).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn new_encryption(&self) -> Result<NewEncryption> {
+        let requested = &self.rotate.encryption;
+        let kms_target = self.sse_kms || requested.type_ == SSEKMS;
+        if requested.type_ != SSEKMS {
+            return Ok(NewEncryption { kms_target, key_id: String::new(), context: kms::Context::default(), replace_context: false });
+        }
+        let context = requested.validate(&self.app.cfg).await?;
+        let key_id = requested.key.strip_prefix(crypto::ARN_PREFIX).unwrap_or(&requested.key).to_string();
+        Ok(NewEncryption { kms_target, key_id, context, replace_context: !requested.context.is_empty() })
+    }
+
+    /// Rotates a version whose data is encrypted with the legacy scheme: its data is read and written again.
+    async fn reencrypt_data(&self, plan: &mut RewritePlan) -> Result<()> {
+        self.carry_over_kms_context(plan)?;
+        let source = self.open_source(plan).await?;
+        let actual_size = source.obj_info.get_actual_size()?;
+        let raw_reader = Arc::new(hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
+        let mut put_reader = new_put_obj_reader(raw_reader.clone());
+        let mut metadata: HashMap<String, String> = HashMap::new();
+        let seal = SealRequest {
+            kind: Some(plan.encryption.kind()),
+            key_id: &plan.encryption.key_id,
+            key: &[],
+            bucket: &self.rotate.bucket,
+            object: &plan.object.name,
+            crypto_ctx: plan.encryption.context.clone(),
+        };
+        let (encrypting, object_key) = new_encrypt_reader(&self.app.cfg, &self.ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), seal, &mut metadata).await?;
+        let object = &mut plan.object;
+        replace_encryption_metadata(&mut object.user_defined, metadata);
+        let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
+        let wrapped = BatchRotateTagged { inner: encrypting, tag: raw_reader };
+        let hashed = Arc::new(hash::new_reader(self.ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() })?);
+        put_reader.with_encryption(hashed, &object_key)?;
+        object.put_obj_reader = Some(Arc::new(put_reader));
+        object.metadata_only = false;
+        object.key_rotation = true;
+        plan.destination.encrypt_fn = Some(metadata_encrypter(object_key));
+        if plan.destination.version_id.is_empty() && (self.versioned || self.version_suspended) {
+            plan.destination.version_id = NULL_VERSION_ID.to_string();
+        }
+        Ok(())
+    }
+
+    /// An SSE-KMS version that is not given a context keeps the one it has.
+    fn carry_over_kms_context(&self, plan: &mut RewritePlan) -> Result<()> {
+        let encryption = &mut plan.encryption;
+        if encryption.kms_target && !encryption.replace_context && encryption.context.0.is_empty() && self.sse_kms {
+            let (_, _, _, context) = crypto::S3KMS.parse_metadata(&plan.object.user_defined)?;
+            if let Some(context) = context {
+                encryption.context = context;
+            }
+        }
+        Ok(())
+    }
+
+    async fn open_source(&self, plan: &RewritePlan) -> Result<GetObjectReader> {
+        let object = &plan.object;
+        let bucket = &self.rotate.bucket;
+        let read_opts = ObjectOptions { no_audit_log: true, ..self.options_of(&object.version_id) };
+        match self.api.as_any().downcast_ref::<ErasureServerPools>() {
+            Some(pools) if plan.pool >= 0 => {
+                pools.server_pools[plan.pool as usize].get_object_n_info(ObjectRef::new(bucket, &encode_dir_object(&object.name)), None, &::http::HeaderMap::default(), read_opts).await
+            }
+            _ => self.api.get_object_n_info(self.ctx, ObjectRef::new(bucket, &object.name), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, read_opts).await,
+        }
+    }
+
+    /// Rotates a version in place: the keys in its metadata are sealed again, its data stays.
+    async fn rotate_metadata(&self, plan: &mut RewritePlan) -> Result<()> {
+        let object = &mut plan.object;
+        let mut metadata: HashMap<String, String> = object.user_defined.iter().filter(|(key, _)| has_internal_prefix(key)).map(|(key, value)| (key.clone(), value.clone())).collect();
+        let encryption = &plan.encryption;
+        let rotation = KeyRotation {
+            old_key: &[],
+            target_kind: Some(encryption.kind()),
+            new_key_id: &encryption.key_id,
+            new_key: &[],
+            bucket: &self.rotate.bucket,
+            object: &object.name,
+            crypto_ctx: encryption.context.clone(),
+            replace_context: encryption.replace_context,
+        };
+        rotate_key_with_target_with(&self.app.cfg, self.ctx, rotation, &mut metadata).await?;
+        // Since we are rotating the keys, make sure to update the metadata.
+        object.metadata_only = true;
+        object.key_rotation = true;
+        for sealed in [crypto::META_SEALED_KEY_S3, crypto::META_SEALED_KEY_KMS, crypto::META_KEY_ID, crypto::META_DATA_ENCRYPTION_KEY, crypto::META_CONTEXT] {
+            object.user_defined.remove(sealed);
+        }
+        object.user_defined.extend(metadata);
+        Ok(())
+    }
+
+    async fn copy_over(&self, plan: RewritePlan) -> Result<()> {
+        match self.api.as_any().downcast_ref::<ErasureServerPools>() {
+            Some(pools) if plan.pool >= 0 => self.copy_in_pool(pools, plan).await,
+            _ => {
+                let bucket = &self.rotate.bucket;
+                let name = plan.object.name.clone();
+                let source_opts = ObjectOptions { version_id: plan.object.version_id.clone(), ..Default::default() };
+                self.api.copy_object(self.ctx, CopySpec { src_bucket: bucket, src_object: &name, dst_bucket: bucket, dst_object: &name, src_info: plan.object, src_opts: source_opts, dst_opts: plan.destination }).await?;
+                Ok(())
+            }
+        }
+    }
+
+    /// Rewrites the copy that was read and authorized. The pools layer would route the rewrite by the latest version of
+    /// the key, which can be in a pool that holds another write of this version ID.
+    async fn copy_in_pool(&self, pools: &ErasureServerPools, plan: RewritePlan) -> Result<()> {
+        let pool = plan.pool as usize;
+        // Check the pool's state again where the pools layer checks it,
+        // right before the write: a move can have started since the read.
+        if pools.is_suspended(pool) || pools.is_pool_rebalancing(pool) {
+            return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
+        }
+        // method value z.replicaObjectInfo as a func field
+        let pools_handle = pools.arc();
+        let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, options: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
+            let pools_handle = pools_handle.clone();
+            Box::pin(async move { pools_handle.replica_object_info(&ctx, &bucket, &object, options).await })
+        });
+        let mut destination = plan.destination;
+        destination.replica_object_info = Some(replica_fn);
+        let bucket = &self.rotate.bucket;
+        let name = encode_dir_object(&plan.object.name);
+        let source_opts = ObjectOptions { version_id: plan.object.version_id.clone(), ..Default::default() };
+        pools.server_pools[pool].copy_object(CopySpec { src_bucket: bucket, src_object: &name, dst_bucket: bucket, dst_object: &name, src_info: plan.object, src_opts: source_opts, dst_opts: destination }).await?;
+        Ok(())
+    }
+}
+
+/// Drops the encryption, compression and size entries of `user_defined`, and takes `sealed` in their place.
+fn replace_encryption_metadata(user_defined: &mut HashMap<String, String>, sealed: HashMap<String, String>) {
+    crypto::remove_internal_entries(user_defined);
+    for stale in [crypto::META_CONTEXT.to_string(), format!("{RESERVED_METADATA_PREFIX}compression"), format!("{RESERVED_METADATA_PREFIX}actual-size")] {
+        user_defined.remove(&stale);
+    }
+    user_defined.extend(sealed);
+}
+
+/// The rewrite replaces the stored metadata with UserDefined, which a read returns without the tags and the expiry: keep
+/// them.
+fn keep_tags_and_expiry(object: &mut ObjectInfo) {
+    if !object.user_tags.is_empty() {
+        object.user_defined.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), object.user_tags.clone());
+    }
+    if !object.expires.is_zero() {
+        object.user_defined.insert("expires".to_string(), object.expires_str());
     }
 }
 
@@ -236,22 +320,22 @@ pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchR
 // in another pool would change which copy the version's metadata comes
 // from. Such a version is left to a later run (errBatchRotateMoving).
 pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
-    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(z) if !z.single_pool() => z,
+    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(pools) if !pools.single_pool() => pools,
         _ => {
-            let oi = api.get_object_info(ctx, bucket, object, options).await?;
-            return Ok((oi, -1));
+            let info = api.get_object_info(ctx, bucket, object, options).await?;
+            return Ok((info, -1));
         }
     };
-    check_get_obj_args(ctx, z.sys(), bucket, object)?;
-    let (oi, index, error) = z.get_latest_object_info_with_idx(ctx, bucket, object, options).await;
+    check_get_obj_args(ctx, pools.sys(), bucket, object)?;
+    let (info, index, error) = pools.get_latest_object_info_with_idx(ctx, bucket, object, options).await;
     if let Some(error) = error {
         return Err(error);
     }
-    if z.is_suspended(index as usize) || z.is_pool_rebalancing(index as usize) {
+    if pools.is_suspended(index as usize) || pools.is_pool_rebalancing(index as usize) {
         return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
     }
-    Ok((oi, index as i64))
+    Ok((info, index as i64))
 }
 
 pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";

@@ -5,6 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use crate::internal::crypto;
+use crate::internal::http as xhttp;
 use crate::internal::kms;
 
 // keyrotate:
@@ -61,21 +62,19 @@ pub struct BatchJobKeyRotateEncryption {
 // batchKeyRotateContext decodes the persisted configuration on every run. It
 // must not depend on unpersisted derived state or mutate shared job options.
 pub(crate) fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
-    let mut ctx = kms::Context::default();
     if encoded.is_empty() {
-        return Ok(ctx);
+        return Ok(kms::Context::default());
     }
-    let b = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+    let decoded = base64::engine::general_purpose::STANDARD.decode(encoded)?;
     // Saving the context replaces invalid UTF-8 and can collapse distinct
     // keys, changing the associated data required to decrypt the object.
-    if std::str::from_utf8(&b).is_err() {
+    if std::str::from_utf8(&decoded).is_err() {
         return Err(Error::from(RequestError::InvalidArgument).context("KMS context must be valid UTF-8"));
     }
-    // jsoniter.ConfigCompatibleWithStandardLibrary.Unmarshal(b, &ctx)
-    let m: Option<HashMap<String, String>> = serde_json::from_slice(&b)?;
-    ctx = kms::Context(m.unwrap_or_default());
+    // jsoniter.ConfigCompatibleWithStandardLibrary.Unmarshal(decoded, &ctx)
+    let entries: Option<HashMap<String, String>> = serde_json::from_slice(&decoded)?;
     // if ctx == nil { ctx = kms.Context{} }
-    Ok(ctx)
+    Ok(kms::Context(entries.unwrap_or_default()))
 }
 
 impl BatchJobKeyRotateEncryption {
@@ -88,28 +87,23 @@ impl BatchJobKeyRotateEncryption {
     // validate also returns a fresh context for the actual rotation. Validation's
     // probe entry is added to a separate map, never to the object's context.
     pub async fn validate(&self, config: &ConfigState) -> Result<kms::Context> {
-        let e = self;
-        if e.type_ != SSES3 && e.type_ != SSEKMS {
+        if self.type_ != SSES3 && self.type_ != SSEKMS {
             return Err(RequestError::InvalidArgument.into());
         }
-        let spaces = e.key.starts_with(' ') || e.key.ends_with(' ');
-        if e.type_ == SSEKMS && spaces {
+        let spaces = self.key.starts_with(' ') || self.key.ends_with(' ');
+        if self.type_ == SSEKMS && spaces {
             return Err(anyhow::Error::new(crypto::SseError::InvalidEncryptionKeyID));
         }
-        if e.type_ != SSEKMS {
+        if self.type_ != SSEKMS {
             return Ok(kms::Context::default());
         }
-        let ctx = batch_key_rotate_context(&e.context)?;
-        if config.kms.is_some() {
-            let mut probe = ctx.0.clone();
+        let context = batch_key_rotate_context(&self.context)?;
+        if let Some(kms_client) = config.kms.as_ref() {
+            let mut probe = context.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
-            config.kms
-                .as_ref()
-                .unwrap()
-                .generate_key(&mut kms::GenerateKeyRequest { name: e.key.clone(), associated_data: kms::Context(probe), ..Default::default() })
-                .await?;
+            kms_client.generate_key(&mut kms::GenerateKeyRequest { name: self.key.clone(), associated_data: kms::Context(probe), ..Default::default() }).await?;
         }
-        Ok(ctx)
+        Ok(context)
     }
 }
 
@@ -170,14 +164,66 @@ pub struct BatchJobKeyRotateV1 {
     pub encryption: BatchJobKeyRotateEncryption,
 }
 
-// time.Since(t) in nanoseconds
-pub(super) fn batch_rotate_since_ns(t: Timestamp) -> i64 {
-    (Timestamp::now() - t).num_nanoseconds().unwrap_or(i64::MAX)
+impl BatchKeyRotateFilter {
+    /// Whether the walk lists the object for rotation: its age and its dates are within the bounds of the filter, and
+    /// it matches the tag filter or else the metadata filter or else the KMS key filter, the first of them that is set.
+    pub(super) fn selects(&self, info: &FileInfo) -> bool {
+        if self.excluded_by_age(info.mod_time) || self.excluded_by_date(info.mod_time) {
+            return false;
+        }
+        if !self.tags.is_empty() {
+            return self.matches_tags(info);
+        }
+        if !self.metadata.is_empty() {
+            return self.matches_metadata(info);
+        }
+        self.matches_kms_key(info)
+    }
+
+    /// Whether the object is newer than `older_than` or older than `newer_than`.
+    fn excluded_by_age(&self, mod_time: Timestamp) -> bool {
+        let age = since_ns(mod_time);
+        (self.older_than > 0 && age < self.older_than) || (self.newer_than > 0 && age >= self.newer_than)
+    }
+
+    /// Whether the object was created before `created_after` or after `created_before`.
+    fn excluded_by_date(&self, mod_time: Timestamp) -> bool {
+        (!is_unset(&self.created_after) && self.created_after < mod_time) || (!is_unset(&self.created_before) && self.created_before > mod_time)
+    }
+
+    /// Whether the object has one of the tags of the filter.
+    fn matches_tags(&self, info: &FileInfo) -> bool {
+        let encoded = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).map_or("", String::as_str);
+        parse_tag_map(encoded).is_some_and(|tag_map| any_pair_matches(&self.tags, tag_map.iter()))
+    }
+
+    /// Whether one of the metadata entries of the filter is among the x-amz-meta and standard headers of the object.
+    fn matches_metadata(&self, info: &FileInfo) -> bool {
+        let headers = info.metadata.iter().filter(|(key, _)| strings_has_prefix_fold(key, "x-amz-meta-") || is_standard_header(key));
+        any_pair_matches(&self.metadata, headers)
+    }
+
+    fn matches_kms_key(&self, info: &FileInfo) -> bool {
+        if self.kms_key_id.is_empty() {
+            return true;
+        }
+        info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID).is_none_or(|key_id| key_id.strip_prefix(crypto::ARN_PREFIX).unwrap_or(key_id) == self.kms_key_id)
+    }
+}
+
+/// Whether one of the `filters` matches one of the key/value `pairs`.
+fn any_pair_matches<'a>(filters: &[BatchJobKV], pairs: impl Iterator<Item = (&'a String, &'a String)> + Clone) -> bool {
+    filters.iter().any(|filter| pairs.clone().any(|(key, value)| filter.match_(&BatchJobKV { key: key.clone(), value: value.clone(), ..Default::default() })))
+}
+
+// time.Since(time) in nanoseconds
+fn since_ns(time: Timestamp) -> i64 {
+    (Timestamp::now() - time).num_nanoseconds().unwrap_or(i64::MAX)
 }
 
 // time.Time.IsZero()
-pub(super) fn batch_rotate_is_zero(t: &Timestamp) -> bool {
-    t.timestamp() == 0 || chrono::Datelike::year(t) == 1
+fn is_unset(time: &Timestamp) -> bool {
+    time.timestamp() == 0 || chrono::Datelike::year(time) == 1
 }
 
 impl BatchJobKeyRotateV1 {
@@ -191,30 +237,27 @@ impl BatchJobKeyRotateV1 {
 // describe it. With several pools a version can have copies in more than one
 // pool, and a read returns one of them; the merged copy carries the newest
 // Object Lock and tag state. The caller holds the object's write lock.
-pub(crate) async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
-    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(z) if !z.single_pool() => z,
-        _ => return Ok(obj),
+pub(crate) async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo> {
+    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(pools) if !pools.single_pool() => pools,
+        _ => return Ok(version),
     };
-    let mut version_id = obj.version_id.clone();
-    if version_id.is_empty() {
-        version_id = NULL_VERSION_ID.to_string();
-    }
-    z.replica_object_info(ctx, bucket, &encode_dir_object(object), ObjectOptions { version_id: version_id, no_lock: true, no_audit_log: true, ..Default::default() }).await
+    let version_id = if version.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { version.version_id.clone() };
+    pools.replica_object_info(ctx, bucket, &encode_dir_object(object), ObjectOptions { version_id, no_lock: true, no_audit_log: true, ..Default::default() }).await
 }
 
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
-    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(z) if !z.single_pool() => z,
-        _ => return Ok(obj),
+pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
+    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(pools) if !pools.single_pool() => pools,
+        _ => return Ok(version),
     };
     let ObjRef { bucket, object } = at;
-    let lk = z.new_ns_lock(bucket, &encode_dir_object(object));
-    let lkctx = lk.get_r_lock(ctx, &infra.operation_timeout).await?;
-    let res = batch_authoritative_version(&lkctx.context(), api, bucket, object, obj).await;
-    lk.r_unlock(lkctx);
-    res
+    let lock = pools.new_ns_lock(bucket, &encode_dir_object(object));
+    let lock_ctx = lock.get_r_lock(ctx, &infra.operation_timeout).await?;
+    let authoritative = batch_authoritative_version(&lock_ctx.context(), api, bucket, object, version).await;
+    lock.r_unlock(lock_ctx);
+    authoritative
 }

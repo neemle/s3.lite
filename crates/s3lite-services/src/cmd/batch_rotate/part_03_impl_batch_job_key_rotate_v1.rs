@@ -2,296 +2,304 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::s3_client::pkg::tags;
+use tokio::sync::mpsc;
 use crate::internal::crypto;
-use crate::internal::http as xhttp;
 use crate::pkg::env;
 use crate::pkg::workers;
 use super::*;
 
 impl BatchJobKeyRotateV1 {
     // Start the batch key rottion job, resumes if there was a pending job via "job.ID"
-    pub async fn start(&self, ctx: &Ctx, api_arc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
-        let api: &dyn ObjectLayer = &*api_arc;
-        let r = Arc::new(self.clone());
-        let mut ri_box = Box::new(BatchJobInfo {
+    pub async fn start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
+        let mut info_box = Box::new(BatchJobInfo {
             job_id: job.id.clone(),
             job_type: job.type_().to_string(),
             start_time: job.started,
             ..Default::default()
         });
-        let ri = BatchJobInfoRef(&mut *ri_box as *mut BatchJobInfo);
-        if let Err(err) = ri.get().load_or_init(ctx, api, &job).await {
-            return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
-        }
-        if ri.get().complete {
+        let info = BatchJobInfoRef(&mut *info_box as *mut BatchJobInfo);
+        if !batch_load_and_authorize(info, ctx, &*api, &job, app).await? {
             return Ok(());
         }
-        let (done, err) = ri.get().start_authorized(app, ctx, api, &job).await;
-        if let Some(err) = err {
-            return Err(err);
-        }
-        if done {
-            return Ok(());
-        }
+        app.batch.batch_jobs_metrics.save(&job.id, info.get());
+        let run = Arc::new(RotateRun::new(self, RotateLaunch { ctx, api, job, app, info })?);
+        let outcome = run.execute().await;
+        run.ctx.cancel();
+        outcome
+    }
+}
 
-        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-        let last_object = ri.get().object.clone();
+/// What a run of a key rotation job starts with.
+struct RotateLaunch<'a> {
+    ctx: &'a Ctx,
+    api: Arc<dyn ObjectLayer>,
+    job: BatchJobRequest,
+    app: &'static AppState,
+    info: BatchJobInfoRef,
+}
 
-        let mut retry_attempts = job.key_rotate.as_ref().unwrap().flags.retry.attempts;
-        if retry_attempts <= 0 {
-            retry_attempts = BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES;
-        }
-        let mut delay = job.key_rotate.as_ref().unwrap().flags.retry.delay;
-        if delay <= 0 {
-            delay = BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY;
-        }
+/// What one attempt to rotate an object leaves to do.
+enum RotateAttempt {
+    Rotated,
+    /// Left as it is: not retried and not a failure.
+    Locked,
+    /// Not done and not retried: the job is stopped, or its run ended. A later run rotates it.
+    Abandoned,
+    Failed(Error),
+}
 
-        let filter = r.flags.filter.clone();
-        let select_obj = move |info: FileInfo| -> bool {
-            if filter.older_than > 0 && batch_rotate_since_ns(info.mod_time) < filter.older_than {
-                // skip all objects that are newer than specified older duration
-                return false;
-            }
+/// One run of a key rotation job: the state its walk and its rotation workers share.
+struct RotateRun {
+    rotate: Arc<BatchJobKeyRotateV1>,
+    ctx: Ctx,
+    api: Arc<dyn ObjectLayer>,
+    job: Arc<BatchJobRequest>,
+    info: BatchJobInfoRef,
+    app: &'static AppState,
+    workers: workers::Workers,
+    progress: BatchProgress,
+    retry_attempts: i64,
+    /// The least delay between two attempts, in nanoseconds.
+    delay_ns: i64,
+    /// The cursor of an earlier run: the keys up to it are done.
+    resume_after: String,
+}
 
-            if filter.newer_than > 0 && batch_rotate_since_ns(info.mod_time) >= filter.newer_than {
-                // skip all objects that are older than specified newer duration
-                return false;
-            }
-
-            if !batch_rotate_is_zero(&filter.created_after) && filter.created_after < info.mod_time {
-                // skip all objects that are created before the specified time.
-                return false;
-            }
-
-            if !batch_rotate_is_zero(&filter.created_before) && filter.created_before > info.mod_time {
-                // skip all objects that are created after the specified time.
-                return false;
-            }
-
-            if !filter.tags.is_empty() {
-                // Only parse object tags if tags filter is specified.
-                let mut tag_map: HashMap<String, String> = HashMap::new();
-                let tag_str = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
-                if !tag_str.is_empty() {
-                    let Ok(t) = tags::parse_object_tags(&tag_str) else {
-                        return false;
-                    };
-                    tag_map = t.to_map();
-                }
-
-                for kv in filter.tags.iter() {
-                    for (t, v) in tag_map.iter() {
-                        if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
-                            return true;
-                        }
-                    }
-                }
-
-                // None of the provided tags filter match skip the object
-                return false;
-            }
-
-            if !filter.metadata.is_empty() {
-                for kv in filter.metadata.iter() {
-                    for (k, v) in info.metadata.iter() {
-                        if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
-                            continue;
-                        }
-                        // We only need to match x-amz-meta or standardHeaders
-                        if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
-                            return true;
-                        }
-                    }
-                }
-
-                // None of the provided metadata filters match skip the object.
-                return false;
-            }
-            if !filter.kms_key_id.is_empty()
-                && let Some(v) = info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID)
-                    && v.strip_prefix(crypto::ARN_PREFIX).unwrap_or(v) != filter.kms_key_id {
-                        return false;
-                    }
-            true
-        };
-
-        let worker_size: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
-
+impl RotateRun {
+    fn new(rotate: &BatchJobKeyRotateV1, launch: RotateLaunch<'_>) -> Result<RotateRun> {
+        let RotateLaunch { ctx, api, job, app, info } = launch;
+        let retry = &job.key_rotate.as_ref().unwrap().flags.retry;
+        let retry_attempts = if retry.attempts <= 0 { BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES } else { retry.attempts };
+        let delay_ns = if retry.delay <= 0 { BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY } else { retry.delay };
+        let worker_count: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
         // invalid worker size.
-        let wk = Arc::new(workers::new(worker_size)?);
+        let workers = workers::new(worker_count)?;
+        Ok(RotateRun {
+            rotate: Arc::new(rotate.clone()),
+            ctx: ctx.child(),
+            api,
+            job: Arc::new(job),
+            info,
+            app,
+            workers,
+            progress: new_batch_progress(info.0, rotate.bucket.clone()),
+            retry_attempts,
+            delay_ns,
+            resume_after: info.get().object.clone(),
+        })
+    }
 
-        let ctx = ctx.child();
-        // defer cancelCause.cancel_with_cause(nil) -- called before each return below
-        let cancel_cause = ctx.clone();
-        // refuse ends the job for its submitter: record why before stopping.
-        let refuse = {
-            let cancel_cause = cancel_cause.clone();
-            Arc::new(move |err: Error| {
-                if is_batch_job_unavailable(&err) {
-                    ri.get().pause(&err);
-                } else {
-                    ri.get().refuse(&err);
-                }
-                cancel_cause.cancel_with_cause(Some(err));
-            })
-        };
-        let progress = Arc::new(new_batch_progress(ri.0, r.bucket.clone()));
-
-        let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
-        if let Err(err) = api
-            .walk(&ctx, BucketPrefix::new(&r.bucket, &r.prefix), results_tx, WalkOptions { marker: last_object.clone(), filter: Some(Arc::new(select_obj)), ..Default::default() })
-            .await
-        {
-            let cause = batch_listing_error(err).unwrap();
-            if is_batch_job_unavailable(&cause) {
-                let res = ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
-                cancel_cause.cancel_with_cause(None);
-                return res;
-            }
-            cancel_cause.cancel_with_cause(None);
-            return Err(cause);
+    /// Walks the bucket, rotates the objects that the filter selects and settles the state of the job.
+    async fn execute(self: &Arc<Self>) -> Result<()> {
+        let (results_tx, mut results) = mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
+        let filter = self.rotate.flags.filter.clone();
+        let options = WalkOptions { marker: self.resume_after.clone(), filter: Some(Arc::new(move |info: FileInfo| filter.selects(&info))), ..Default::default() };
+        if let Err(error) = self.api.walk(&self.ctx, BucketPrefix::new(&self.rotate.bucket, &self.rotate.prefix), results_tx, options).await {
+            return self.listing_failed(error).await;
         }
-        let job = Arc::new(job);
-        let mut failed = false;
-        while let Some(res) = results.recv().await {
-            if ctx.cause_err().is_some() {
+        let walk_failed = self.schedule_results(&mut results).await;
+        self.workers.wait().await;
+        let cause = self.ctx.cause_err();
+        if !walk_failed && cause.is_none() {
+            // The walk ended: its last key is done.
+            self.progress.finish();
+        }
+        self.settle(cause, walk_failed).await
+    }
+
+    async fn listing_failed(&self, error: Error) -> Result<()> {
+        let cause = batch_listing_error(error).unwrap();
+        if is_batch_job_unavailable(&cause) {
+            return self.save_paused(cause).await;
+        }
+        Err(cause)
+    }
+
+    async fn save_paused(&self, cause: Error) -> Result<()> {
+        self.info.get().save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await
+    }
+
+    /// Rotates the objects of the walk; returns whether the listing failed.
+    async fn schedule_results(self: &Arc<Self>, results: &mut mpsc::Receiver<ItemOrErr<ObjectInfo>>) -> bool {
+        let mut walk_failed = false;
+        while let Some(result) = results.recv().await {
+            if self.ctx.is_cancelled() {
                 // Refused or canceled: schedule nothing more.
                 continue;
             }
-            if let Some(err) = res.err {
-                failed = true;
-                batch_log_if(&ctx, Some(&err), &[]);
-                cancel_cause.cancel_with_cause(batch_listing_error(err));
-                continue;
+            if let Some(error) = result.err {
+                walk_failed = true;
+                batch_log_if(&self.ctx, Some(&error), &[]);
+                self.ctx.cancel_with_cause(batch_listing_error(error));
+            } else {
+                self.schedule(result.item).await;
             }
-            let result = res.item;
-            if !batch_resume_after(&last_object, &result.name) {
-                // Completed by the run that set the cursor.
-                continue;
-            }
-            let sse_kms = crypto::S3KMS.is_encrypted(&result.user_defined);
-            let sse_s3 = crypto::S3.is_encrypted(&result.user_defined);
-            if !sse_kms && !sse_s3 {
-                // neither sse-s3 nor sse-kms disallowed
-                continue;
-            }
-            let seq = progress.begin();
-            wk.take().await;
-            let wk = wk.clone();
-            let r = r.clone();
-            let ctx = ctx.clone();
-            let api_arc = api_arc.clone();
-            let job = job.clone();
-            let progress = progress.clone();
-            let refuse = refuse.clone();
-            tokio::spawn(async move {
-                // defer wk.Give() -- called at each exit below
-                let mut counts = BatchCounts::default();
-                let mut attempts: i64 = 1;
-                while attempts <= retry_attempts {
-                    let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_KEY_ROTATION, &job.id, attempts);
-                    let mut err = r.key_rotate(&ctx, &*api_arc, result.clone(), BatchActor { app, sub: job.submitter.as_ref().unwrap() }).await.err();
-                    if let Some(e) = &err
-                        && s3lite_errkit::has(e, &ERR_BATCH_ROTATE_MOVING) {
-                            err = batch_unavailable("object is being moved", err);
-                        }
-                    stop_fn(&result, err.as_ref());
-                    let Some(err) = err else {
-                        counts.objects = 1;
-                        break;
-                    };
-                    if is_batch_job_stopped(&err) {
-                        refuse(err);
-                        wk.give();
-                        return;
-                    }
-                    if is_err_object_locked(&err) {
-                        // Left as it is, not retried and not a failure.
-                        counts.versions_skipped = 1;
-                        break;
-                    }
-                    if ctx.err().is_some() {
-                        // Not done; a later run rotates it.
-                        wk.give();
-                        return;
-                    }
-                    batch_log_if(&ctx, Some(&err), &[]);
-                    if attempts >= retry_attempts {
-                        let audit_options = AuditLogOptions {
-                            event: "KeyRotate".to_string(),
-                            api_name: "StartBatchJob".to_string(),
-                            bucket: result.bucket.clone(),
-                            object: result.name.clone(),
-                            version_id: result.version_id.clone(),
-                            error: err.to_string(),
-                            ..Default::default()
-                        };
-                        audit_log_internal(&app.rt, &ctx, audit_options);
-                        counts.objects_failed = 1;
-                        break;
-                    }
-                    if delay > 0 {
-                        let d = delay as f64;
-                        tokio::time::sleep(Duration::from_nanos((d + rand::random::<f64>() * d) as u64)).await;
-                    }
-                    attempts += 1;
-                }
-                progress.done(seq, result.name.clone(), counts);
-                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-                // persist in-memory state to disk after every 10secs.
-                if let Err(e) = ri.get().update_after(&ctx, &*api_arc, Duration::from_secs(10), &job).await {
-                    batch_log_if(&ctx, Some(&e), &[]);
-                }
+        }
+        walk_failed
+    }
 
-                let wait = app.batch.batch_config.read().key_rotation_wait();
-                if wait > Duration::from_secs(0) {
-                    tokio::time::sleep(wait).await;
+    async fn schedule(self: &Arc<Self>, object: ObjectInfo) {
+        if !batch_resume_after(&self.resume_after, &object.name) {
+            // Completed by the run that set the cursor.
+            return;
+        }
+        // neither sse-s3 nor sse-kms disallowed
+        if !crypto::S3KMS.is_encrypted(&object.user_defined) && !crypto::S3.is_encrypted(&object.user_defined) {
+            return;
+        }
+        let sequence = self.progress.begin();
+        self.workers.take().await;
+        tokio::spawn(self.clone().rotate_object(object, sequence));
+    }
+
+    /// Rotates one object on a worker, which it gives back at the end.
+    async fn rotate_object(self: Arc<Self>, object: ObjectInfo, sequence: u64) {
+        if let Some(counts) = self.rotate_with_retries(&object).await {
+            self.record_done(&object, sequence, counts).await;
+        }
+        self.workers.give();
+    }
+
+    /// The counts of the object once it is done, or `None` when it is not: the job is stopped or its run ended.
+    async fn rotate_with_retries(&self, object: &ObjectInfo) -> Option<BatchCounts> {
+        for attempt in 1..=self.retry_attempts {
+            match self.rotate_attempt(object, attempt).await {
+                RotateAttempt::Rotated => return Some(BatchCounts { objects: 1, ..Default::default() }),
+                RotateAttempt::Locked => return Some(BatchCounts { versions_skipped: 1, ..Default::default() }),
+                RotateAttempt::Abandoned => return None,
+                RotateAttempt::Failed(_) if attempt < self.retry_attempts => self.pause_before_retry().await,
+                RotateAttempt::Failed(error) => {
+                    self.audit_failure(object, &error);
+                    return Some(BatchCounts { objects_failed: 1, ..Default::default() });
                 }
-                wk.give();
-            });
+            }
         }
-        wk.wait().await;
-        let cause = ctx.cause_err();
-        if !failed && cause.is_none() {
-            // The walk ended: its last key is done.
-            progress.finish();
+        Some(BatchCounts::default())
+    }
+
+    async fn rotate_attempt(&self, object: &ObjectInfo, attempt: i64) -> RotateAttempt {
+        let trace_done = self.app.batch.batch_jobs_metrics.trace(self.app, BATCH_JOB_METRIC_KEY_ROTATION, &self.job.id, attempt);
+        let actor = BatchActor { app: self.app, sub: self.job.submitter.as_ref().unwrap() };
+        let outcome = self.rotate.key_rotate(&self.ctx, &*self.api, object.clone(), actor).await.map_err(moving_as_unavailable);
+        trace_done(object, outcome.as_ref().err());
+        match outcome {
+            Ok(()) => RotateAttempt::Rotated,
+            Err(error) => self.after_failure(error),
         }
+    }
+
+    fn after_failure(&self, error: Error) -> RotateAttempt {
+        if is_batch_job_stopped(&error) {
+            self.refuse(error);
+            return RotateAttempt::Abandoned;
+        }
+        if is_err_object_locked(&error) {
+            return RotateAttempt::Locked;
+        }
+        if self.ctx.err().is_some() {
+            // Not done; a later run rotates it.
+            return RotateAttempt::Abandoned;
+        }
+        batch_log_if(&self.ctx, Some(&error), &[]);
+        RotateAttempt::Failed(error)
+    }
+
+    /// Ends the job for its submitter: records why before stopping.
+    fn refuse(&self, error: Error) {
+        if is_batch_job_unavailable(&error) {
+            self.info.get().pause(&error);
+        } else {
+            self.info.get().refuse(&error);
+        }
+        self.ctx.cancel_with_cause(Some(error));
+    }
+
+    async fn pause_before_retry(&self) {
+        if self.delay_ns > 0 {
+            let delay = self.delay_ns as f64;
+            tokio::time::sleep(Duration::from_nanos((delay + rand::random::<f64>() * delay) as u64)).await;
+        }
+    }
+
+    fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
+        let audit_options = AuditLogOptions {
+            event: "KeyRotate".to_string(),
+            api_name: "StartBatchJob".to_string(),
+            bucket: object.bucket.clone(),
+            object: object.name.clone(),
+            version_id: object.version_id.clone(),
+            error: error.to_string(),
+            ..Default::default()
+        };
+        audit_log_internal(&self.app.rt, &self.ctx, audit_options);
+    }
+
+    /// Records the object as done, saves the progress and waits as long as the configuration asks for.
+    async fn record_done(&self, object: &ObjectInfo, sequence: u64, counts: BatchCounts) {
+        self.progress.done(sequence, object.name.clone(), counts);
+        self.app.batch.batch_jobs_metrics.save(&self.job.id, self.info.get());
+        // persist in-memory state to disk after every 10secs.
+        if let Err(error) = self.info.get().update_after(&self.ctx, &*self.api, Duration::from_secs(10), &self.job).await {
+            batch_log_if(&self.ctx, Some(&error), &[]);
+        }
+        let wait = self.app.batch.batch_config.read().key_rotation_wait();
+        if wait > Duration::from_secs(0) {
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// Records how the run ended: stopped before the end of the walk, or complete.
+    async fn settle(&self, cause: Option<Error>, walk_failed: bool) -> Result<()> {
+        let refused = self.info.get().refused();
         if let Some(cause) = cause
-            && !ri.get().refused() {
-                if is_batch_job_unavailable(&cause) {
-                    let res = ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
-                    cancel_cause.cancel_with_cause(None);
-                    return res;
-                }
-                // Stopped before the end: keep the work after the cursor pending.
-                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-                if let Err(e) = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await {
-                    batch_log_if(&ctx, Some(&e), &[]);
-                }
-                cancel_cause.cancel_with_cause(None);
-                return Err(cause);
-            }
-
-        if !ri.get().refused() {
-            let rin = ri.get();
-            let mu = rin.mu.write();
-            rin.complete = !failed && rin.objects_failed == 0;
-            rin.failed = failed || rin.objects_failed > 0;
-            drop(mu);
+            && !refused
+        {
+            return self.stop_early(cause).await;
         }
-        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+        if !refused {
+            self.mark_outcome(walk_failed);
+        }
+        self.app.batch.batch_jobs_metrics.save(&self.job.id, self.info.get());
         // persist in-memory state to disk.
-        if let Err(e) = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await {
-            batch_log_if(&ctx, Some(&e), &[]);
+        self.persist().await;
+        if let Err(error) = self.rotate.notify(&self.app.repl, &GLOBAL_CONTEXT, self.info.get()).await {
+            batch_log_if(&self.ctx, Some(&anyhow!("unable to notify {error}")), &[]);
         }
-
-        if let Err(err) = r.notify(&app.repl, &GLOBAL_CONTEXT, ri.get()).await {
-            batch_log_if(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
-        }
-        cancel_cause.cancel_with_cause(None);
         Ok(())
     }
+
+    /// Settles a run that stopped before the end of the walk, for `cause`.
+    async fn stop_early(&self, cause: Error) -> Result<()> {
+        if is_batch_job_unavailable(&cause) {
+            return self.save_paused(cause).await;
+        }
+        // Stopped before the end: keep the work after the cursor pending.
+        self.app.batch.batch_jobs_metrics.save(&self.job.id, self.info.get());
+        self.persist().await;
+        Err(cause)
+    }
+
+    fn mark_outcome(&self, walk_failed: bool) {
+        let info = self.info.get();
+        let guard = info.mu.write();
+        info.complete = !walk_failed && info.objects_failed == 0;
+        info.failed = walk_failed || info.objects_failed > 0;
+        drop(guard);
+    }
+
+    async fn persist(&self) {
+        if let Err(error) = self.info.get().update_after(&GLOBAL_CONTEXT, &*self.api, Duration::from_secs(0), &self.job).await {
+            batch_log_if(&self.ctx, Some(&error), &[]);
+        }
+    }
+}
+
+/// A rotation that waits for the move of its version to end is a job that is unavailable for now.
+fn moving_as_unavailable(error: Error) -> Error {
+    if !s3lite_errkit::has(&error, &ERR_BATCH_ROTATE_MOVING) {
+        return error;
+    }
+    batch_unavailable("object is being moved", Some(error)).expect("an unavailable error is built from the error given")
 }
 
 //msgp:ignore batchKeyRotationJobError
@@ -301,6 +309,10 @@ pub(crate) struct BatchKeyRotationJobError {
 }
 
 impl BatchKeyRotationJobError {
+    fn new(description: impl Into<String>) -> Self {
+        BatchKeyRotationJobError { description: description.into() }
+    }
+
     pub fn error(&self) -> String {
         self.description.clone()
     }
@@ -316,40 +328,22 @@ impl std::error::Error for BatchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn ensure_valid(&self, config: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
-        let r = self;
+    pub async fn ensure_valid(&self, config: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
         // if r == nil { return nil } -- receiver is never nil in Rust
-
-        if r.api_version != BATCH_KEY_ROTATE_API_VERSION {
+        if self.api_version != BATCH_KEY_ROTATE_API_VERSION || self.bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
-
-        if r.bucket.is_empty() {
-            return Err(RequestError::InvalidArgument.into());
-        }
-
-        if let Err(error) = o.get_bucket_info(ctx, &r.bucket, BucketOptions::default()).await {
+        if let Err(error) = object_layer.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
             if is_err_bucket_not_found(&error) {
-                return Err(BatchKeyRotationJobError {
-                    description: "The specified source bucket does not exist".to_string(),
-                }
-                .into());
+                return Err(BatchKeyRotationJobError::new("The specified source bucket does not exist").into());
             }
             return Err(error);
         }
         if config.kms.is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
-        r.encryption.ensure_valid(config).await?;
-
-        for tag in r.flags.filter.tags.iter() {
-            tag.ensure_valid()?;
-        }
-
-        for meta in r.flags.filter.metadata.iter() {
-            meta.ensure_valid()?;
-        }
-
-        r.flags.retry.ensure_valid()
+        self.encryption.ensure_valid(config).await?;
+        self.flags.filter.tags.iter().chain(&self.flags.filter.metadata).try_for_each(BatchJobKV::ensure_valid)?;
+        self.flags.retry.ensure_valid()
     }
 }
