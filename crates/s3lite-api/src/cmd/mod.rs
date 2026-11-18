@@ -21,8 +21,6 @@ use s3lite_types::reloc::{
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 
