@@ -4,4 +4,4 @@
 mod part_01_func_name;
 mod part_02_int_cast;
 pub use part_01_func_name::*;
-pub use part_02_int_cast::*;
+pub(crate) use part_02_int_cast::*;

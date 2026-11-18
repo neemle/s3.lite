@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
+pub(crate) fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
     match (a.ToBytes().is_some(), b.ToBytes().is_some()) {
         // Both Values already have types
         (false, false) => Ok(()),
@@ -110,17 +110,17 @@ fn inferUntypedAgainst(a: &mut Value, b: &Value) -> Result<()> {
 // Add support for large number arithmetic.
 
 // Supported arithmetic operators
-pub const opPlus: &str = "+";
-pub const opMinus: &str = "-";
-pub const opDivide: &str = "/";
-pub const opMultiply: &str = "*";
-pub const opModulo: &str = "%";
+pub(crate) const opPlus: &str = "+";
+pub(crate) const opMinus: &str = "-";
+pub(crate) const opDivide: &str = "/";
+pub(crate) const opMultiply: &str = "*";
+pub(crate) const opModulo: &str = "%";
 
 impl Value {
     // For arithmetic operations, if both values are numeric then the
     // operation shall succeed. If the types are unknown automatic type
     // conversion to a number is attempted.
-    pub fn arithOp(&mut self, op: &str, a: &mut Value) -> Result<()> {
+    pub(crate) fn arithOp(&mut self, op: &str, a: &mut Value) -> Result<()> {
         inferTypeForArithOp(self)?;
 
         inferTypeForArithOp(a)?;
@@ -156,7 +156,7 @@ impl Value {
     }
 }
 
-pub fn inferTypeForArithOp(a: &mut Value) -> Result<()> {
+pub(crate) fn inferTypeForArithOp(a: &mut Value) -> Result<()> {
     if a.ToBytes().is_none() {
         return Ok(());
     }
@@ -185,21 +185,21 @@ pub fn inferTypeForArithOp(a: &mut Value) -> Result<()> {
 impl Value {
     // Converts untyped value into int. The bool return implies success -
     // it returns false only if there is a conversion failure.
-    pub fn bytesToInt(&self) -> Option<i64> {
+    pub(crate) fn bytesToInt(&self) -> Option<i64> {
         let bytes = self.ToBytes().unwrap_or_default();
         String::from_utf8_lossy(&bytes).trim().parse::<i64>().ok()
     }
 
     // Converts untyped value into float. The bool return implies success
     // - it returns false only if there is a conversion failure.
-    pub fn bytesToFloat(&self) -> Option<f64> {
+    pub(crate) fn bytesToFloat(&self) -> Option<f64> {
         let bytes = self.ToBytes().unwrap_or_default();
         String::from_utf8_lossy(&bytes).trim().parse::<f64>().ok()
     }
 
     // Converts untyped value into bool. The second bool return implies
     // success - it returns false in case of a conversion failure.
-    pub fn bytesToBool(&self) -> Option<bool> {
+    pub(crate) fn bytesToBool(&self) -> Option<bool> {
         let bytes = self.ToBytes().unwrap_or_default();
         match String::from_utf8_lossy(&bytes).trim().to_lowercase().as_str() {
             "t" | "true" | "1" => Some(true),
@@ -209,7 +209,7 @@ impl Value {
     }
 
     // bytesToString - never fails, but returns empty string if value is not bytes.
-    pub fn bytesToString(&self) -> String {
+    pub(crate) fn bytesToString(&self) -> String {
         let bytes = self.ToBytes().unwrap_or_default();
         String::from_utf8_lossy(&bytes).into_owned()
     }
@@ -219,7 +219,7 @@ impl Value {
     // assumed to be numeric. Attempts conversion to numeric type for `a`
     // (first int, then float) only if the underlying values do not have a
     // type.
-    pub fn minmax(&mut self, a: &mut Value, isMax: bool, isFirstRow: bool) -> Result<()> {
+    pub(crate) fn minmax(&mut self, a: &mut Value, isMax: bool, isFirstRow: bool) -> Result<()> {
         inferTypeForArithOp(a)?;
 
         if !a.isNumeric() {
@@ -247,7 +247,7 @@ impl Value {
     }
 }
 
-pub fn inferTypeAsTimestamp(v: &mut Value) -> Result<()> {
+pub(crate) fn inferTypeAsTimestamp(v: &mut Value) -> Result<()> {
     if let Some(s) = v.ToString() {
         let t = parseSQLTimestamp(&s)?;
         v.setTimestamp(t);
@@ -261,13 +261,13 @@ pub fn inferTypeAsTimestamp(v: &mut Value) -> Result<()> {
 
 // inferTypeAsString is used to convert untyped values to string - it
 // is called when the caller requires a string context to proceed.
-pub fn inferTypeAsString(v: &mut Value) {
+pub(crate) fn inferTypeAsString(v: &mut Value) {
     let Some(b) = v.ToBytes() else { return };
 
     v.setString(String::from_utf8_lossy(&b).into_owned());
 }
 
-pub fn isValidComparisonOperator(op: &str) -> bool {
+pub(crate) fn isValidComparisonOperator(op: &str) -> bool {
     match op {
         opLt | opLte | opGt | opGte | opEq | opIneq | opIs | opIsNot => {}
         _ => return false,
@@ -275,7 +275,7 @@ pub fn isValidComparisonOperator(op: &str) -> bool {
     true
 }
 
-pub fn intCompare(op: &str, left: i64, right: i64) -> bool {
+pub(crate) fn intCompare(op: &str, left: i64, right: i64) -> bool {
     match op {
         opLt => return left < right,
         opLte => return left <= right,
@@ -289,7 +289,7 @@ pub fn intCompare(op: &str, left: i64, right: i64) -> bool {
     false
 }
 
-pub fn floatCompare(op: &str, left: f64, right: f64) -> bool {
+pub(crate) fn floatCompare(op: &str, left: f64, right: f64) -> bool {
     let diff = (left - right).abs();
     match op {
         opLt => return left < right,
@@ -304,7 +304,7 @@ pub fn floatCompare(op: &str, left: f64, right: f64) -> bool {
     false
 }
 
-pub fn stringCompare(op: &str, left: &str, right: &str) -> bool {
+pub(crate) fn stringCompare(op: &str, left: &str, right: &str) -> bool {
     match op {
         opLt => return left < right,
         opLte => return left <= right,
@@ -318,7 +318,7 @@ pub fn stringCompare(op: &str, left: &str, right: &str) -> bool {
     false
 }
 
-pub fn boolCompare(op: &str, left: bool, right: bool) -> Result<bool> {
+pub(crate) fn boolCompare(op: &str, left: bool, right: bool) -> Result<bool> {
     match op {
         opEq => Ok(left == right),
         opIneq => Ok(left != right),
@@ -333,7 +333,7 @@ fn elementCompare(op: &str, l: &Value, r: &Value) -> Result<bool> {
     l.compareOp(op, &mut r)
 }
 
-pub fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
+pub(crate) fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
     match op {
         opEq => {
             if left.len() != right.len() {
@@ -358,7 +358,7 @@ pub fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
     }
 }
 
-pub fn isValidArithOperator(op: &str) -> bool {
+pub(crate) fn isValidArithOperator(op: &str) -> bool {
     match op {
         opPlus => {}
         opMinus => {}

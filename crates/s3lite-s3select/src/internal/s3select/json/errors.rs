@@ -8,7 +8,7 @@ use crate::prelude::*;
 // (GNU AGPLv3, see original source header)
 
 /// errLineTooLong = errors.New("line exceeds maximum allowed length")
-pub fn errLineTooLong() -> Error {
+pub(crate) fn errLineTooLong() -> Error {
     anyhow!("line exceeds maximum allowed length")
 }
 
@@ -50,7 +50,7 @@ impl std::fmt::Display for s3Error {
 
 impl std::error::Error for s3Error {}
 
-pub fn errInvalidJSONType(err: Error) -> s3Error {
+pub(crate) fn errInvalidJSONType(err: Error) -> s3Error {
     s3Error {
         code: "InvalidJsonType".to_string(),
         message: "The JsonType is invalid. Only DOCUMENT and LINES are supported.".to_string(),
@@ -59,7 +59,7 @@ pub fn errInvalidJSONType(err: Error) -> s3Error {
     }
 }
 
-pub fn errJSONParsingError(err: Error) -> s3Error {
+pub(crate) fn errJSONParsingError(err: Error) -> s3Error {
     s3Error {
         code: "JSONParsingError".to_string(),
         message: "Encountered an error parsing the JSON file. Check the file and try again.".to_string(),
@@ -68,7 +68,7 @@ pub fn errJSONParsingError(err: Error) -> s3Error {
     }
 }
 
-pub fn errOverMaxRecordSize(err: Error) -> s3Error {
+pub(crate) fn errOverMaxRecordSize(err: Error) -> s3Error {
     s3Error {
         code: "OverMaxRecordSize".to_string(),
         message: "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.".to_string(),

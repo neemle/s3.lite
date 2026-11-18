@@ -22,7 +22,7 @@ fn csvArrayString(x: &[Value]) -> String {
 
 impl Value {
     // ToFloat works for int and float values
-    pub fn ToFloat(&self) -> Option<f64> {
+    pub(crate) fn ToFloat(&self) -> Option<f64> {
         match &self.value {
             ValueData::Float64(x) => Some(*x),
             ValueData::Int64(x) => Some(*x as f64),
@@ -31,7 +31,7 @@ impl Value {
     }
 
     // ToInt returns the value if int.
-    pub fn ToInt(&self) -> Option<i64> {
+    pub(crate) fn ToInt(&self) -> Option<i64> {
         match &self.value {
             ValueData::Int64(x) => Some(*x),
             _ => None,
@@ -57,13 +57,13 @@ impl Value {
     }
 
     // SameTypeAs return whether the two types are strictly the same.
-    pub fn SameTypeAs(&self, b: &Value) -> bool {
+    pub(crate) fn SameTypeAs(&self, b: &Value) -> bool {
         std::mem::discriminant(&self.value) == std::mem::discriminant(&b.value)
     }
 
     // ToBool returns the bool value; second return value refers to if the bool
     // conversion succeeded.
-    pub fn ToBool(&self) -> Option<bool> {
+    pub(crate) fn ToBool(&self) -> Option<bool> {
         match &self.value {
             ValueData::Bool(x) => Some(*x),
             _ => None,
@@ -71,7 +71,7 @@ impl Value {
     }
 
     // ToTimestamp returns the timestamp value if present.
-    pub fn ToTimestamp(&self) -> Option<Time> {
+    pub(crate) fn ToTimestamp(&self) -> Option<Time> {
         match &self.value {
             ValueData::Time(x) => Some(*x),
             _ => None,
@@ -79,7 +79,7 @@ impl Value {
     }
 
     // ToBytes returns the value if byte-slice.
-    pub fn ToBytes(&self) -> Option<Vec<u8>> {
+    pub(crate) fn ToBytes(&self) -> Option<Vec<u8>> {
         match &self.value {
             ValueData::Bytes(x) => Some(x.clone()),
             _ => None,
@@ -87,7 +87,7 @@ impl Value {
     }
 
     // ToArray returns the value if it is a slice of values.
-    pub fn ToArray(&self) -> Option<Vec<Value>> {
+    pub(crate) fn ToArray(&self) -> Option<Vec<Value>> {
         match &self.value {
             ValueData::Array(x) => Some(x.clone()),
             _ => None,
@@ -103,22 +103,14 @@ impl Value {
     }
 
     // IsMissing - checks if value is missing.
-    pub fn IsMissing(&self) -> bool {
+    pub(crate) fn IsMissing(&self) -> bool {
         match &self.value {
             ValueData::Missing => true,
             _ => false,
         }
     }
 
-    // IsArray returns whether the value is an array.
-    pub fn IsArray(&self) -> bool {
-        match &self.value {
-            ValueData::Array(_) => true,
-            _ => false,
-        }
-    }
-
-    pub fn isNumeric(&self) -> bool {
+    pub(crate) fn isNumeric(&self) -> bool {
         match &self.value {
             ValueData::Int64(_) | ValueData::Float64(_) => true,
             _ => false,
@@ -127,23 +119,23 @@ impl Value {
 
     // setters used internally to mutate values
 
-    pub fn setInt(&mut self, i: i64) {
+    pub(crate) fn setInt(&mut self, i: i64) {
         self.value = ValueData::Int64(i);
     }
 
-    pub fn setFloat(&mut self, f: f64) {
+    pub(crate) fn setFloat(&mut self, f: f64) {
         self.value = ValueData::Float64(f);
     }
 
-    pub fn setString(&mut self, s: String) {
+    pub(crate) fn setString(&mut self, s: String) {
         self.value = ValueData::String(s);
     }
 
-    pub fn setBool(&mut self, b: bool) {
+    pub(crate) fn setBool(&mut self, b: bool) {
         self.value = ValueData::Bool(b);
     }
 
-    pub fn setTimestamp(&mut self, t: Time) {
+    pub(crate) fn setTimestamp(&mut self, t: Time) {
         self.value = ValueData::Time(t);
     }
 
@@ -169,7 +161,7 @@ impl Value {
     }
 
     // CSVString - convert to string for CSV serialization
-    pub fn CSVString(&self) -> String {
+    pub(crate) fn CSVString(&self) -> String {
         match &self.value {
             ValueData::Nil | ValueData::Missing => String::new(),
             ValueData::Bool(x) => {
@@ -207,62 +199,23 @@ impl Value {
 // numbers and booleans.
 
 // Supported comparison operators
-pub const opLt: &str = "<";
-pub const opLte: &str = "<=";
-pub const opGt: &str = ">";
-pub const opGte: &str = ">=";
-pub const opEq: &str = "=";
-pub const opIneq: &str = "!=";
-pub const opIs: &str = "IS";
-pub const opIsNot: &str = "ISNOT";
+pub(crate) const opLt: &str = "<";
+pub(crate) const opLte: &str = "<=";
+pub(crate) const opGt: &str = ">";
+pub(crate) const opGte: &str = ">=";
+pub(crate) const opEq: &str = "=";
+pub(crate) const opIneq: &str = "!=";
+pub(crate) const opIs: &str = "IS";
+pub(crate) const opIsNot: &str = "ISNOT";
 
 impl Value {
-    // InferBytesType will attempt to infer the data type of bytes.
-    // Will fail if value type is not bytes or it would result in invalid utf8.
-    // ORDER: int, float, bool, JSON (object or array), timestamp, string
-    // If the content is valid JSON, the type will still be bytes.
-    pub fn InferBytesType(&mut self) -> Result<()> {
-        let Some(b) = self.ToBytes() else {
-            return Err(anyhow!("InferByteType: Input is not bytes, but {}", self.GetTypeString()));
-        };
-
-        // Check for numeric inference
-        if let Some(x) = self.bytesToInt() {
-            self.setInt(x);
-            return Ok(());
-        }
-        if let Some(x) = self.bytesToFloat() {
-            self.setFloat(x);
-            return Ok(());
-        }
-        if let Some(x) = self.bytesToBool() {
-            self.setBool(x);
-            return Ok(());
-        }
-
-        let asString = self.bytesToString().trim().to_string();
-        if !b.is_empty() && (asString.starts_with('{') || asString.starts_with('[')) {
-            return Ok(());
-        }
-
-        if let Ok(t) = parseSQLTimestamp(&asString) {
-            self.setTimestamp(t);
-            return Ok(());
-        }
-        if std::str::from_utf8(&b).is_err() {
-            return Err(anyhow!("value is not valid utf-8"));
-        }
-        // Fallback to string
-        self.setString(asString);
-        Ok(())
-    }
 
     // When numeric types are compared, type promotions could happen. If
     // values do not have types (e.g. when reading from CSV), for
     // comparison operations, automatic type conversion happens by trying
     // to check if the value is a number (first an integer, then a float),
     // and falling back to string.
-    pub fn compareOp(&mut self, op: &str, a: &mut Value) -> Result<bool> {
+    pub(crate) fn compareOp(&mut self, op: &str, a: &mut Value) -> Result<bool> {
         if !isValidComparisonOperator(op) {
             return Err(errArithInvalidOperator());
         }

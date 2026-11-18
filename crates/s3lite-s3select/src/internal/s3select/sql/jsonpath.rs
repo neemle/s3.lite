@@ -7,17 +7,17 @@ use crate::internal::s3select::jstream;
 use crate::vendor::simdjson;
 
 // Sentinel errors: Go `var errX = errors.New(..)` -> fn returning a fresh anyhow error.
-pub fn errKeyLookup() -> Error { anyhow!("Cannot look up key in non-object value") }
-pub fn errIndexLookup() -> Error { anyhow!("Cannot look up array index in non-array value") }
-pub fn errWildcardObjectLookup() -> Error { anyhow!("Object wildcard used on non-object value") }
-pub fn errWildcardArrayLookup() -> Error { anyhow!("Array wildcard used on non-array value") }
-pub fn errWildcardObjectUsageInvalid() -> Error { anyhow!("Invalid usage of object wildcard") }
+pub(crate) fn errKeyLookup() -> Error { anyhow!("Cannot look up key in non-object value") }
+pub(crate) fn errIndexLookup() -> Error { anyhow!("Cannot look up array index in non-array value") }
+pub(crate) fn errWildcardObjectLookup() -> Error { anyhow!("Object wildcard used on non-object value") }
+pub(crate) fn errWildcardArrayLookup() -> Error { anyhow!("Array wildcard used on non-array value") }
+pub(crate) fn errWildcardObjectUsageInvalid() -> Error { anyhow!("Invalid usage of object wildcard") }
 
 type anyVal = Arc<dyn std::any::Any + Send + Sync>;
 
 // jsonpathEval evaluates a JSON path and returns the value at the path.
 // If the value should be considered flat (from wildcards) any array returned should be considered individual values.
-pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> {
+pub(crate) fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> {
     // fmt.Printf("JPATHexpr: %v jsonobj: %v\n\n", p, v)
     if p.is_empty() || v.is_none() {
         return Ok((v.clone(), false));

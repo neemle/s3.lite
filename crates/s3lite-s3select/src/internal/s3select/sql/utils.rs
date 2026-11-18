@@ -21,7 +21,7 @@ impl JSONPath {
 
     // StripTableAlias removes a table alias from the path. The result is also
     // cached for repeated lookups during SQL query evaluation.
-    pub fn StripTableAlias(&self, tableAlias: &str) -> Vec<Arc<JSONPathElement>> {
+    pub(crate) fn StripTableAlias(&self, tableAlias: &str) -> Vec<Arc<JSONPathElement>> {
         if *self.strippedTableAlias.borrow() == tableAlias {
             return self.strippedPathExpr.borrow().clone();
         }
@@ -79,7 +79,7 @@ impl ObjectKey {
         format!(".{}", self.ID.as_ref().unwrap().String())
     }
 
-    pub fn keyString(&self) -> String {
+    pub(crate) fn keyString(&self) -> String {
         if self.Lit.is_some() {
             return self.Lit.as_ref().unwrap().0.clone();
         }
@@ -90,7 +90,7 @@ impl ObjectKey {
 // getLastKeypathComponent checks if the given expression is a path
 // expression, and if so extracts the last dot separated component of
 // the path. Otherwise it returns false.
-pub fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
+pub(crate) fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
     if e.And.len() > 1
         || e.And[0].Condition.len() > 1
         || e.And[0].Condition[0].Not.is_some()
@@ -125,7 +125,7 @@ pub fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
 impl TableExpression {
     // HasKeypath returns if the from clause has a key path -
     // e.g. S3object[*].id
-    pub fn HasKeypath(&self) -> bool {
+    pub(crate) fn HasKeypath(&self) -> bool {
         self.Table.as_ref().unwrap().PathExpr.len() > 1
     }
 }

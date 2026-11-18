@@ -119,7 +119,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Depth of the open element stack (xml.Decoder.stkDepth).
-    pub fn StackDepth(&self) -> usize {
+    pub(crate) fn StackDepth(&self) -> usize {
         self.depth
     }
 
@@ -246,7 +246,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// pushEOF records that `Token` returns io.EOF after the current element (already pushed) is finished.
-    pub fn PushEOF(&mut self) {
+    pub(crate) fn PushEOF(&mut self) {
         let mut i = self.stk.iter().rposition(|f| matches!(f, Frame::Start(_))).unwrap_or(0);
         while i > 0 && matches!(self.stk[i - 1], Frame::Ns { .. }) {
             i -= 1;
@@ -255,7 +255,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// popEOF undoes a PushEOF: the element must have been finished, so the EOF is on top of the stack.
-    pub fn PopEOF(&mut self) -> bool {
+    pub(crate) fn PopEOF(&mut self) -> bool {
         if self.eof_on_top() {
             self.stk.pop();
             return true;

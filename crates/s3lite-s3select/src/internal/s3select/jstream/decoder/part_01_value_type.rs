@@ -26,10 +26,7 @@ pub const Object: ValueType = 6;
 /// MetaValue wraps a decoded interface value with the document
 /// position and depth at which the value was parsed
 #[derive(Debug, Clone)]
-pub struct MetaValue {
-    pub Offset: isize,
-    pub Length: isize,
-    pub Depth: isize,
+pub(crate) struct MetaValue {
     pub Value: serde_json::Value,
     pub ValueType: ValueType,
 }
@@ -69,7 +66,7 @@ impl KVS {
 
 /// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
-pub fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
+pub(crate) fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
     match v {
         serde_json::Value::String(st) => goMarshalString(st, out),
         serde_json::Value::Number(n) if n.is_f64() => {
@@ -105,7 +102,7 @@ pub fn goMarshalValue(v: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
 /// goMarshalKey writes the key of an object the way KVS.MarshalJSON does: `"` + key + `"`. Nothing is escaped there, but
 /// json.Encoder compacts what a MarshalJSON returns with the HTML escaping on (`<`, `>`, `&`, U+2028, U+2029), and a key
 /// that is not UTF-8 keeps its bytes.
-pub fn goMarshalKey(key: &str, out: &mut Vec<u8>) {
+pub(crate) fn goMarshalKey(key: &str, out: &mut Vec<u8>) {
     let mut quoted = Vec::new();
     goMarshalStringKeepBytes(key, &mut quoted);
     match crate::internal::s3select::rawbytes::restore(&quoted, true) {
@@ -116,7 +113,7 @@ pub fn goMarshalKey(key: &str, out: &mut Vec<u8>) {
 
 /// goMarshalString appends the encoding/json encoding of a string with the HTML escaping json.Marshal and json.Encoder
 /// apply by default: `<`, `>`, `&`, U+2028 and U+2029 become \u escapes (serde_json writes the other escapes alike).
-pub fn goMarshalString(st: &str, out: &mut Vec<u8>) {
+pub(crate) fn goMarshalString(st: &str, out: &mut Vec<u8>) {
     // an invalid byte is written as U+FFFD
     goMarshalStringKeepBytes(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(st), out);
 }
@@ -146,7 +143,7 @@ impl serde::Serialize for KVS {
 
 /// KVSFromValue - stand-in for the `v.(jstream.KVS)` type assertion: the Object value of an
 /// ObjectAsKVS decoder is a serde_json::Value::Object. Anything else yields a nil (empty) KVS.
-pub fn KVSFromValue(v: &serde_json::Value) -> KVS {
+pub(crate) fn KVSFromValue(v: &serde_json::Value) -> KVS {
     match v {
         serde_json::Value::Object(m) => KVS(m.iter().map(|(k, v)| KV { Key: k.clone(), Value: v.clone() }).collect()),
         _ => KVS(Vec::new()),
@@ -185,7 +182,7 @@ pub struct Decoder {
     pub(super) pos: Arc<AtomicI64>,
 }
 
-pub struct decoderCore {
+pub(crate) struct decoderCore {
     pub(super) scanner: scanner,
     pub(super) emitDepth: isize,
     pub(super) maxDepth: isize,
@@ -254,21 +251,13 @@ impl Decoder {
     /// SettleFills makes the decoder wait for the read-ahead thread after every fill request, so that the end of a short in-memory
     /// input is known when it is asked for, as in Go where the fill goroutine runs to its EOF before the decoder goroutine
     /// continues. (Decoders over a progress reader keep the race: there Go's decoder usually wins it.)
-    pub fn SettleFills(mut self) -> Self {
+    pub(crate) fn SettleFills(mut self) -> Self {
         self.core.as_mut().unwrap().scanner.settle = true;
         self
     }
 
-    pub fn ObjectAsKVS(mut self) -> Self {
+    pub(crate) fn ObjectAsKVS(mut self) -> Self {
         self.core.as_mut().unwrap().objectAsKVS = true;
-        self
-    }
-
-    /// EmitKV enables emitting a jstream.KV struct when the items(s) parsed
-    /// at configured emit depth are within a JSON object. By default, only
-    /// the object values are emitted.
-    pub fn EmitKV(mut self) -> Self {
-        self.core.as_mut().unwrap().emitKV = true;
         self
     }
 
@@ -283,7 +272,7 @@ impl Decoder {
 
     /// Stream begins decoding from the underlying reader and returns a
     /// streaming MetaValue channel for JSON values at the configured emitDepth.
-    pub fn Stream(&mut self) -> Receiver<Box<MetaValue>> {
+    pub(crate) fn Stream(&mut self) -> Receiver<Box<MetaValue>> {
         let mut core = self.core.take().expect("Stream called twice");
         std::thread::spawn(move || core.decode());
         self.metaCh.clone()
@@ -306,7 +295,7 @@ impl Decoder {
     /// MaxDepth will set the maximum recursion depth.
     /// If the maximum depth is exceeded, ErrMaxDepth is returned.
     /// Less than or 0 means no limit (default).
-    pub fn MaxDepth(mut self, n: isize) -> Self {
+    pub(crate) fn MaxDepth(mut self, n: isize) -> Self {
         self.core.as_mut().unwrap().maxDepth = n;
         self
     }

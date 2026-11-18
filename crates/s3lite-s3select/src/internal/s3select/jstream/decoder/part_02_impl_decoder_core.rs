@@ -32,17 +32,13 @@ impl decoderCore {
         self.posShared.store(self.pos, Ordering::SeqCst);
     }
 
-    pub fn emitAny(&mut self) -> (serde_json::Value, Option<Error>) {
+    pub(crate) fn emitAny(&mut self) -> (serde_json::Value, Option<Error>) {
         if self.pos >= self.end.load(Ordering::SeqCst) {
             return (serde_json::Value::Null, Some(self.mkError(ErrUnexpectedEOF, None)));
         }
-        let offset = self.pos - 1;
         let (i, t, err) = self.any();
         if self.willEmit() {
             let _ = self.metaCh.send(Box::new(MetaValue {
-                Offset: offset as isize,
-                Length: (self.pos - offset) as isize,
-                Depth: self.depth,
                 Value: i.clone(),
                 ValueType: t,
             }));
@@ -52,7 +48,7 @@ impl decoderCore {
 
     /// return whether, at the current depth, the value being decoded will
     /// be emitted to stream
-    pub fn willEmit(&self) -> bool {
+    pub(crate) fn willEmit(&self) -> bool {
         if self.emitRecursive {
             return self.depth >= self.emitDepth;
         }
@@ -210,7 +206,7 @@ impl decoderCore {
     }
 
     /// u4 reads four bytes following a \u escape
-    pub fn u4(&mut self) -> i32 {
+    pub(crate) fn u4(&mut self) -> i32 {
         // logic taken from:
         // github.com/buger/jsonparser/blob/master/escape.go#L20
         let mut h: [i32; 4] = [0; 4];

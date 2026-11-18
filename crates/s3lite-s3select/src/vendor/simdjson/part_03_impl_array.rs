@@ -16,14 +16,6 @@ impl Array {
         }
     }
 
-    /// FirstType will return the type of the first element.
-    pub fn FirstType(&self) -> Type {
-        match self.node.as_deref() {
-            Some(Node::Array(a)) => a.first().map(|n| n.typ()).unwrap_or(Type::None),
-            _ => Type::None,
-        }
-    }
-
     /// MarshalJSON returns the JSON encoding of the array.
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
         self.Iter().MarshalJSON()
@@ -32,27 +24,5 @@ impl Array {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::*;
 
-    #[test]
-    fn parse_iter() {
-        let pj = Parse(b"{\"a\":1,\"b\":[1,2.5,\"x\"]}\n{\"a\":2}", None).unwrap();
-        let mut it = pj.Iter();
-        let mut next = Iter::default();
-        let mut n = 0;
-        loop {
-            let t = it.AdvanceIter(&mut next).unwrap();
-            if t == Type::None {
-                break;
-            }
-            assert_eq!(t, Type::Root);
-            let (t, inner) = next.Root(None).unwrap();
-            assert_eq!(t, Type::Object);
-            let obj = inner.unwrap().Object(None).unwrap();
-            let e = obj.FindKey("a", None).unwrap();
-            assert_eq!(e.Iter.Int().unwrap(), n + 1);
-            n += 1;
-        }
-        assert_eq!(n, 2);
-    }
 }

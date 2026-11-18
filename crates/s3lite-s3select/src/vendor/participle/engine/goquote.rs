@@ -72,7 +72,7 @@ pub fn parse_int_base0(s: &str) -> Result<i64, String> {
 }
 
 /// check_float - strconv.ParseFloat(s, 64) on a Float / Int token: only an overflow is an error.
-pub fn check_float(s: &str) -> Result<(), String> {
+pub(crate) fn check_float(s: &str) -> Result<(), String> {
     match s.parse::<f64>() {
         Ok(v) if v.is_infinite() => Err(num_error("ParseFloat", s, "value out of range")),
         Ok(_) => Ok(()),

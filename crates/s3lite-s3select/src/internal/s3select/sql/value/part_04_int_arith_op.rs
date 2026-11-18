@@ -4,7 +4,7 @@ use super::*;
 
 // Overflow errors are ignored.
 // Returns (result, err) like Go.
-pub fn intArithOp(op: &str, left: i64, right: i64) -> (i64, Option<Error>) {
+pub(crate) fn intArithOp(op: &str, left: i64, right: i64) -> (i64, Option<Error>) {
     match op {
         opPlus => return (left.wrapping_add(right), None),
         opMinus => return (left.wrapping_sub(right), None),
@@ -28,7 +28,7 @@ pub fn intArithOp(op: &str, left: i64, right: i64) -> (i64, Option<Error>) {
 }
 
 // Overflow errors are ignored.
-pub fn floatArithOp(op: &str, left: f64, right: f64) -> (f64, Option<Error>) {
+pub(crate) fn floatArithOp(op: &str, left: f64, right: f64) -> (f64, Option<Error>) {
     match op {
         opPlus => return (left + right, None),
         opMinus => return (left - right, None),

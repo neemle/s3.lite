@@ -26,14 +26,14 @@ use crate::internal::ResponseSink;
 
 /// bytes.Buffer stand-in (only the methods used by s3select).
 #[derive(Default, Debug)]
-pub struct BytesBuffer {
+pub(crate) struct BytesBuffer {
     pub buf: Vec<u8>,
     pub off: usize,
 }
 
 impl BytesBuffer {
     /// bytes.NewBuffer(make([]byte, 0, cap))
-    pub fn WithCapacity(cap: usize) -> BytesBuffer {
+    pub(crate) fn WithCapacity(cap: usize) -> BytesBuffer {
         BytesBuffer { buf: Vec::with_capacity(cap), off: 0 }
     }
 
@@ -65,9 +65,6 @@ impl BytesBuffer {
         self.buf.extend_from_slice(s.as_bytes());
     }
 
-    pub fn WriteByte(&mut self, c: u8) {
-        self.buf.push(c);
-    }
 }
 
 impl std::io::Write for BytesBuffer {
@@ -84,11 +81,11 @@ impl std::io::Write for BytesBuffer {
 /// A message is in the format specified in
 /// https://docs.aws.amazon.com/AmazonS3/latest/API/images/s3select-frame-diagram-frame-overview.png
 /// hence the calculation is made accordingly.
-pub fn totalByteLength(headerLength: usize, payloadLength: usize) -> usize {
+pub(crate) fn totalByteLength(headerLength: usize, payloadLength: usize) -> usize {
     4 + 4 + 4 + headerLength + payloadLength + 4
 }
 
-pub fn genMessage(header: &[u8], payload: &[u8]) -> Vec<u8> {
+pub(crate) fn genMessage(header: &[u8], payload: &[u8]) -> Vec<u8> {
     let headerLength = header.len();
     let payloadLength = payload.len();
     let totalLength = totalByteLength(headerLength, payloadLength);
@@ -108,16 +105,16 @@ pub fn genMessage(header: &[u8], payload: &[u8]) -> Vec<u8> {
 }
 
 // Refer genRecordsHeader().
-pub static recordsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x18application/octet-stream\x0b:event-type\x07\x00\x07Records";
+pub(crate) static recordsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x18application/octet-stream\x0b:event-type\x07\x00\x07Records";
 
 // Chosen for compatibility with AWS JAVA SDK
 // It has a buffer size of 128K:
 // https://github.com/aws/aws-sdk-java/blob/master/aws-java-sdk-s3/src/main/java/com/amazonaws/services/s3/internal/eventstreaming/MessageDecoder.java#L26
 // but we must make sure there is always space to add 256 bytes:
 // https://github.com/aws/aws-sdk-java/blob/master/aws-java-sdk-s3/src/main/java/com/amazonaws/services/s3/model/SelectObjectContentEventStream.java#L197
-pub const maxRecordMessageLength: usize = (128 << 10) - 256;
+pub(crate) const maxRecordMessageLength: usize = (128 << 10) - 256;
 
-pub static bufLength: LazyLock<usize> = LazyLock::new(|| payloadLenForMsgLen(maxRecordMessageLength));
+pub(crate) static bufLength: LazyLock<usize> = LazyLock::new(|| payloadLenForMsgLen(maxRecordMessageLength));
 
 /// newRecordsMessage - creates new Records Message which can contain a single record, partial records,
 /// or multiple records. Depending on the size of the result, a response can contain one or more of these messages.
@@ -128,13 +125,13 @@ pub static bufLength: LazyLock<usize> = LazyLock::new(|| payloadLenForMsgLen(max
 ///
 /// Payload specification
 /// Records message payloads can contain a single record, partial records, or multiple records.
-pub fn newRecordsMessage(payload: &[u8]) -> Vec<u8> {
+pub(crate) fn newRecordsMessage(payload: &[u8]) -> Vec<u8> {
     genMessage(recordsHeader, payload)
 }
 
 /// payloadLenForMsgLen computes the length of the payload in a record
 /// message given the total length of the message.
-pub fn payloadLenForMsgLen(messageLength: usize) -> usize {
+pub(crate) fn payloadLenForMsgLen(messageLength: usize) -> usize {
     let headerLength = recordsHeader.len();
     
     messageLength - 4 - 4 - 4 - headerLength - 4
@@ -149,7 +146,7 @@ pub fn payloadLenForMsgLen(messageLength: usize) -> usize {
 ///
 /// Payload specification:
 /// Continuation messages have no payload.
-pub static continuationMessage: &[u8] = &[
+pub(crate) static continuationMessage: &[u8] = &[
     0, 0, 0, 57, // total byte-length.
     0, 0, 0, 41, // headers byte-length.
     139, 161, 157, 242, // prelude crc.
@@ -159,7 +156,7 @@ pub static continuationMessage: &[u8] = &[
 ];
 
 // Refer genProgressHeader().
-pub static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x08Progress";
+pub(crate) static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x08Progress";
 
 /// newProgressMessage - creates new Progress Message. S3 periodically sends this message, if requested.
 /// It contains information about the progress of a query that has started but has not yet completed.
@@ -186,7 +183,7 @@ pub static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:cont
 ///	<BytesReturned>1024</BytesReturned>
 ///
 /// </Progress>
-pub fn newProgressMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
+pub(crate) fn newProgressMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
     let payload = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Progress><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
     )
@@ -195,7 +192,7 @@ pub fn newProgressMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned:
 }
 
 // Refer genStatsHeader().
-pub static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x05Stats";
+pub(crate) static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x05Stats";
 
 /// newStatsMessage - creates new Stats Message. S3 sends this message at the end of the request.
 /// It contains statistics about the query.
@@ -222,7 +219,7 @@ pub static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content
 ///	<BytesReturned>1024</BytesReturned>
 ///
 /// </Stats>
-pub fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
+pub(crate) fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
     let payload = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Stats><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
     )
@@ -239,7 +236,7 @@ pub fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i6
 ///
 /// Payload specification:
 /// End messages have no payload.
-pub static endMessage: &[u8] = &[
+pub(crate) static endMessage: &[u8] = &[
     0, 0, 0, 56, // total byte-length.
     0, 0, 0, 40, // headers byte-length.
     193, 198, 132, 212, // prelude crc.
@@ -258,7 +255,7 @@ pub static endMessage: &[u8] = &[
 ///
 /// Payload specification:
 /// Request-level error messages have no payload.
-pub fn newErrorMessage(errorCode: &[u8], errorMessage: &[u8]) -> Vec<u8> {
+pub(crate) fn newErrorMessage(errorCode: &[u8], errorMessage: &[u8]) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::new();
 
     buf.extend_from_slice(&[13, b':', b'm', b'e', b's', b's', b'a', b'g', b'e', b'-', b't', b'y', b'p', b'e', 7, 0, 5, b'e', b'r', b'r', b'o', b'r']);
@@ -274,13 +271,7 @@ pub fn newErrorMessage(errorCode: &[u8], errorMessage: &[u8]) -> Vec<u8> {
     genMessage(&buf, &[])
 }
 
-/// NewErrorMessage - creates new Request Level Error Message specified in
-/// https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html.
-pub fn NewErrorMessage(errorCode: &str, errorMessage: &str) -> Vec<u8> {
-    newErrorMessage(errorCode.as_bytes(), errorMessage.as_bytes())
-}
-
-pub struct messageWriter {
+pub(crate) struct messageWriter {
     pub writer: Arc<PMutex<ResponseSink>>,
     pub getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>,
     pub bytesReturned: AtomicI64,

@@ -49,7 +49,7 @@ impl ScanRange {
     }
 
     /// StartLen returns start offset plus length from range.
-    pub fn StartLen(&self) -> Result<(i64, i64)> {
+    pub(crate) fn StartLen(&self) -> Result<(i64, i64)> {
         let s = self;
         s.Validate()?;
 
@@ -89,7 +89,7 @@ pub struct S3Select {
     pub ExpressionType: String,
     pub Input: InputSerialization,
     pub Output: OutputSerialization,
-    pub Progress: RequestProgress,
+    pub(crate) Progress: RequestProgress,
     pub ScanRange: Option<ScanRange>,
 
     // Go shares *S3Select across goroutines (e.g. inside a RestoreObjectRequest held by ObjectOptions). The parsed
@@ -112,12 +112,12 @@ pub struct subS3Select {
     #[serde(rename = "OutputSerialization", default)]
     pub Output: OutputSerialization,
     #[serde(rename = "RequestProgress", default)]
-    pub Progress: RequestProgress,
+    pub(crate) Progress: RequestProgress,
     #[serde(rename = "ScanRange", default)]
     pub ScanRange: Option<ScanRange>,
 }
 
-pub static legacyXMLName: &str = "SelectObjectContentRequest";
+pub(crate) static legacyXMLName: &str = "SelectObjectContentRequest";
 
 impl S3Select {
     pub fn fromSub(&mut self, mut parsedS3Select: subS3Select) -> Result<()> {
@@ -173,7 +173,7 @@ impl S3Select {
         })
     }
 
-    pub fn outputRecord(&self) -> Box<dyn sql::Record> {
+    pub(crate) fn outputRecord(&self) -> Box<dyn sql::Record> {
         match self.Output.format.as_str() {
             csvFormat => return Box::new(csv::NewRecord()),
             jsonFormat => return Box::new(json::NewRecord(sql::SelectFmtJSON)),
@@ -183,7 +183,7 @@ impl S3Select {
         panic!("unknown output format '{}'", self.Output.format);
     }
 
-    pub fn getProgress(&self) -> (i64, i64) {
+    pub(crate) fn getProgress(&self) -> (i64, i64) {
         if let Some(pr) = &self.progressReader {
             return pr.Stats();
         }
@@ -297,7 +297,7 @@ impl S3Select {
         }
     }
 
-    pub fn marshal(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    pub(crate) fn marshal(&self, buf: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         let start = buf.Len();
         let res = self.marshal_record(buf, record);
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)

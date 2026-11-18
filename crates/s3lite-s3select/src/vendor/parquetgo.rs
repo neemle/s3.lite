@@ -7,79 +7,53 @@ use crate::prelude::*;
 use crate::internal::s3select::sql;
 use ::parquet::file::reader::{FileReader as PqFileReader, SerializedFileReader};
 use ::parquet::record::{Field, Row};
-use std::io::{Read, Seek, SeekFrom};
 
 /// The generated thrift types (`github.com/fraugster/parquet-go/parquet`) that callers inspect.
 pub mod parquet {
     
 
-    pub type ConvertedType = i32;
-    pub const ConvertedType_UTF8: ConvertedType = 0;
-    pub const ConvertedType_MAP: ConvertedType = 1;
-    pub const ConvertedType_MAP_KEY_VALUE: ConvertedType = 2;
-    pub const ConvertedType_LIST: ConvertedType = 3;
-    pub const ConvertedType_ENUM: ConvertedType = 4;
-    pub const ConvertedType_DECIMAL: ConvertedType = 5;
-    pub const ConvertedType_DATE: ConvertedType = 6;
-    pub const ConvertedType_TIME_MILLIS: ConvertedType = 7;
-    pub const ConvertedType_TIME_MICROS: ConvertedType = 8;
-    pub const ConvertedType_TIMESTAMP_MILLIS: ConvertedType = 9;
-    pub const ConvertedType_TIMESTAMP_MICROS: ConvertedType = 10;
-    pub const ConvertedType_UINT_8: ConvertedType = 11;
-    pub const ConvertedType_UINT_16: ConvertedType = 12;
-    pub const ConvertedType_UINT_32: ConvertedType = 13;
-    pub const ConvertedType_UINT_64: ConvertedType = 14;
-    pub const ConvertedType_INT_8: ConvertedType = 15;
-    pub const ConvertedType_INT_16: ConvertedType = 16;
-    pub const ConvertedType_INT_32: ConvertedType = 17;
-    pub const ConvertedType_INT_64: ConvertedType = 18;
-    pub const ConvertedType_JSON: ConvertedType = 19;
-    pub const ConvertedType_BSON: ConvertedType = 20;
-    pub const ConvertedType_INTERVAL: ConvertedType = 21;
+    pub(crate) type ConvertedType = i32;
+    pub(crate) const ConvertedType_DATE: ConvertedType = 6;
+    pub(crate) const ConvertedType_TIMESTAMP_MILLIS: ConvertedType = 9;
+    pub(crate) const ConvertedType_TIMESTAMP_MICROS: ConvertedType = 10;
 
     /// TimeUnit union.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct TimeUnit {
+    pub(crate) struct TimeUnit {
         pub kind: i32, // 0 = none, 1 = MILLIS, 2 = MICROS, 3 = NANOS
     }
     impl TimeUnit {
-        pub fn IsSetMILLIS(&self) -> bool { self.kind == 1 }
-        pub fn IsSetMICROS(&self) -> bool { self.kind == 2 }
-        pub fn IsSetNANOS(&self) -> bool { self.kind == 3 }
+        pub(crate) fn IsSetMILLIS(&self) -> bool { self.kind == 1 }
+        pub(crate) fn IsSetMICROS(&self) -> bool { self.kind == 2 }
+        pub(crate) fn IsSetNANOS(&self) -> bool { self.kind == 3 }
     }
 
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct TimestampType {
+    pub(crate) struct TimestampType {
         pub IsAdjustedToUTC: bool,
         pub Unit: TimeUnit,
     }
 
     /// LogicalType union (only the members callers look at).
     #[derive(Debug, Clone, Default)]
-    pub struct LogicalType {
+    pub(crate) struct LogicalType {
         pub DATE: bool,
         pub TIMESTAMP: Option<TimestampType>,
-        pub STRING: bool,
     }
     impl LogicalType {
-        pub fn IsSetDATE(&self) -> bool { self.DATE }
-        pub fn IsSetSTRING(&self) -> bool { self.STRING }
-        pub fn IsSetTIMESTAMP(&self) -> bool { self.TIMESTAMP.is_some() }
-        pub fn GetTIMESTAMP(&self) -> Option<TimestampType> { self.TIMESTAMP }
+        pub(crate) fn IsSetDATE(&self) -> bool { self.DATE }
+        pub(crate) fn GetTIMESTAMP(&self) -> Option<TimestampType> { self.TIMESTAMP }
     }
 
     /// SchemaElement - leaf column annotations.
     #[derive(Debug, Clone, Default)]
-    pub struct SchemaElement {
-        pub Name: String,
+    pub(crate) struct SchemaElement {
         pub ConvertedType: Option<ConvertedType>,
         pub LogicalType: Option<LogicalType>,
     }
     impl SchemaElement {
-        pub fn GetLogicalType(&self) -> Option<LogicalType> { self.LogicalType.clone() }
-        pub fn GetConvertedType(&self) -> ConvertedType { self.ConvertedType.unwrap_or(0) }
-        pub fn IsSetConvertedType(&self) -> bool { self.ConvertedType.is_some() }
-        pub fn IsSetLogicalType(&self) -> bool { self.LogicalType.is_some() }
+        pub(crate) fn GetLogicalType(&self) -> Option<LogicalType> { self.LogicalType.clone() }
+        pub(crate) fn GetConvertedType(&self) -> ConvertedType { self.ConvertedType.unwrap_or(0) }
     }
 }
 
@@ -100,7 +74,7 @@ pub enum Value {
 
 impl Value {
     /// Generic conversion into the s3select `sql.any` representation (no annotations applied).
-    pub fn to_any(&self) -> sql::any {
+    pub(crate) fn to_any(&self) -> sql::any {
         match self {
             Value::Null => None,
             Value::Bool(b) => Some(Arc::new(*b)),
@@ -124,44 +98,31 @@ impl Value {
 
 /// Column describes a leaf column of the schema.
 #[derive(Debug, Clone)]
-pub struct Column {
+pub(crate) struct Column {
     flatName: String,
     element: Option<parquet::SchemaElement>,
 }
 
 impl Column {
     /// FlatName returns the dotted path of the column.
-    pub fn FlatName(&self) -> String {
+    pub(crate) fn FlatName(&self) -> String {
         self.flatName.clone()
     }
     /// Element returns the schema element (annotations) of the column.
-    pub fn Element(&self) -> Option<&parquet::SchemaElement> {
+    pub(crate) fn Element(&self) -> Option<&parquet::SchemaElement> {
         self.element.as_ref()
-    }
-    pub fn Name(&self) -> String {
-        self.flatName.rsplit('.').next().unwrap_or("").to_string()
     }
 }
 
 /// FileReader is used to read data from a parquet file.
-pub struct FileReader {
+pub(crate) struct FileReader {
     columns: Vec<Column>,
     rows: std::vec::IntoIter<Result<HashMap<String, Value>>>,
-    numRows: i64,
-}
-
-/// NewFileReader creates a new FileReader from a seekable reader (the whole content is loaded into memory).
-// Takes `&mut R`: reading and seeking an io.ReadSeeker needs exclusive access.
-pub fn NewFileReader<R: Read + Seek + ?Sized>(r: &mut R) -> Result<FileReader> {
-    r.seek(SeekFrom::Start(0))?;
-    let mut buf = Vec::new();
-    r.read_to_end(&mut buf)?;
-    NewFileReaderFromBytes(buf)
 }
 
 /// NewFileReaderFromBytes decodes the whole file. The decoder of the `parquet` crate indexes into pages it has not
 /// validated, so a damaged file can panic it: that is reported as an error of the request, not a panic of the caller.
-pub fn NewFileReaderFromBytes(buf: Vec<u8>) -> Result<FileReader> {
+pub(crate) fn NewFileReaderFromBytes(buf: Vec<u8>) -> Result<FileReader> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loadFile(buf))) {
         Ok(r) => r,
         Err(_) => Err(anyhow!("parquet: damaged file (a page could not be decoded)")),
@@ -173,9 +134,8 @@ fn loadFile(buf: Vec<u8>) -> Result<FileReader> {
     let md = reader.metadata();
     let descr = md.file_metadata().schema_descr();
     let columns = descr.columns().iter().map(columnOf).collect();
-    let numRows = md.file_metadata().num_rows();
     let out = scanRows(&reader)?;
-    Ok(FileReader { columns, rows: out.into_iter(), numRows })
+    Ok(FileReader { columns, rows: out.into_iter() })
 }
 
 fn columnOf(c: &::parquet::schema::types::ColumnDescPtr) -> Column {
@@ -187,7 +147,7 @@ fn columnOf(c: &::parquet::schema::types::ColumnDescPtr) -> Column {
         if ct == ::parquet::basic::ConvertedType::NONE { None } else { Some(convertedTypeNum(ct)) }
     };
     let lt = info.logical_type_ref().and_then(convertLogical);
-    Column { flatName: flat, element: Some(parquet::SchemaElement { Name: c.name().to_string(), ConvertedType: ct, LogicalType: lt }) }
+    Column { flatName: flat, element: Some(parquet::SchemaElement { ConvertedType: ct, LogicalType: lt }) }
 }
 
 // scanRows reads and flattens all the rows.
@@ -213,28 +173,18 @@ fn scanRows(reader: &SerializedFileReader<Bytes>) -> Result<Vec<Result<HashMap<S
 
 impl FileReader {
     /// Columns returns the leaf columns of the schema.
-    pub fn Columns(&self) -> Vec<Column> {
+    pub(crate) fn Columns(&self) -> Vec<Column> {
         self.columns.clone()
     }
 
-    /// NumRows returns the number of rows in the file.
-    pub fn NumRows(&self) -> i64 {
-        self.numRows
-    }
-
     /// NextRow reads the next row as a map flatName -> value; at the end returns io.EOF.
-    pub fn NextRow(&mut self) -> Result<HashMap<String, Value>> {
+    pub(crate) fn NextRow(&mut self) -> Result<HashMap<String, Value>> {
         match self.rows.next() {
             Some(r) => r,
             None => Err(anyhow::Error::new(s3lite_errkit::StreamEnd)),
         }
     }
 
-    pub fn PreLoad(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    pub fn SkipRowGroup(&mut self) {}
 }
 
 fn flattenRow(prefix: &str, row: &Row, out: &mut HashMap<String, Value>) {
@@ -284,7 +234,7 @@ fn convertLogical(l: &::parquet::basic::LogicalType) -> Option<parquet::LogicalT
     use ::parquet::basic::LogicalType as L;
     match l {
         L::Date => Some(parquet::LogicalType { DATE: true, ..Default::default() }),
-        L::String => Some(parquet::LogicalType { STRING: true, ..Default::default() }),
+        L::String => Some(parquet::LogicalType::default()),
         L::Timestamp(ts) => {
             use ::parquet::basic::TimeUnit as U;
             let kind = match ts.unit {

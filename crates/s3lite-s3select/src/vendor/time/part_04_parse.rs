@@ -339,11 +339,6 @@ pub(super) fn frac_to_nanos(digits: &str) -> i64 {
     s.parse::<i64>().unwrap_or(0)
 }
 
-/// time.ParseInLocation(layout, value, loc)
-pub fn ParseInLocation(layout: &str, value: &str, _loc: Location) -> Result<Time> {
-    Parse(layout, value)
-}
-
 /// Go `time.Time.Format`-style free function.
 pub fn Format(t: &Time, layout: &str) -> String {
     format_time(t, layout)

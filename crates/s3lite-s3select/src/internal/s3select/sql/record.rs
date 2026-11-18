@@ -14,15 +14,13 @@ pub type any = Option<Arc<dyn std::any::Any + Send + Sync>>;
 pub struct SelectObjectFormat(pub i32);
 
 // SelectFmtUnknown - unknown format (default value)
-pub const SelectFmtUnknown: SelectObjectFormat = SelectObjectFormat(0);
+pub(crate) const SelectFmtUnknown: SelectObjectFormat = SelectObjectFormat(0);
 // SelectFmtCSV - CSV format
-pub const SelectFmtCSV: SelectObjectFormat = SelectObjectFormat(1);
+pub(crate) const SelectFmtCSV: SelectObjectFormat = SelectObjectFormat(1);
 // SelectFmtJSON - JSON format
-pub const SelectFmtJSON: SelectObjectFormat = SelectObjectFormat(2);
-// SelectFmtSIMDJSON - SIMD JSON format
-pub const SelectFmtSIMDJSON: SelectObjectFormat = SelectObjectFormat(3);
+pub(crate) const SelectFmtJSON: SelectObjectFormat = SelectObjectFormat(2);
 // SelectFmtParquet - Parquet format
-pub const SelectFmtParquet: SelectObjectFormat = SelectObjectFormat(4);
+pub(crate) const SelectFmtParquet: SelectObjectFormat = SelectObjectFormat(4);
 
 // WriteCSVOpts - encapsulates options for Select CSV output
 #[derive(Debug, Clone, Default)]
@@ -61,7 +59,7 @@ pub trait Record: std::any::Any + Send {
 // IterToValue converts a simdjson Iter to its underlying value.
 // Objects are returned as simdjson.Object
 // Arrays are returned as []interface{} with parsed values.
-pub fn IterToValue(iter: simdjson::Iter) -> Result<any> {
+pub(crate) fn IterToValue(iter: simdjson::Iter) -> Result<any> {
     Ok(match iter.Type() {
         simdjson::Type::String => anyPayload(iter.String()?),
         simdjson::Type::Float => anyPayload(iter.Float()?),
@@ -127,7 +125,7 @@ fn anyPairsToJSON(pairs: &[(any, any)]) -> serde_json::Value {
 }
 
 // AnyToJSON converts a Go-`any` payload (as produced by IterToValue and the parquet reader) to a serde_json value.
-pub fn AnyToJSON(v: &any) -> serde_json::Value {
+pub(crate) fn AnyToJSON(v: &any) -> serde_json::Value {
     let Some(a) = v else { return serde_json::Value::Null };
     if let Some(j) = anyScalarToJSON(&**a) {
         return j;
@@ -153,7 +151,7 @@ pub fn AnyToJSON(v: &any) -> serde_json::Value {
 
 // JSONToAny converts a decoded JSON value (jstream KV payload) to a Go-`any` payload: strings, bool, int64/float64
 // numbers, Vec<any> arrays and jstream::KVS objects; null is None.
-pub fn JSONToAny(v: &serde_json::Value) -> any {
+pub(crate) fn JSONToAny(v: &serde_json::Value) -> any {
     match v {
         serde_json::Value::Null => None,
         serde_json::Value::Bool(b) => Some(Arc::new(*b)),

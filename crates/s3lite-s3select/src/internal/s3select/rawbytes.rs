@@ -7,18 +7,18 @@
 const BASE: u32 = 0x10FF00;
 
 /// The char that stands for an invalid byte.
-pub fn byte_char(b: u8) -> char {
+pub(crate) fn byte_char(b: u8) -> char {
     char::from_u32(BASE + b as u32).expect("private use plane")
 }
 
 /// The byte a char stands for, if it is one of the stand-ins.
-pub fn char_byte(c: char) -> Option<u8> {
+pub(crate) fn char_byte(c: char) -> Option<u8> {
     let u = c as u32;
     (BASE + 0x80..=BASE + 0xFF).contains(&u).then(|| (u - BASE) as u8)
 }
 
 /// bytes -> String: valid sequences stay, each invalid byte becomes its stand-in.
-pub fn bytes_to_string(mut b: &[u8]) -> String {
+pub(crate) fn bytes_to_string(mut b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len());
     loop {
         match std::str::from_utf8(b) {
@@ -37,7 +37,7 @@ pub fn bytes_to_string(mut b: &[u8]) -> String {
 }
 
 /// strings.ToLower / ToUpper see an invalid byte as utf8.RuneError and write U+FFFD for it.
-pub fn stand_ins_to_replacement(s: &str) -> String {
+pub(crate) fn stand_ins_to_replacement(s: &str) -> String {
     s.chars()
         .map(|c| if char_byte(c).is_some() { '\u{FFFD}' } else { c })
         .collect()

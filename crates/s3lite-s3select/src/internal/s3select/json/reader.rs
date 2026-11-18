@@ -20,7 +20,7 @@ use crate::internal::s3select::sql;
 
 /// Limit single document size to 10MiB, 10x the AWS limit:
 /// https://docs.aws.amazon.com/AmazonS3/latest/userguide/selecting-content-from-objects.html
-pub const maxDocumentSize: u64 = 10 << 20;
+pub(crate) const maxDocumentSize: u64 = 10 << 20;
 
 /// Reader - JSON record reader for S3Select.
 pub struct Reader {
@@ -79,7 +79,7 @@ impl Reader {
 }
 
 /// NewReader - creates new JSON reader using readCloser.
-pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
+pub(crate) fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
     let readCloser = std::sync::Arc::new(syncReadCloser { rc: PMutex::new(Some(readCloser)) });
     // io.LimitReader(readCloser, maxDocumentSize)
     let limited = SharedSyncRC(readCloser.clone()).take(maxDocumentSize);
@@ -94,12 +94,12 @@ pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -
 
 /// syncReadCloser will wrap a readcloser and make it safe to call Close while
 /// reads are running.
-pub struct syncReadCloser {
+pub(crate) struct syncReadCloser {
     pub rc: PMutex<Option<Box<dyn IoReadCloser + Send>>>,
 }
 
 /// handle that lets the decoder read from a shared syncReadCloser (the Go code shares the pointer).
-pub struct SharedSyncRC(pub std::sync::Arc<syncReadCloser>);
+pub(crate) struct SharedSyncRC(pub std::sync::Arc<syncReadCloser>);
 
 impl Read for SharedSyncRC {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {

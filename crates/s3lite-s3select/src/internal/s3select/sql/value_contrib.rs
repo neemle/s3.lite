@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use super::*;
 
-pub fn timestampCompare(op: &str, left: Time, right: Time) -> bool {
+pub(crate) fn timestampCompare(op: &str, left: Time, right: Time) -> bool {
     match op {
         opLt => return left < right,
         opLte => return left < right || left == right,

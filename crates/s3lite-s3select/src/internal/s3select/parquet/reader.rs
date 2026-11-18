@@ -14,11 +14,11 @@ use crate::internal::s3select::sql;
 // Reader implements reading records from parquet input.
 pub struct Reader {
     pub Closer: Box<dyn crate::internal::s3select::ReadSeekCloser>,
-    pub r: parquetgo::FileReader,
+    pub(crate) r: parquetgo::FileReader,
 }
 
 // NewParquetReader creates a Reader2 from a io.ReadSeekCloser.
-pub fn NewParquetReader(rsc: Box<dyn crate::internal::s3select::ReadSeekCloser>, _: Option<&ReaderArgs>) -> Result<Reader> {
+pub(crate) fn NewParquetReader(rsc: Box<dyn crate::internal::s3select::ReadSeekCloser>, _: Option<&ReaderArgs>) -> Result<Reader> {
     let mut rsc = rsc;
     let fr = match (|| -> Result<parquetgo::FileReader> {
         // Load the whole content (the parquet reader works on an in-memory buffer).
@@ -74,7 +74,7 @@ impl Reader {
 // annotations. LogicalType annotations if present override the deprecated
 // ConvertedType annotations. Ref:
 // https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
-pub fn convertFromAnnotation(se: Option<&parquettypes::SchemaElement>, v: &parquetgo::Value) -> Result<sql::any> {
+pub(crate) fn convertFromAnnotation(se: Option<&parquettypes::SchemaElement>, v: &parquetgo::Value) -> Result<sql::any> {
     let Some(se) = se else { return Ok(v.to_any()) };
 
     match v {

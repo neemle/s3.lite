@@ -126,7 +126,7 @@ impl messageWriter {
     /// stageRecord copies a record into the payload buffer, flushing whenever
     /// the buffer fills, and returns the buffer to the pool. It reports false when
     /// a flush failed.
-    pub fn stageRecord(&self, payload: BytesBuffer) -> bool {
+    pub(crate) fn stageRecord(&self, payload: BytesBuffer) -> bool {
         let mut payload = payload;
         let mut ret = true;
         while payload.Len() > 0 {
@@ -154,7 +154,7 @@ impl messageWriter {
     }
 
     /// Sends a single whole record.
-    pub async fn SendRecord(&self, payload: BytesBuffer) -> Result<()> {
+    pub(crate) async fn SendRecord(&self, payload: BytesBuffer) -> Result<()> {
         let tx = self.payloadCh.lock().clone();
         let Some(tx) = tx else { return Err(anyhow!("messageWriter is done")) };
         tokio::select! {
@@ -170,7 +170,7 @@ impl messageWriter {
         }
     }
 
-    pub fn flushRecords(&self) -> bool {
+    pub(crate) fn flushRecords(&self) -> bool {
         let idx = self.payloadBufferIndex.load(Ordering::SeqCst);
         if idx == 0 {
             return true;
@@ -203,7 +203,7 @@ impl messageWriter {
         Ok(())
     }
 
-    pub async fn FinishWithError(&self, errorCode: &str, errorMessage: &str) -> Result<()> {
+    pub(crate) async fn FinishWithError(&self, errorCode: &str, errorMessage: &str) -> Result<()> {
         let msg = newErrorMessage(errorCode.as_bytes(), errorMessage.as_bytes());
         tokio::select! {
             _ = self.doneCh.cancelled() => {
@@ -230,7 +230,7 @@ async fn nextProgressTick(ticker: &mut Option<tokio::time::Interval>) {
 
 /// newMessageWriter creates a message writer that writes to the HTTP
 /// response writer
-pub fn newMessageWriter(w: Arc<PMutex<ResponseSink>>, getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<messageWriter> {
+pub(crate) fn newMessageWriter(w: Arc<PMutex<ResponseSink>>, getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<messageWriter> {
     let (payloadTx, payloadRx) = mpsc::channel::<BytesBuffer>(1);
     let (errTx, errRx) = mpsc::channel::<Vec<u8>>(1);
     let writer = Arc::new(messageWriter {

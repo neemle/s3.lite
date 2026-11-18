@@ -23,7 +23,7 @@ fn bytes_Index(s: &[u8], sep: &[u8]) -> isize {
 }
 
 /// recordTransform will convert records to always have newline records.
-pub struct recordTransform {
+pub(crate) struct recordTransform {
     pub reader: Box<dyn Read + Send>,
     // recordDelimiter can be up to 2 characters.
     pub recordDelimiter: Vec<u8>,

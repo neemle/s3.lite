@@ -38,13 +38,13 @@ impl Read for SharedRC {
 }
 
 /// bufio.ErrBufferFull / other errors returned by ReadSlice
-pub enum bufio_Err {
+pub(crate) enum bufio_Err {
     ErrBufferFull,
     Other(Error),
 }
 
 /// bufio.Reader - only the parts used here (ReadSlice and Read).
-pub struct bufio_Reader {
+pub(crate) struct bufio_Reader {
     pub(super) buf: Vec<u8>,
     pub(super) rd: Box<dyn Read + Send>,
     pub(super) r: usize,
@@ -53,7 +53,7 @@ pub struct bufio_Reader {
 }
 
 /// bufio.NewReaderSize
-pub fn bufio_NewReaderSize(rd: Box<dyn Read + Send>, size: usize) -> bufio_Reader {
+pub(crate) fn bufio_NewReaderSize(rd: Box<dyn Read + Send>, size: usize) -> bufio_Reader {
     let size = if size < 16 { 16 } else { size };
     bufio_Reader { buf: vec![0u8; size], rd, r: 0, w: 0, err: None }
 }
@@ -85,7 +85,7 @@ impl bufio_Reader {
 
     /// ReadSlice reads until the first occurrence of delim in the input.
     /// The returned data is a copy (Go returns a slice of the internal buffer).
-    pub fn ReadSlice(&mut self, delim: u8) -> (Vec<u8>, Option<bufio_Err>) {
+    pub(crate) fn ReadSlice(&mut self, delim: u8) -> (Vec<u8>, Option<bufio_Err>) {
         let mut s = 0; // search start index
         let line: Vec<u8>;
         let mut err: Option<bufio_Err> = None;
@@ -177,7 +177,7 @@ pub struct Reader {
 }
 
 /// queueItem is an item in the queue.
-pub struct queueItem {
+pub(crate) struct queueItem {
     pub(super) input: PMutex<Option<Vec<u8>>>,               // raw input sent to the worker
     pub(super) dst: (Sender<Vec<Vec<String>>>, Receiver<Vec<Vec<String>>>), // result of block decode
     pub(super) err: PMutex<Option<Error>>,                   // any error encountered will be set here

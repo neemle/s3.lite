@@ -68,7 +68,7 @@ impl CompErr {
     }
 
     /// errors.Is(err, one of the sentinels of select.go's list) for the gzip and zstd readers.
-    pub fn is_listed_sentinel(&self) -> bool {
+    pub(crate) fn is_listed_sentinel(&self) -> bool {
         !matches!(self, CompErr::Eof | CompErr::UnexpectedEof | CompErr::Flate(_) | CompErr::Other(_))
     }
 }

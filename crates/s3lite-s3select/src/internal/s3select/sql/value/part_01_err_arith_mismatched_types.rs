@@ -2,16 +2,16 @@
 use super::super::*;
 use crate::prelude::*;
 
-pub fn errArithMismatchedTypes() -> Error { anyhow!("cannot perform arithmetic on mismatched types") }
-pub fn errArithInvalidOperator() -> Error { anyhow!("invalid arithmetic operator") }
-pub fn errArithDivideByZero() -> Error { anyhow!("cannot divide by 0") }
+pub(crate) fn errArithMismatchedTypes() -> Error { anyhow!("cannot perform arithmetic on mismatched types") }
+pub(crate) fn errArithInvalidOperator() -> Error { anyhow!("invalid arithmetic operator") }
+pub(crate) fn errArithDivideByZero() -> Error { anyhow!("cannot divide by 0") }
 
-pub fn errCmpMismatchedTypes() -> Error { anyhow!("cannot compare values of different types") }
-pub fn errCmpInvalidBoolOperator() -> Error { anyhow!("invalid comparison operator for boolean arguments") }
+pub(crate) fn errCmpMismatchedTypes() -> Error { anyhow!("cannot compare values of different types") }
+pub(crate) fn errCmpInvalidBoolOperator() -> Error { anyhow!("invalid comparison operator for boolean arguments") }
 
 // The dynamic payload of a Value (Go: `value any`, restricted to the types below).
 #[derive(Debug, Clone, PartialEq)]
-pub enum ValueData {
+pub(crate) enum ValueData {
     Nil,
     Bool(bool),
     String(String),
@@ -32,7 +32,7 @@ pub enum ValueData {
 // used.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Value {
-    pub value: ValueData,
+    pub(crate) value: ValueData,
 }
 
 impl Default for Value {
@@ -86,7 +86,7 @@ fn formatFloatSmall(digits: &str, exp: i32) -> String {
 }
 
 // formatFloatG emulates strconv.FormatFloat(f, 'g', -1, 64) (also what fmt's %v uses for float64).
-pub fn formatFloatG(f: f64) -> String {
+pub(crate) fn formatFloatG(f: f64) -> String {
     if let Some(special) = formatFloatSpecial(f) {
         return special;
     }
@@ -150,7 +150,7 @@ impl Value {
     }
 
     // GetTypeString returns a string representation for vType
-    pub fn GetTypeString(&self) -> String {
+    pub(crate) fn GetTypeString(&self) -> String {
         match &self.value {
             ValueData::Nil => "NULL".to_string(),
             ValueData::Bool(_) => "BOOL".to_string(),
@@ -181,46 +181,46 @@ impl Value {
 }
 
 // FromFloat creates a Value from a number
-pub fn FromFloat(f: f64) -> Box<Value> {
+pub(crate) fn FromFloat(f: f64) -> Box<Value> {
     Box::new(Value { value: ValueData::Float64(f) })
 }
 
 // FromInt creates a Value from an int
-pub fn FromInt(f: i64) -> Box<Value> {
+pub(crate) fn FromInt(f: i64) -> Box<Value> {
     Box::new(Value { value: ValueData::Int64(f) })
 }
 
 // FromString creates a Value from a string
-pub fn FromString(str: &str) -> Box<Value> {
+pub(crate) fn FromString(str: &str) -> Box<Value> {
     Box::new(Value { value: ValueData::String(str.to_string()) })
 }
 
 // FromBool creates a Value from a bool
-pub fn FromBool(b: bool) -> Box<Value> {
+pub(crate) fn FromBool(b: bool) -> Box<Value> {
     Box::new(Value { value: ValueData::Bool(b) })
 }
 
 // FromTimestamp creates a Value from a timestamp
-pub fn FromTimestamp(t: Time) -> Box<Value> {
+pub(crate) fn FromTimestamp(t: Time) -> Box<Value> {
     Box::new(Value { value: ValueData::Time(t) })
 }
 
 // FromNull creates a Value with Null value
-pub fn FromNull() -> Box<Value> {
+pub(crate) fn FromNull() -> Box<Value> {
     Box::new(Value { value: ValueData::Nil })
 }
 
 // FromMissing creates a Value with Missing value
-pub fn FromMissing() -> Box<Value> {
+pub(crate) fn FromMissing() -> Box<Value> {
     Box::new(Value { value: ValueData::Missing })
 }
 
 // FromBytes creates a Value from a []byte
-pub fn FromBytes(b: Vec<u8>) -> Box<Value> {
+pub(crate) fn FromBytes(b: Vec<u8>) -> Box<Value> {
     Box::new(Value { value: ValueData::Bytes(b) })
 }
 
 // FromArray creates a Value from an array of values.
-pub fn FromArray(a: Vec<Value>) -> Box<Value> {
+pub(crate) fn FromArray(a: Vec<Value>) -> Box<Value> {
     Box::new(Value { value: ValueData::Array(a) })
 }

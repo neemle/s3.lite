@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-pub const FILE_MAGIC: [u8; 2] = [0x42, 0x5a];
-pub const BLOCK_MAGIC: [u8; 6] = [0x31, 0x41, 0x59, 0x26, 0x53, 0x59];
-pub const EOS_MAGIC: [u8; 6] = [0x17, 0x72, 0x45, 0x38, 0x50, 0x90];
+pub(crate) const FILE_MAGIC: [u8; 2] = [0x42, 0x5a];
+pub(crate) const BLOCK_MAGIC: [u8; 6] = [0x31, 0x41, 0x59, 0x26, 0x53, 0x59];
+pub(crate) const EOS_MAGIC: [u8; 6] = [0x17, 0x72, 0x45, 0x38, 0x50, 0x90];
 
 /// ShiftRight: the whole slice one bit to the right, the carry runs from each byte into the next.
-pub fn shift_right(input: &mut [u8]) {
+pub(crate) fn shift_right(input: &mut [u8]) {
     for pos in (1..input.len()).rev() {
         input[pos] = (input[pos] >> 1) & 0x7f | (input[pos - 1] & 1) << 7;
     }
@@ -114,7 +114,7 @@ pub fn scan(input: &[u8]) -> (i64, i64) {
 }
 
 /// FindTrailingMagicAndCRC: (crc, length, offset in bits); length -1 when there is no trailer.
-pub fn find_trailing_magic_and_crc(buf: &[u8], trailer: &[u8]) -> (Vec<u8>, i64, i64) {
+pub(crate) fn find_trailing_magic_and_crc(buf: &[u8], trailer: &[u8]) -> (Vec<u8>, i64, i64) {
     let l = buf.len();
     if l < 10 {
         return (Vec::new(), -1, -1);
@@ -147,7 +147,7 @@ fn copy_and_shift_right(n: usize, data: &[u8]) -> Vec<u8> {
 }
 
 /// BitWriter
-pub struct BitWriter {
+pub(crate) struct BitWriter {
     buf: Vec<u8>,
     len_in_bits: usize,
 }

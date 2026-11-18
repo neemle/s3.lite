@@ -9,7 +9,7 @@ const LOOKAHEAD: usize = 9 * 100 * 1000 + MAX_PREAMBLE;
 
 /// CompressedBlock
 #[derive(Clone, Default)]
-pub struct CompressedBlock {
+pub(crate) struct CompressedBlock {
     pub data: Vec<u8>,
     pub bit_offset: usize,
     pub size_in_bits: i64,

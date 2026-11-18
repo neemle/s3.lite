@@ -4,7 +4,7 @@
 mod decoder;
 pub use decoder::*;
 mod errors;
-pub use errors::*;
+pub(crate) use errors::*;
 pub mod scanner;
 pub use scanner::*;
 mod scratch;

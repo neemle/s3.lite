@@ -48,7 +48,7 @@ pub struct PReader {
 // jstream::KVS needs Default for bpool::Pool<Vec<KVS>> only through Vec; nothing extra required.
 
 /// queueItem is an item in the queue.
-pub struct queueItem {
+pub(crate) struct queueItem {
     input: PMutex<Option<Vec<u8>>>,                                // raw input sent to the worker
     dst: (Sender<Vec<jstream::KVS>>, Receiver<Vec<jstream::KVS>>), // result of block decode
     err: PMutex<Option<Error>>,                                    // any error encountered will be set here
@@ -107,17 +107,10 @@ impl PReader {
         r.readCloser.lock().Close()
     }
 
-    /// nextSplit will attempt to skip a number of bytes and
-    /// return the buffer until the next newline occurs.
-    /// The last block will be sent along with an io.EOF.
-    pub fn nextSplit(&self, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
-        nextSplit(&self.buf, skip, dst)
-    }
-
     /// startReaders will read the header if needed and spin up a parser
     /// and a number of workers based on GOMAXPROCS.
     /// If an error is returned no goroutines have been started and r.err will have been set.
-    pub fn startReaders(&mut self) {
+    pub(crate) fn startReaders(&mut self) {
         let r = self;
         Arc::get_mut(&mut r.bufferPool).unwrap().New = Some(Box::new(|| vec![0u8; jsonSplitSize + 1024]));
 
@@ -253,7 +246,7 @@ fn kvsOfValue(mv: &jstream::MetaValue) -> jstream::KVS {
 }
 
 /// nextSplit (free function form of PReader.nextSplit so that the splitter thread can call it).
-pub fn nextSplit(rbuf: &PMutex<bufio_Reader>, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+pub(crate) fn nextSplit(rbuf: &PMutex<bufio_Reader>, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
     let mut dst = dst;
     let mut buf = rbuf.lock();
     if dst.capacity() < skip {
@@ -321,14 +314,14 @@ fn readUntilNewline(buf: &mut bufio_Reader, mut dst: Vec<u8>, mut tailLen: usize
 /// jsonSplitSize is the size of each block.
 /// Blocks will read this much and find the first following newline.
 /// 128KB appears to be a very reasonable default.
-pub const jsonSplitSize: usize = 128 << 10;
+pub(crate) const jsonSplitSize: usize = 128 << 10;
 
 /// S3 Select allows up to 1 MiB per input record.
-pub const maxCharsPerRecord: usize = 1 << 20;
+pub(crate) const maxCharsPerRecord: usize = 1 << 20;
 
 /// NewPReader - creates new parallel JSON reader using readCloser.
 /// Should only be used for LINES types.
-pub fn NewPReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
+pub(crate) fn NewPReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
     let readCloser: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(readCloser));
     let mut r = PReader {
         buf: Arc::new(PMutex::new(bufio_NewReaderSize(Box::new(SharedRC(readCloser.clone())), jsonSplitSize * 2))),

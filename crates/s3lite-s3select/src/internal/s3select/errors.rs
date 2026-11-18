@@ -114,7 +114,7 @@ impl std::fmt::Display for s3Error {
 
 impl std::error::Error for s3Error {}
 
-pub fn errMalformedXML(err: Option<Error>) -> s3Error {
+pub(crate) fn errMalformedXML(err: Option<Error>) -> s3Error {
     s3Error {
         code: "MalformedXML".to_string(),
         message: "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: ".to_string()
@@ -124,7 +124,7 @@ pub fn errMalformedXML(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errInvalidCompressionFormat(err: Option<Error>) -> s3Error {
+pub(crate) fn errInvalidCompressionFormat(err: Option<Error>) -> s3Error {
     s3Error {
         code: "InvalidCompressionFormat".to_string(),
         message: "The file is not in a supported compression format. GZIP, BZIP2, ZSTD, LZ4, S2 and SNAPPY are supported.".to_string(),
@@ -133,7 +133,7 @@ pub fn errInvalidCompressionFormat(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errInvalidCompression(err: Option<Error>, t: CompressionType) -> s3Error {
+pub(crate) fn errInvalidCompression(err: Option<Error>, t: CompressionType) -> s3Error {
     s3Error {
         code: "InvalidCompressionFormat".to_string(),
         message: t.0.to_uppercase() + " is not applicable to the queried object. Please correct the request and try again.",
@@ -142,7 +142,7 @@ pub fn errInvalidCompression(err: Option<Error>, t: CompressionType) -> s3Error 
     }
 }
 
-pub fn errInvalidDataSource(err: Option<Error>) -> s3Error {
+pub(crate) fn errInvalidDataSource(err: Option<Error>) -> s3Error {
     s3Error {
         code: "InvalidDataSource".to_string(),
         message: "Invalid data source type. Only CSV, JSON, and Parquet are supported.".to_string(),
@@ -151,7 +151,7 @@ pub fn errInvalidDataSource(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errInvalidRequestParameter(err: Option<Error>) -> s3Error {
+pub(crate) fn errInvalidRequestParameter(err: Option<Error>) -> s3Error {
     s3Error {
         code: "InvalidRequestParameter".to_string(),
         message: "The value of a parameter in SelectRequest element is invalid. Check the service API documentation and try again.".to_string(),
@@ -160,7 +160,7 @@ pub fn errInvalidRequestParameter(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errInvalidScanRangeParameter(err: Option<Error>) -> s3Error {
+pub(crate) fn errInvalidScanRangeParameter(err: Option<Error>) -> s3Error {
     s3Error {
         code: "InvalidRequestParameter".to_string(),
         message: "The value of a parameter in ScanRange element is invalid. Check the service API documentation and try again.".to_string(),
@@ -169,7 +169,7 @@ pub fn errInvalidScanRangeParameter(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errObjectSerializationConflict(err: Option<Error>) -> s3Error {
+pub(crate) fn errObjectSerializationConflict(err: Option<Error>) -> s3Error {
     s3Error {
         code: "ObjectSerializationConflict".to_string(),
         message: "InputSerialization specifies more than one format (CSV, JSON, or Parquet), or OutputSerialization specifies more than one format (CSV or JSON). InputSerialization and OutputSerialization can only specify one format each.".to_string(),
@@ -178,7 +178,7 @@ pub fn errObjectSerializationConflict(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errInvalidExpressionType(err: Option<Error>) -> s3Error {
+pub(crate) fn errInvalidExpressionType(err: Option<Error>) -> s3Error {
     s3Error {
         code: "InvalidExpressionType".to_string(),
         message: "The ExpressionType is invalid. Only SQL expressions are supported.".to_string(),
@@ -187,7 +187,7 @@ pub fn errInvalidExpressionType(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errMissingRequiredParameter(err: Option<Error>) -> s3Error {
+pub(crate) fn errMissingRequiredParameter(err: Option<Error>) -> s3Error {
     s3Error {
         code: "MissingRequiredParameter".to_string(),
         message: "The SelectRequest entity is missing a required parameter. Check the service documentation and try again.".to_string(),
@@ -196,7 +196,7 @@ pub fn errMissingRequiredParameter(err: Option<Error>) -> s3Error {
     }
 }
 
-pub fn errTruncatedInput(err: Option<Error>) -> s3Error {
+pub(crate) fn errTruncatedInput(err: Option<Error>) -> s3Error {
     s3Error {
         code: "TruncatedInput".to_string(),
         message: "Object decompression failed. Check that the object is properly compressed using the format specified in the request.".to_string(),

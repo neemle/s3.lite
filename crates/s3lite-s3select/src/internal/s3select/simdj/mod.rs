@@ -4,6 +4,4 @@
 mod errors;
 pub use errors::*;
 mod reader;
-pub use reader::*;
 mod record;
-pub use record::*;

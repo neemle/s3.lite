@@ -2,7 +2,7 @@
 use super::tags::{lex_tag, Tk};
 use std::collections::HashMap;
 
-pub type NodeId = usize;
+pub(crate) type NodeId = usize;
 
 /// Conv - how setField converts the captured token (the only conversions that can fail).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,7 +27,7 @@ pub struct StructDef {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct FieldRef {
+pub(crate) struct FieldRef {
     pub strct: &'static str,
     pub name: &'static str,
     pub conv: Conv,

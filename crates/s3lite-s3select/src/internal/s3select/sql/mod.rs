@@ -2,17 +2,17 @@
 #![warn(unused_must_use)]
 
 mod aggregation;
-pub use aggregation::*;
+pub(crate) use aggregation::*;
 mod analysis;
-pub use analysis::*;
+pub(crate) use analysis::*;
 mod errors;
 pub use errors::*;
 mod evaluate;
-pub use evaluate::*;
+pub(crate) use evaluate::*;
 mod funceval;
 pub use funceval::*;
 mod jsonpath;
-pub use jsonpath::*;
+pub(crate) use jsonpath::*;
 mod parser;
 pub use parser::*;
 mod record;
@@ -24,8 +24,8 @@ pub use stringfuncs::*;
 mod timestampfuncs;
 pub use timestampfuncs::*;
 mod utils;
-pub use utils::*;
+pub(crate) use utils::*;
 mod value;
 pub use value::*;
 mod value_contrib;
-pub use value_contrib::*;
+pub(crate) use value_contrib::*;

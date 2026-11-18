@@ -333,7 +333,7 @@ pub trait ReadSeekCloser: Read + std::io::Seek + IoCloser + Send {}
 impl<T: Read + std::io::Seek + IoCloser + Send + ?Sized> ReadSeekCloser for T {}
 
 /// The position a scan range starts at: from the start of the input, or from its end for a negative offset.
-pub fn scanStart(offset: i64) -> std::io::SeekFrom {
+pub(crate) fn scanStart(offset: i64) -> std::io::SeekFrom {
     if offset < 0 {
         std::io::SeekFrom::End(offset)
     } else {
@@ -342,7 +342,7 @@ pub fn scanStart(offset: i64) -> std::io::SeekFrom {
 }
 
 /// shared handle to the ReadSeekCloser (the Go code aliases it in several readers)
-pub struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
+pub(crate) struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
 
 impl Read for sharedReadSeekCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -357,7 +357,7 @@ impl IoCloser for sharedReadSeekCloser {
 }
 
 /// io.LimitedReader
-pub struct LimitedReader {
+pub(crate) struct LimitedReader {
     pub R: Box<dyn IoReadCloser + Send>,
     pub N: i64,
 }
@@ -378,12 +378,12 @@ impl Read for LimitedReader {
 }
 
 /// limitedReadCloser is like io.LimitedReader, but also implements io.Closer.
-pub struct limitedReadCloser {
+pub(crate) struct limitedReadCloser {
     pub LimitedReader: LimitedReader,
     // io.Closer is the same object as LimitedReader.R
 }
 
-pub fn newLimitedReadCloser(r: Box<dyn IoReadCloser + Send>, n: i64) -> limitedReadCloser {
+pub(crate) fn newLimitedReadCloser(r: Box<dyn IoReadCloser + Send>, n: i64) -> limitedReadCloser {
     limitedReadCloser {
         LimitedReader: LimitedReader { R: r, N: n },
     }
@@ -403,7 +403,7 @@ impl IoCloser for limitedReadCloser {
 
 /// ObjectSegmentReaderFn is a function that returns a reader for a contiguous
 /// suffix segment of an object starting at the given (non-negative) offset.
-pub type ObjectSegmentReaderFn = Box<dyn Fn(i64) -> Result<Box<dyn IoReadCloser + Send>> + Send + Sync>;
+pub(crate) type ObjectSegmentReaderFn = Box<dyn Fn(i64) -> Result<Box<dyn IoReadCloser + Send>> + Send + Sync>;
 
 /// ObjectReadSeekCloser implements ReadSeekCloser interface for reading objects.
 /// It uses a function that returns a io.ReadCloser for the object.

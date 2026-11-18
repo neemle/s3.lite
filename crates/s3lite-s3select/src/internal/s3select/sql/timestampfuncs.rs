@@ -8,14 +8,14 @@ use chrono::{Datelike, TimeZone, Timelike};
 // Go time.Time (with zone offset) -> chrono DateTime<FixedOffset>
 pub type Time = chrono::DateTime<chrono::FixedOffset>;
 
-pub const layoutYear: &str = "2006T";
-pub const layoutMonth: &str = "2006-01T";
-pub const layoutDay: &str = "2006-01-02T";
-pub const layoutMinute: &str = "2006-01-02T15:04Z07:00";
-pub const layoutSecond: &str = "2006-01-02T15:04:05Z07:00";
-pub const layoutNanosecond: &str = "2006-01-02T15:04:05.999999999Z07:00";
+pub(crate) const layoutYear: &str = "2006T";
+pub(crate) const layoutMonth: &str = "2006-01T";
+pub(crate) const layoutDay: &str = "2006-01-02T";
+pub(crate) const layoutMinute: &str = "2006-01-02T15:04Z07:00";
+pub(crate) const layoutSecond: &str = "2006-01-02T15:04:05Z07:00";
+pub(crate) const layoutNanosecond: &str = "2006-01-02T15:04:05.999999999Z07:00";
 
-pub static tformats: &[&str] = &[
+pub(crate) static tformats: &[&str] = &[
     layoutYear,
     layoutMonth,
     layoutDay,
@@ -192,7 +192,7 @@ fn goTimeFormat(t: &Time, layout: &str) -> String {
     }
 }
 
-pub fn parseSQLTimestamp(s: &str) -> Result<Time> {
+pub(crate) fn parseSQLTimestamp(s: &str) -> Result<Time> {
     let mut last: Option<Error> = None;
     for f in tformats.iter() {
         match goTimeParse(f, s) {
@@ -205,7 +205,7 @@ pub fn parseSQLTimestamp(s: &str) -> Result<Time> {
 
 // FormatSQLTimestamp - returns the a string representation of the
 // timestamp as used in S3 Select
-pub fn FormatSQLTimestamp(t: Time) -> String {
+pub(crate) fn FormatSQLTimestamp(t: Time) -> String {
     let zoneOffset = t.offset().local_minus_utc();
     let hasZone = zoneOffset != 0;
     let hasFracSecond = t.nanosecond() != 0;
@@ -229,14 +229,14 @@ pub fn FormatSQLTimestamp(t: Time) -> String {
     }
 }
 
-pub const timePartYear: &str = "YEAR";
-pub const timePartMonth: &str = "MONTH";
-pub const timePartDay: &str = "DAY";
-pub const timePartHour: &str = "HOUR";
-pub const timePartMinute: &str = "MINUTE";
-pub const timePartSecond: &str = "SECOND";
-pub const timePartTimezoneHour: &str = "TIMEZONE_HOUR";
-pub const timePartTimezoneMinute: &str = "TIMEZONE_MINUTE";
+pub(crate) const timePartYear: &str = "YEAR";
+pub(crate) const timePartMonth: &str = "MONTH";
+pub(crate) const timePartDay: &str = "DAY";
+pub(crate) const timePartHour: &str = "HOUR";
+pub(crate) const timePartMinute: &str = "MINUTE";
+pub(crate) const timePartSecond: &str = "SECOND";
+pub(crate) const timePartTimezoneHour: &str = "TIMEZONE_HOUR";
+pub(crate) const timePartTimezoneMinute: &str = "TIMEZONE_MINUTE";
 
 pub fn extract(what: &str, t: Time) -> Result<Box<Value>> {
     match what {
@@ -272,7 +272,7 @@ fn goAddDate(t: Time, years: i32, months: i32, days: i32) -> Time {
     t.timezone().from_local_datetime(&naive).single().unwrap()
 }
 
-pub fn dateAdd(timePart: &str, qty: f64, t: Time) -> Result<Box<Value>> {
+pub(crate) fn dateAdd(timePart: &str, qty: f64, t: Time) -> Result<Box<Value>> {
     let duration: chrono::Duration;
     match timePart {
         timePartYear => return Ok(FromTimestamp(goAddDate(t, qty as i32, 0, 0))),
@@ -290,7 +290,7 @@ pub fn dateAdd(timePart: &str, qty: f64, t: Time) -> Result<Box<Value>> {
 // `timePart` which can be years, months, days, hours, minutes or
 // seconds. For difference in years, months or days, the time part,
 // including timezone is ignored.
-pub fn dateDiff(timePart: &str, ts1: Time, ts2: Time) -> Result<Box<Value>> {
+pub(crate) fn dateDiff(timePart: &str, ts1: Time, ts2: Time) -> Result<Box<Value>> {
     if ts2 < ts1 {
         let mut v = dateDiff(timePart, ts2, ts1)?;
         v.negate();

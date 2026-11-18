@@ -14,25 +14,13 @@ use crate::vendor::csvparser as csv; // csvparser
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-/// RawJSON is a byte-slice that contains valid JSON
-#[derive(Debug, Clone, Default)]
-pub struct RawJSON(pub Vec<u8>);
-
-impl RawJSON {
-    /// MarshalJSON instance for []byte that assumes that byte-slice is
-    /// already serialized JSON
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(self.0.clone())
-    }
-}
-
 /// Record - is JSON record.
 #[derive(Debug, Clone)]
 pub struct Record {
     // Used in Set(), Marshal*()
     pub KVS: jstream::KVS,
 
-    pub SelectFormat: sql::SelectObjectFormat,
+    pub(crate) SelectFormat: sql::SelectObjectFormat,
 }
 
 impl Default for Record {
@@ -133,7 +121,7 @@ impl sql::Record for Record {
 }
 
 /// reuseRecord - the record handed back by the caller when it is a json Record, a new one otherwise.
-pub fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
+pub(crate) fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
     dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
 }
 
@@ -194,7 +182,7 @@ fn sqlValueToJSON(v: &sql::Value) -> serde_json::Value {
 }
 
 /// NewRecord - creates new empty JSON record.
-pub fn NewRecord(f: sql::SelectObjectFormat) -> Record {
+pub(crate) fn NewRecord(f: sql::SelectObjectFormat) -> Record {
     Record { KVS: jstream::KVS(Vec::new()), SelectFormat: f }
 }
 
@@ -220,7 +208,7 @@ fn csvColumnValue(v: &serde_json::Value) -> Result<String> {
 }
 
 /// jsonFloat converts a float to string similar to Go stdlib formats json floats.
-pub fn jsonFloat(f: f64) -> String {
+pub(crate) fn jsonFloat(f: f64) -> String {
     // Convert as if by ES6 number to string conversion.
     // This matches most other JSON generators.
     // See golang.org/issue/6384 and golang.org/issue/14135.

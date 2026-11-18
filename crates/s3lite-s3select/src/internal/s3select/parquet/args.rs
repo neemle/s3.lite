@@ -6,7 +6,7 @@ use crate::prelude::*;
 
 // ReaderArgs - represents elements inside <InputSerialization><Parquet/> in request XML.
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct ReaderArgs {
+pub(crate) struct ReaderArgs {
     pub unmarshaled: bool,
 }
 

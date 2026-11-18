@@ -19,14 +19,14 @@ use crate::prelude::*;
 // error can be returned.
 
 // Fatal error for query processing.
-pub fn errNestedAggregation() -> Error { anyhow!("Cannot nest aggregations") }
-pub fn errFunctionNotImplemented() -> Error { anyhow!("Function is not yet implemented") }
-pub fn errUnexpectedInvalidNode() -> Error { anyhow!("Unexpected node value") }
-pub fn errInvalidKeypath() -> Error { anyhow!("A provided keypath is invalid") }
+pub(crate) fn errNestedAggregation() -> Error { anyhow!("Cannot nest aggregations") }
+pub(crate) fn errFunctionNotImplemented() -> Error { anyhow!("Function is not yet implemented") }
+pub(crate) fn errUnexpectedInvalidNode() -> Error { anyhow!("Unexpected node value") }
+pub(crate) fn errInvalidKeypath() -> Error { anyhow!("A provided keypath is invalid") }
 
 // qProp contains analysis info about an SQL term.
 #[derive(Debug, Default)]
-pub struct qProp {
+pub(crate) struct qProp {
     pub isAggregation: bool,
     pub isRowFunc: bool,
 
@@ -53,7 +53,7 @@ impl qProp {
 }
 
 impl SelectExpression {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         if self.All {
             return qProp { isRowFunc: true, ..Default::default() };
@@ -67,13 +67,13 @@ impl SelectExpression {
 }
 
 impl AliasedExpression {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         self.Expression.as_ref().unwrap().analyze(s)
     }
 }
 
 impl Expression {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         for ac in self.And.iter() {
             result.combine(ac.analyze(s));
@@ -83,7 +83,7 @@ impl Expression {
 }
 
 impl AndCondition {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         for ac in self.Condition.iter() {
             result.combine(ac.analyze(s));
@@ -93,7 +93,7 @@ impl AndCondition {
 }
 
 impl Condition {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let result: qProp;
         if self.Operand.is_some() {
             result = self.Operand.as_ref().unwrap().analyze(s);
@@ -105,7 +105,7 @@ impl Condition {
 }
 
 impl ListExpr {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         for ac in self.Elements.iter() {
             result.combine(ac.analyze(s));
@@ -115,7 +115,7 @@ impl ListExpr {
 }
 
 impl ConditionOperand {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         if self.ConditionRHS.is_none() {
             result = self.Operand.as_ref().unwrap().analyze(s);
@@ -128,7 +128,7 @@ impl ConditionOperand {
 }
 
 impl ConditionRHS {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         if self.Compare.is_some() {
             result = self.Compare.as_ref().unwrap().Operand.as_ref().unwrap().analyze(s);
@@ -150,7 +150,7 @@ impl ConditionRHS {
 }
 
 impl In {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
@@ -170,7 +170,7 @@ impl In {
 }
 
 impl Operand {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         result.combine(self.Left.as_ref().unwrap().analyze(s));
         for r in self.Right.iter() {
@@ -181,7 +181,7 @@ impl Operand {
 }
 
 impl MultOp {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let mut result = qProp::default();
         result.combine(self.Left.as_ref().unwrap().analyze(s));
         for r in self.Right.iter() {
@@ -192,7 +192,7 @@ impl MultOp {
 }
 
 impl UnaryTerm {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let result: qProp;
         if self.Negated.is_some() {
             result = self.Negated.as_ref().unwrap().Term.as_ref().unwrap().analyze(s);
@@ -204,7 +204,7 @@ impl UnaryTerm {
 }
 
 impl PrimaryTerm {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let result: qProp;
         if self.Value.is_some() {
             result = qProp::default();
@@ -232,7 +232,7 @@ impl PrimaryTerm {
 }
 
 impl FuncExpr {
-    pub fn analyze(&self, s: &Select) -> qProp {
+    pub(crate) fn analyze(&self, s: &Select) -> qProp {
         let funcName = self.getFunctionName();
         match funcName.as_str() {
             sqlFnCast => self.Cast.as_ref().unwrap().Expr.as_ref().unwrap().analyze(s),

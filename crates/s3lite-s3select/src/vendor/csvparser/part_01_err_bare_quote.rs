@@ -5,9 +5,9 @@ use std::io::{BufReader, Read, Write};
 
 // ---- errors ------------------------------------------------------------------------------------
 
-pub const ErrBareQuote: &str = "bare \" in non-quoted-field";
-pub const ErrQuote: &str = "extraneous or missing \" in quoted-field";
-pub const ErrFieldCount: &str = "wrong number of fields";
+pub(crate) const ErrBareQuote: &str = "bare \" in non-quoted-field";
+pub(crate) const ErrQuote: &str = "extraneous or missing \" in quoted-field";
+pub(crate) const ErrFieldCount: &str = "wrong number of fields";
 
 /// A ParseError is returned for parsing errors. Line numbers and columns are 1-indexed.
 #[derive(Debug, Clone)]
@@ -114,10 +114,6 @@ impl Reader {
         }
     }
 
-    /// InputOffset returns the input stream byte offset of the current reader position.
-    pub fn InputOffset(&self) -> i64 {
-        self.offset
-    }
 }
 
 // ---- Writer ------------------------------------------------------------------------------------

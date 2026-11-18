@@ -5,11 +5,11 @@ use crate::internal::s3select::jstream;
 use crate::vendor::simdjson;
 use super::*;
 
-pub fn errInvalidASTNode() -> Error { anyhow!("invalid AST Node") }
-pub fn errExpectedBool() -> Error { anyhow!("expected bool") }
-pub fn errLikeNonStrArg() -> Error { anyhow!("LIKE clause requires string arguments") }
-pub fn errLikeInvalidEscape() -> Error { anyhow!("LIKE clause has invalid ESCAPE character") }
-pub fn errNotImplemented() -> Error { anyhow!("not implemented") }
+pub(crate) fn errInvalidASTNode() -> Error { anyhow!("invalid AST Node") }
+pub(crate) fn errExpectedBool() -> Error { anyhow!("expected bool") }
+pub(crate) fn errLikeNonStrArg() -> Error { anyhow!("LIKE clause requires string arguments") }
+pub(crate) fn errLikeInvalidEscape() -> Error { anyhow!("LIKE clause has invalid ESCAPE character") }
+pub(crate) fn errNotImplemented() -> Error { anyhow!("not implemented") }
 
 // AST Node Evaluation functions
 //
@@ -24,13 +24,13 @@ pub fn errNotImplemented() -> Error { anyhow!("not implemented") }
 // processed, and the `getAggregate` function is called.
 
 impl AliasedExpression {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         self.Expression.as_ref().unwrap().evalNode(r, tableAlias)
     }
 }
 
 impl Expression {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         if self.And.len() == 1 {
             // In this case, result is not required to be boolean
             // type.
@@ -52,7 +52,7 @@ impl Expression {
 }
 
 impl AndCondition {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         if self.Condition.len() == 1 {
             // In this case, result does not have to be boolean
             return self.Condition[0].evalNode(r, tableAlias);
@@ -73,7 +73,7 @@ impl AndCondition {
 }
 
 impl Condition {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         if self.Operand.is_some() {
             // In this case, result does not have to be boolean
             return self.Operand.as_ref().unwrap().evalNode(r, tableAlias);
@@ -87,7 +87,7 @@ impl Condition {
 }
 
 impl ConditionOperand {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut opVal = self.Operand.as_ref().unwrap().evalNode(r, tableAlias)?;
         if self.ConditionRHS.is_none() {
             return Ok(opVal);
@@ -113,7 +113,7 @@ impl ConditionOperand {
 }
 
 impl Between {
-    pub fn evalBetweenNode(&self, r: Option<&dyn Record>, arg: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalBetweenNode(&self, r: Option<&dyn Record>, arg: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
         let mut stVal = self.Start.as_ref().unwrap().evalNode(r, tableAlias)?;
 
         let mut endVal = self.End.as_ref().unwrap().evalNode(r, tableAlias)?;
@@ -132,7 +132,7 @@ impl Between {
 }
 
 impl Like {
-    pub fn evalLikeNode(&self, r: Option<&dyn Record>, arg: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalLikeNode(&self, r: Option<&dyn Record>, arg: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
         inferTypeAsString(arg);
 
         let Some(s) = arg.ToString() else {
@@ -178,7 +178,7 @@ impl Like {
 }
 
 impl ListExpr {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut res: Vec<Value> = vec![Value::default(); self.Elements.len()];
         if self.Elements.len() == 1 {
             // If length 1, treat as single value.
@@ -192,7 +192,7 @@ impl ListExpr {
     }
 }
 
-pub const floatCmpTolerance: f64 = 0.000001;
+pub(crate) const floatCmpTolerance: f64 = 0.000001;
 
 // inElementEquals compares two values in terms of in-ness.
 fn inElementEquals(mut a: Value, mut b: Value) -> bool {
@@ -216,7 +216,7 @@ fn inElementEquals(mut a: Value, mut b: Value) -> bool {
 }
 
 impl In {
-    pub fn evalInNode(&self, r: Option<&dyn Record>, lhs: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalInNode(&self, r: Option<&dyn Record>, lhs: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
         let eltVal = if let Some(jp) = self.JPathExpr.as_ref() {
             jp.evalNode(r, tableAlias)?
         } else if let Some(list) = self.ListExpr.as_ref() {
@@ -237,7 +237,7 @@ impl In {
 }
 
 impl Operand {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut lval = self.Left.as_ref().unwrap().evalNode(r, tableAlias)?;
         if self.Right.is_empty() {
             return Ok(lval);
@@ -256,7 +256,7 @@ impl Operand {
 }
 
 impl MultOp {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut lval = self.Left.as_ref().unwrap().evalNode(r, tableAlias)?;
         if self.Right.is_empty() {
             return Ok(lval);
@@ -275,7 +275,7 @@ impl MultOp {
 }
 
 impl UnaryTerm {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         if self.Negated.is_none() {
             return self.Primary.as_ref().unwrap().evalNode(r, tableAlias);
         }
@@ -292,7 +292,7 @@ impl UnaryTerm {
 }
 
 impl JSONPath {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut alias = tableAlias;
         if tableAlias == "" {
             alias = baseTableName;

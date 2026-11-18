@@ -496,7 +496,7 @@ pub struct Decoded {
 }
 
 /// NewBlockReader(blockSize, src, start) read to the end (io.ReadAll).
-pub fn decompress_block(block_size: usize, src: &[u8], start: u32) -> Decoded {
+pub(crate) fn decompress_block(block_size: usize, src: &[u8], start: u32) -> Decoded {
     if src.is_empty() {
         return Decoded {
             data: Vec::new(),

@@ -6,9 +6,9 @@ use crate::prelude::*;
 use crate::internal::s3select::jstream;
 use crate::vendor::simdjson;
 
-pub fn errBadLimitSpecified() -> Error { anyhow!("Limit value must be a positive integer") }
+pub(crate) fn errBadLimitSpecified() -> Error { anyhow!("Limit value must be a positive integer") }
 
-pub const baseTableName: &str = "s3object";
+pub(crate) const baseTableName: &str = "s3object";
 
 // SelectStatement is the top level parsed and analyzed structure
 #[derive(Debug, Default)]
@@ -16,7 +16,7 @@ pub struct SelectStatement {
     pub selectAST: Option<Box<Select>>,
 
     // Analysis result of the statement
-    pub selectQProp: qProp,
+    pub(crate) selectQProp: qProp,
 
     // Result of parsing the limit clause if one is present
     // (otherwise -1)
@@ -122,7 +122,7 @@ fn stripAliasQuotes(selectAST: &mut Select) {
     }
 }
 
-pub fn validateTableName(from: &TableExpression) -> Result<()> {
+pub(crate) fn validateTableName(from: &TableExpression) -> Result<()> {
     if from.Table.as_ref().unwrap().BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase() {
         return Err(errBadTableName(anyhow!("table name must be `s3object`")).into());
     }
@@ -134,7 +134,7 @@ pub fn validateTableName(from: &TableExpression) -> Result<()> {
     Ok(())
 }
 
-pub fn parseLimit(v: Option<&LitValue>) -> Result<i64> {
+pub(crate) fn parseLimit(v: Option<&LitValue>) -> Result<i64> {
     match v {
         None => Ok(-1),
         Some(v) if v.Int.is_none() => Err(errBadLimitSpecified()),
@@ -196,7 +196,7 @@ fn evalFromObject(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw
 impl SelectStatement {
     // EvalFrom evaluates the From clause on the input record. It only
     // applies to JSON input data format (currently).
-    pub fn EvalFrom(&self, format: &str, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
+    pub(crate) fn EvalFrom(&self, format: &str, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
         let from = self.selectAST.as_ref().unwrap().From.as_ref().unwrap();
         if !from.HasKeypath() {
             return Ok(vec![input]);
@@ -219,14 +219,14 @@ impl SelectStatement {
     }
 
     // IsAggregated returns if the statement involves SQL aggregation
-    pub fn IsAggregated(&self) -> bool {
+    pub(crate) fn IsAggregated(&self) -> bool {
         self.selectQProp.isAggregation
     }
 
     // AggregateResult - returns the aggregated result after all input
     // records have been processed. Applies only to aggregation queries.
     // (Rust: the resulting record is returned since Set consumes the Box.)
-    pub fn AggregateResult(&self, output: Box<dyn Record>) -> Result<Box<dyn Record>> {
+    pub(crate) fn AggregateResult(&self, output: Box<dyn Record>) -> Result<Box<dyn Record>> {
         let mut output = output;
         for (i, expr) in self.selectAST.as_ref().unwrap().Expression.as_ref().unwrap().Expressions.iter().enumerate() {
             let v = expr.evalNode(None, &self.tableAlias)?;
@@ -239,7 +239,7 @@ impl SelectStatement {
         Ok(output)
     }
 
-    pub fn isPassingWhereClause(&self, input: &dyn Record) -> Result<bool> {
+    pub(crate) fn isPassingWhereClause(&self, input: &dyn Record) -> Result<bool> {
         if self.selectAST.as_ref().unwrap().Where.is_none() {
             return Ok(true);
         }
@@ -253,7 +253,7 @@ impl SelectStatement {
 
     // AggregateRow - aggregates the input record. Applies only to
     // aggregation queries.
-    pub fn AggregateRow(&self, input: &dyn Record) -> Result<()> {
+    pub(crate) fn AggregateRow(&self, input: &dyn Record) -> Result<()> {
         let ok = self.isPassingWhereClause(input)?;
         if !ok {
             return Ok(());
@@ -309,7 +309,7 @@ impl SelectStatement {
 
     // LimitReached - returns true if the number of records output has
     // reached the value of the `LIMIT` clause.
-    pub fn LimitReached(&self) -> bool {
+    pub(crate) fn LimitReached(&self) -> bool {
         if self.limitValue == -1 {
             return false;
         }

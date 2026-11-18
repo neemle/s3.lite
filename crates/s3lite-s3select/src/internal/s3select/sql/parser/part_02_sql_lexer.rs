@@ -3,7 +3,7 @@ use crate::vendor::participle;
 use crate::vendor::participle::lexer;
 use super::*;
 
-pub static sqlLexer: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLock::new(|| {
+pub(crate) static sqlLexer: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLock::new(|| {
     lexer::Must(lexer::Regexp(
         concat!(
             r#"([\t\n\f\r ]+)"#,
@@ -22,7 +22,7 @@ pub static sqlLexer: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLoc
 // SQLParser is used to parse SQL statements
 // TODO(port): participle.MustBuild(&Select{}, participle.Lexer(sqlLexer),
 // participle.CaseInsensitive("Keyword"), participle.CaseInsensitive("Timeword"))
-pub static SQLParser: std::sync::LazyLock<participle::Parser<Select>> = std::sync::LazyLock::new(|| {
+pub(crate) static SQLParser: std::sync::LazyLock<participle::Parser<Select>> = std::sync::LazyLock::new(|| {
     let symbols = sqlLexer.Symbols();
     let names: Vec<&str> = symbols.iter().map(std::string::String::as_str).collect();
     let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names)

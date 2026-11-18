@@ -29,16 +29,10 @@ use s3lite_s2 as s2;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub struct countUpReader {
+pub(crate) struct countUpReader {
     pub reader: PMutex<Box<dyn Read + Send>>,
     pub bytesRead: AtomicI64,
 }
-
-// Max bzip2 concurrency across calls. 50% of GOMAXPROCS.
-// TODO(port): pbzip2.CreateConcurrencyPool((runtime.GOMAXPROCS(0) + 1) / 2) - parallel bzip2 not available; using the bzip2 crate.
-pub static bz2Limiter: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-    std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1).div_ceil(2)
-});
 
 impl countUpReader {
     pub fn Read(&self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -51,13 +45,13 @@ impl countUpReader {
         r
     }
 
-    pub fn BytesRead(&self) -> i64 {
+    pub(crate) fn BytesRead(&self) -> i64 {
         self.bytesRead.load(Ordering::SeqCst)
     }
 }
 
 /// BytesRead on a possibly-nil *countUpReader
-pub fn countUpReader_BytesRead(r: &Option<Arc<countUpReader>>) -> i64 {
+pub(crate) fn countUpReader_BytesRead(r: &Option<Arc<countUpReader>>) -> i64 {
     match r {
         None => 0,
         Some(r) => r.BytesRead(),
@@ -65,7 +59,7 @@ pub fn countUpReader_BytesRead(r: &Option<Arc<countUpReader>>) -> i64 {
 }
 
 /// Read adapter so an Arc<countUpReader> can be used as an io.Reader.
-pub struct countUpReaderHandle(pub Arc<countUpReader>);
+pub(crate) struct countUpReaderHandle(pub Arc<countUpReader>);
 
 impl Read for countUpReaderHandle {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -73,7 +67,7 @@ impl Read for countUpReaderHandle {
     }
 }
 
-pub fn newCountUpReader(reader: Box<dyn Read + Send>) -> Arc<countUpReader> {
+pub(crate) fn newCountUpReader(reader: Box<dyn Read + Send>) -> Arc<countUpReader> {
     Arc::new(countUpReader {
         reader: PMutex::new(reader),
         bytesRead: AtomicI64::new(0),
@@ -81,7 +75,7 @@ pub fn newCountUpReader(reader: Box<dyn Read + Send>) -> Arc<countUpReader> {
 }
 
 /// shared handle to the underlying io.ReadCloser (read through scannedReader, closed through progressReader.rc)
-pub struct sharedReadCloser(pub Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
+pub(crate) struct sharedReadCloser(pub Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
 impl Read for sharedReadCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
@@ -89,18 +83,18 @@ impl Read for sharedReadCloser {
     }
 }
 
-pub struct progressReaderState {
+pub(crate) struct progressReaderState {
     pub closer: Option<Box<dyn IoCloser + Send>>,
     pub closed: bool,
 }
 
 pub struct progressReader {
     pub rc: Arc<PMutex<Box<dyn IoReadCloser + Send>>>,
-    pub scannedReader: Option<Arc<countUpReader>>,
-    pub processedReader: Option<Arc<countUpReader>>,
+    pub(crate) scannedReader: Option<Arc<countUpReader>>,
+    pub(crate) processedReader: Option<Arc<countUpReader>>,
 
     // closedMu protects closer and closed
-    pub closedMu: PMutex<progressReaderState>,
+    pub(crate) closedMu: PMutex<progressReaderState>,
 }
 
 impl progressReader {
@@ -224,7 +218,7 @@ fn zstdReader(pr: &progressReader, src: countUpReaderHandle, compType: Compressi
     Ok(Box::new(zr))
 }
 
-pub struct nopReadCloser {
+pub(crate) struct nopReadCloser {
     pub fn_: Option<Box<dyn FnOnce() + Send>>,
 }
 

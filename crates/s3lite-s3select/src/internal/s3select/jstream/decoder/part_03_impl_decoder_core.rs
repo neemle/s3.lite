@@ -26,7 +26,7 @@ impl decoderCore {
     }
 
     /// object (ordered) accept valid JSON array value
-    pub fn objectOrdered(&mut self) -> (Option<KVS>, Option<Error>) {
+    pub(crate) fn objectOrdered(&mut self) -> (Option<KVS>, Option<Error>) {
         self.depth += 1;
         if self.maxDepth > 0 && self.depth > self.maxDepth {
             return (None, Some(Error::new(ErrMaxDepth)));
@@ -71,8 +71,6 @@ impl decoderCore {
 
     // one key:value pair; `c` is the first character of the key
     fn objectMember(&mut self, c: u8) -> Result<(std::string::String, serde_json::Value)> {
-        let offset = self.pos - 1;
-
         // read string key
         if c != b'"' {
             return Err(self.mkError(ErrSyntax, Some("looking for beginning of object key string")));
@@ -90,7 +88,7 @@ impl decoderCore {
         // read value
         self.skipSpaces();
         let v = if self.emitKV {
-            self.emitKeyValue(&k, offset)?
+            self.emitKeyValue(&k)?
         } else {
             let (v, e) = self.emitAny();
             if let Some(e) = e {
@@ -102,16 +100,13 @@ impl decoderCore {
     }
 
     // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
-    fn emitKeyValue(&mut self, k: &str, offset: i64) -> Result<serde_json::Value> {
+    fn emitKeyValue(&mut self, k: &str) -> Result<serde_json::Value> {
         let (v, t, e) = self.any();
         if let Some(e) = e {
             return Err(e);
         }
         if self.willEmit() {
             let _ = self.metaCh.send(Box::new(MetaValue {
-                Offset: offset as isize,
-                Length: (self.pos - offset) as isize,
-                Depth: self.depth,
                 Value: serde_json::json!({"key": k, "value": v.clone()}), // KV{k, v}
                 ValueType: t,
             }));
@@ -120,7 +115,7 @@ impl decoderCore {
     }
 
     /// returns the next char after white spaces
-    pub fn skipSpaces(&mut self) -> u8 {
+    pub(crate) fn skipSpaces(&mut self) -> u8 {
         while self.pos < self.end.load(Ordering::SeqCst) {
             let c = self.next();
             match c {
@@ -137,7 +132,7 @@ impl decoderCore {
     }
 
     /// create syntax errors at current position, with optional context
-    pub fn mkError(&self, err: DecoderError, context: Option<&str>) -> Error {
+    pub(crate) fn mkError(&self, err: DecoderError, context: Option<&str>) -> Error {
         let mut err = err;
         if let Some(context) = context {
             err.context = context.to_string();

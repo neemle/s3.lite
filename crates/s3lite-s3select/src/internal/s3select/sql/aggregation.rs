@@ -4,20 +4,20 @@ use super::*;
 use crate::prelude::*;
 
 // Aggregation Function name constants
-pub const aggFnAvg: &str = "AVG";
-pub const aggFnCount: &str = "COUNT";
-pub const aggFnMax: &str = "MAX";
-pub const aggFnMin: &str = "MIN";
-pub const aggFnSum: &str = "SUM";
+pub(crate) const aggFnAvg: &str = "AVG";
+pub(crate) const aggFnCount: &str = "COUNT";
+pub(crate) const aggFnMax: &str = "MAX";
+pub(crate) const aggFnMin: &str = "MIN";
+pub(crate) const aggFnSum: &str = "SUM";
 
-pub fn errNonNumericArg(fnStr: &str) -> Error {
+pub(crate) fn errNonNumericArg(fnStr: &str) -> Error {
     anyhow!("{fnStr}() requires a numeric argument")
 }
 
-pub fn errInvalidAggregation() -> Error { anyhow!("Invalid aggregation seen") }
+pub(crate) fn errInvalidAggregation() -> Error { anyhow!("Invalid aggregation seen") }
 
 #[derive(Debug, Clone, Default)]
-pub struct aggVal {
+pub(crate) struct aggVal {
     pub runningSum: Option<Box<Value>>,
     pub runningCount: i64,
     pub runningMax: Option<Box<Value>>,
@@ -27,7 +27,7 @@ pub struct aggVal {
     pub seen: bool,
 }
 
-pub fn newAggVal(fn_: &str) -> aggVal {
+pub(crate) fn newAggVal(fn_: &str) -> aggVal {
     match fn_ {
         aggFnAvg | aggFnSum => aggVal { runningSum: Some(FromFloat(0.0)), ..Default::default() },
         aggFnMin => aggVal { runningMin: Some(FromInt(0)), ..Default::default() },
@@ -41,7 +41,7 @@ impl FuncExpr {
     // current row and stores the result.
     //
     // On success, it returns (nil, nil).
-    pub fn evalAggregationNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn evalAggregationNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         // It is assumed that this function is called only when
         // `e` is an aggregation function.
         let funcName = self.getFunctionName();
@@ -119,13 +119,13 @@ fn addToRunningSum(aggregate: &mut aggVal, argVal: &mut Box<Value>) -> Result<()
 }
 
 impl AliasedExpression {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         self.Expression.as_ref().unwrap().aggregateRow(r, tableAlias)
     }
 }
 
 impl Expression {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         for ex in self.And.iter() {
             ex.aggregateRow(r, tableAlias)?;
         }
@@ -134,7 +134,7 @@ impl Expression {
 }
 
 impl ListExpr {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         for ex in self.Elements.iter() {
             ex.aggregateRow(r, tableAlias)?;
         }
@@ -143,7 +143,7 @@ impl ListExpr {
 }
 
 impl AndCondition {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         for ex in self.Condition.iter() {
             ex.aggregateRow(r, tableAlias)?;
         }
@@ -152,7 +152,7 @@ impl AndCondition {
 }
 
 impl Condition {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         if self.Operand.is_some() {
             return self.Operand.as_ref().unwrap().aggregateRow(r, tableAlias);
         }
@@ -161,7 +161,7 @@ impl Condition {
 }
 
 impl ConditionOperand {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         self.Operand.as_ref().unwrap().aggregateRow(r, tableAlias)?;
 
         if self.ConditionRHS.is_none() {
@@ -193,7 +193,7 @@ impl ConditionOperand {
 }
 
 impl Operand {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         self.Left.as_ref().unwrap().aggregateRow(r, tableAlias)?;
         for rt in self.Right.iter() {
             rt.Right.as_ref().unwrap().aggregateRow(r, tableAlias)?;
@@ -203,7 +203,7 @@ impl Operand {
 }
 
 impl MultOp {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         self.Left.as_ref().unwrap().aggregateRow(r, tableAlias)?;
         for rt in self.Right.iter() {
             rt.Right.as_ref().unwrap().aggregateRow(r, tableAlias)?;
@@ -213,7 +213,7 @@ impl MultOp {
 }
 
 impl UnaryTerm {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         if self.Negated.is_some() {
             return self.Negated.as_ref().unwrap().Term.as_ref().unwrap().aggregateRow(r, tableAlias);
         }
@@ -222,7 +222,7 @@ impl UnaryTerm {
 }
 
 impl PrimaryTerm {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         if self.ListExpr.is_some() {
             return self.ListExpr.as_ref().unwrap().aggregateRow(r, tableAlias);
         } else if self.SubExpression.is_some() {
@@ -235,7 +235,7 @@ impl PrimaryTerm {
 }
 
 impl FuncExpr {
-    pub fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
+    pub(crate) fn aggregateRow(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<()> {
         match self.getFunctionName().as_str() {
             aggFnAvg | aggFnSum | aggFnMax | aggFnMin | aggFnCount => {
                 return self.evalAggregationNode(r, tableAlias);
@@ -255,7 +255,7 @@ impl FuncExpr {
 // the final aggregate result.
 
 impl FuncExpr {
-    pub fn getAggregate(&self) -> Result<Box<Value>> {
+    pub(crate) fn getAggregate(&self) -> Result<Box<Value>> {
         let mut aggregate = self.aggregate.borrow_mut();
         let aggregate = aggregate.as_mut().unwrap();
         match self.getFunctionName().as_str() {

@@ -1,14 +1,14 @@
 //! Lexing of `parser:"..."` struct tags (text/scanner as used by participle's default lexer).
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Tk {
+pub(crate) enum Tk {
     Str(String),
     Ident(String),
     Ch(char),
 }
 
 /// lex_tag - splits one field tag into tokens: quoted strings (unquoted), identifiers and single characters.
-pub fn lex_tag(tag: &str) -> Result<Vec<Tk>, String> {
+pub(crate) fn lex_tag(tag: &str) -> Result<Vec<Tk>, String> {
     let cs: Vec<char> = tag.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;

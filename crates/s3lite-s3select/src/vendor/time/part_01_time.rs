@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use super::*;
 
 pub type Duration = std::time::Duration;
-pub type Month = u32;
+pub(crate) type Month = u32;
 pub type Weekday = u32;
 
 /// time.Location (only UTC / Local, both treated as UTC).
@@ -19,71 +19,28 @@ impl Location {
 
 // ---- durations ----
 pub const Nanosecond: Duration = Duration::from_nanos(1);
-pub const Microsecond: Duration = Duration::from_nanos(1_000);
 pub const Millisecond: Duration = Duration::from_nanos(1_000_000);
 pub const Second: Duration = Duration::from_secs(1);
 pub const Minute: Duration = Duration::from_mins(1);
 pub const Hour: Duration = Duration::from_hours(1);
 
-// ---- months / weekdays ----
-pub const January: Month = 1;
-pub const February: Month = 2;
-pub const March: Month = 3;
-pub const April: Month = 4;
 pub const May: Month = 5;
-pub const June: Month = 6;
 pub const July: Month = 7;
-pub const August: Month = 8;
-pub const September: Month = 9;
 pub const October: Month = 10;
-pub const November: Month = 11;
-pub const December: Month = 12;
 pub const Sunday: Weekday = 0;
 pub const Monday: Weekday = 1;
-pub const Tuesday: Weekday = 2;
 pub const Wednesday: Weekday = 3;
-pub const Thursday: Weekday = 4;
-pub const Friday: Weekday = 5;
-pub const Saturday: Weekday = 6;
 
 // ---- layouts ----
 pub const Layout: &str = "01/02 03:04:05PM '06 -0700";
-pub const ANSIC: &str = "Mon Jan _2 15:04:05 2006";
-pub const UnixDate: &str = "Mon Jan _2 15:04:05 MST 2006";
-pub const RubyDate: &str = "Mon Jan 02 15:04:05 -0700 2006";
-pub const RFC822: &str = "02 Jan 06 15:04 MST";
-pub const RFC822Z: &str = "02 Jan 06 15:04 -0700";
-pub const RFC850: &str = "Monday, 02-Jan-06 15:04:05 MST";
 pub const RFC1123: &str = "Mon, 02 Jan 2006 15:04:05 MST";
 pub const RFC1123Z: &str = "Mon, 02 Jan 2006 15:04:05 -0700";
 pub const RFC3339: &str = "2006-01-02T15:04:05Z07:00";
 pub const RFC3339Nano: &str = "2006-01-02T15:04:05.999999999Z07:00";
-pub const Kitchen: &str = "3:04PM";
-pub const Stamp: &str = "Jan _2 15:04:05";
-pub const StampMilli: &str = "Jan _2 15:04:05.000";
-pub const StampMicro: &str = "Jan _2 15:04:05.000000";
-pub const StampNano: &str = "Jan _2 15:04:05.000000000";
-pub const DateTimeLayout: &str = "2006-01-02 15:04:05";
-pub const DateOnly: &str = "2006-01-02";
-pub const TimeOnly: &str = "15:04:05";
 
 pub(super) const LONG_MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 pub(super) const LONG_DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-pub fn MonthString(m: Month) -> String {
-    if (1..=12).contains(&m) {
-        LONG_MONTHS[(m - 1) as usize].to_string()
-    } else {
-        format!("%!Month({m})")
-    }
-}
-pub fn WeekdayString(d: Weekday) -> String {
-    if d < 7 {
-        LONG_DAYS[d as usize].to_string()
-    } else {
-        format!("%!Weekday({d})")
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Duration helpers

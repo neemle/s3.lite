@@ -5,11 +5,11 @@
 use std::io::{BufRead, BufReader, Read};
 
 /// The reader the decoder pulls from: Go's bufio.Reader of pgzip.makeReader.
-pub type Br = BufReader<Box<dyn Read + Send>>;
+pub(crate) type Br = BufReader<Box<dyn Read + Send>>;
 
 /// The errors of the decompressor.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FErr {
+pub(crate) enum FErr {
     /// io.EOF
     Eof,
     /// io.ErrUnexpectedEOF
@@ -44,7 +44,7 @@ fn no_eof(e: FErr) -> FErr {
 }
 
 /// bufio.Reader.ReadByte
-pub fn read_byte(r: &mut Br) -> Result<u8, FErr> {
+pub(crate) fn read_byte(r: &mut Br) -> Result<u8, FErr> {
     loop {
         match r.fill_buf() {
             Ok([]) => return Err(FErr::Eof),
@@ -60,7 +60,7 @@ pub fn read_byte(r: &mut Br) -> Result<u8, FErr> {
 }
 
 /// io.ReadFull: (bytes read, error); io.EOF for nothing read, io.ErrUnexpectedEOF for a short read.
-pub fn read_full(r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
+pub(crate) fn read_full(r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
     let mut n = 0;
     while n < buf.len() {
         match r.read(&mut buf[n..]) {
@@ -336,7 +336,7 @@ enum Which {
 }
 
 /// The decompressor (Go: flate.decompressor, default flush mode).
-pub struct Inflate {
+pub(crate) struct Inflate {
     roffset: i64,
     h1: Huff,
     h2: Huff,
@@ -408,7 +408,7 @@ impl Inflate {
     }
 
     /// io.ReadFull(decompressor, buf)
-    pub fn read_full(&mut self, r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
+    pub(crate) fn read_full(&mut self, r: &mut Br, buf: &mut [u8]) -> (usize, Option<FErr>) {
         let (mut n, mut err) = (0, None);
         while n < buf.len() && err.is_none() {
             let (k, e) = self.read(r, &mut buf[n..]);

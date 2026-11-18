@@ -35,7 +35,7 @@ impl scratch {
     }
 
     /// append encoded rune to scratch buffer
-    pub fn addRune(&mut self, r: i32) -> usize {
+    pub(crate) fn addRune(&mut self, r: i32) -> usize {
         if self.fill + 4 >= self.data.len() {
             // utf8.UTFMax
             self.grow();

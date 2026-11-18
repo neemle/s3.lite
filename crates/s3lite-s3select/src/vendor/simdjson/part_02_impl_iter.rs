@@ -20,7 +20,7 @@ impl Iter {
 
     /// AdvanceIter will read the type of the next element and fill dst with the element.
     /// For a root iterator (ParsedJson.Iter) elements are Type::Root.
-    pub fn AdvanceIter(&mut self, dst: &mut Iter) -> Result<Type> {
+    pub(crate) fn AdvanceIter(&mut self, dst: &mut Iter) -> Result<Type> {
         if let Some(roots) = &self.roots {
             if self.idx < roots.len() {
                 *dst = Iter { node: Some(roots[self.idx].clone()), roots: None, idx: 0, is_root: true };
@@ -53,12 +53,6 @@ impl Iter {
         }
     }
 
-    /// Advance is AdvanceIter returning only the type.
-    pub fn Advance(&mut self) -> Type {
-        let mut d = Iter::default();
-        self.AdvanceIter(&mut d).unwrap_or(Type::None)
-    }
-
     /// Root returns the type of the root element and an iterator for its content.
     pub fn Root(&self, dst: Option<&mut Iter>) -> Result<(Type, Option<Iter>)> {
         if !self.is_root {
@@ -81,24 +75,6 @@ impl Iter {
         match &**self.n()? {
             Node::Str(s) => Ok(s.clone()),
             _ => Err(anyhow!("value is not string")),
-        }
-    }
-
-    /// StringBytes returns a string value as bytes.
-    pub fn StringBytes(&self) -> Result<Vec<u8>> {
-        Ok(self.String()?.into_bytes())
-    }
-
-    /// StringCvt returns a string representation of the value (null, bool and numbers are converted).
-    pub fn StringCvt(&self) -> Result<String> {
-        match &**self.n()? {
-            Node::Str(s) => Ok(s.clone()),
-            Node::Null => Ok("null".to_string()),
-            Node::Bool(b) => Ok(b.to_string()),
-            Node::Int(i) => Ok(i.to_string()),
-            Node::Uint(u) => Ok(u.to_string()),
-            Node::Float(f) => Ok(fmt_float(*f)),
-            _ => Err(anyhow!("value type not supported")),
         }
     }
 
@@ -168,7 +144,7 @@ impl Iter {
     pub fn Object(&self, dst: Option<&mut Object>) -> Result<Object> {
         match &**self.n()? {
             Node::Object(_) => {
-                let o = Object { node: self.node.clone(), pos: 0 };
+                let o = Object { node: self.node.clone() };
                 if let Some(d) = dst {
                     *d = o.clone();
                 }
@@ -207,30 +183,6 @@ impl Iter {
         Ok(out)
     }
 
-    /// MarshalJSONBuffer appends the JSON encoding of the value to dst.
-    pub fn MarshalJSONBuffer(&self, mut dst: Vec<u8>) -> Result<Vec<u8>> {
-        let n = self.n()?;
-        n.marshal(&mut dst);
-        Ok(dst)
-    }
-
-    /// FindElement searches for a path in the value (dot separated keys / numeric indexes).
-    pub fn FindElement(&self, dst: Option<&mut Element>, path: &[&str]) -> Result<Element> {
-        let mut cur = self.n()?.clone();
-        for p in path {
-            let next = match &*cur {
-                Node::Object(o) => o.iter().rev().find(|(k, _)| k == p).map(|(_, v)| v.clone()),
-                Node::Array(a) => p.parse::<usize>().ok().and_then(|i| a.get(i).cloned()),
-                _ => None,
-            };
-            cur = next.ok_or_else(|| anyhow!("element not found"))?;
-        }
-        let e = Element { Name: path.last().map(std::string::ToString::to_string).unwrap_or_default(), Type: cur.typ(), Iter: Iter::of(cur) };
-        if let Some(d) = dst {
-            *d = e.clone();
-        }
-        Ok(e)
-    }
 }
 
 pub(super) fn node_to_any(n: &Arc<Node>) -> Result<crate::internal::s3select::sql::any> {
@@ -248,17 +200,15 @@ pub(super) fn node_to_any(n: &Arc<Node>) -> Result<crate::internal::s3select::sq
             }
             Some(Arc::new(dst))
         }
-        Node::Object(_) => Some(Arc::new(Object { node: Some(n.clone()), pos: 0 })),
+        Node::Object(_) => Some(Arc::new(Object { node: Some(n.clone()) })),
     })
 }
 
 /// Element represents a named element of an object.
 #[derive(Debug, Clone, Default)]
-pub struct Element {
+pub(crate) struct Element {
     /// Name of the element.
     pub Name: String,
-    /// Type of the element.
-    pub Type: Type,
     /// Iter containing the element.
     pub Iter: Iter,
 }
@@ -266,15 +216,11 @@ pub struct Element {
 /// Elements contains all elements of an object.
 #[derive(Debug, Clone, Default)]
 pub struct Elements {
-    pub Elements: Vec<Element>,
+    pub(crate) Elements: Vec<Element>,
     pub Index: HashMap<String, usize>,
 }
 
 impl Elements {
-    /// Lookup a key in the elements.
-    pub fn Lookup(&self, key: &str) -> Option<&Element> {
-        self.Index.get(key).and_then(|i| self.Elements.get(*i))
-    }
 
     /// MarshalJSON will marshal the entire remaining scope of the iterator.
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
@@ -310,7 +256,6 @@ impl Elements {
 #[derive(Debug, Clone, Default)]
 pub struct Object {
     pub(super) node: Option<Arc<Node>>,
-    pub(super) pos: usize,
 }
 
 impl Object {
@@ -322,26 +267,13 @@ impl Object {
     }
 
     /// FindKey will return a single named element (the last one if a key is duplicated).
-    pub fn FindKey(&self, key: &str, dst: Option<&mut Element>) -> Option<Element> {
+    pub(crate) fn FindKey(&self, key: &str, dst: Option<&mut Element>) -> Option<Element> {
         let (k, v) = self.entries().iter().rev().find(|(k, _)| k == key)?;
-        let e = Element { Name: k.clone(), Type: v.typ(), Iter: Iter::of(v.clone()) };
+        let e = Element { Name: k.clone(), Iter: Iter::of(v.clone()) };
         if let Some(d) = dst {
             *d = e.clone();
         }
         Some(e)
-    }
-
-    /// NextElement sets dst to the next element and returns the name and type.
-    /// Type::None is returned when there are no more elements.
-    pub fn NextElement(&mut self, dst: &mut Iter) -> Result<(String, Type)> {
-        let entries = self.entries();
-        if self.pos >= entries.len() {
-            return Ok((String::new(), Type::None));
-        }
-        let (k, v) = entries[self.pos].clone();
-        self.pos += 1;
-        *dst = Iter::of(v.clone());
-        Ok((k, v.typ()))
     }
 
     /// Parse all elements of the object.
@@ -351,7 +283,7 @@ impl Object {
         out.Index.clear();
         for (i, (k, v)) in self.entries().iter().enumerate() {
             out.Index.insert(k.clone(), i);
-            out.Elements.push(Element { Name: k.clone(), Type: v.typ(), Iter: Iter::of(v.clone()) });
+            out.Elements.push(Element { Name: k.clone(), Iter: Iter::of(v.clone()) });
         }
         Ok(out)
     }
@@ -366,11 +298,6 @@ impl Object {
         self.Parse(None)?.MarshalJSON()
     }
 
-    /// FindPath searches for a path of keys.
-    pub fn FindPath(&self, dst: Option<&mut Element>, path: &[&str]) -> Result<Element> {
-        let it = Iter { node: self.node.clone(), roots: None, idx: 0, is_root: false };
-        it.FindElement(dst, path)
-    }
 }
 
 impl PartialEq for Object {

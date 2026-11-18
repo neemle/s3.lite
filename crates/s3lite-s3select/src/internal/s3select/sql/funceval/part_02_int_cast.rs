@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub fn intCast(v: &Value) -> Result<i64> {
+pub(crate) fn intCast(v: &Value) -> Result<i64> {
     // This conversion truncates floating point numbers to
     // integer.
     let strToInt = |s: &str| -> Option<i64> {
@@ -47,7 +47,7 @@ pub fn intCast(v: &Value) -> Result<i64> {
     }
 }
 
-pub fn floatCast(v: &Value) -> Result<f64> {
+pub(crate) fn floatCast(v: &Value) -> Result<f64> {
     match &v.value {
         ValueData::Float64(x) => Ok(*x),
         ValueData::Int64(x) => Ok(*x as f64),
@@ -63,7 +63,7 @@ pub fn floatCast(v: &Value) -> Result<f64> {
     }
 }
 
-pub fn stringCast(v: &Value) -> Result<String> {
+pub(crate) fn stringCast(v: &Value) -> Result<String> {
     match &v.value {
         ValueData::Float64(x) => return Ok(formatFloatG(*x)),
         ValueData::Int64(x) => return Ok(format!("{x}")),
@@ -80,7 +80,7 @@ pub fn stringCast(v: &Value) -> Result<String> {
     Err(errCastFailure(&format!("cannot cast {} to string type", v.GetTypeString())))
 }
 
-pub fn timestampCast(v: &Value) -> Result<Time> {
+pub(crate) fn timestampCast(v: &Value) -> Result<Time> {
     match &v.value {
         ValueData::String(x) => parseSQLTimestamp(x),
         ValueData::Bytes(x) => parseSQLTimestamp(&String::from_utf8_lossy(x)),
@@ -89,7 +89,7 @@ pub fn timestampCast(v: &Value) -> Result<Time> {
     }
 }
 
-pub fn boolCast(v: &Value) -> Result<bool> {
+pub(crate) fn boolCast(v: &Value) -> Result<bool> {
     let sToB = |s: &str| -> Result<bool> {
         match s {
             "true" => Ok(true),

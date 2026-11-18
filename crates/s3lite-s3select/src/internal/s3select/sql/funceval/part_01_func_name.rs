@@ -9,34 +9,32 @@ pub type FuncName = String;
 
 // SQL Function name constants
 // Conditionals
-pub const sqlFnCoalesce: &str = "COALESCE";
-pub const sqlFnNullIf: &str = "NULLIF";
+pub(crate) const sqlFnCoalesce: &str = "COALESCE";
+pub(crate) const sqlFnNullIf: &str = "NULLIF";
 
 // Conversion
-pub const sqlFnCast: &str = "CAST";
+pub(crate) const sqlFnCast: &str = "CAST";
 
 // Date and time
-pub const sqlFnDateAdd: &str = "DATE_ADD";
-pub const sqlFnDateDiff: &str = "DATE_DIFF";
-pub const sqlFnExtract: &str = "EXTRACT";
-pub const sqlFnToString: &str = "TO_STRING";
-pub const sqlFnToTimestamp: &str = "TO_TIMESTAMP";
-pub const sqlFnUTCNow: &str = "UTCNOW";
+pub(crate) const sqlFnDateAdd: &str = "DATE_ADD";
+pub(crate) const sqlFnDateDiff: &str = "DATE_DIFF";
+pub(crate) const sqlFnExtract: &str = "EXTRACT";
+pub(crate) const sqlFnUTCNow: &str = "UTCNOW";
 
 // String
-pub const sqlFnCharLength: &str = "CHAR_LENGTH";
-pub const sqlFnCharacterLength: &str = "CHARACTER_LENGTH";
-pub const sqlFnLower: &str = "LOWER";
-pub const sqlFnSubstring: &str = "SUBSTRING";
-pub const sqlFnTrim: &str = "TRIM";
-pub const sqlFnUpper: &str = "UPPER";
+pub(crate) const sqlFnCharLength: &str = "CHAR_LENGTH";
+pub(crate) const sqlFnCharacterLength: &str = "CHARACTER_LENGTH";
+pub(crate) const sqlFnLower: &str = "LOWER";
+pub(crate) const sqlFnSubstring: &str = "SUBSTRING";
+pub(crate) const sqlFnTrim: &str = "TRIM";
+pub(crate) const sqlFnUpper: &str = "UPPER";
 
-pub fn errUnimplementedCast() -> Error { anyhow!("This cast not yet implemented") }
-pub fn errNonStringTrimArg() -> Error { anyhow!("TRIM() received a non-string argument") }
-pub fn errNonTimestampArg() -> Error { anyhow!("Expected a timestamp argument") }
+pub(crate) fn errUnimplementedCast() -> Error { anyhow!("This cast not yet implemented") }
+pub(crate) fn errNonStringTrimArg() -> Error { anyhow!("TRIM() received a non-string argument") }
+pub(crate) fn errNonTimestampArg() -> Error { anyhow!("Expected a timestamp argument") }
 
 impl FuncExpr {
-    pub fn getFunctionName(&self) -> FuncName {
+    pub(crate) fn getFunctionName(&self) -> FuncName {
         if self.SFunc.is_some() {
             self.SFunc.as_ref().unwrap().FunctionName.to_uppercase()
         } else if self.Count.is_some() {
@@ -60,7 +58,7 @@ impl FuncExpr {
 
     // evalSQLFnNode assumes that the FuncExpr is not an aggregation
     // function.
-    pub fn evalSQLFnNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalSQLFnNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let funcName = self.getFunctionName();
         // Handle functions that have phrase arguments
         if let Some(res) = self.evalPhraseFnNode(&funcName, r, tableAlias) {
@@ -125,7 +123,7 @@ pub fn coalesce(args: Vec<Box<Value>>) -> Result<Box<Value>> {
     Ok(FromNull())
 }
 
-pub fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value>> {
+pub(crate) fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value>> {
     // Handle Null cases
     if v1.IsNull() || v2.IsNull() {
         return Ok(v1);
@@ -152,7 +150,7 @@ pub fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value>> {
     Ok(v1)
 }
 
-pub fn charlen(v: &mut Value) -> Result<Box<Value>> {
+pub(crate) fn charlen(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
     let Some(s) = v.ToString() else {
         let err = anyhow!("{sqlFnCharLength}/{sqlFnCharacterLength} expects a string argument");
@@ -161,7 +159,7 @@ pub fn charlen(v: &mut Value) -> Result<Box<Value>> {
     Ok(FromInt(s.chars().count() as i64))
 }
 
-pub fn lowerCase(v: &mut Value) -> Result<Box<Value>> {
+pub(crate) fn lowerCase(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
     let Some(s) = v.ToString() else {
         let err = anyhow!("{sqlFnLower} expects a string argument");
@@ -170,7 +168,7 @@ pub fn lowerCase(v: &mut Value) -> Result<Box<Value>> {
     Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_lowercase()))
 }
 
-pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
+pub(crate) fn upperCase(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
     let Some(s) = v.ToString() else {
         let err = anyhow!("{sqlFnUpper} expects a string argument");
@@ -179,7 +177,7 @@ pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
     Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_uppercase()))
 }
 
-pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) -> Result<Box<Value>> {
+pub(crate) fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut q = d.Quantity.as_ref().unwrap().evalNode(r, tableAlias)?;
     let _ = inferTypeForArithOp(&mut q); // Go ignores the returned error
     let Some(qty) = q.ToFloat() else {
@@ -193,7 +191,7 @@ pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) 
     dateAdd(&d.DatePart.to_uppercase(), qty, t)
 }
 
-pub fn handleDateDiff(r: Option<&dyn Record>, d: &DateDiffFunc, tableAlias: &str) -> Result<Box<Value>> {
+pub(crate) fn handleDateDiff(r: Option<&dyn Record>, d: &DateDiffFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut tval1 = d.Timestamp1.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsTimestamp(&mut tval1)?;
     let Some(ts1) = tval1.ToTimestamp() else {
@@ -209,11 +207,11 @@ pub fn handleDateDiff(r: Option<&dyn Record>, d: &DateDiffFunc, tableAlias: &str
     dateDiff(&d.DatePart.to_uppercase(), ts1, ts2)
 }
 
-pub fn handleUTCNow() -> Result<Box<Value>> {
+pub(crate) fn handleUTCNow() -> Result<Box<Value>> {
     Ok(FromTimestamp(Timestamp::now().fixed_offset()))
 }
 
-pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias: &str) -> Result<Box<Value>> {
+pub(crate) fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias: &str) -> Result<Box<Value>> {
     // Both forms `SUBSTRING('abc' FROM 2 FOR 1)` and
     // SUBSTRING('abc', 2, 1) are supported.
 
@@ -264,7 +262,7 @@ fn evalSubstringLength(r: Option<&dyn Record>, arg3: &Operand, tableAlias: &str)
     Ok(length)
 }
 
-pub fn handleSQLTrim(r: Option<&dyn Record>, e: &TrimFunc, tableAlias: &str) -> Result<Box<Value>> {
+pub(crate) fn handleSQLTrim(r: Option<&dyn Record>, e: &TrimFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut chars = String::new();
     if e.TrimChars.is_some() {
         let mut charsV = e.TrimChars.as_ref().unwrap().evalNode(r, tableAlias)?;
@@ -283,7 +281,7 @@ pub fn handleSQLTrim(r: Option<&dyn Record>, e: &TrimFunc, tableAlias: &str) -> 
     Ok(FromString(&result))
 }
 
-pub fn handleSQLExtract(r: Option<&dyn Record>, e: &ExtractFunc, tableAlias: &str) -> Result<Box<Value>> {
+pub(crate) fn handleSQLExtract(r: Option<&dyn Record>, e: &ExtractFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut timeVal = e.From.as_ref().unwrap().evalNode(r, tableAlias)?;
 
     inferTypeAsTimestamp(&mut timeVal)?;
@@ -293,26 +291,26 @@ pub fn handleSQLExtract(r: Option<&dyn Record>, e: &ExtractFunc, tableAlias: &st
     extract(&e.Timeword.to_uppercase(), t)
 }
 
-pub fn errUnsupportedCast(fromType: &str, toType: &str) -> Error {
+pub(crate) fn errUnsupportedCast(fromType: &str, toType: &str) -> Error {
     anyhow!("Cannot cast from {fromType} to {toType}")
 }
 
-pub fn errCastFailure(msg: &str) -> Error {
+pub(crate) fn errCastFailure(msg: &str) -> Error {
     anyhow!("Error casting: {msg}")
 }
 
 // Allowed cast types
-pub const castBool: &str = "BOOL";
-pub const castInt: &str = "INT";
-pub const castInteger: &str = "INTEGER";
-pub const castString: &str = "STRING";
-pub const castFloat: &str = "FLOAT";
-pub const castDecimal: &str = "DECIMAL";
-pub const castNumeric: &str = "NUMERIC";
-pub const castTimestamp: &str = "TIMESTAMP";
+pub(crate) const castBool: &str = "BOOL";
+pub(crate) const castInt: &str = "INT";
+pub(crate) const castInteger: &str = "INTEGER";
+pub(crate) const castString: &str = "STRING";
+pub(crate) const castFloat: &str = "FLOAT";
+pub(crate) const castDecimal: &str = "DECIMAL";
+pub(crate) const castNumeric: &str = "NUMERIC";
+pub(crate) const castTimestamp: &str = "TIMESTAMP";
 
 impl Expression {
-    pub fn castTo(&self, r: Option<&dyn Record>, castType: &str, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn castTo(&self, r: Option<&dyn Record>, castType: &str, tableAlias: &str) -> Result<Box<Value>> {
         let v = self.evalNode(r, tableAlias)?;
 
         match castType {

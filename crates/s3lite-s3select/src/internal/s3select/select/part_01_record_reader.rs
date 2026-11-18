@@ -91,31 +91,31 @@ pub(crate) fn newParquetReader(_: Box<dyn ReadSeekCloser>, _: &parquet::ReaderAr
     Err(anyhow!("parquet format parsing is not compiled into this build"))
 }
 
-pub const csvFormat: &str = "csv";
-pub const jsonFormat: &str = "json";
-pub const parquetFormat: &str = "parquet";
+pub(crate) const csvFormat: &str = "csv";
+pub(crate) const jsonFormat: &str = "json";
+pub(crate) const parquetFormat: &str = "parquet";
 
 /// CompressionType - represents value inside <CompressionType/> in request XML.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CompressionType(pub &'static str);
 
-pub const noneType: CompressionType = CompressionType("none");
-pub const gzipType: CompressionType = CompressionType("GZIP");
-pub const bzip2Type: CompressionType = CompressionType("BZIP2");
+pub(crate) const noneType: CompressionType = CompressionType("none");
+pub(crate) const gzipType: CompressionType = CompressionType("GZIP");
+pub(crate) const bzip2Type: CompressionType = CompressionType("BZIP2");
 
-pub const zstdType: CompressionType = CompressionType("ZSTD");
-pub const lz4Type: CompressionType = CompressionType("LZ4");
+pub(crate) const zstdType: CompressionType = CompressionType("ZSTD");
+pub(crate) const lz4Type: CompressionType = CompressionType("LZ4");
 pub const s2Type: CompressionType = CompressionType("S2");
 pub const snappyType: CompressionType = CompressionType("SNAPPY");
 
-pub const maxRecordSize: usize = 1 << 20; // 1 MiB
+pub(crate) const maxRecordSize: usize = 1 << 20; // 1 MiB
 
 pub static parquetSupport: LazyLock<bool> = LazyLock::new(|| {
     // func init()
     cfg!(feature = "parquet") && env::Get("S3LITE_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
 });
 
-pub static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {
+pub(crate) static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {
     New: Some(Box::new(|| {
         // make a buffer with a reasonable capacity.
         BytesBuffer::WithCapacity(maxRecordSize)
@@ -125,7 +125,7 @@ pub static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool:
 
 /// bufio.Writer stand-in: buffers writes; Reset() drops pending data, Flush(dst) moves them to dst.
 #[derive(Default)]
-pub struct bufioWriter {
+pub(crate) struct bufioWriter {
     pub buf: Vec<u8>,
 }
 
@@ -152,7 +152,7 @@ impl Write for bufioWriter {
     }
 }
 
-pub static bufioWriterPool: LazyLock<bpool::Pool<bufioWriter>> = LazyLock::new(|| bpool::Pool {
+pub(crate) static bufioWriterPool: LazyLock<bpool::Pool<bufioWriter>> = LazyLock::new(|| bpool::Pool {
     New: Some(Box::new(|| {
         // io.Discard is just used to create the writer. Actual destination
         // writer is set later by Reset() before using it.
@@ -163,7 +163,7 @@ pub static bufioWriterPool: LazyLock<bpool::Pool<bufioWriter>> = LazyLock::new(|
 
 thread_local! {
     // s3Error raised while serde drives the custom (de)serializers below; see stashS3Error.
-    pub static lastS3Error: RefCell<Option<Error>> = RefCell::new(None);
+    pub(crate) static lastS3Error: RefCell<Option<Error>> = RefCell::new(None);
 }
 
 pub(super) fn stashS3Error(err: Error) -> String {
@@ -207,16 +207,16 @@ impl<'de> Deserialize<'de> for CompressionType {
 #[derive(Default, Clone)]
 pub struct InputSerialization {
     pub CompressionType: CompressionType,
-    pub CSVArgs: csv::ReaderArgs,
-    pub JSONArgs: json::ReaderArgs,
-    pub ParquetArgs: parquet::ReaderArgs,
+    pub(crate) CSVArgs: csv::ReaderArgs,
+    pub(crate) JSONArgs: json::ReaderArgs,
+    pub(crate) ParquetArgs: parquet::ReaderArgs,
     pub unmarshaled: bool,
     pub format: String,
 }
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]
-pub struct subInputSerialization {
+pub(crate) struct subInputSerialization {
     #[serde(rename = "CompressionType", default)]
     pub CompressionType: CompressionType,
     #[serde(rename = "CSV", default)]
@@ -295,15 +295,15 @@ impl<'de> Deserialize<'de> for InputSerialization {
 /// OutputSerialization - represents elements inside <OutputSerialization/> in request XML.
 #[derive(Default, Clone)]
 pub struct OutputSerialization {
-    pub CSVArgs: csv::WriterArgs,
-    pub JSONArgs: json::WriterArgs,
+    pub(crate) CSVArgs: csv::WriterArgs,
+    pub(crate) JSONArgs: json::WriterArgs,
     pub unmarshaled: bool,
     pub format: String,
 }
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]
-pub struct subOutputSerialization {
+pub(crate) struct subOutputSerialization {
     #[serde(rename = "CSV", default)]
     pub CSVArgs: csv::WriterArgs,
     #[serde(rename = "JSON", default)]
@@ -356,7 +356,7 @@ impl<'de> Deserialize<'de> for OutputSerialization {
 
 /// RequestProgress - represents elements inside <RequestProgress/> in request XML.
 #[derive(Default, Clone, Deserialize)]
-pub struct RequestProgress {
+pub(crate) struct RequestProgress {
     #[serde(rename = "Enabled", default)]
     pub Enabled: bool,
 }

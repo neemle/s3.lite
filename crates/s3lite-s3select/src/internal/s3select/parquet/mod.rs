@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 
 mod args;
-pub use args::*;
+pub(crate) use args::*;
 mod errors;
 pub use errors::*;
 #[cfg(feature = "parquet")]

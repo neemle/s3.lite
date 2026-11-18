@@ -43,7 +43,7 @@ fn unexpected_eof(e: CompErr) -> CompErr {
 
 /// XXH32 with seed 0 (internal/xxh32).
 #[derive(Clone)]
-pub struct Xxh32 {
+pub(crate) struct Xxh32 {
     v: [u32; 4],
     total: u64,
     buf: [u8; 16],
@@ -103,7 +103,7 @@ impl Xxh32 {
         }
     }
 
-    pub fn sum32(&self) -> u32 {
+    pub(crate) fn sum32(&self) -> u32 {
         let v = &self.v;
         let lanes = v[0].rotate_left(1).wrapping_add(v[1].rotate_left(7));
         let lanes = lanes
@@ -141,7 +141,7 @@ fn avalanche(mut h: u32) -> u32 {
 }
 
 /// xxh32.ChecksumZero
-pub fn checksum_zero(b: &[u8]) -> u32 {
+pub(crate) fn checksum_zero(b: &[u8]) -> u32 {
     let mut x = Xxh32::new();
     x.write(b);
     x.sum32()

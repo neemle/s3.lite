@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/simdj/errors.go (56 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
 
@@ -9,13 +8,9 @@ pub struct s3Error {
     pub code: String,
     pub message: String,
     pub statusCode: i32,
-    pub cause: Option<Error>,
 }
 
 impl s3Error {
-    pub fn Cause(&self) -> Option<&Error> {
-        self.cause.as_ref()
-    }
 
     pub fn ErrorCode(&self) -> String {
         self.code.clone()
@@ -29,9 +24,6 @@ impl s3Error {
         self.statusCode
     }
 
-    pub fn Error(&self) -> String {
-        self.message.clone()
-    }
 }
 
 impl std::fmt::Display for s3Error {
@@ -41,12 +33,3 @@ impl std::fmt::Display for s3Error {
 }
 
 impl std::error::Error for s3Error {}
-
-pub fn errJSONParsingError(err: Error) -> s3Error {
-    s3Error {
-        code: "JSONParsingError".to_string(),
-        message: format!("Encountered an error parsing the JSON file: {err}. Check the file and try again."),
-        statusCode: 400,
-        cause: Some(err),
-    }
-}

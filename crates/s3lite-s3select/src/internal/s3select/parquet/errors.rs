@@ -42,7 +42,7 @@ impl std::fmt::Display for s3Error {
 
 impl std::error::Error for s3Error {}
 
-pub fn errParquetParsingError(err: Error) -> s3Error {
+pub(crate) fn errParquetParsingError(err: Error) -> s3Error {
     s3Error {
         code: "ParquetParsingError".to_string(),
         message: "Error parsing Parquet file. Please check the file and try again.".to_string(),

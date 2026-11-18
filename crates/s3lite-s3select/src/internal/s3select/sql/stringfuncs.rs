@@ -2,13 +2,13 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-pub fn errMalformedEscapeSequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
-pub fn errInvalidTrimArg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
-pub fn errInvalidSubstringIndexLen() -> Error { anyhow!("Substring start index or length falls outside the string") }
+pub(crate) fn errMalformedEscapeSequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
+pub(crate) fn errInvalidTrimArg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
+pub(crate) fn errInvalidSubstringIndexLen() -> Error { anyhow!("Substring start index or length falls outside the string") }
 
 pub const percent: char = '%';
 pub const underscore: char = '_';
-pub const runeZero: char = '\0';
+pub(crate) const runeZero: char = '\0';
 
 // likeMatcher is the state of evalSQLLike: the remaining text, the literal run of the pattern seen since the
 // last wildcard, the previous pattern character and whether a leading `%` applies to that literal run.
@@ -110,7 +110,7 @@ impl likeMatcher {
     }
 }
 
-pub fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
+pub(crate) fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
     let mut m = likeMatcher { text: text.to_string(), s: Vec::new(), prev: runeZero, hasLeadingPercent: false };
     let patLen = pattern.chars().count();
     for (i, r) in pattern.char_indices() {
@@ -141,7 +141,7 @@ pub fn matcher(text: &str, pat: &str, leadingPercent: bool) -> (String, bool) {
     (res, true)
 }
 
-pub fn dropRune(text: &str) -> (String, bool) {
+pub(crate) fn dropRune(text: &str) -> (String, bool) {
     let r: Vec<char> = text.chars().collect();
     if r.is_empty() {
         return (String::new(), false);
@@ -149,7 +149,7 @@ pub fn dropRune(text: &str) -> (String, bool) {
     (r[1..].iter().collect(), true)
 }
 
-pub fn evalSQLSubstring(s: &str, startIdx: i64, length: i64) -> Result<String> {
+pub(crate) fn evalSQLSubstring(s: &str, startIdx: i64, length: i64) -> Result<String> {
     let mut startIdx = startIdx;
     let mut length = length;
     let rs: Vec<char> = s.chars().collect();
@@ -181,11 +181,11 @@ pub fn evalSQLSubstring(s: &str, startIdx: i64, length: i64) -> Result<String> {
     Ok(rs[startIdx as usize..endIdx as usize].iter().collect())
 }
 
-pub const trimLeading: &str = "LEADING";
-pub const trimTrailing: &str = "TRAILING";
-pub const trimBoth: &str = "BOTH";
+pub(crate) const trimLeading: &str = "LEADING";
+pub(crate) const trimTrailing: &str = "TRAILING";
+pub(crate) const trimBoth: &str = "BOTH";
 
-pub fn evalSQLTrim(r#where: Option<&str>, trimChars: &str, text: &str) -> Result<String> {
+pub(crate) fn evalSQLTrim(r#where: Option<&str>, trimChars: &str, text: &str) -> Result<String> {
     let mut cutSet = " ";
     if trimChars != "" {
         cutSet = trimChars;

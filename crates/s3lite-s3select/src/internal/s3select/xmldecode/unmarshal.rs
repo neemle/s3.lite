@@ -16,7 +16,7 @@ impl<'a> Decoder<'a> {
 
     /// The character data directly inside the element whose start was just read, up to its end element. Child
     /// elements are skipped (there is no field to take them), comments and the like are ignored.
-    pub fn DecodeText(&mut self) -> Result<Vec<u8>> {
+    pub(crate) fn DecodeText(&mut self) -> Result<Vec<u8>> {
         self.check_depth()?;
         let mut data = Vec::new();
         loop {
@@ -36,7 +36,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// unmarshal into a bool: empty is false, anything else goes through strconv.ParseBool of the trimmed text.
-    pub fn DecodeBool(&mut self) -> Result<bool> {
+    pub(crate) fn DecodeBool(&mut self) -> Result<bool> {
         let s = self.DecodeString()?;
         if s.is_empty() {
             return Ok(false);
@@ -45,7 +45,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// unmarshal into a uint64: empty is 0, anything else goes through strconv.ParseUint(trimmed, 10, 64).
-    pub fn DecodeUint64(&mut self) -> Result<u64> {
+    pub(crate) fn DecodeUint64(&mut self) -> Result<u64> {
         let s = self.DecodeString()?;
         if s.is_empty() {
             return Ok(0);
@@ -55,7 +55,7 @@ impl<'a> Decoder<'a> {
 
     /// unmarshal into a struct: `field` is offered every child start element and returns whether it took it (decoded the
     /// element); the others are skipped (unmarshalPath).
-    pub fn DecodeStruct<F>(&mut self, mut field: F) -> Result<()>
+    pub(crate) fn DecodeStruct<F>(&mut self, mut field: F) -> Result<()>
     where
         F: FnMut(&mut Decoder<'a>, &StartElement) -> Result<bool>,
     {
@@ -82,7 +82,7 @@ impl<'a> Decoder<'a> {
 
     /// unmarshalInterface: runs an `Unmarshaler.UnmarshalXML` for the element whose start was just read. The decoder
     /// reports io.EOF once the element's end tag is consumed, and the method has to have consumed all of it.
-    pub fn UnmarshalInterface<F>(&mut self, f: F) -> Result<()>
+    pub(crate) fn UnmarshalInterface<F>(&mut self, f: F) -> Result<()>
     where
         F: FnOnce(&mut Decoder<'a>) -> Result<()>,
     {
@@ -98,7 +98,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Decode: the first start element of the document, as `unmarshal` finds it when no start element is given.
-    pub fn FirstStart(&mut self) -> Result<StartElement, XmlErr> {
+    pub(crate) fn FirstStart(&mut self) -> Result<StartElement, XmlErr> {
         loop {
             if let Token::StartElement(se) = self.Token()? {
                 return Ok(se);

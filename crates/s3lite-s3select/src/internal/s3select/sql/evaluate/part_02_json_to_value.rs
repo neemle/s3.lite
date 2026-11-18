@@ -24,7 +24,7 @@ fn jsonScalarToValue(a: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>
 }
 
 // jsonToValue will convert the json value to an internal value.
-pub fn jsonToValue(result: &any) -> Result<Box<Value>> {
+pub(crate) fn jsonToValue(result: &any) -> Result<Box<Value>> {
     let Some(a) = result else { return Ok(FromNull()) };
     if let Some(v) = jsonScalarToValue(&**a) {
         return Ok(v);
@@ -52,7 +52,7 @@ pub fn jsonToValue(result: &any) -> Result<Box<Value>> {
 }
 
 impl PrimaryTerm {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         if self.Value.is_some() {
             return self.Value.as_ref().unwrap().evalNode(r);
         } else if self.JPathExpr.is_some() {
@@ -69,7 +69,7 @@ impl PrimaryTerm {
 }
 
 impl FuncExpr {
-    pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         match self.getFunctionName().as_str() {
             aggFnCount | aggFnAvg | aggFnMax | aggFnMin | aggFnSum => self.getAggregate(),
             _ => self.evalSQLFnNode(r, tableAlias),
@@ -80,7 +80,7 @@ impl FuncExpr {
 impl LitValue {
     // evalNode on a literal value is independent of the node being an
     // aggregation or a row function - it always returns a value.
-    pub fn evalNode(&self, _: Option<&dyn Record>) -> Result<Box<Value>> {
+    pub(crate) fn evalNode(&self, _: Option<&dyn Record>) -> Result<Box<Value>> {
         if self.Int.is_some() {
             let i = self.Int.unwrap();
             if i < i64::MAX as f64 && i > i64::MIN as f64 {

@@ -13,11 +13,11 @@ use crate::internal::s3select::xmldecode::{Decoder, StartElement};
 pub const document: &str = "document";
 pub const lines: &str = "lines";
 
-pub const defaultRecordDelimiter: &str = "\n";
+pub(crate) const defaultRecordDelimiter: &str = "\n";
 
 /// ReaderArgs - represents elements inside <InputSerialization><JSON/> in request XML.
 #[derive(Debug, Clone, Default)]
-pub struct ReaderArgs {
+pub(crate) struct ReaderArgs {
     pub ContentType: String, // xml:"Type"
     pub unmarshaled: bool,
 }
@@ -59,7 +59,7 @@ impl ReaderArgs {
 
 /// WriterArgs - represents elements inside <OutputSerialization><JSON/> in request XML.
 #[derive(Debug, Clone, Default)]
-pub struct WriterArgs {
+pub(crate) struct WriterArgs {
     pub RecordDelimiter: String, // xml:"RecordDelimiter"
     pub unmarshaled: bool,
 }

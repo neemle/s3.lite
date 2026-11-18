@@ -13,17 +13,17 @@ pub const none: &str = "none";
 pub const r#use: &str = "use";
 pub const ignore: &str = "ignore";
 
-pub const defaultRecordDelimiter: &str = "\n";
-pub const defaultFieldDelimiter: &str = ",";
-pub const defaultQuoteCharacter: &str = "\"";
-pub const defaultQuoteEscapeCharacter: &str = "\"";
-pub const defaultCommentCharacter: &str = "#";
+pub(crate) const defaultRecordDelimiter: &str = "\n";
+pub(crate) const defaultFieldDelimiter: &str = ",";
+pub(crate) const defaultQuoteCharacter: &str = "\"";
+pub(crate) const defaultQuoteEscapeCharacter: &str = "\"";
+pub(crate) const defaultCommentCharacter: &str = "#";
 
-pub const asneeded: &str = "asneeded";
+pub(crate) const asneeded: &str = "asneeded";
 
 /// ReaderArgs - represents elements inside <InputSerialization><CSV> in request XML.
 #[derive(Debug, Clone, Default)]
-pub struct ReaderArgs {
+pub(crate) struct ReaderArgs {
     pub FileHeaderInfo: String,           // xml:"FileHeaderInfo"
     pub RecordDelimiter: String,          // xml:"RecordDelimiter"
     pub FieldDelimiter: String,           // xml:"FieldDelimiter"
@@ -165,7 +165,7 @@ fn single_char_or(s: String, empty: &str, what: &str) -> Result<String> {
 
 /// WriterArgs - represents elements inside <OutputSerialization><CSV/> in request XML.
 #[derive(Debug, Clone, Default)]
-pub struct WriterArgs {
+pub(crate) struct WriterArgs {
     pub QuoteFields: String,          // xml:"QuoteFields"
     pub RecordDelimiter: String,      // xml:"RecordDelimiter"
     pub FieldDelimiter: String,       // xml:"FieldDelimiter"

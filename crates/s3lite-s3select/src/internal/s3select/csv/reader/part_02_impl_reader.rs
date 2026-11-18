@@ -13,7 +13,7 @@ use crate::vendor::csvparser as csv;
 use super::*;
 
 /// Builds a configured csv parser for one block of input.
-pub type NewCsvReader = Arc<dyn Fn(Box<dyn Read + Send>) -> csv::Reader + Send + Sync>;
+pub(crate) type NewCsvReader = Arc<dyn Fn(Box<dyn Read + Send>) -> csv::Reader + Send + Sync>;
 
 impl Reader {
     /// Read - reads single record.
@@ -87,14 +87,14 @@ impl Reader {
     /// nextSplit will attempt to skip a number of bytes and
     /// return the buffer until the next newline occurs.
     /// The last block will be sent along with an io.EOF.
-    pub fn nextSplit(&self, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+    pub(crate) fn nextSplit(&self, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
         nextSplit(&self.buf, skip, dst)
     }
 
     /// startReaders will read the header if needed and spin up a parser
     /// and a number of workers based on GOMAXPROCS.
     /// If an error is returned no goroutines have been started and r.err will have been set.
-    pub fn startReaders(&mut self, newReader: NewCsvReader) -> Result<()> {
+    pub(crate) fn startReaders(&mut self, newReader: NewCsvReader) -> Result<()> {
         let r = self;
         if r.args.FileHeaderInfo != none {
             r.readHeader(&newReader)?;
@@ -295,7 +295,7 @@ fn readAllRecords(cr: &mut csv::Reader, dst: &mut [Vec<String>], all: &mut Vec<V
 }
 
 /// nextSplit (free function form of Reader.nextSplit so that the splitter thread can call it).
-pub fn nextSplit(rbuf: &PMutex<bufio_Reader>, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+pub(crate) fn nextSplit(rbuf: &PMutex<bufio_Reader>, skip: usize, dst: Vec<u8>) -> (Vec<u8>, Option<Error>) {
     let mut dst = dst;
     let mut buf = rbuf.lock();
     if dst.capacity() < skip {
@@ -367,13 +367,13 @@ fn readUntilNewline(buf: &mut bufio_Reader, mut dst: Vec<u8>, mut tailLen: usize
 /// csvSplitSize is the size of each block.
 /// Blocks will read this much and find the first following newline.
 /// 128KB appears to be a very reasonable default.
-pub const csvSplitSize: usize = 128 << 10;
+pub(crate) const csvSplitSize: usize = 128 << 10;
 
 /// S3 Select allows up to 1 MiB per input record.
-pub const maxCharsPerRecord: usize = 1 << 20;
+pub(crate) const maxCharsPerRecord: usize = 1 << 20;
 
 /// NewReader - creates new CSV reader using readCloser.
-pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> Result<Reader> {
+pub(crate) fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> Result<Reader> {
     if args.IsEmpty() {
         panic!("empty args passed {args:?}");
     }

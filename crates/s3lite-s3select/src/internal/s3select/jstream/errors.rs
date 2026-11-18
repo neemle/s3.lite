@@ -3,16 +3,16 @@
 use crate::prelude::*;
 
 /// Predefined errors
-pub const ErrSyntax: DecoderError = DecoderError { msg: "invalid character", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
-pub const ErrUnexpectedEOF: DecoderError = DecoderError { msg: "unexpected end of JSON input", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
-pub const ErrMaxDepth: DecoderError = DecoderError { msg: "maximum recursion depth exceeded", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
+pub(crate) const ErrSyntax: DecoderError = DecoderError { msg: "invalid character", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
+pub(crate) const ErrUnexpectedEOF: DecoderError = DecoderError { msg: "unexpected end of JSON input", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
+pub(crate) const ErrMaxDepth: DecoderError = DecoderError { msg: "maximum recursion depth exceeded", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
 
 /// line number, byte offset where error occurred
-pub type errPos = [isize; 2];
+pub(crate) type errPos = [isize; 2];
 
 /// DecoderError contains a detailed decoding error.
 #[derive(Debug, Clone)]
-pub struct DecoderError {
+pub(crate) struct DecoderError {
     pub msg: &'static str,   // description of error
     pub context: String,     // additional error context
     pub pos: errPos,
@@ -21,10 +21,6 @@ pub struct DecoderError {
 }
 
 impl DecoderError {
-    /// ReaderErr returns the underlying error.
-    pub fn ReaderErr(&self) -> Option<&Error> {
-        self.readerErr.as_deref()
-    }
 
     /// Error returns a string representation of the error.
     pub fn Error(&self) -> String {
@@ -46,7 +42,7 @@ impl std::fmt::Display for DecoderError {
 impl std::error::Error for DecoderError {}
 
 /// quoteChar formats c as a quoted character literal
-pub fn quoteChar(c: u8) -> String {
+pub(crate) fn quoteChar(c: u8) -> String {
     // special cases - different from quoted strings
     if c == b'\'' {
         return "'\\''".to_string();

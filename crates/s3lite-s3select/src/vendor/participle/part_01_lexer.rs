@@ -8,7 +8,7 @@ use super::*;
 // ---------------------------------------------------------------------------------------------
 // lexer
 // ---------------------------------------------------------------------------------------------
-pub mod lexer {
+pub(crate) mod lexer {
     use super::*;
 
     /// A lexed token.
@@ -37,12 +37,12 @@ pub mod lexer {
 
     impl Definition {
         /// Symbols returns the symbol names defined by the lexer.
-        pub fn Symbols(&self) -> Vec<String> {
+        pub(crate) fn Symbols(&self) -> Vec<String> {
             self.names.iter().filter(|n| !n.is_empty()).cloned().collect()
         }
 
         /// Lex the whole input into tokens (a trailing EOF token is appended).
-        pub fn Lex(&self, input: &str) -> Result<Vec<Token>> {
+        pub(crate) fn Lex(&self, input: &str) -> Result<Vec<Token>> {
             let mut out: Vec<Token> = Vec::new();
             let mut pos = Position { offset: 0, line: 1, col: 1 };
             while pos.offset < input.len() {
@@ -97,7 +97,7 @@ pub mod lexer {
     /// lexer.Regexp creates a lexer definition from a regular expression.
     /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
     /// will be matched and discarded.
-    pub fn Regexp(pattern: &str) -> Result<Definition> {
+    pub(crate) fn Regexp(pattern: &str) -> Result<Definition> {
         let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|e| anyhow!("{e}"))?;
         let names: Vec<String> = re.capture_names().map(|n| n.unwrap_or("").to_string()).collect();
         Ok(Definition { re: StdArc::new(re), names: StdArc::new(names) })
@@ -132,24 +132,16 @@ pub enum ParserOption {
     Engine(StdArc<engine::Grammar>),
 }
 
-pub fn Lexer(def: &lexer::Definition) -> ParserOption {
+pub(crate) fn Lexer(def: &lexer::Definition) -> ParserOption {
     ParserOption::Lexer(def.clone())
 }
 
-pub fn CaseInsensitive(tokens: &str) -> ParserOption {
+pub(crate) fn CaseInsensitive(tokens: &str) -> ParserOption {
     ParserOption::CaseInsensitive(vec![tokens.to_string()])
-}
-
-pub fn UseLookahead(n: usize) -> ParserOption {
-    ParserOption::UseLookahead(n)
 }
 
 pub fn Engine(g: StdArc<engine::Grammar>) -> ParserOption {
     ParserOption::Engine(g)
-}
-
-pub fn Elide(tokens: &str) -> ParserOption {
-    ParserOption::Elide(vec![tokens.to_string()])
 }
 
 /// participle.Parser
@@ -182,7 +174,7 @@ pub fn Build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
 }
 
 /// participle.MustBuild
-pub fn MustBuild<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
+pub(crate) fn MustBuild<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
     match Build::<T>(options) {
         Ok(p) => p,
         Err(e) => panic!("{}", e),
@@ -237,10 +229,10 @@ pub struct Ctx<'a> {
 /// Deepest nesting of `(` / `[` (sub-expressions, function calls, lists) a statement may have. The recursive-descent
 /// parser and the grammar engine use ~20 KiB of stack per level in a debug build; without a bound a query of a few
 /// hundred parentheses aborts the whole process with a stack overflow. Real queries nest a handful of levels.
-pub const MaxNesting: usize = 32;
+pub(crate) const MaxNesting: usize = 32;
 
 /// Longest run of consecutive `NOT` keywords (`NOT NOT NOT x`), each one a recursion level of the condition grammar.
-pub const MaxNotRun: usize = 200;
+pub(crate) const MaxNotRun: usize = 200;
 
 /// check_nesting rejects a token stream that nests deeper than the parser can recurse. Linear time, so the check
 /// is also what keeps the backtracking parser away from pathological input.

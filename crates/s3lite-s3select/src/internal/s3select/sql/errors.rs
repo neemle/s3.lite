@@ -40,7 +40,7 @@ impl std::fmt::Display for s3Error {
 
 impl std::error::Error for s3Error {}
 
-pub fn errInvalidDataType(err: Error) -> s3Error {
+pub(crate) fn errInvalidDataType(err: Error) -> s3Error {
     s3Error {
         code: "InvalidDataType".to_string(),
         message: "The SQL expression contains an invalid data type.".to_string(),
@@ -49,7 +49,7 @@ pub fn errInvalidDataType(err: Error) -> s3Error {
     }
 }
 
-pub fn errIncorrectSQLFunctionArgumentType(err: Error) -> s3Error {
+pub(crate) fn errIncorrectSQLFunctionArgumentType(err: Error) -> s3Error {
     s3Error {
         code: "IncorrectSqlFunctionArgumentType".to_string(),
         message: "Incorrect type of arguments in function call.".to_string(),
@@ -58,7 +58,7 @@ pub fn errIncorrectSQLFunctionArgumentType(err: Error) -> s3Error {
     }
 }
 
-pub fn errLikeInvalidInputs(err: Error) -> s3Error {
+pub(crate) fn errLikeInvalidInputs(err: Error) -> s3Error {
     s3Error {
         code: "LikeInvalidInputs".to_string(),
         message: "Invalid argument given to the LIKE clause in the SQL expression.".to_string(),
@@ -67,7 +67,7 @@ pub fn errLikeInvalidInputs(err: Error) -> s3Error {
     }
 }
 
-pub fn errQueryParseFailure(err: Error) -> s3Error {
+pub(crate) fn errQueryParseFailure(err: Error) -> s3Error {
     s3Error {
         code: "ParseSelectFailure".to_string(),
         message: err.to_string(),
@@ -76,7 +76,7 @@ pub fn errQueryParseFailure(err: Error) -> s3Error {
     }
 }
 
-pub fn errQueryAnalysisFailure(err: Error) -> s3Error {
+pub(crate) fn errQueryAnalysisFailure(err: Error) -> s3Error {
     s3Error {
         code: "InvalidQuery".to_string(),
         message: err.to_string(),
@@ -85,7 +85,7 @@ pub fn errQueryAnalysisFailure(err: Error) -> s3Error {
     }
 }
 
-pub fn errBadTableName(err: Error) -> s3Error {
+pub(crate) fn errBadTableName(err: Error) -> s3Error {
     s3Error {
         code: "BadTableName".to_string(),
         message: format!("The table name is not supported: {err}"),
@@ -94,7 +94,7 @@ pub fn errBadTableName(err: Error) -> s3Error {
     }
 }
 
-pub fn errDataSource(err: Error) -> s3Error {
+pub(crate) fn errDataSource(err: Error) -> s3Error {
     s3Error {
         code: "DataSourcePathUnsupported".to_string(),
         message: format!("Data source: {err}"),

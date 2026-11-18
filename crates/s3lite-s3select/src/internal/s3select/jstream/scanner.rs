@@ -9,9 +9,9 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex as PMutex;
 
 pub const chunk: usize = 4095; // ~4k
-pub const maxUint: u64 = !0u64;
-pub const maxInt: i64 = (maxUint >> 1) as i64;
-pub const nullByte: u8 = 0u8;
+pub(crate) const maxUint: u64 = !0u64;
+pub(crate) const maxInt: i64 = (maxUint >> 1) as i64;
+pub(crate) const nullByte: u8 = 0u8;
 
 pub struct scanner {
     pub pos: i64,   // position in reader
@@ -30,7 +30,7 @@ pub struct scanner {
     pub settle: bool,
 }
 
-pub fn newScanner(r: Box<dyn Read + Send>) -> scanner {
+pub(crate) fn newScanner(r: Box<dyn Read + Send>) -> scanner {
     let (fillReqTx, fillReqRx) = bounded::<()>(0);
     let (fillReadyTx, fillReadyRx) = bounded::<i64>(0);
     let worker = FillWorker::new(r, fillReqRx, fillReadyTx);

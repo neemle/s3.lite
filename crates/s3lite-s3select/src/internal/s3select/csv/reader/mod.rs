@@ -4,4 +4,4 @@
 mod part_01_io_eof;
 mod part_02_impl_reader;
 pub use part_01_io_eof::*;
-pub use part_02_impl_reader::*;
+pub(crate) use part_02_impl_reader::*;

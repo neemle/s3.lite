@@ -153,11 +153,11 @@ impl Record {
 }
 
 /// reuseRecord - the record handed back by the caller when it is a csv Record, a new one otherwise.
-pub fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
+pub(crate) fn reuseRecord(dst: Option<Box<dyn sql::Record>>) -> Box<Record> {
     dst.and_then(|dst| dst.into_any().downcast::<Record>().ok()).unwrap_or_default()
 }
 
 /// NewRecord - creates new CSV record.
-pub fn NewRecord() -> Record {
+pub(crate) fn NewRecord() -> Record {
     Record::default()
 }

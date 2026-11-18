@@ -10,4 +10,4 @@ pub use reader::*;
 mod record;
 pub use record::*;
 mod recordtransform;
-pub use recordtransform::*;
+pub(crate) use recordtransform::*;
