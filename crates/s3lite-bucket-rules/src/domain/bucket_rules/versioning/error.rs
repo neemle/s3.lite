@@ -17,7 +17,7 @@ pub fn Errorf(msg: String) -> anyhow::Error {
 
 /// Rust helper: sentinel errors are `LazyLock<anyhow::Error>`; anyhow::Error is not Clone,
 /// so return a fresh copy with the same message.
-pub fn errClone(e: &impl std::fmt::Display) -> anyhow::Error {
+pub(crate) fn errClone(e: &impl std::fmt::Display) -> anyhow::Error {
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", e)) })
 }
 

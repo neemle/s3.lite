@@ -149,7 +149,7 @@ pub fn ParseConfig(reader: &mut dyn std::io::Read) -> Result<Versioning> {
 
 // Failures of a versioning configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum VersioningError {
+pub(crate) enum VersioningError {
     #[error("excluded prefixes extension supported only when versioning is enabled")]
     ExcludedPrefixNotSupported,
     #[error("too many excluded prefixes")]

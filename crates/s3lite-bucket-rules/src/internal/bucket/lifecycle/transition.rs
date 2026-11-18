@@ -10,23 +10,23 @@ use chrono::{DateTime, Utc, Timelike};
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub fn errTransitionInvalidDays() -> anyhow::Error {
+pub(crate) fn errTransitionInvalidDays() -> anyhow::Error {
     Errorf("Days must be 0 or greater when used with Transition".to_string())
 }
-pub fn errTransitionInvalidDate() -> anyhow::Error {
+pub(crate) fn errTransitionInvalidDate() -> anyhow::Error {
     Errorf("Date must be provided in ISO 8601 format".to_string())
 }
-pub fn errTransitionInvalid() -> anyhow::Error {
+pub(crate) fn errTransitionInvalid() -> anyhow::Error {
     Errorf("Exactly one of Days (0 or greater) or Date (positive ISO 8601 format) should be present in Transition.".to_string())
 }
-pub fn errTransitionDateNotMidnight() -> anyhow::Error {
+pub(crate) fn errTransitionDateNotMidnight() -> anyhow::Error {
     Errorf("'Date' must be at midnight GMT".to_string())
 }
 
 /// TransitionDate is a embedded type containing time.Time to unmarshal
 /// Date in Transition
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TransitionDate {
+pub(crate) struct TransitionDate {
     pub Time: Timestamp,
 }
 
@@ -112,7 +112,7 @@ impl xml_Marshaler for TransitionDays {
 pub struct Transition {
     pub XMLName: xml_Name,      // `xml:"Transition"`
     pub Days: TransitionDays,   // `xml:"Days,omitempty"`
-    pub Date: TransitionDate,   // `xml:"Date,omitempty"`
+    pub(crate) Date: TransitionDate,   // `xml:"Date,omitempty"`
     pub StorageClass: String,   // `xml:"StorageClass,omitempty"`
 
     pub set: bool,
@@ -120,7 +120,7 @@ pub struct Transition {
 
 impl Transition {
     /// IsEnabled returns if transition is enabled.
-    pub fn IsEnabled(&self) -> bool {
+    pub(crate) fn IsEnabled(&self) -> bool {
         self.set
     }
 }
@@ -182,7 +182,7 @@ impl Transition {
     }
 
     /// IsDateNull returns true if date field is null
-    pub fn IsDateNull(&self) -> bool {
+    pub(crate) fn IsDateNull(&self) -> bool {
         self.Date.IsZero()
     }
 
@@ -193,7 +193,7 @@ impl Transition {
 
     /// NextDue returns upcoming transition date for obj and true if applicable,
     /// returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
+    pub(crate) fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
         if !obj.IsLatest || self.IsNull() {
             return (zeroTime(), false);
         }

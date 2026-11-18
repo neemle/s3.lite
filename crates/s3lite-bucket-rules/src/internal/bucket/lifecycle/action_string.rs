@@ -19,9 +19,9 @@ const _: () = {
     assert!(ActionCount.0 == 9);
 };
 
-pub const _Action_name: &str = "NoneActionDeleteActionDeleteVersionActionTransitionActionTransitionVersionActionDeleteRestoredActionDeleteRestoredVersionActionDeleteAllVersionsActionDelMarkerDeleteAllVersionsActionActionCount";
+pub(crate) const _Action_name: &str = "NoneActionDeleteActionDeleteVersionActionTransitionActionTransitionVersionActionDeleteRestoredActionDeleteRestoredVersionActionDeleteAllVersionsActionDelMarkerDeleteAllVersionsActionActionCount";
 
-pub const _Action_index: [u8; 11] = [0, 10, 22, 41, 57, 80, 100, 127, 150, 182, 193];
+pub(crate) const _Action_index: [u8; 11] = [0, 10, 22, 41, 57, 80, 100, 127, 150, 182, 193];
 
 impl Action {
     pub fn String(&self) -> String {

@@ -9,7 +9,7 @@ use crate::prelude::*;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub fn errInvalidDaysDelMarkerExpiration() -> anyhow::Error {
+pub(crate) fn errInvalidDaysDelMarkerExpiration() -> anyhow::Error {
     Errorf("Days must be a positive integer with DelMarkerExpiration".to_string())
 }
 
@@ -69,7 +69,7 @@ impl xml_Marshaler for DelMarkerExpiration {
 impl DelMarkerExpiration {
     /// NextDue returns upcoming DelMarkerExpiration date for obj if
     /// applicable, returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
+    pub(crate) fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
         if !obj.IsLatest || !obj.DeleteMarker {
             return (zeroTime(), false);
         }

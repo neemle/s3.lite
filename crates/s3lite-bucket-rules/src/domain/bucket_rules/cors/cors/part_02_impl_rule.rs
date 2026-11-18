@@ -2,7 +2,7 @@
 use super::*;
 
 impl Rule {
-    pub fn matchAllowedOrigin(&self, origin: &str) -> (String, bool) {
+    pub(crate) fn matchAllowedOrigin(&self, origin: &str) -> (String, bool) {
         for allowedOrigin in &self.AllowedOrigins {
             if matchSingleWildcard(allowedOrigin, origin) {
                 return (allowedOrigin.clone(), true);
@@ -12,7 +12,7 @@ impl Rule {
     }
 
     /// HasAllowedMethod reports whether the rule allows the given HTTP method.
-    pub fn HasAllowedMethod(&self, method: &str) -> bool {
+    pub(crate) fn HasAllowedMethod(&self, method: &str) -> bool {
         for m in &self.AllowedMethods {
             if m == method {
                 return true;
@@ -38,7 +38,7 @@ impl Rule {
         (allowed, true)
     }
 
-    pub fn headerAllowed(&self, header: &str) -> bool {
+    pub(crate) fn headerAllowed(&self, header: &str) -> bool {
         for h in &self.AllowedHeaders {
             if matchSingleWildcard(&h.to_lowercase(), &header.to_lowercase()) {
                 return true;

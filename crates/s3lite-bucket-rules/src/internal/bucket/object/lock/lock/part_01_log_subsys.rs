@@ -10,7 +10,7 @@ use crate::domain::kernel::global_context::GlobalContext;
 
 pub const logSubsys: &str = "locking";
 
-pub fn lockLogIf(err: Error) {
+pub(crate) fn lockLogIf(err: Error) {
     // TODO(port): ctx dropped
     logger::LogIf(&GlobalContext, logSubsys, &err, &[]);
 }
@@ -102,9 +102,9 @@ pub(super) fn errOf(e: &ObjectLockError) -> Error {
     anyhow::Error::new(*e)
 }
 
-pub const ntpServerEnv: &str = "S3LITE_NTP_SERVER";
+pub(crate) const ntpServerEnv: &str = "S3LITE_NTP_SERVER";
 
-pub static ntpServer: LazyLock<String> = LazyLock::new(|| env::Get(ntpServerEnv, ""));
+pub(crate) static ntpServer: LazyLock<String> = LazyLock::new(|| env::Get(ntpServerEnv, ""));
 
 /// UTCNowNTP - is similar in functionality to UTCNow()
 /// but only used when we do not wish to rely on system

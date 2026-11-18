@@ -6,10 +6,10 @@ use crate::prelude::*;
 use crate::pkg::wildcard;
 
 /// DestinationARNPrefix - destination ARN prefix as per AWS S3 specification.
-pub const DestinationARNPrefix: &str = "arn:aws:s3:::";
+pub(crate) const DestinationARNPrefix: &str = "arn:aws:s3:::";
 
 /// DestinationARNSrvPrefix - destination ARN prefix for s3.lite.
-pub const DestinationARNSrvPrefix: &str = "arn:minio:replication:";
+pub(crate) const DestinationARNSrvPrefix: &str = "arn:minio:replication:";
 
 /// Destination - destination in ReplicationConfiguration.
 // XMLName `xml:"Destination" json:"Destination"` is expressed with serde rename.
@@ -31,7 +31,7 @@ struct destination {
 }
 
 impl Destination {
-    pub fn isValidStorageClass(&self) -> bool {
+    pub(crate) fn isValidStorageClass(&self) -> bool {
         let d = self;
         if d.StorageClass == "" {
             return true;
@@ -123,7 +123,7 @@ impl<'de> Deserialize<'de> for Destination {
 }
 
 /// parseDestination - parses string to Destination.
-pub fn parseDestination(s: &str) -> Result<Destination> {
+pub(crate) fn parseDestination(s: &str) -> Result<Destination> {
     if !s.starts_with(DestinationARNPrefix) && !s.starts_with(DestinationARNSrvPrefix) {
         return Err(Errorf(format!("invalid destination '{}'", s)));
     }

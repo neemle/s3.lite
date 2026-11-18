@@ -18,7 +18,7 @@ pub struct SourceSelectionCriteria {
 
 /// type sourceSelectionCriteria SourceSelectionCriteria (sub-type without the custom (de)serializers)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct sourceSelectionCriteria {
+pub(crate) struct sourceSelectionCriteria {
     #[serde(rename = "ReplicaModifications", default)]
     pub ReplicaModifications: ReplicaModifications,
 }

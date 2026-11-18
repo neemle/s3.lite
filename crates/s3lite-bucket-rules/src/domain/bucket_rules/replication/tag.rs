@@ -44,7 +44,7 @@ impl Tag {
 
 // Failures of a replication filter tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicationTagError {
+pub(crate) enum ReplicationTagError {
     #[error("The TagKey you have provided is invalid")]
     InvalidTagKey,
     #[error("The TagValue you have provided is invalid")]

@@ -8,7 +8,7 @@ use crate::prelude::*;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub fn errDuplicateTagKey() -> anyhow::Error {
+pub(crate) fn errDuplicateTagKey() -> anyhow::Error {
     Errorf("Duplicate Tag Keys are not allowed".to_string())
 }
 
@@ -102,7 +102,7 @@ impl And {
     }
 
     /// ContainsDuplicateTag - returns true if duplicate keys are present in And
-    pub fn ContainsDuplicateTag(&self) -> bool {
+    pub(crate) fn ContainsDuplicateTag(&self) -> bool {
         let mut x: HashSet<String> = HashSet::with_capacity(self.Tags.len());
 
         for t in &self.Tags {
@@ -119,7 +119,7 @@ impl And {
     /// ObjectSizeLessThan/ObjectSizeGreaterthan or a logical AND of these predicates
     /// Note: And combines size and other predicates like Tags, Prefix, etc. This
     /// method applies exclusively to size predicates only.
-    pub fn BySize(&self, sz: i64) -> bool {
+    pub(crate) fn BySize(&self, sz: i64) -> bool {
         if self.ObjectSizeGreaterThan > 0 && sz <= self.ObjectSizeGreaterThan {
             return false;
         }

@@ -66,24 +66,12 @@ impl FilterRule {
 
 // FilterRuleList - represents multiple <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FilterRuleList {
+pub(crate) struct FilterRuleList {
     #[serde(rename = "FilterRule", default, skip_serializing_if = "Vec::is_empty")]
     pub Rules: Vec<FilterRule>,
 }
 
 impl FilterRuleList {
-    // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn UnmarshalXML(&mut self, xml: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        // type filterRuleList FilterRuleList
-        let rules: FilterRuleList = quick_xml::de::from_str(xml)?;
-
-        rules.checkUniqueNames()?;
-
-        *self = rules;
-        Ok(())
-    }
 
     // FilterRuleList must have only one prefix and/or suffix.
     fn checkUniqueNames(&self) -> Result<()> {
@@ -129,7 +117,7 @@ impl FilterRuleList {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct S3Key {
     #[serde(rename = "S3Key", default)]
-    pub RuleList: FilterRuleList,
+    pub(crate) RuleList: FilterRuleList,
 }
 
 impl S3Key {

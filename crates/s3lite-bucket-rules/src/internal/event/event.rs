@@ -10,9 +10,6 @@ pub const NamespaceFormat: &str = "namespace";
 // AccessFormat - access log format used in some event targets.
 pub const AccessFormat: &str = "access";
 
-// AMZTimeFormat - event time format.
-pub const AMZTimeFormat: &str = "2006-01-02T15:04:05.000Z";
-
 // AMZTimeFormatChrono - AMZTimeFormat as a chrono format string (the Go layout is not a chrono format).
 pub const AMZTimeFormatChrono: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 

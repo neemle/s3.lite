@@ -64,7 +64,7 @@ impl std::error::Error for Error {
 
 /// io.EOF sentinel returned by xml_Decoder::Token
 #[derive(Debug)]
-pub struct xml_EOF;
+pub(crate) struct xml_EOF;
 impl std::fmt::Display for xml_EOF {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "EOF")
@@ -73,7 +73,7 @@ impl std::fmt::Display for xml_EOF {
 impl std::error::Error for xml_EOF {}
 
 /// err == io.EOF
-pub fn xml_IsEOF(e: &anyhow::Error) -> bool {
+pub(crate) fn xml_IsEOF(e: &anyhow::Error) -> bool {
     e.downcast_ref::<xml_EOF>().is_some()
 }
 
@@ -90,23 +90,17 @@ pub struct xml_StartElement {
     pub Name: xml_Name,
 }
 
-/// encoding/xml.EndElement
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct xml_EndElement {
-    pub Name: xml_Name,
-}
-
-pub fn xml_Start(local: &str) -> xml_StartElement {
+pub(crate) fn xml_Start(local: &str) -> xml_StartElement {
     xml_StartElement { Name: xml_Name { Space: String::new(), Local: local.to_string() } }
 }
 
 /// encoding/xml.Token
 #[derive(Debug, Clone)]
-pub enum xml_Token {
+pub(crate) enum xml_Token {
     StartElement(xml_StartElement),
-    EndElement(xml_EndElement),
+    EndElement,
     CharData(String),
-    Comment(String),
+    Comment,
     ProcInst,
     Directive,
 }
@@ -123,7 +117,7 @@ pub trait xml_Marshaler {
 
 /// encoding/xml.Decoder over a pre-tokenised document.
 pub struct xml_Decoder {
-    pub tokens: Vec<xml_Token>,
+    pub(crate) tokens: Vec<xml_Token>,
     pub pos: usize,
     pub err: Option<String>,
     /// true for decoders handed to UnmarshalXML: last token is the element's own end tag and
@@ -131,7 +125,7 @@ pub struct xml_Decoder {
     pub barrier: bool,
 }
 
-pub fn xml_NewDecoder<R: std::io::Read>(r: R) -> xml_Decoder {
+pub(crate) fn xml_NewDecoder<R: std::io::Read>(r: R) -> xml_Decoder {
     use quick_xml::events::Event;
     let mut rd = quick_xml::Reader::from_reader(std::io::BufReader::new(r));
     let mut buf = Vec::new();
@@ -164,14 +158,11 @@ fn pushEventTokens(event: quick_xml::events::Event, tokens: &mut Vec<xml_Token>)
             let n = e.local_name().as_ref().to_string();
             tokens.push(xml_Token::StartElement(xml_Start(&n)));
         }
-        Event::End(e) => {
-            let n = e.local_name().as_ref().to_string();
-            tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
-        }
+        Event::End(_) => tokens.push(xml_Token::EndElement),
         Event::Empty(e) => {
             let n = e.local_name().as_ref().to_string();
             tokens.push(xml_Token::StartElement(xml_Start(&n)));
-            tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
+            tokens.push(xml_Token::EndElement);
         }
         Event::Text(t) => tokens.push(xml_Token::CharData(t.into_inner().into_owned())),
         Event::GeneralRef(r) => match s3lite_xmlio::ref_text(&r) {
@@ -179,7 +170,7 @@ fn pushEventTokens(event: quick_xml::events::Event, tokens: &mut Vec<xml_Token>)
             Err(e) => return Err(format!("XML syntax error: {}", e)),
         },
         Event::CData(c) => tokens.push(xml_Token::CharData(c.into_inner().into_owned())),
-        Event::Comment(_) => tokens.push(xml_Token::Comment(String::new())),
+        Event::Comment(_) => tokens.push(xml_Token::Comment),
         Event::Decl(_) | Event::PI(_) => tokens.push(xml_Token::ProcInst),
         Event::DocType(_) => tokens.push(xml_Token::Directive),
     }
@@ -188,7 +179,7 @@ fn pushEventTokens(event: quick_xml::events::Event, tokens: &mut Vec<xml_Token>)
 
 impl xml_Decoder {
     /// Token returns the next XML token in the input stream; io.EOF at the end.
-    pub fn Token(&mut self) -> Result<xml_Token> {
+    pub(crate) fn Token(&mut self) -> Result<xml_Token> {
         if self.barrier && self.pos + 1 >= self.tokens.len() {
             return Err(anyhow::Error::new(xml_EOF));
         }
@@ -204,7 +195,7 @@ impl xml_Decoder {
     }
 
     /// helper: next StartElement, skipping other tokens; None at (virtual) EOF.
-    pub fn NextStart(&mut self) -> Result<Option<xml_StartElement>> {
+    pub(crate) fn NextStart(&mut self) -> Result<Option<xml_StartElement>> {
         loop {
             match self.Token() {
                 Ok(xml_Token::StartElement(se)) => return Ok(Some(se)),
@@ -234,7 +225,7 @@ impl xml_Decoder {
             self.pos += 1;
             match &t {
                 xml_Token::StartElement(_) => depth += 1,
-                xml_Token::EndElement(_) => depth -= 1,
+                xml_Token::EndElement => depth -= 1,
                 _ => {}
             }
             out.push(t);
@@ -270,7 +261,7 @@ impl xml_Decoder {
     }
 
     /// concatenated character data directly inside the current element (consumes the element).
-    pub fn chardata(&mut self) -> String {
+    pub(crate) fn chardata(&mut self) -> String {
         let mut depth = 0;
         let mut s = String::new();
         while self.pos < self.tokens.len() {
@@ -278,8 +269,8 @@ impl xml_Decoder {
             self.pos += 1;
             match t {
                 xml_Token::StartElement(_) => depth += 1,
-                xml_Token::EndElement(_) if depth == 0 => break,
-                xml_Token::EndElement(_) => depth -= 1,
+                xml_Token::EndElement if depth == 0 => break,
+                xml_Token::EndElement => depth -= 1,
                 xml_Token::CharData(c) if depth == 0 => s.push_str(&c),
                 _ => {}
             }
@@ -374,7 +365,7 @@ impl xml_Encoder {
     }
 
     /// EncodeToken(xml.StartElement)
-    pub fn EncodeStart(&mut self, start: &xml_StartElement) -> Result<()> {
+    pub(crate) fn EncodeStart(&mut self, start: &xml_StartElement) -> Result<()> {
         self.buf.push('<');
         self.buf.push_str(&start.Name.Local);
         self.buf.push('>');
@@ -382,7 +373,7 @@ impl xml_Encoder {
     }
 
     /// EncodeToken(xml.EndElement)
-    pub fn EncodeEnd(&mut self, name: &xml_Name) -> Result<()> {
+    pub(crate) fn EncodeEnd(&mut self, name: &xml_Name) -> Result<()> {
         self.buf.push_str("</");
         self.buf.push_str(&name.Local);
         self.buf.push('>');
@@ -390,12 +381,12 @@ impl xml_Encoder {
     }
 
     /// EncodeElement(v, start) for a Marshaler
-    pub fn EncodeElement(&mut self, v: &dyn xml_Marshaler, start: xml_StartElement) -> Result<()> {
+    pub(crate) fn EncodeElement(&mut self, v: &dyn xml_Marshaler, start: xml_StartElement) -> Result<()> {
         v.MarshalXML(self, start)
     }
 
     /// EncodeElement(<scalar>, start) with the scalar already formatted
-    pub fn EncodeElementText(&mut self, text: &str, start: &xml_StartElement) -> Result<()> {
+    pub(crate) fn EncodeElementText(&mut self, text: &str, start: &xml_StartElement) -> Result<()> {
         self.EncodeStart(start)?;
         self.buf.push_str(&xml_escape(text));
         self.EncodeEnd(&start.Name)

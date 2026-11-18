@@ -82,7 +82,7 @@ impl NoncurrentVersionExpiration {
     }
 
     /// IsDaysNull returns true if days field is null
-    pub fn IsDaysNull(&self) -> bool {
+    pub(crate) fn IsDaysNull(&self) -> bool {
         self.NoncurrentDays == ExpirationDays(0)
     }
 
@@ -164,7 +164,7 @@ impl NoncurrentVersionTransition {
 
     /// NextDue returns upcoming NoncurrentVersionTransition date for obj if
     /// applicable, returns false otherwise.
-    pub fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
+    pub(crate) fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
         if obj.IsLatest || self.StorageClass == "" {
             return (zeroTime(), false);
         }

@@ -72,22 +72,22 @@ impl xml_Marshaler for Rule {
     }
 }
 
-pub fn errInvalidRuleID() -> anyhow::Error {
+pub(crate) fn errInvalidRuleID() -> anyhow::Error {
     Errorf("ID length is limited to 255 characters".to_string())
 }
-pub fn errEmptyRuleStatus() -> anyhow::Error {
+pub(crate) fn errEmptyRuleStatus() -> anyhow::Error {
     Errorf("Status should not be empty".to_string())
 }
-pub fn errInvalidRuleStatus() -> anyhow::Error {
+pub(crate) fn errInvalidRuleStatus() -> anyhow::Error {
     Errorf("Status must be set to either Enabled or Disabled".to_string())
 }
-pub fn errInvalidRuleDelMarkerExpiration() -> anyhow::Error {
+pub(crate) fn errInvalidRuleDelMarkerExpiration() -> anyhow::Error {
     Errorf("Rule with DelMarkerExpiration cannot have tags based filtering".to_string())
 }
 
 impl Rule {
     /// validateID - checks if ID is valid or not.
-    pub fn validateID(&self) -> Result<()> {
+    pub(crate) fn validateID(&self) -> Result<()> {
         if self.ID.len() > 255 {
             return Err(errInvalidRuleID());
         }
@@ -95,7 +95,7 @@ impl Rule {
     }
 
     /// validateStatus - checks if status is valid or not.
-    pub fn validateStatus(&self) -> Result<()> {
+    pub(crate) fn validateStatus(&self) -> Result<()> {
         // Status can't be empty
         if self.Status.len() == 0 {
             return Err(errEmptyRuleStatus());
@@ -108,15 +108,15 @@ impl Rule {
         Ok(())
     }
 
-    pub fn validateExpiration(&self) -> Result<()> {
+    pub(crate) fn validateExpiration(&self) -> Result<()> {
         self.Expiration.Validate()
     }
 
-    pub fn validateNoncurrentExpiration(&self) -> Result<()> {
+    pub(crate) fn validateNoncurrentExpiration(&self) -> Result<()> {
         self.NoncurrentVersionExpiration.Validate()
     }
 
-    pub fn validatePrefixAndFilter(&self) -> Result<()> {
+    pub(crate) fn validatePrefixAndFilter(&self) -> Result<()> {
         // In the now deprecated PutBucketLifecycle API, Rule had a mandatory Prefix element and there existed no Filter field.
         // See https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketLifecycle.html
         // In the newer PutBucketLifecycleConfiguration API, Rule has a prefix field that is deprecated, and there exists an optional
@@ -137,11 +137,11 @@ impl Rule {
         Ok(())
     }
 
-    pub fn validateTransition(&self) -> Result<()> {
+    pub(crate) fn validateTransition(&self) -> Result<()> {
         self.Transition.Validate()
     }
 
-    pub fn validateNoncurrentTransition(&self) -> Result<()> {
+    pub(crate) fn validateNoncurrentTransition(&self) -> Result<()> {
         self.NoncurrentVersionTransition.Validate()
     }
 

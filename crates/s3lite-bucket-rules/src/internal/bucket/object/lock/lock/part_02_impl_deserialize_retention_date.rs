@@ -39,7 +39,7 @@ impl std::fmt::Display for ObjectRetention {
 }
 
 // Maximum 4KiB size per object retention config.
-pub const maxObjectRetentionSize: u64 = 1 << 12;
+pub(crate) const maxObjectRetentionSize: u64 = 1 << 12;
 
 /// ParseObjectRetention constructs ObjectRetention struct from xml input
 /// Go returns (&ret, err) even on error; here the Err side carries only the error.
@@ -139,7 +139,7 @@ pub fn ParseObjectLockRetentionHeaders(h: &http::HeaderMap, allowPastRetainDate:
     Ok((rmode, RetentionDate { Time: Some(retDate) }))
 }
 
-pub fn lookupMetaFold(meta: &HashMap<String, String>, key: &str) -> (String, bool) {
+pub(crate) fn lookupMetaFold(meta: &HashMap<String, String>, key: &str) -> (String, bool) {
     if let Some(v) = meta.get(&key.to_lowercase()) {
         return (v.clone(), true);
     }

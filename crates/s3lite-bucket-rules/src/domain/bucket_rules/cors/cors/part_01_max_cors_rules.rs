@@ -13,17 +13,17 @@ use std::io::{BufReader, Read};
 // its validation, and origin/method/header matching helpers.
 
 /// maxCORSRules is the maximum number of rules allowed per bucket (AWS S3 limit).
-pub const maxCORSRules: usize = 100;
+pub(crate) const maxCORSRules: usize = 100;
 
 /// maxCORSRuleIDLen is the maximum length of a CORSRule <ID> (AWS S3 limit).
-pub const maxCORSRuleIDLen: usize = 255;
+pub(crate) const maxCORSRuleIDLen: usize = 255;
 
 /// maxCORSMaxAgeSeconds is the largest value representable by the int32
 /// MaxAgeSeconds shape used by the S3 API model.
-pub const maxCORSMaxAgeSeconds: i64 = (1i64 << 31) - 1;
+pub(crate) const maxCORSMaxAgeSeconds: i64 = (1i64 << 31) - 1;
 
 /// supportedMethods are the HTTP methods permitted in an AllowedMethod element.
-pub fn supportedMethods(m: &str) -> bool {
+pub(crate) fn supportedMethods(m: &str) -> bool {
     matches!(m, "GET" | "PUT" | "HEAD" | "POST" | "DELETE")
 }
 
@@ -65,12 +65,12 @@ pub struct Rule {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct corsXMLUnknown {
+pub(crate) struct corsXMLUnknown {
     pub XMLName: xml_Name,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct corsXMLValue {
+pub(crate) struct corsXMLValue {
     pub Text: String,                 // `xml:",chardata"`
     pub Unknown: Vec<corsXMLUnknown>, // `xml:",any"`
 }
@@ -78,13 +78,13 @@ pub struct corsXMLValue {
 #[derive(Debug, Clone, Default)]
 pub struct configXML {
     pub XMLName: xml_Name,            // `xml:"CORSConfiguration"`
-    pub CORSRules: Vec<ruleXML>,      // `xml:"CORSRule"`
+    pub(crate) CORSRules: Vec<ruleXML>,      // `xml:"CORSRule"`
     pub Text: String,                 // `xml:",chardata"`
-    pub Unknown: Vec<corsXMLUnknown>, // `xml:",any"`
+    pub(crate) Unknown: Vec<corsXMLUnknown>, // `xml:",any"`
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct ruleXML {
+pub(crate) struct ruleXML {
     pub ID: Vec<corsXMLValue>,             // `xml:"ID"`
     pub AllowedHeaders: Vec<corsXMLValue>, // `xml:"AllowedHeader"`
     pub AllowedMethods: Vec<corsXMLValue>, // `xml:"AllowedMethod"`
@@ -308,7 +308,7 @@ fn check_rule_xml(parsed: &ruleXML) -> Result<()> {
     Ok(())
 }
 
-pub fn parseCORSRuleXML(parsed: &ruleXML) -> Result<Rule> {
+pub(crate) fn parseCORSRuleXML(parsed: &ruleXML) -> Result<Rule> {
     check_rule_xml(parsed)?;
 
     let mut rule = Rule::default();
@@ -331,7 +331,7 @@ pub fn parseCORSRuleXML(parsed: &ruleXML) -> Result<Rule> {
     Ok(rule)
 }
 
-pub fn corsXMLTexts(name: &str, values: &[corsXMLValue]) -> Result<Vec<String>> {
+pub(crate) fn corsXMLTexts(name: &str, values: &[corsXMLValue]) -> Result<Vec<String>> {
     let mut result = Vec::with_capacity(values.len());
     for i in 0..values.len() {
         let value = corsXMLText(name, &values[i])?;
@@ -340,7 +340,7 @@ pub fn corsXMLTexts(name: &str, values: &[corsXMLValue]) -> Result<Vec<String>> 
     Ok(result)
 }
 
-pub fn corsXMLText(name: &str, value: &corsXMLValue) -> Result<String> {
+pub(crate) fn corsXMLText(name: &str, value: &corsXMLValue) -> Result<String> {
     if value.Unknown.len() > 0 {
         return Err(anyhow!(
             "element <{}> must not contain child element <{}>",

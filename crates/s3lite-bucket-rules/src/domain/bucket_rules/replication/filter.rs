@@ -54,7 +54,7 @@ impl Filter {
 
     /// TestTags tests if the object tags satisfy the Filter tags requirement,
     /// it returns true if there is no tags in the underlying Filter.
-    pub fn TestTags(&mut self, userTags: &str) -> bool {
+    pub(crate) fn TestTags(&mut self, userTags: &str) -> bool {
         let f = self;
         let cachedTags = f.cachedTags.get_or_insert_with(|| tag_map(&f.And.Tags, &f.Tag));
 
@@ -112,7 +112,7 @@ impl Serialize for Filter {
 
 // Failures of the replication rule filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicationFilterError {
+pub(crate) enum ReplicationFilterError {
     #[error("Filter must have exactly one of Prefix, Tag, or And specified")]
     InvalidFilter,
 }

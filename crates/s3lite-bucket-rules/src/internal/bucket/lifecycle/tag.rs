@@ -16,17 +16,17 @@ pub struct Tag {
     pub Value: String,     // `xml:"Value,omitempty"`
 }
 
-pub fn errInvalidTagKey() -> anyhow::Error {
+pub(crate) fn errInvalidTagKey() -> anyhow::Error {
     Errorf("The TagKey you have provided is invalid".to_string())
 }
-pub fn errInvalidTagValue() -> anyhow::Error {
+pub(crate) fn errInvalidTagValue() -> anyhow::Error {
     Errorf("The TagValue you have provided is invalid".to_string())
 }
 
-pub fn errDuplicatedXMLTag() -> anyhow::Error {
+pub(crate) fn errDuplicatedXMLTag() -> anyhow::Error {
     Errorf("duplicated XML Tag".to_string())
 }
-pub fn errUnknownXMLTag() -> anyhow::Error {
+pub(crate) fn errUnknownXMLTag() -> anyhow::Error {
     Errorf("unknown XML Tag".to_string())
 }
 

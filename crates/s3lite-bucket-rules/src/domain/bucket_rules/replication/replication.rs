@@ -19,7 +19,7 @@ pub struct Config {
 }
 
 // Maximum 2MiB size per replication config.
-pub const maxReplicationConfigSize: u64 = 2 << 20;
+pub(crate) const maxReplicationConfigSize: u64 = 2 << 20;
 
 /// ParseConfig parses ReplicationConfiguration from xml
 pub fn ParseConfig(reader: &mut dyn std::io::Read) -> Result<Config> {
@@ -304,7 +304,7 @@ fn sort_rules_by_priority(rules: &mut Vec<Rule>) {
 
 // Failures of a replication configuration as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicationConfigError {
+pub(crate) enum ReplicationConfigError {
     #[error("Replication configuration allows a maximum of 1000 rules")]
     ReplicationTooManyRules,
     #[error("Replication configuration should have at least one rule")]

@@ -48,7 +48,7 @@ pub struct DeleteReplication {
 
 /// type deleteReplication DeleteReplication (sub-type without the custom UnmarshalXML)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct deleteReplication {
+pub(crate) struct deleteReplication {
     #[serde(rename = "Status", default)]
     pub Status: Status,
 }
@@ -102,7 +102,7 @@ pub struct ExistingObjectReplication {
 
 /// type existingObjectReplication ExistingObjectReplication (sub-type without the custom UnmarshalXML)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct existingObjectReplication {
+pub(crate) struct existingObjectReplication {
     #[serde(rename = "Status", default)]
     pub Status: Status,
 }
@@ -175,7 +175,7 @@ pub struct Rule {
 
 impl Rule {
     /// validateID - checks if ID is valid or not.
-    pub fn validateID(&self) -> Result<()> {
+    pub(crate) fn validateID(&self) -> Result<()> {
         // cannot be longer than 255 characters
         if self.ID.len() > 255 {
             return Err(errClone(&ReplicationRuleError::InvalidRuleID));
@@ -184,7 +184,7 @@ impl Rule {
     }
 
     /// validateStatus - checks if status is valid or not.
-    pub fn validateStatus(&self) -> Result<()> {
+    pub(crate) fn validateStatus(&self) -> Result<()> {
         let r = self;
         // Status can't be empty
         if r.Status.len() == 0 {
@@ -198,7 +198,7 @@ impl Rule {
         Ok(())
     }
 
-    pub fn validateFilter(&self) -> Result<()> {
+    pub(crate) fn validateFilter(&self) -> Result<()> {
         self.Filter.Validate()
     }
 
@@ -252,7 +252,7 @@ impl Rule {
 
     /// MetadataReplicate  returns true if object is not a replica or in the case of replicas,
     /// replica modification sync is enabled.
-    pub fn MetadataReplicate(&self, obj: &ObjectOpts) -> bool {
+    pub(crate) fn MetadataReplicate(&self, obj: &ObjectOpts) -> bool {
         let r = self;
         if !obj.Replica {
             return true;
@@ -263,7 +263,7 @@ impl Rule {
 
 // Failures of one replication rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicationRuleError {
+pub(crate) enum ReplicationRuleError {
     #[error("ID must be less than 255 characters")]
     InvalidRuleID,
     #[error("Status should not be empty")]

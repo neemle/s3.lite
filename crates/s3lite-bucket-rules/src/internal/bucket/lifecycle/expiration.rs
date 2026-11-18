@@ -10,22 +10,22 @@ use chrono::{DateTime, Utc, Timelike};
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub fn errLifecycleInvalidDate() -> anyhow::Error {
+pub(crate) fn errLifecycleInvalidDate() -> anyhow::Error {
     Errorf("Date must be provided in ISO 8601 format".to_string())
 }
-pub fn errLifecycleInvalidDays() -> anyhow::Error {
+pub(crate) fn errLifecycleInvalidDays() -> anyhow::Error {
     Errorf("Days must be positive integer when used with Expiration".to_string())
 }
-pub fn errLifecycleInvalidExpiration() -> anyhow::Error {
+pub(crate) fn errLifecycleInvalidExpiration() -> anyhow::Error {
     Errorf("Exactly one of Days (positive integer) or Date (positive ISO 8601 format) should be present inside Expiration.".to_string())
 }
-pub fn errLifecycleInvalidDeleteMarker() -> anyhow::Error {
+pub(crate) fn errLifecycleInvalidDeleteMarker() -> anyhow::Error {
     Errorf("Delete marker cannot be specified with Days or Date in a Lifecycle Expiration Policy".to_string())
 }
-pub fn errLifecycleDateNotMidnight() -> anyhow::Error {
+pub(crate) fn errLifecycleDateNotMidnight() -> anyhow::Error {
     Errorf("'Date' must be at midnight GMT".to_string())
 }
-pub fn errLifecycleInvalidDeleteAll() -> anyhow::Error {
+pub(crate) fn errLifecycleInvalidDeleteAll() -> anyhow::Error {
     Errorf("Days (positive integer) should be present inside Expiration with ExpiredObjectAllVersions.".to_string())
 }
 
@@ -61,7 +61,7 @@ impl xml_Marshaler for ExpirationDays {
 /// ExpirationDate is a embedded type containing time.Time to unmarshal
 /// Date in Expiration
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ExpirationDate {
+pub(crate) struct ExpirationDate {
     pub Time: Timestamp,
 }
 
@@ -116,7 +116,7 @@ impl xml_Marshaler for ExpirationDate {
 
 /// ExpireDeleteMarker represents value of ExpiredObjectDeleteMarker field in Expiration XML element.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ExpireDeleteMarker {
+pub(crate) struct ExpireDeleteMarker {
     pub Boolean: Boolean, // embedded
 }
 
@@ -158,8 +158,8 @@ pub struct Boolean {
 pub struct Expiration {
     pub XMLName: xml_Name,                // `xml:"Expiration"`
     pub Days: ExpirationDays,             // `xml:"Days,omitempty"`
-    pub Date: ExpirationDate,             // `xml:"Date,omitempty"`
-    pub DeleteMarker: ExpireDeleteMarker, // `xml:"ExpiredObjectDeleteMarker"`
+    pub(crate) Date: ExpirationDate,             // `xml:"Date,omitempty"`
+    pub(crate) DeleteMarker: ExpireDeleteMarker, // `xml:"ExpiredObjectDeleteMarker"`
     // Indicates whether s3.lite will remove all versions. If set to true, all versions will be deleted;
     // if set to false the policy takes no action. This action uses the Days/Date to expire objects.
     // This check is verified for latest version of the object.
@@ -258,12 +258,12 @@ impl Expiration {
     }
 
     /// IsDaysNull returns true if days field is null
-    pub fn IsDaysNull(&self) -> bool {
+    pub(crate) fn IsDaysNull(&self) -> bool {
         self.Days == ExpirationDays(0)
     }
 
     /// IsDateNull returns true if date field is null
-    pub fn IsDateNull(&self) -> bool {
+    pub(crate) fn IsDateNull(&self) -> bool {
         self.Date.IsZero()
     }
 

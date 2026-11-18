@@ -31,7 +31,7 @@ enum Predicate {
     SizeLessThan,
 }
 
-pub fn errInvalidFilter() -> anyhow::Error {
+pub(crate) fn errInvalidFilter() -> anyhow::Error {
     Errorf("Filter must have exactly one of Prefix, Tag, or And specified".to_string())
 }
 
@@ -199,7 +199,7 @@ impl Filter {
 
     /// TestTags tests if the object tags satisfy the Filter tags requirement,
     /// it returns true if there is no tags in the underlying Filter.
-    pub fn TestTags(&self, userTags: &str) -> bool {
+    pub(crate) fn TestTags(&self, userTags: &str) -> bool {
         let cachedTags = self.requiredTags();
 
         // This filter does not have any tags, always return true
@@ -221,7 +221,7 @@ impl Filter {
 
     /// BySize returns true if sz satisfies one of ObjectSizeGreaterThan,
     /// ObjectSizeLessThan predicates or a combination of them via And.
-    pub fn BySize(&self, sz: i64) -> bool {
+    pub(crate) fn BySize(&self, sz: i64) -> bool {
         let f = self;
         if f.ObjectSizeGreaterThan > 0 && sz <= f.ObjectSizeGreaterThan {
             return false;

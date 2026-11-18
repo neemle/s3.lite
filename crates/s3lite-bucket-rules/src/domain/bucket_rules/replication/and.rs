@@ -34,7 +34,7 @@ impl And {
     }
 
     /// ContainsDuplicateTag - returns true if duplicate keys are present in And
-    pub fn ContainsDuplicateTag(&self) -> bool {
+    pub(crate) fn ContainsDuplicateTag(&self) -> bool {
         let mut x: HashSet<String> = HashSet::with_capacity(self.Tags.len());
 
         for t in self.Tags.iter() {
@@ -50,7 +50,7 @@ impl And {
 
 // Failures of the replication filter `And` element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicationAndError {
+pub(crate) enum ReplicationAndError {
     #[error("Duplicate Tag Keys are not allowed")]
     DuplicateTagKey,
 }

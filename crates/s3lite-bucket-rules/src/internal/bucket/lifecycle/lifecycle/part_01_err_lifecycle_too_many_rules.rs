@@ -16,19 +16,19 @@ use crate::internal::bucket::replication;
 
 
 
-pub fn errLifecycleTooManyRules() -> anyhow::Error {
+pub(crate) fn errLifecycleTooManyRules() -> anyhow::Error {
     Errorf("Lifecycle configuration allows a maximum of 1000 rules".to_string())
 }
-pub fn errLifecycleNoRule() -> anyhow::Error {
+pub(crate) fn errLifecycleNoRule() -> anyhow::Error {
     Errorf("Lifecycle configuration should have at least one rule".to_string())
 }
-pub fn errLifecycleDuplicateID() -> anyhow::Error {
+pub(crate) fn errLifecycleDuplicateID() -> anyhow::Error {
     Errorf("Rule ID must be unique. Found same ID for more than one rule".to_string())
 }
-pub fn errXMLNotWellFormed() -> anyhow::Error {
+pub(crate) fn errXMLNotWellFormed() -> anyhow::Error {
     Errorf("The XML you provided was not well-formed or did not validate against our published schema".to_string())
 }
-pub fn errLifecycleBucketLocked() -> anyhow::Error {
+pub(crate) fn errLifecycleBucketLocked() -> anyhow::Error {
     Errorf("ExpiredObjectAllVersions element and DelMarkerExpiration action cannot be used on an object locked bucket".to_string())
 }
 
@@ -285,7 +285,7 @@ impl Lifecycle {
     }
 
     /// FilterRules returns the rules filtered by the status, prefix and tags
-    pub fn FilterRules(&self, obj: &ObjectOpts) -> Vec<Rule> {
+    pub(crate) fn FilterRules(&self, obj: &ObjectOpts) -> Vec<Rule> {
         if obj.Name == "" {
             return Vec::new();
         }

@@ -14,7 +14,7 @@ use crate::internal::http as xhttp;
 /// AES256 is used with SSE-S3
 pub const AES256: &str = "AES256";
 /// AWSKms is used with SSE-KMS
-pub const AWSKms: &str = "aws:kms";
+pub(crate) const AWSKms: &str = "aws:kms";
 
 /// Algorithm - represents valid SSE algorithms supported; currently only AES256 is supported
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,7 +54,7 @@ impl Serialize for Algorithm {
 
 /// EncryptionAction - for ApplyServerSideEncryptionByDefault XML tag
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct EncryptionAction {
+pub(crate) struct EncryptionAction {
     #[serde(rename = "SSEAlgorithm", default, skip_serializing_if = "algo_is_empty")]
     pub Algorithm: Algorithm,
     #[serde(rename = "KMSMasterKeyID", default, skip_serializing_if = "String::is_empty")]
@@ -69,10 +69,10 @@ fn algo_is_empty(a: &Algorithm) -> bool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Rule {
     #[serde(rename = "ApplyServerSideEncryptionByDefault", default)]
-    pub DefaultEncryptionAction: EncryptionAction,
+    pub(crate) DefaultEncryptionAction: EncryptionAction,
 }
 
-pub const xmlNS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
+pub(crate) const xmlNS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 /// BucketSSEConfig - represents default bucket encryption configuration
 // XMLName `ServerSideEncryptionConfiguration`: the root element name written to .minio.sys (Go cannot load any other)
