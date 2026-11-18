@@ -262,13 +262,6 @@ impl headerRewriter {
     }
 }
 
-pub fn forwardedPort(req: Option<&http::Request<Bytes>>) -> String {
-    match req {
-        None => String::new(),
-        Some(r) => forwardedPortOf(&viewOf(r, &peerOf(r))),
-    }
-}
-
 fn forwardedPortOf(req: &SourceReq<'_>) -> String {
     if let Some((_, port)) = net_SplitHostPort(&reqHost(req))
         && port != "" {

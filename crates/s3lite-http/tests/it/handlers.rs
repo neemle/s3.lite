@@ -348,15 +348,6 @@ async fn a_custom_error_handler_decides_the_answer() {
 }
 
 #[test]
-fn forwarded_port_prefers_the_host_port_then_the_scheme_default() {
-    let with_port = http::Request::builder().uri("http://example.com:9000/x").body(Bytes::new()).unwrap();
-    assert_eq!(h::forwardedPort(Some(&with_port)), "9000");
-    let plain = http::Request::builder().uri("http://example.com/x").body(Bytes::new()).unwrap();
-    assert_eq!(h::forwardedPort(Some(&plain)), "80");
-    assert_eq!(h::forwardedPort(None), "");
-}
-
-#[test]
 fn ipv6_zones_are_dropped_from_client_addresses() {
     assert_eq!(h::ipv6fix("fe80::1%eth0"), "fe80::1");
     assert_eq!(h::ipv6fix("10.0.0.1"), "10.0.0.1");

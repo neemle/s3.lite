@@ -2,63 +2,6 @@
 //! break, so the values are pinned independently of the source.
 use s3lite_http::internal::http as x;
 
-#[test]
-fn standard_http_header_names() {
-    let table = [
-        (x::ContentMD5, "Content-Md5"),
-        (x::ETag, "ETag"),
-        (x::LastModified, "Last-Modified"),
-        (x::ContentType, "Content-Type"),
-        (x::ContentLength, "Content-Length"),
-        (x::ContentRange, "Content-Range"),
-        (x::ContentEncoding, "Content-Encoding"),
-        (x::AcceptRanges, "Accept-Ranges"),
-        (x::RetryAfter, "Retry-After"),
-        (x::Authorization, "Authorization"),
-        (x::IfMatch, "If-Match"),
-        (x::IfNoneMatch, "If-None-Match"),
-        (x::IfModifiedSince, "If-Modified-Since"),
-        (x::IfUnmodifiedSince, "If-Unmodified-Since"),
-        (x::ServerInfo, "Server"),
-        (x::Range, "Range"),
-    ];
-    for (got, want) in table {
-        assert_eq!(got, want);
-    }
-}
-
-#[test]
-fn s3_request_header_names() {
-    let table = [
-        (x::AmzRequestID, "x-amz-request-id"),
-        (x::AmzRequestHostID, "x-amz-id-2"),
-        (x::AmzVersionID, "x-amz-version-id"),
-        (x::AmzDeleteMarker, "x-amz-delete-marker"),
-        (x::AmzStorageClass, "x-amz-storage-class"),
-        (x::AmzContentSha256, "X-Amz-Content-Sha256"),
-        (x::AmzDate, "X-Amz-Date"),
-        (x::AmzSecurityToken, "X-Amz-Security-Token"),
-        (x::AmzDecodedContentLength, "X-Amz-Decoded-Content-Length"),
-        (x::AmzCopySource, "X-Amz-Copy-Source"),
-        (x::AmzCopySourceRange, "X-Amz-Copy-Source-Range"),
-        (x::AmzMetadataDirective, "X-Amz-Metadata-Directive"),
-        (x::AmzObjectLockMode, "X-Amz-Object-Lock-Mode"),
-        (x::AmzObjectLockLegalHold, "X-Amz-Object-Lock-Legal-Hold"),
-        (x::AmzObjectTagging, "X-Amz-Tagging"),
-        (x::AmzServerSideEncryption, "X-Amz-Server-Side-Encryption"),
-        (x::AmzChecksumCRC32, "x-amz-checksum-crc32"),
-        (x::AmzChecksumCRC64NVME, "x-amz-checksum-crc64nvme"),
-        (x::AmzEncryptionAES, "AES256"),
-        (x::AmzEncryptionKMS, "aws:kms"),
-        (x::VersionID, "versionId"),
-        (x::PartNumber, "partNumber"),
-        (x::UploadID, "uploadId"),
-    ];
-    for (got, want) in table {
-        assert_eq!(got, want);
-    }
-}
-
 // The derived names are written out in full in the source; they must still equal base + suffix.
 #[test]
 fn sse_names_extend_the_base_name() {

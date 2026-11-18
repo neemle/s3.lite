@@ -25,9 +25,6 @@ pub const Action: &str = "Action";
 pub const Range: &str = "Range";
 
 
-// Standard S3 HTTP request constants
-pub const IfModifiedSince: &str = "If-Modified-Since";
-pub const IfUnmodifiedSince: &str = "If-Unmodified-Since";
 pub const IfMatch: &str = "If-Match";
 pub const IfNoneMatch: &str = "If-None-Match";
 
@@ -83,7 +80,6 @@ pub const AmzContentSha256: &str = "X-Amz-Content-Sha256";
 pub const AmzDate: &str = "X-Amz-Date";
 pub const AmzCredential: &str = "X-Amz-Credential";
 pub const AmzSecurityToken: &str = "X-Amz-Security-Token";
-pub const AmzDecodedContentLength: &str = "X-Amz-Decoded-Content-Length";
 pub const AmzTrailer: &str = "X-Amz-Trailer";
 
 pub const AmzMetaUnencryptedContentLength: &str = "X-Amz-Meta-X-Amz-Unencrypted-Content-Length";
