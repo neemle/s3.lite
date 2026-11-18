@@ -360,3 +360,71 @@ fn a_member_is_allowed_by_the_revocation_of_the_user_and_the_boundary_of_the_gro
     record.revoked_before = middle;
     assert_eq!(cache.effective_group_members(&record), vec!["alice"]);
 }
+
+// ----------------------------------------------------------------------------------------------------------------
+// a store that fails: the error of every load reaches the caller
+// ----------------------------------------------------------------------------------------------------------------
+fn offline() -> anyhow::Error {
+    anyhow::anyhow!("storage offline")
+}
+
+#[tokio::test]
+async fn a_load_that_fails_is_the_error_of_the_policy_lookup_wherever_the_lookup_loads() {
+    // an internal user whose own mapping is not cached
+    let loader = FakeLoader { sys: SRV_USERS_SYS_TYPE.to_string(), fail_with: Some(offline), ..Default::default() };
+    let mut cache = with_index();
+    cache.iam_users_map.insert("bob".to_string(), user("bob"));
+    assert!(cache.policy_db_get(&loader, "bob", false, false).await.unwrap_err().to_string().contains("storage offline"));
+
+    // an internal user of a group (by the credentials) whose mapping is not cached
+    let mut grouped = user("alice");
+    grouped.credentials.groups = vec!["devs".to_string()];
+    cache.iam_users_map.insert("alice".to_string(), grouped);
+    cache.iam_user_policy_map.insert("alice".to_string(), new_mapped_policy("readonly"));
+    cache.iam_groups_map.insert("devs".to_string(), group(&["alice"]));
+    assert!(cache.policy_db_get(&loader, "alice", false, false).await.unwrap_err().to_string().contains("storage offline"));
+
+    // an LDAP user
+    let ldap = FakeLoader { sys: LDAP_USERS_SYS_TYPE.to_string(), fail_with: Some(offline), ..Default::default() };
+    assert!(cache.policy_db_get(&ldap, "uid=bob", false, false).await.unwrap_err().to_string().contains("storage offline"));
+
+    // a user of the memberships of the cache whose group mapping is not cached
+    let mut members = with_index();
+    members.iam_users_map.insert("carol".to_string(), user("carol"));
+    members.iam_user_policy_map.insert("carol".to_string(), new_mapped_policy("readonly"));
+    members.iam_groups_map.insert("ops".to_string(), group(&["carol"]));
+    members.build_user_group_memberships();
+    assert!(members.policy_db_get(&loader, "carol", false, false).await.unwrap_err().to_string().contains("storage offline"));
+}
+
+#[tokio::test]
+async fn the_sts_mapping_of_a_parent_user_that_cannot_be_loaded_is_an_error_too() {
+    let loader = FakeLoader { sys: SRV_USERS_SYS_TYPE.to_string(), fail_sts: true, ..Default::default() };
+    let mut cache = with_index();
+    cache.iam_users_map.insert("dave".to_string(), user("dave"));
+    let error = cache.policy_db_get(&loader, "dave", false, false).await.unwrap_err();
+    assert!(error.to_string().contains("sts store offline"), "{error}");
+}
+
+#[tokio::test]
+async fn a_ldap_user_in_a_group_of_the_cache_gets_the_policies_of_the_group() {
+    let mut loader = FakeLoader { sys: LDAP_USERS_SYS_TYPE.to_string(), ..Default::default() };
+    loader.sts_policies.insert("uid=bob".to_string(), new_mapped_policy("readonly"));
+    let mut cache = with_index();
+    let mut off = group(&["uid=bob"]);
+    off.status = STATUS_DISABLED.to_string();
+    cache.iam_groups_map.insert("devs".to_string(), off);
+    cache.iam_group_policy_map.insert("devs".to_string(), new_mapped_policy("readwrite"));
+    cache.build_user_group_memberships();
+    let (mut policies, _) = cache.policy_db_get(&loader, "uid=bob", false, false).await.unwrap();
+    policies.sort();
+    assert_eq!(policies, vec!["readonly", "readwrite"], "under LDAP the status of a group is not looked at");
+}
+
+#[test]
+fn a_member_whose_user_was_deleted_is_no_member() {
+    let mut cache = cache_with_users(&["gone", "kept"]);
+    cache.revisions = Some(Arc::new(Default::default()));
+    cache.revisions.as_ref().unwrap().observe(&get_user_identity_path("gone", REG_USER), &tombstone());
+    assert_eq!(cache.effective_group_members(&group(&["gone", "kept"])), vec!["kept"]);
+}

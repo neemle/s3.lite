@@ -244,3 +244,11 @@ fn each_missing_part_of_the_identity_makes_update_prepare_ask_the_drive() {
         assert_eq!((tracker.pool_index, tracker.set_index, tracker.disk_index), (0, 1, 2), "case {broken}");
     }
 }
+
+#[tokio::test]
+async fn a_drive_that_cannot_tell_its_id_cannot_load_a_tracker() {
+    let d = drive();
+    *d.id_error.lock().unwrap() = Some("drive is gone".to_string());
+    let error = load_healing_tracker(&ctx(), Some(d as Arc<dyn StorageAPI>), &sys()).await.err().unwrap();
+    assert!(error.to_string().contains("drive is gone"), "{error}");
+}
