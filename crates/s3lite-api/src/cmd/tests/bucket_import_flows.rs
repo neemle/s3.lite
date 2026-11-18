@@ -172,7 +172,7 @@ async fn an_encryption_config_names_a_key_the_kms_has_or_the_import_says_why_not
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_import_into_buckets_that_are_not_loaded_reports_each_storage_call_that_fails() {
+async fn an_import_into_buckets_that_are_not_resident_reports_each_storage_call_that_fails() {
     let server = TestServer::start("meta-import-cold").await;
     let objects = FaultyObjects::install(server.app);
     let lifecycle = format!(r#"<LifecycleConfiguration xmlns="{S3_NS}"><Rule><ID>expire</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>"#);
@@ -180,9 +180,6 @@ async fn an_import_into_buckets_that_are_not_loaded_reports_each_storage_call_th
     let make_cold_bucket = || async {
         let bucket = format!("cold{}", round.fetch_add(1, Ordering::SeqCst));
         server.make_bucket(&bucket).await;
-        let meta = server.objects().sys_dirs().meta().to_string();
-        let file = format!("buckets/{bucket}/.metadata.bin");
-        let _ = ObjectLayer::delete_object(&*server.objects(), &s3lite_ctx::Ctx::background(), &meta, &file, ObjectOptions::default()).await;
         server.app.buckets.bucket_metadata_sys.remove_entries(&[bucket]);
     };
     let statuses = objects
@@ -196,6 +193,10 @@ async fn an_import_into_buckets_that_are_not_loaded_reports_each_storage_call_th
     assert!(statuses.len() > 5 && statuses.iter().all(|status| *status == 200), "{statuses:?}");
 }
 
+fn bucket_error(report: &super::server::Reply, bucket: &str) -> String {
+    report.json()["buckets"][bucket]["error"].as_str().unwrap_or_default().to_string()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bucket_whose_metadata_lock_cannot_be_taken_imports_nothing() {
     let server = TestServer::start("meta-import-lock-refused").await;
@@ -203,4 +204,35 @@ async fn a_bucket_whose_metadata_lock_cannot_be_taken_imports_nothing() {
     FaultyObjects::install(server.app).refuse_locks();
     let report = import(&server, &[("busy/quota.json", QUOTA.to_string())]).await;
     assert!(report.json()["buckets"]["busy"]["error"].as_str().is_some_and(|error| error.contains("injected failure of the lock")), "{}", report.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_whose_metadata_is_lost_under_the_lock_is_stamped_with_its_creation_time() {
+    let server = TestServer::start("meta-import-lost").await;
+    server.make_bucket("lost").await;
+    let objects = server.objects();
+    let meta = objects.sys_dirs().meta().to_string();
+    // the metadata file of the bucket goes when the import asks for the lock of the metadata, as when another node deletes it
+    let lose_the_file = move |_bucket: &str| {
+        let objects = objects.clone();
+        let meta = meta.clone();
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async move {
+                // the file is gone already when an import has failed before it saved the metadata
+                let _ = ObjectLayer::delete_object(&*objects, &s3lite_ctx::Ctx::background(), &meta, "buckets/lost/.metadata.bin", ObjectOptions::default()).await;
+            })
+        });
+    };
+    let hook: Box<dyn Fn(&str) + Send + Sync> = Box::new(lose_the_file);
+    server.app.buckets.lock_bucket_metadata_acquire_hook.store(Some(Arc::new(hook)));
+    let faulty = FaultyObjects::install(server.app);
+    faulty.fail("get_bucket_info");
+    let unknown = import(&server, &[("lost/quota.json", QUOTA.to_string())]).await;
+    assert!(!bucket_error(&unknown, "lost").is_empty(), "the creation time of the bucket is unknown: {}", unknown.text());
+    faulty.heal("get_bucket_info");
+    let stamped = import(&server, &[("lost/quota.json", QUOTA.to_string())]).await;
+    accepted(&stamped, "lost", "quota");
+    server.app.buckets.lock_bucket_metadata_acquire_hook.store(None);
+    let disk = server.app.buckets.bucket_metadata_sys.get_config_from_disk(&s3lite_ctx::Ctx::background(), "lost").await.expect("the metadata was written again");
+    assert!(!disk.created.is_zero(), "the metadata carries the creation time of the bucket");
 }
