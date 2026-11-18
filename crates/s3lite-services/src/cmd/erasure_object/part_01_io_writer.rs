@@ -11,10 +11,6 @@ use super::*;
 // `s3lite_time::Timestamp::default()`.
 pub(crate) type ObjectInfoGetFn = GetObjectInfoFn;
 
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 // The object info reader of an erasure set as a func value.
 pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
     let erasure_objects = erasure_objects.clone();
@@ -254,7 +250,7 @@ impl MetadataCopy<'_> {
     async fn write_metadata(&mut self, mut source: SourceMetadata, version_id: &str) -> Result<ObjectInfo> {
         let spec = &mut self.spec;
         // We only preserve modTime if dstOpts.MTime is true; in all other cases mtime is latest.
-        let mod_time = if timestamp_is_zero(&spec.dst_opts.m_time) { utc_now() } else { spec.dst_opts.m_time };
+        let mod_time = if spec.dst_opts.m_time.is_zero() { utc_now() } else { spec.dst_opts.m_time };
         // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
         let etag = spec.src_info.e_tag.clone();
         spec.src_info.user_defined.insert("etag".to_string(), etag);

@@ -16,6 +16,9 @@ check   fails (exit 1) when, for a crate with a baseline: a metric's covered rat
         gap to 100%.  `branches` is 0/0 on stable rustc (llvm branch coverage needs nightly): reported as n/a and only
         an error under --require-branches.
 update  writes the baseline from a measurement; refuses to lower it unless --force.
+update-files  merges the measurement of the files that match --match into the per-file entries of the baseline (the
+        crate totals are the sums of the entries), refuses to lower an entry unless --force; --gate puts the matching files
+        that are at 100% into `gated_files`, which `check` then holds at 100% lines, functions, regions and branches.
 gate    switches a crate to gate=100 (only when its baseline is already 100%, unless --force) or back (off).
 status  one line per crate: percentages, uncovered counts, GATE=100 flag; crates of the map without a baseline.
 attribute  per-crate totals of a whole-crate measurement (what update would write).
@@ -147,6 +150,8 @@ def kind_doc(k):
 
 def make_baseline(crate, totals, per_file, old=None, tool="", mode="", exempt=None, scans=(0, 0)):
     doc = {"schema": SCHEMA, "crate": crate, "gate": (old or {}).get("gate")}
+    if (old or {}).get("gated_files"):
+        doc["gated_files"] = old["gated_files"]
     for k in KINDS:
         doc[k] = kind_doc(totals[k])
     doc["files"] = {rel: {k: [kinds[k]["covered"], kinds[k]["total"]] for k in FILE_KINDS} for rel, kinds in sorted(per_file.items())}
@@ -208,6 +213,14 @@ def compare(base, totals, per_file, scans=None, require_branches=False):
             fails.append("new file %s below 100%% (%s)" % (rel, ", ".join("%s %d/%d" % (k, kinds[k]["covered"], kinds[k]["total"]) for k in low)))
     for rel in sorted(set(base_files) - set(per_file)):
         notes.append("file no longer measured: %s (removed? run update)" % rel)
+    for rel in base.get("gated_files", []):
+        kinds = per_file.get(rel)
+        if kinds is None:
+            fails.append("gated file %s is not measured" % rel)
+            continue
+        for k in FILE_KINDS:
+            if kinds[k]["covered"] < kinds[k]["total"]:
+                fails.append("gated file %s: %s %d of %d covered" % (rel, k, kinds[k]["covered"], kinds[k]["total"]))
     if scans is not None:
         for key, label, idx in (("inline_test_modules", "inline #[cfg(test)] mod blocks", 0), ("unwrap_expect", "unwrap()/expect() in production code", 1)):
             if key in base and scans[idx] > base[key]:
@@ -308,6 +321,53 @@ def cmd_update(args, out=sys.stdout):
     return 0
 
 
+def cmd_update_files(args, out=sys.stdout):
+    cmap = cov_lib.CrateMap.load(args.map)
+    files = cov_lib.read_export(args.json, args.repo_root)
+    old = load_baseline(args.baseline_dir, args.crate)
+    if old is None:
+        print("no baseline for %s: run update first" % args.crate, file=out)
+        return 2
+    exempt = [e["path"] for e in old.get("exempt", [])]
+    _, per_file = cov_lib.aggregate(files, cmap, args.crate, exempt)
+    wanted = re.compile(args.match)
+    doc = dict(old)
+    entries = dict(old.get("files", {}))
+    refused = []
+    for rel, kinds in sorted(per_file.items()):
+        if not wanted.search(rel):
+            continue
+        fresh = {k: [kinds[k]["covered"], kinds[k]["total"]] for k in FILE_KINDS}
+        before = entries.get(rel)
+        if before and not args.force:
+            lowered = [k for k in FILE_KINDS if (fresh[k][1] - fresh[k][0]) > (before[k][1] - before[k][0])]
+            if lowered:
+                refused.append("%s: uncovered rose in %s" % (rel, ", ".join(lowered)))
+                continue
+        entries[rel] = fresh
+    if refused:
+        print("refusing to lower entries (use --force):", file=out)
+        for line in refused:
+            print("  " + line, file=out)
+        return 1
+    doc["files"] = dict(sorted(entries.items()))
+    for k in KINDS:
+        covered = sum(entry[k][0] for entry in entries.values())
+        total = sum(entry[k][1] for entry in entries.values())
+        doc[k] = kind_doc({"covered": covered, "total": total})
+    if args.gate:
+        gated = set(doc.get("gated_files", []))
+        for rel in sorted(entries):
+            if wanted.search(rel) and all(entries[rel][k][0] == entries[rel][k][1] for k in FILE_KINDS):
+                gated.add(rel)
+        doc["gated_files"] = sorted(gated)
+    doc["measured"] = datetime.date.today().isoformat()
+    write_baseline(args.baseline_dir, doc)
+    matched = [rel for rel in entries if wanted.search(rel)]
+    print("wrote %s: %d entries merged, %d gated files" % (baseline_path(args.baseline_dir, args.crate), len(matched), len(doc.get("gated_files", []))), file=out)
+    return 0
+
+
 def cmd_gate(args, out=sys.stdout):
     base = load_baseline(args.baseline_dir, args.crate)
     if base is None:
@@ -377,6 +437,12 @@ def build_parser():
     u.add_argument("--exempt", action="append", help="PATH=REASON (repeatable; path stem excluded from the numbers)")
     u.add_argument("--tool", default="")
     u.add_argument("--mode", default="")
+    uf = sub.add_parser("update-files")
+    uf.add_argument("json")
+    uf.add_argument("--crate", required=True)
+    uf.add_argument("--match", required=True, help="regex over the repo-relative paths of the files to merge")
+    uf.add_argument("--gate", action="store_true")
+    uf.add_argument("--force", action="store_true")
     g = sub.add_parser("gate")
     g.add_argument("--crate", required=True)
     g.add_argument("value", choices=["100", "off"])
@@ -389,7 +455,7 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    fn = {"check": cmd_check, "update": cmd_update, "gate": cmd_gate, "status": cmd_status, "attribute": cmd_attribute}[args.cmd]
+    fn = {"check": cmd_check, "update": cmd_update, "update-files": cmd_update_files, "gate": cmd_gate, "status": cmd_status, "attribute": cmd_attribute}[args.cmd]
     return fn(args)
 
 

@@ -33,3 +33,7 @@ mod set_hashing;
 mod damaged;
 
 mod put_object;
+
+mod lock_state;
+
+mod object_layer_api;

@@ -362,7 +362,7 @@ impl<'a> ObjectDeletion<'a> {
             version_id: options.version_id.clone(),
             mark_deleted: mode.mark_delete,
             deleted: mode.delete_marker,
-            mod_time: if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time },
+            mod_time: if options.m_time.is_zero() { utc_now() } else { options.m_time },
             replication_state: options.delete_replication.clone(),
             transition_status: options.transition.status.clone(),
             expire_restored: options.transition.expire_restored,

@@ -59,7 +59,7 @@ impl ObjectQuorum {
         if !meta.is_valid() || !meta.erasure.equal(&self.file_info.erasure) {
             return false;
         }
-        if timestamp_is_zero(&self.mod_time) || self.mod_time == *TIME_SENTINEL {
+        if self.mod_time.is_zero() || self.mod_time == *TIME_SENTINEL {
             return !self.etag.is_empty() && self.file_info.metadata.get("etag").is_some_and(|etag| *etag == self.etag);
         }
         meta.mod_time == self.mod_time

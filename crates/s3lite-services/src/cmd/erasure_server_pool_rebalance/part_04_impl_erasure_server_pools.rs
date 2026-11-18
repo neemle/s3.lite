@@ -84,7 +84,7 @@ impl ErasureServerPools {
         {
             // z.rebalMu.Lock()
             let guard = self.rebal_meta.read();
-            if guard.as_ref().is_none_or(|meta| !rebal_time_is_zero(&meta.stopped_at)) {
+            if guard.as_ref().is_none_or(|meta| !meta.stopped_at.is_zero()) {
                 // rebalance not running, nothing to do
                 return;
             }

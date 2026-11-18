@@ -14,11 +14,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 // zero time.Time{}
 pub(super) fn time_zero() -> Timestamp {
     Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())

@@ -452,7 +452,7 @@ impl PutObject<'_> {
     fn fill_parts_metadata(&self, staged: &mut StagedObject, actual_size: i64) {
         let options = &self.options;
         let index_data = options.index_cb.as_ref().map(|callback| callback()).unwrap_or_default();
-        let mod_time = if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time };
+        let mod_time = if options.m_time.is_zero() { utc_now() } else { options.m_time };
         let inline = !staged.inline_buffers.is_empty();
         for (index, metadata) in staged.parts_metadata.iter_mut().enumerate() {
             if staged.online_disks[index].is_some() {

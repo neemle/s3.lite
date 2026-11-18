@@ -97,11 +97,6 @@ pub struct RebalanceMeta {
     pub pool_stats: Vec<Option<RebalanceStats>>, // Per-pool rebalance stats keyed by pool index
 }
 
-// Go time.Time zero value.
-pub(super) fn rebal_time_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 
 impl ErasureServerPools {
     pub async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
