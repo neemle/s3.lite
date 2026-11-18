@@ -27,7 +27,7 @@ impl Default for publicKeys {
 }
 
 impl publicKeys {
-    pub fn parseAndAdd(&self, b: impl std::io::Read) -> Result<()> {
+    pub(crate) fn parseAndAdd(&self, b: impl std::io::Read) -> Result<()> {
         let jwk: JWKS = serde_json::from_reader(b)?;
 
         for key in &jwk.Keys {
@@ -113,7 +113,7 @@ pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serd
 }
 
 pub const audClaim: &str = "aud";
-pub const azpClaim: &str = "azp";
+pub(crate) const azpClaim: &str = "azp";
 
 // newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.
 fn newJwtParser() -> jwtgo::Parser {
@@ -210,7 +210,7 @@ impl Config {
         checkAudience(claims, &pCfg.ClientID)
     }
 
-    pub async fn updateUserinfoClaims(&self, arn: arn::ARN, accessToken: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    pub(crate) async fn updateUserinfoClaims(&self, arn: arn::ARN, accessToken: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         // If claim user info is enabled, get claims from userInfo
         // and overwrite them with the claims from JWT.
         let Some(pCfg) = self.arnProviderCfgsMap.get(&arn).filter(|p| p.ClaimUserinfo) else {
@@ -265,7 +265,7 @@ pub struct DiscoveryDoc {
 /// closeRespFn(resp.Body) -- TODO(port): body is already drained by reqwest, callback takes no args.
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
-pub async fn parseDiscoveryDoc(u: &xnet::URL, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
+pub(crate) async fn parseDiscoveryDoc(u: &xnet::URL, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
     let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.String())?);
     // http.Client{Transport: transport}; nil transport => http.DefaultTransport
     let clnt = transport.unwrap_or_default();

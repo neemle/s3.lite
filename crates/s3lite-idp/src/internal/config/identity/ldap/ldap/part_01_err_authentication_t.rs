@@ -6,7 +6,7 @@ use crate::prelude::*;
  // s3client/pkg/set
 
 #[derive(Debug)]
-pub struct errAuthenticationT;
+pub(crate) struct errAuthenticationT;
 impl std::fmt::Display for errAuthenticationT {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "ldap authentication failed")
@@ -24,7 +24,7 @@ pub fn isUserDNNotFoundError(err: Option<&Error>) -> bool {
 /// authError marks authentication failures without changing the returned
 /// message, so callers can distinguish auth failures from upstream outages.
 #[derive(Debug)]
-pub struct authError {
+pub(crate) struct authError {
     pub err: Error,
 }
 
@@ -42,17 +42,7 @@ impl std::error::Error for authError {
 }
 
 impl authError {
-    pub fn Error(&self) -> String {
-        self.err.to_string()
-    }
 
-    pub fn Unwrap(&self) -> &Error {
-        &self.err
-    }
-
-    pub fn Is(&self, target: &Error) -> bool {
-        target.downcast_ref::<errAuthenticationT>().is_some()
-    }
 }
 
 pub fn wrapAuthError(err: Option<Error>) -> Option<Error> {

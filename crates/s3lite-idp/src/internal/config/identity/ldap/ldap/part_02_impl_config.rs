@@ -135,7 +135,7 @@ impl Config {
     ///
     /// The returned boolean is true iff the DN is found under one of the LDAP
     /// subtrees listed in `baseDNList`.
-    pub fn GetValidatedDNUnderBaseDN(&self, conn: &mut ldap::Conn, dn: &str, baseDNList: &[xldap::BaseDNInfo], attrs: &[String]) -> Result<(Option<xldap::DNSearchResult>, bool)> {
+    pub(crate) fn GetValidatedDNUnderBaseDN(&self, conn: &mut ldap::Conn, dn: &str, baseDNList: &[xldap::BaseDNInfo], attrs: &[String]) -> Result<(Option<xldap::DNSearchResult>, bool)> {
         if baseDNList.len() == 0 {
             return Err(anyhow!("no Base DNs given"));
         }

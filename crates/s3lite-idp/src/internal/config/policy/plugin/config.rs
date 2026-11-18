@@ -11,9 +11,6 @@ pub const URL: &str = "url";
 pub const AuthToken: &str = "auth_token";
 pub const EnableHTTP2: &str = "enable_http2";
 
-pub const EnvPolicyPluginURL: &str = "S3LITE_POLICY_PLUGIN_URL";
-pub const EnvPolicyPluginAuthToken: &str = "S3LITE_POLICY_PLUGIN_AUTH_TOKEN";
-pub const EnvPolicyPluginEnableHTTP2: &str = "S3LITE_POLICY_PLUGIN_ENABLE_HTTP2";
 
 // DefaultKVS - default config for Authz plugin config
 pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {

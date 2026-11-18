@@ -68,10 +68,10 @@ pub struct JWKS {
     pub K: String,
 }
 
-pub fn errMalformedJWKRSAKey() -> Error {
+pub(crate) fn errMalformedJWKRSAKey() -> Error {
     anyhow!("malformed JWK RSA key")
 }
-pub fn errMalformedJWKECKey() -> Error {
+pub(crate) fn errMalformedJWKECKey() -> Error {
     anyhow!("malformed JWK EC key")
 }
 

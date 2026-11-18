@@ -12,8 +12,8 @@ use crate::pkg::policy;
 pub const URL: &str = "url";
 pub const AuthToken: &str = "auth_token";
 
-pub const EnvPolicyOpaURL: &str = "S3LITE_POLICY_OPA_URL";
-pub const EnvPolicyOpaAuthToken: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";
+pub(crate) const EnvPolicyOpaURL: &str = "S3LITE_POLICY_OPA_URL";
+pub(crate) const EnvPolicyOpaAuthToken: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";
 
 // DefaultKVS - default config for OPA config
 pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {

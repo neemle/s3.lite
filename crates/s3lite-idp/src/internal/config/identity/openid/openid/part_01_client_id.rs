@@ -13,26 +13,26 @@ use sha1::Digest;
 // OpenID keys and envs.
 pub const ClientID: &str = "client_id";
 pub const ClientSecret: &str = "client_secret";
-pub const ConfigURL: &str = "config_url";
+pub(crate) const ConfigURL: &str = "config_url";
 pub const ClaimName: &str = "claim_name";
-pub const ClaimUserinfo: &str = "claim_userinfo";
+pub(crate) const ClaimUserinfo: &str = "claim_userinfo";
 pub const RolePolicy: &str = "role_policy";
 pub const DisplayName: &str = "display_name";
-pub const UserReadableClaim: &str = "user_readable_claim";
+pub(crate) const UserReadableClaim: &str = "user_readable_claim";
 pub const UserIDClaim: &str = "user_id_claim";
 
-pub const Scopes: &str = "scopes";
-pub const RedirectURI: &str = "redirect_uri";
-pub const RedirectURIDynamic: &str = "redirect_uri_dynamic";
+pub(crate) const Scopes: &str = "scopes";
+pub(crate) const RedirectURI: &str = "redirect_uri";
+pub(crate) const RedirectURIDynamic: &str = "redirect_uri_dynamic";
 pub const Vendor: &str = "vendor";
 
 // Vendor specific ENV only enabled if the Vendor matches == "vendor"
-pub const KeyCloakRealm: &str = "keycloak_realm";
-pub const KeyCloakAdminURL: &str = "keycloak_admin_url";
+pub(crate) const KeyCloakRealm: &str = "keycloak_realm";
+pub(crate) const KeyCloakAdminURL: &str = "keycloak_admin_url";
 
 // Removed params
-pub const JwksURL: &str = "jwks_url";
-pub const ClaimPrefix: &str = "claim_prefix";
+pub(crate) const JwksURL: &str = "jwks_url";
+pub(crate) const ClaimPrefix: &str = "claim_prefix";
 
 // DefaultKVS - default config for OpenID config
 pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
@@ -57,7 +57,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
     ])
 });
 
-pub fn errSingleProvider() -> Error {
+pub(crate) fn errSingleProvider() -> Error {
     config::Errorf("Only one OpenID provider can be configured if not using role policy mapping".to_string())
 }
 
@@ -325,7 +325,7 @@ pub async fn LookupConfig(s: &mut config::Config, transport: Option<reqwest::Cli
 }
 
 /// ErrProviderConfigNotFound - represents a non-existing provider error.
-pub fn ErrProviderConfigNotFound() -> Error {
+pub(crate) fn ErrProviderConfigNotFound() -> Error {
     Error::new(crate::internal::config::identity::ProviderConfigNotFound)
 }
 

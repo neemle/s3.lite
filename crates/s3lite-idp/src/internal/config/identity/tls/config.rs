@@ -39,9 +39,9 @@ pub struct Config {
     pub InsecureSkipVerify: bool,
 }
 
-pub const defaultExpiry: Duration = Duration::from_secs(3600);
-pub const minExpiry: Duration = Duration::from_secs(15 * 60);
-pub const maxExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
+pub(crate) const defaultExpiry: Duration = Duration::from_secs(3600);
+pub(crate) const minExpiry: Duration = Duration::from_secs(15 * 60);
+pub(crate) const maxExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
 
 impl Config {
     // GetExpiryDuration - return parsed expiry duration.

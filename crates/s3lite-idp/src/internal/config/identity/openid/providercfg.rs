@@ -35,7 +35,7 @@ pub struct providerCfg {
     pub provider: Option<Arc<dyn provider::Provider>>,
 }
 
-pub fn newProviderCfgFromConfig(getCfgVal: &dyn Fn(&str) -> String) -> providerCfg {
+pub(crate) fn newProviderCfgFromConfig(getCfgVal: &dyn Fn(&str) -> String) -> providerCfg {
     providerCfg {
         DisplayName: getCfgVal(DisplayName),
         ClaimName: getCfgVal(ClaimName),
@@ -52,7 +52,7 @@ pub fn newProviderCfgFromConfig(getCfgVal: &dyn Fn(&str) -> String) -> providerC
     }
 }
 
-pub const keyCloakVendor: &str = "keycloak";
+pub(crate) const keyCloakVendor: &str = "keycloak";
 
 impl providerCfg {
     // keyCloakDiscoveryDoc - provider.DiscoveryDoc(p.DiscoveryDoc) -- struct conversion
@@ -78,7 +78,7 @@ impl providerCfg {
 
     /// initializeProvider initializes if any additional vendor specific information
     /// was provided, initialization will return an error initial login fails.
-    pub fn initializeProvider(&mut self, cfgGet: &dyn Fn(&str) -> String, transport: Option<reqwest::Client>) -> Result<()> {
+    pub(crate) fn initializeProvider(&mut self, cfgGet: &dyn Fn(&str) -> String, transport: Option<reqwest::Client>) -> Result<()> {
         let vendor = cfgGet(Vendor);
         if vendor == "" {
             return Ok(());

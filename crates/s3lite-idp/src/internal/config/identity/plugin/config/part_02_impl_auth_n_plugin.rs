@@ -133,8 +133,8 @@ impl AuthNPlugin {
     }
 }
 
-pub const healthCheckInterval: Duration = Duration::from_secs(60);
-pub const healthCheckTimeout: Duration = Duration::from_secs(5);
+pub(crate) const healthCheckInterval: Duration = Duration::from_secs(60);
+pub(crate) const healthCheckTimeout: Duration = Duration::from_secs(5);
 
 impl AuthNPlugin {
     pub async fn doPeriodicHealthCheck(&self) {

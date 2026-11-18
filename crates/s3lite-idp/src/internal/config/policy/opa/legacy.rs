@@ -4,8 +4,8 @@ use super::*;
 use crate::internal::config;
 
 // Legacy OPA envs
-pub const EnvIamOpaURL: &str = "S3LITE_IAM_OPA_URL";
-pub const EnvIamOpaAuthToken: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
+pub(crate) const EnvIamOpaURL: &str = "S3LITE_IAM_OPA_URL";
+pub(crate) const EnvIamOpaAuthToken: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
 
 // SetPolicyOPAConfig - One time migration code needed, for migrating from older config to new for PolicyOPAConfig.
 pub fn SetPolicyOPAConfig(s: &mut config::Config, opaArgs: &Args) {

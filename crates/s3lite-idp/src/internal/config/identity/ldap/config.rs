@@ -5,10 +5,10 @@ use crate::internal::config;
 use crate::internal::pkg::ldap;
 use crate::internal::admin_types;
 
-pub const defaultLDAPExpiry: Duration = Duration::from_secs(3600);
+pub(crate) const defaultLDAPExpiry: Duration = Duration::from_secs(3600);
 
-pub const minLDAPExpiry: Duration = Duration::from_secs(15 * 60);
-pub const maxLDAPExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
+pub(crate) const minLDAPExpiry: Duration = Duration::from_secs(15 * 60);
+pub(crate) const maxLDAPExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
 
 /// Config contains AD/LDAP server connectivity information.
 #[derive(Clone, Default)]
@@ -42,32 +42,18 @@ pub const ServerAddr: &str = "server_addr";
 pub const SRVRecordName: &str = "srv_record_name";
 pub const LookupBindDN: &str = "lookup_bind_dn";
 pub const LookupBindPassword: &str = "lookup_bind_password";
-pub const UserDNSearchBaseDN: &str = "user_dn_search_base_dn";
+pub(crate) const UserDNSearchBaseDN: &str = "user_dn_search_base_dn";
 pub const UserDNSearchFilter: &str = "user_dn_search_filter";
 pub const UserDNAttributes: &str = "user_dn_attributes";
 pub const GroupSearchFilter: &str = "group_search_filter";
-pub const GroupSearchBaseDN: &str = "group_search_base_dn";
+pub(crate) const GroupSearchBaseDN: &str = "group_search_base_dn";
 pub const TLSSkipVerify: &str = "tls_skip_verify";
 pub const ServerInsecure: &str = "server_insecure";
 pub const ServerStartTLS: &str = "server_starttls";
-pub const STSTrustedProxies: &str = "sts_trusted_proxies";
+pub(crate) const STSTrustedProxies: &str = "sts_trusted_proxies";
 
-pub const EnvServerAddr: &str = "S3LITE_IDENTITY_LDAP_SERVER_ADDR";
-pub const EnvSRVRecordName: &str = "S3LITE_IDENTITY_LDAP_SRV_RECORD_NAME";
-pub const EnvTLSSkipVerify: &str = "S3LITE_IDENTITY_LDAP_TLS_SKIP_VERIFY";
-pub const EnvServerInsecure: &str = "S3LITE_IDENTITY_LDAP_SERVER_INSECURE";
-pub const EnvServerStartTLS: &str = "S3LITE_IDENTITY_LDAP_SERVER_STARTTLS";
-pub const EnvUsernameFormat: &str = "S3LITE_IDENTITY_LDAP_USERNAME_FORMAT";
-pub const EnvUserDNSearchBaseDN: &str = "S3LITE_IDENTITY_LDAP_USER_DN_SEARCH_BASE_DN";
-pub const EnvUserDNSearchFilter: &str = "S3LITE_IDENTITY_LDAP_USER_DN_SEARCH_FILTER";
-pub const EnvUserDNAttributes: &str = "S3LITE_IDENTITY_LDAP_USER_DN_ATTRIBUTES";
-pub const EnvGroupSearchFilter: &str = "S3LITE_IDENTITY_LDAP_GROUP_SEARCH_FILTER";
-pub const EnvGroupSearchBaseDN: &str = "S3LITE_IDENTITY_LDAP_GROUP_SEARCH_BASE_DN";
-pub const EnvLookupBindDN: &str = "S3LITE_IDENTITY_LDAP_LOOKUP_BIND_DN";
-pub const EnvLookupBindPassword: &str = "S3LITE_IDENTITY_LDAP_LOOKUP_BIND_PASSWORD";
-pub const EnvSTSTrustedProxies: &str = "S3LITE_IDENTITY_LDAP_STS_TRUSTED_PROXIES";
 
-pub static removedKeys: &[&str] = &[
+pub(crate) static removedKeys: &[&str] = &[
     "sts_expiry",
     "username_format",
     "username_search_filter",
@@ -97,7 +83,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
 
 impl Config {
     /// SetSTSTrustedProxies parses and stores the LDAP STS trusted proxy allowlist.
-    pub fn SetSTSTrustedProxies(&mut self, value: &str) -> Result<()> {
+    pub(crate) fn SetSTSTrustedProxies(&mut self, value: &str) -> Result<()> {
         let prefixes = config::ParseTrustedProxies(value, "LDAP STS trusted proxy")?;
         self.stsTrustedProxies = prefixes;
         Ok(())
@@ -260,7 +246,7 @@ impl Config {
 }
 
 /// ErrProviderConfigNotFound - represents a non-existing provider error.
-pub fn ErrProviderConfigNotFound() -> Error {
+pub(crate) fn ErrProviderConfigNotFound() -> Error {
     Error::new(crate::internal::config::identity::ProviderConfigNotFound)
 }
 

@@ -51,7 +51,7 @@ pub struct User {
 
 /// Standard errors.
 #[derive(Debug, thiserror::Error)]
-pub enum ProviderError {
+pub(crate) enum ProviderError {
     #[error("function not implemented")]
     ErrNotImplemented,
     #[error("access_token expired or unauthorized")]
@@ -62,7 +62,7 @@ pub fn ErrNotImplemented() -> Error {
     anyhow::Error::new(ProviderError::ErrNotImplemented)
 }
 
-pub fn ErrAccessTokenExpired() -> Error {
+pub(crate) fn ErrAccessTokenExpired() -> Error {
     anyhow::Error::new(ProviderError::ErrAccessTokenExpired)
 }
 

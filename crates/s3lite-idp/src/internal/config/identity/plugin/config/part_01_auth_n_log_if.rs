@@ -26,12 +26,12 @@ pub fn authNLogIf(ctx: &CancellationToken, err: Error) {
 pub const URL: &str = "url";
 pub const AuthToken: &str = "auth_token";
 pub const RolePolicy: &str = "role_policy";
-pub const RoleID: &str = "role_id";
+pub(crate) const RoleID: &str = "role_id";
 
-pub const EnvIdentityPluginURL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
-pub const EnvIdentityPluginAuthToken: &str = "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN";
-pub const EnvIdentityPluginRolePolicy: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLICY";
-pub const EnvIdentityPluginRoleID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
+pub(crate) const EnvIdentityPluginURL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
+pub(crate) const EnvIdentityPluginAuthToken: &str = "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN";
+pub(crate) const EnvIdentityPluginRolePolicy: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLICY";
+pub(crate) const EnvIdentityPluginRoleID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
 
 // DefaultKVS - default config for AuthN plugin config
 pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
@@ -108,7 +108,7 @@ pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
 });
 
 // Allows only Base64 URL encoding characters.
-pub static validRoleIDRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
+pub(crate) static validRoleIDRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
 
 // Args for authentication plugin.
 #[derive(Clone, Default)]
@@ -146,7 +146,7 @@ impl Args {
 }
 
 #[derive(Clone, Default)]
-pub struct serviceRTTMinuteStats {
+pub(crate) struct serviceRTTMinuteStats {
     pub statsTime: Timestamp,
     pub rttMsSum: f64,
     pub maxRttMs: f64,
@@ -154,7 +154,7 @@ pub struct serviceRTTMinuteStats {
     pub failedRequestCount: i64,
 }
 
-pub struct metricsInner {
+pub(crate) struct metricsInner {
     pub LastCheckSuccess: Timestamp,
     pub LastCheckFailure: Timestamp,
     pub lastFullMinute: serviceRTTMinuteStats,
@@ -163,12 +163,12 @@ pub struct metricsInner {
 
 // sync.Mutex embedded in Go struct -> Mutex wrapping the guarded fields
 pub struct metrics {
-    pub Mutex: parking_lot::Mutex<metricsInner>,
+    pub(crate) Mutex: parking_lot::Mutex<metricsInner>,
 }
 
 impl metricsInner {
     // Assumes the caller has h.Lock()'ed
-    pub fn updateLastFullMinute(&mut self, currReqMinute: Timestamp) {
+    pub(crate) fn updateLastFullMinute(&mut self, currReqMinute: Timestamp) {
         // Assumes the caller has h.Lock()'ed
         self.lastFullMinute = self.currentMinute.clone();
         self.currentMinute = serviceRTTMinuteStats {
@@ -179,19 +179,14 @@ impl metricsInner {
 }
 
 impl metrics {
-    pub fn setConnSuccess(&self, reqStartTime: Timestamp) {
+    pub(crate) fn setConnSuccess(&self, reqStartTime: Timestamp) {
         let mut h = self.Mutex.lock();
         h.LastCheckSuccess = reqStartTime;
     }
 
-    pub fn setConnFailure(&self, reqStartTime: Timestamp) {
+    pub(crate) fn setConnFailure(&self, reqStartTime: Timestamp) {
         let mut h = self.Mutex.lock();
         h.LastCheckFailure = reqStartTime;
-    }
-
-    pub fn updateLastFullMinute(&self, currReqMinute: Timestamp) {
-        // Assumes the caller has h.Lock()'ed
-        self.Mutex.lock().updateLastFullMinute(currReqMinute);
     }
 
     pub fn accumRequestRTT(&self, reqStartTime: Timestamp, rttMs: f64, isSuccess: bool) {
@@ -381,5 +376,5 @@ pub struct AuthNResponse {
     pub Failure: Option<AuthNErrorResponse>,
 }
 
-pub const minValidityDurationSeconds: i64 = 900;
-pub const maxValidityDurationSeconds: i64 = 365 * 24 * 3600;
+pub(crate) const minValidityDurationSeconds: i64 = 900;
+pub(crate) const maxValidityDurationSeconds: i64 = 365 * 24 * 3600;
