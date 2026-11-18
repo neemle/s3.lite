@@ -4,17 +4,20 @@ use super::admin_support::mark_healing;
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::*;
+use crate::internal::event::{EventTarget, TargetID};
 use crate::internal::kms;
-use crate::pkg::net as xnet;
+use crate::internal::logger::target::loggertypes as types;
+use crate::internal::logger::{self, LogSink};
 use s3lite_ctx::Ctx;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use s3lite_urlkit as url;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 
-const CA_PEM: &[u8] = include_bytes!("../../../../s3lite-tlskit/tests/fixtures/ca1.pem");
+const CA_PEM: &[u8] = include_bytes!("../../../../s3lite-tlskit/tests/fixtures/valid.crt");
 
 fn der_of(pem: &[u8]) -> Vec<u8> {
     use base64::Engine;
@@ -64,6 +67,11 @@ fn the_names_of_a_deployment_stand_for_every_spelling_of_an_endpoint() {
         assert_eq!(hosts.get(spelling).map(String::as_str), Some(anonymized), "{spelling}");
     }
     assert_eq!(hosts.get("node3"), None);
+    let mut without_path = Endpoint::default();
+    without_path.url.scheme = "http".to_string();
+    without_path.url.host = "node4:9000".to_string();
+    hosts.add_endpoint(&without_path, 1, 4);
+    assert_eq!(hosts.get("http://node4:9000").map(String::as_str), Some("http://pool1.server4:9000"), "an endpoint without a path has no spelling with one");
     let mut none = HostAnonymizer::default();
     none.add_endpoint(&endpoint("/mnt/drive"), 1, 1);
     assert_eq!(none.get("/mnt/drive"), None, "a drive path has no host to hide");
@@ -96,6 +104,10 @@ fn a_command_line_is_anonymized_only_when_asked_and_by_the_kind_of_deployment() 
     assert_eq!(anonymizer(false, true, HostAnonymizer::default()).cmd_line(line), line);
     assert_eq!(anonymizer(true, false, HostAnonymizer::default()).cmd_line("run 127.0.0.1:9000 now"), "run server1 now");
     let (prefix, suffix) = (crc32fast::hash(b"http://node"), crc32fast::hash(b".example.com"));
+    let open_brace = "/usr/bin/s3lite server http://node{1...4.example.com/data";
+    assert!(anonymizer(true, true, HostAnonymizer::default()).cmd_line(open_brace).starts_with("/usr/bin/s3lite server "), "a brace without its mate is no ellipses");
+    let no_prefix = anonymizer(true, true, HostAnonymizer::default()).cmd_line("/usr/bin/s3lite server {1...4}/data{1...4}");
+    assert_eq!(no_prefix, "/usr/bin/s3lite server {1...4}/data{1...4}", "nothing to hash in a pool without server names");
     assert_eq!(anonymizer(true, true, HostAnonymizer::default()).cmd_line(line), format!("/usr/bin/s3lite server --address :9000 spfx{prefix}{{1...4}}ssfx{suffix}/data{{1...4}}"));
     let mut hosts = HostAnonymizer::default();
     hosts.add_endpoint(&endpoint("http://node1:9000/data"), 1, 1);
@@ -190,4 +202,209 @@ async fn a_healing_drive_shows_in_the_pools_of_the_info() {
     assert_eq!(pools["0"]["0"]["healDisks"], 1, "{pools}");
     let storage = server.get("/api/v1/storage").await.json();
     assert_eq!(storage["Disks"].as_array().map(|disks| disks.iter().filter(|disk| disk["healing"] == true).count()), Some(1), "{storage}");
+}
+
+/// A log target that answers or not.
+struct Sink {
+    name: &'static str,
+    endpoint: &'static str,
+    online: bool,
+}
+
+#[async_trait::async_trait]
+impl LogSink for Sink {
+    fn string(&self) -> String {
+        self.name.to_string()
+    }
+
+    fn endpoint(&self) -> String {
+        self.endpoint.to_string()
+    }
+
+    fn stats(&self) -> types::TargetStats {
+        types::TargetStats::default()
+    }
+
+    async fn initialize(&self, _ctx: &Ctx) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn is_online(&self, _ctx: &Ctx) -> bool {
+        self.online
+    }
+
+    fn cancel(&self) {}
+
+    fn deliver_entry(&self, _ctx: &Ctx, _entry: &dyn std::any::Any) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn type_(&self) -> types::TargetType {
+        types::TARGET_HTTP
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// An event target that is active, not active or cannot say.
+struct Notifier {
+    id: &'static str,
+    active: Option<bool>,
+}
+
+impl EventTarget for Notifier {
+    fn id(&self) -> TargetID {
+        TargetID { id: self.id.to_string(), name: "webhook".to_string() }
+    }
+
+    fn is_active(&self) -> anyhow::Result<bool> {
+        self.active.ok_or_else(|| anyhow::anyhow!("unreachable"))
+    }
+
+    fn save(&self, _event: crate::internal::event::Event) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn send_from_store(&self, _key: crate::internal::store::Key) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn close(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn store(&self) -> Option<&dyn crate::internal::store::Store<crate::internal::event::Event>> {
+        None
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_targets_with_an_endpoint_are_listed_with_their_status() {
+    let ctx = Ctx::background();
+    let sinks: Vec<Arc<dyn LogSink>> = vec![Arc::new(Sink { name: "listed-up", endpoint: "http://up", online: true }), Arc::new(Sink { name: "listed-down", endpoint: "http://down", online: false }), Arc::new(Sink { name: "listed-none", endpoint: "", online: true })];
+    for sink in &sinks {
+        logger::SYSTEM_TARGETS.add_if_absent(sink.clone());
+        logger::AUDIT_TARGETS.add_if_absent(sink.clone());
+    }
+    let (system, audit) = fetch_logger_info(&ctx).await;
+    logger::SYSTEM_TARGETS.mu.write().retain(|target| !target.string().starts_with("listed-"));
+    logger::AUDIT_TARGETS.mu.write().retain(|target| !target.string().starts_with("listed-"));
+    let status_of = |name: &str, entries: Vec<&std::collections::HashMap<String, admin_types::Status>>| entries.into_iter().find_map(|entry| entry.get(name).map(|status| status.status.clone()));
+    assert_eq!(status_of("listed-up", system.iter().collect()).as_deref(), Some("online"));
+    assert_eq!(status_of("listed-down", system.iter().collect()).as_deref(), Some("offline"));
+    assert_eq!(status_of("listed-none", system.iter().collect()), None, "a target without an endpoint is not listed");
+    assert_eq!(status_of("listed-up", audit.iter().collect()).as_deref(), Some("online"));
+    assert_eq!(status_of("listed-down", audit.iter().collect()).as_deref(), Some("offline"));
+    assert_eq!(status_of("listed-none", audit.iter().collect()), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_notification_targets_are_listed_by_name_with_their_status() {
+    let server = TestServer::start("info-targets").await;
+    let targets: Vec<Arc<dyn EventTarget>> = vec![Arc::new(Notifier { id: "1", active: Some(true) }), Arc::new(Notifier { id: "2", active: Some(false) }), Arc::new(Notifier { id: "3", active: None })];
+    server.app.notify.event_notifier.target_list.add_entry(targets).expect("targets");
+    let listed = fetch_lambda_info(server.app);
+    assert_eq!(listed.len(), 1, "one name: {listed:?}");
+    let statuses: std::collections::BTreeMap<String, String> = listed[0]["webhook"].iter().flat_map(|entry| entry.iter().map(|(id, status)| (id.clone(), status.status.clone()))).collect();
+    assert_eq!(statuses, [("1", "online"), ("2", "offline"), ("3", "offline")].map(|(id, status)| (id.to_string(), status.to_string())).into_iter().collect());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_metrics_of_the_node_are_reported_without_hosts_and_drives_unless_asked() {
+    let server = TestServer::start("info-metrics").await;
+    let reply = server.get("/api/v1/metrics?n=1").await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    assert_eq!(reply.json()["final"], true);
+    assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
+    for path in ["/api/v1/metrics?n=1", "/api/v1/health-info"] {
+        assert_eq!(server.send(server.call("GET", path).as_user("nobody", "nobody-secret-12")).await.status, 403, "{path}");
+    }
+    assert_eq!(server.get("/api/v1/health-info?deadline=5s&syscpu=true").await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_stream_of_the_metrics_ends_with_the_request() {
+    let server = TestServer::start("info-metrics-end").await;
+    let ctx = Ctx::background().child();
+    let mut ticker = tokio::time::interval(Duration::from_secs(3600));
+    ticker.tick().await;
+    let params = parse_metrics_params(|_| String::new());
+    let stream = MetricsStream { app: server.app, ctx: ctx.clone(), params, ticker, left: 3, first: false };
+    ctx.cancel();
+    assert!(stream.next().await.is_none());
+}
+
+#[test]
+fn the_health_stream_sends_a_space_while_it_has_nothing_to_say() {
+    use crate::cmd::rest_kit::Frame;
+    let mut frames = health_info_frames();
+    assert_eq!(frames(Frame::Idle).as_deref(), Some(&b" "[..]));
+    assert!(frames(Frame::Item(admin_types::HealthInfo::default())).is_some_and(|line| line.ends_with(b"
+")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kms_that_does_not_say_its_status_is_left_out_of_the_info() {
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    assert!(fetch_kms_status(state, &Ctx::background()).await.is_empty(), "no KMS");
+    let server = TestServer::start("info-kms-down").await;
+    let mut broken = kms::new_builtin("alpha", &[7u8; 32]).expect("the built-in KMS");
+    broken.conn = Box::new(DownKms);
+    *server.app.cfg.kms.write() = Some(Arc::new(*broken));
+    assert!(fetch_kms_status(server.app, &Ctx::background()).await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_without_an_object_layer_is_initializing_and_one_with_a_broken_storage_reports_the_errors() {
+    use super::faulty_objects::FaultyObjects;
+    let server = TestServer::start("info-states").await;
+    let objects = FaultyObjects::install(server.app);
+    objects.fail("get_object_n_info");
+    let info = server.get("/api/v1/info").await.json();
+    assert!(info["buckets"]["error"].as_str().is_some_and(|error| !error.is_empty()), "{info}");
+    let written = reports(&server, "minioconfig=true", None).await;
+    assert!(written.last().is_some_and(|report| !report.srv.config.error.is_empty()), "the configuration that cannot be read is reported");
+    *server.app.infra.objects.write() = None;
+    let initializing = server.get("/api/v1/info").await.json();
+    assert_eq!(initializing["mode"], "initializing", "{initializing}");
+}
+
+/// A KMS that does not answer.
+struct DownKms;
+
+#[async_trait::async_trait]
+impl kms::Conn for DownKms {
+    async fn version(&self) -> anyhow::Result<String> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn ap_is(&self) -> anyhow::Result<Vec<admin_types::KMSAPI>> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn status(&self) -> anyhow::Result<std::collections::HashMap<String, admin_types::ItemState>> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn create_key(&self, _request: &kms::CreateKeyRequest) -> anyhow::Result<()> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn list_keys(&self, _request: &kms::ListRequest) -> anyhow::Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn generate_key(&self, _request: &kms::GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn decrypt(&self, _request: &kms::DecryptRequest) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::anyhow!("down"))
+    }
+
+    async fn mac(&self, _request: &kms::MACRequest) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::anyhow!("down"))
+    }
 }

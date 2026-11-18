@@ -65,14 +65,19 @@ impl AdminAPIHandlers {
     // SitePerfHandler -  measures network throughput between site replicated setups
     pub(crate) async fn site_perf_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        self.site_net_perf(&call, &object_api).await
+    }
+
+    /// The network test between the sites, for a caller that is allowed it.
+    pub(crate) async fn site_net_perf(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> AdminResult {
         if !self.app.repl.site_replication_sys.is_enabled() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        let _lock = self.perf_lock(&call, &object_api, "site-net-perf").await?;
+        let _lock = self.perf_lock(call, object_api, "site-net-perf").await?;
         let duration = net_perf_duration(&call.form(PEER_REST_DURATION));
         // The cluster info of the site replication is always there: it is the state of this node.
         let results = self.app.repl.site_replication_sys.netperf(duration).await.expect("the cluster info of the site replication");
-        ok_json_line(&call, &results)
+        ok_json_line(call, &results)
     }
 
     // NetperfHandler - perform mesh style network throughput test

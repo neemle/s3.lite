@@ -106,3 +106,26 @@ async fn a_profile_that_the_client_does_not_wait_for_is_not_kept_running() {
     let error = reply.err().expect("a client that is gone");
     assert_eq!(error.0.status(), 499, "the reply of a disconnected client");
 }
+
+#[test]
+fn a_shared_buffer_collects_what_is_written_and_hands_it_out_once() {
+    use std::io::Write;
+    let buffer = SharedBuf::default();
+    let mut writer = buffer.clone();
+    writer.write_all(b"first ").unwrap();
+    writer.write_all(b"second").unwrap();
+    writer.flush().unwrap();
+    assert_eq!(buffer.take(), b"first second");
+    assert!(buffer.take().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lock_calls_need_their_admin_actions() {
+    let server = TestServer::start("locks-denied").await;
+    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    user_without_rights(&server).await;
+    for (method, path) in [("GET", "/api/v1/locks"), ("DELETE", "/api/v1/locks?paths=a/b")] {
+        let denied = server.send(server.call(method, path).as_user("nobody", "nobody-secret-12")).await;
+        assert_eq!(denied.status, 403, "{method}");
+    }
+}

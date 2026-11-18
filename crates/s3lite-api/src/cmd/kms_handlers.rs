@@ -95,7 +95,7 @@ impl KmsAPIHandlers {
     pub(crate) async fn kms_key_status_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::KMS_KEY_STATUS_ACTION).await?;
         let gkms = self.kms(&call)?;
-        let key_id = Some(call.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.default_key.clone());
+        let key_id = call.var("key-id");
         // Ensure policy allows the user to get this key's status
         let (credentials, owner) = self.caller(&call).await;
         if !self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_KEY_STATUS_ACTION, &key_id).await {

@@ -107,7 +107,8 @@ pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn Ob
     }
     result.sub_sys = sub_sys;
 
-    let tgts = config::parse_config_target_id(&mut std::io::Cursor::new(kv_bytes))?;
+    // Every line was read by the config above, so every line names its subsystem and target.
+    let tgts = config::parse_config_target_id(&mut std::io::Cursor::new(kv_bytes)).expect("the lines of the body name their targets");
     ctx = ctx.with_value(config::TargetsFromConfig(tgts));
     if let Err(verr) = validate_config(app, &ctx, &result.cfg, &result.sub_sys).await {
         return Err(anyhow::Error::new(BadConfigErr { err: verr }));

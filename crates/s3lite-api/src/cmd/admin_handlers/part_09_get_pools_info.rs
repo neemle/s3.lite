@@ -29,13 +29,13 @@ async fn erasure_set_with_usage(pools: &ErasureServerPools, ctx: &Ctx, disk: &ad
     let mut erasure_set = admin_types::ErasureSetInfo { id: disk.set_index, ..Default::default() };
     let mut cache = DataUsageCache::default();
     let set = pools.server_pools[disk.pool_index as usize].sets[disk.set_index as usize].clone();
-    if let Ok(()) = cache.load(&ctx.to_token(), set, DATA_USAGE_CACHE_NAME).await {
-        let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
-        erasure_set.objects_count = data_usage_info.objects_total_count;
-        erasure_set.versions_count = data_usage_info.versions_total_count;
-        erasure_set.delete_markers_count = data_usage_info.delete_markers_total_count;
-        erasure_set.usage = data_usage_info.objects_total_size;
-    }
+    // A set that has no data usage cache yet reports no usage.
+    let _ = cache.load(&ctx.to_token(), set, DATA_USAGE_CACHE_NAME).await;
+    let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
+    erasure_set.objects_count = data_usage_info.objects_total_count;
+    erasure_set.versions_count = data_usage_info.versions_total_count;
+    erasure_set.delete_markers_count = data_usage_info.delete_markers_total_count;
+    erasure_set.usage = data_usage_info.objects_total_size;
     erasure_set
 }
 
@@ -194,13 +194,7 @@ pub(crate) async fn get_kubernetes_info(dctx: &Ctx, endpoint: &str) -> admin_typ
     let mut ki = admin_types::KubernetesInfo::default();
 
     // TODO(port): http.NewRequestWithContext / http.Client with globalRemoteTargetTransport
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
-        Ok(client) => client,
-        Err(err) => {
-            ki.error = err.to_string();
-            return ki;
-        }
-    };
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("a client with a timeout");
 
     let response = match client.get(endpoint).send().await {
         Ok(response) => response,

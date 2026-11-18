@@ -55,7 +55,7 @@ impl AdminAPIHandlers {
         let pools = erasure_server_pools(object_api.as_ref());
         match rebalance_status(&call.ctx, pools).await {
             Ok(rs) => call.ok_json(&rs),
-            Err(error) if s3lite_errkit::has(&error, &PoolOpError::RebalanceNotStarted) || s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
             Err(error) => {
                 admin_log_if(&call.ctx, &anyhow!("failed to fetch rebalance status: {}", error), &[]);
                 Err(call.fail_err(&error))

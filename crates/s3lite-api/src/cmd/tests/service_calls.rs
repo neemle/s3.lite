@@ -46,6 +46,9 @@ async fn an_update_is_never_available_and_an_unknown_action_is_malformed() {
     assert_eq!(server.post("/api/v1/update", "").await.status, 405);
     let unknown = server.post("/api/v1/service/reboot", "").await;
     assert_eq!(unknown.status, 400, "{}", unknown.text());
+    assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
+    let denied = server.send(server.call("POST", "/api/v1/update").as_user("nobody", "nobody-secret-12")).await;
+    assert_eq!(denied.status, 403, "{}", denied.text());
 }
 
 #[tokio::test(flavor = "multi_thread")]

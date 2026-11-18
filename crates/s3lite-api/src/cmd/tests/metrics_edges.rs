@@ -24,7 +24,9 @@ async fn public_endpoints_are_scraped_without_a_token() {
         assert_eq!(status, 200, "{path}: {body}");
     }
     let guarded = metrics_router_with(server.app, true);
-    assert_eq!(get(&guarded, "/minio/prometheus/metrics", None).await.0, 403);
+    for path in ["/minio/prometheus/metrics", "/minio/metrics/v3/system/drive"] {
+        assert_eq!(get(&guarded, path, None).await.0, 403, "{path}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

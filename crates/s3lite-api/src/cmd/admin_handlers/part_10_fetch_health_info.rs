@@ -393,7 +393,7 @@ pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_
         local_node_name: app.rt.local_node_name.read().clone(),
         info,
         stream,
-        kubernetes: is_kubernetes().then(|| KUBERNETES_VERSION_ENDPOINT.to_string()),
+        kubernetes: is_kubernetes().then_some(KUBERNETES_VERSION_ENDPOINT.to_string()),
     };
     tokio::spawn(collector.run());
 }
