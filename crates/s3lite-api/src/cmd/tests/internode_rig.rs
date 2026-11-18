@@ -61,6 +61,9 @@ fn dials(local: &str, remote: &str) -> bool {
     if forward == backward { local < remote } else { forward < backward }
 }
 
+/// A host of the grid that nobody serves (documentation address): the peer has a connection to it that never comes up.
+pub(super) const UNREACHABLE_HOST: &str = "http://192.0.2.9:9000";
+
 fn options(app: &'static AppState, (local, remote): (&str, &str), route_path: &str) -> grid::ManagerOptions {
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
     let dialer = if route_path == grid::ROUTE_LOCK_PATH {
@@ -71,7 +74,7 @@ fn options(app: &'static AppState, (local, remote): (&str, &str), route_path: &s
     grid::ManagerOptions {
         dialer: Some(dialer),
         local: local.to_string(),
-        hosts: vec![local.to_string(), remote.to_string()],
+        hosts: vec![local.to_string(), remote.to_string(), UNREACHABLE_HOST.to_string()],
         auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),
         auth_fn: Some(auth_fn),
         route_path: route_path.to_string(),
@@ -119,6 +122,20 @@ impl Rig {
     /// The `host:port` of the node.
     pub(super) fn address(&self) -> &str {
         self.grid_host.trim_start_matches("http://")
+    }
+
+    /// The grid connection of the peer to the lock grid of the node.
+    pub(super) fn lock_connection(&self) -> Arc<grid::Connection> {
+        self.host.lock_grid.connection(&self.grid_host).expect("the lock connection to the node")
+    }
+
+    /// The client of the peer for the drive at `index` of the node, over the grid and HTTP of the node.
+    pub(super) fn drive_client(&self, index: usize) -> StorageRESTClient {
+        let drive = self.node.app.infra.drives.snapshot().into_iter().flatten().nth(index).expect("a drive of the node");
+        let mut endpoint = drive.endpoint();
+        endpoint.url.scheme = "http".to_string();
+        endpoint.url.host = self.address().to_string();
+        new_storage_rest_client(endpoint, false, &self.peer_grid, self.rpc_host()).expect("the client of a drive")
     }
 
     pub(super) fn rpc_host(&self) -> Arc<dyn RpcClientHost> {

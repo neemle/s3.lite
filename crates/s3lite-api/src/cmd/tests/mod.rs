@@ -13,6 +13,8 @@ mod guarded_storage;
 mod health_probes;
 mod iam_refusals;
 mod internode_calls;
+mod internode_drives;
+mod internode_locks;
 mod internode_rig;
 mod idp_config;
 mod kms_flows;
