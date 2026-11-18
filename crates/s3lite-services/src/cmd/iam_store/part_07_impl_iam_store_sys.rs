@@ -85,7 +85,7 @@ impl IAMStoreSys {
         match user_type {
             STS_USER => {
                 // For STS accounts a policy is mapped to the parent user (if a mapping exists).
-                err = self.load_mapped_policy(ctx, &cred.parent_user, user_type, false, &cache.iam_sts_policy_map).await;
+                err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type, is_group: false }, &cache.iam_sts_policy_map).await;
             }
             SVC_USER => {
                 // For service accounts, the parent may be a regular (internal) IDP
@@ -99,14 +99,14 @@ impl IAMStoreSys {
                 // To load the appropriate mapping, we check the parent user type.
                 let parent_is_regular_user = cache.iam_users_map.contains_key(&cred.parent_user);
                 if parent_is_regular_user {
-                    err = self.load_mapped_policy(ctx, &cred.parent_user, REG_USER, false, &cache.iam_user_policy_map).await;
+                    err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type: REG_USER, is_group: false }, &cache.iam_user_policy_map).await;
                 } else {
-                    err = self.load_mapped_policy(ctx, &cred.parent_user, STS_USER, false, &cache.iam_sts_policy_map).await;
+                    err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await;
                 }
             }
             REG_USER => {
                 // For regular users, we load the mapped policy.
-                err = self.load_mapped_policy(ctx, access_key, user_type, false, &cache.iam_user_policy_map).await;
+                err = self.load_mapped_policy(ctx, MappedPolicyKey { name: access_key, user_type, is_group: false }, &cache.iam_user_policy_map).await;
             }
             _ => {
                 // This is just to ensure that we have covered all cases for new
@@ -204,7 +204,7 @@ impl IAMStoreSys {
         // A mapping newer than the revocation is an explicit new grant. Keep it.
         if user_type != STS_USER {
             // STS policies belong to the parent, not each random token key.
-            if let Err(err) = self.delete_mapped_policy(&cleanup_ctx, &mut cache, MappedPolicyKey { name: access_key, user_type: user_type, is_group: false }).await
+            if let Err(err) = self.delete_mapped_policy(&cleanup_ctx, &mut cache, MappedPolicyKey { name: access_key, user_type, is_group: false }).await
                 && !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
                     cleanup_errors.push(Some(err));
                 }

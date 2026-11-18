@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use crate::common::{audit_targets, ctx, env, system, MemSink, Mode};
 use http::{HeaderMap, HeaderValue};
 use s3lite_logger::internal::logger::message::audit as message;
-use s3lite_logger::internal::logger::{self as logger, AuditCall, HttpHooks, new_req_info, ResponseInfo, set_req_info};
+use s3lite_logger::internal::logger::{self as logger, AuditCall, HttpHooks, new_req_info, RequestOrigin, ResponseInfo, set_req_info};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -44,7 +44,7 @@ fn hooks() {
 }
 
 fn ctx_with_request_info() -> logger::Ctx {
-    let request = new_req_info("", "", "", "", "GetObject", "photos", "cat.jpg");
+    let request = new_req_info(&RequestOrigin { api: "GetObject", ..Default::default() }, "photos", "cat.jpg");
     request.append_tags("pool", "1");
     set_req_info(&ctx(), request)
 }

@@ -17,9 +17,9 @@ impl ErasureObjects {
         let req_info = logger::get_req_info(ctx);
         let new_req_info: logger::ReqInfo;
         if let Some(req_info) = req_info {
-            new_req_info = logger::new_req_info(&req_info.remote_host, &req_info.user_agent, &req_info.deployment_id, &req_info.request_id, &req_info.api, bucket, object);
+            new_req_info = logger::new_req_info(&logger::RequestOrigin { remote_host: &req_info.remote_host, user_agent: &req_info.user_agent, deployment_id: &req_info.deployment_id, request_id: &req_info.request_id, api: &req_info.api }, bucket, object);
         } else {
-            new_req_info = logger::new_req_info("", "", &self.deps.rt.deployment_id(), "", "Heal", bucket, object);
+            new_req_info = logger::new_req_info(&logger::RequestOrigin { deployment_id: &self.deps.rt.deployment_id(), api: "Heal", ..Default::default() }, bucket, object);
         }
         let mut heal_ctx = logger::set_req_info(&GLOBAL_CONTEXT, new_req_info.clone());
         if options.no_lock {

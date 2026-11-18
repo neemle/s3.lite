@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use s3lite_auth::jwt::MapClaims;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader, new_iam_cache};
+use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_types::domain::types::IamError;
 use s3lite_types::reloc::iam::{
     get_mapped_policy_path, new_mapped_policy, REG_USER, STATUS_DISABLED, STATUS_ENABLED, STS_USER, GroupInfo, LDAP_USERS_SYS_TYPE, MappedPolicy, MappedPolicyMap, SRV_USERS_SYS_TYPE,
@@ -155,7 +156,8 @@ impl IamMappingLoader for FakeLoader {
             None => Err(anyhow::Error::new(IamError::NoSuchGroup)),
         }
     }
-    async fn load_mapped_policy(&self, _: &Ctx, name: &str, user_type: i64, is_group: bool, m: &MappedPolicyMap) -> anyhow::Result<()> {
+    async fn load_mapped_policy(&self, _: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap) -> anyhow::Result<()> {
+        let MappedPolicyKey { name, user_type, is_group } = key;
         self.loads.lock().unwrap().push(format!("policy {name} group={is_group} type={user_type}"));
         if let Some(f) = self.fail_with {
             return Err(f());

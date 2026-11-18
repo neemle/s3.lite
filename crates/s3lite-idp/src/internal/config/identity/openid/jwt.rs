@@ -159,6 +159,15 @@ fn check_audience(claims: &serde_json::Map<String, serde_json::Value>, client_id
     Ok(())
 }
 
+// LoginTokens - what a web identity login presents to be validated: the id_token, the access token (needed only when the
+// claims come from the user info endpoint) and the requested duration in seconds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LoginTokens<'a> {
+    pub id_token: &'a str,
+    pub access_token: &'a str,
+    pub duration_seconds: &'a str,
+}
+
 impl Config {
     // publicKeyOf - the JWKS key (converted to jwtgo::PublicKey) the token header names with its kid.
     // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
@@ -178,7 +187,7 @@ impl Config {
     }
 
     /// Validate - validates the id_token.
-    pub async fn ensure_valid(&self, arn: arn::ARN, token: &str, access_token: &str, dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    pub async fn ensure_valid(&self, arn: arn::ARN, tokens: LoginTokens<'_>, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         let jp = new_jwt_parser();
         let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(jwt_token);
 
@@ -188,13 +197,13 @@ impl Config {
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
-        let jwt_token = match jp.parse_with_claims(token, claims, key_func_callback) {
+        let jwt_token = match jp.parse_with_claims(tokens.id_token, claims, key_func_callback) {
             Ok(t) => t,
             Err(_) => {
                 // Re-populate the public key in-case the JWKS
                 // pubkeys are refreshed
                 self.populate_public_key(arn.clone()).await?;
-                jp.parse_with_claims(token, claims, key_func_callback)?
+                jp.parse_with_claims(tokens.id_token, claims, key_func_callback)?
             }
         };
 
@@ -202,9 +211,9 @@ impl Config {
             return Err(err_token_expired());
         }
 
-        update_claims_expiry(dsecs, claims)?;
+        update_claims_expiry(tokens.duration_seconds, claims)?;
 
-        self.update_userinfo_claims(arn.clone(), access_token, claims).await?;
+        self.update_userinfo_claims(arn.clone(), tokens.access_token, claims).await?;
 
         // Validate that matching clientID appears in the aud or azp claims.
         check_audience(claims, &p_cfg.client_id)

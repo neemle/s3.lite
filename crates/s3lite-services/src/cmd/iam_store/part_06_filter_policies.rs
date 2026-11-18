@@ -207,7 +207,7 @@ impl IAMStoreSys {
             }
             if !ok {
                 // Attempt to load parent user mapping for STS accounts
-                let _ = self.load_mapped_policy(&Ctx::background(), name, STS_USER, false, &cache.iam_sts_policy_map).await;
+                let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await;
                 (mapped_policy, ok) = cache.cached_mapped_policy(name, STS_USER, false);
                 if !ok {
                     return Err(anyhow::Error::new(IamError::NoSuchUser));
@@ -260,7 +260,7 @@ impl IAMStoreSys {
         } else {
             m = cache.iam_user_policy_map.clone();
         }
-        let mut err = self.load_mapped_policy(ctx, user_or_group, user_type, is_group, &m).await;
+        let mut err = self.load_mapped_policy(ctx, MappedPolicyKey { name: user_or_group, user_type, is_group }, &m).await;
         if let Err(e) = &err
             && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                 // This means that the policy mapping was deleted, so we update

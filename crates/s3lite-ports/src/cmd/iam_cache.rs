@@ -9,6 +9,7 @@ use crate::prelude::*;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_auth::jwt;
+use crate::ports::iam::MappedPolicyKey;
 use s3lite_types::reloc::iam::{
     IamRevisionIndex, STATUS_DISABLED, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity,
     UsersSysType,
@@ -109,7 +110,7 @@ impl IamCache {
 pub trait IamMappingLoader: Send + Sync {
     fn get_users_sys_type(&self) -> UsersSysType;
     async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()>;
+    async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()>;
 }
 
 // joinGroupPolicies - the policies of every group, or the joined errors of the groups that failed to load.
@@ -173,7 +174,7 @@ impl IamCache {
     // loadedGroupPolicy - loads the mapping of a group from the store and returns the policies of it; a group
     // without a mapping has no policies.
     async fn loaded_group_policy(&self, store: &dyn IamMappingLoader, group: &str) -> Result<Vec<String>> {
-        match store.load_mapped_policy(&Ctx::background(), group, REG_USER, true, &self.iam_group_policy_map).await {
+        match store.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name: group, user_type: REG_USER, is_group: true }, &self.iam_group_policy_map).await {
             Err(e) if s3lite_errkit::has(&e, &IamError::NoSuchPolicy) => Ok(Vec::new()),
             Err(e) => Err(e),
             Ok(()) => Ok(self.cached_mapped_policy(group, REG_USER, true).0.to_slice()),
@@ -190,7 +191,7 @@ impl IamCache {
         } else {
             &self.iam_user_policy_map
         };
-        match store.load_mapped_policy(&Ctx::background(), name, user_type, is_group, m).await {
+        match store.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type, is_group }, m).await {
             Err(error) if !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => Err(error),
             _ => Ok(()),
         }

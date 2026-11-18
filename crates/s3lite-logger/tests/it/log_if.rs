@@ -1,7 +1,7 @@
 //! The `LogIf` family: which entries reach the system targets and what is in them.
 use crate::common::{ctx, env, system, MemSink, Mode};
 use anyhow::anyhow;
-use s3lite_logger::internal::logger::{self as logger, new_req_info, set_req_info};
+use s3lite_logger::internal::logger::{self as logger, new_req_info, RequestOrigin, set_req_info};
 use s3lite_testkit::catch_panic;
 use std::sync::atomic::Ordering;
 
@@ -10,7 +10,7 @@ fn an_error_becomes_one_entry_with_the_request_fields() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let request = new_req_info("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
+    let request = new_req_info(&RequestOrigin { remote_host: "10.0.0.7", user_agent: "mc/1.0", deployment_id: "dep-1", request_id: "req-1", api: "GetObject", ..Default::default() }, "photos", "a/b.jpg");
     let c = set_req_info(&ctx(), request);
     logger::log_if(&c, "api", anyhow!("disk failed"), &[]);
     let logs = sink.logs.lock();
@@ -42,7 +42,7 @@ fn tags_of_the_request_travel_in_the_trace_variables() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let request = new_req_info("", "", "", "", "PutObject", "b", "o");
+    let request = new_req_info(&RequestOrigin { api: "PutObject", ..Default::default() }, "b", "o");
     request.append_tags("pool", "2");
     let c = set_req_info(&ctx(), request);
     logger::log_if(&c, "api", anyhow!("boom"), &[]);
@@ -110,7 +110,7 @@ fn the_deployment_id_comes_from_the_hook_unless_the_request_has_one() {
     system(&[&sink]);
     logger::set_http_hooks(logger::HttpHooks { deployment_id: std::sync::Arc::new(|| String::from("from-hook")), server_version: std::sync::Arc::new(String::new) });
     logger::log_if(&ctx(), "s", anyhow!("a"), &[]);
-    let c = set_req_info(&ctx(), new_req_info("", "", "own", "", "X", "", ""));
+    let c = set_req_info(&ctx(), new_req_info(&RequestOrigin { deployment_id: "own", api: "X", ..Default::default() }, "", ""));
     logger::log_if(&c, "s", anyhow!("b"), &[]);
     let ids: Vec<String> = sink.logs.lock().iter().map(|e| e.deployment_id.clone()).collect();
     assert_eq!(ids, vec!["from-hook", "own"]);
@@ -122,7 +122,7 @@ fn anonymous_mode_hashes_the_names_and_drops_the_tag_values() {
     let sink = MemSink::http("h1");
     system(&[&sink]);
     logger::enable_anonymous();
-    let request = new_req_info("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
+    let request = new_req_info(&RequestOrigin { remote_host: "10.1.1.1", api: "GetObject", ..Default::default() }, "secret-bucket", "secret/key");
     request.append_tags("k", "v");
     logger::log_if(&set_req_info(&ctx(), request), "s", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();

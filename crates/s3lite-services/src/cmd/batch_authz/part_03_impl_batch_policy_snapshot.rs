@@ -49,9 +49,9 @@ impl IamMappingLoader for BatchPolicySnapshot {
         self.iam_store_sys.iam_storage_api.get_users_sys_type()
     }
 
-    async fn load_mapped_policy(&self, _ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
+    async fn load_mapped_policy(&self, _ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
         self.read(|ctx| async move {
-            self.iam_store_sys.iam_storage_api.load_mapped_policy(&ctx, MappedPolicyKey { name, user_type, is_group }, m).await
+            self.iam_store_sys.iam_storage_api.load_mapped_policy(&ctx, key, mapping).await
         }).await
     }
 

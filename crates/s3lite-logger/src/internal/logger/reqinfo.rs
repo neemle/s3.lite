@@ -163,14 +163,24 @@ impl Clone for ReqInfo {
     }
 }
 
+// RequestOrigin - who sent a request and which call it is: the identity fields `new_req_info` fills (the empty string stays empty).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RequestOrigin<'a> {
+    pub remote_host: &'a str,
+    pub user_agent: &'a str,
+    pub deployment_id: &'a str,
+    pub request_id: &'a str,
+    pub api: &'a str,
+}
+
 // NewReqInfo :
-pub fn new_req_info(remote_host: &str, user_agent: &str, deployment_id: &str, request_id: &str, api: &str, bucket: &str, object: &str) -> ReqInfo {
+pub fn new_req_info(origin: &RequestOrigin<'_>, bucket: &str, object: &str) -> ReqInfo {
     ReqInfo {
-        remote_host: remote_host.to_string(),
-        user_agent: user_agent.to_string(),
-        api: api.to_string(),
-        deployment_id: deployment_id.to_string(),
-        request_id: request_id.to_string(),
+        remote_host: origin.remote_host.to_string(),
+        user_agent: origin.user_agent.to_string(),
+        api: origin.api.to_string(),
+        deployment_id: origin.deployment_id.to_string(),
+        request_id: origin.request_id.to_string(),
         bucket_name: bucket.to_string().into(),
         object_name: object.to_string().into(),
         ..Default::default()

@@ -245,7 +245,7 @@ impl IAMStoreSys {
                 let sts_map = MappedPolicyMap::new();
 
                 // Attempt to load parent user mapping for STS accounts
-                let _ = self.load_mapped_policy(&Ctx::background(), name, STS_USER, false, &sts_map).await;
+                let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type: STS_USER, is_group: false }, &sts_map).await;
 
                 mp = sts_map.get(name).map_or_default(|r| r.value().clone());
             } else {
@@ -299,7 +299,7 @@ impl IAMStoreSys {
         // in this case, we delete the mapping from the store.
         if new_policies.is_empty() {
             new_policy_mapping.deleted = true;
-            if let Err(err) = self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name: name, user_type: user_type, is_group: is_group }, &mut new_policy_mapping, vec![]).await
+            if let Err(err) = self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name, user_type, is_group }, &mut new_policy_mapping, vec![]).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
@@ -313,7 +313,7 @@ impl IAMStoreSys {
                 cache.iam_group_policy_map.remove(name);
             }
         } else {
-            self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name: name, user_type: user_type, is_group: is_group }, &mut new_policy_mapping, vec![]).await?;
+            self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name, user_type, is_group }, &mut new_policy_mapping, vec![]).await?;
             if !is_group {
                 if user_type == STS_USER {
                     cache.iam_sts_policy_map.insert(name.to_string(), new_policy_mapping.clone());

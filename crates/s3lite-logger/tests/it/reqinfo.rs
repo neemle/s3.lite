@@ -1,12 +1,12 @@
 //! `ReqInfo`: construction, tags, context transport and the JSON shape.
 use crate::common::{ctx, env};
-use s3lite_logger::internal::logger::{self as logger, get_req_info, KeyVal, new_req_info, ReqInfo, ReqInfoPtr, set_req_info};
+use s3lite_logger::internal::logger::{self as logger, get_req_info, KeyVal, new_req_info, RequestOrigin, ReqInfo, ReqInfoPtr, set_req_info};
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 
 #[test]
 fn new_req_info_fills_the_identity_fields() {
-    let r = new_req_info("1.1.1.1", "ua", "dep", "rid", "PutObject", "b", "o");
+    let r = new_req_info(&RequestOrigin { remote_host: "1.1.1.1", user_agent: "ua", deployment_id: "dep", request_id: "rid", api: "PutObject", ..Default::default() }, "b", "o");
     assert_eq!((r.remote_host.as_str(), r.user_agent.as_str(), r.deployment_id.as_str()), ("1.1.1.1", "ua", "dep"));
     assert_eq!((r.request_id.as_str(), r.api.as_str()), ("rid", "PutObject"));
     assert_eq!((r.bucket_name.get(), r.object_name.get()), ("b".to_string(), "o".to_string()));
@@ -48,7 +48,7 @@ fn populate_tags_map_merges_into_the_given_map() {
 
 #[test]
 fn the_context_carries_the_request_info() {
-    let c = set_req_info(&ctx(), new_req_info("", "", "", "rid", "A", "", ""));
+    let c = set_req_info(&ctx(), new_req_info(&RequestOrigin { request_id: "rid", api: "A", ..Default::default() }, "", ""));
     assert_eq!(get_req_info(&c).unwrap().request_id, "rid");
     // a context without one yields an empty value, never None
     let empty = get_req_info(&ctx()).unwrap();
@@ -95,7 +95,7 @@ fn clone_copies_the_tags_instead_of_sharing_them() {
 
 #[test]
 fn json_has_the_wire_names_and_omits_empty_optional_fields() {
-    let r = new_req_info("h", "u", "d", "r", "api", "b", "");
+    let r = new_req_info(&RequestOrigin { remote_host: "h", user_agent: "u", deployment_id: "d", request_id: "r", api: "api", ..Default::default() }, "b", "");
     let v = serde_json::to_value(&r).unwrap();
     assert_eq!(v["RemoteHost"], "h");
     assert_eq!(v["BucketName"], "b");

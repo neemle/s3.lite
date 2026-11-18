@@ -146,8 +146,8 @@ impl IamMappingLoader for IAMStoreSys {
     async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         self.iam_storage_api.load_group(ctx, group, map).await
     }
-    async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
-        self.iam_storage_api.load_mapped_policy(ctx, MappedPolicyKey { name, user_type, is_group }, m).await
+    async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
+        self.iam_storage_api.load_mapped_policy(ctx, key, mapping).await
     }
 }
 

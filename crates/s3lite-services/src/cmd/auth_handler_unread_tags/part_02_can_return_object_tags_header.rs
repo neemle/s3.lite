@@ -155,7 +155,7 @@ impl IamMappingLoader for UnreadTagMappings {
         self.iam_store_sys.iam_storage_api.get_users_sys_type()
     }
 
-    async fn load_mapped_policy(&self, _ctx: &Ctx, _name: &str, _user_type: IAMUserType, _is_group: bool, _m: &MappedPolicyMap) -> Result<()> {
+    async fn load_mapped_policy(&self, _ctx: &Ctx, _key: MappedPolicyKey<'_>, _mapping: &MappedPolicyMap) -> Result<()> {
         Err(IamError::NoSuchPolicy.into())
     }
 

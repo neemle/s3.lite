@@ -2,7 +2,7 @@
 //! authorized-party rules, expiry handling and user-info claims.
 use crate::common::{cfg, clean, client};
 use crate::idp::{jwk_of, Idp};
-use s3lite_idp::internal::config::identity::openid::{self, DUMMY_ROLE_ARN};
+use s3lite_idp::internal::config::identity::openid::{self, LoginTokens, DUMMY_ROLE_ARN};
 use serde_json::{json, Map, Value};
 
 fn now() -> i64 {
@@ -23,7 +23,7 @@ async fn setup(extra: &str) -> (Idp, openid::Config) {
 
 async fn validate(o: &openid::Config, token: &str, access: &str, dsecs: &str) -> (anyhow::Result<()>, Map<String, Value>) {
     let mut m = Map::new();
-    let r = o.ensure_valid(DUMMY_ROLE_ARN.clone(), token, access, dsecs, &mut m).await;
+    let r = o.ensure_valid(DUMMY_ROLE_ARN.clone(), LoginTokens { id_token: token, access_token: access, duration_seconds: dsecs }, &mut m).await;
     (r, m)
 }
 
@@ -133,7 +133,7 @@ async fn an_unknown_role_arn_is_reported() {
     let (idp, o) = setup("").await;
     let other = s3lite_kernel::domain::kernel::arn::new_iam_role_arn("nope", "").unwrap();
     let mut m = Map::new();
-    let e = o.ensure_valid(other.clone(), &idp.token(claims(json!("cid"))), "", "", &mut m).await.unwrap_err().to_string();
+    let e = o.ensure_valid(other.clone(), LoginTokens { id_token: &idp.token(claims(json!("cid"))), ..Default::default() }, &mut m).await.unwrap_err().to_string();
     assert_eq!(e, format!("Role {} does not exist", other));
 }
 

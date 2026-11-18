@@ -78,7 +78,7 @@ impl StsAPIHandlers {
         let mut claims_map = claims.to_map();
         let validated = {
             let config = self.app.iam.iam_sys.open_id_config.read();
-            config.ensure_valid(role_arn, &token, &access_token, &dsecs, &mut claims_map).await
+            config.ensure_valid(role_arn, openid::LoginTokens { id_token: &token, access_token: &access_token, duration_seconds: &dsecs }, &mut claims_map).await
         };
         claims.0.extend(claims_map);
         validated.map_err(|error| call.sts_fail(sso_token_err_code(&error, &form.get_value(STS_ACTION)), &error))

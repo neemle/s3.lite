@@ -131,7 +131,7 @@ impl IAMStoreSys {
 
         for (user, group_set) in user_map {
             // Attempt to load parent user mapping for STS accounts
-            let _ = self.load_mapped_policy(&Ctx::background(), user, STS_USER, false, &sts_map).await;
+            let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name: user, user_type: STS_USER, is_group: false }, &sts_map).await;
             let mut decode_user = user.clone();
             if let Some(f) = decode_func {
                 decode_user = f(user);
