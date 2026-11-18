@@ -180,39 +180,6 @@ impl Writer {
         self.flush_buf().await
     }
 
-    // EncodeBuffer adds a buffer to the stream as discrete blocks (input is not buffered).
-    pub async fn EncodeBuffer(&mut self, buf: &[u8]) -> Result<()> {
-        self.check_err()?;
-        if self.closed {
-            return Err(anyhow!("s2: Writer is closed"));
-        }
-        if !self.flushOnWrite {
-            self.flush_buf().await?;
-        }
-        self.write_header().await?;
-        self.write_blocks(buf).await
-    }
-
-    // AddSkippableBlock will add a skippable block to the stream.
-    // The ID must be 0x80-0xfe (inclusive). Length of the skippable block must be <= 16777215 bytes.
-    pub async fn AddSkippableBlock(&mut self, id: u8, data: &[u8]) -> Result<()> {
-        self.check_err()?;
-        if data.is_empty() {
-            return Ok(());
-        }
-        if !(0x80..=ChunkTypePadding).contains(&id) {
-            return Err(anyhow!("invalid skippable block id {id:x}"));
-        }
-        if data.len() > maxChunkSize {
-            return Err(anyhow!("skippable block excessed maximum size"));
-        }
-        self.write_header().await?;
-        let l = data.len();
-        let hdr = [id, l as u8, (l >> 8) as u8, (l >> 16) as u8];
-        self.write_full(&hdr).await?;
-        self.write_full(data).await
-    }
-
     // The index to append on close: the compressed size is unknown (-1) for padded streams.
     fn closing_index(&mut self) -> Vec<u8> {
         let compSize = if self.pad <= 1 { self.written } else { -1 };
@@ -372,15 +339,8 @@ pub enum ReaderOption {
 pub fn ReaderMaxBlockSize(n: usize) -> ReaderOption {
     ReaderOption::MaxBlockSize(n)
 }
-// ReaderAllocBlock controls upfront stream allocations (a hint only in this implementation).
-pub fn ReaderAllocBlock(n: usize) -> ReaderOption {
-    ReaderOption::AllocBlock(n)
-}
 pub fn ReaderIgnoreStreamIdentifier() -> ReaderOption {
     ReaderOption::IgnoreStreamIdentifier
-}
-pub fn ReaderIgnoreCRC() -> ReaderOption {
-    ReaderOption::IgnoreCRC
 }
 
 pub(super) enum Step {

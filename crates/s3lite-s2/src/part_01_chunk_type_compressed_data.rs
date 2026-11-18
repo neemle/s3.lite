@@ -4,15 +4,13 @@ use super::*;
 // ---------------------------------------------------------------------------------------------
 // constants / errors
 // ---------------------------------------------------------------------------------------------
-pub const ChunkTypeCompressedData: u8 = 0x00;
-pub const ChunkTypeUncompressedData: u8 = 0x01;
-pub const ChunkTypeIndex: u8 = 0x99;
-pub const ChunkTypePadding: u8 = 0xfe;
-pub const ChunkTypeStreamIdentifier: u8 = 0xff;
+pub(crate) const ChunkTypeCompressedData: u8 = 0x00;
+pub(crate) const ChunkTypeUncompressedData: u8 = 0x01;
+pub(crate) const ChunkTypeIndex: u8 = 0x99;
+pub(crate) const ChunkTypePadding: u8 = 0xfe;
+pub(crate) const ChunkTypeStreamIdentifier: u8 = 0xff;
 
-pub const MaxBlockSize: usize = 4 << 20;
-pub const MinUserSkippableChunk: u8 = 0x80;
-pub const MaxUserSkippableChunk: u8 = 0xbf;
+pub(crate) const MaxBlockSize: usize = 4 << 20;
 
 pub(super) const skippableFrameHeader: usize = 4;
 pub(super) const defaultBlockSize: usize = 1 << 20;
@@ -120,13 +118,6 @@ pub fn Encode(src: &[u8]) -> Vec<u8> {
     dst
 }
 
-// EncodeBetter / EncodeBest use the same encoder in this implementation.
-pub fn EncodeBetter(src: &[u8]) -> Vec<u8> {
-    Encode(src)
-}
-pub fn EncodeBest(src: &[u8]) -> Vec<u8> {
-    Encode(src)
-}
 
 // EncodeSnappy returns the encoded form of src as a Snappy compatible block.
 pub fn EncodeSnappy(src: &[u8]) -> Vec<u8> {
