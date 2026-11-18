@@ -125,7 +125,7 @@ pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
 pub const SysErrAuditEnabled: &str = "audit is enabled";
 pub const SysErrUpdatedbInstalled: &str = "updatedb is installed";
 pub const SrvSELinux: &str = "selinux";
-pub const SrvNotInstalled: &str = "not-installed";
+pub(crate) const SrvNotInstalled: &str = "not-installed";
 
 fn open_files_soft_limit() -> Res<u64> {
     let text = read_text("/proc/self/limits")?;

@@ -53,7 +53,7 @@ mod prelude;
 pub mod account;
 pub mod batch;
 pub mod bucket_targets;
-pub mod config_consts;
+pub(crate) mod config_consts;
 pub mod gomap;
 pub mod heal;
 pub mod idp;

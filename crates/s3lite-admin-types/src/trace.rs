@@ -20,7 +20,7 @@ pub mod go_duration {
 }
 
 // serde helper: Go []byte <-> standard base64 string (`null` is the nil slice).
-pub mod go_bytes {
+pub(crate) mod go_bytes {
     use base64::Engine as _;
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -37,7 +37,7 @@ pub mod go_bytes {
 }
 
 // serde helper: Go `http.Header` (name to values, canonical keys, sorted) <-> `http::HeaderMap`.
-pub mod go_headers {
+pub(crate) mod go_headers {
     use http::{HeaderMap, HeaderName, HeaderValue};
     use s3lite_kernel::domain::kernel::headerkey::canonical_mime_key;
     use serde::{Deserialize, Deserializer, Serializer};

@@ -3,9 +3,6 @@
 use crate::prelude::*;
 use super::users::str_newtype;
 
-/// AdminAPIVersion - admin api version used in the request.
-pub const AdminAPIVersion: &str = "v3";
-pub const AdminAPIVersionV2: &str = "v2";
 
 // ---------------------------------------------------------------------------------------------
 // Service actions (service-commands.go)

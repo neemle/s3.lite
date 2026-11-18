@@ -3,9 +3,6 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 use super::super::users::{ser_go_time, admin_rawjson, str_newtype};
 
-// SiteReplAPIVersion holds version of site replication API
-pub const SiteReplAPIVersion: &str = "1";
-
 // ---------------------------------------------------------------------------------------------
 // Enumerations (Go `type X string`)
 // ---------------------------------------------------------------------------------------------
@@ -16,7 +13,6 @@ str_newtype!(
 );
 
 pub const SyncEnabled: SyncStatus = SyncStatus::from_static("enable");
-pub const SyncDisabled: SyncStatus = SyncStatus::from_static("disable");
 
 impl SyncStatus {
     // Empty returns true if no sync status was set.
@@ -84,12 +80,9 @@ pub const SRBucketMetaLCConfig: &str = "lc-config";
 pub const SRIAMItemPolicy: &str = "policy";
 pub const SRIAMItemPolicyMapping: &str = "policy-mapping";
 pub const SRIAMItemGroupInfo: &str = "group-info";
-pub const SRIAMItemCredential: &str = "credential";
 pub const SRIAMItemSvcAcc: &str = "service-account";
 pub const SRIAMItemSTSAcc: &str = "sts-account";
 pub const SRIAMItemIAMUser: &str = "iam-user";
-pub const SRIAMItemExternalUser: &str = "external-user";
-pub const SRIAMItemILMExpiryRule: &str = "ilm-expiry-rule";
 
 // Replicate*Status values
 pub const ReplicateAddStatusSuccess: &str = "Requested sites were configured for replication successfully.";

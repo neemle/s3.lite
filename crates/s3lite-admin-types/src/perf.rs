@@ -20,9 +20,6 @@ mod dur_ns {
 // Client perf (client -> server "dev null" test)
 // ---------------------------------------------------------------------------
 
-/// MaxClientPerfTimeout is the maximum duration of a client perf test.
-pub const MaxClientPerfTimeout: StdDuration = StdDuration::from_mins(5);
-
 fn is_zero_i64(v: &i64) -> bool {
     *v == 0
 }

@@ -6,7 +6,7 @@ use super::users::{ser_go_time, str_newtype};
 use super::{Credentials, LatencyStat};
 
 /// serde adapter for Go `time.Duration` (int64 nanoseconds) held as std `Duration`.
-pub mod admin_duration_ns {
+pub(crate) mod admin_duration_ns {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::Duration;
 

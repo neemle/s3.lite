@@ -262,29 +262,23 @@ impl InfoMessage {
 // health.go / hardware info (gap-fill: nobody else owns these files)
 // ---------------------------------------------------------------------------
 
-/// HealthInfoVersion0 is version 0
-pub const HealthInfoVersion0: &str = "";
-/// HealthInfoVersion1 is version 1
-pub const HealthInfoVersion1: &str = "1";
-/// HealthInfoVersion2 is version 2
-pub const HealthInfoVersion2: &str = "2";
 /// HealthInfoVersion3 is version 3
-pub const HealthInfoVersion3: &str = "3";
+pub(crate) const HealthInfoVersion3: &str = "3";
 /// HealthInfoVersion is current health info version.
 pub const HealthInfoVersion: &str = HealthInfoVersion3;
 
 /// HealthDataType - Typed Health data types
-pub type HealthDataType = &'static str;
+pub(crate) type HealthDataType = &'static str;
 
 // Health data types
-pub const HealthDataTypeSrvInfo: &str = "minioinfo";
-pub const HealthDataTypeSrvConfig: &str = "minioconfig";
-pub const HealthDataTypeSysCPU: &str = "syscpu";
-pub const HealthDataTypeSysDriveHw: &str = "sysdrivehw";
-pub const HealthDataTypeSysOsInfo: &str = "sysosinfo";
-pub const HealthDataTypeSysMem: &str = "sysmem";
+pub(crate) const HealthDataTypeSrvInfo: &str = "minioinfo";
+pub(crate) const HealthDataTypeSrvConfig: &str = "minioconfig";
+pub(crate) const HealthDataTypeSysCPU: &str = "syscpu";
+pub(crate) const HealthDataTypeSysDriveHw: &str = "sysdrivehw";
+pub(crate) const HealthDataTypeSysOsInfo: &str = "sysosinfo";
+pub(crate) const HealthDataTypeSysMem: &str = "sysmem";
 pub const HealthDataTypeSysNet: &str = "sysnet";
-pub const HealthDataTypeSysProcess: &str = "sysprocess";
+pub(crate) const HealthDataTypeSysProcess: &str = "sysprocess";
 pub const HealthDataTypeSysErrors: &str = "syserrors";
 pub const HealthDataTypeSysServices: &str = "sysservices";
 pub const HealthDataTypeSysConfig: &str = "sysconfig";
