@@ -69,6 +69,7 @@ impl Default for Setup {
 
 pub struct TestServer {
     pub app: &'static AppState,
+    sts_router: axum::Router,
     directories: Vec<PathBuf>,
     http: Option<Arc<xhttp::Server>>,
     address: String,
@@ -134,7 +135,7 @@ impl TestServer {
         let objects = parts.install(app);
         tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects, config_lines)).await.expect("the services of the server did not come up in two minutes");
         let http = if listen { Some(listen_on(app, &address, pools).await) } else { None };
-        TestServer { app, directories, http, address }
+        TestServer { app, sts_router: sts_routes(app).0, directories, http, address }
     }
 
     /// The `host:port` of the listener of [`TestServer::start_listening`].
@@ -188,8 +189,7 @@ impl TestServer {
 
     /// Sends the call through the STS router (`POST /` of the S3 endpoint).
     pub async fn send_sts(&self, call: Call<'_>) -> Reply {
-        let (router, _) = sts_routes(self.app);
-        let response = router.oneshot(signed_request(call)).await.unwrap();
+        let response = self.sts_router.clone().oneshot(signed_request(call)).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
         Reply { status: parts.status.as_u16(), body }
@@ -197,9 +197,8 @@ impl TestServer {
 
     /// Sends an unsigned form to the STS router, the way the web identity, LDAP and certificate logins call it.
     pub async fn send_unsigned_sts(&self, form: &str) -> Reply {
-        let (router, _) = sts_routes(self.app);
         let request = http::Request::builder().method("POST").uri("/").header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::from(form.to_string())).unwrap();
-        let response = router.oneshot(request).await.unwrap();
+        let response = self.sts_router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
         Reply { status: parts.status.as_u16(), body }
@@ -208,12 +207,11 @@ impl TestServer {
     /// Sends an unsigned `POST /` whose parameters are in the query, as the logins by certificate and by custom token send them;
     /// with certificates (DER, leaf first) the request arrives on a TLS connection whose client sent them.
     pub async fn send_unsigned_sts_query(&self, query: &str, certificates: Option<Vec<Vec<u8>>>) -> Reply {
-        let (router, _) = sts_routes(self.app);
         let mut metadata = crate::internal::http::ConnMeta::detached();
         metadata.tls = certificates.map(|certificates| s3lite_tlskit::TlsConnInfo { peer_certificates: certificates.into_iter().map(rustls::pki_types::CertificateDer::from).collect(), ..Default::default() });
         let mut request = http::Request::builder().method("POST").uri(format!("/?{query}")).header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::empty()).unwrap();
         request.extensions_mut().insert(metadata);
-        let response = router.oneshot(request).await.unwrap();
+        let response = self.sts_router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
         Reply { status: parts.status.as_u16(), body }
@@ -221,7 +219,6 @@ impl TestServer {
 
     /// Sends an unsigned form to the STS router as a client at the address `remote` (`host:port`) with the given extra headers.
     pub async fn send_unsigned_sts_from(&self, form: &str, remote: &str, headers: &[(&str, &str)]) -> Reply {
-        let (router, _) = sts_routes(self.app);
         let mut metadata = crate::internal::http::ConnMeta::detached();
         metadata.remote = remote.to_string();
         let mut builder = http::Request::builder().method("POST").uri("/").header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded");
@@ -230,7 +227,7 @@ impl TestServer {
         }
         let mut request = builder.body(Body::from(form.to_string())).unwrap();
         request.extensions_mut().insert(metadata);
-        let response = router.oneshot(request).await.unwrap();
+        let response = self.sts_router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
         Reply { status: parts.status.as_u16(), body }

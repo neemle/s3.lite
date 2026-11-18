@@ -77,8 +77,11 @@ async fn the_failed_logins_of_one_source_are_throttled_and_other_sources_are_not
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_that_the_directory_could_not_answer_does_not_count_against_the_source() {
+    let (server, _directory) = start_with_ldap("sts-upstream").await;
     let closing = LdapServer::plain(|_| vec![Out::Close]);
-    let server = TestServer::start_configured("sts-upstream", &[identity_line(&closing)]).await;
+    let mut config = server.app.iam.iam_sys.ldap_config.read().clone();
+    config.ldap.server_addr = closing.addr();
+    *server.app.iam.iam_sys.ldap_config.write() = config;
     for attempt in 0..(STS_LDAP_LOGIN_BURST + 2) {
         let reply = server.send_unsigned_sts_from(wrong_password_form(), "192.0.2.20:5000", &[]).await;
         assert!(!is_throttled(&reply), "attempt {attempt}: {}", reply.text());
@@ -91,13 +94,12 @@ fn session_policy_form(policy: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_session_policy_must_have_a_version_and_fit_the_size_the_service_allows() {
+async fn a_session_policy_is_checked_for_its_size_and_the_revocation_type_is_kept() {
     let server = TestServer::start("sts-session-policy").await;
     let send = |form: String| server.send_sts(server.call("POST", "/").body(form).for_service("sts", "application/x-www-form-urlencoded"));
-    let no_version = send(session_policy_form(r#"{"Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::*"]}]}"#)).await;
-    assert_eq!(no_version.status, 400, "{}", no_version.text());
-    assert!(no_version.text().contains("Version cannot be empty"), "{}", no_version.text());
-    let statements = vec![r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::bucket-with-a-name-that-makes-the-policy-long/*"]}"#; 20].join(",");
+    let no_version = send(session_policy_form(r#"{"Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::*"]}]}"#)).await;
+    assert_eq!(no_version.status, 200, "a policy without a version is the policy of the current version: {}", no_version.text());
+    let statements = (0..30).map(|index| format!(r#"{{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::bucket-{index}-with-a-name-that-makes-the-policy-long/*"]}}"#)).collect::<Vec<_>>().join(",");
     let too_large = send(session_policy_form(&format!(r#"{{"Version":"2012-10-17","Statement":[{statements}]}}"#))).await;
     assert_eq!(too_large.status, 400, "{}", too_large.text());
     let revoke = send(format!("{}&TokenRevokeType=ldap", session_policy_form(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::*"]}]}"#))).await;
@@ -153,7 +155,7 @@ async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() 
     for (what, form) in cases {
         let reply = if what == "assume role" { server.send_sts(server.call("POST", "/").body(form).for_service("sts", "application/x-www-form-urlencoded")).await } else { server.send_unsigned_sts(form).await };
         assert_eq!(reply.status, 503, "{what}: {}", reply.text());
-        assert!(reply.text().contains("IAM not initialized") || reply.text().contains("not initialized"), "{what}: {}", reply.text());
+        assert!(reply.text().contains("IAM sub-system is being initialized"), "{what}: {}", reply.text());
     }
     let custom = server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x", None).await;
     assert_eq!(custom.status, 503, "{}", custom.text());

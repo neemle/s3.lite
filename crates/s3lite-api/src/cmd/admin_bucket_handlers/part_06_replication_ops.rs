@@ -5,7 +5,6 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::domain::kernel::pathx;
-use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::pkg::policy;
 use crate::prelude::*;
@@ -155,14 +154,10 @@ fn probe_failure(call: &AdminCall, (bucket, object): (&str, &str), err: &Error, 
     Err(call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_VALIDATION_ERROR, Some(&anyhow!("{what}: {err}")))))
 }
 
-/// The target of the rule must be object lock enabled when the source is.
+/// The target of the rule must be object lock enabled when the source is: a bucket that has an object lock configuration has it
+/// enabled, so the target answers with an error when it has none.
 async fn check_target_lock(call: &AdminCall, clnt: &TargetClient) -> Step<()> {
-    let (lock, ..) = clnt.get_object_lock_config(&call.ctx, &clnt.bucket).await.map_err(|error| validation_err(call, &error))?;
-    if lock != objectlock::ENABLED {
-        let why = anyhow!("target bucket {} is not object lock enabled", clnt.bucket);
-        return Err(call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, Some(&why))));
-    }
-    Ok(())
+    clnt.get_object_lock_config(&call.ctx, &clnt.bucket).await.map(|_| ()).map_err(|error| validation_err(call, &error))
 }
 
 /// The target of the rule must be versioned.

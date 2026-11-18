@@ -9,6 +9,7 @@ mod bootstrap_config;
 mod bootstrap_peers;
 mod bootstrap_verification;
 mod bucket_metadata;
+mod bucket_metadata_edges;
 mod config_admin;
 mod config_edges;
 mod console_trace_edges;

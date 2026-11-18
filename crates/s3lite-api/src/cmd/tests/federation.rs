@@ -11,6 +11,7 @@ struct FakeStore {
     records: parking_lot::Mutex<HashMap<String, Vec<SrvRecord>>>,
     list_error: parking_lot::Mutex<Option<DnsError>>,
     fail_puts: bool,
+    fail_list: bool,
     fail_deletes: bool,
     puts: parking_lot::Mutex<Vec<String>>,
     deletes: parking_lot::Mutex<Vec<String>>,
@@ -42,6 +43,9 @@ impl Store for FakeStore {
         Ok(())
     }
     async fn list_all(&self) -> anyhow::Result<HashMap<String, Vec<SrvRecord>>> {
+        if self.fail_list {
+            anyhow::bail!("etcd is down");
+        }
         match self.list_error.lock().take() {
             Some(error) => Err(error.into()),
             None => Ok(self.records.lock().clone()),
@@ -95,6 +99,10 @@ async fn a_store_without_entries_gets_all_the_buckets_and_a_store_that_fails_get
     let (app, store) = node(FakeStore { list_error: parking_lot::Mutex::new(Some(DnsError::NotImplemented)), ..Default::default() });
     register(app, &["a"]).await;
     assert_eq!(*store.puts.lock(), ["a"]);
+
+    let (app, store) = node(FakeStore { fail_list: true, ..Default::default() });
+    register(app, &["a", "b"]).await;
+    assert!(store.puts.lock().is_empty() && store.deletes.lock().is_empty(), "a store that cannot be listed is left alone");
 
     let (app, store) = node(FakeStore { fail_puts: true, ..Default::default() });
     register(app, &["a", "b"]).await;

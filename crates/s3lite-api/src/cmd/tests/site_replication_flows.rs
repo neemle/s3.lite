@@ -76,3 +76,39 @@ async fn a_peer_is_edited_resynced_and_removed() {
     let after = second.get("/api/v1/site-replication").await;
     assert_eq!(after.status, 200, "{}", after.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_operator_calls_of_site_replication_are_denied_without_the_admin_actions() {
+    use super::identity_world::{Who, send_as, start_with_users};
+    let server = start_with_users("site-denied").await;
+    let calls = [
+        ("PUT", "/api/v1/site-replication", "[]"),
+        ("DELETE", "/api/v1/site-replication", "{}"),
+        ("GET", "/api/v1/site-replication", ""),
+        ("GET", "/api/v1/site-replication/status", ""),
+        ("PUT", "/api/v1/site-replication/edit", "{}"),
+        ("POST", "/api/v1/site-replication/resync/start", "{}"),
+    ];
+    for who in [Who::user("bob"), Who::user("alice")] {
+        for (method, path, body) in calls {
+            let reply = send_as(&server, &who, method, path, body).await;
+            assert_eq!(reply.status, 403, "{} {method} {path}: {}", who.access_key, reply.text());
+        }
+    }
+    let not_enabled = server.get("/api/v1/site-replication").await;
+    assert_eq!(not_enabled.status, 200, "{}", not_enabled.text());
+    assert_eq!(not_enabled.json()["enabled"], false);
+    let bad_body = server.put("/api/v1/site-replication", "not json").await;
+    assert_eq!(bad_body.status, 400, "{}", bad_body.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_network_between_the_sites_is_measured_through_their_rpc() {
+    let (first, _second) = joined_pair("site-netperf").await;
+    let reply = first.post("/api/v1/speedtest/site?duration=1s", "").await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    let results = reply.json();
+    assert!(results["tx"].as_u64().is_some() || results.is_object() || results.is_array(), "{results}");
+    let lone = TestServer::start("site-netperf-alone").await;
+    assert_eq!(lone.post("/api/v1/speedtest/site", "").await.status, 501, "a site that is no member has no peers to measure");
+}

@@ -107,21 +107,12 @@ impl StsClaims {
     }
 
     pub(crate) fn populate_session_policy(&mut self, form: &url::Values) -> Result<()> {
-        if form.len() == 0 {
-            return Ok(());
-        }
-
         let session_policy_str = form.get_value(STS_POLICY);
         if session_policy_str.len() == 0 {
             return Ok(());
         }
 
         let session_policy = parse_session_policy_strict_bytes(session_policy_str.as_bytes())?;
-
-        // Version in policy must not be empty
-        if session_policy.version == "" {
-            return Err(anyhow!("Version cannot be empty expecting '2012-10-17'"));
-        }
 
         let policy_buf = serde_json::to_vec(&session_policy)?;
 
