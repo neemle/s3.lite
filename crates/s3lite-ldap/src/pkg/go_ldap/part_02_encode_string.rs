@@ -363,11 +363,6 @@ pub struct EntryAttribute {
     pub ByteValues: Vec<Vec<u8>>,
 }
 
-impl EntryAttribute {
-    pub fn PrettyPrint(&self, _indent: usize) -> String {
-        format!("{}: {:?}", self.Name, self.Values)
-    }
-}
 
 /// Entry - represents a single search result entry.
 #[derive(Clone, Debug, Default)]
@@ -380,40 +375,10 @@ pub struct Entry {
 
 impl Entry {
     /// GetAttributeValues returns the values for the named attribute, or an empty list.
-    pub fn GetAttributeValues(&self, attribute: &str) -> Vec<String> {
+    pub(crate) fn GetAttributeValues(&self, attribute: &str) -> Vec<String> {
         for attr in &self.Attributes {
             if attr.Name == attribute {
                 return attr.Values.clone();
-            }
-        }
-        vec![]
-    }
-
-    /// GetEqualFoldAttributeValues returns the values for the named attribute (case-insensitive name).
-    pub fn GetEqualFoldAttributeValues(&self, attribute: &str) -> Vec<String> {
-        for attr in &self.Attributes {
-            if attr.Name.eq_ignore_ascii_case(attribute) {
-                return attr.Values.clone();
-            }
-        }
-        vec![]
-    }
-
-    /// GetRawAttributeValues returns the byte values for the named attribute, or an empty list.
-    pub fn GetRawAttributeValues(&self, attribute: &str) -> Vec<Vec<u8>> {
-        for attr in &self.Attributes {
-            if attr.Name == attribute {
-                return attr.ByteValues.clone();
-            }
-        }
-        vec![]
-    }
-
-    /// GetEqualFoldRawAttributeValues is GetRawAttributeValues with case-insensitive attribute name.
-    pub fn GetEqualFoldRawAttributeValues(&self, attribute: &str) -> Vec<Vec<u8>> {
-        for attr in &self.Attributes {
-            if attr.Name.eq_ignore_ascii_case(attribute) {
-                return attr.ByteValues.clone();
             }
         }
         vec![]
@@ -424,18 +389,6 @@ impl Entry {
         self.GetAttributeValues(attribute).into_iter().next().unwrap_or_default()
     }
 
-    /// GetEqualFoldAttributeValue returns the first value for the named attribute (case-insensitive), or "".
-    pub fn GetEqualFoldAttributeValue(&self, attribute: &str) -> String {
-        self.GetEqualFoldAttributeValues(attribute).into_iter().next().unwrap_or_default()
-    }
-
-    pub fn PrettyPrint(&self, indent: usize) -> String {
-        let mut s = format!("{}DN: {}\n", " ".repeat(indent), self.DN);
-        for a in &self.Attributes {
-            s.push_str(&format!("{}{}\n", " ".repeat(indent), a.PrettyPrint(indent)));
-        }
-        s
-    }
 }
 
 /// SearchResult - holds the server's response to a search request.

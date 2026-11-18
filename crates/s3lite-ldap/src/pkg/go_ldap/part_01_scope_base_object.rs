@@ -8,14 +8,8 @@ use super::*;
 
 // Search scopes
 pub const ScopeBaseObject: i32 = 0;
-pub const ScopeSingleLevel: i32 = 1;
 pub const ScopeWholeSubtree: i32 = 2;
 
-// Alias dereferencing
-pub const NeverDerefAliases: i32 = 0;
-pub const DerefInSearching: i32 = 1;
-pub const DerefFindingBaseObj: i32 = 2;
-pub const DerefAlways: i32 = 3;
 
 // LDAP result codes
 pub(crate) const LDAPResultSuccess: u16 = 0;

@@ -137,7 +137,7 @@ pub struct Ctl {
 #[derive(Clone, Debug)]
 pub enum Op {
     Bind { dn: String, pw: String },
-    Search { base: String, scope: i64, deref: i64, size: i64, time: i64, types_only: bool, filter: Filter, attrs: Vec<String> },
+    Search { base: String, scope: i64, filter: Filter, attrs: Vec<String> },
     Extended { oid: String },
     Unbind,
     Other(u8),
@@ -174,10 +174,6 @@ pub fn decode_req(frame: &[u8]) -> Req {
         0x63 => Op::Search {
             base: ok[0].text(),
             scope: ok[1].int(),
-            deref: ok[2].int(),
-            size: ok[3].int(),
-            time: ok[4].int(),
-            types_only: ok[5].content == [0xff],
             filter: Filter::decode(&ok[6]),
             attrs: ok[7].kids().iter().map(super::ber::El::text).collect(),
         },

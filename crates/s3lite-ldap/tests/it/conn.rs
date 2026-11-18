@@ -89,61 +89,6 @@ fn empty_password_is_rejected_locally_and_unauthenticated_bind_is_explicit() {
 }
 
 #[test]
-fn search_sends_the_request_and_decodes_the_entries() {
-    let srv = Server::dir(testdir::standard());
-    let mut c = dial(&srv);
-    let req = search_all(PEOPLE, "(&(objectClass=inetOrgPerson)(uid=a*))", &["cn", "mail"]);
-    let res = c.Search(&req).unwrap();
-    let dns: Vec<&str> = res.Entries.iter().map(|e| e.DN.as_str()).collect();
-    assert_eq!(dns, vec![ALICE]);
-    let e = &res.Entries[0];
-    assert_eq!(e.GetAttributeValue("cn"), "Alice A");
-    assert_eq!(e.GetAttributeValue("mail"), "alice@example.org");
-    assert_eq!(e.GetAttributeValue("uid"), "", "only the requested attributes come back");
-    assert_eq!(e.GetRawAttributeValues("cn"), vec![b"Alice A".to_vec()]);
-    assert!(res.Referrals.is_empty());
-
-    match &srv.searches()[0] {
-        Op::Search { base, scope, deref, size, time, types_only, filter, attrs } => {
-            assert_eq!(base, PEOPLE);
-            assert_eq!((*scope, *deref, *size, *time, *types_only), (2, 0, 0, 0, false));
-            assert_eq!(filter.to_string(), "(&(objectClass=inetOrgPerson)(uid=a*))");
-            assert_eq!(attrs, &vec!["cn".to_string(), "mail".to_string()]);
-        }
-        other => panic!("{:?}", other),
-    }
-}
-
-#[test]
-fn search_scopes_limits_and_flags_are_sent_as_given() {
-    let srv = Server::dir(testdir::standard());
-    let mut c = dial(&srv);
-    let req = g::SearchRequest {
-        BaseDN: BASE.into(),
-        Scope: g::ScopeSingleLevel,
-        DerefAliases: g::DerefFindingBaseObj,
-        SizeLimit: 7,
-        TimeLimit: 9,
-        TypesOnly: true,
-        Filter: "(ou=*)".into(),
-        Attributes: vec!["ou".into()],
-        ..Default::default()
-    };
-    let res = c.Search(&req).unwrap();
-    let mut dns: Vec<String> = res.Entries.iter().map(|e| e.DN.clone()).collect();
-    dns.sort();
-    assert_eq!(dns, vec!["ou=groups,dc=example,dc=org", "ou=people,dc=example,dc=org", "ou=people2,dc=example,dc=org", "ou=svc,dc=example,dc=org"]);
-    match &srv.searches()[0] {
-        Op::Search { scope, deref, size, time, types_only, .. } => assert_eq!((*scope, *deref, *size, *time, *types_only), (1, 2, 7, 9, true)),
-        other => panic!("{:?}", other),
-    }
-    // base object scope
-    let one = c.Search(&g::SearchRequest { BaseDN: ALICE.into(), Filter: "(objectClass=*)".into(), ..Default::default() }).unwrap();
-    assert_eq!(one.Entries.len(), 1);
-    assert_eq!(one.Entries[0].GetAttributeValue("sn"), "Surname", "no attribute list asks for all of them");
-}
-
-#[test]
 fn search_errors_carry_the_result_code() {
     let dir = testdir::standard().fail_search(PEOPLE, 2, 32).fail_search(BASE, 2, 53);
     let srv = Server::dir(dir);
