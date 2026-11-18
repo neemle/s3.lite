@@ -20,9 +20,9 @@ const _: () = {
     assert!(debugBlockInboundMessages.0 == 8);
 };
 
-pub const _debugMsg_name: &str = "debugShutdowndebugKillInbounddebugKillOutbounddebugWaitForExitdebugSetConnPingDurationdebugSetClientPingDurationdebugAddToDeadlinedebugIsOutgoingCloseddebugBlockInboundMessages";
+pub(crate) const _debugMsg_name: &str = "debugShutdowndebugKillInbounddebugKillOutbounddebugWaitForExitdebugSetConnPingDurationdebugSetClientPingDurationdebugAddToDeadlinedebugIsOutgoingCloseddebugBlockInboundMessages";
 
-pub static _debugMsg_index: [u8; 10] = [0, 13, 29, 46, 62, 86, 112, 130, 151, 176];
+pub(crate) static _debugMsg_index: [u8; 10] = [0, 13, 29, 46, 62, 86, 112, 130, 151, 176];
 
 impl debugMsg {
     pub fn String(&self) -> String {

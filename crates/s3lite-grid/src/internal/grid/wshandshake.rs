@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 // RFC 6455 section 1.3.
-pub const wsGUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+pub(crate) const wsGUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 // Length of a base64 encoded 16 byte nonce.
 pub const wsNonceSize: usize = 24;
@@ -161,7 +161,7 @@ pub fn wsParseResponseHead(head: &[u8]) -> Result<wsResponseHead> {
 }
 
 // wsHeaderHasToken reports whether a comma separated header value contains token (case insensitive).
-pub fn wsHeaderHasToken(v: &str, token: &str) -> bool {
+pub(crate) fn wsHeaderHasToken(v: &str, token: &str) -> bool {
     v.split(',').any(|t| t.trim().eq_ignore_ascii_case(token))
 }
 
@@ -188,7 +188,7 @@ pub fn wsCheckResponse(h: &wsResponseHead, key: &str) -> Result<()> {
 // wsClientHandshake performs the opening handshake on an established stream. The response head is read one byte at a
 // time so no byte that belongs to the first websocket frame is consumed (the server cannot send one before it has
 // seen our connect message, but a faithful reader must not depend on it).
-pub async fn wsClientHandshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, t: &wsTarget, header: &[(String, String)]) -> Result<()> {
+pub(crate) async fn wsClientHandshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, t: &wsTarget, header: &[(String, String)]) -> Result<()> {
     let key = wsNewKey();
     s.write_all(&wsClientRequest(t, &key, header)).await?;
     s.flush().await?;

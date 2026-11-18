@@ -72,7 +72,7 @@ pub type AuthReqFn = Arc<dyn Fn(&HttpRequest) -> Result<()> + Send + Sync>;
 
 // ws.UpgradeHTTP(req, w): validates the opening handshake like gobwas does, answers 101 and returns the connection.
 // On a rejected handshake the error is a wsHandshakeError carrying the status (and headers) gobwas replies with.
-pub async fn UpgradeHTTP(req: &HttpRequest) -> Result<NetConn> {
+pub(crate) async fn UpgradeHTTP(req: &HttpRequest) -> Result<NetConn> {
     let accept = wsServerHandshake(&req.Method, req.ProtoMajor, req.ProtoMinor, &req.Host, &req.Header).map_err(Error::new)?;
     let up = req.upgrade.lock().take();
     match up {
@@ -200,10 +200,6 @@ impl Manager {
 }
 
 impl Manager {
-    // AddToMux will add the grid manager to the given mux.
-    pub fn AddToMux(self: &Arc<Self>, router: &MuxRouter, authReq: AuthReqFn) {
-        router.Handle(&self.routePath, self.Handler(authReq));
-    }
 
     // Handler returns a handler that can be used to serve grid requests.
     // This should be connected on RoutePath to the main server.
@@ -283,7 +279,7 @@ impl Manager {
     // This should be called with the incoming connection after accept.
     // Auth is handled internally, as well as disconnecting any connections from the same host.
     // (remoteAddr is conn.RemoteAddr().String() in Go.)
-    pub async fn IncomingConn(self: &Arc<Self>, ctx: Ctx, conn: NetConn, remoteAddr: String) {
+    pub(crate) async fn IncomingConn(self: &Arc<Self>, ctx: Ctx, conn: NetConn, remoteAddr: String) {
         // We manage our own deadlines.
         // TODO(port): deadlineconn::Unwrap -- grid::NetConn is an async stream that is never a (sync) DeadlineConn wrapper.
         let mut conn = conn;
@@ -339,5 +335,3 @@ impl Manager {
 // AuthFn should provide an authentication string for the given aud.
 pub type AuthFn = Arc<dyn Fn() -> String + Send + Sync>;
 
-// ValidateAuthFn should check authentication for the given aud.
-pub type ValidateAuthFn = Arc<dyn Fn(&str) -> String + Send + Sync>;

@@ -28,18 +28,18 @@ use s3lite_ctx::Ctx;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct debugMsg(pub i32);
 
-pub const debugPrint: bool = false;
-pub const debugReqs: bool = false;
+pub(crate) const debugPrint: bool = false;
+pub(crate) const debugReqs: bool = false;
 
 pub const debugShutdown: debugMsg = debugMsg(0);
 pub const debugKillInbound: debugMsg = debugMsg(1);
 pub const debugKillOutbound: debugMsg = debugMsg(2);
-pub const debugWaitForExit: debugMsg = debugMsg(3);
+pub(crate) const debugWaitForExit: debugMsg = debugMsg(3);
 pub const debugSetConnPingDuration: debugMsg = debugMsg(4);
 pub const debugSetClientPingDuration: debugMsg = debugMsg(5);
-pub const debugAddToDeadline: debugMsg = debugMsg(6);
-pub const debugIsOutgoingClosed: debugMsg = debugMsg(7);
-pub const debugBlockInboundMessages: debugMsg = debugMsg(8);
+pub(crate) const debugAddToDeadline: debugMsg = debugMsg(6);
+pub(crate) const debugIsOutgoingClosed: debugMsg = debugMsg(7);
+pub(crate) const debugBlockInboundMessages: debugMsg = debugMsg(8);
 
 // TestGrid contains a grid of servers for testing purposes.
 // TODO(port): httptest.Server / net.Listener / mux.Router
@@ -166,24 +166,6 @@ impl TestGrid {
         Ok(())
     }
 
-    // WaitAllConnect will wait for all connections to be established.
-    pub async fn WaitAllConnect(&self, ctx: Ctx) {
-        for manager in &self.Managers {
-            waitConnectedToPeers(manager, &ctx).await;
-        }
-    }
-}
-
-// Waits until `manager` is connected to all of its remote hosts.
-async fn waitConnectedToPeers(manager: &Manager, ctx: &Ctx) {
-    for remote in manager.Targets() {
-        if manager.HostName() == remote {
-            continue;
-        }
-        if let Err(err) = manager.Connection(&remote).unwrap().WaitForConnect(ctx.clone()).await {
-            panic!("{}", err);
-        }
-    }
 }
 
 pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {

@@ -21,26 +21,6 @@
 
 // Sentinel errors: compare with `.to_string()` (see PORTING.md).
 
-// ErrResponse is a remote error response.
-#[derive(Clone, Debug, Default)]
-pub struct ErrResponse {
-    pub msg: String,
-}
-
-impl ErrResponse {
-    pub fn Error(&self) -> String {
-        format!("remote: {}", self.msg)
-    }
-}
-
-impl std::fmt::Display for ErrResponse {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.Error())
-    }
-}
-
-impl std::error::Error for ErrResponse {}
-
 // Mux protocol failures; the texts travel between grid peers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum MuxProtoError {

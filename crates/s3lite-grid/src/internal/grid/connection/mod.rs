@@ -12,5 +12,5 @@ mod part_08_impl_ws_writer;
 pub use part_01_grid_err::*;
 pub use part_02_wsutil::*;
 pub use part_03_connection_params::*;
-pub use part_05_impl_connection::*;
+pub(crate) use part_05_impl_connection::*;
 pub use part_07_impl_connection::*;

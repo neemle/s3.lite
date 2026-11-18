@@ -109,7 +109,7 @@ impl muxClient {
 
     // sendLocked the message. msg.Seq and msg.MuxID will be set.
     // m.respMu must be held.
-    pub fn sendLocked(&self, _st: &mut muxClientResp, mut msg: message) -> Result<()> {
+    pub(crate) fn sendLocked(&self, _st: &mut muxClientResp, mut msg: message) -> Result<()> {
         let dst = GetByteBufferCap(msg.Msgsize());
         msg.Seq = self.SendSeq.load(Ordering::SeqCst);
         msg.MuxID = self.MuxID.load(Ordering::SeqCst);
@@ -137,46 +137,11 @@ impl muxClient {
         self.parent.sendSync(&self.ctx, dst)
     }
 
-    // RequestStateless will send a single payload request and stream back results.
-    // req may not be read/written to after calling.
-    // TODO: Not implemented
-    pub async fn RequestStateless(&self, h: HandlerID, req: Vec<u8>, out: ChanTx<Response>) {
-        if self.init.load(Ordering::SeqCst) {
-            let _ = out.send(Response { Err: Some(anyhow!("mux client already used")), Msg: None }).await;
-        }
-        self.init.store(true, Ordering::SeqCst);
-
-        // Try to grab an initial block.
-        self.singleResp.store(false, Ordering::SeqCst);
-        let mut msg = message {
-            Op: OpConnectMux,
-            Handler: h,
-            Flags: FlagEOF,
-            Payload: Some(req),
-            DeadlineMS: self.deadline.lock().as_millis() as u32,
-            ..Default::default()
-        };
-        msg.setZeroPayloadFlag();
-        if self.subroute.lock().is_some() {
-            msg.Flags |= FlagSubroute;
-        }
-
-        // Send...
-        let err = self.send(msg);
-        if let Err(err) = err {
-            let _ = out.send(Response { Err: Some(err), Msg: None }).await;
-            return;
-        }
-
-        // Route directly to output.
-        self.respMu.lock().respWait = Some(out);
-    }
-
     // RequestStream will send a single payload request and stream back results.
     // 'requests' can be nil, in which case only req is sent as input.
     // It will however take less resources.
     // requests: (sender handed to the caller via Stream.Requests, receiver, capacity)
-    pub async fn RequestStream(self: &Arc<Self>, h: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
+    pub(crate) async fn RequestStream(self: &Arc<Self>, h: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
         if self.init.load(Ordering::SeqCst) {
             return Err(anyhow!("mux client already used"));
         }
@@ -262,7 +227,7 @@ impl muxClient {
         }
     }
 
-    pub fn addErrorNonBlockingClose(&self, respHandler: &ChanTx<Response>, err: Error) {
+    pub(crate) fn addErrorNonBlockingClose(&self, respHandler: &ChanTx<Response>, err: Error) {
         let mut st = self.respMu.lock();
         if st.closed {
             return;
@@ -277,7 +242,7 @@ impl muxClient {
 
 
     // respHandler
-    pub async fn handleOneWayStream(self: Arc<Self>, respHandler: ChanTx<Response>, mut respServer: mpsc::Receiver<Response>) {
+    pub(crate) async fn handleOneWayStream(self: Arc<Self>, respHandler: ChanTx<Response>, mut respServer: mpsc::Receiver<Response>) {
         let start = tokio::time::Instant::now();
         self.handleOneWayStreamLoop(&respHandler, &mut respServer).await;
         if debugPrint {
@@ -378,7 +343,7 @@ impl muxClient {
     }
 
     // doPing checks last ping time and sends another ping.
-    pub fn doPing(&self, respHandler: &ChanTx<Response>) -> bool {
+    pub(crate) fn doPing(&self, respHandler: &ChanTx<Response>) -> bool {
         let mut st = self.respMu.lock();
         if st.closed {
             // Already closed. This is not an error state;
@@ -409,7 +374,7 @@ impl muxClient {
 
     // responseCh is the channel to that goes to the requester.
     // internalResp is the channel that comes from the server.
-    pub async fn handleTwowayResponses(self: Arc<Self>, responseCh: ChanTx<Response>, mut internalResp: mpsc::Receiver<Response>) {
+    pub(crate) async fn handleTwowayResponses(self: Arc<Self>, responseCh: ChanTx<Response>, mut internalResp: mpsc::Receiver<Response>) {
         // Cancelation and errors are handled by handleTwowayRequests below.
         while let Some(resp) = internalResp.recv().await {
             let _ = self.send(message { Op: OpUnblockSrvMux, MuxID: self.MuxID.load(Ordering::SeqCst), ..Default::default() });
@@ -423,7 +388,7 @@ impl muxClient {
         responseCh.Close();
     }
 
-    pub async fn handleTwowayRequests(self: Arc<Self>, errResp: ChanTx<Response>, mut requests: mpsc::Receiver<Vec<u8>>) {
+    pub(crate) async fn handleTwowayRequests(self: Arc<Self>, errResp: ChanTx<Response>, mut requests: mpsc::Receiver<Vec<u8>>) {
         let start = tokio::time::Instant::now();
         self.handleTwowayRequestsLoop(&errResp, &mut requests).await;
         if debugPrint {

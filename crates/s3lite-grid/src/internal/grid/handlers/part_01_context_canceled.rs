@@ -27,13 +27,13 @@ pub const HandlerDeleteFile: HandlerID = HandlerID(13);
 pub const HandlerDeleteVersion: HandlerID = HandlerID(14);
 pub const HandlerUpdateMetadata: HandlerID = HandlerID(15);
 pub const HandlerWriteMetadata: HandlerID = HandlerID(16);
-pub const HandlerCheckParts: HandlerID = HandlerID(17);
-pub const HandlerRenameData: HandlerID = HandlerID(18);
+pub(crate) const HandlerCheckParts: HandlerID = HandlerID(17);
+pub(crate) const HandlerRenameData: HandlerID = HandlerID(18);
 pub const HandlerRenameFile: HandlerID = HandlerID(19);
 pub const HandlerReadAll: HandlerID = HandlerID(20);
 pub const HandlerServerVerify: HandlerID = HandlerID(21);
 pub const HandlerTrace: HandlerID = HandlerID(22);
-pub const HandlerListen: HandlerID = HandlerID(23);
+pub(crate) const HandlerListen: HandlerID = HandlerID(23);
 pub const HandlerDeleteBucketMetadata: HandlerID = HandlerID(24);
 pub const HandlerLoadBucketMetadata: HandlerID = HandlerID(25);
 pub const HandlerReloadSiteReplicationConfig: HandlerID = HandlerID(26);
@@ -84,7 +84,7 @@ pub const HandlerWriteAll: HandlerID = HandlerID(70);
 pub const HandlerListBuckets: HandlerID = HandlerID(71);
 pub const HandlerRenameDataInline: HandlerID = HandlerID(72);
 pub const HandlerRenameData2: HandlerID = HandlerID(73);
-pub const HandlerCheckParts2: HandlerID = HandlerID(74);
+pub(crate) const HandlerCheckParts2: HandlerID = HandlerID(74);
 pub const HandlerRenamePart: HandlerID = HandlerID(75);
 pub const HandlerClearUploadID: HandlerID = HandlerID(76);
 pub const HandlerCheckParts3: HandlerID = HandlerID(77);
@@ -99,7 +99,7 @@ pub const handlerLast: HandlerID = HandlerID(81);
 
 // handlerPrefixes are prefixes for handler IDs used for tracing.
 // If a handler is not listed here, it will be traced with "grid" prefix.
-pub const handlerPrefixes: [&str; handlerLast.0 as usize] = {
+pub(crate) const handlerPrefixes: [&str; handlerLast.0 as usize] = {
     let mut a = [""; handlerLast.0 as usize];
     a[HandlerLockLock.0 as usize] = lockPrefix;
     a[HandlerLockRLock.0 as usize] = lockPrefix;
@@ -177,12 +177,12 @@ pub const handlerPrefixes: [&str; handlerLast.0 as usize] = {
     a
 };
 
-pub const lockPrefix: &str = "lockR";
-pub const storagePrefix: &str = "storageR";
-pub const bootstrapPrefix: &str = "bootstrap";
-pub const peerPrefix: &str = "peer";
-pub const peerPrefixS3: &str = "peerS3";
-pub const healPrefix: &str = "heal";
+pub(crate) const lockPrefix: &str = "lockR";
+pub(crate) const storagePrefix: &str = "storageR";
+pub(crate) const bootstrapPrefix: &str = "bootstrap";
+pub(crate) const peerPrefix: &str = "peer";
+pub(crate) const peerPrefixS3: &str = "peerS3";
+pub(crate) const healPrefix: &str = "heal";
 
 // Go init(): call once at startup (no life-before-main in Rust).
 pub fn init_handlers() {
@@ -225,13 +225,6 @@ impl From<String> for RemoteErr {
 pub fn NewRemoteErr(err: Option<&Error>) -> Option<RemoteErr> {
     let err = err?;
     let r = RemoteErr(err.to_string());
-    Some(r)
-}
-
-// NewRemoteErrf creates a new remote error from a format string.
-// (call as NewRemoteErrf(format_args!(...)))
-pub fn NewRemoteErrf(args: std::fmt::Arguments) -> Option<RemoteErr> {
-    let r = RemoteErr(std::fmt::format(args));
     Some(r)
 }
 
@@ -294,22 +287,6 @@ pub fn IsRemoteErr(err: &Error) -> Option<RemoteErr> {
 // Payload should be recycled with PutByteBuffer if not needed after the call.
 pub type SingleHandlerFn = Arc<dyn Fn(Vec<u8>) -> (Option<Vec<u8>>, Option<RemoteErr>) + Send + Sync>;
 
-// StatelessHandlerFn must handle incoming stateless request.
-// A non-nil error value will be returned as RemoteErr(msg) to client.
-pub type StatelessHandlerFn = Arc<dyn Fn(Ctx, Vec<u8>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
-
-// StatelessHandler is handlers for one to many requests,
-// where responses may be dropped.
-// Stateless requests provide no incoming stream and there is no flow control
-// on outgoing messages.
-#[derive(Clone)]
-pub struct StatelessHandler {
-    pub Handle: StatelessHandlerFn,
-    // OutCapacity is the output capacity on the caller.
-    // If <= 0 capacity will be 1.
-    pub OutCapacity: i32,
-}
-
 // StreamHandlerFn must process a request with an optional initial payload.
 // It must keep consuming from 'in' until it returns.
 // 'in' and 'out' are independent.
@@ -360,7 +337,7 @@ pub fn makeSubHandlerID(id: HandlerID, subRoute: &str) -> subHandlerID {
 }
 
 impl subHandlerID {
-    pub fn withHandler(mut self, id: HandlerID) -> subHandlerID {
+    pub(crate) fn withHandler(mut self, id: HandlerID) -> subHandlerID {
         self.0[0] = id.0;
         self.0[1] = 0; // Reserved
         self
@@ -372,7 +349,7 @@ impl subHandlerID {
     }
 }
 
-pub fn makeZeroSubHandlerID(id: HandlerID) -> subHandlerID {
+pub(crate) fn makeZeroSubHandlerID(id: HandlerID) -> subHandlerID {
     let mut b = [0u8; 32];
     b[0] = id.0;
     subHandlerID(b)

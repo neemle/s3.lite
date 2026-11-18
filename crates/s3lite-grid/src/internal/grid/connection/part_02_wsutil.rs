@@ -13,7 +13,7 @@ use super::*;
 pub mod wsutil {
     use super::*;
 
-    pub fn ioEOF() -> std::io::Error {
+    pub(crate) fn ioEOF() -> std::io::Error {
         std::io::Error::new(std::io::ErrorKind::Other, "EOF")
     }
 
@@ -23,7 +23,7 @@ pub mod wsutil {
     }
 
     #[derive(Debug)]
-    pub struct ClosedError {
+    pub(crate) struct ClosedError {
         pub Code: u16,
         pub Reason: String,
     }
@@ -52,7 +52,7 @@ pub mod wsutil {
         }
 
         // NextFrame prepares r to read the next frame. Remaining unread payload is discarded.
-        pub async fn NextFrame(&mut self) -> std::io::Result<ws::Header> {
+        pub(crate) async fn NextFrame(&mut self) -> std::io::Result<ws::Header> {
             if self.frame.is_some() && self.remain > 0 {
                 self.Discard().await?;
             }
@@ -113,7 +113,7 @@ pub mod wsutil {
         }
 
         // ControlFrameHandler for a control frame header already read from Source.
-        pub async fn handleControl(&mut self, hdr: ws::Header) -> std::io::Result<()> {
+        pub(crate) async fn handleControl(&mut self, hdr: ws::Header) -> std::io::Result<()> {
             let mut payload = readPayload(&mut self.Source, hdr.Length).await?;
             if hdr.Masked {
                 ws::Cipher(&mut payload, hdr.Mask, 0);
@@ -151,7 +151,7 @@ pub mod wsutil {
     }
 
     // frame (bytes) for state s
-    pub fn writeFrame(out: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) {
+    pub(crate) fn writeFrame(out: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) {
         let mut ww = wsWriter { tmp: [0u8; ws::MaxHeaderSize] };
         let frame = if s.ClientSide() { ws::MaskFrameInPlace(ws::NewFrame(op, true, p)) } else { ws::NewFrame(op, true, p) };
         let _ = ww.writeFrame(out, frame);
@@ -159,7 +159,7 @@ pub mod wsutil {
 
     // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
     // (peer-controlled) announced length.
-    pub async fn readPayload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
+    pub(crate) async fn readPayload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
         let mut payload = Vec::with_capacity((n as usize).min(ws::MaxPrealloc));
         let got = r.take(n as u64).read_to_end(&mut payload).await?;
         if got as i64 != n {
@@ -235,7 +235,7 @@ pub mod wsutil {
     }
 }
 
-pub fn gridLogIf(ctx: &Ctx, err: impl GridErr) {
+pub(crate) fn gridLogIf(ctx: &Ctx, err: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
@@ -243,7 +243,7 @@ pub fn gridLogIf(ctx: &Ctx, err: impl GridErr) {
     }
 }
 
-pub fn gridLogIfNot(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
+pub(crate) fn gridLogIfNot(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
@@ -253,7 +253,7 @@ pub fn gridLogIfNot(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
     }
 }
 
-pub fn gridLogOnceIf(ctx: &Ctx, err: impl GridErr, id: &str) {
+pub(crate) fn gridLogOnceIf(ctx: &Ctx, err: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
@@ -305,7 +305,7 @@ pub struct Connection {
     // Deadline of a single (non streaming) request whose context has none (ManagerOptions::SingleRequestTimeout).
     pub singleRequestTimeout: Duration,
 
-    pub connMu: parking_lot::Mutex<connDebug>,
+    pub(crate) connMu: parking_lot::Mutex<connDebug>,
 
     // Counters and synchronization state, all idle in a new connection. Like the fields of a Go embedded
     // struct their names are promoted: c.state is c.runtime.state (see the Deref impl).
@@ -383,7 +383,7 @@ impl std::ops::Deref for Connection {
 }
 
 // State guarded by connMu.
-pub struct connDebug {
+pub(crate) struct connDebug {
     pub clientPingInterval: Duration,
     pub connPingInterval: Duration,
     pub debugInConn: Option<ConnHandle>,
@@ -413,7 +413,7 @@ impl Connection {
     }
 
     // StringReverse returns a string representation of the reverse connection.
-    pub fn StringReverse(&self) -> String {
+    pub(crate) fn StringReverse(&self) -> String {
         format!("{}->{}", self.Remote, self.Local)
     }
 
@@ -429,11 +429,11 @@ pub type State = u32;
 
 // StateUnconnected is the initial state of a connection.
 // When the first message is sent it will attempt to connect.
-pub const StateUnconnected: State = 0;
+pub(crate) const StateUnconnected: State = 0;
 
 // StateConnecting is the state from StateUnconnected while the connection is attempted to be established.
 // After this connection will be StateConnected or StateConnectionError.
-pub const StateConnecting: State = 1;
+pub(crate) const StateConnecting: State = 1;
 
 // StateConnected is the state when the connection has been established and is considered stable.
 // If the connection is lost, state will switch to StateConnecting.
@@ -441,15 +441,15 @@ pub const StateConnected: State = 2;
 
 // StateConnectionError is the state once a connection attempt has been made, and it failed.
 // The connection will remain in this stat until the connection has been successfully re-established.
-pub const StateConnectionError: State = 3;
+pub(crate) const StateConnectionError: State = 3;
 
 // StateShutdown is the state when the server has been shut down.
 // This will not be used under normal operation.
-pub const StateShutdown: State = 4;
+pub(crate) const StateShutdown: State = 4;
 
 // MaxDeadline is the maximum deadline allowed,
 // Approx 49 days.
-pub const MaxDeadline: Duration = Duration::from_millis(u32::MAX as u64);
+pub(crate) const MaxDeadline: Duration = Duration::from_millis(u32::MAX as u64);
 
 // ContextDialer is a dialer that can be used to dial a remote.
 #[derive(Clone)]
@@ -462,9 +462,9 @@ impl ContextDialer {
     }
 }
 
-pub const defaultOutQueue: usize = 65535; // kind of close to max open fds per user
-pub const readBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
-pub const writeBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
+pub(crate) const defaultOutQueue: usize = 65535; // kind of close to max open fds per user
+pub(crate) const readBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
+pub(crate) const writeBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
 pub const defaultDialTimeout: Duration = Duration::from_secs(2);
 pub const connPingInterval: Duration = Duration::from_secs(10);
 pub const connWriteTimeout: Duration = Duration::from_secs(3);

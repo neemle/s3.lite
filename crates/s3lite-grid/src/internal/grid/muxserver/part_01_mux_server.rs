@@ -26,41 +26,7 @@ pub struct muxServer {
     pub clientPingInterval: Duration,
 }
 
-pub fn newMuxStateless(ctx: &Ctx, msg: message, c: Arc<Connection>, _handler: StatelessHandler) -> Arc<muxServer> {
-    let ctx = ctx.clone();
-    let ctx = setCaller(&ctx, Some(c.remote.clone()));
-    let ctx = if msg.DeadlineMS > 0 {
-        ctx.with_timeout(Duration::from_millis(msg.DeadlineMS as u64))
-    } else {
-        ctx.child()
-    };
-    let cancel = ctx.clone();
-    let m = muxServer {
-        ID: msg.MuxID,
-        RecvSeq: PMutex::new(msg.Seq + 1),
-        SendSeq: PMutex::new(msg.Seq),
-        ctx: ctx,
-        cancel: cancel,
-        parent: c.clone(),
-        LastPing: AtomicI64::new(Timestamp::now().timestamp()),
-        BaseFlags: c.baseFlags,
-        Resp: None,
-        inbound: PMutex::new(None),
-        inbound_cap: 0,
-        sendMu: tokio::sync::Mutex::new(()),
-        recvMu: PMutex::new(()),
-        outBlock: PMutex::new(None),
-        outBlockRx: PMutex::new(None),
-        clientPingInterval: Duration::from_secs(0),
-    };
-    tokio::spawn(async move {
-        // TODO: Handle
-    });
-
-    Arc::new(m)
-}
-
-pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StreamHandler) -> Arc<muxServer> {
+pub(crate) fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StreamHandler) -> Arc<muxServer> {
     let ctx = streamCtx(ctx, &msg, &c, &handler);
     let (send_tx, send_rx) = mpsc::channel::<Vec<u8>>(1); // send := make(chan []byte)
     let inboundCap = handler.InCapacity;

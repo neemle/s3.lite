@@ -79,7 +79,7 @@ impl Connection {
 
     // queueMsgSync is queueMsg without a payload sender, for callers that cannot await.
     // Delivery to the out queue is non-blocking (see sendSync).
-    pub fn queueMsgSync(&self, mut msg: message) -> Result<()> {
+    pub(crate) fn queueMsgSync(&self, mut msg: message) -> Result<()> {
         // Add baseflags.
         msg.Flags.Set(self.baseFlags);
         // This cannot encode subroute.
@@ -115,7 +115,7 @@ impl Connection {
     }
 
     // sendMsg will send
-    pub async fn sendMsg(&self, conn: &mut NetConn, mut msg: message, payload: Option<&dyn sender>) -> Result<()> {
+    pub(crate) async fn sendMsg(&self, conn: &mut NetConn, mut msg: message, payload: Option<&dyn sender>) -> Result<()> {
         if let Some(payload) = payload {
             let pb = payloadBuffer(&mut msg, payload.Msgsize());
             msg.Payload = Some(payload.MarshalMsg(pb)?);
@@ -291,7 +291,7 @@ impl Connection {
         Ok(())
     }
 
-    pub async fn handleIncoming(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, req: connectReq) -> Result<()> {
+    pub(crate) async fn handleIncoming(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, req: connectReq) -> Result<()> {
         let closer = ConnHandle::new();
         self.connMu.lock().debugInConn = Some(closer.clone());
         waitUntilTrue(self.blockConnect.clone()).await; // Block until we are allowed to connect.

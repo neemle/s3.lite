@@ -14,7 +14,7 @@ use s3lite_ctx::Ctx;
 
 impl Connection {
     // traceRequests adds request tracing to the connection.
-    pub fn traceRequests(&mut self, p: Arc<pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>>) {
+    pub(crate) fn traceRequests(&mut self, p: Arc<pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>>) {
         self.trace = Some(Arc::new(tracer {
             Publisher: Some(p),
             TraceType: admin_types::TraceInternal,
@@ -50,7 +50,7 @@ pub const httpScheme: &str = "http://";
 pub const httpsScheme: &str = "https://";
 
 impl muxClient {
-    pub async fn traceRoundtrip(&self, ctx: &Ctx, t: Option<Arc<tracer>>, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
+    pub(crate) async fn traceRoundtrip(&self, ctx: &Ctx, t: Option<Arc<tracer>>, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
         let t = match t {
             Some(t) if t.Publisher.as_ref().map(|p| p.NumSubscribers(t.TraceType)).unwrap_or(0) != 0 => t,
             _ => return self.roundtrip(h, req).await,
@@ -158,10 +158,7 @@ fn trimScheme(host: &str) -> String {
 fn traceParamPath(path: String, v: Option<TraceParam>) -> String {
     match v {
         Some(TraceParam::MSS(typed)) => path + &typed.ToQuery(),
-        Some(TraceParam::MapStringString(typed)) => path + &MSS(Some(typed)).ToQuery(),
         Some(TraceParam::URLValues(typed)) => path + &typed.Values().Encode(),
-        Some(TraceParam::NoPayload) => format!("{}?payload={}", path, "*grid.NoPayload"),
-        Some(TraceParam::Bytes) => format!("{}?payload={}", path, "*grid.Bytes"),
         Some(TraceParam::String(typed)) => format!("{}?{}", path, typed),
         None => path,
     }
@@ -169,11 +166,8 @@ fn traceParamPath(path: String, v: Option<TraceParam>) -> String {
 
 // Helper for the value stored as TraceParam in the context.
 #[derive(Clone)]
-pub enum TraceParam {
+pub(crate) enum TraceParam {
     MSS(MSS),
-    MapStringString(HashMap<String, String>),
     URLValues(URLValues),
-    NoPayload,
-    Bytes,
     String(String),
 }

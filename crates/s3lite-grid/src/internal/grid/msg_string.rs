@@ -27,9 +27,9 @@ const _: () = {
     assert!(OpMerged.0 == 17);
 };
 
-pub const _Op_name: &str = "ConnectConnectResponsePingPongConnectMuxMuxConnectErrorDisconnectClientMuxDisconnectServerMuxMuxClientMsgMuxServerMsgUnblockSrvMuxUnblockClMuxAckMuxRequestResponseDisconnectMerged";
+pub(crate) const _Op_name: &str = "ConnectConnectResponsePingPongConnectMuxMuxConnectErrorDisconnectClientMuxDisconnectServerMuxMuxClientMsgMuxServerMsgUnblockSrvMuxUnblockClMuxAckMuxRequestResponseDisconnectMerged";
 
-pub static _Op_index: [u8; 18] = [0, 7, 22, 26, 30, 40, 55, 74, 93, 105, 117, 130, 142, 148, 155, 163, 173, 179];
+pub(crate) static _Op_index: [u8; 18] = [0, 7, 22, 26, 30, 40, 55, 74, 93, 105, 117, 130, 142, 148, 155, 163, 173, 179];
 
 impl Op {
     pub fn String(&self) -> String {

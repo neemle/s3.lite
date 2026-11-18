@@ -14,7 +14,7 @@ impl muxServer {
     }
 
     // handleInbound sends unblocks when we have delivered the message to the handler.
-    pub async fn handleInbound(&self, c: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handlerIn: mpsc::Sender<Vec<u8>>) {
+    pub(crate) async fn handleInbound(&self, c: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handlerIn: mpsc::Sender<Vec<u8>>) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
@@ -37,7 +37,7 @@ impl muxServer {
     }
 
     // sendResponses will send responses to the client.
-    pub async fn sendResponses(
+    pub(crate) async fn sendResponses(
         &self,
         mut toSend: mpsc::Receiver<Vec<u8>>,
         handlerErr: Arc<PMutex<Option<RemoteErr>>>,
@@ -89,7 +89,7 @@ impl muxServer {
     }
 
     // handleRequests will handle the requests from the client and call the handler function.
-    pub async fn handleRequests(
+    pub(crate) async fn handleRequests(
         &self,
         msg: message,
         send: mpsc::Sender<Vec<u8>>,
@@ -123,7 +123,7 @@ impl muxServer {
     }
 
     // checkRemoteAlive will check if the remote is alive.
-    pub async fn checkRemoteAlive(&self) {
+    pub(crate) async fn checkRemoteAlive(&self) {
         let mut t = tokio::time::interval(self.clientPingInterval);
         t.tick().await;
         loop {
@@ -145,7 +145,7 @@ impl muxServer {
     }
 
     // checkSeq will check if sequence number is correct and increment it by 1.
-    pub fn checkSeq(&self, seq: u32) -> bool {
+    pub(crate) fn checkSeq(&self, seq: u32) -> bool {
         let cur = *self.RecvSeq.lock();
         if seq != cur {
             if debugPrint {
@@ -210,7 +210,7 @@ impl muxServer {
         inb.as_ref().map(|tx| tx.try_send(msg.Payload.clone().unwrap_or_default()))
     }
 
-    pub fn unblockSend(&self, seq: u32) {
+    pub(crate) fn unblockSend(&self, seq: u32) {
         if !self.checkSeq(seq) {
             return;
         }

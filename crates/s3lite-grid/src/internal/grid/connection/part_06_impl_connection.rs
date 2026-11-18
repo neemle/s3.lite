@@ -35,7 +35,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMsg(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
+    pub(crate) async fn handleMsg(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         match m.Op {
             OpMuxServerMsg => self.handleMuxServerMsg(ctx, m).await,
             OpResponse => self.handleResponse(m),
@@ -56,7 +56,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleConnectMux(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
+    pub(crate) async fn handleConnectMux(self: &Arc<Self>, ctx: &Ctx, m: message, subID: Option<subHandlerID>) {
         // Stateless stream:
         if m.Flags & FlagStateless != Flags(0) {
             // Reject for now, so we can safely add it later.
@@ -81,7 +81,7 @@ impl Connection {
     }
 
     // handleConnectMuxError when mux connect was rejected.
-    pub fn handleConnectMuxError(&self, ctx: &Ctx, m: message) {
+    pub(crate) fn handleConnectMuxError(&self, ctx: &Ctx, m: message) {
         if let Some(v) = self.outgoing.Load(&m.MuxID) {
             let mut cErr = muxConnectError::default();
             let r = cErr.UnmarshalMsg(m.Payload.as_deref().unwrap_or(&[])).map(|_| ());
@@ -94,7 +94,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleAckMux(&self, ctx: &Ctx, m: message) {
+    pub(crate) async fn handleAckMux(&self, ctx: &Ctx, m: message) {
         if let Some(p) = m.Payload {
             PutByteBuffer(p);
         }

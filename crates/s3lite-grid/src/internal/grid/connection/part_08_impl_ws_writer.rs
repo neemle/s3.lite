@@ -21,7 +21,7 @@ impl wsWriter {
     }
 
     // writeFrame writes frame binary representation into w.
-    pub fn writeFrame(&mut self, w: &mut Vec<u8>, f: ws::Frame) -> Result<()> {
+    pub(crate) fn writeFrame(&mut self, w: &mut Vec<u8>, f: ws::Frame) -> Result<()> {
         const bit0: u8 = 0x80;
 
         let bts = &mut self.tmp[..];

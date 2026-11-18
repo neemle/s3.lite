@@ -61,7 +61,7 @@ pub struct MapOf<K, V> {
 }
 
 impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
-    pub fn NewMapOfPresized(n: usize) -> MapOf<K, V> {
+    pub(crate) fn NewMapOfPresized(n: usize) -> MapOf<K, V> {
         MapOf { m: parking_lot::RwLock::new(HashMap::with_capacity(n)) }
     }
     pub fn Load(&self, k: &K) -> Option<V> {
@@ -71,7 +71,7 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         self.m.write().insert(k, v);
     }
     // returns (actual, loaded)
-    pub fn LoadOrStore(&self, k: K, v: V) -> (V, bool) {
+    pub(crate) fn LoadOrStore(&self, k: K, v: V) -> (V, bool) {
         let mut g = self.m.write();
         if let Some(e) = g.get(&k) {
             return (e.clone(), true);
@@ -79,7 +79,7 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         g.insert(k, v.clone());
         (v, false)
     }
-    pub fn LoadOrCompute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
+    pub(crate) fn LoadOrCompute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
         let mut g = self.m.write();
         if let Some(e) = g.get(&k) {
             return (e.clone(), true);
@@ -88,7 +88,7 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         g.insert(k, v.clone());
         (v, false)
     }
-    pub fn LoadAndDelete(&self, k: &K) -> (Option<V>, bool) {
+    pub(crate) fn LoadAndDelete(&self, k: &K) -> (Option<V>, bool) {
         let v = self.m.write().remove(k);
         let loaded = v.is_some();
         (v, loaded)
@@ -144,7 +144,7 @@ impl WaitGroup {
 
 // net.Conn.Close() equivalent for a connection that is owned (borrowed) by the read/write loops.
 #[derive(Clone)]
-pub struct ConnHandle {
+pub(crate) struct ConnHandle {
     pub closeCh: CancellationToken,
 }
 
@@ -158,7 +158,7 @@ impl ConnHandle {
 }
 
 // Writer used for control frame replies (shared with the writer loop).
-pub type ConnWriterRef<'a> = Arc<tokio::sync::Mutex<dyn tokio::io::AsyncWrite + Unpin + Send + 'a>>;
+pub(crate) type ConnWriterRef<'a> = Arc<tokio::sync::Mutex<dyn tokio::io::AsyncWrite + Unpin + Send + 'a>>;
 
 // github.com/tinylib/msgp/msgp helpers used in this file
 pub mod msgp {
@@ -234,28 +234,27 @@ pub mod ws {
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub struct OpCode(pub u8);
-    pub const OpContinuation: OpCode = OpCode(0x0);
-    pub const OpText: OpCode = OpCode(0x1);
+    pub(crate) const OpContinuation: OpCode = OpCode(0x0);
     pub const OpBinary: OpCode = OpCode(0x2);
-    pub const OpClose: OpCode = OpCode(0x8);
+    pub(crate) const OpClose: OpCode = OpCode(0x8);
     pub const OpPing: OpCode = OpCode(0x9);
     pub const OpPong: OpCode = OpCode(0xa);
 
     impl OpCode {
-        pub fn IsControl(&self) -> bool {
+        pub(crate) fn IsControl(&self) -> bool {
             self.0 & 0x8 != 0
         }
     }
 
-    pub const MaxHeaderSize: usize = 14;
+    pub(crate) const MaxHeaderSize: usize = 14;
 
     // MaxFrameLength bounds the payload length a frame header may announce (the wire length is peer-controlled and
     // sizes buffers); no legitimate grid frame comes near it. Control frames are limited to 125 bytes (RFC 6455 5.5).
-    pub const MaxFrameLength: i64 = 1 << 30;
-    pub const MaxControlLength: i64 = 125;
+    pub(crate) const MaxFrameLength: i64 = 1 << 30;
+    pub(crate) const MaxControlLength: i64 = 125;
     // MaxPrealloc bounds what a reader reserves up front for an announced length; the buffer then grows with the
     // bytes that actually arrive, so a lying header cannot reserve memory by itself.
-    pub const MaxPrealloc: usize = 1 << 20;
+    pub(crate) const MaxPrealloc: usize = 1 << 20;
 
     #[derive(Clone, Copy, Debug)]
     pub struct Header {
@@ -273,12 +272,12 @@ pub mod ws {
     }
 
     
-    pub fn NewFrame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
+    pub(crate) fn NewFrame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
         Frame { Header: Header { Fin: fin, Rsv: 0, OpCode: op, Masked: false, Mask: [0; 4], Length: p.len() as i64 }, Payload: p }
     }
 
     // MaskFrameInPlace masks frame with a random mask.
-    pub fn MaskFrameInPlace<'a>(mut f: Frame<'a>) -> Frame<'a> {
+    pub(crate) fn MaskFrameInPlace<'a>(mut f: Frame<'a>) -> Frame<'a> {
         let mask: [u8; 4] = rand::random();
         f.Header.Masked = true;
         f.Header.Mask = mask;
@@ -331,7 +330,7 @@ pub mod ws {
 
     // Websocket framing failures.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-    pub enum WsError {
+    pub(crate) enum WsError {
         #[error("header length is unexpected")]
         HeaderLengthUnexpected,
     }

@@ -160,7 +160,7 @@ impl muxClient {
     }
 
     // checkSeq will check if sequence number is correct and increment it by 1.
-    pub fn checkSeq(&self, seq: u32) -> bool {
+    pub(crate) fn checkSeq(&self, seq: u32) -> bool {
         let recv = self.RecvSeq.load(Ordering::SeqCst);
         if seq != recv {
             if debugPrint {
@@ -209,7 +209,7 @@ impl muxClient {
         self.addResponse(Response { Err: Some(Error::from(err)), Msg: None });
     }
 
-    pub fn ack(&self, seq: u32) {
+    pub(crate) fn ack(&self, seq: u32) {
         if !self.checkSeq(seq) {
             return;
         }
@@ -223,7 +223,7 @@ impl muxClient {
         self.acked.store(true, Ordering::SeqCst);
     }
 
-    pub fn unblockSend(&self, seq: u32) {
+    pub(crate) fn unblockSend(&self, seq: u32) {
         if !self.checkSeq(seq) {
             return;
         }
@@ -252,7 +252,7 @@ impl muxClient {
 
     // addResponse will add a response to the response channel.
     // This function will never block
-    pub fn addResponse(&self, r: Response) -> bool {
+    pub(crate) fn addResponse(&self, r: Response) -> bool {
         let mut st = self.respMu.lock();
         if st.closed {
             return false;
@@ -302,7 +302,7 @@ impl muxClient {
         self.closeLocked(&mut st);
     }
 
-    pub fn closeLocked(&self, st: &mut muxClientResp) {
+    pub(crate) fn closeLocked(&self, st: &mut muxClientResp) {
         if st.closed {
             return;
         }

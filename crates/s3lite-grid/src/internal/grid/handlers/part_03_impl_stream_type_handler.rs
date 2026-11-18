@@ -14,7 +14,7 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
     }
 
     // NewPayload creates a new payload.
-    pub fn NewPayload(&self) -> Payload {
+    pub(crate) fn NewPayload(&self) -> Payload {
         (self.newPayload.as_ref().unwrap())()
     }
 
@@ -26,7 +26,7 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
 
     // PutRequest will accept a request for reuse.
     // These should be returned by the handler.
-    pub fn PutRequest(&self, r: Req) {
+    pub(crate) fn PutRequest(&self, r: Req) {
         self.reqPool.Put(r);
     }
 
@@ -60,13 +60,6 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
         self
     }
 
-    // WithInCapacity adjusts the input capacity from the handler perspective.
-    // This must be done prior to registering the handler.
-    pub fn WithInCapacity(mut self, in_: i32) -> Self {
-        self.InCapacity = in_;
-        self
-    }
-
     // RegisterNoInput a handler for one-way streaming with payload and output stream.
     // An optional subroute can be given. Multiple entries are joined with '/'.
     pub fn RegisterNoInput(
@@ -79,22 +72,6 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
         self.register(
             m,
             Arc::new(move |ctx: Ctx, p: Payload, _in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, p, out)),
-            subroute,
-        )
-    }
-
-    // RegisterNoPayload a handler for one-way streaming with payload and output stream.
-    // An optional subroute can be given. Multiple entries are joined with '/'.
-    pub fn RegisterNoPayload(
-        &mut self,
-        m: &Manager,
-        handle: Arc<dyn Fn(Ctx, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
-        subroute: &[&str],
-    ) -> Result<()> {
-        self.WithPayload = false;
-        self.register(
-            m,
-            Arc::new(move |ctx: Ctx, _p: Payload, in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, in_, out)),
             subroute,
         )
     }

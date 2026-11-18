@@ -8,11 +8,9 @@ use super::*;
 
 pub struct handlers {
     pub single: Vec<Option<SingleHandlerFn>>,             // [handlerLast]
-    pub stateless: Vec<Option<Arc<StatelessHandler>>>,    // [handlerLast]
     pub streams: Vec<Option<Arc<StreamHandler>>>,         // [handlerLast]
 
     pub subSingle: HashMap<subHandlerID, SingleHandlerFn>,
-    pub subStateless: HashMap<subHandlerID, Arc<StatelessHandler>>,
     pub subStreams: HashMap<subHandlerID, Arc<StreamHandler>>,
 }
 
@@ -20,10 +18,8 @@ impl Default for handlers {
     fn default() -> Self {
         handlers {
             single: vec![None; handlerLast.0 as usize],
-            stateless: vec![None; handlerLast.0 as usize],
             streams: vec![None; handlerLast.0 as usize],
             subSingle: HashMap::new(),
-            subStateless: HashMap::new(),
             subStreams: HashMap::new(),
         }
     }
@@ -32,19 +28,18 @@ impl Default for handlers {
 impl handlers {
     pub fn init(&mut self) {
         self.subSingle = HashMap::new();
-        self.subStateless = HashMap::new();
         self.subStreams = HashMap::new();
     }
 
-    pub fn hasAny(&self, id: HandlerID) -> bool {
+    pub(crate) fn hasAny(&self, id: HandlerID) -> bool {
         if !id.valid() {
             return false;
         }
-        self.single[id.0 as usize].is_some() || self.stateless[id.0 as usize].is_some() || self.streams[id.0 as usize].is_some()
+        self.single[id.0 as usize].is_some() || self.streams[id.0 as usize].is_some()
     }
 
-    pub fn hasSubhandler(&self, id: subHandlerID) -> bool {
-        self.subSingle.contains_key(&id) || self.subStateless.contains_key(&id) || self.subStreams.contains_key(&id)
+    pub(crate) fn hasSubhandler(&self, id: subHandlerID) -> bool {
+        self.subSingle.contains_key(&id) || self.subStreams.contains_key(&id)
     }
 }
 
@@ -90,7 +85,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> Clone for SingleHandler<Req, Resp> {
     }
 }
 
-pub fn recycleFunc<RT: RoundTripper>(newRT: Arc<dyn Fn() -> RT + Send + Sync>) -> (Arc<dyn Fn() -> RT + Send + Sync>, Arc<dyn Fn(RT) + Send + Sync>) {
+pub(crate) fn recycleFunc<RT: RoundTripper>(newRT: Arc<dyn Fn() -> RT + Send + Sync>) -> (Arc<dyn Fn() -> RT + Send + Sync>, Arc<dyn Fn(RT) + Send + Sync>) {
     let mut rAny = newRT();
     if rAny.as_recycler().is_some() {
         return (
@@ -293,26 +288,21 @@ pub struct RemoteClient {
 
 /// Context value: the route a handler was reached through.
 #[derive(Clone, Debug, Default)]
-struct SubrouteValue(String);
+struct SubrouteValue(#[expect(dead_code, reason = "context marker: stored by setSubroute, never read back")] String);
 
 // GetCaller returns caller information from contexts provided to handlers.
 pub fn GetCaller(ctx: &Ctx) -> Option<Arc<RemoteClient>> {
     ctx.value::<Arc<RemoteClient>>()
 }
 
-// GetSubroute returns caller information from contexts provided to handlers.
-pub fn GetSubroute(ctx: &Ctx) -> String {
-    ctx.value::<SubrouteValue>().unwrap_or_default().0
-}
-
-pub fn setCaller(ctx: &Ctx, cl: Option<Arc<RemoteClient>>) -> Ctx {
+pub(crate) fn setCaller(ctx: &Ctx, cl: Option<Arc<RemoteClient>>) -> Ctx {
     match cl {
         Some(cl) => ctx.with_value(cl),
         None => ctx.clone(),
     }
 }
 
-pub fn setSubroute(ctx: &Ctx, s: &str) -> Ctx {
+pub(crate) fn setSubroute(ctx: &Ctx, s: &str) -> Ctx {
     ctx.with_value(SubrouteValue(s.to_string()))
 }
 
@@ -374,7 +364,7 @@ pub fn NewStream<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(
     s
 }
 
-pub fn newStreamHandler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(h: HandlerID) -> StreamTypeHandler<Payload, Req, Resp> {
+pub(crate) fn newStreamHandler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(h: HandlerID) -> StreamTypeHandler<Payload, Req, Resp> {
     StreamTypeHandler {
         WithPayload: false,
         OutCapacity: 1,

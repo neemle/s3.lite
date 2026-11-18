@@ -34,7 +34,7 @@ impl message {
 
     // setZeroPayloadFlag will clear or set the FlagPayloadIsZero if
     // m.Payload is length 0, but not nil.
-    pub fn setZeroPayloadFlag(&mut self) {
+    pub(crate) fn setZeroPayloadFlag(&mut self) {
         self.Flags &= !FlagPayloadIsZero;
         if self.Payload.as_ref().is_some_and(|p| p.is_empty()) {
             self.Flags |= FlagPayloadIsZero;
@@ -66,7 +66,7 @@ pub struct connectReq {
 
 impl connectReq {
     // addToken will add the token to the connect request.
-    pub fn addToken(&mut self, fn_: &AuthFn) {
+    pub(crate) fn addToken(&mut self, fn_: &AuthFn) {
         self.Token = fn_();
     }
 

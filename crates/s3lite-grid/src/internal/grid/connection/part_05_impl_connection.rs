@@ -63,7 +63,7 @@ impl Connection {
     }
 
     // monitorState will monitor the state of the connection and close the net.Conn if it changes.
-    pub async fn monitorState(&self, closer: ConnHandle, cancel: Ctx) {
+    pub(crate) async fn monitorState(&self, closer: ConnHandle, cancel: Ctx) {
         loop {
             let notified = self.connChange.notified();
             tokio::pin!(notified);
@@ -80,14 +80,14 @@ impl Connection {
     }
 }
 
-pub fn unix_nano_now() -> i64 {
+pub(crate) fn unix_nano_now() -> i64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
 }
 
 impl Connection {
     // handleMessages will handle incoming messages on conn.
     // caller *must* hold reconnectMu.
-    pub async fn handleMessages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
+    pub(crate) async fn handleMessages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
         self.updateState(StateConnected);
         let ctx = ctx.child();
         let cancel = ctx.clone();
@@ -124,7 +124,7 @@ impl Connection {
     // It will read messages and send them to c.handleMsg.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub async fn readStream<'a, S: tokio::io::AsyncRead + Unpin + Send>(
+    pub(crate) async fn readStream<'a, S: tokio::io::AsyncRead + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
         conn: S,
@@ -266,7 +266,7 @@ impl Connection {
     // It will grab messages from c.outQueue and write them to the connection.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub async fn writeStream<W: tokio::io::AsyncWrite + Unpin + Send>(
+    pub(crate) async fn writeStream<W: tokio::io::AsyncWrite + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
         conn: Arc<tokio::sync::Mutex<W>>,

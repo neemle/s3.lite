@@ -32,7 +32,7 @@ pub type NetConn = Box<dyn NetConnTrait>;
 pub static ErrDisconnected: LazyLock<RemoteErr> = LazyLock::new(|| RemoteErr::from("remote disconnected"));
 
 // If there is a queue, merge up to this many messages.
-pub const maxMergeMessages: usize = 50;
+pub(crate) const maxMergeMessages: usize = 50;
 
 // clientPingInterval will ping the remote handler every 15 seconds.
 // Clients disconnect when we exceed 2 intervals.
@@ -49,7 +49,7 @@ pub use s3lite_types::cmd::byte_pool::{GetByteBuffer, GetByteBufferCap, PutByteB
 // A successful call returns err == nil, not err == EOF. Because readAllInto is
 // defined to read from src until EOF, it does not treat an EOF from Read
 // as an error to be reported.
-pub async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
+pub(crate) async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
     let mut read = 0i64;
     loop {
         if b.len() == b.capacity() {
@@ -88,7 +88,7 @@ fn readEnded(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
-pub fn getDeadline(d: Duration) -> Duration {
+pub(crate) fn getDeadline(d: Duration) -> Duration {
     if d < Duration::from_millis(1) {
         return Duration::ZERO;
     }
@@ -159,7 +159,7 @@ pub fn WriterToChannel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> writ
 }
 
 // bytesOrLength returns small (<=100b) byte slices as string, otherwise length.
-pub fn bytesOrLength(b: &[u8]) -> String {
+pub(crate) fn bytesOrLength(b: &[u8]) -> String {
     if b.len() > 100 {
         return format!("{} bytes", b.len());
     }
@@ -171,7 +171,7 @@ pub fn bytesOrLength(b: &[u8]) -> String {
 // and should have a timeout of something like 2 seconds.
 // The returned net.Conn should also have quick disconnect on errors.
 // The net.Conn must support all features as described by the net.Conn interface.
-pub type ConnDialer = Arc<dyn Fn(Ctx, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>> + Send + Sync>;
+pub(crate) type ConnDialer = Arc<dyn Fn(Ctx, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>> + Send + Sync>;
 
 // ConnectWSWithRoutePath is like ConnectWS but with a custom grid route path.
 pub fn ConnectWSWithRoutePath(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>, routePath: &str) -> ConnDialer {
@@ -226,13 +226,13 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
 
 // wsDial is gobwas `Dialer.Dial` as the grid configures it: Timeout (dial and handshake together), NetDial, TLSConfig
 // and the extra handshake headers. The ctx cancels a dial in flight.
-pub struct wsDialOptions {
+pub(crate) struct wsDialOptions {
     pub dial: Option<ContextDialer>,
     pub tls: Option<Arc<rustls::ClientConfig>>,
     pub timeout: Duration,
 }
 
-pub async fn wsDial(ctx: Ctx, o: wsDialOptions, target: &wsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
+pub(crate) async fn wsDial(ctx: Ctx, o: wsDialOptions, target: &wsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
     tokio::select! {
         r = tokio::time::timeout(o.timeout, wsConnect(&ctx, &o, target, &header)) => match r {
             Ok(r) => r,
@@ -262,4 +262,4 @@ async fn wsConnect(ctx: &Ctx, o: &wsDialOptions, target: &wsTarget, header: &[(S
 
 // ValidateTokenFn must validate the token and return an error if it is invalid.
 
-pub type ValidateTokenFn = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
+pub(crate) type ValidateTokenFn = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;

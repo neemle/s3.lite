@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 // ---------------------------------------------------------------------------
 
 // A send handle that can be closed (xioutil.SafeClose) for everybody holding a clone.
-pub struct ChanTx<T> {
+pub(crate) struct ChanTx<T> {
     pub inner: Arc<parking_lot::Mutex<Option<mpsc::Sender<T>>>>,
 }
 
@@ -44,10 +44,6 @@ impl<T: Send + 'static> ChanTx<T> {
     // Close the channel (SafeClose).
     pub fn Close(&self) {
         self.inner.lock().take();
-    }
-
-    pub fn is_closed(&self) -> bool {
-        self.inner.lock().is_none()
     }
 
     // non-blocking send; Err(value) if full or closed.
@@ -83,7 +79,7 @@ impl<T: Send + 'static> ChanTx<T> {
 }
 
 // Optional ticker: pending forever when None (nil channel).
-pub async fn tickOpt(t: &mut Option<tokio::time::Interval>) {
+pub(crate) async fn tickOpt(t: &mut Option<tokio::time::Interval>) {
     match t {
         Some(t) => {
             t.tick().await;
@@ -93,13 +89,13 @@ pub async fn tickOpt(t: &mut Option<tokio::time::Interval>) {
 }
 
 // counting semaphore with fixed capacity (chan struct{} with cap)
-pub struct OutBlock {
+pub(crate) struct OutBlock {
     pub sem: tokio::sync::Semaphore,
     pub cap: usize,
 }
 
 // State guarded by respMu.
-pub struct muxClientResp {
+pub(crate) struct muxClientResp {
     pub respWait: Option<ChanTx<Response>>,
     pub closed: bool,
 }
@@ -114,13 +110,13 @@ pub struct muxClient {
     pub ctx: Ctx,
     pub cancelFn: Ctx,
     pub parent: Arc<Connection>,
-    pub respMu: parking_lot::Mutex<muxClientResp>, // guards respWait + closed
+    pub(crate) respMu: parking_lot::Mutex<muxClientResp>, // guards respWait + closed
     pub singleResp: AtomicBool,
     pub stateless: AtomicBool,
     pub acked: AtomicBool,
     pub init: AtomicBool,
     pub deadline: parking_lot::Mutex<Duration>,
-    pub outBlock: parking_lot::Mutex<Option<Arc<OutBlock>>>,
+    pub(crate) outBlock: parking_lot::Mutex<Option<Arc<OutBlock>>>,
     pub subroute: parking_lot::Mutex<Option<subHandlerID>>,
     pub respErr: parking_lot::Mutex<Option<Arc<Error>>>,
     pub clientPingInterval: Duration,
@@ -192,7 +188,7 @@ impl Connection {
 
 // SharedErr lets one error instance be shared (Arc) between the stored respErr and the Response sent to the caller.
 #[derive(Clone)]
-pub struct SharedErr(pub Arc<Error>);
+pub(crate) struct SharedErr(pub Arc<Error>);
 
 impl std::fmt::Display for SharedErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -6,7 +6,7 @@ use super::*;
 
 impl Connection {
 
-    pub async fn handlePong(&self, ctx: &Ctx, mut m: message) {
+    pub(crate) async fn handlePong(&self, ctx: &Ctx, mut m: message) {
         let mut pong = pongMsg::default();
         let err = pong.UnmarshalMsg(m.Payload.as_deref().unwrap_or(&[])).map(|_| ());
         if let Some(p) = m.Payload.take() {
@@ -34,7 +34,7 @@ impl Connection {
         }}
     }
 
-    pub async fn handlePing(&self, ctx: &Ctx, m: message) {
+    pub(crate) async fn handlePing(&self, ctx: &Ctx, m: message) {
         let mut ping = pingMsg::default();
         if m.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
             let r = ping.UnmarshalMsg(m.Payload.as_deref().unwrap()).map(|_| ());
@@ -59,7 +59,7 @@ impl Connection {
         }}
     }
 
-    pub fn handleDisconnectClientMux(&self, m: message) {
+    pub(crate) fn handleDisconnectClientMux(&self, m: message) {
         if let Some(v) = self.outgoing.Load(&m.MuxID) {
             if m.Flags & FlagPayloadIsErr != Flags(0) {
                 v.error(RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string()));
@@ -73,7 +73,7 @@ impl Connection {
         }
     }
 
-    pub fn handleDisconnectServerMux(&self, mut m: message) {
+    pub(crate) fn handleDisconnectServerMux(&self, mut m: message) {
         if debugPrint {
             println!("{} Disconnect server mux: {}", self.Local, m.MuxID);
         }
@@ -86,7 +86,7 @@ impl Connection {
         }
     }
 
-    pub fn handleUnblockClMux(&self, mut m: message) {
+    pub(crate) fn handleUnblockClMux(&self, mut m: message) {
         if let Some(p) = m.Payload.take() {
             PutByteBuffer(p);
         }
@@ -101,7 +101,7 @@ impl Connection {
         v.unblockSend(m.Seq);
     }
 
-    pub fn handleUnblockSrvMux(&self, mut m: message) {
+    pub(crate) fn handleUnblockSrvMux(&self, mut m: message) {
         if let Some(p) = m.Payload.take() {
             PutByteBuffer(p);
         }
@@ -116,7 +116,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMuxClientMsg(&self, ctx: &Ctx, mut m: message) {
+    pub(crate) async fn handleMuxClientMsg(&self, ctx: &Ctx, mut m: message) {
         let Some(v) = self.inStream.Load(&m.MuxID) else {
             if debugPrint {
                 println!("{} OpMuxClientMsg: Unknown Mux: {}", self.Local, m.MuxID);
@@ -130,7 +130,7 @@ impl Connection {
         v.message(m);
     }
 
-    pub fn handleResponse(&self, mut m: message) {
+    pub(crate) fn handleResponse(&self, mut m: message) {
         if debugPrint {
             println!("{} Got mux response: {}", self.Local, m);
         }
@@ -157,7 +157,7 @@ impl Connection {
         }
     }
 
-    pub async fn handleMuxServerMsg(&self, ctx: &Ctx, mut m: message) {
+    pub(crate) async fn handleMuxServerMsg(&self, ctx: &Ctx, mut m: message) {
         if debugPrint {
             println!("{} Got mux msg: {}", self.Local, m);
         }
@@ -209,7 +209,7 @@ impl Connection {
         self.outgoing.Delete(&muxID);
     }
 
-    pub async fn deleteMux(&self, incoming: bool, muxID: u64) {
+    pub(crate) async fn deleteMux(&self, incoming: bool, muxID: u64) {
         if incoming {
             self.deleteIncomingMux(muxID).await;
         } else {

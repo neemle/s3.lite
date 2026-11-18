@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tokio::sync::mpsc;
 use super::*;
 
-pub struct connectionParams {
+pub(crate) struct connectionParams {
     pub ctx: Ctx,
     pub id: uuid::Uuid,
     pub local: String,
@@ -25,7 +25,7 @@ pub struct connectionParams {
 }
 
 // newConnection will create an unconnected connection to a remote.
-pub fn newConnection(o: connectionParams) -> Arc<Connection> {
+pub(crate) fn newConnection(o: connectionParams) -> Arc<Connection> {
     let (outTx, outRx) = mpsc::channel::<Vec<u8>>(defaultOutQueue);
     let mut c = Connection {
         Remote: o.remote.clone(),

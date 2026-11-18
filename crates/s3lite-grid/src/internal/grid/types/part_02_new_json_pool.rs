@@ -196,7 +196,7 @@ impl<T: RoundTripper> ArrayOf<T> {
         }
     }
 
-    pub fn newA(&self, sz: u32) -> Vec<T> {
+    pub(crate) fn newA(&self, sz: u32) -> Vec<T> {
         match self.aPool.lock().pop() {
             None => Vec::with_capacity(sz as usize),
             Some(mut t2) => {
@@ -206,7 +206,7 @@ impl<T: RoundTripper> ArrayOf<T> {
         }
     }
 
-    pub fn putA(&self, mut v: Vec<T>) {
+    pub(crate) fn putA(&self, mut v: Vec<T>) {
         // var zero T // nil
         for t in v.drain(..) {
             self.ePool.Put(t);
@@ -215,7 +215,7 @@ impl<T: RoundTripper> ArrayOf<T> {
         self.aPool.lock().push(v);
     }
 
-    pub fn newE(&self) -> T {
+    pub(crate) fn newE(&self) -> T {
         self.ePool.Get()
     }
 }
@@ -311,36 +311,36 @@ impl<T: RoundTripper> Array<T> {
 // Rust-side support for tinylib/msgp and net/url used above (no Go counterpart).
 // TODO(port): replace with a shared msgp helper module once one exists.
 // ---------------------------------------------------------------------------
-pub const msgp_NilSize: usize = 1;
-pub const msgp_MapHeaderSize: usize = 5;
-pub const msgp_ArrayHeaderSize: usize = 5;
-pub const msgp_StringPrefixSize: usize = 5;
+pub(crate) const msgp_NilSize: usize = 1;
+pub(crate) const msgp_MapHeaderSize: usize = 5;
+pub(crate) const msgp_ArrayHeaderSize: usize = 5;
+pub(crate) const msgp_StringPrefixSize: usize = 5;
 
-pub fn msgp_IsNil(b: &[u8]) -> bool {
+pub(crate) fn msgp_IsNil(b: &[u8]) -> bool {
     !b.is_empty() && b[0] == 0xc0
 }
 
-pub fn msgp_AppendNil(mut b: Vec<u8>) -> Vec<u8> {
+pub(crate) fn msgp_AppendNil(mut b: Vec<u8>) -> Vec<u8> {
     b.push(0xc0);
     b
 }
 
-pub fn msgp_AppendMapHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
+pub(crate) fn msgp_AppendMapHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
     rmp::encode::write_map_len(&mut b, n).unwrap();
     b
 }
 
-pub fn msgp_AppendArrayHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
+pub(crate) fn msgp_AppendArrayHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
     rmp::encode::write_array_len(&mut b, n).unwrap();
     b
 }
 
-pub fn msgp_AppendString(mut b: Vec<u8>, s: &str) -> Vec<u8> {
+pub(crate) fn msgp_AppendString(mut b: Vec<u8>, s: &str) -> Vec<u8> {
     rmp::encode::write_str(&mut b, s).unwrap();
     b
 }
 
-pub fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
+pub(crate) fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     rmp::encode::write_bin(&mut b, s).unwrap();
     b
 }
@@ -348,26 +348,26 @@ pub fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
 // msgp_BoundedCount passes a decoded map/array count through only when `n * min_each` bytes can still follow: every
 // array element takes at least 1 byte and every map entry at least 2. The count is the peer's claim and callers size
 // collections from it (`HashMap::with_capacity(u32::MAX)` is a 392 GB allocation request that aborts the process).
-pub fn msgp_BoundedCount(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
+pub(crate) fn msgp_BoundedCount(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
     if n as u64 * min_each > rest.len() as u64 {
         bail!("msgp: too few bytes left to read object");
     }
     Ok(n)
 }
 
-pub fn msgp_ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(crate) fn msgp_ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_map_len(&mut rd).map_err(anyhow::Error::new)?;
     Ok((msgp_BoundedCount(n, 2, rd)?, rd))
 }
 
-pub fn msgp_ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(crate) fn msgp_ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_array_len(&mut rd).map_err(anyhow::Error::new)?;
     Ok((msgp_BoundedCount(n, 1, rd)?, rd))
 }
 
-pub fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
+pub(crate) fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_str_len(&mut rd).map_err(anyhow::Error::new)? as usize;
     if rd.len() < n {
@@ -377,7 +377,7 @@ pub fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
     Ok((s, &rd[n..]))
 }
 
-pub fn msgp_ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
+pub(crate) fn msgp_ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
     if msgp_IsNil(b) {
         Ok(&b[1..])
     } else {
@@ -385,7 +385,7 @@ pub fn msgp_ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
     }
 }
 
-pub fn msgp_ReadBytesZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(crate) fn msgp_ReadBytesZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_bin_len(&mut rd).map_err(anyhow::Error::new)? as usize;
     if rd.len() < n {

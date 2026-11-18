@@ -168,7 +168,7 @@ pub fn NewMSSWith(m: HashMap<String, String>) -> MSS {
 }
 
 // TODO(port): assumes bpool::Pool::<T>::new(fn() -> T) with Get()/Put(T)
-pub static mssPool: LazyLock<bpool::Pool<HashMap<String, String>>> = LazyLock::new(|| {
+pub(crate) static mssPool: LazyLock<bpool::Pool<HashMap<String, String>>> = LazyLock::new(|| {
     bpool::Pool { New: Some(Box::new(|| HashMap::with_capacity(5))), ..Default::default() }
 });
 
@@ -181,7 +181,7 @@ pub fn NewBytes() -> Bytes {
 }
 
 // NewBytesCap returns an empty Bytes with the given capacity.
-pub fn NewBytesCap(size: usize) -> Bytes {
+pub(crate) fn NewBytesCap(size: usize) -> Bytes {
     Bytes(Some(GetByteBufferCap(size)))
 }
 
@@ -274,7 +274,7 @@ impl Recycler for Bytes {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct URLValues(pub Option<HashMap<String, Vec<String>>>);
 
-pub static urlValuesPool: LazyLock<bpool::Pool<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
+pub(crate) static urlValuesPool: LazyLock<bpool::Pool<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
     bpool::Pool { New: Some(Box::new(|| HashMap::with_capacity(10))), ..Default::default() }
 });
 
