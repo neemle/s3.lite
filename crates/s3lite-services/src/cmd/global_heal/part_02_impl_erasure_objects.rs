@@ -294,21 +294,21 @@ impl EntryHealer {
             Ok(healed) => self.unexpected_state(&healed),
         };
 
-        let size = version.size as u64;
-        let result = match failure {
-            None => {
-                self.sequence.count_healed(admin_types::HEAL_ITEM_OBJECT);
-                HealEntryResult::success(size)
-            }
-            Some(error) => {
-                self.sequence.count_failed(admin_types::HEAL_ITEM_OBJECT);
-                let version_label = if version.version_id.is_empty() { String::new() } else { format!(" (version-id={})", version.version_id) };
-                healing_log_if(&self.ctx, &anyhow!("unable to heal object {}/{}{}: {}", bucket, version.name, version_label, error), &[]);
-                HealEntryResult::failure(size)
-            }
-        };
-
+        let result = self.version_result(bucket, version, failure);
         if self.sink.send(result).await { VersionOutcome::Reported } else { VersionOutcome::Canceled }
+    }
+
+    // Counts the healed or failed version, logs a failure, and makes the result to report.
+    fn version_result(&self, bucket: &str, version: &FileInfo, failure: Option<Error>) -> HealEntryResult {
+        let size = version.size as u64;
+        let Some(error) = failure else {
+            self.sequence.count_healed(admin_types::HEAL_ITEM_OBJECT);
+            return HealEntryResult::success(size);
+        };
+        self.sequence.count_failed(admin_types::HEAL_ITEM_OBJECT);
+        let version_label = if version.version_id.is_empty() { String::new() } else { format!(" (version-id={})", version.version_id) };
+        healing_log_if(&self.ctx, &anyhow!("unable to heal object {}/{}{}: {}", bucket, version.name, version_label, error), &[]);
+        HealEntryResult::failure(size)
     }
 
     // Look for the healing results: the drive that is healed has to be in the ok state afterwards.
