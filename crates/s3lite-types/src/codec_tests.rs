@@ -52,12 +52,34 @@ fn with_unknown_field(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(extended)
 }
 
+/// What an encoder returns: the bytes, or (for the codecs that can fail) a result holding them.
+trait Encoded {
+    fn into_result(self) -> anyhow::Result<Vec<u8>>;
+}
+
+impl Encoded for Vec<u8> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        Ok(self)
+    }
+}
+
+impl Encoded for anyhow::Result<Vec<u8>> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        self
+    }
+}
+
 macro_rules! codec {
     ($test:ident, $type:ty, $sample:expr) => {
         #[test]
         fn $test() {
             let sample: $type = $sample;
-            check_codec(stringify!($type), &sample, |value: &$type, bytes| value.marshal_msg(bytes), |value: &mut $type, bytes| value.unmarshal_msg(bytes));
+            check_codec(
+                stringify!($type),
+                &sample,
+                |value: &$type, bytes| value.marshal_msg(bytes).into_result(),
+                |value: &mut $type, bytes| value.unmarshal_msg(bytes),
+            );
         }
     };
 }
