@@ -249,37 +249,6 @@ pub struct Parser {
 /// ParserOption is used to implement functional-style options that modify the behavior of the parser.
 pub type ParserOption = Box<dyn Fn(&mut Parser)>;
 
-/// WithValidMethods is an option to supply algorithm methods that the parser will check. Only those methods will be
-/// considered valid.
-pub fn WithValidMethods(methods: Vec<String>) -> ParserOption {
-    Box::new(move |p: &mut Parser| {
-        p.ValidMethods = methods.clone();
-    })
-}
-
-/// WithJSONNumber is an option to configure the underlying JSON parser with UseNumber
-pub fn WithJSONNumber() -> ParserOption {
-    Box::new(|p: &mut Parser| {
-        p.UseJSONNumber = true;
-    })
-}
-
-/// WithoutClaimsValidation is an option to disable claims validation.
-pub fn WithoutClaimsValidation() -> ParserOption {
-    Box::new(|p: &mut Parser| {
-        p.SkipClaimsValidation = true;
-    })
-}
-
-/// NewParser creates a new Parser with the specified options
-pub fn NewParser(options: Vec<ParserOption>) -> Parser {
-    let mut p = Parser::default();
-    for opt in options.iter() {
-        opt(&mut p);
-    }
-    p
-}
-
 impl Parser {
     /// Parse parses, validates, verifies the signature and returns the parsed token (claims as MapClaims).
     pub fn Parse<K: Any, F: Fn(&Token) -> Result<K>>(

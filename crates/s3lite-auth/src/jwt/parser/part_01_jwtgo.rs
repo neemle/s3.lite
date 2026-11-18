@@ -236,9 +236,6 @@ pub struct SigningMethodHMAC {
     pub(crate) Hash: CryptoHash,
 }
 
-// Specific instances for HS256, HS384, HS512
-pub static SigningMethodHS256: OnceLock<&'static SigningMethodHMAC> = OnceLock::new();
-pub static SigningMethodHS384: OnceLock<&'static SigningMethodHMAC> = OnceLock::new();
 pub static SigningMethodHS512: OnceLock<&'static SigningMethodHMAC> = OnceLock::new();
 
 pub const base64BufferSize: usize = 64 * 1024;

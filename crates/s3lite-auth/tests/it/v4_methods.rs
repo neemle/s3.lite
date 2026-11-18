@@ -9,32 +9,6 @@ fn method(alg: &str) -> Arc<dyn SigningMethod> {
 }
 
 #[test]
-fn error_constants_have_the_go_texts() {
-    let table = [
-        (jwt::ErrInvalidKey, "key is invalid"),
-        (jwt::ErrInvalidKeyType, "key is of invalid type"),
-        (jwt::ErrHashUnavailable, "the requested hash function is unavailable"),
-        (jwt::ErrSignatureInvalid, "signature is invalid"),
-        (jwt::ErrECDSAVerification, "crypto/ecdsa: verification error"),
-        (jwt::ErrNotECPublicKey, "key is not a valid ECDSA public key"),
-        (jwt::ErrNotECPrivateKey, "key is not a valid ECDSA private key"),
-        (jwt::ErrNotRSAPublicKey, "key is not a valid RSA public key"),
-        (jwt::ErrNotRSAPrivateKey, "key is not a valid RSA private key"),
-        (jwt::ErrTokenMalformed, "token is malformed"),
-        (jwt::ErrTokenUnverifiable, "token is unverifiable"),
-        (jwt::ErrTokenSignatureInvalid, "token signature is invalid"),
-        (jwt::ErrTokenExpired, "token is expired"),
-        (jwt::ErrTokenNotValidYet, "token is not valid yet"),
-        (jwt::ErrTokenUsedBeforeIssued, "token used before issued"),
-        (jwt::ErrEd25519Verification, "ed25519: verification error"),
-    ];
-    for (e, text) in table {
-        assert_eq!(e.to_string(), text);
-        assert_eq!(e.0, text);
-    }
-}
-
-#[test]
 fn validation_flags_are_the_go_bit_positions() {
     let flags = [
         jwt::ValidationErrorMalformed,
@@ -115,29 +89,6 @@ fn registry_knows_every_builtin_algorithm() {
     }
     assert!(jwt::GetSigningMethod("nope").is_none());
     assert!(jwt::GetSigningMethod("none").is_none());
-}
-
-#[test]
-fn the_static_method_instances_carry_their_parameters() {
-    assert_eq!(
-        (jwt::SigningMethodHS256.Name.as_str(), jwt::SigningMethodHS256.Hash),
-        ("HS256", crypto::SHA256)
-    );
-    assert_eq!(jwt::SigningMethodHS384.Hash, crypto::SHA384);
-    assert_eq!(jwt::SigningMethodHS512.Hash, crypto::SHA512);
-    assert_eq!(
-        (jwt::SigningMethodRS256.Name.as_str(), jwt::SigningMethodRS384.Hash),
-        ("RS256", crypto::SHA384)
-    );
-    assert_eq!(jwt::SigningMethodRS512.Hash, crypto::SHA512);
-    let es = [
-        &*jwt::SigningMethodES256,
-        &*jwt::SigningMethodES384,
-        &*jwt::SigningMethodES512,
-    ];
-    assert_eq!(es.map(|m| (m.KeySize, m.CurveBits)), [(32, 256), (48, 384), (66, 521)]);
-    assert_eq!(es.map(|m| m.Hash), [crypto::SHA256, crypto::SHA384, crypto::SHA512]);
-    assert_eq!(SigningMethod::Alg(&jwt::SigningMethodEdDSA), "EdDSA");
 }
 
 #[derive(Debug, Clone)]

@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use chrono::{TimeZone, Utc};
-use std::sync::LazyLock;
 use serde_json::{Map, Value};
 use std::any::Any;
 
@@ -228,24 +227,6 @@ pub struct SigningMethodECDSA {
     pub CurveBits: usize,
 }
 
-pub static SigningMethodES256: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
-    Name: "ES256".to_string(),
-    Hash: crypto::SHA256,
-    KeySize: 32,
-    CurveBits: 256,
-});
-pub static SigningMethodES384: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
-    Name: "ES384".to_string(),
-    Hash: crypto::SHA384,
-    KeySize: 48,
-    CurveBits: 384,
-});
-pub static SigningMethodES512: LazyLock<SigningMethodECDSA> = LazyLock::new(|| SigningMethodECDSA {
-    Name: "ES512".to_string(),
-    Hash: crypto::SHA512,
-    KeySize: 66,
-    CurveBits: 521,
-});
 
 impl SigningMethodECDSA {
     pub fn Alg(&self) -> String {
@@ -325,8 +306,6 @@ pub const ErrEd25519Verification: JwtError = JwtError("ed25519: verification err
 /// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification
 #[derive(Debug, Clone)]
 pub struct SigningMethodEd25519;
-
-pub static SigningMethodEdDSA: SigningMethodEd25519 = SigningMethodEd25519;
 
 impl SigningMethod for SigningMethodEd25519 {
     fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
@@ -491,11 +470,6 @@ impl Claims for MapClaims {
 /// NumericDate represents a JSON numeric date value (seconds since the Unix epoch, fractions allowed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NumericDate(pub Timestamp);
-
-/// NewNumericDate constructs a new *NumericDate from a standard library time.Time struct.
-pub fn NewNumericDate(t: Timestamp) -> NumericDate {
-    NumericDate(t)
-}
 
 impl NumericDate {
     pub fn Time(&self) -> Timestamp {

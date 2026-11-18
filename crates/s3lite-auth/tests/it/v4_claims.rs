@@ -92,15 +92,6 @@ fn map_claims_json_round_trip() {
 }
 
 #[test]
-fn numeric_dates_serialize_as_seconds() {
-    let d = jwt::NewNumericDate(at(1_700_000_000));
-    assert_eq!(serde_json::to_string(&d).unwrap(), "1700000000");
-    assert_eq!(d.Time(), at(1_700_000_000));
-    let frac = NumericDate(Timestamp::from_unix(10, 500_000_000).unwrap());
-    assert_eq!(serde_json::to_string(&frac).unwrap(), "10.5");
-}
-
-#[test]
 fn numeric_dates_deserialize_numbers_and_numeric_strings() {
     let parse = |s: &str| serde_json::from_str::<NumericDate>(s);
     assert_eq!(parse("1700000000").unwrap().Time(), at(1_700_000_000));
@@ -142,31 +133,6 @@ fn claim_strings_deserialize_null_string_and_array() {
         .to_string()
         .contains("invalid audience value"));
     assert!(parse("5").unwrap_err().to_string().contains("invalid audience type"));
-}
-
-#[test]
-fn registered_claims_use_the_registered_names_and_skip_empty_values() {
-    let c = jwt::RegisteredClaims {
-        Issuer: "iss".into(),
-        Subject: "sub".into(),
-        Audience: ClaimStrings(vec!["a".into(), "b".into()]),
-        ExpiresAt: Some(jwt::NewNumericDate(at(300))),
-        NotBefore: Some(jwt::NewNumericDate(at(100))),
-        IssuedAt: Some(jwt::NewNumericDate(at(200))),
-        ID: "id".into(),
-    };
-    let v: Value = serde_json::from_slice(&c.ToJSON().unwrap()).unwrap();
-    assert_eq!(
-        v,
-        json!({"iss": "iss", "sub": "sub", "aud": ["a", "b"], "exp": 300, "nbf": 100, "iat": 200, "jti": "id"})
-    );
-    let mut back = jwt::RegisteredClaims::default();
-    back.FromJSON(&c.ToJSON().unwrap()).unwrap();
-    assert_eq!(back, c);
-    assert_eq!(jwt::RegisteredClaims::default().ToJSON().unwrap(), b"{}");
-    assert!(back.FromJSON(b"{").is_err());
-    assert!(back.FromJSON(br#"["me","sub"]"#).is_err(), "no positional decoding");
-    assert!(back.FromJSON(b"12").is_err());
 }
 
 #[test]

@@ -232,39 +232,6 @@ fn a_plain_claims_error_is_flagged_as_claims_invalid() {
 }
 
 #[test]
-fn skipping_claims_validation_still_checks_the_signature() {
-    let p = jwt::NewParser(vec![jwt::WithoutClaimsValidation()]);
-    assert!(p.SkipClaimsValidation);
-    let tok = signed(r#"{"mode":"plain"}"#);
-    assert!(parse_with(&p, &tok, key_fn()).0.unwrap().Valid);
-    assert!(parse_with(&p, &tok, Box::new(|_| Ok(b"bad".to_vec()))).0.is_err());
-}
-
-#[test]
-fn valid_methods_restrict_the_accepted_algorithms() {
-    let p = jwt::NewParser(vec![jwt::WithValidMethods(vec!["HS512".into(), "HS384".into()])]);
-    assert_eq!(p.ValidMethods, ["HS512", "HS384"]);
-    let e = parse_with(&p, &signed("{}"), key_fn()).0.unwrap_err();
-    assert_eq!(
-        (flags(&e), e.to_string().as_str()),
-        (jwt::ValidationErrorSignatureInvalid, "signing method HS256 is invalid")
-    );
-    assert!(parse_with(&p, &hs_token("HS384", "{}", KEY), key_fn()).0.is_ok());
-}
-
-#[test]
-fn parser_options_compose() {
-    let p = jwt::NewParser(vec![
-        jwt::WithJSONNumber(),
-        jwt::WithoutClaimsValidation(),
-        jwt::WithValidMethods(vec![]),
-    ]);
-    assert!(p.UseJSONNumber && p.SkipClaimsValidation && p.ValidMethods.is_empty());
-    let d = Parser::default();
-    assert!(!d.UseJSONNumber && !d.SkipClaimsValidation && d.ValidMethods.is_empty());
-}
-
-#[test]
 fn key_function_errors_are_unverifiable_unless_already_validation_errors() {
     let tok = signed("{}");
     let e = parse_with(&Parser::default(), &tok, Box::new(|_| anyhow::bail!("no such key")))

@@ -36,16 +36,7 @@ pub const ErrInvalidKeyType: JwtError = JwtError("key is of invalid type");
 pub const ErrHashUnavailable: JwtError = JwtError("the requested hash function is unavailable");
 pub const ErrSignatureInvalid: JwtError = JwtError("signature is invalid");
 pub const ErrECDSAVerification: JwtError = JwtError("crypto/ecdsa: verification error");
-pub const ErrNotECPublicKey: JwtError = JwtError("key is not a valid ECDSA public key");
-pub const ErrNotECPrivateKey: JwtError = JwtError("key is not a valid ECDSA private key");
-pub const ErrNotRSAPublicKey: JwtError = JwtError("key is not a valid RSA public key");
-pub const ErrNotRSAPrivateKey: JwtError = JwtError("key is not a valid RSA private key");
-pub const ErrTokenMalformed: JwtError = JwtError("token is malformed");
-pub const ErrTokenUnverifiable: JwtError = JwtError("token is unverifiable");
-pub const ErrTokenSignatureInvalid: JwtError = JwtError("token signature is invalid");
 pub const ErrTokenExpired: JwtError = JwtError("token is expired");
-pub const ErrTokenNotValidYet: JwtError = JwtError("token is not valid yet");
-pub const ErrTokenUsedBeforeIssued: JwtError = JwtError("token used before issued");
 
 /// A ValidationError is returned for the jwt parsing/validation failures.
 #[derive(Debug)]
@@ -347,15 +338,6 @@ pub struct SigningMethodHMAC {
     pub Hash: crypto::Hash,
 }
 
-/// Specific instances for HS256 and company
-pub static SigningMethodHS256: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
-    Name: "HS256".to_string(),
-    Hash: crypto::SHA256,
-});
-pub static SigningMethodHS384: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
-    Name: "HS384".to_string(),
-    Hash: crypto::SHA384,
-});
 pub static SigningMethodHS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
     Name: "HS512".to_string(),
     Hash: crypto::SHA512,
@@ -435,18 +417,6 @@ pub struct SigningMethodRSA {
     pub Hash: crypto::Hash,
 }
 
-pub static SigningMethodRS256: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
-    Name: "RS256".to_string(),
-    Hash: crypto::SHA256,
-});
-pub static SigningMethodRS384: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
-    Name: "RS384".to_string(),
-    Hash: crypto::SHA384,
-});
-pub static SigningMethodRS512: LazyLock<SigningMethodRSA> = LazyLock::new(|| SigningMethodRSA {
-    Name: "RS512".to_string(),
-    Hash: crypto::SHA512,
-});
 
 pub(super) const digestInfoSHA256: [u8; 19] = [
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
