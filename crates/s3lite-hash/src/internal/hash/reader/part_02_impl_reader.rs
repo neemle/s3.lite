@@ -58,11 +58,11 @@ impl Reader {
     }
 
     // AddServerSideChecksumHasher adds a new hasher for computing the server-side checksum.
-    pub fn add_server_side_checksum_hasher(&self, t: ChecksumType) {
-        let Some(h) = t.hasher() else { return };
+    pub fn add_server_side_checksum_hasher(&self, checksum_type: ChecksumType) {
+        let Some(hasher) = checksum_type.hasher() else { return };
         let mut st = self.state.lock();
-        st.server_side_hasher = Some(h);
-        st.server_side_checksum_type = t;
+        st.server_side_hasher = Some(hasher);
+        st.server_side_checksum_type = checksum_type;
     }
 
     // ServerSideChecksumType is the type of the server side computed checksum (ChecksumNone when there is none).
@@ -133,8 +133,8 @@ impl Reader {
             return None;
         }
         if st.content_hash.type_.trailing() {
-            let v = st.trailer_value();
-            return Some(HashMap::from([(st.content_hash.type_.string(), v)]));
+            let trailer = st.trailer_value();
+            return Some(HashMap::from([(st.content_hash.type_.string(), trailer)]));
         }
         Some(HashMap::from([(st.content_hash.type_.string(), st.content_hash.encoded.clone())]))
     }
@@ -155,24 +155,24 @@ impl Reader {
 
     // io.Reader.Read through the shared pointer: the reader state is locked for the duration of the (plain,
     // synchronous) read, which serializes concurrent users the way callers of Go's *Reader are expected to.
-    pub fn read_shared(&self, p: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_shared(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let mut guard = self.state.lock();
-        guard.read(p)
+        guard.read(buffer)
     }
 }
 
 impl ReaderState {
     // The value of the content checksum's trailing header ("" while the trailer carries none).
     fn trailer_value(&self) -> String {
-        let Some(t) = self.trailer.as_ref() else { return String::new() };
-        let t = t.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(trailer) = self.trailer.as_ref() else { return String::new() };
+        let trailer = trailer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let key = self.content_hash.type_.key();
-        t.get(key.as_str()).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+        trailer.get(key.as_str()).and_then(|value| value.to_str().ok()).unwrap_or("").to_string()
     }
 
     fn e_tag(&self) -> etag::ETag {
-        if let Some(t) = self.src.tagger_e_tag() {
-            return t;
+        if let Some(tag) = self.src.tagger_e_tag() {
+            return tag;
         }
         etag::ETag::default()
     }
@@ -194,15 +194,15 @@ impl ReaderState {
 }
 
 impl Read for Reader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.state.get_mut().read(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.state.get_mut().read(buffer)
     }
 }
 
 // Reads through a shared reference (like `&File`), see `Reader::read_shared`.
 impl Read for &Reader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.read_shared(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.read_shared(buffer)
     }
 }
 
@@ -214,39 +214,39 @@ fn classify_read(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Opti
     match res {
         Ok(0) if plen > 0 => (0, true, None),
         Ok(n) => (n, false, None),
-        Err(e) => (0, false, Some(e)),
+        Err(error) => (0, false, Some(error)),
     }
 }
 
 // mapReadError turns an ETag verification failure of the source into a BadDigest error.
-fn map_read_error(e: std::io::Error) -> std::io::Error {
-    if let Some(v) = e.get_ref().and_then(|x| x.downcast_ref::<etag::VerifyError>()) {
+fn map_read_error(error: std::io::Error) -> std::io::Error {
+    if let Some(verify_error) = error.get_ref().and_then(|x| x.downcast_ref::<etag::VerifyError>()) {
         return std::io::Error::other(BadDigest {
-            expected_md5: v.expected.string(),
-            calculated_md5: v.computed.string(),
+            expected_md5: verify_error.expected.string(),
+            calculated_md5: verify_error.computed.string(),
         });
     }
-    e
+    error
 }
 
 impl ReaderState {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let (n, is_eof, error) = classify_read(self.src.read(p), p.len());
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let (n, is_eof, error) = classify_read(self.src.read(buffer), buffer.len());
         self.bytes_read += n as i64;
-        if let Some(h) = self.sha256.as_mut() {
-            h.update(&p[..n]);
+        if let Some(hasher) = self.sha256.as_mut() {
+            hasher.update(&buffer[..n]);
         }
-        if let Some(h) = self.content_hasher.as_mut() {
-            h.update(&p[..n]);
-        } else if let Some(h) = self.server_side_hasher.as_mut() {
-            h.update(&p[..n]);
+        if let Some(hasher) = self.content_hasher.as_mut() {
+            hasher.update(&buffer[..n]);
+        } else if let Some(hasher) = self.server_side_hasher.as_mut() {
+            hasher.update(&buffer[..n]);
         }
 
         if is_eof {
             self.verify_at_eof()?;
         }
-        if let Some(e) = error {
-            return Err(map_read_error(e));
+        if let Some(cause) = error {
+            return Err(map_read_error(cause));
         }
         Ok(n)
     }
@@ -261,8 +261,8 @@ impl ReaderState {
         }
 
         // Verify content SHA256, if set.
-        if let Some(h) = self.sha256.as_ref() {
-            let sum = h.box_clone().finalize().to_vec();
+        if let Some(hasher) = self.sha256.as_ref() {
+            let sum = hasher.box_clone().finalize().to_vec();
             if self.content_sha256 != sum {
                 return Err(std::io::Error::other(SHA256Mismatch {
                     expected_sha256: hex::encode(&self.content_sha256),
@@ -272,8 +272,8 @@ impl ReaderState {
         }
         if self.content_hasher.is_some() {
             self.verify_content_hash()?;
-        } else if let Some(h) = self.server_side_hasher.as_ref() {
-            let sum = h.box_clone().finalize().to_vec();
+        } else if let Some(hasher) = self.server_side_hasher.as_ref() {
+            let sum = hasher.box_clone().finalize().to_vec();
             self.server_side_checksum_result = new_checksum_with_type(self.server_side_checksum_type, &base64::engine::general_purpose::STANDARD.encode(&sum));
         }
         Ok(())
@@ -284,10 +284,10 @@ impl ReaderState {
         if self.content_hash.type_.trailing() {
             self.load_trailing_checksum()?;
         }
-        let Some(h) = self.content_hasher.as_ref() else {
+        let Some(hasher) = self.content_hasher.as_ref() else {
             return Ok(());
         };
-        let sum = h.box_clone().finalize().to_vec();
+        let sum = hasher.box_clone().finalize().to_vec();
         if self.content_hash.raw != sum {
             return Err(std::io::Error::other(ChecksumMismatch {
                 algorithm: self.content_hash.type_.string(),
@@ -377,8 +377,8 @@ impl ReaderPtr for Option<Arc<Reader>> {
 pub struct ArcReaderIo(pub Arc<Reader>);
 
 impl std::io::Read for ArcReaderIo {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read_shared(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_shared(buffer)
     }
 }
 
@@ -387,7 +387,7 @@ impl tokio::io::AsyncRead for ArcReaderIo {
         let this = self.get_mut();
         let n = match this.0.read_shared(buffer.initialize_unfilled()) {
             Ok(n) => n,
-            Err(e) => return std::task::Poll::Ready(Err(e)),
+            Err(error) => return std::task::Poll::Ready(Err(error)),
         };
         buffer.advance(n);
         std::task::Poll::Ready(Ok(()))

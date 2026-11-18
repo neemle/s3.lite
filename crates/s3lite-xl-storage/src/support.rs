@@ -51,7 +51,7 @@ pub(crate) fn read_format_file(
 pub(crate) fn erase_writer_lifetime<'a>(
     w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send),
 ) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
-    let b: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
+    let boxed: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): the box does not outlive the awaited call, see above.
-    unsafe { std::mem::transmute(b) }
+    unsafe { std::mem::transmute(boxed) }
 }

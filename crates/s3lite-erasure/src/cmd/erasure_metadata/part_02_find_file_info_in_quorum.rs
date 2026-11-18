@@ -50,7 +50,7 @@ fn read_quorum_error(type_: RQErrType) -> anyhow::Error {
 // wanted modTime or etag).
 fn meta_hashes_of(meta_arr: &[FileInfo], mod_time: &Timestamp, etag: &str) -> Vec<String> {
     let mut meta_hashes: Vec<String> = vec![String::new(); meta_arr.len()];
-    let mut h = Sha256::new(); // sha256.New()
+    let mut hasher = Sha256::new(); // sha256.New()
     for (i, meta) in meta_arr.iter().enumerate() {
         if !meta.is_valid() {
             continue;
@@ -58,19 +58,19 @@ fn meta_hashes_of(meta_arr: &[FileInfo], mod_time: &Timestamp, etag: &str) -> Ve
         let etag_only = *mod_time == *TIME_SENTINEL && (etag != "" && Some(&etag.to_string()) == meta.metadata.get("etag"));
         let mtime_valid = meta.mod_time == *mod_time;
         if mtime_valid || etag_only {
-            hash_quorum_fields(&mut h, meta);
-            meta_hashes[i] = hex::encode(h.finalize_reset());
+            hash_quorum_fields(&mut hasher, meta);
+            meta_hashes[i] = hex::encode(hasher.finalize_reset());
         }
     }
     meta_hashes
 }
 
 // Feeds the fields of `meta` that have to match in quorum to the hash.
-fn hash_quorum_fields(h: &mut Sha256, meta: &FileInfo) {
-    h.update(format!("{}", meta.xlv1).as_bytes());
+fn hash_quorum_fields(sha256: &mut Sha256, meta: &FileInfo) {
+    sha256.update(format!("{}", meta.xlv1).as_bytes());
     for part in meta.parts.iter() {
-        h.update(format!("part.{}", part.number).as_bytes());
-        h.update(format!("part.{}", part.size).as_bytes());
+        sha256.update(format!("part.{}", part.number).as_bytes());
+        sha256.update(format!("part.{}", part.size).as_bytes());
     }
     // Previously we checked if we had quorum on DataDir value.
     // We have removed this check to allow reading objects with different DataDir
@@ -78,27 +78,27 @@ fn hash_quorum_fields(h: &mut Sha256, meta: &FileInfo) {
     // provided their their etags or ModTimes match.
 
     if !meta.deleted && meta.size != 0 {
-        h.update(format!("{}+{}", meta.erasure.data_blocks, meta.erasure.parity_blocks).as_bytes());
-        h.update(format!("[{}]", meta.erasure.distribution.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ")).as_bytes());
+        sha256.update(format!("{}+{}", meta.erasure.data_blocks, meta.erasure.parity_blocks).as_bytes());
+        sha256.update(format!("[{}]", meta.erasure.distribution.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ")).as_bytes());
     }
 
     if meta.is_remote() {
         // ILM transition fields
-        h.update(meta.transition_status.to_string().as_bytes());
-        h.update(meta.transition_tier.to_string().as_bytes());
-        h.update(meta.transitioned_obj_name.to_string().as_bytes());
-        h.update(meta.transition_version_id.to_string().as_bytes());
+        sha256.update(meta.transition_status.to_string().as_bytes());
+        sha256.update(meta.transition_tier.to_string().as_bytes());
+        sha256.update(meta.transitioned_obj_name.to_string().as_bytes());
+        sha256.update(meta.transition_version_id.to_string().as_bytes());
     }
 
     // If metadata says encrypted, ask for it in quorum.
     let (etyp, ok) = crypto::is_encrypted(&meta.metadata);
     if ok {
-        h.update(etyp.map(s3lite_crypto::internal::crypto::Type::string).unwrap_or_default().as_bytes());
+        sha256.update(etyp.map(s3lite_crypto::internal::crypto::Type::string).unwrap_or_default().as_bytes());
     }
 
     // If compressed, look for compressed FileInfo only
     if meta.is_compressed() {
-        h.update(meta.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).cloned().unwrap_or_default().as_bytes());
+        sha256.update(meta.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).cloned().unwrap_or_default().as_bytes());
     }
 }
 
@@ -222,8 +222,8 @@ pub fn common_parity(parities: &[i64], default_parity_count: i64) -> i64 {
     let modulus = parities.len() as i64;
 
     let mut occ_map: std::collections::BTreeMap<i64, i64> = std::collections::BTreeMap::new();
-    for p in parities {
-        *occ_map.entry(*p).or_insert(0) += 1;
+    for parity in parities {
+        *occ_map.entry(*parity).or_insert(0) += 1;
     }
 
     let mut max_occ: i64 = 0;
@@ -331,8 +331,8 @@ pub use s3lite_types::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
 pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
     let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
-    for (k, v) in map.iter() {
-        m1.insert(k.clone(), String::from_utf8_lossy(v).to_string());
+    for (k, value) in map.iter() {
+        m1.insert(k.clone(), String::from_utf8_lossy(value).to_string());
     }
     parse_internal_replication_state(&m1)
 }

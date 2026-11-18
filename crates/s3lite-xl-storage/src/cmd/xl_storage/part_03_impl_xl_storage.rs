@@ -25,49 +25,44 @@ impl XlStorage {
     }
 
     pub(crate) fn get_delete_attribute(&self) -> u64 {
-        let s = self;
         let attribute = "user.total_deletes";
-        let Ok(Some(buffer)) = xattr::get(&s.format_file, attribute) else { return 0 };
+        let Ok(Some(buffer)) = xattr::get(&self.format_file, attribute) else { return 0 };
         u64::from_le_bytes(buffer[..8].try_into().unwrap())
     }
 
     pub(crate) fn get_write_attribute(&self) -> u64 {
-        let s = self;
         let attribute = "user.total_writes";
-        let Ok(Some(buffer)) = xattr::get(&s.format_file, attribute) else { return 0 };
+        let Ok(Some(buffer)) = xattr::get(&self.format_file, attribute) else { return 0 };
 
         u64::from_le_bytes(buffer[..8].try_into().unwrap())
     }
 
     pub fn set_delete_attribute(&self, delete_count: u64) -> Result<()> {
-        let s = self;
         let attribute = "user.total_deletes";
 
-        Ok(xattr::set(&s.format_file, attribute, &delete_count.to_le_bytes())?)
+        Ok(xattr::set(&self.format_file, attribute, &delete_count.to_le_bytes())?)
     }
 
     pub(crate) fn set_write_attribute(&self, write_count: u64) -> Result<()> {
-        let s = self;
         let attribute = "user.total_writes";
 
-        Ok(xattr::set(&s.format_file, attribute, &write_count.to_le_bytes())?)
+        Ok(xattr::set(&self.format_file, attribute, &write_count.to_le_bytes())?)
     }
 
     // DiskInfo provides current information about disk space usage,
     // total free inodes and underlying filesystem.
     pub async fn disk_info(&self, _ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
-        let s = self;
-        let (mut info, error) = match s.disk_info_cache.get_with_ctx() {
+        let (mut info, error) = match self.disk_info_cache.get_with_ctx() {
             Ok(i) => (i, None),
-            Err(e) => (DiskInfo::default(), Some(e)),
+            Err(error) => (DiskInfo::default(), Some(error)),
         };
-        info.nr_requests = s.nr_requests;
-        info.rotational = s.rotational;
-        info.mount_path = s.drive_path.clone();
-        info.endpoint = s.endpoint.string();
-        info.scanning = s.scanning.load(Ordering::SeqCst) == 1;
+        info.nr_requests = self.nr_requests;
+        info.rotational = self.rotational;
+        info.mount_path = self.drive_path.clone();
+        info.endpoint = self.endpoint.string();
+        info.scanning = self.scanning.load(Ordering::SeqCst) == 1;
         match error {
-            Some(e) => Err(e),
+            Some(error) => Err(error),
             None => Ok(info),
         }
     }
@@ -77,7 +72,6 @@ impl XlStorage {
     // compatible way for all operating systems. If volume is not found
     // an error is generated.
     pub fn get_vol_dir(&self, volume: &str) -> Result<String> {
-        let s = self;
         if volume == "" || volume == "." || volume == ".." {
             return Err(StorageError::VolumeNotFound.into());
         }
@@ -97,7 +91,7 @@ impl XlStorage {
         if has_bad_path_component(volume) {
             return Err(StorageError::VolumeNotFound.into());
         }
-        let volume_dir = path_join(&[&s.drive_path, volume]);
+        let volume_dir = path_join(&[&self.drive_path, volume]);
         Ok(volume_dir)
     }
 }

@@ -7,7 +7,7 @@ use super::*;
 // anyEnvPresent reports whether at least one of the
 // given env. variables is present.
 fn any_env_present(vars: &[&str]) -> bool {
-    vars.iter().any(|v| envname::var_os(v).is_some())
+    vars.iter().any(|value| envname::var_os(value).is_some())
 }
 
 // requireEnv fails if the given env. variable of the named KMS kind is missing.
@@ -160,11 +160,11 @@ pub fn expand_endpoints(text: &str) -> Result<Vec<String>> {
         }
 
         let pattern = match ellipses::find_ellipses_patterns(endpoint) {
-            Ok(p) => p,
+            Ok(path) => path,
             Err(error) => return Err(anyhow!("kms: invalid endpoint '{}': {}", endpoint, error)),
         };
-        for p in pattern.expand() {
-            endpoints.push(p.join(""));
+        for path in pattern.expand() {
+            endpoints.push(path.join(""));
         }
     }
     Ok(endpoints)

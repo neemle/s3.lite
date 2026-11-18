@@ -8,11 +8,11 @@ use super::*;
 impl MetacacheReader {
     // creator (closure in Go): read and verify the stream version.
     pub(super) fn run_creator(&mut self) -> Result<()> {
-        let v = self.mr.read_byte()?;
-        match v {
+        let byte = self.mr.read_byte()?;
+        match byte {
             1 | 2 => {}
             _ => {
-                return Err(anyhow!("metacacheReader: Unknown version: {v}"));
+                return Err(anyhow!("metacacheReader: Unknown version: {byte}"));
             }
         }
         Ok(())
@@ -27,11 +27,11 @@ impl MetacacheReader {
     }
 
     // setErr stores the stateful error and returns a copy of it.
-    pub(super) fn set_err(&mut self, e: Error) -> Error {
-        let shared = s3lite_errkit::Shared::new(e);
-        let c = shared.error();
+    pub(super) fn set_err(&mut self, error: Error) -> Error {
+        let shared = s3lite_errkit::Shared::new(error);
+        let shared_error = shared.error();
         self.err = Some(shared);
-        c
+        shared_error
     }
 
     pub(super) fn cur_err(&self) -> Error {
@@ -51,12 +51,12 @@ impl MetacacheReader {
     pub(super) fn more_end(&mut self, err: Option<Error>, set_other: bool) -> Error {
         match err {
             None => self.set_err(mcs_eof()),
-            Some(e) if mcs_is_eof(&e) => self.set_err(mcs_unexpected_eof()),
-            Some(e) => {
+            Some(error) if mcs_is_eof(&error) => self.set_err(mcs_unexpected_eof()),
+            Some(error) => {
                 if set_other {
-                    self.set_err(e)
+                    self.set_err(error)
                 } else {
-                    e
+                    error
                 }
             }
         }
@@ -142,7 +142,7 @@ impl MetacacheReader {
         self.current.metadata = md;
         match self.record(error) {
             None => Ok(self.current.clone()),
-            Some(e) => Err(e),
+            Some(error) => Err(error),
         }
     }
 
@@ -153,22 +153,22 @@ impl MetacacheReader {
         if self.err.is_some() {
             return Err(self.cur_err());
         }
-        let mut m = MetaCacheEntry::default();
+        let mut entry = MetaCacheEntry::default();
         if self.current.name != "" {
-            m.name = std::mem::take(&mut self.current.name);
-            m.metadata = std::mem::take(&mut self.current.metadata);
-            return Ok(m);
+            entry.name = std::mem::take(&mut self.current.name);
+            entry.metadata = std::mem::take(&mut self.current.metadata);
+            return Ok(entry);
         }
         self.expect_more(true)?;
-        m.name = self.read_name()?;
+        entry.name = self.read_name()?;
         let (md, error) = self.read_metadata(meta_data_pool_get());
-        m.metadata = md;
-        if m.metadata.is_empty() && m.metadata.capacity() >= META_DATA_READ_DEFAULT {
-            meta_data_pool_put(std::mem::take(&mut m.metadata));
+        entry.metadata = md;
+        if entry.metadata.is_empty() && entry.metadata.capacity() >= META_DATA_READ_DEFAULT {
+            meta_data_pool_put(std::mem::take(&mut entry.metadata));
         }
         match self.record(error) {
-            None => Ok(m),
-            Some(e) => Err(e),
+            None => Ok(entry),
+            Some(error) => Err(error),
         }
     }
 
@@ -182,8 +182,8 @@ impl MetacacheReader {
         if self.current.name != "" {
             return false;
         }
-        let r = self.peek();
-        if let Err(error) = r {
+        let result = self.peek();
+        if let Err(error) = result {
             let eof = mcs_is_eof(&error);
             self.err = Some(s3lite_errkit::Shared::new(error));
             return eof;
@@ -278,7 +278,7 @@ impl MetacacheReader {
         }
 
         let err = self.read_entries(n, &mut res, &filter);
-        (MetaCacheEntriesSorted { o: res, ..Default::default() }, err)
+        (MetaCacheEntriesSorted { entries: res, ..Default::default() }, err)
     }
 
     // seekPrefix forwards to the entries with the prefix; io.EOF if the next entry does not have it.
@@ -297,12 +297,12 @@ impl MetacacheReader {
     // Returns the error that ended the stream early.
     fn read_entries(&mut self, n: i32, res: &mut MetaCacheEntries, filter: &ReadFilter<'_>) -> Option<Error> {
         while n < 0 || res.len() < n as usize {
-            if let Err(e) = self.expect_more(true) {
-                return Some(e);
+            if let Err(error) = self.expect_more(true) {
+                return Some(error);
             }
             let mut metadata = match self.read_pooled_entry(filter.prefix) {
                 Ok(metadata) => metadata,
-                Err(e) => return Some(e),
+                Err(error) => return Some(error),
             };
             if filter.keeps(&mut metadata) {
                 res.push(metadata);
@@ -330,7 +330,7 @@ impl MetacacheReader {
             if !more {
                 return match self.record(error.map(mcs_eof_to_unexpected)) {
                     None => Ok(()),
-                    Some(e) => Err(e),
+                    Some(error) => Err(error),
                 };
             }
             let meta = self.read_pooled_entry("")?;
@@ -342,8 +342,8 @@ impl MetacacheReader {
     async fn send_or_cancel(&mut self, ctx: &Ctx, destination: &Sender<MetaCacheEntry>, entry: MetaCacheEntry) -> Result<()> {
         tokio::select! {
             _ = ctx.cancelled() => {
-                let e = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
-                Err(self.set_err(e.into()))
+                let error = anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
+                Err(self.set_err(error.into()))
             }
             _ = destination.send(entry) => Ok(()),
         }

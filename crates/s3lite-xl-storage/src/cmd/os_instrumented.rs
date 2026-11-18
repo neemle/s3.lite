@@ -65,24 +65,24 @@ impl Default for OsMetrics {
 
 impl OsMetrics {
     // time an os action.
-    pub fn time(&self, s: OsMetric) -> Box<dyn FnOnce() + Send + '_> {
+    pub fn time(&self, metric: OsMetric) -> Box<dyn FnOnce() + Send + '_> {
         let start_time = Timestamp::now();
         Box::new(move || {
             let duration = start_time.elapsed();
 
-            self.operations[s.0 as usize].fetch_add(1, Ordering::SeqCst);
-            self.latency[s.0 as usize].add(duration);
+            self.operations[metric.0 as usize].fetch_add(1, Ordering::SeqCst);
+            self.latency[metric.0 as usize].add(duration);
         })
     }
 
     // incTime will increment time on metric s with a specific duration.
-    pub fn inc_time(&self, s: OsMetric, d: Duration) {
-        self.operations[s.0 as usize].fetch_add(1, Ordering::SeqCst);
-        self.latency[s.0 as usize].add(d);
+    pub fn inc_time(&self, metric: OsMetric, duration: Duration) {
+        self.operations[metric.0 as usize].fetch_add(1, Ordering::SeqCst);
+        self.latency[metric.0 as usize].add(duration);
     }
 }
 
-pub(crate) fn os_trace(s: OsMetric, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> admin_types::TraceInfo {
+pub(crate) fn os_trace(metric: OsMetric, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> admin_types::TraceInfo {
     let mut err_str = String::new();
     if let Some(err) = err {
         err_str = err.to_string();
@@ -91,7 +91,7 @@ pub(crate) fn os_trace(s: OsMetric, start_time: Timestamp, duration: Duration, p
         trace_type: admin_types::TRACE_OS,
         time: start_time,
         node_name: String::new(),
-        func_name: "os.".to_string() + &s.string(),
+        func_name: "os.".to_string() + &metric.string(),
         duration: duration,
         path: path.to_string(),
         error: err_str,
@@ -104,9 +104,9 @@ pub(crate) type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
 
 /// Starts timing an OS call of the drive of `host`; call the result when the call is done. With nobody listening on the
 /// OS trace only the counters are updated, otherwise a trace event is published as well.
-pub(crate) fn update_os_metrics<'a>(host: &'a dyn XlStorageHost, s: OsMetric, paths: &[&str]) -> OsCallDone<'a> {
+pub(crate) fn update_os_metrics<'a>(host: &'a dyn XlStorageHost, metric: OsMetric, paths: &[&str]) -> OsCallDone<'a> {
     if host.trace().num_subscribers(admin_types::TRACE_OS) == 0 {
-        let os_action = host.os_metrics().time(s);
+        let os_action = host.os_metrics().time(metric);
         return Box::new(move |_err: Option<&Error>| os_action());
     }
 
@@ -114,8 +114,8 @@ pub(crate) fn update_os_metrics<'a>(host: &'a dyn XlStorageHost, s: OsMetric, pa
     let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
     Box::new(move |err: Option<&Error>| {
         let duration = start_time.elapsed();
-        host.os_metrics().inc_time(s, duration);
-        let mut ti = os_trace(s, start_time, duration, &paths.join(" -> "), err);
+        host.os_metrics().inc_time(metric, duration);
+        let mut ti = os_trace(metric, start_time, duration, &paths.join(" -> "), err);
         ti.node_name = host.local_node_name();
         host.trace().publish(ti);
     })
@@ -211,32 +211,32 @@ pub fn fdatasync(host: &dyn XlStorageHost, f: &std::fs::File, name: &str) -> Res
 impl OsMetrics {
     // report returns all os metrics.
     pub fn report(&self) -> admin_types::OSMetrics {
-        let mut m = admin_types::OSMetrics::default();
-        m.collected_at = Timestamp::now();
-        m.life_time_ops = Some(HashMap::with_capacity(OS_METRIC_LAST.0 as usize));
+        let mut metrics = admin_types::OSMetrics::default();
+        metrics.collected_at = Timestamp::now();
+        metrics.life_time_ops = Some(HashMap::with_capacity(OS_METRIC_LAST.0 as usize));
         for i in 0..OS_METRIC_LAST.0 {
             let i = OsMetric(i);
             let n = self.operations[i.0 as usize].load(Ordering::SeqCst);
             if n > 0 {
-                m.life_time_ops.as_mut().unwrap().insert(i.string(), n);
+                metrics.life_time_ops.as_mut().unwrap().insert(i.string(), n);
             }
         }
-        if m.life_time_ops.as_ref().unwrap().is_empty() {
-            m.life_time_ops = None;
+        if metrics.life_time_ops.as_ref().unwrap().is_empty() {
+            metrics.life_time_ops = None;
         }
 
-        m.last_minute.operations = Some(HashMap::with_capacity(OS_METRIC_LAST.0 as usize));
+        metrics.last_minute.operations = Some(HashMap::with_capacity(OS_METRIC_LAST.0 as usize));
         for i in 0..OS_METRIC_LAST.0 {
             let i = OsMetric(i);
             let lm = self.latency[i.0 as usize].total();
             if lm.n > 0 {
-                m.last_minute.operations.as_mut().unwrap().insert(i.string(), lm.as_timed_action());
+                metrics.last_minute.operations.as_mut().unwrap().insert(i.string(), lm.as_timed_action());
             }
         }
-        if m.last_minute.operations.as_ref().unwrap().is_empty() {
-            m.last_minute.operations = None;
+        if metrics.last_minute.operations.as_ref().unwrap().is_empty() {
+            metrics.last_minute.operations = None;
         }
 
-        m
+        metrics
     }
 }

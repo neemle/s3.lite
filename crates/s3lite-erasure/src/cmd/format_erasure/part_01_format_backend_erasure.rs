@@ -146,12 +146,12 @@ impl FormatErasureV3 {
 
     pub fn duplicate(&self) -> FormatErasureV3 {
         let f = self;
-        let b = match gojson::to_vec(f) {
-            Ok(b) => b,
+        let bytes = match gojson::to_vec(f) {
+            Ok(bytes) => bytes,
             Err(error) => panic!("{}", error),
         };
-        let destination: FormatErasureV3 = match gojson::from_slice(&b) {
-            Ok(d) => d,
+        let destination: FormatErasureV3 = match gojson::from_slice(&bytes) {
+            Ok(format) => format,
             Err(error) => panic!("{}", error),
         };
         destination
@@ -203,7 +203,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
     let (mut format_data, format_fi) = xioutil::read_file_with_file_info(&format_path)?;
 
     let mut version = match format_get_backend_erasure_version(&format_data) {
-        Ok(v) => v,
+        Ok(version) => version,
         Err(error) => return Err(anyhow!("Drive {export}: {error}")),
     };
 
@@ -216,7 +216,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
     // switch version { case V1: ...; fallthrough; case V2: ...; case V3: ... }
     if version == FORMAT_ERASURE_VERSION_V1 {
         format_data = match format_erasure_migrate_v1_to_v2(&format_data, &version) {
-            Ok(d) => d,
+            Ok(migrated) => migrated,
             Err(error) => return Err(anyhow!("Drive {export}: {error}")),
         };
         // Migrate successful v1 => v2, proceed to v2 => v3
@@ -225,7 +225,7 @@ pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Ve
     }
     if version == FORMAT_ERASURE_VERSION_V2 {
         format_data = match format_erasure_migrate_v2_to_v3(&format_data, export, &version, host) {
-            Ok(d) => d,
+            Ok(migrated) => migrated,
             Err(error) => return Err(anyhow!("Drive {export}: {error}")),
         };
         // Migrate successful v2 => v3, v3 is latest
@@ -276,7 +276,7 @@ pub(crate) fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, version
             boot_log_if(&GLOBAL_CONTEXT, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
                 path_join(&[export, sys.multipart()]),
                 tmp_old,
-                os_err_to_file_err(error).map(|e| e.to_string()).unwrap_or_default()), &[]);
+                os_err_to_file_err(error).map(|error| error.to_string()).unwrap_or_default()), &[]);
         }
 
     // format-V2 struct is exactly same as format-V1 except that version is "3"
@@ -297,7 +297,7 @@ pub fn count_errs(errs: &[Option<Error>], err: Option<&dyn s3lite_errkit::ErrMat
         // err1 == err || errors.Is(err1, err)
         let eq = match (err1, err) {
             (None, None) => true,
-            (Some(a), Some(b)) => b.matches(a),
+            (Some(actual), Some(wanted)) => wanted.matches(actual),
             _ => false,
         };
         if eq {
@@ -343,9 +343,9 @@ pub async fn load_format_erasure_all(storage_disks: &[Option<Arc<dyn StorageAPI>
     // Initialize format configs.
     let mut formats: Vec<Option<FormatErasureV3>> = Vec::with_capacity(storage_disks.len());
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(storage_disks.len());
-    for (f, e) in res {
+    for (f, error) in res {
         formats.push(f);
-        errs.push(e);
+        errs.push(error);
     }
 
     // Return all formats and errors if any.

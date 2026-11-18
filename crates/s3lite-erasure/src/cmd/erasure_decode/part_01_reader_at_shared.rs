@@ -23,38 +23,38 @@ pub(crate) struct ParallelReader {
 }
 
 // newParallelReader returns parallelReader.
-pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, e: &Erasure, offset: i64, total_length: i64) -> ParallelReader {
+pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure: &Erasure, offset: i64, total_length: i64) -> ParallelReader {
     let mut r2b: Vec<usize> = vec![0; readers.len()];
     for i in 0..r2b.len() {
         r2b[i] = i;
     }
     let bufs: Vec<Vec<u8>> = vec![Vec::new(); readers.len()];
-    let shard_size = e.shard_size() as usize;
-    let mut b: Option<Vec<u8>> = None;
+    let shard_size = erasure.shard_size() as usize;
+    let mut stash: Option<Vec<u8>> = None;
 
     // We should always have enough capacity, but older objects may be bigger
     // we do not need stashbuffer for them.
-    if e.pool.width_cap() >= readers.len() * shard_size {
+    if erasure.pool.width_cap() >= readers.len() * shard_size {
         // Fill buffers
-        let bb = e.pool.get_value();
+        let bb = erasure.pool.get_value();
         // Seed the buffers.
         // Go reslices the pooled buffer up to its capacity (b[i*shardSize:(i+1)*shardSize]); a Rust Vec
         // is only addressable up to len (pool width), so slicing would panic. Buffers are owned Vecs here
         // and are allocated lazily on first read (see Read), the pooled buffer is kept as the stash.
-        b = Some(bb);
+        stash = Some(bb);
     }
 
     ParallelReader {
         readers: readers.clone(),
         org_readers: readers,
-        data_blocks: e.data_blocks,
-        offset: (offset / e.block_size) * e.shard_size(),
-        shard_size: e.shard_size(),
-        shard_file_size: e.shard_file_size(total_length),
+        data_blocks: erasure.data_blocks,
+        offset: (offset / erasure.block_size) * erasure.shard_size(),
+        shard_size: erasure.shard_size(),
+        shard_file_size: erasure.shard_file_size(total_length),
         buf: bufs,
         reader_to_buf: r2b,
-        stash_buffer: b,
-        pool: e.pool.clone(),
+        stash_buffer: stash,
+        pool: erasure.pool.clone(),
     }
 }
 
@@ -97,8 +97,8 @@ impl ParallelReader {
     // Returns if buf can be erasure decoded.
     pub(crate) fn can_decode(&self, buffer: &[Vec<u8>]) -> bool {
         let mut buf_count = 0;
-        for b in buffer {
-            if !b.is_empty() {
+        for shard in buffer {
+            if !shard.is_empty() {
                 buf_count += 1;
             }
         }
@@ -136,8 +136,8 @@ impl ParallelReader {
             wg.push(self.start_read(reader_index));
             reader_index += 1;
         }
-        while let Some(r) = wg.next().await {
-            self.handle_done(&mut round, r).await;
+        while let Some(result) = wg.next().await {
+            self.handle_done(&mut round, result).await;
         }
         self.finish_round(round)
     }
@@ -165,11 +165,11 @@ impl ParallelReader {
     // for readTrigger := range readTriggerCh: waits for the next trigger, completing the reads that finish meanwhile.
     async fn next_read_trigger(&mut self, wg: &mut ReadsInFlight, round: &mut ReadRound) -> bool {
         loop {
-            if let Ok(t) = round.trigger_rx.try_recv() {
-                return t;
+            if let Ok(trigger) = round.trigger_rx.try_recv() {
+                return trigger;
             }
             match wg.next().await {
-                Some(r) => self.handle_done(round, r).await,
+                Some(result) => self.handle_done(round, result).await,
                 // nothing in flight and no triggers left
                 None => return false,
             }
@@ -229,8 +229,8 @@ impl ParallelReader {
         // TODO(port): Go's orgReaders aliases the caller's slice, so the caller sees this nil.
         self.org_readers[buf_idx] = None;
         if let Some(br) = self.readers[i].as_ref() {
-            let mut g = br.lock().await;
-            g.close().await;
+            let mut guard = br.lock().await;
+            guard.close().await;
         }
         self.readers[i] = None;
     }

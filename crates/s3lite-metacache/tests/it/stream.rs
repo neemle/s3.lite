@@ -319,14 +319,14 @@ async fn read_n_returns_the_requested_count_with_the_requested_kinds() {
 
     let (res, error) = reader(bytes.clone()).read_n(2, filter(true, true, false, ""));
     assert!(error.is_none());
-    assert_eq!(names(&res.o), ["a/", "b"], "directories included");
+    assert_eq!(names(&res.entries), ["a/", "b"], "directories included");
 
     let (res, error) = reader(bytes.clone()).read_n(10, filter(false, false, false, ""));
     assert!(is_eof(&error.unwrap()), "fewer than requested: EOF accompanies the entries");
-    assert_eq!(names(&res.o), ["b", "d", "e"], "no directories, no delete markers");
+    assert_eq!(names(&res.entries), ["b", "d", "e"], "no directories, no delete markers");
 
     let (res, _) = reader(bytes.clone()).read_n(10, filter(true, false, false, ""));
-    assert_eq!(names(&res.o), ["b", "c", "d", "e"], "delete markers included");
+    assert_eq!(names(&res.entries), ["b", "c", "d", "e"], "delete markers included");
 
     let (res, error) = reader(bytes.clone()).read_n(-1, filter(true, true, true, ""));
     assert!(error.is_some());
@@ -340,7 +340,7 @@ async fn read_n_returns_the_requested_count_with_the_requested_kinds() {
 async fn read_n_with_a_prefix_stops_at_the_end_of_the_prefix_range() {
     let bytes = write_stream(vec![live("a1"), live("b1"), live("b2"), live("c1")]).await;
     let (res, error) = reader(bytes.clone()).read_n(10, filter(true, true, true, "b"));
-    assert_eq!(names(&res.o), ["b1", "b2"]);
+    assert_eq!(names(&res.entries), ["b1", "b2"]);
     assert!(is_eof(&error.unwrap()), "the prefix range is exhausted");
     let (res, error) = reader(bytes).read_n(10, filter(true, true, true, "zz"));
     assert!(res.len() == 0 && error.is_some());

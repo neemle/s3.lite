@@ -6,8 +6,8 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 // counterMap type adds GetValueWithQuorum method to a map[T]int used to count occurrences of values of type T.
@@ -34,7 +34,7 @@ impl<T: Clone + Default + std::hash::Hash + Eq> CounterMapExt<T> for CounterMap<
 // the 'writeQuorum' this function returns "" if quorum cannot
 // be achieved and disks have too many inconsistent versions.
 pub fn reduce_common_versions(disk_versions: &[Vec<u8>], write_quorum: i64) -> Vec<u8> {
-    let be_u64 = |b: &[u8]| -> u64 { u64::from_be_bytes(b[..8].try_into().unwrap()) }; // binary.BigEndian.Uint64
+    let be_u64 = |bytes: &[u8]| -> u64 { u64::from_be_bytes(bytes[..8].try_into().unwrap()) }; // binary.BigEndian.Uint64
     let mut disk_versions_count: HashMap<u64, i64> = HashMap::new();
     for versions in disk_versions {
         if !versions.is_empty() {
@@ -108,13 +108,13 @@ fn tally_errs(errs: &[Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMat
     for (i, err) in errs.iter().enumerate() {
         let (key, voted) = match err {
             None => (None, Voted::Nil),
-            Some(e) if is_err_ignored(e, ignored_errs) => continue,
+            Some(error) if is_err_ignored(error, ignored_errs) => continue,
             // Errors due to context cancellation may be wrapped - group them by context.Canceled.
-            Some(e) if s3lite_ctx::is_canceled(e) => (Some(s3lite_ctx::CtxError::Canceled.to_string()), Voted::Canceled),
-            Some(e) => (Some(e.to_string()), Voted::Slot(i)),
+            Some(error) if s3lite_ctx::is_canceled(error) => (Some(s3lite_ctx::CtxError::Canceled.to_string()), Voted::Canceled),
+            Some(error) => (Some(error.to_string()), Voted::Slot(i)),
         };
-        match counts.iter_mut().find(|c| c.0 == key) {
-            Some(c) => c.2 += 1,
+        match counts.iter_mut().find(|entry| entry.0 == key) {
+            Some(entry) => entry.2 += 1,
             None => counts.push((key, voted, 1)),
         }
     }
@@ -401,8 +401,8 @@ impl std::ops::Deref for IgnoredErrsList {
 
 pub static OBJECT_OP_IGNORED_ERRS: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
     let extra = [StorageError::DiskAccessDenied, StorageError::UnformattedDisk, StorageError::DiskOngoingReq];
-    let v = BASE_IGNORED_ERRS.iter().chain(extra.iter()).map(|e| &*Box::leak(Box::new(*e)) as &'static dyn s3lite_errkit::ErrMatch);
-    IgnoredErrsList(v.collect())
+    let ignored = BASE_IGNORED_ERRS.iter().chain(extra.iter()).map(|matcher| &*Box::leak(Box::new(*matcher)) as &'static dyn s3lite_errkit::ErrMatch);
+    IgnoredErrsList(ignored.collect())
 });
 
 // Failures of a part index or size.

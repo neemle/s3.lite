@@ -32,10 +32,10 @@ pub(crate) const ALMOST_FILLED_PERCENT: f64 = 0.05;
 
 pub static ALIGNED_BUF: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
     // func init()
-    let mut b = disk::aligned_block(xioutil::DIRECTIO_ALIGN_SIZE as usize);
+    let mut block = disk::aligned_block(xioutil::DIRECTIO_ALIGN_SIZE as usize);
     use rand::Rng;
-    rand::rng().fill_bytes(&mut b);
-    b
+    rand::rng().fill_bytes(&mut block);
+    block
 });
 
 // isValidVolname verifies a volname name in accordance with object
@@ -118,8 +118,8 @@ pub(crate) fn check_path_length(path_name: &str) -> Result<()> {
     // Check each path segment length is > 255, look for this value as NAME_MAX in
     // /usr/include/linux/limits.h
     let mut count: i64 = 0;
-    for p in path_name.chars() {
-        match p {
+    for character in path_name.chars() {
+        match character {
             '/' => {
                 count = 0; // Reset
             }
@@ -206,19 +206,19 @@ fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys_dirs: S
 pub fn new_xl_storage(ep: Endpoint, clean_up: bool, host: Arc<dyn XlStorageHost>, sys_dirs: SysDirs) -> Result<Arc<XlStorage>> {
     let ctx = GLOBAL_CONTEXT.child(); let cancel = ctx.clone();
 
-    let mut s = new_xl_storage_unset(&ep, host, sys_dirs, cancel);
+    let mut storage = new_xl_storage_unset(&ep, host, sys_dirs, cancel);
 
     // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
     // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.
-    let mut r = new_xl_storage_inner(&mut s, &ep, clean_up);
-    let s = Arc::new(s);
-    if r.is_ok() {
-        r = new_xl_storage_disk_info_cache(&s);
+    let mut result = new_xl_storage_inner(&mut storage, &ep, clean_up);
+    let storage = Arc::new(storage);
+    if result.is_ok() {
+        result = new_xl_storage_disk_info_cache(&storage);
     }
-    if clean_up && r.is_ok() {
-        let s2 = s.clone();
+    if clean_up && result.is_ok() {
+        let s2 = storage.clone();
         tokio::spawn(async move { s2.cleanup_trash_immediate_callers(&ctx).await });
     }
-    r?;
-    Ok(s)
+    result?;
+    Ok(storage)
 }

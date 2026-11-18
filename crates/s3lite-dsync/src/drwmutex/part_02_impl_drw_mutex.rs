@@ -45,8 +45,8 @@ impl BackgroundRelease {
     async fn run(&self, ctx: &CancellationToken, mut locks: Vec<String>) {
         while !release_all(ctx, &self.clnt, &mut locks, &self.rest_clnts, &self.rel).await {
             let f: f64 = {
-                let mut r = &*self.rng;
-                r.random::<f64>()
+                let mut rng = &*self.rng;
+                rng.random::<f64>()
             };
             tokio::time::sleep(Duration::from_nanos((f * self.retry_min.as_nanos() as f64) as u64)).await;
             // If we have been waiting for more than the force unlock timeout, return
@@ -151,25 +151,25 @@ impl DRWMutex {
             return opts.retry_interval;
         }
         *attempt += 1;
-        let mut r = &*self.rng;
+        let mut rng = &*self.rng;
         let f = &*LOCK_RETRY_BACK_OFF;
-        f(&mut r, *attempt)
+        f(&mut rng, *attempt)
     }
 
     // The lockers that granted the lock are recorded, and the lock is refreshed continuously from now on.
-    fn lock_granted(&self, a: &LockAttempt<'_>, locks: &[String], lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>) {
+    fn lock_granted(&self, attempt: &LockAttempt<'_>, locks: &[String], lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>) {
         {
-            let mut g = self.m.lock();
+            let mut guard = self.state.lock();
 
             // If success, copy array to object
-            let held = if a.req.is_read_lock { &mut g.read_locks } else { &mut g.write_locks };
+            let held = if attempt.req.is_read_lock { &mut guard.read_locks } else { &mut guard.write_locks };
             let n = held.len().min(locks.len());
             held[..n].clone_from_slice(&locks[..n]);
         }
-        log(format!("lockBlocking {}/{} for {:?}: granted\n", a.req.id, a.req.source, a.names));
+        log(format!("lockBlocking {}/{} for {:?}: granted\n", attempt.req.id, attempt.req.source, attempt.names));
 
         // Refresh lock continuously and cancel if there is no quorum in the lock anymore
-        self.start_continuous_lock_refresh(lock_loss_callback, a.req.id, a.req.source, a.quorum);
+        self.start_continuous_lock_refresh(lock_loss_callback, attempt.req.id, attempt.req.source, attempt.quorum);
     }
 
     // lockBlocking will try to acquire either a read or a write lock
@@ -230,8 +230,8 @@ impl DRWMutex {
         let cancel = ctx.clone();
 
         {
-            let mut g = self.m.lock();
-            g.cancel_refresh = Some(cancel);
+            let mut guard = self.state.lock();
+            guard.cancel_refresh = Some(cancel);
         }
 
         let refresher = LockRefresher {
@@ -247,20 +247,20 @@ impl DRWMutex {
 
     // Stops the continuous refresh of the held lock.
     fn stop_refresh(&self) {
-        let g = self.m.lock();
-        if let Some(c) = &g.cancel_refresh {
-            c.cancel();
+        let guard = self.state.lock();
+        if let Some(cancel) = &guard.cancel_refresh {
+            cancel.cancel();
         }
     }
 
     // A copy of the write (or read) locks held, one slot per locker; it is a run-time error to hold none.
     fn held_locks(&self, is_read_lock: bool, clients: usize) -> Vec<String> {
         let mut locks: Vec<String> = vec![String::new(); clients];
-        let g = self.m.lock();
-        let held = if is_read_lock { &g.read_locks } else { &g.write_locks };
+        let guard = self.state.lock();
+        let held = if is_read_lock { &guard.read_locks } else { &guard.write_locks };
 
         // Check if minimally a single bool is set in the locks array
-        if !held.iter().any(|l| is_locked(l)) {
+        if !held.iter().any(|lock| is_locked(lock)) {
             let (unlock, lock) = if is_read_lock { ("RUnlock()", "RLock()") } else { ("Unlock()", "Lock()") };
             panic!("Trying to {unlock} while no {lock} is active");
         }
@@ -326,12 +326,12 @@ pub async fn force_unlock(ctx: &CancellationToken, ds: &Dsync, id: &str) {
 
     // Send refresh request to all nodes
     let mut futs = Vec::new();
-    for (_index, c) in rest_clnts.iter().enumerate() {
+    for (_index, locker) in rest_clnts.iter().enumerate() {
         let ctx = ctx.clone();
         let args = args.clone();
         futs.push(async move {
-            if let Some(c) = c {
-                let _ = c.force_unlock(ctx, args).await;
+            if let Some(locker) = locker {
+                let _ = locker.force_unlock(ctx, args).await;
             }
         });
     }

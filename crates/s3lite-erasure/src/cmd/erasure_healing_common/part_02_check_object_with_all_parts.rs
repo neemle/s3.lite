@@ -43,8 +43,8 @@ pub async fn check_object_with_all_parts(ctx: &Ctx, online_disks: &mut Vec<Optio
 
     // Build dataErrs by disk from dataErrs by part
     for (part, errs_of_disks) in &data_errs_by_part {
-        for (disk, v) in errs_of_disks.iter().enumerate() {
-            data_errs_by_disk.get_mut(&disk).unwrap()[*part] = *v;
+        for (disk, status) in errs_of_disks.iter().enumerate() {
+            data_errs_by_disk.get_mut(&disk).unwrap()[*part] = *status;
         }
     }
     (data_errs_by_disk, data_errs_by_part)
@@ -152,9 +152,9 @@ impl PartsCheck<'_> {
         }
 
         let verified = self.verify_on_disk(online_disk.as_ref().unwrap(), metadata).await;
-        for p in 0..self.nparts {
-            data_errs_by_part.get_mut(&p).unwrap()[i] = match &verified {
-                Ok(response) => response.results[p],
+        for part in 0..self.nparts {
+            data_errs_by_part.get_mut(&part).unwrap()[i] = match &verified {
+                Ok(response) => response.results[part],
                 Err(verify_err) => conv_part_err_to_int(Some(verify_err)),
             };
         }
@@ -170,7 +170,7 @@ impl PartsCheck<'_> {
             admin_types::HEAL_DEEP_SCAN => disk.verify_file(self.ctx, bucket, object, metadata.clone()).await,
             _ => disk.check_parts(self.ctx, bucket, object, metadata.clone()).await,
         };
-        response.map(|r| *r)
+        response.map(|boxed| *boxed)
     }
 }
 

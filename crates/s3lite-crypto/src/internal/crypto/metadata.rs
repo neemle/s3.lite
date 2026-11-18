@@ -149,9 +149,9 @@ pub fn is_encrypted(metadata: &HashMap<String, String>) -> (Option<&'static dyn 
 pub fn create_multipart_metadata(metadata: Option<HashMap<String, String>>) -> HashMap<String, String> {
     match metadata {
         None => {
-            let mut m = HashMap::new();
-            m.insert(META_MULTIPART.to_string(), String::new());
-            m
+            let mut map = HashMap::new();
+            map.insert(META_MULTIPART.to_string(), String::new());
+            map
         }
         Some(mut metadata) => {
             metadata.insert(META_MULTIPART.to_string(), String::new());

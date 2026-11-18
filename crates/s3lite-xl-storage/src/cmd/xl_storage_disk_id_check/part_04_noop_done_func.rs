@@ -17,25 +17,24 @@ impl XlStorageDiskIDCheck {
     /// is either nil or io.EOF the disk is considered good.
     /// So if unsure if the disk status is ok, return nil as a parameter to done.
     /// Shadowing will work as long as return error is named: https://go.dev/play/p/sauq86SsTN2
-    pub(crate) async fn track_disk_health(&self, ctx: &Ctx, s: StorageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
-        let p = self;
+    pub(crate) async fn track_disk_health(&self, ctx: &Ctx, metric: StorageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
         // done = noopDoneFunc (returned alongside errors in Go; callers drop it on error)
         if context_canceled(ctx) {
             return Err(ctx_err(ctx));
         }
 
-        if p.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
+        if self.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
             return Err(StorageError::FaultyDisk.into());
         }
 
         // Verify if the disk is not stale
         // - missing format.json (unformatted drive)
         // - format.json is valid but invalid 'uuid'
-        p.check_disk_stale()?;
+        self.check_disk_stale()?;
 
         // Disallow recursive tracking to avoid deadlocks.
         if ctx.value::<Arc<HealthDiskCtxValue>>().is_some() {
-            let done = p.update_storage_metrics(s, paths);
+            let done = self.update_storage_metrics(metric, paths);
             return Ok((ctx.clone(), done));
         }
 
@@ -43,21 +42,20 @@ impl XlStorageDiskIDCheck {
             return Err(ctx_err(ctx));
         }
 
-        p.health.last_started.store(now_nano(), Ordering::SeqCst);
-        p.health.waiting.fetch_add(1, Ordering::SeqCst);
+        self.health.last_started.store(now_nano(), Ordering::SeqCst);
+        self.health.waiting.fetch_add(1, Ordering::SeqCst);
 
-        let ctx = ctx.with_value(Arc::new(HealthDiskCtxValue { last_success: p.health.last_success.clone() }));
-        let si = p.update_storage_metrics(s, paths);
-        Ok((ctx, p.tracked_done(si)))
+        let ctx = ctx.with_value(Arc::new(HealthDiskCtxValue { last_success: self.health.last_success.clone() }));
+        let si = self.update_storage_metrics(metric, paths);
+        Ok((ctx, self.tracked_done(si)))
     }
 
     /// trackedDone wraps the metrics done func of a tracked call: it ends the wait and logs a success once.
     fn tracked_done<'a>(&'a self, si: DoneFunc<'a>) -> DoneFunc<'a> {
-        let p = self;
         let once = std::sync::Once::new();
         Box::new(move |size: i64, err: Option<&Error>| {
-            p.health.waiting.fetch_sub(1, Ordering::SeqCst);
-            once.call_once(|| p.finish_tracked(&si, size, err));
+            self.health.waiting.fetch_sub(1, Ordering::SeqCst);
+            once.call_once(|| self.finish_tracked(&si, size, err));
         })
     }
 
@@ -71,9 +69,9 @@ impl XlStorageDiskIDCheck {
 }
 
 pub(crate) static TO_WRITE: LazyLock<Vec<u8>> = LazyLock::new(|| {
-    let mut b = vec![0u8; 2049];
-    b[2048] = 42;
-    b
+    let mut buffer = vec![0u8; 2049];
+    buffer[2048] = 42;
+    buffer
 });
 
 // GoOfflineFn takes a drive offline (once) because of the given error and the time spent on the failed call.
@@ -92,7 +90,7 @@ fn clamp_to_timeout(window: Duration, max_timeout: Duration) -> Duration {
 fn offline_if_faulty(go_offline: &(dyn Fn(Error, Duration) + Send + Sync), what: &str, err: Error) {
     let err = s3lite_errkit::Shared::new(err);
     let fe = os_err_to_file_err(Some(err.error()));
-    if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
+    if fe.is_some_and(|error| error.to_string() == StorageError::FaultyDisk.to_string()) {
         go_offline(anyhow!("unable to {what}: {err}"), Duration::ZERO);
     }
 }
@@ -101,56 +99,53 @@ impl XlStorageDiskIDCheck {
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
     pub(crate) async fn monitor_disk_status(self: Arc<Self>, _spent: Duration, fn_: String) {
-        let p = self;
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(5), Duration::from_secs(5));
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(5), Duration::from_secs(5));
 
         loop {
-            t.tick().await;
-            if context_canceled(&p.disk_ctx) {
+            ticker.tick().await;
+            if context_canceled(&self.disk_ctx) {
                 return;
             }
 
-            if !p.probe_write_read_delete(&fn_).await {
+            if !self.probe_write_read_delete(&fn_).await {
                 continue;
             }
 
             logger::event(&Ctx::background(), "healthcheck",
-                &format!("node({}): Read/Write/Delete successful, bringing drive {} online", p.storage.host.local_node_name(), p.storage.string()), &[]);
-            p.health.status.store(DISK_HEALTH_OK, Ordering::SeqCst);
-            p.health.waiting.fetch_sub(1, Ordering::SeqCst);
+                &format!("node({}): Read/Write/Delete successful, bringing drive {} online", self.storage.host.local_node_name(), self.storage.string()), &[]);
+            self.health.status.store(DISK_HEALTH_OK, Ordering::SeqCst);
+            self.health.waiting.fetch_sub(1, Ordering::SeqCst);
             return;
         }
     }
 
     /// probeWriteReadDelete writes, reads back and deletes the health check file; true when all of it succeeded.
     async fn probe_write_read_delete(&self, fn_: &str) -> bool {
-        let p = self;
         let bg = Ctx::background();
-        if p.storage.write_all(&bg, p.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await.is_err() {
+        if self.storage.write_all(&bg, self.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await.is_err() {
             return false;
         }
 
-        match p.storage.read_all(&bg, p.storage.sys.tmp(), fn_).await {
-            Ok(b) if b.len() == TO_WRITE.len() => {}
+        match self.storage.read_all(&bg, self.storage.sys.tmp(), fn_).await {
+            Ok(data) if data.len() == TO_WRITE.len() => {}
             _ => return false,
         }
 
         let del_opts = DeleteOptions { recursive: false, immediate: false, ..Default::default() };
-        p.storage.delete(&bg, p.storage.sys.tmp(), fn_, del_opts).await.is_ok()
+        self.storage.delete(&bg, self.storage.sys.tmp(), fn_, del_opts).await.is_ok()
     }
 
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
     pub async fn monitor_disk_writable(self: Arc<Self>, ctx: Ctx) {
-        let p = self;
         // We check every 15 seconds if the disk is writable and we can read back.
         // If the disk has completed an operation successfully within last 5 seconds, don't check it.
         // If disk max timeout is smaller than these windows reduce them by a second.
-        let max_timeout = p.storage.host.drive_max_timeout();
+        let max_timeout = self.storage.host.drive_max_timeout();
         let check_every = clamp_to_timeout(Duration::from_secs(15), max_timeout);
         let skip_if_success_before = clamp_to_timeout(Duration::from_secs(5), max_timeout);
 
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + check_every, check_every);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + check_every, check_every);
         let fn_ = must_get_uuid();
 
         let mut rng = rand::rngs::StdRng::seed_from_u64(now_nano() as u64);
@@ -160,8 +155,8 @@ impl XlStorageDiskIDCheck {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                _ = t.tick() => {
-                    if !p.monitor_tick(&ctx, &fn_, skip_if_success_before, &mut rng).await {
+                _ = ticker.tick() => {
+                    if !self.monitor_tick(&ctx, &fn_, skip_if_success_before, &mut rng).await {
                         return;
                     }
                 }
@@ -171,30 +166,29 @@ impl XlStorageDiskIDCheck {
 
     /// monitorTick runs one check of monitorDiskWritable; false stops the monitor.
     async fn monitor_tick(self: &Arc<Self>, ctx: &Ctx, fn_: &str, skip_if_success_before: Duration, rng: &mut rand::rngs::StdRng) -> bool {
-        let p = self;
         if context_canceled(ctx) {
             return false;
         }
 
-        if p.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
+        if self.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
             return true;
         }
 
-        let since_success = Duration::from_nanos((now_nano() - p.health.last_success.load(Ordering::SeqCst)).max(0) as u64);
+        let since_success = Duration::from_nanos((now_nano() - self.health.last_success.load(Ordering::SeqCst)).max(0) as u64);
         if since_success < skip_if_success_before {
             // We recently saw a success - no need to check.
             return true;
         }
 
-        let go_offline = p.go_offline_fn(ctx, fn_);
+        let go_offline = self.go_offline_fn(ctx, fn_);
 
         // Offset checks a bit.
         let jitter: u64 = rng.random_range(0..1_000_000_000u64);
         tokio::time::sleep(Duration::from_nanos(jitter)).await;
 
         let dctx = ctx.child();
-        p.spawn_offline_watchdog(dctx.clone(), go_offline.clone());
-        p.probe_write_read(ctx, fn_, &*go_offline).await;
+        self.spawn_offline_watchdog(dctx.clone(), go_offline.clone());
+        self.probe_write_read(ctx, fn_, &*go_offline).await;
         // defer dcancel()
         dctx.cancel();
 
@@ -204,15 +198,15 @@ impl XlStorageDiskIDCheck {
 
     /// goOfflineFn builds the func that marks the drive faulty (once) and starts monitorDiskStatus for it.
     fn go_offline_fn(self: &Arc<Self>, ctx: &Ctx, fn_: &str) -> GoOfflineFn {
-        let (p, ctx, fn_) = (self.clone(), ctx.clone(), fn_.to_string());
+        let (disk_check, ctx, fn_) = (self.clone(), ctx.clone(), fn_.to_string());
         Arc::new(move |err: Error, spent: Duration| {
-            if p.health.status.compare_exchange(DISK_HEALTH_OK, DISK_HEALTH_FAULTY, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            if disk_check.health.status.compare_exchange(DISK_HEALTH_OK, DISK_HEALTH_FAULTY, Ordering::SeqCst, Ordering::SeqCst).is_err() {
                 return;
             }
-            let e = anyhow!("node({}): taking drive {} offline: {}", p.storage.host.local_node_name(), p.storage.string(), err);
-            storage_log_always_if(&ctx, Some(&e), &[]);
-            p.health.waiting.fetch_add(1, Ordering::SeqCst);
-            tokio::spawn(p.clone().monitor_disk_status(spent, fn_.clone()));
+            let error = anyhow!("node({}): taking drive {} offline: {}", disk_check.storage.host.local_node_name(), disk_check.storage.string(), err);
+            storage_log_always_if(&ctx, Some(&error), &[]);
+            disk_check.health.waiting.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(disk_check.clone().monitor_disk_status(spent, fn_.clone()));
         })
     }
 
@@ -234,24 +228,22 @@ impl XlStorageDiskIDCheck {
 
     /// probeWriteRead writes the health check file and reads it back, going offline on faulty drive errors.
     async fn probe_write_read(&self, ctx: &Ctx, fn_: &str, go_offline: &(dyn Fn(Error, Duration) + Send + Sync)) {
-        let p = self;
-        if let Err(err) = p.storage.write_all(ctx, p.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await {
+        if let Err(err) = self.storage.write_all(ctx, self.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await {
             offline_if_faulty(go_offline, "write", err);
             return;
         }
         // A short read has err == nil, and osErrToFileErr(nil) != StorageError::FaultyDisk: nothing to report.
-        if let Err(err) = p.storage.read_all(&Ctx::background(), p.storage.sys.tmp(), fn_).await {
+        if let Err(err) = self.storage.read_all(&Ctx::background(), self.storage.sys.tmp(), fn_).await {
             offline_if_faulty(go_offline, "read", err);
         }
     }
 
     /// checkID will check if the disk ID matches the provided ID.
     pub fn check_id(&self, want_id: &str) -> Result<()> {
-        let p = self;
         if want_id == "" {
             return Ok(());
         }
-        let id = p.storage.get_disk_id()?;
+        let id = self.storage.get_disk_id()?;
         if id != want_id {
             return Err(anyhow!("disk ID {want_id} does not match. disk reports {id}"));
         }
@@ -281,36 +273,34 @@ pub fn disk_health_check_ok(ctx: &Ctx, err: Option<&Error>) -> bool {
 /// Use through diskHealthReader or diskHealthWriter.
 pub(crate) struct DiskHealthWrapper {
     pub tracker: Arc<HealthDiskCtxValue>,
-    pub r: Option<Box<dyn std::io::Read + Send>>,
+    pub reader: Option<Box<dyn std::io::Read + Send>>,
     pub w: Option<Box<dyn std::io::Write + Send>>,
 }
 
 impl std::io::Read for DiskHealthWrapper {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let d = self;
-        let Some(r) = d.r.as_mut() else {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let Some(reader) = self.reader.as_mut() else {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Read with no reader"));
         };
-        let res = r.read(p);
+        let res = reader.read(buffer);
         // err == nil || err == io.EOF && n > 0 (Rust: Ok(0) is EOF)
         if let Ok(n) = res
             && n > 0 {
-                d.tracker.log_success();
+                self.tracker.log_success();
             }
         res
     }
 }
 
 impl std::io::Write for DiskHealthWrapper {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        let d = self;
-        let Some(w) = d.w.as_mut() else {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let Some(w) = self.w.as_mut() else {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "diskHealthWrapper: Write with no writer"));
         };
-        let res = w.write(p);
+        let res = w.write(bytes);
         if let Ok(n) = res
-            && n == p.len() {
-                d.tracker.log_success();
+            && n == bytes.len() {
+                self.tracker.log_success();
             }
         res
     }
@@ -327,13 +317,13 @@ impl std::io::Write for DiskHealthWrapper {
 /// ctx, on every successful read.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub(crate) fn disk_health_reader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
+pub(crate) fn disk_health_reader(ctx: &Ctx, reader: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
     // Check if context has a disk health check.
     let Some(tracker) = ctx.value::<Arc<HealthDiskCtxValue>>() else {
         // No need to wrap
-        return r;
+        return reader;
     };
-    Box::new(DiskHealthWrapper { r: Some(r), w: None, tracker: tracker })
+    Box::new(DiskHealthWrapper { reader: Some(reader), w: None, tracker: tracker })
 }
 
 /// diskHealthWriter provides a wrapper that will update disk health on
@@ -346,7 +336,7 @@ pub(crate) fn disk_health_writer(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -
         // No need to wrap
         return w;
     };
-    Box::new(DiskHealthWrapper { r: None, w: Some(w), tracker: tracker })
+    Box::new(DiskHealthWrapper { reader: None, w: Some(w), tracker: tracker })
 }
 
 // NOTE(port): impl StorageAPI for xlStorageDiskIDCheck delegating to the inherent methods above (inherent methods win method

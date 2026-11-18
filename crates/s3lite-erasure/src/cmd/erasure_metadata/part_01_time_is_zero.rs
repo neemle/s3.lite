@@ -3,8 +3,8 @@ use s3lite_time::Timestamp;
 use super::super::*;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time

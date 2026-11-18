@@ -39,32 +39,32 @@ pub(super) fn mcs_unexpected_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
 
-pub(super) fn mcs_is_eof(e: &Error) -> bool {
-    s3lite_errkit::is_stream_end(e)
+pub(super) fn mcs_is_eof(error: &Error) -> bool {
+    s3lite_errkit::is_stream_end(error)
 }
 
 // mcs_eofToUnexpected turns io.EOF in the middle of an entry into io.ErrUnexpectedEOF.
-pub(super) fn mcs_eof_to_unexpected(e: Error) -> Error {
-    if mcs_is_eof(&e) { mcs_unexpected_eof() } else { e }
+pub(super) fn mcs_eof_to_unexpected(error: Error) -> Error {
+    if mcs_is_eof(&error) { mcs_unexpected_eof() } else { error }
 }
 
-pub(super) fn mcs_io_err(e: &std::io::Error) -> Error {
-    if e.kind() == std::io::ErrorKind::UnexpectedEof {
+pub(super) fn mcs_io_err(error: &std::io::Error) -> Error {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
         mcs_eof()
     } else {
-        s3lite_errkit::dup_io(e).into()
+        s3lite_errkit::dup_io(error).into()
     }
 }
 
-pub(super) fn mcs_vre(e: rmp::decode::ValueReadError) -> Error {
-    match e {
+pub(super) fn mcs_vre(error: rmp::decode::ValueReadError) -> Error {
+    match error {
         rmp::decode::ValueReadError::InvalidMarkerRead(ioe) | rmp::decode::ValueReadError::InvalidDataRead(ioe) => mcs_io_err(&ioe),
-        rmp::decode::ValueReadError::TypeMismatch(m) => anyhow!("msgp: type mismatch: {m:?}"),
+        rmp::decode::ValueReadError::TypeMismatch(marker) => anyhow!("msgp: type mismatch: {marker:?}"),
     }
 }
 
-pub(super) fn mcs_vwe(e: rmp::encode::ValueWriteError) -> Error {
-    anyhow!(e.to_string())
+pub(super) fn mcs_vwe(error: rmp::encode::ValueWriteError) -> Error {
+    anyhow!(error.to_string())
 }
 
 // S2 streams outside object data (persisted listings / metacache streams, cmd/metacache-stream.go) go
@@ -115,9 +115,9 @@ pub(crate) struct MetacacheWriterInner {
 impl MetacacheWriterInner {
     // drain moves compressed data produced so far to the output.
     pub(super) async fn drain(&mut self) -> Result<()> {
-        let b = std::mem::take(&mut *self.sink.0.lock().unwrap());
-        if !b.is_empty() {
-            self.out.write_all(&b).await?;
+        let bytes = std::mem::take(&mut *self.sink.0.lock().unwrap());
+        if !bytes.is_empty() {
+            self.out.write_all(&bytes).await?;
         }
         Ok(())
     }
@@ -128,28 +128,28 @@ impl MetacacheWriterInner {
         self.drain().await
     }
 
-    pub async fn write_byte(&mut self, v: u8) -> Result<()> {
-        let mut b = Vec::new();
-        rmp::encode::write_uint(&mut b, v as u64).map_err(mcs_vwe)?;
-        self.put(&b).await
+    pub async fn write_byte(&mut self, value: u8) -> Result<()> {
+        let mut buffer = Vec::new();
+        rmp::encode::write_uint(&mut buffer, value as u64).map_err(mcs_vwe)?;
+        self.put(&buffer).await
     }
 
-    pub async fn write_bool(&mut self, v: bool) -> Result<()> {
-        let mut b = Vec::new();
-        rmp::encode::write_bool(&mut b, v).map_err(|e| anyhow!(e.to_string()))?;
-        self.put(&b).await
+    pub async fn write_bool(&mut self, value: bool) -> Result<()> {
+        let mut buffer = Vec::new();
+        rmp::encode::write_bool(&mut buffer, value).map_err(|error| anyhow!(error.to_string()))?;
+        self.put(&buffer).await
     }
 
-    pub async fn write_string(&mut self, v: &str) -> Result<()> {
-        let mut b = Vec::with_capacity(v.len() + 5);
-        rmp::encode::write_str(&mut b, v).map_err(mcs_vwe)?;
-        self.put(&b).await
+    pub async fn write_string(&mut self, text: &str) -> Result<()> {
+        let mut buffer = Vec::with_capacity(text.len() + 5);
+        rmp::encode::write_str(&mut buffer, text).map_err(mcs_vwe)?;
+        self.put(&buffer).await
     }
 
-    pub async fn write_bytes(&mut self, v: &[u8]) -> Result<()> {
-        let mut b = Vec::with_capacity(v.len() + 5);
-        rmp::encode::write_bin(&mut b, v).map_err(mcs_vwe)?;
-        self.put(&b).await
+    pub async fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        let mut buffer = Vec::with_capacity(bytes.len() + 5);
+        rmp::encode::write_bin(&mut buffer, bytes).map_err(mcs_vwe)?;
+        self.put(&buffer).await
     }
 
     // Flush (msgp.Writer.Flush) hands buffered msgp data to the s2 writer; blocks are only cut when full
@@ -175,13 +175,13 @@ impl MetacacheWriterInner {
     }
 
     // writeEntry writes one entry of the stream and gives its metadata back to the pool when it is reusable.
-    async fn write_entry(&mut self, o: MetaCacheEntry, reuse_blocks: bool) -> Result<()> {
+    async fn write_entry(&mut self, entry: MetaCacheEntry, reuse_blocks: bool) -> Result<()> {
         // Indicate EOS
         self.write_bool(true).await?;
-        self.write_string(&o.name).await?;
-        let error = self.write_bytes(&o.metadata).await;
-        if reuse_blocks || o.reusable {
-            meta_data_pool_put(o.metadata);
+        self.write_string(&entry.name).await?;
+        let error = self.write_bytes(&entry.metadata).await;
+        if reuse_blocks || entry.reusable {
+            meta_data_pool_put(entry.metadata);
         }
         error
     }
@@ -241,16 +241,16 @@ impl MetacacheWriter {
     // closer (closure in Go) flushes the stream and closes the s2 writer.
     pub(super) async fn run_closer(&mut self) -> Result<()> {
         let Some(mw) = self.mw.clone() else { return Ok(()) };
-        let mut g = mw.lock().await;
+        let mut guard = mw.lock().await;
         let se = self.stream_err.lock().unwrap().take();
         let error = match se {
             Some(se) => Some(se),
-            None => g.end_stream().await.err(),
+            None => guard.end_stream().await.err(),
         };
         // defer: cerr := s2w.Close()
-        let cerr = g.close_encoder().await;
+        let cerr = guard.close_encoder().await;
         match error.or(cerr) {
-            Some(e) => Err(e),
+            Some(error) => Err(error),
             None => Ok(()),
         }
     }
@@ -280,15 +280,15 @@ impl MetacacheWriter {
         }
         self.create_writer().await?;
         let mw = self.mw.clone().unwrap();
-        let mut g = mw.lock().await;
-        for o in objs {
-            if o.listing_set.is_some() {
+        let mut guard = mw.lock().await;
+        for object in objs {
+            if object.listing_set.is_some() {
                 return Err(anyhow!("metacacheWriter: unresolved listing entry"));
             }
-            if o.name.is_empty() {
+            if object.name.is_empty() {
                 return Err(anyhow!("metacacheWriter: no name provided"));
             }
-            g.write_entry(o, self.reuse_blocks).await?;
+            guard.write_entry(object, self.reuse_blocks).await?;
         }
 
         Ok(())
@@ -337,15 +337,15 @@ async fn stream_entries(
     stream_err: Arc<std::sync::Mutex<Option<Error>>>,
     reuse_blocks: bool,
 ) {
-    while let Some(o) = receiver.recv().await {
-        if o.listing_set.is_some() && stream_err.lock().unwrap().is_none() {
+    while let Some(entry) = receiver.recv().await {
+        if entry.listing_set.is_some() && stream_err.lock().unwrap().is_none() {
             *stream_err.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
         }
-        if o.name.is_empty() || stream_err.lock().unwrap().is_some() {
+        if entry.name.is_empty() || stream_err.lock().unwrap().is_some() {
             continue;
         }
-        let mut g = mw.lock().await;
-        if let Err(err) = g.write_entry(o, reuse_blocks).await {
+        let mut guard = mw.lock().await;
+        if let Err(err) = guard.write_entry(entry, reuse_blocks).await {
             *stream_err.lock().unwrap() = Some(err);
         }
     }
@@ -353,5 +353,5 @@ async fn stream_entries(
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub(crate) struct MetacacheMsgpReader {
-    pub r: S2StreamReader<Box<dyn Read + Send>>,
+    pub reader: S2StreamReader<Box<dyn Read + Send>>,
 }

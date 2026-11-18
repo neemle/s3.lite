@@ -58,7 +58,7 @@ fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context
     if !headers.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT) {
         return Ok(None);
     }
-    let context: Vec<&str> = headers.get_all(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT).iter().filter_map(|v| v.to_str().ok()).collect();
+    let context: Vec<&str> = headers.get_all(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT).iter().filter_map(|value| value.to_str().ok()).collect();
     let invalid_context = || kms::Error {
         code: 400,
         api_code: "InvalidArgument",
@@ -67,12 +67,12 @@ fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context
     if context.len() == 0 {
         return Err(invalid_context().into());
     }
-    let Ok(b) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
+    let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
         return Err(invalid_context().into());
     };
     // Persisting invalid UTF-8 replaces bytes and can collapse distinct
     // keys, changing the associated data needed to decrypt the object.
-    if std::str::from_utf8(&b).is_err() {
+    if std::str::from_utf8(&decoded).is_err() {
         return Err(kms::Error {
             code: 400,
             api_code: "InvalidArgument",
@@ -81,8 +81,8 @@ fn parse_context_header(headers: &http::HeaderMap) -> Result<Option<kms::Context
     }
 
     // jsoniter.ConfigCompatibleWithStandardLibrary -> serde_json
-    match serde_json::from_slice::<Option<kms::Context>>(&b) {
-        Ok(c) => Ok(c),
+    match serde_json::from_slice::<Option<kms::Context>>(&decoded) {
+        Ok(context) => Ok(context),
         Err(_) => Err(invalid_context().into()),
     }
 }
@@ -92,11 +92,11 @@ fn parse_context_metadata(metadata: &HashMap<String, String>) -> Result<Option<k
     let Some(b64_ctx) = metadata.get(META_CONTEXT) else {
         return Ok(None);
     };
-    let Ok(b) = base64::engine::general_purpose::STANDARD.decode(b64_ctx) else {
+    let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(b64_ctx) else {
         return Err(errorf("The internal KMS context is not base64-encoded".to_string()).into());
     };
-    match serde_json::from_slice::<Option<kms::Context>>(&b) {
-        Ok(c) => Ok(c),
+    match serde_json::from_slice::<Option<kms::Context>>(&decoded) {
+        Ok(context) => Ok(context),
         Err(error) => Err(errorf_w(format!("The internal sealed KMS context is invalid {}", error), error.into()).into()),
     }
 }
@@ -104,19 +104,19 @@ fn parse_context_metadata(metadata: &HashMap<String, String>) -> Result<Option<k
 impl Ssekms {
     // ParseHTTP parses the SSE-KMS headers and returns the SSE-KMS key ID
     // and the KMS context on success.
-    pub fn parse_http(&self, h: Option<&http::HeaderMap>) -> Result<(String, Option<kms::Context>)> {
-        let Some(h) = h else {
+    pub fn parse_http(&self, headers: Option<&http::HeaderMap>) -> Result<(String, Option<kms::Context>)> {
+        let Some(headers) = headers else {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         };
 
-        let algorithm = header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION);
+        let algorithm = header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION);
         if algorithm != xhttp::AMZ_ENCRYPTION_KMS {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         }
 
-        let ctx = parse_context_header(h)?;
+        let ctx = parse_context_header(headers)?;
 
-        let key_id = header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID);
+        let key_id = header_get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID);
         let spaces = key_id.starts_with(' ') || key_id.ends_with(' ');
         if spaces {
             return Err(anyhow::Error::new(SseError::InvalidEncryptionKeyID).into());
@@ -136,15 +136,15 @@ impl Ssekms {
         let (key_id, kms_key, sealed_key, ctx) = self.parse_metadata(metadata)?;
         let ctx = match ctx {
             None => {
-                let mut c = kms::Context::default();
-                c.insert(bucket.to_string(), path_join(&[bucket, object]));
-                c
+                let mut context = kms::Context::default();
+                context.insert(bucket.to_string(), path_join(&[bucket, object]));
+                context
             }
-            Some(mut c) => {
-                if !c.contains_key(bucket) {
-                    c.insert(bucket.to_string(), path_join(&[bucket, object]));
+            Some(mut context) => {
+                if !context.contains_key(bucket) {
+                    context.insert(bucket.to_string(), path_join(&[bucket, object]));
                 }
-                c
+                context
             }
         };
         let unseal_key = k.decrypt(&kms::DecryptRequest {
@@ -183,8 +183,8 @@ impl Ssekms {
         metadata.insert(META_IV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.iv));
         metadata.insert(META_SEALED_KEY_KMS.to_string(), base64::engine::general_purpose::STANDARD.encode(sealed_key.key));
         if ctx.len() > 0 {
-            let b = ctx.marshal_text().unwrap_or_default();
-            metadata.insert(META_CONTEXT.to_string(), base64::engine::general_purpose::STANDARD.encode(&b));
+            let text = ctx.marshal_text().unwrap_or_default();
+            metadata.insert(META_CONTEXT.to_string(), base64::engine::general_purpose::STANDARD.encode(&text));
         }
         if kms_key.len() > 0 && key_id != "" {
             // We use a KMS -> Store key ID and sealed KMS data key.

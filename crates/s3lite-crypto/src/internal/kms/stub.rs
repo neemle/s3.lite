@@ -77,21 +77,20 @@ impl Conn for StubKMS {
 
     // Status returns a set of endpoints and their KMS status.
     async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
-        let mut m = HashMap::new();
-        m.insert("127.0.0.1".to_string(), admin_types::ITEM_ONLINE);
-        Ok(m)
+        let mut map = HashMap::new();
+        map.insert("127.0.0.1".to_string(), admin_types::ITEM_ONLINE);
+        Ok(map)
     }
 
     // ListKeys returns a list of keys with metadata.
     async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
-        let s = self;
         let mut matches: Vec<admin_types::KMSKeyInfo> = Vec::new();
         let mut prefix = request.prefix.clone();
         if prefix == "" {
             prefix = "*".to_string();
         }
         // TODO(port): Go mutates req.Prefix in place; req is shared & immutable here
-        for key_name in s.key_names.lock().iter() {
+        for key_name in self.key_names.lock().iter() {
             if wildcard::match_as_pattern_prefix(&prefix, key_name) {
                 matches.push(admin_types::KMSKeyInfo {
                     name: key_name.clone(),
@@ -106,18 +105,16 @@ impl Conn for StubKMS {
 
     // CreateKey creates a new key with the given name.
     async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
-        let s = self;
-        if s.contains_key_name(&request.name) {
+        if self.contains_key_name(&request.name) {
             return Err(ERR_KEY_EXISTS.into());
         }
-        s.key_names.lock().push(request.name.clone());
+        self.key_names.lock().push(request.name.clone());
         Ok(())
     }
 
     // GenerateKey is a non-functional stub.
     async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
-        let s = self;
-        if !s.contains_key_name(&request.name) {
+        if !self.contains_key_name(&request.name) {
             return Err(ERR_KEY_NOT_FOUND.into());
         }
         Ok(DEK {
@@ -134,8 +131,8 @@ impl Conn for StubKMS {
     }
 
     // MAC is a non-functional stub.
-    async fn mac(&self, m: &MACRequest) -> Result<Vec<u8>> {
-        Ok(m.message.clone())
+    async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
+        Ok(request.message.clone())
     }
 }
 

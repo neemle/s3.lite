@@ -56,8 +56,8 @@ impl Checksum {
             CHECKSUM_CRC64_NVME => {
                 let crc1 = u64::from_be_bytes(self.raw[..8].try_into().unwrap());
                 let crc2 = u64::from_be_bytes(other.raw[..8].try_into().unwrap());
-                let v = crc64_combine(CRC64_NVME_POLYNOMIAL.reverse_bits(), crc1, crc2, size);
-                self.raw[..8].copy_from_slice(&v.to_be_bytes());
+                let combined = crc64_combine(CRC64_NVME_POLYNOMIAL.reverse_bits(), crc1, crc2, size);
+                self.raw[..8].copy_from_slice(&combined.to_be_bytes());
             }
             _ => {
                 return Err(anyhow!("unknown checksum type: {}", self.type_.string()));
@@ -70,8 +70,8 @@ impl Checksum {
     fn combine_raw32(&mut self, poly: u32, other: &Checksum, size: i64) {
         let crc1 = u32::from_be_bytes(self.raw[..4].try_into().unwrap());
         let crc2 = u32::from_be_bytes(other.raw[..4].try_into().unwrap());
-        let v = crc32_combine(poly, crc1, crc2, size);
-        self.raw[..4].copy_from_slice(&v.to_be_bytes());
+        let combined = crc32_combine(poly, crc1, crc2, size);
+        self.raw[..4].copy_from_slice(&combined.to_be_bytes());
     }
 }
 
@@ -81,7 +81,7 @@ pub const CRC64_NVME_POLYNOMIAL: u64 = 0xad93d23594c93659;
 pub(crate) static CRC64_TABLE: std::sync::LazyLock<[u64; 256]> = std::sync::LazyLock::new(|| {
     // crc64.makeSlicingBy8Table's first table (simple table)
     let poly = CRC64_NVME_POLYNOMIAL.reverse_bits();
-    let mut t = [0u64; 256];
+    let mut table = [0u64; 256];
     for i in 0..256 {
         let mut crc = i as u64;
         for _ in 0..8 {
@@ -91,9 +91,9 @@ pub(crate) static CRC64_TABLE: std::sync::LazyLock<[u64; 256]> = std::sync::Lazy
                 crc >>= 1;
             }
         }
-        t[i] = crc;
+        table[i] = crc;
     }
-    t
+    table
 });
 
 // Following is ported from C to Go in 2016 by Justin Ruggles, with minimal alteration.

@@ -106,11 +106,11 @@ pub struct Checksum {
 
 impl ChecksumType {
     // Is returns if c is all of t.
-    pub fn is(&self, t: ChecksumType) -> bool {
-        if t == CHECKSUM_NONE {
+    pub fn is(&self, checksum_type: ChecksumType) -> bool {
+        if checksum_type == CHECKSUM_NONE {
             return *self == CHECKSUM_NONE;
         }
-        *self & t == t
+        *self & checksum_type == checksum_type
     }
 
     // Base returns the base checksum (if any)
@@ -121,16 +121,16 @@ impl ChecksumType {
     // Key returns the header key.
     // returns empty string if invalid or none.
     pub fn key(&self) -> String {
-        let c = *self;
-        if c.is(CHECKSUM_CRC32) {
+        let kind = *self;
+        if kind.is(CHECKSUM_CRC32) {
             return xhttp::AMZ_CHECKSUM_CRC32.to_string();
-        } else if c.is(CHECKSUM_CRC32_C) {
+        } else if kind.is(CHECKSUM_CRC32_C) {
             return xhttp::AMZ_CHECKSUM_CRC32_C.to_string();
-        } else if c.is(CHECKSUM_SHA1) {
+        } else if kind.is(CHECKSUM_SHA1) {
             return xhttp::AMZ_CHECKSUM_SHA1.to_string();
-        } else if c.is(CHECKSUM_SHA256) {
+        } else if kind.is(CHECKSUM_SHA256) {
             return xhttp::AMZ_CHECKSUM_SHA256.to_string();
-        } else if c.is(CHECKSUM_CRC64_NVME) {
+        } else if kind.is(CHECKSUM_CRC64_NVME) {
             return xhttp::AMZ_CHECKSUM_CRC64_NVME.to_string();
         }
         String::new()
@@ -138,16 +138,16 @@ impl ChecksumType {
 
     // RawByteLen returns the size of the un-encoded checksum.
     pub fn raw_byte_len(&self) -> usize {
-        let c = *self;
-        if c.is(CHECKSUM_CRC32) {
+        let kind = *self;
+        if kind.is(CHECKSUM_CRC32) {
             return 4;
-        } else if c.is(CHECKSUM_CRC32_C) {
+        } else if kind.is(CHECKSUM_CRC32_C) {
             return 4;
-        } else if c.is(CHECKSUM_SHA1) {
+        } else if kind.is(CHECKSUM_SHA1) {
             return 20; // sha1.Size
-        } else if c.is(CHECKSUM_SHA256) {
+        } else if kind.is(CHECKSUM_SHA256) {
             return sha256::SIZE;
-        } else if c.is(CHECKSUM_CRC64_NVME) {
+        } else if kind.is(CHECKSUM_CRC64_NVME) {
             return 8; // crc64.Size
         }
         0
@@ -160,18 +160,18 @@ impl ChecksumType {
 
     // String returns the type as a string.
     pub fn string(&self) -> String {
-        let c = *self;
-        if c.is(CHECKSUM_CRC32) {
+        let kind = *self;
+        if kind.is(CHECKSUM_CRC32) {
             return "CRC32".to_string();
-        } else if c.is(CHECKSUM_CRC32_C) {
+        } else if kind.is(CHECKSUM_CRC32_C) {
             return "CRC32C".to_string();
-        } else if c.is(CHECKSUM_SHA1) {
+        } else if kind.is(CHECKSUM_SHA1) {
             return "SHA1".to_string();
-        } else if c.is(CHECKSUM_SHA256) {
+        } else if kind.is(CHECKSUM_SHA256) {
             return "SHA256".to_string();
-        } else if c.is(CHECKSUM_CRC64_NVME) {
+        } else if kind.is(CHECKSUM_CRC64_NVME) {
             return "CRC64NVME".to_string();
-        } else if c.is(CHECKSUM_NONE) {
+        } else if kind.is(CHECKSUM_NONE) {
             return String::new();
         }
         "invalid".to_string()
@@ -179,18 +179,18 @@ impl ChecksumType {
 
     // StringFull returns the type and all flags as a string.
     pub fn string_full(&self) -> String {
-        let c = *self;
-        let mut out = vec![c.string()];
-        if c.is(CHECKSUM_MULTIPART) {
+        let kind = *self;
+        let mut out = vec![kind.string()];
+        if kind.is(CHECKSUM_MULTIPART) {
             out.push("MULTIPART".to_string());
         }
-        if c.is(CHECKSUM_INCLUDES_MULTIPART) {
+        if kind.is(CHECKSUM_INCLUDES_MULTIPART) {
             out.push("INCLUDESMP".to_string());
         }
-        if c.is(CHECKSUM_TRAILING) {
+        if kind.is(CHECKSUM_TRAILING) {
             out.push("TRAILING".to_string());
         }
-        if c.is(CHECKSUM_FULL_OBJECT) {
+        if kind.is(CHECKSUM_FULL_OBJECT) {
             out.push("FULLOBJ".to_string());
         }
         out.join("|")
@@ -231,17 +231,17 @@ impl ChecksumType {
     // Hasher returns a hasher corresponding to the checksum type.
     // Returns nil if no checksum.
     pub fn hasher(&self) -> Option<Box<dyn DynDigest + Send>> {
-        let c = *self;
-        if c.is(CHECKSUM_CRC32) {
-            return Some(Box::new(Crc32IEEEHasher { h: crc32fast::Hasher::new() }));
-        } else if c.is(CHECKSUM_CRC32_C) {
+        let kind = *self;
+        if kind.is(CHECKSUM_CRC32) {
+            return Some(Box::new(Crc32IEEEHasher { hasher: crc32fast::Hasher::new() }));
+        } else if kind.is(CHECKSUM_CRC32_C) {
             return Some(Box::new(Crc32CHasher { state: 0 }));
-        } else if c.is(CHECKSUM_SHA1) {
+        } else if kind.is(CHECKSUM_SHA1) {
             use sha1::Digest;
             return Some(Box::new(<sha1::Sha1 as Digest>::new()));
-        } else if c.is(CHECKSUM_SHA256) {
+        } else if kind.is(CHECKSUM_SHA256) {
             return Some(Box::new(sha256::new()));
-        } else if c.is(CHECKSUM_CRC64_NVME) {
+        } else if kind.is(CHECKSUM_CRC64_NVME) {
             return Some(Box::new(Crc64Hasher { state: 0 }));
         }
         None
@@ -290,7 +290,7 @@ pub fn new_checksum_type(alg: &str, obj_type: &str) -> ChecksumType {
 
 // h.Get(k): the first value of the header, "" when it is absent (or not visible ASCII).
 pub(super) fn h_get(headers: &http::HeaderMap, key: &str) -> String {
-    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    headers.get(key).and_then(|value| value.to_str().ok()).unwrap_or("").to_string()
 }
 
 // NewChecksumHeader returns a checksum type based on the algorithm string.
@@ -301,20 +301,20 @@ pub fn new_checksum_header(headers: &http::HeaderMap) -> ChecksumType {
 // binary.Uvarint
 pub fn binary_uvarint(buffer: &[u8]) -> (u64, i64) {
     let mut x: u64 = 0;
-    let mut s: u32 = 0;
-    for (i, &b) in buffer.iter().enumerate() {
+    let mut sum: u32 = 0;
+    for (i, &byte) in buffer.iter().enumerate() {
         if i == 10 {
             // MaxVarintLen64
             return (0, -((i + 1) as i64)); // overflow
         }
-        if b < 0x80 {
-            if i == 9 && b > 1 {
+        if byte < 0x80 {
+            if i == 9 && byte > 1 {
                 return (0, -((i + 1) as i64)); // overflow
             }
-            return (x | (b as u64) << s, (i + 1) as i64);
+            return (x | (byte as u64) << sum, (i + 1) as i64);
         }
-        x |= ((b & 0x7f) as u64) << s;
-        s += 7;
+        x |= ((byte & 0x7f) as u64) << sum;
+        sum += 7;
     }
     (0, 0)
 }
@@ -336,16 +336,16 @@ pub fn binary_put_uvarint(buffer: &mut [u8], x: u64) -> usize {
 pub(crate) const BINARY_MAX_VARINT_LEN32: usize = 5;
 
 // NewChecksumFromData returns a new Checksum, using specified algorithm type on data.
-pub fn new_checksum_from_data(t: ChecksumType, data: &[u8]) -> Option<Checksum> {
-    if !t.is_set() {
+pub fn new_checksum_from_data(checksum_type: ChecksumType, data: &[u8]) -> Option<Checksum> {
+    if !checksum_type.is_set() {
         return None;
     }
-    let mut h = t.hasher().unwrap();
-    h.update(data);
-    let raw = h.box_clone().finalize().to_vec();
-    let c = Checksum { type_: t, encoded: base64::engine::general_purpose::STANDARD.encode(&raw), raw: raw, want_parts: 0 };
-    if !c.valid() {
+    let mut hasher = checksum_type.hasher().unwrap();
+    hasher.update(data);
+    let raw = hasher.box_clone().finalize().to_vec();
+    let checksum = Checksum { type_: checksum_type, encoded: base64::engine::general_purpose::STANDARD.encode(&raw), raw: raw, want_parts: 0 };
+    if !checksum.valid() {
         return None;
     }
-    Some(c)
+    Some(checksum)
 }

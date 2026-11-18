@@ -38,9 +38,9 @@ pub(crate) fn reliable_remove_all(host: &dyn XlStorageHost, dir_path: &str) -> R
     loop {
         // Removes all the directories and files.
         error = remove_all(host, dir_path);
-        if let Err(e) = &error {
+        if let Err(err) = &error {
             // Retry only for the first retryable error.
-            if is_sys_err_not_empty(e) && i == 0 {
+            if is_sys_err_not_empty(err) && i == 0 {
                 i += 1;
                 continue;
             }
@@ -102,18 +102,18 @@ pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i3
             }
             return Err(mkdir_all_err(Err(error)).unwrap_err());
         }
-        let r: Result<std::fs::File>;
+        let result: Result<std::fs::File>;
         if direct {
-            r = open_file_direct_io(host, file_path, flags, FileMode(0o666));
+            result = open_file_direct_io(host, file_path, flags, FileMode(0o666));
         } else {
-            r = open_file(host, file_path, flags, FileMode(0o666));
+            result = open_file(host, file_path, flags, FileMode(0o666));
         }
-        if let Err(error) = &r
+        if let Err(error) = &result
             && retries > 0 && os_is_not_exist(error) && flags & oflag::CREATE != 0 {
                 retries -= 1;
                 continue;
             }
-        return r;
+        return result;
     }
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn reliable_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, mode:
     // Creates all the parent directories, with mode 0777 mkdir honors system umask.
     let error = os_mkdir_all(host, dir_path, mode.clone(), base_dir);
     // Retry only for the first retryable error.
-    if !matches!(&error, Err(e) if os_is_not_exist(e)) {
+    if !matches!(&error, Err(err) if os_is_not_exist(err)) {
         return error;
     }
     // Determine if os.NotExist error is because of
@@ -213,8 +213,8 @@ pub(crate) fn reliable_rename(host: &dyn XlStorageHost, src_file_path: &str, dst
         }
         match &error {
             Ok(()) => return error,
-            Err(e) => {
-                if retries == 0 || !os_is_not_exist(e) {
+            Err(err) => {
+                if retries == 0 || !os_is_not_exist(err) {
                     return error;
                 }
             }

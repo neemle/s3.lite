@@ -115,38 +115,36 @@ fn add_renamed_version(xl_meta: &mut XlMetaV2, file_info: &FileInfo, healing: bo
 impl XlStorage {
     // RenameData - rename source path to destination path atomically, metadata and data directory.
     pub async fn rename_data(&self, ctx: &Ctx, mv: &RenameMove, file_info: FileInfo, _opts: RenameOptions) -> Result<RenameDataResp> {
-        let s = self;
         let mut res = RenameDataResp::default();
         // The body of the Go function; the deferred closure runs on `err` afterwards.
-        let r = s.rename_data_body(ctx, mv, &file_info, &mut res).await;
+        let result = self.rename_data_body(ctx, mv, &file_info, &mut res).await;
 
         // defer func() { ... }()
-        if let Err(error) = &r {
-            s.log_rename_data_error(ctx, mv, error);
+        if let Err(error) = &result {
+            self.log_rename_data_error(ctx, mv, error);
         }
-        if s.global_sync {
-            global_sync(&*s.host);
+        if self.global_sync {
+            global_sync(&*self.host);
         }
-        r?;
+        result?;
         Ok(res)
     }
 
     async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_info: &FileInfo, res: &mut RenameDataResp) -> Result<()> {
-        let s = self;
-        let mut state = s.plan_rename(mv, file_info)?;
+        let mut state = self.plan_rename(mv, file_info)?;
 
         let format_legacy = {
-            let g = s.r_lock();
-            g.format_legacy
+            let guard = self.r_lock();
+            guard.format_legacy
         };
 
-        let dst_buf = s.read_dst_meta(&state, format_legacy)?;
+        let dst_buf = self.read_dst_meta(&state, format_legacy)?;
         state.set_dst_buf(dst_buf);
 
-        let mut xl_meta = s.load_dst_meta(ctx, &mut state, format_legacy).await?;
+        let mut xl_meta = self.load_dst_meta(ctx, &mut state, format_legacy).await?;
 
         if let Err(error) = add_renamed_version(&mut xl_meta, file_info, state.healing, res) {
-            s.rollback_legacy(&state).await;
+            self.rollback_legacy(&state).await;
             return Err(error);
         }
         state.old_data_dir = res.old_data_dir.clone();
@@ -163,26 +161,25 @@ impl XlStorage {
         }
 
         let Ok(new_dst_buf) = xl_meta.append_to(meta_data_pool_get()) else {
-            s.rollback_legacy(&state).await;
+            self.rollback_legacy(&state).await;
             return Err(StorageError::FileCorrupt.into());
         };
         // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
-        let committed = s.commit_rename(ctx, &state, &new_dst_buf).await;
+        let committed = self.commit_rename(ctx, &state, &new_dst_buf).await;
         meta_data_pool_put(new_dst_buf);
         committed
     }
 
     /// planRename resolves the paths of a rename and checks both volumes.
     fn plan_rename<'a>(&self, mv: &'a RenameMove, file_info: &FileInfo) -> Result<RenameState<'a>> {
-        let s = self;
         let (src_path, dst_path) = (mv.src.path.as_str(), mv.dst.path.as_str());
-        let src_volume_dir = s.get_vol_dir(&mv.src.volume)?;
+        let src_volume_dir = self.get_vol_dir(&mv.src.volume)?;
 
-        let dst_volume_dir = s.get_vol_dir(&mv.dst.volume)?;
+        let dst_volume_dir = self.get_vol_dir(&mv.dst.volume)?;
 
         // Stat a volume entry.
-        s.check_volume_access(&mv.src.volume, &src_volume_dir, StorageError::VolumeAccessDenied)?;
-        s.check_volume_access(&mv.dst.volume, &dst_volume_dir, StorageError::VolumeAccessDenied)?;
+        self.check_volume_access(&mv.src.volume, &src_volume_dir, StorageError::VolumeAccessDenied)?;
+        self.check_volume_access(&mv.dst.volume, &dst_volume_dir, StorageError::VolumeAccessDenied)?;
 
         let src_file_path = pathx::join(&[src_volume_dir.as_str(), &path_join(&[src_path, XL_STORAGE_FORMAT_FILE])]);
         let dst_file_path = pathx::join(&[dst_volume_dir.as_str(), &path_join(&[dst_path, XL_STORAGE_FORMAT_FILE])]);
@@ -218,7 +215,7 @@ impl XlStorage {
     /// format enabled a legacy xl.json is renamed into place first.
     fn read_dst_meta(&self, state: &RenameState<'_>, format_legacy: bool) -> Result<Vec<u8>> {
         let error = match xioutil::read_file(&state.dst_file_path) {
-            Ok(b) => return Ok(b),
+            Ok(bytes) => return Ok(bytes),
             Err(error) => error,
         };
         // handle situations when dstFilePath is 'file'
@@ -236,14 +233,14 @@ impl XlStorage {
         }
         // StorageError::FileNotFound comes here.
         match self.rename_legacy_metadata(&state.dst_volume_dir, &state.mv.dst.path) {
-            Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => return Ok(Vec::new()),
-            Err(e) => return Err(e),
+            Err(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
             Ok(()) => {}
         }
         match xioutil::read_file(&state.dst_file_path) {
-            Ok(b) => Ok(b),
-            Err(e) if os_is_not_exist(&e) => Ok(Vec::new()),
-            Err(e) => Err(os_err_to_file_err(Some(e)).unwrap()),
+            Ok(bytes) => Ok(bytes),
+            Err(error) if os_is_not_exist(&error) => Ok(Vec::new()),
+            Err(error) => Err(os_err_to_file_err(Some(error)).unwrap()),
         }
     }
 
@@ -295,7 +292,7 @@ impl XlStorage {
         // This code-path is to preserve the legacy data.
         let legacy: Result<XlMetaV1Object> = serde_json::from_slice(dst_buf).map_err(Into::into);
         let mut xl_meta_legacy = match legacy {
-            Ok(l) => l,
+            Ok(left) => left,
             Err(error) => {
                 storage_log_once_if(ctx, Some(&error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
                 // Data appears corrupt. Drop data.
@@ -312,7 +309,7 @@ impl XlStorage {
     /// legacyPartEntries lists the entries of an object directory that holds legacy `part.N` files, none otherwise.
     fn legacy_part_entries(&self, object_dir: &str) -> Result<Vec<String>> {
         let entries = match read_dir(&*self.host, object_dir) {
-            Ok(e) => e,
+            Ok(entries) => entries,
             Err(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) => Vec::new(),
             Err(error) => return Err(os_err_to_file_err(Some(error)).unwrap()),
         };
@@ -324,7 +321,6 @@ impl XlStorage {
 
     /// moveLegacyEntries moves the legacy data of the destination into its legacy data dir.
     async fn move_legacy_entries(&self, ctx: &Ctx, state: &RenameState<'_>) -> Result<()> {
-        let s = self;
         if context_canceled(ctx) {
             return Err(ctx_canceled_err(ctx));
         }
@@ -332,9 +328,9 @@ impl XlStorage {
             return Ok(());
         }
         // legacy data dir means its old content, honor system umask.
-        if let Err(error) = make_all_directories(&*s.host, &state.legacy_data_path, FileMode(0o777), &state.dst_volume_dir) {
+        if let Err(error) = make_all_directories(&*self.host, &state.legacy_data_path, FileMode(0o777), &state.dst_volume_dir) {
             // any failed mkdir-calls delete them.
-            s.rollback_legacy(state).await;
+            self.rollback_legacy(state).await;
             return Err(os_err_to_file_err(Some(error)).unwrap());
         }
         for entry in state.legacy_entries.iter() {
@@ -344,9 +340,9 @@ impl XlStorage {
             }
 
             let from = path_join(&[&state.dst_object_dir, entry]);
-            if let Err(error) = rename(&*s.host, &from, &path_join(&[&state.legacy_data_path, entry])) {
+            if let Err(error) = rename(&*self.host, &from, &path_join(&[&state.legacy_data_path, entry])) {
                 // Any failed rename calls un-roll previous transaction.
-                s.rollback_legacy(state).await;
+                self.rollback_legacy(state).await;
 
                 return Err(os_err_to_file_err(Some(error)).unwrap());
             }
@@ -363,21 +359,20 @@ impl XlStorage {
 
     /// commitRename writes the new xl.meta next to the source, moves the data dir and commits the meta file.
     async fn commit_rename(&self, ctx: &Ctx, state: &RenameState<'_>, new_dst_buf: &[u8]) -> Result<()> {
-        let s = self;
         if context_canceled(ctx) {
             return Err(ctx_canceled_err(ctx));
         }
 
-        s.stage_new_meta(ctx, state, new_dst_buf).await?;
+        self.stage_new_meta(ctx, state, new_dst_buf).await?;
 
         if state.data_not_inline {
-            s.rename_data_dir(ctx, state).await?;
+            self.rename_data_dir(ctx, state).await?;
         }
 
         // If we have oldDataDir then we must preserve current xl.meta
         // as backup, in-case needing renames().
         if state.old_data_dir != "" {
-            s.backup_old_meta(ctx, state).await?;
+            self.backup_old_meta(ctx, state).await?;
         }
 
         if context_canceled(ctx) {
@@ -385,15 +380,15 @@ impl XlStorage {
         }
 
         // Commit meta-file
-        s.commit_meta_file(state).await?;
+        self.commit_meta_file(state).await?;
 
-        if state.mv.src.volume != s.sys.multipart() {
+        if state.mv.src.volume != self.sys.multipart() {
             // srcFilePath is some-times the tmp volume, an attempt to
             // remove the temporary folder is enough since at this point
             // ideally all transaction should be complete.
-            let _ = remove_entries(&*s.host, &pathx::dir(&state.src_file_path));
+            let _ = remove_entries(&*self.host, &pathx::dir(&state.src_file_path));
         } else {
-            let _ = s.delete_file(&state.src_volume_dir, &pathx::dir(&state.src_file_path), true, false).await;
+            let _ = self.delete_file(&state.src_volume_dir, &pathx::dir(&state.src_file_path), true, false).await;
         }
         Ok(())
     }
@@ -411,29 +406,28 @@ impl XlStorage {
 
     /// renameDataDir moves the data dir of an object that has its xl.meta not saved inline.
     async fn rename_data_dir(&self, ctx: &Ctx, state: &RenameState<'_>) -> Result<()> {
-        let s = self;
         if state.healing {
             // renameAll only for objects that have xl.meta not saved inline.
             // this must be done in healing only, otherwise it is expected
             // that for fresh PutObject() call dstDataPath can never exist.
             // if its an overwrite then the caller deletes the DataDir
             // in a separate RPC call.
-            let _ = s.move_to_trash(&state.dst_data_path, true, false).await;
+            let _ = self.move_to_trash(&state.dst_data_path, true, false).await;
 
             // If we are healing we should purge any legacyDataPath content,
             // that was previously preserved during PutObject() call
             // on a versioned bucket.
-            let _ = s.move_to_trash(&state.legacy_data_path, true, false).await;
+            let _ = self.move_to_trash(&state.legacy_data_path, true, false).await;
         }
         if context_canceled(ctx) {
             return Err(ctx_canceled_err(ctx));
         }
-        if let Err(error) = rename_all(&*s.host, &state.src_data_path, &state.dst_data_path, &state.skip_parent) {
+        if let Err(error) = rename_all(&*self.host, &state.src_data_path, &state.dst_data_path, &state.skip_parent) {
             // renameAll() creates the object directory before the rename; if the
             // staged data was already gone, drop it and its parents while empty,
             // otherwise they outlive the other objects there and are listed as an
             // empty prefix. The trailing slash removes only an empty directory.
-            s.cleanup_failed_rename(state).await;
+            self.cleanup_failed_rename(state).await;
             return Err(os_err_to_file_err(Some(error)).unwrap());
         }
         disk_health_check_ok(ctx, None);
@@ -447,7 +441,7 @@ impl XlStorage {
         }
 
         let backup_path = path_join(&[&state.mv.dst.path, &state.old_data_dir, XL_STORAGE_FORMAT_FILE_BACKUP]);
-        let w = WriteSpec { b: &state.dst_buf, sync: true, skip_parent: &state.skip_parent };
+        let w = WriteSpec { data: &state.dst_buf, sync: true, skip_parent: &state.skip_parent };
         if let Err(error) = self.write_whole_file(ctx, &state.mv.dst.volume, &backup_path, w).await {
             self.rollback_legacy(state).await;
             return Err(os_err_to_file_err(Some(error)).unwrap());
@@ -497,7 +491,7 @@ impl XlStorage {
             StorageError::MaxVersionsExceeded,
             StorageError::FileAccessDenied,
         ];
-        if ignored_errs.iter().any(|e| s3lite_errkit::has(err, e)) || context_canceled(ctx) {
+        if ignored_errs.iter().any(|ignored| s3lite_errkit::has(err, ignored)) || context_canceled(ctx) {
             return;
         }
         // Only log these errors if context is not yet canceled.

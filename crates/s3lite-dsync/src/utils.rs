@@ -14,13 +14,13 @@ pub fn backoff_wait(
         // Protect against integer overflow
         panic!("unit cannot exceed one hour");
     }
-    Box::new(move |r: &mut dyn rand::Rng, attempt: u32| -> Duration {
+    Box::new(move |rng: &mut dyn rand::Rng, attempt: u32| -> Duration {
         let mut sleep = min_sleep;
         sleep += unit * attempt;
         if sleep > max_sleep {
             sleep = max_sleep;
         }
-        sleep -= Duration::from_nanos((r.random::<f64>() * sleep.as_nanos() as f64) as u64);
+        sleep -= Duration::from_nanos((rng.random::<f64>() * sleep.as_nanos() as f64) as u64);
         sleep
     })
 }

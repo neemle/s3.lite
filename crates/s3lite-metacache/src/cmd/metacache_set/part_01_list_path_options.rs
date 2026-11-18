@@ -142,7 +142,7 @@ impl ListPathOptions {
     // host is what the listing reads from the server: the host these options were built with, or the pre-start defaults.
     pub fn host(&self) -> &dyn MetacacheHost {
         match &self.host {
-            Some(h) => h.as_ref(),
+            Some(host) => host.as_ref(),
             None => &DefaultMetacacheHost,
         }
     }
@@ -188,32 +188,31 @@ impl ListPathOptions {
     }
 
     pub fn should_skip(&self, ctx: &Ctx, entry: &mut MetaCacheEntry) -> bool {
-        let o = self;
-        if !o.include_directories && (entry.is_dir() || (!o.versioned && entry.is_object_dir() && entry.is_latest_deletemarker())) {
+        if !self.include_directories && (entry.is_dir() || (!self.versioned && entry.is_object_dir() && entry.is_latest_deletemarker())) {
             return true;
         }
-        if o.marker != "" && entry.name < o.marker {
+        if self.marker != "" && entry.name < self.marker {
             return true;
         }
-        if !entry.name.starts_with(&o.prefix) {
+        if !entry.name.starts_with(&self.prefix) {
             return true;
         }
-        if o.separator != "" && entry.is_dir() && !entry.name.strip_prefix(o.prefix.as_str()).unwrap_or(&entry.name).contains(o.separator.as_str()) {
+        if self.separator != "" && entry.is_dir() && !entry.name.strip_prefix(self.prefix.as_str()).unwrap_or(&entry.name).contains(self.separator.as_str()) {
             return true;
         }
-        if !o.recursive && !entry.is_in_dir(&o.prefix, &o.separator) {
+        if !self.recursive && !entry.is_in_dir(&self.prefix, &self.separator) {
             return true;
         }
-        if !o.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
+        if !self.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
             return true;
         }
         // Free versions are not versions of the object. Without other versions
         // there is nothing to list, and the entry must not count toward the limit.
-        if o.incl_deleted && entry.is_object() && entry.is_all_free_versions() {
+        if self.incl_deleted && entry.is_object() && entry.is_all_free_versions() {
             return true;
         }
-        if o.lifecycle.is_some() || o.replication.config.is_some() {
-            return self.host().trigger_expiry_and_repl(ctx, o, entry);
+        if self.lifecycle.is_some() || self.replication.config.is_some() {
+            return self.host().trigger_expiry_and_repl(ctx, self, entry);
         }
         false
     }
@@ -270,7 +269,7 @@ impl ListPathOptions {
                 returned = send_enough_results(&mut res_ch, &mut results);
                 continue;
             }
-            results.o.push(entry);
+            results.entries.push(entry);
         }
         if let Some(sender) = res_ch.take()
             && ctx.err().is_none()
@@ -292,58 +291,57 @@ impl ListPathOptions {
     // io.EOF indicates the marker is beyond the end of the stream and does not exist.
     // NOTE: returns (int, error) tuple like Go.
     pub fn find_first_part(&self, file_info: &FileInfo) -> (i32, Option<Error>) {
-        let o = self;
-        let mut search = o.marker.clone();
+        let mut search = self.marker.clone();
         if search == "" {
-            search = o.prefix.clone();
+            search = self.prefix.clone();
         }
         if search == "" {
             return (0, None);
         }
-        o.debugln(&[&"searching for ", &search]);
+        self.debugln(&[&"searching for ", &search]);
         let mut temporary = MetacacheBlock::default();
         let mut i: i32 = 0;
         loop {
             let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{i}");
-            let Some(v) = file_info.metadata.get(&part_key) else {
-                o.debugln(&[&"no match in metadata, waiting"]);
+            let Some(json) = file_info.metadata.get(&part_key) else {
+                self.debugln(&[&"no match in metadata, waiting"]);
                 return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
             };
             // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
-            if let Ok(t) = serde_json::from_str::<MetacacheBlock>(v) {
-                temporary = t;
+            if let Ok(block) = serde_json::from_str::<MetacacheBlock>(json) {
+                temporary = block;
             }
-            if let Some(found) = o.part_verdict(&temporary, &search, v, i) {
+            if let Some(found) = self.part_verdict(&temporary, &search, json, i) {
                 return found;
             }
-            o.debugln(&[&"First ", &temporary.first, &"<", &search, &" search", &i]);
+            self.debugln(&[&"First ", &temporary.first, &"<", &search, &" search", &i]);
             i += 1;
         }
     }
 
     // partVerdict is the result of findFirstPart when part `i`, described by `tmp`, settles the search; None to go on.
-    fn part_verdict(&self, temporary: &MetacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
+    fn part_verdict(&self, temporary: &MetacacheBlock, search: &String, part: &String, i: i32) -> Option<(i32, Option<Error>)> {
         if temporary.first == "" && temporary.last == "" && temporary.eos {
             return Some((0, Some(anyhow::Error::new(StorageError::FileNotFound))));
         }
         if temporary.first >= *search {
-            self.debugln(&[&"First >= search", v]);
+            self.debugln(&[&"First >= search", part]);
             return Some((i, None));
         }
         if temporary.last >= *search {
-            self.debugln(&[&"Last >= search", v]);
+            self.debugln(&[&"Last >= search", part]);
             return Some((i, None));
         }
         if temporary.eos {
-            self.debugln(&[&"no match, at EOS", v]);
+            self.debugln(&[&"no match, at EOS", part]);
             return Some((-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
         }
         None
     }
 
     // updateMetacacheListing will update the metacache listing.
-    pub async fn update_metacache_listing(&self, m: Metacache, rpc: &MetacachePeerRef) -> Result<Metacache> {
-        rpc.update_metacache_listing(&Ctx::background(), m).await
+    pub async fn update_metacache_listing(&self, cache: Metacache, rpc: &MetacachePeerRef) -> Result<Metacache> {
+        rpc.update_metacache_listing(&Ctx::background(), cache).await
     }
 }
 
@@ -368,14 +366,14 @@ async fn await_results(ctx: Ctx, mut results_rx: GatheredReceiver, done: Arc<Ato
             done.store(true, Ordering::SeqCst);
             canceled()
         }
-        r = &mut results_rx => r.unwrap_or_else(|_| canceled()),
+        received = &mut results_rx => received.unwrap_or_else(|_| canceled()),
     }
 }
 
 pub fn get_metacache_block_info(file_info: &FileInfo, block: i32) -> Result<MetacacheBlock> {
     let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{block}");
-    let Some(v) = file_info.metadata.get(&part_key) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
-    Ok(serde_json::from_str::<MetacacheBlock>(v)?)
+    let Some(json) = file_info.metadata.get(&part_key) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
+    Ok(serde_json::from_str::<MetacacheBlock>(json)?)
 }
 
 pub const METACACHE_PREFIX: &str = ".metacache";
@@ -400,7 +398,7 @@ impl ListPathOptions {
         // Remove basedir.
         self.filter_prefix = self.prefix.strip_prefix(self.base_dir.as_str()).unwrap_or(&self.prefix).to_string();
         // Remove leading and trailing slashes.
-        self.filter_prefix = self.filter_prefix.trim_matches(|c| SLASH_PATH_SEPARATOR.contains(c)).to_string();
+        self.filter_prefix = self.filter_prefix.trim_matches(|character| SLASH_PATH_SEPARATOR.contains(character)).to_string();
 
         if self.filter_prefix.contains(SLASH_PATH_SEPARATOR) {
             // Sanity check, should not happen.

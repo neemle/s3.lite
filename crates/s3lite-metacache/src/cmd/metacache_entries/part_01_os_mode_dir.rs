@@ -57,41 +57,41 @@ impl MetaCacheEntry {
     // TODO(port): Go uses *metaCacheEntry for receiver/other/prefer (nil-able); raw pointers kept for 1:1 semantics.
     // `other` may be null; the receiver is never null in Rust. The returned prefer is null for Go's nil.
     pub unsafe fn matches(&mut self, other: *mut MetaCacheEntry, strict: bool) -> (*mut MetaCacheEntry, bool) { unsafe {
-        let e: *mut MetaCacheEntry = self as *mut MetaCacheEntry;
+        let entry_ptr: *mut MetaCacheEntry = self as *mut MetaCacheEntry;
         // if e == nil && other == nil { return nil, true }  (e can't be nil here)
         // if e == nil { return other, false }
         if other.is_null() {
-            return (e, false);
+            return (entry_ptr, false);
         }
 
         // Name should match...
-        if (*e).name != (*other).name {
-            let preferred = if (*e).name < (*other).name { e } else { other };
+        if (*entry_ptr).name != (*other).name {
+            let preferred = if (*entry_ptr).name < (*other).name { entry_ptr } else { other };
             return (preferred, false);
         }
 
-        if (*other).is_dir() || (*e).is_dir() {
-            let preferred = if (*e).is_dir() { e } else { other };
-            return (preferred, (*other).is_dir() == (*e).is_dir());
+        if (*other).is_dir() || (*entry_ptr).is_dir() {
+            let preferred = if (*entry_ptr).is_dir() { entry_ptr } else { other };
+            return (preferred, (*other).is_dir() == (*entry_ptr).is_dir());
         }
-        let e_vers = (*e).xlmeta();
+        let e_vers = (*entry_ptr).xlmeta();
         let o_vers = (*other).xlmeta();
         let (Ok(e_vers), Ok(o_vers)) = (e_vers, o_vers) else { return (std::ptr::null_mut(), false) };
 
         let (side, ok) = compare_version_lists(e_vers, o_vers, strict);
-        (if side == MatchSide::This { e } else { other }, ok)
+        (if side == MatchSide::This { entry_ptr } else { other }, ok)
     }}
 
     // isInDir returns whether the entry is in the dir when considering the separator.
     pub fn is_in_dir(&self, directory: &str, separator: &str) -> bool {
         if directory.is_empty() {
             // Root
-            let index = self.name.find(separator).map(|v| v as isize).unwrap_or(-1);
+            let index = self.name.find(separator).map(|position| position as isize).unwrap_or(-1);
             return index == -1 || index == self.name.len() as isize - separator.len() as isize;
         }
         let ext = self.name.strip_prefix(directory).unwrap_or(&self.name);
         if ext.len() != self.name.len() {
-            let index = ext.find(separator).map(|v| v as isize).unwrap_or(-1);
+            let index = ext.find(separator).map(|position| position as isize).unwrap_or(-1);
             // If separator is not found or is last entry, ok.
             return index == -1 || index == ext.len() as isize - separator.len() as isize;
         }
@@ -128,7 +128,7 @@ impl MetaCacheEntry {
     // If v2 and UNABLE to load metadata true will be returned.
     pub fn is_all_free_versions(&mut self) -> bool {
         if let Some(cached) = &self.cached {
-            return cached.versions.iter().all(|v| v.header.free_version());
+            return cached.versions.iter().all(|version| version.header.free_version());
         }
         if !is_xl2_v1_format(&self.metadata) {
             return false;
@@ -150,7 +150,7 @@ impl MetaCacheEntry {
         }
         // Check versions..
         // NOTE: Go iterates e.cached.versions here (e.cached may be nil -> panic in Go too).
-        self.cached.as_ref().unwrap().versions.iter().all(|v| v.header.free_version())
+        self.cached.as_ref().unwrap().versions.iter().all(|version| version.header.free_version())
     }
 
     // fileInfo returns the decoded metadata.
@@ -280,16 +280,16 @@ fn prefer_by_latest_modtime(e_vers: &XlMetaV2, o_vers: &XlMetaV2) -> MatchSide {
 
 // headersEqualIgnoringEc reports whether the headers only differ in their erasure coding parameters.
 // One version has EC and the other doesn't - may have been written later.
-fn headers_equal_ignoring_ec(e: &XlMetaV2VersionHeader, o: &XlMetaV2VersionHeader) -> bool {
-    if e.has_ec() == o.has_ec() {
+fn headers_equal_ignoring_ec(left: &XlMetaV2VersionHeader, right: &XlMetaV2VersionHeader) -> bool {
+    if left.has_ec() == right.has_ec() {
         return false;
     }
-    let (mut a, mut b) = (e.clone(), o.clone());
-    a.ec_n = 0;
-    a.ec_m = 0;
-    b.ec_n = 0;
-    b.ec_m = 0;
-    a == b
+    let (mut left_copy, mut right_copy) = (left.clone(), right.clone());
+    left_copy.ec_n = 0;
+    left_copy.ec_m = 0;
+    right_copy.ec_n = 0;
+    right_copy.ec_m = 0;
+    left_copy == right_copy
 }
 
 // metaCacheEntries is a slice of metacache entries.
@@ -310,8 +310,8 @@ impl std::ops::DerefMut for MetaCacheEntries {
 }
 
 impl From<Vec<MetaCacheEntry>> for MetaCacheEntries {
-    fn from(v: Vec<MetaCacheEntry>) -> Self {
-        MetaCacheEntries(v)
+    fn from(entries: Vec<MetaCacheEntry>) -> Self {
+        MetaCacheEntries(entries)
     }
 }
 
@@ -327,10 +327,10 @@ impl MetaCacheEntries {
     // TODO(port): Go shares the backing array; here the sorted object takes ownership of m.
     pub fn sort(mut self) -> MetaCacheEntriesSorted {
         if self.is_sorted() {
-            return MetaCacheEntriesSorted { o: self, ..Default::default() };
+            return MetaCacheEntriesSorted { entries: self, ..Default::default() };
         }
-        self.0.sort_by(|a, b| a.name.cmp(&b.name));
-        MetaCacheEntriesSorted { o: self, ..Default::default() }
+        self.0.sort_by(|left, right| left.name.cmp(&right.name));
+        MetaCacheEntriesSorted { entries: self, ..Default::default() }
     }
 
     // isSorted returns whether the objects are sorted.

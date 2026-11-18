@@ -9,8 +9,8 @@ use super::*;
 // It reports whether that entry duplicates a checksum recorded before.
 fn record_trailer_header(headers: &http::HeaderMap, header: &str, res: &mut Option<Checksum>) -> Result<bool> {
     let mut duplicates = false;
-    for t in BASE_CHECKSUM_TYPES.iter().copied() {
-        if !t.key().eq_ignore_ascii_case(header) {
+    for kind in BASE_CHECKSUM_TYPES.iter().copied() {
+        if !kind.key().eq_ignore_ascii_case(header) {
             continue;
         }
         duplicates = res.is_some();
@@ -22,12 +22,12 @@ fn record_trailer_header(headers: &http::HeaderMap, header: &str, res: &mut Opti
         // lists it in x-amz-trailer, so no trailer ever arrives.
         // When the value is present as a header, honor it directly
         // instead of waiting for a trailer that will never be read.
-        let v = h_get(headers, &t.key());
-        if v == "" {
-            *res = new_checksum_with_type(t | CHECKSUM_TRAILING, "");
+        let value = h_get(headers, &kind.key());
+        if value == "" {
+            *res = new_checksum_with_type(kind | CHECKSUM_TRAILING, "");
             continue;
         }
-        *res = new_checksum_with_type(t, &v);
+        *res = new_checksum_with_type(kind, &value);
         if res.is_none() {
             // The value is supplied in the header but does
             // not parse. A malformed client-supplied checksum
@@ -57,11 +57,11 @@ fn apply_checksum_type_header(headers: &http::HeaderMap, mut res: Checksum) -> R
 }
 
 // trailerChecksum returns the checksum advertised by the x-amz-trailer headers, if any.
-fn trailer_checksum(h: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Checksum>> {
+fn trailer_checksum(headers: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Checksum>> {
     let mut res: Option<Checksum> = None;
     for header in trailing.iter().flat_map(|headers| headers.split(',')) {
         let header = header.trim();
-        let duplicates = record_trailer_header(h, header, &mut res)?;
+        let duplicates = record_trailer_header(headers, header, &mut res)?;
         if header.to_lowercase().starts_with("x-amz-checksum-") && !is_supported_checksum_header(header) {
             return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
@@ -69,7 +69,7 @@ fn trailer_checksum(h: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Che
             return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
     }
-    res.map(|res| apply_checksum_type_header(h, res)).transpose()
+    res.map(|res| apply_checksum_type_header(headers, res)).transpose()
 }
 
 // GetContentChecksum returns content checksum.
@@ -79,64 +79,64 @@ pub fn get_content_checksum(headers: &http::HeaderMap) -> Result<Option<Checksum
     if has_unsupported_checksum_header(headers) {
         return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
     }
-    let trailing: Vec<&str> = headers.get_all(xhttp::AMZ_TRAILER).iter().filter_map(|v| v.to_str().ok()).collect();
+    let trailing: Vec<&str> = headers.get_all(xhttp::AMZ_TRAILER).iter().filter_map(|value| value.to_str().ok()).collect();
     if let Some(res) = trailer_checksum(headers, &trailing)? {
         return Ok(Some(res));
     }
-    let (t, s) = read_content_checksum(headers);
-    if t == CHECKSUM_NONE {
-        if s == "" {
+    let (kind, encoded) = read_content_checksum(headers);
+    if kind == CHECKSUM_NONE {
+        if encoded == "" {
             return Ok(None);
         }
         return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
     }
-    new_checksum_with_type(t, &s)
+    new_checksum_with_type(kind, &encoded)
         .map(Some)
         .ok_or_else(|| Error::from(ERR_INVALID_CHECKSUM.clone()))
 }
 
 // algorithmChecksum returns the checksum type and value selected by the x-amz-checksum-algorithm header.
 fn algorithm_checksum(headers: &http::HeaderMap) -> (ChecksumType, String) {
-    let mut t = CHECKSUM_NONE;
-    let mut s = String::new();
-    t |= new_checksum_header(headers);
+    let mut kind = CHECKSUM_NONE;
+    let mut encoded = String::new();
+    kind |= new_checksum_header(headers);
     if h_get(headers, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT {
-        if !t.can_merge() {
+        if !kind.can_merge() {
             return (CHECKSUM_INVALID, String::new());
         }
-        t |= CHECKSUM_FULL_OBJECT;
+        kind |= CHECKSUM_FULL_OBJECT;
     }
-    if t.is_set() {
-        let hdr = t.key();
-        s = h_get(headers, &hdr);
-        if s == "" {
+    if kind.is_set() {
+        let hdr = kind.key();
+        encoded = h_get(headers, &hdr);
+        if encoded == "" {
             return (CHECKSUM_NONE, String::new());
         }
     }
-    (t, s)
+    (kind, encoded)
 }
 
 // checkBaseType notes the checksum header of type c in (t, s); a second one makes the result invalid.
-fn check_base_type(headers: &http::HeaderMap, c: ChecksumType, t: &mut ChecksumType, text: &mut String) {
-    let got = h_get(headers, &c.key());
+fn check_base_type(headers: &http::HeaderMap, candidate: ChecksumType, found: &mut ChecksumType, text: &mut String) {
+    let got = h_get(headers, &candidate.key());
     if got == "" {
         return;
     }
     // If already set, invalid
-    if *t != CHECKSUM_NONE {
-        *t = CHECKSUM_INVALID;
+    if *found != CHECKSUM_NONE {
+        *found = CHECKSUM_INVALID;
         *text = String::new();
     } else {
-        *t = c;
+        *found = candidate;
         *text = got;
     }
     if h_get(headers, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT {
-        if !t.can_merge() {
-            *t = CHECKSUM_INVALID;
+        if !found.can_merge() {
+            *found = CHECKSUM_INVALID;
             *text = String::new();
             return;
         }
-        *t |= CHECKSUM_FULL_OBJECT;
+        *found |= CHECKSUM_FULL_OBJECT;
     }
 }
 
@@ -146,15 +146,15 @@ pub(crate) fn read_content_checksum(headers: &http::HeaderMap) -> (ChecksumType,
     if h_get(headers, xhttp::AMZ_CHECKSUM_ALGO) != "" {
         return algorithm_checksum(headers);
     }
-    let mut t = CHECKSUM_NONE;
-    let mut s = String::new();
+    let mut kind = CHECKSUM_NONE;
+    let mut encoded = String::new();
     for bt in BASE_CHECKSUM_TYPES.iter().copied() {
-        check_base_type(headers, bt, &mut t, &mut s);
+        check_base_type(headers, bt, &mut kind, &mut encoded);
     }
-    if t.base().is(CHECKSUM_CRC64_NVME) && h_get(headers, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE {
+    if kind.base().is(CHECKSUM_CRC64_NVME) && h_get(headers, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE {
         return (CHECKSUM_INVALID, String::new());
     }
-    (t, s)
+    (kind, encoded)
 }
 
 // ---------------------------------------------------------------------------
@@ -162,29 +162,29 @@ pub(crate) fn read_content_checksum(headers: &http::HeaderMap) -> (ChecksumType,
 // ---------------------------------------------------------------------------
 #[derive(Clone)]
 pub(crate) struct Crc32IEEEHasher {
-    pub h: crc32fast::Hasher,
+    pub hasher: crc32fast::Hasher,
 }
 impl DynDigest for Crc32IEEEHasher {
     fn update(&mut self, data: &[u8]) {
-        self.h.update(data);
+        self.hasher.update(data);
     }
     fn finalize_into(self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
         if buffer.len() != 4 {
             return Err(InvalidBufferSize);
         }
-        buffer.copy_from_slice(&self.h.finalize().to_be_bytes());
+        buffer.copy_from_slice(&self.hasher.finalize().to_be_bytes());
         Ok(())
     }
     fn finalize_into_reset(&mut self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
         if buffer.len() != 4 {
             return Err(InvalidBufferSize);
         }
-        buffer.copy_from_slice(&self.h.clone().finalize().to_be_bytes());
-        self.h = crc32fast::Hasher::new();
+        buffer.copy_from_slice(&self.hasher.clone().finalize().to_be_bytes());
+        self.hasher = crc32fast::Hasher::new();
         Ok(())
     }
     fn reset(&mut self) {
-        self.h = crc32fast::Hasher::new();
+        self.hasher = crc32fast::Hasher::new();
     }
     fn output_size(&self) -> usize {
         4
@@ -238,8 +238,8 @@ impl DynDigest for Crc64Hasher {
         // crc64.Update(crc, tab, p)
         let tab = &*CRC64_TABLE;
         let mut crc = !self.state;
-        for &v in data {
-            crc = tab[((crc as u8) ^ v) as usize] ^ (crc >> 8);
+        for &byte in data {
+            crc = tab[((crc as u8) ^ byte) as usize] ^ (crc >> 8);
         }
         self.state = !crc;
     }

@@ -54,8 +54,8 @@ pub(crate) const STORAGE_METRIC_LAST: StorageMetric = 30;
 pub(crate) type DoneFunc<'a> = Box<dyn Fn(i64, Option<&Error>) + Send + Sync + 'a>;
 
 // the error carried by a Result, borrowed for `done` (which only reads the `*error`).
-pub(super) fn err_of<T>(r: &Result<T>) -> Option<&Error> {
-    r.as_ref().err()
+pub(super) fn err_of<T>(result: &Result<T>) -> Option<&Error> {
+    result.as_ref().err()
 }
 
 // ctx.Err() as an error value (never nil here since the ctx is known to be canceled).
@@ -64,7 +64,7 @@ pub(super) fn ctx_err(ctx: &Ctx) -> Error {
 }
 
 pub(super) fn now_nano() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_nanos() as i64).unwrap_or(0)
 }
 
 // w.Run(func() error {...}) -- runs `work` under the DeadlineWorker's timeout.
@@ -72,8 +72,8 @@ pub(super) async fn worker_run<Fut>(ctx: &Ctx, w: xioutil::DeadlineWorker, work:
 where
     Fut: Future<Output = Result<()>> + Send + 'static,
 {
-    let c = ctx.clone();
-    xioutil::with_deadline::<(), _, _>(ctx.to_token().clone(), w.timeout, move |_| work(c)).await
+    let ctx_clone = ctx.clone();
+    xioutil::with_deadline::<(), _, _>(ctx.to_token().clone(), w.timeout, move |_| work(ctx_clone)).await
 }
 
 // Detects change in underlying disk.
@@ -98,10 +98,9 @@ pub struct XlStorageDiskIDCheck {
 
 impl XlStorageDiskIDCheck {
     pub fn get_metrics(&self) -> DiskMetrics {
-        let p = self;
-        let api_latencies = p.api_latencies.clone();
-        let api_calls = p.api_calls.clone();
-        p.metrics_cache.init_once(Duration::from_secs(5),
+        let api_latencies = self.api_latencies.clone();
+        let api_calls = self.api_calls.clone();
+        self.metrics_cache.init_once(Duration::from_secs(5),
             cachevalue::Opts::default(),
             Arc::new(move || -> Result<DiskMetrics> {
                 let mut disk_metric = DiskMetrics {
@@ -109,8 +108,8 @@ impl XlStorageDiskIDCheck {
                     api_calls: HashMap::with_capacity(api_calls.len()),
                     ..Default::default()
                 };
-                for (i, v) in api_latencies.iter().enumerate() {
-                    disk_metric.last_minute.insert(storage_metric_string(i as i64), v.total());
+                for (i, latency) in api_latencies.iter().enumerate() {
+                    disk_metric.last_minute.insert(storage_metric_string(i as i64), latency.total());
                 }
                 for i in 0..api_calls.len() {
                     disk_metric.api_calls.insert(storage_metric_string(i as i64), api_calls[i].load(Ordering::SeqCst));
@@ -119,10 +118,10 @@ impl XlStorageDiskIDCheck {
             }),
         );
 
-        let mut disk_metric = p.metrics_cache.get_with_ctx().unwrap_or_default();
+        let mut disk_metric = self.metrics_cache.get_with_ctx().unwrap_or_default();
         // Do not need this value to be cached.
-        disk_metric.total_errors_timeout = p.total_errs_timeout.load(Ordering::SeqCst);
-        disk_metric.total_errors_availability = p.total_errs_availability.load(Ordering::SeqCst);
+        disk_metric.total_errors_timeout = self.total_errs_timeout.load(Ordering::SeqCst);
+        disk_metric.total_errors_availability = self.total_errs_availability.load(Ordering::SeqCst);
 
         disk_metric
     }
@@ -153,31 +152,30 @@ impl LockedLastMinuteLatency {
 
     /// addSize will add a duration and size.
     pub fn add_size(&self, value: Duration, sz: i64) {
-        let e = self;
         // alloc on every call, so we have a clean entry to swap in.
-        let t = now_nano() / 1_000_000_000;
-        e.init.call_once(|| {
-            e.cached.store(Some(Arc::new(AtomicAccElem::default())));
-            e.cached_sec.store(t, Ordering::SeqCst);
+        let seconds = now_nano() / 1_000_000_000;
+        self.init.call_once(|| {
+            self.cached.store(Some(Arc::new(AtomicAccElem::default())));
+            self.cached_sec.store(seconds, Ordering::SeqCst);
         });
-        let mut acc = e.cached.load_full().unwrap();
-        let last_t = e.cached_sec.load(Ordering::SeqCst);
-        if last_t != t {
+        let mut acc = self.cached.load_full().unwrap();
+        let last_t = self.cached_sec.load(Ordering::SeqCst);
+        if last_t != seconds {
             // Check if lastT was changed by someone else.
-            if e.cached_sec.compare_exchange(last_t, t, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            if self.cached_sec.compare_exchange(last_t, seconds, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                 // Now we swap in a new.
                 let new_acc = Arc::new(AtomicAccElem::default());
-                let old = e.cached.swap(Some(new_acc.clone())).unwrap();
-                let mut a = AccElem::default();
-                a.size = old.size.load(Ordering::SeqCst);
-                a.total = old.total.load(Ordering::SeqCst);
-                a.n = old.n.load(Ordering::SeqCst);
-                e.mu.lock().add_all(t - 1, a);
+                let old = self.cached.swap(Some(new_acc.clone())).unwrap();
+                let mut accumulated = AccElem::default();
+                accumulated.size = old.size.load(Ordering::SeqCst);
+                accumulated.total = old.total.load(Ordering::SeqCst);
+                accumulated.n = old.n.load(Ordering::SeqCst);
+                self.mu.lock().add_all(seconds - 1, accumulated);
                 acc = new_acc;
             } else {
                 // We may be able to grab the new accumulator by yielding.
                 std::thread::yield_now();
-                acc = e.cached.load_full().unwrap();
+                acc = self.cached.load_full().unwrap();
             }
         }
         acc.n.fetch_add(1, Ordering::SeqCst);
@@ -187,9 +185,8 @@ impl LockedLastMinuteLatency {
 
     /// total returns the total call count and latency for the last minute.
     pub fn total(&self) -> AccElem {
-        let e = self;
-        let mut g = e.mu.lock();
-        g.get_total()
+        let mut guard = self.mu.lock();
+        guard.get_total()
     }
 }
 
@@ -214,8 +211,8 @@ pub fn new_xl_storage_disk_id_check(storage: Arc<XlStorage>, health_check: bool)
     let xl = Arc::new(xl);
     if xl.health_check {
         let x = xl.clone();
-        let c = xl.disk_ctx.clone();
-        spawn_supervised("monitor disk writable", c.to_token(), move || x.clone().monitor_disk_writable(c.clone()));
+        let ctx_clone = xl.disk_ctx.clone();
+        spawn_supervised("monitor disk writable", ctx_clone.to_token(), move || x.clone().monitor_disk_writable(ctx_clone.clone()));
     }
     xl
 }

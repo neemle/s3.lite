@@ -176,7 +176,7 @@ impl ErasureObjects {
                 pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
-                entries.o.extend(e.o.0);
+                entries.entries.extend(e.entries.0);
                 if o.limit > 0 && entries.len() as i32 > o.limit {
                     entries.truncate(o.limit as usize);
                     return (entries, None);

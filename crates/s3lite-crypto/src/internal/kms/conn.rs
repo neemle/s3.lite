@@ -142,16 +142,16 @@ mod b64bytes {
     use base64::Engine;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    pub fn serialize<S: Serializer>(bytes: &Vec<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(bytes))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
-        let o: Option<String> = Option::deserialize(deserializer)?;
-        match o {
+        let encoded: Option<String> = Option::deserialize(deserializer)?;
+        match encoded {
             None => Ok(Vec::new()),
-            Some(s) => base64::engine::general_purpose::STANDARD
-                .decode(s)
+            Some(encoded) => base64::engine::general_purpose::STANDARD
+                .decode(encoded)
                 .map_err(serde::de::Error::custom),
         }
     }
@@ -170,8 +170,8 @@ impl DEK {
             #[serde(rename = "ciphertext", serialize_with = "b64bytes::serialize")]
             ciphertext: Vec<u8>,
         }
-        fn is_zero_u32(v: &u32) -> bool {
-            *v == 0
+        fn is_zero_u32(value: &u32) -> bool {
+            *value == 0
         }
         Ok(serde_json::to_vec(&JSON {
             key_id: self.key_id.clone(),
@@ -195,11 +195,11 @@ impl DEK {
             #[serde(rename = "ciphertext", default, deserialize_with = "b64bytes::deserialize")]
             ciphertext: Vec<u8>,
         }
-        let v: JSON = serde_json::from_slice(text)?;
-        self.key_id = v.key_id;
-        self.version = v.version as i64;
+        let json: JSON = serde_json::from_slice(text)?;
+        self.key_id = json.key_id;
+        self.version = json.version as i64;
         self.plaintext = Vec::new();
-        self.ciphertext = v.ciphertext;
+        self.ciphertext = json.ciphertext;
         Ok(())
     }
 }

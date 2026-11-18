@@ -25,8 +25,8 @@ pub fn errorf(message: String) -> Error {
 pub(crate) fn errorf_w(message: String, cause: anyhow::Error) -> Error {
     let mut ee = Error::default();
     ee.msg = message;
-    let b: Box<dyn std::error::Error + Send + Sync> = cause.into();
-    ee.cause = Some(Arc::from(b));
+    let boxed: Box<dyn std::error::Error + Send + Sync> = cause.into();
+    ee.cause = Some(Arc::from(boxed));
     ee
 }
 
@@ -53,7 +53,7 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.cause.as_ref().map(|c| c.as_ref() as &(dyn std::error::Error + 'static))
+        self.cause.as_ref().map(|cause| cause.as_ref() as &(dyn std::error::Error + 'static))
     }
 }
 

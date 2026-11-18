@@ -29,37 +29,37 @@ impl Read for SharedReadCloser {
 
 // Checker allows to verify the checksum of a reader.
 pub struct Checker {
-    pub c: Arc<PMutex<Box<dyn ReadCloser>>>, // io.Closer
-    pub r: Box<dyn Read + Send>,             // io.Reader
-    pub h: Box<dyn DynDigest + Send>,        // hash.Hash
+    pub closer: Arc<PMutex<Box<dyn ReadCloser>>>, // io.Closer
+    pub reader: Box<dyn Read + Send>,             // io.Reader
+    pub hasher: Box<dyn DynDigest + Send>,        // hash.Hash
 
     pub want: Vec<u8>,
 }
 
 // NewChecker ensures that content with the specified length is read from rc.
 // Calling Close on this will close upstream.
-pub fn new_checker(rc: Box<dyn ReadCloser>, h: Box<dyn DynDigest + Send>, want_sum: Vec<u8>, length: i64) -> Checker {
+pub fn new_checker(rc: Box<dyn ReadCloser>, hasher: Box<dyn DynDigest + Send>, want_sum: Vec<u8>, length: i64) -> Checker {
     let shared = Arc::new(PMutex::new(rc));
     Checker {
-        c: shared.clone(),
-        r: ioutil::hard_limit_reader(Box::new(SharedReadCloser(shared)), length),
-        h: h,
+        closer: shared.clone(),
+        reader: ioutil::hard_limit_reader(Box::new(SharedReadCloser(shared)), length),
+        hasher,
         want: want_sum,
     }
 }
 
 impl Read for Checker {
     // Read satisfies io.Reader
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let res = self.r.read(p);
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let res = self.reader.read(buffer);
         let n = *res.as_ref().unwrap_or(&0);
         if n > 0 {
-            self.h.update(&p[..n]);
+            self.hasher.update(&buffer[..n]);
         }
         // errors.Is(err, io.EOF): Rust signals EOF with Ok(0)
-        let is_eof = matches!(&res, Ok(0)) && p.len() > 0;
+        let is_eof = matches!(&res, Ok(0)) && buffer.len() > 0;
         if is_eof {
-            let got = self.h.box_clone().finalize().to_vec();
+            let got = self.hasher.box_clone().finalize().to_vec();
             if got != self.want {
                 return Err(std::io::Error::other(ERR_INVALID_CHECKSUM.clone()));
             }
@@ -72,9 +72,9 @@ impl Read for Checker {
 impl Checker {
     // Close satisfies io.Closer
     pub fn close(&mut self) -> Result<()> {
-        let err = self.c.lock().close();
+        let err = self.closer.lock().close();
         if err.is_ok() {
-            let got = self.h.box_clone().finalize().to_vec();
+            let got = self.hasher.box_clone().finalize().to_vec();
             if got != self.want {
                 return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
             }

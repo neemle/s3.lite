@@ -14,7 +14,7 @@ use super::*;
 // loadFormatErasure - loads format.json from disk.
 pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
     let data = match disk.read_all(&Ctx::background(), sys_dirs.meta().to_string(), FORMAT_CONFIG_FILE.to_string()).await {
-        Ok(d) => d,
+        Ok(data) => data,
         Err(error) => {
             // 'file not found' and 'volume not found' as
             // same. 'volume not found' usually means its a fresh disk.
@@ -42,7 +42,7 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dir
 
 // Valid formatErasure basic versions.
 pub fn check_format_erasure_value(format_erasure: &FormatErasureV3, disk: Option<&Arc<dyn StorageAPI>>) -> Result<()> {
-    let disk_str = disk.map(|d| d.string()).unwrap_or_else(|| "<nil>".to_string());
+    let disk_str = disk.map(|disk| disk.string()).unwrap_or_else(|| "<nil>".to_string());
     // Validate format version and format type.
     if format_erasure.format_meta_v1.version != FORMAT_META_VERSION_V1 {
         return Err(anyhow!("Unsupported version of backend format [{}] found on {}", format_erasure.format_meta_v1.version, disk_str));
@@ -61,7 +61,7 @@ pub fn check_format_erasure_values(formats: &[Option<FormatErasureV3>], disks: &
     for (i, format_erasure) in formats.iter().enumerate() {
         let Some(format_erasure) = format_erasure else { continue };
         check_format_erasure_value(format_erasure, disks[i].as_ref())?;
-        let disk_str = disks[i].as_ref().map(|d| d.string()).unwrap_or_else(|| "<nil>".to_string());
+        let disk_str = disks[i].as_ref().map(|disk| disk.string()).unwrap_or_else(|| "<nil>".to_string());
         // A format.json without any set (a damaged or foreign file) is refused, not indexed (Go: index out of range).
         if format_erasure.erasure.sets.is_empty() || format_erasure.erasure.sets[0].is_empty() {
             return Err(anyhow!("{disk_str} drive has a format.json without erasure sets"));
@@ -174,14 +174,14 @@ pub fn close_storage_disks(storage_disks: &[Option<Arc<dyn StorageAPI>>]) {
     for disk in storage_disks {
         let disk = match disk {
             None => continue,
-            Some(d) => d.clone(),
+            Some(disk) => disk.clone(),
         };
         handles.push(std::thread::spawn(move || {
             let _ = disk.close(); // Go ignores the returned error
         }));
     }
-    for h in handles {
-        let _ = h.join(); // wg.Wait()
+    for handle in handles {
+        let _ = handle.join(); // wg.Wait()
     }
 }
 
@@ -195,17 +195,17 @@ pub async fn init_storage_disks_with_errors(endpoints: &Endpoints, options: Stor
         let options = options.clone();
         async move {
             match host.new_storage_api(endpoint, options) {
-                Ok(d) => (Some(d), None),
-                Err(e) => (None, Some(e)),
+                Ok(disk) => (Some(disk), None),
+                Err(error) => (None, Some(error)),
             }
         }
     });
     let res = futures::future::join_all(futs).await;
     let mut storage_disks = Vec::with_capacity(endpoints.len());
     let mut errs = Vec::with_capacity(endpoints.len());
-    for (d, e) in res {
-        storage_disks.push(d);
-        errs.push(e);
+    for (disk, error) in res {
+        storage_disks.push(disk);
+        errs.push(error);
     }
     (storage_disks, errs)
 }
@@ -344,8 +344,8 @@ pub fn new_heal_format_sets(ref_format: &FormatErasureV3, set_count: usize, set_
     }
     for i in 0..ref_format.erasure.sets.len() {
         for j in 0..ref_format.erasure.sets[i].len() {
-            if let Some(e) = &errs[i * set_drive_count + j]
-                && s3lite_errkit::has(e, &StorageError::UnformattedDisk) {
+            if let Some(error) = &errs[i * set_drive_count + j]
+                && s3lite_errkit::has(error, &StorageError::UnformattedDisk) {
                     let mut nf = FormatErasureV3::default();
                     nf.format_meta_v1.id = ref_format.format_meta_v1.id.clone();
                     nf.format_meta_v1.format = ref_format.format_meta_v1.format.clone();

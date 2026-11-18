@@ -17,8 +17,8 @@ fn sorting_orders_by_name_bytes_and_a_sorted_input_is_kept() {
     let sorted_in = es(vec![dir("a/"), live("b"), live("c")]);
     assert!(sorted_in.is_sorted());
     let s = es(vec![live("b"), dir("a/"), live("B"), live("c/d")]).sort();
-    assert_eq!(names(&s.o), ["B", "a/", "b", "c/d"], "byte order: upper case first");
-    assert!(s.o.is_sorted());
+    assert_eq!(names(&s.entries), ["B", "a/", "b", "c/d"], "byte order: upper case first");
+    assert!(s.entries.is_sorted());
     assert!(!es(vec![live("b"), live("a")]).is_sorted());
     assert!(es(vec![]).is_sorted(), "an empty list is sorted");
     assert!(es(vec![live("a"), live("a")]).is_sorted(), "duplicates do not break order");
@@ -51,10 +51,10 @@ fn forward_to_keeps_entries_at_or_after_the_name() {
     let base = || sorted(vec![live("a"), live("c"), live("e")]);
     let mut s = base();
     s.forward_to("c");
-    assert_eq!(names(&s.o), ["c", "e"], "an exact match is kept");
+    assert_eq!(names(&s.entries), ["c", "e"], "an exact match is kept");
     let mut s = base();
     s.forward_to("b");
-    assert_eq!(names(&s.o), ["c", "e"]);
+    assert_eq!(names(&s.entries), ["c", "e"]);
     let mut s = base();
     s.forward_to("");
     assert_eq!(s.len(), 3, "an empty name does not forward");
@@ -68,10 +68,10 @@ fn forward_past_drops_the_name_itself() {
     let base = || sorted(vec![live("a"), live("c"), live("e")]);
     let mut s = base();
     s.forward_past("c");
-    assert_eq!(names(&s.o), ["e"]);
+    assert_eq!(names(&s.entries), ["e"]);
     let mut s = base();
     s.forward_past("b");
-    assert_eq!(names(&s.o), ["c", "e"]);
+    assert_eq!(names(&s.entries), ["c", "e"]);
     let mut s = base();
     s.forward_past("");
     assert_eq!(s.len(), 3);
@@ -81,7 +81,7 @@ fn forward_past_drops_the_name_itself() {
 fn filter_prefix_keeps_the_contiguous_run_with_the_prefix() {
     let mut s = sorted(vec![live("a"), live("ab"), live("ac/x"), live("b"), live("ba")]);
     s.filter_prefix("a");
-    assert_eq!(names(&s.o), ["a", "ab", "ac/x"]);
+    assert_eq!(names(&s.entries), ["a", "ab", "ac/x"]);
     let mut s = sorted(vec![live("a"), live("b")]);
     s.filter_prefix("c");
     assert_eq!(s.len(), 0, "no entry has the prefix");
@@ -95,10 +95,10 @@ fn objects_only_and_prefixes_only_split_the_list_by_kind() {
     let all = || sorted(vec![dir("a/"), live("b"), dir("c/"), live("d")]);
     let mut s = all();
     s.filter_objects_only();
-    assert_eq!(names(&s.o), ["b", "d"]);
+    assert_eq!(names(&s.entries), ["b", "d"]);
     let mut s = all();
     s.filter_prefixes_only();
-    assert_eq!(names(&s.o), ["a/", "c/"]);
+    assert_eq!(names(&s.entries), ["a/", "c/"]);
 }
 
 #[test]
@@ -106,17 +106,17 @@ fn filter_recursive_entries_keeps_one_level_below_the_prefix() {
     let all = || sorted(vec![live("a"), dir("a/"), live("a/b"), dir("a/b/"), live("a/b/c"), live("b")]);
     let mut s = all();
     s.filter_recursive_entries("a/", "/");
-    assert_eq!(names(&s.o), ["a/", "a/b"], "entries without a separator below the prefix");
+    assert_eq!(names(&s.entries), ["a/", "a/b"], "entries without a separator below the prefix");
     let mut s = all();
     s.filter_recursive_entries("", "/");
-    assert_eq!(names(&s.o), ["a", "b"], "root listing: names without a separator");
+    assert_eq!(names(&s.entries), ["a", "b"], "root listing: names without a separator");
 }
 
 #[test]
 fn truncate_caps_the_list_and_ignores_a_larger_cap() {
     let mut s = sorted(vec![live("a"), live("b"), live("c")]);
     s.truncate(2);
-    assert_eq!(names(&s.o), ["a", "b"]);
+    assert_eq!(names(&s.entries), ["a", "b"]);
     s.truncate(10);
     assert_eq!(s.len(), 2);
     s.truncate(0);
@@ -129,7 +129,7 @@ fn merging_two_sorted_lists_interleaves_and_drops_identical_entries() {
     let mut a = sorted(vec![live("a"), live("c"), live("e")]);
     let b = sorted(vec![live("b"), live("c"), live("f")]);
     a.merge(b, -1);
-    assert_eq!(names(&a.o), ["a", "b", "c", "e", "f"], "the identical c appears once");
+    assert_eq!(names(&a.entries), ["a", "b", "c", "e", "f"], "the identical c appears once");
 }
 
 #[test]
@@ -138,13 +138,13 @@ fn merging_keeps_both_when_the_same_name_has_different_metadata_other_first() {
     // entry first because only identical name+metadata pairs are collapsed.
     let mut a = sorted(vec![obj("x", &[(1, 100, false)])]);
     let b = sorted(vec![obj("x", &[(1, 100, false), (2, 200, false)])]);
-    let a_meta = a.o[0].metadata.clone();
-    let b_meta = b.o[0].metadata.clone();
+    let a_meta = a.entries[0].metadata.clone();
+    let b_meta = b.entries[0].metadata.clone();
     assert_ne!(a_meta, b_meta);
     a.merge(b, -1);
-    assert_eq!(names(&a.o), ["x", "x"]);
-    assert_eq!(a.o[0].metadata, b_meta, "the other list's entry comes first");
-    assert_eq!(a.o[1].metadata, a_meta);
+    assert_eq!(names(&a.entries), ["x", "x"]);
+    assert_eq!(a.entries[0].metadata, b_meta, "the other list's entry comes first");
+    assert_eq!(a.entries[1].metadata, a_meta);
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn merging_with_a_limit_stops_the_interleave_at_the_limit() {
     let mut a = sorted(vec![live("a"), live("c"), live("e")]);
     let b = sorted(vec![live("b"), live("d"), live("f")]);
     a.merge(b, 3);
-    assert_eq!(names(&a.o), ["a", "b", "c"]);
+    assert_eq!(names(&a.entries), ["a", "b", "c"]);
 }
 
 #[test]
@@ -162,21 +162,21 @@ fn merging_does_not_cap_the_tail_and_a_zero_limit_drops_it() {
     let mut a = sorted(vec![live("a"), live("c"), live("e")]);
     let b = sorted(vec![live("b")]);
     a.merge(b, 3);
-    assert_eq!(names(&a.o), ["a", "b", "c", "e"], "four entries for a limit of three");
+    assert_eq!(names(&a.entries), ["a", "b", "c", "e"], "four entries for a limit of three");
 
     let mut z = sorted(vec![live("a"), live("c")]);
     z.merge(sorted(vec![live("b")]), 0);
-    assert_eq!(names(&z.o), ["a", "b"], "limit 0: the tail c is dropped");
+    assert_eq!(names(&z.entries), ["a", "b"], "limit 0: the tail c is dropped");
 }
 
 #[test]
 fn merging_with_an_empty_side_returns_the_other() {
     let mut a = sorted(vec![]);
     a.merge(sorted(vec![live("x"), live("y")]), -1);
-    assert_eq!(names(&a.o), ["x", "y"]);
+    assert_eq!(names(&a.entries), ["x", "y"]);
     let mut b = sorted(vec![live("x")]);
     b.merge(sorted(vec![]), -1);
-    assert_eq!(names(&b.o), ["x"]);
+    assert_eq!(names(&b.entries), ["x"]);
 }
 
 #[test]

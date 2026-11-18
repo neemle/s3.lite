@@ -138,6 +138,6 @@ pub(crate) fn err_decryption_failed(err: impl std::fmt::Display) -> Error {
 // Helper (no Go counterpart): stand-in for errors.Is(err, target) on sentinel errors
 // of third-party SDKs; compares the error chain by message.
 pub fn error_matches(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
-    let t = target.to_string();
-    err.chain().any(|e| e.to_string() == t)
+    let target_text = target.to_string();
+    err.chain().any(|cause| cause.to_string() == target_text)
 }

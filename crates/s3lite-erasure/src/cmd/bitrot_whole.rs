@@ -14,10 +14,10 @@ pub struct WholeBitrotWriter {
 }
 
 impl WholeBitrotWriter {
-    pub async fn write_from(&mut self, p: &[u8]) -> Result<usize> {
-        self.disk.append_file(&Ctx::background(), self.volume.to_string(), self.file_path.to_string(), p.to_vec()).await?;
-        self.hash.write_from(p)?;
-        Ok(p.len())
+    pub async fn write_from(&mut self, bytes: &[u8]) -> Result<usize> {
+        self.disk.append_file(&Ctx::background(), self.volume.to_string(), self.file_path.to_string(), bytes.to_vec()).await?;
+        self.hash.write_from(bytes)?;
+        Ok(bytes.len())
     }
 
     pub async fn close(&mut self) -> Result<()> {
@@ -43,9 +43,9 @@ pub(crate) struct WholeBitrotReader {
 impl WholeBitrotReader {
     pub async fn read_at_offset(&mut self, buffer: &mut [u8], offset: i64) -> Result<usize> {
         if self.buf.is_none() {
-            let mut b = vec![0u8; (self.till_offset - offset) as usize];
-            self.disk.read_file(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.file_path.to_string()), FileSlice { offset, buf: &mut b }, self.verifier.as_mut()).await?;
-            self.buf = Some(b);
+            let mut data = vec![0u8; (self.till_offset - offset) as usize];
+            self.disk.read_file(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.file_path.to_string()), FileSlice { offset, buf: &mut data }, self.verifier.as_mut()).await?;
+            self.buf = Some(data);
         }
         let held = self.buf.as_mut().unwrap();
         if held.len() < buffer.len() {

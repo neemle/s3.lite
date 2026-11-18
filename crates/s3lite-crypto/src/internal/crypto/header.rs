@@ -7,7 +7,7 @@ use md5::{Digest as _, Md5};
 
 // h.Get(key) (Go: http.Header.Get): the first value of the header; "" if missing (or not visible ASCII).
 pub(crate) fn header_get(headers: &http::HeaderMap, key: &str) -> String {
-    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    headers.get(key).and_then(|value| value.to_str().ok()).unwrap_or("").to_string()
 }
 
 // RemoveSensitiveHeaders removes confidential encryption

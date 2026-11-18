@@ -86,8 +86,8 @@ impl Erasure {
     // It returns an error if the decoding failed.
     pub fn decode_data_blocks(&self, data: &mut [Vec<u8>]) -> Result<()> {
         let mut is_zero = 0;
-        for b in data.iter() {
-            if b.is_empty() {
+        for byte in data.iter() {
+            if byte.is_empty() {
                 is_zero += 1;
             }
         }
@@ -198,10 +198,10 @@ const SELF_TEST_WANT: &[([u8; 2], u64)] = &[
 
 fn self_test_want() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
     let mut want: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::new();
-    for &(k, v) in SELF_TEST_WANT {
-        let mut m = HashMap::new();
-        m.insert(ErasureAlgo(0x1), v);
-        want.insert(k, m);
+    for &(k, value) in SELF_TEST_WANT {
+        let mut per_algo = HashMap::new();
+        per_algo.insert(ErasureAlgo(0x1), value);
+        want.insert(k, per_algo);
     }
     want
 }
@@ -212,15 +212,15 @@ fn self_test_fail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
 }
 
 fn self_test_encode(algo: ErasureAlgo, conf: [u8; 2], test_data: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
-    let e = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|error| {
+    let erasure = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|error| {
         self_test_fail(algo, conf, error);
         unreachable!()
     });
-    let encoded = e.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|error| {
+    let encoded = erasure.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|error| {
         self_test_fail(algo, conf, error);
         unreachable!()
     });
-    (e, encoded)
+    (erasure, encoded)
 }
 
 // Runs one [data, parity] configuration: the encoded shards must hash to the expected value and a deleted first shard
@@ -232,31 +232,31 @@ fn self_test_config(
     want: &HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
     got: &mut HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
 ) -> bool {
-    let (e, mut encoded) = self_test_encode(algo, conf, test_data);
+    let (erasure, mut encoded) = self_test_encode(algo, conf, test_data);
     let mut hash = Xxh64::new(0);
     for (i, data) in encoded.iter().enumerate() {
         // Write index to keep track of sizes of each.
         hash.update(&[i as u8]);
         hash.update(data);
-        let mut m = HashMap::new();
-        m.insert(algo, hash.digest());
-        got.insert(conf, m);
+        let mut per_algo = HashMap::new();
+        per_algo.insert(algo, hash.digest());
+        got.insert(conf, per_algo);
     }
 
-    let (a, b) = (want.get(&conf), got.get(&conf));
-    if a != b {
-        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], a, b);
+    let (wanted, actual) = (want.get(&conf), got.get(&conf));
+    if wanted != actual {
+        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], wanted, actual);
         return false;
     }
     // Delete first shard and reconstruct...
     let first = encoded[0].clone();
     encoded[0] = Vec::new();
-    if let Err(error) = e.decode_data_blocks(&mut encoded) {
+    if let Err(error) = erasure.decode_data_blocks(&mut encoded) {
         self_test_fail(algo, conf, error);
     }
-    let (a, b) = (&first, &encoded[0]);
-    if a != b {
-        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(a), hex::encode(b));
+    let (original, restored) = (&first, &encoded[0]);
+    if original != restored {
+        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(original), hex::encode(restored));
         return false;
     }
     true

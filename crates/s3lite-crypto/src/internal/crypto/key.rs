@@ -14,7 +14,7 @@ type HmacSha256 = Hmac<Sha256>;
 
 // Go's path.Join + path.Clean (not provided by the Rust std lib).
 pub fn path_join(element: &[&str]) -> String {
-    let joined: Vec<&str> = element.iter().copied().filter(|e| !e.is_empty()).collect();
+    let joined: Vec<&str> = element.iter().copied().filter(|part| !part.is_empty()).collect();
     if joined.is_empty() {
         return String::new();
     }
@@ -40,7 +40,7 @@ pub fn path_clean(path: &str) -> String {
                     stack.push("..");
                 }
             }
-            s => stack.push(s),
+            segment => stack.push(segment),
         }
     }
     let out = stack.join("/");
@@ -72,8 +72,8 @@ pub fn generate_key(ext_key: &[u8], random: Option<&mut dyn std::io::Read>) -> O
         None => {
             rand::rngs::SysRng.try_fill_bytes(&mut nonce).expect("operating system randomness");
         }
-        Some(r) => {
-            if r.read_exact(&mut nonce).is_err() {
+        Some(random) => {
+            if random.read_exact(&mut nonce).is_err() {
                 logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
@@ -96,8 +96,8 @@ pub fn generate_iv(random: Option<&mut dyn std::io::Read>) -> [u8; 32] {
         None => {
             rand::rngs::SysRng.try_fill_bytes(&mut iv).expect("operating system randomness");
         }
-        Some(r) => {
-            if r.read_exact(&mut iv).is_err() {
+        Some(random) => {
+            if random.read_exact(&mut iv).is_err() {
                 logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
@@ -187,7 +187,7 @@ impl ObjectKey {
 
         let out = sio::decrypt_buffer(Vec::new(), sealed_key.key, unseal_config);
         let out = match out {
-            Ok(o) if o.len() == 32 => o,
+            Ok(unsealed) if unsealed.len() == 32 => unsealed,
             _ => return Err(anyhow::Error::new(SseError::SecretKeyMismatch).into()),
         };
         // DARE v1 may allocate a new buffer instead of reusing key's backing array.

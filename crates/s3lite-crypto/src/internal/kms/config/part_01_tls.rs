@@ -73,15 +73,15 @@ pub mod tls {
     // tls.X509KeyPair: the PEM certificate chain + the (first) PEM private key as DER.
     pub fn x509_key_pair(cert_pem_block: &[u8], key_pem_block: &[u8]) -> Result<Certificate> {
         let certs: std::result::Result<Vec<_>, _> = CertificateDer::pem_slice_iter(cert_pem_block).collect();
-        let certs = certs.map_err(|e| anyhow!("tls: failed to parse certificate PEM data: {}", e))?;
+        let certs = certs.map_err(|error| anyhow!("tls: failed to parse certificate PEM data: {}", error))?;
         if certs.is_empty() {
             return Err(anyhow!("tls: failed to find any PEM data in certificate input"));
         }
-        let key = PrivateKeyDer::from_pem_slice(key_pem_block).map_err(|e| match e {
+        let key = PrivateKeyDer::from_pem_slice(key_pem_block).map_err(|error| match error {
             rustls_pki_types::pem::Error::NoItemsFound => anyhow!("tls: failed to find any PEM data in key input"),
-            e => anyhow!("tls: failed to parse private key PEM data: {}", e),
+            error => anyhow!("tls: failed to parse private key PEM data: {}", error),
         })?;
-        Ok(Certificate { certificate: certs.into_iter().map(|c| c.as_ref().to_vec()).collect(), private_key: key.secret_der().to_vec() })
+        Ok(Certificate { certificate: certs.into_iter().map(|certificate| certificate.as_ref().to_vec()).collect(), private_key: key.secret_der().to_vec() })
     }
 
     pub mod x509 {
@@ -117,8 +117,8 @@ pub const ENV_KMS_REPLICATE_KEY_ID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 pub const TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
 
 pub(crate) static REPLICATE_KEY_ID: LazyLock<bool> = LazyLock::new(|| {
-    if let Some(v) = s3lite_kernel::pkg::envname::var(ENV_KMS_REPLICATE_KEY_ID)
-        && v.to_lowercase() == "off" {
+    if let Some(value) = s3lite_kernel::pkg::envname::var(ENV_KMS_REPLICATE_KEY_ID)
+        && value.to_lowercase() == "off" {
             return false;
         }
     true // by default, replicating KMS key IDs is enabled
@@ -257,9 +257,9 @@ fn connect_kes(ctx: CancellationToken, options: Option<&ConnectionOptions>) -> R
 // kesClientCertificateGetter returns the client certificate source for KES:
 // a certificate generated from the API key, or an mTLS key pair reloaded from disk.
 fn kes_client_certificate_getter(ctx: &CancellationToken) -> Result<ClientCertificateGetter> {
-    let s = env::get_value(ENV_KESAPI_KEY, "");
-    if s != "" {
-        let key = kes::parse_api_key(&s)?;
+    let api_key = env::get_value(ENV_KESAPI_KEY, "");
+    if api_key != "" {
+        let key = kes::parse_api_key(&api_key)?;
 
         let cert: tls::Certificate = kes::generate_certificate(&key)?;
         return Ok(Box::new(move |_: &tls::CertificateRequestInfo| -> Result<tls::Certificate> { Ok(cert.clone()) }));
@@ -332,21 +332,21 @@ fn spawn_kes_default_key_refresh(ctx: CancellationToken, client: Arc<kes::Client
 
 // connectStaticKey builds the built-in KMS from the static key in the environment.
 fn connect_static_key() -> Result<Box<KMS>> {
-    let s: String = if env_present(ENV_KMS_SECRET_KEY_FILE) {
+    let secret: String = if env_present(ENV_KMS_SECRET_KEY_FILE) {
         read_static_key_file(&env::get_value(ENV_KMS_SECRET_KEY_FILE, ""))?
     } else {
         env::get_value(ENV_KMS_SECRET_KEY, "")
     };
-    parse_secret_key(&s)
+    parse_secret_key(&secret)
 }
 
 // readStaticKeyFile reads the static key file, falling back to the
 // docker secrets directory for a file that does not exist.
 fn read_static_key_file(name: &str) -> Result<String> {
-    let b = match std::fs::read(name) {
+    let contents = match std::fs::read(name) {
         // Relative path where "/run/secrets" is the default docker path for secrets
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::read(std::path::Path::new("/run/secrets").join(name))?,
         other => other?,
     };
-    Ok(String::from_utf8_lossy(&b).to_string())
+    Ok(String::from_utf8_lossy(&contents).to_string())
 }

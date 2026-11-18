@@ -25,126 +25,126 @@ fn format_migrate_err(err: Error) -> Result<()> {
 }
 
 // Loads format.json of the drive into the state of s (empty when the drive is not formatted yet).
-fn load_format_data(s: &mut XlStorage) -> Result<()> {
-    match s.host.format_migrate(&s.drive_path, &s.sys) {
+fn load_format_data(storage: &mut XlStorage) -> Result<()> {
+    match storage.host.format_migrate(&storage.drive_path, &storage.sys) {
         Ok((format_data, format_fi)) => {
-            s.rw_mutex.get_mut().format_data = format_data;
+            storage.rw_mutex.get_mut().format_data = format_data;
             drop(format_fi);
-            s.rw_mutex.get_mut().format_file_info = lstat(&*s.host, &path_join(&[&s.drive_path, s.sys.meta(), FORMAT_CONFIG_FILE])).ok().map(Arc::new);
+            storage.rw_mutex.get_mut().format_file_info = lstat(&*storage.host, &path_join(&[&storage.drive_path, storage.sys.meta(), FORMAT_CONFIG_FILE])).ok().map(Arc::new);
         }
         Err(error) => {
             format_migrate_err(error)?;
-            s.rw_mutex.get_mut().format_data = Vec::new();
-            s.rw_mutex.get_mut().format_file_info = None;
+            storage.rw_mutex.get_mut().format_data = Vec::new();
+            storage.rw_mutex.get_mut().format_file_info = None;
         }
     }
-    s.format_file = path_join(&[&s.drive_path, s.sys.meta(), FORMAT_CONFIG_FILE]);
+    storage.format_file = path_join(&[&storage.drive_path, storage.sys.meta(), FORMAT_CONFIG_FILE]);
     Ok(())
 }
 
 // A volume formatted under another system directory name is refused before anything is created on the drive.
-fn refuse_foreign_format(s: &mut XlStorage) -> Result<()> {
-    if !s.rw_mutex.get_mut().format_data.is_empty() {
+fn refuse_foreign_format(storage: &mut XlStorage) -> Result<()> {
+    if !storage.rw_mutex.get_mut().format_data.is_empty() {
         return Ok(());
     }
-    let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drive_path), &s.sys) else {
+    let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&storage.drive_path), &storage.sys) else {
         return Ok(());
     };
-    let message = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drive_path), found, &s.sys);
+    let message = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&storage.drive_path), found, &storage.sys);
     Err(anyhow!(message))
 }
 
 // Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
-fn apply_format_data(s: &mut XlStorage, ep: &Endpoint) -> Result<()> {
-    let format: DiskFormat = match serde_json::from_slice(&s.rw_mutex.get_mut().format_data) {
+fn apply_format_data(storage: &mut XlStorage, ep: &Endpoint) -> Result<()> {
+    let format: DiskFormat = match serde_json::from_slice(&storage.rw_mutex.get_mut().format_data) {
         Ok(f) => f,
         Err(_) => return Err(StorageError::CorruptedFormat.into()),
     };
-    let (m, n) = disk_format_index_of(&format, &format.erasure.this)?;
+    let (set_index, n) = disk_format_index_of(&format, &format.erasure.this)?;
     let disk_id = format.erasure.this.clone();
-    if (m as i64) != ep.set_idx || (n as i64) != ep.disk_idx {
+    if (set_index as i64) != ep.set_idx || (n as i64) != ep.disk_idx {
         storage_log_once_if(&Ctx::background(),
             Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                units::ordinal(ep.pool_idx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.set_idx + 1), units::ordinal(ep.disk_idx + 1),
-                s.string(), s.rw_mutex.get_mut().disk_id, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+                units::ordinal(ep.pool_idx + 1), units::ordinal(set_index + 1), units::ordinal(n + 1), units::ordinal(ep.set_idx + 1), units::ordinal(ep.disk_idx + 1),
+                storage.string(), storage.rw_mutex.get_mut().disk_id, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
         return Err(StorageError::InconsistentDisk.into());
     }
-    s.rw_mutex.get_mut().disk_id = disk_id;
-    s.rw_mutex.get_mut().format_last_check = Timestamp::now();
-    s.rw_mutex.get_mut().format_legacy = format.legacy();
+    storage.rw_mutex.get_mut().disk_id = disk_id;
+    storage.rw_mutex.get_mut().format_last_check = Timestamp::now();
+    storage.rw_mutex.get_mut().format_legacy = format.legacy();
     Ok(())
 }
 
 // Takes the request queue size and the kind (rotational or not) of the drive over to its xlStorage.
-fn apply_disk_tuning(s: &mut XlStorage, info: &disk::Info) {
+fn apply_disk_tuning(storage: &mut XlStorage, info: &disk::Info) {
     // Sanitize before setting it
     if info.nr_requests > 0 {
-        s.nr_requests = info.nr_requests;
+        storage.nr_requests = info.nr_requests;
     }
 
     // We stagger listings only on HDDs.
-    if info.rotational.is_none_or(|r| r) {
-        s.rotational = true;
-        s.walk_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
-        s.walk_read_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
+    if info.rotational.is_none_or(|rotational| rotational) {
+        storage.rotational = true;
+        storage.walk_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
+        storage.walk_read_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
     }
 }
 
 // Return an error if ODirect is not supported. Single disk will have
 // oDirect off.
-fn detect_o_direct(s: &mut XlStorage, fs_type: &str) -> Result<()> {
-    if s.host.is_erasure_sd() {
-        s.o_direct = false;
+fn detect_o_direct(storage: &mut XlStorage, fs_type: &str) -> Result<()> {
+    if storage.host.is_erasure_sd() {
+        storage.o_direct = false;
     } else {
-        s.check_o_direct_disk_support(fs_type)?;
-        s.o_direct = true;
+        storage.check_o_direct_disk_support(fs_type)?;
+        storage.o_direct = true;
     }
     Ok(())
 }
 
 // newXLStorageInner holds the body of newXLStorage after the struct was set up.
-pub(super) fn new_xl_storage_inner(s: &mut XlStorage, ep: &Endpoint, clean_up: bool) -> Result<()> {
-    match get_valid_path(&*s.host, &ep.path) {
-        Ok(p) => s.drive_path = p,
+pub(super) fn new_xl_storage_inner(storage: &mut XlStorage, ep: &Endpoint, clean_up: bool) -> Result<()> {
+    match get_valid_path(&*storage.host, &ep.path) {
+        Ok(drive_path) => storage.drive_path = drive_path,
         Err(error) => {
-            s.drive_path = ep.path.clone();
+            storage.drive_path = ep.path.clone();
             return Err(error);
         }
     }
 
-    let (info, root_drive) = get_disk_info(&*s.host, &s.drive_path)?;
+    let (info, root_drive) = get_disk_info(&*storage.host, &storage.drive_path)?;
 
-    s.major = info.major;
-    s.minor = info.minor;
-    s.fs_type = info.fs_type.clone();
+    storage.major = info.major;
+    storage.minor = info.minor;
+    storage.fs_type = info.fs_type.clone();
 
     if root_drive {
         return Err(StorageError::DriveIsRoot.into());
     }
 
-    apply_disk_tuning(s, &info);
+    apply_disk_tuning(storage, &info);
 
     if clean_up {
-        s.host.cleanup_tmp(&s.drive_path, &s.sys); // cleanup any old data.
+        storage.host.cleanup_tmp(&storage.drive_path, &storage.sys); // cleanup any old data.
     }
 
-    load_format_data(s)?;
-    refuse_foreign_format(s)?;
+    load_format_data(storage)?;
+    refuse_foreign_format(storage)?;
 
     // Create all necessary bucket folders if possible.
-    s3lite_rt::block_on(make_format_erasure_meta_volumes(Some(&*s)))?;
+    s3lite_rt::block_on(make_format_erasure_meta_volumes(Some(&*storage)))?;
 
-    if !s.rw_mutex.get_mut().format_data.is_empty() {
-        apply_format_data(s, ep)?;
+    if !storage.rw_mutex.get_mut().format_data.is_empty() {
+        apply_format_data(storage, ep)?;
     }
 
-    detect_o_direct(s, &info.fs_type)
+    detect_o_direct(storage, &info.fs_type)
 }
 
 // The DiskInfo of the drive of s as the DiskInfo cache refreshes it.
-fn refresh_disk_info(s: &XlStorage) -> Result<DiskInfo> {
+fn refresh_disk_info(storage: &XlStorage) -> Result<DiskInfo> {
     let mut dcinfo = DiskInfo::default();
-    let (di, root) = get_disk_info(&*s.host, &s.drive_path)?;
+    let (di, root) = get_disk_info(&*storage.host, &storage.drive_path)?;
     dcinfo.root_disk = root;
     dcinfo.major = di.major;
     dcinfo.minor = di.minor;
@@ -158,15 +158,15 @@ fn refresh_disk_info(s: &XlStorage) -> Result<DiskInfo> {
         return Err(StorageError::DriveIsRoot.into());
     }
 
-    let disk_id = s.get_disk_id();
+    let disk_id = storage.get_disk_id();
     // Healing is 'true' when
     // - if we found an unformatted disk (no 'format.json')
     // - if we found healing tracker 'healing.bin'
     dcinfo.healing = match &disk_id {
-        Err(e) => s3lite_errkit::has(e, &StorageError::UnformattedDisk),
+        Err(error) => s3lite_errkit::has(error, &StorageError::UnformattedDisk),
         Ok(_) => false,
     };
-    if !dcinfo.healing && s.healing().is_some_and(|hi| !hi.finished) {
+    if !dcinfo.healing && storage.healing().is_some_and(|hi| !hi.finished) {
         dcinfo.healing = true;
     }
 
@@ -176,13 +176,13 @@ fn refresh_disk_info(s: &XlStorage) -> Result<DiskInfo> {
 }
 
 // newXLStorageDiskInfoCache initializes the DiskInfo cache of a set up xlStorage.
-pub(super) fn new_xl_storage_disk_info_cache(s: &Arc<XlStorage>) -> Result<()> {
+pub(super) fn new_xl_storage_disk_info_cache(storage: &Arc<XlStorage>) -> Result<()> {
     // Initialize DiskInfo cache
-    let ws = Arc::downgrade(s);
-    s.disk_info_cache.init_once(Duration::from_secs(1), cachevalue::Opts::default(),
+    let ws = Arc::downgrade(storage);
+    storage.disk_info_cache.init_once(Duration::from_secs(1), cachevalue::Opts::default(),
         Arc::new(move || -> Result<DiskInfo> {
-            let s = ws.upgrade().ok_or_else(|| anyhow!("xlStorage dropped"))?;
-            refresh_disk_info(&s)
+            let storage = ws.upgrade().ok_or_else(|| anyhow!("xlStorage dropped"))?;
+            refresh_disk_info(&storage)
         }),
     );
 
@@ -200,21 +200,21 @@ fn detect_root_drive(host: &dyn XlStorageHost, drive_path: &str, total: u64, err
         return (total <= host.root_disk_threshold(), err);
     }
     match disk::is_root_disk(drive_path, SLASH_SEPARATOR) {
-        Ok(r) => (r, None),
-        Err(e) => (false, Some(e)),
+        Ok(is_root) => (is_root, None),
+        Err(error) => (false, Some(error)),
     }
 }
 
 // The storage error of an error of getDiskInfo.
-fn disk_info_err(e: Error) -> Error {
-    if os_is_not_exist(&e) {
+fn disk_info_err(error: Error) -> Error {
+    if os_is_not_exist(&error) {
         StorageError::DiskNotFound.into()
-    } else if is_sys_err_too_long(&e) {
+    } else if is_sys_err_too_long(&error) {
         StorageError::FileNameTooLong.into()
-    } else if is_sys_err_io(&e) {
+    } else if is_sys_err_io(&error) {
         StorageError::FaultyDisk.into()
     } else {
-        e
+        error
     }
 }
 
@@ -225,8 +225,8 @@ pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Resul
     let mut err: Option<Error> = check_path_length(drive_path).err();
     if err.is_none() {
         match disk::get_info(drive_path, false) {
-            Ok(d) => di = d,
-            Err(e) => err = Some(e),
+            Ok(info) => di = info,
+            Err(error) => err = Some(error),
         }
 
         if !host.is_cicd() && !host.is_erasure_sd() {
@@ -235,7 +235,7 @@ pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Resul
     }
 
     match err {
-        Some(e) => Err(disk_info_err(e)),
+        Some(error) => Err(disk_info_err(error)),
         None => Ok((di, root_drive)),
     }
 }
@@ -243,23 +243,19 @@ pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Resul
 impl XlStorage {
     // Implements stringer compatible interface.
     pub fn string(&self) -> String {
-        let s = self;
-        s.drive_path.clone()
+        self.drive_path.clone()
     }
 
     pub fn hostname(&self) -> String {
-        let s = self;
-        s.endpoint.host.clone()
+        self.endpoint.host.clone()
     }
 
     pub fn endpoint(&self) -> Endpoint {
-        let s = self;
-        s.endpoint.clone()
+        self.endpoint.clone()
     }
 
     pub fn close(&self) -> Result<()> {
-        let s = self;
-        (s.immediate_purge_cancel).cancel();
+        (self.immediate_purge_cancel).cancel();
         Ok(())
     }
 
@@ -277,15 +273,13 @@ impl XlStorage {
 
     // Retrieve location indexes.
     pub fn get_disk_loc(&self) -> (isize, isize, isize) {
-        let s = self;
-        (s.endpoint.pool_idx as isize, s.endpoint.set_idx as isize, s.endpoint.disk_idx as isize)
+        (self.endpoint.pool_idx as isize, self.endpoint.set_idx as isize, self.endpoint.disk_idx as isize)
     }
 
     pub fn healing(&self) -> Option<HealingTracker> {
-        let s = self;
-        let healing_file = path_join(&[&s.drive_path, s.sys.meta(), BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]);
-        let b = match std::fs::read(&healing_file) {
-            Ok(b) => b,
+        let healing_file = path_join(&[&self.drive_path, self.sys.meta(), BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]);
+        let bytes = match std::fs::read(&healing_file) {
+            Ok(bytes) => bytes,
             Err(err) => {
                 let err: Error = err.into();
                 if !os_is_not_exist(&err) {
@@ -294,22 +288,21 @@ impl XlStorage {
                 return None;
             }
         };
-        if b.is_empty() {
+        if bytes.is_empty() {
             internal_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{healing_file} is empty")), &[]);
             // 'healing.bin' might be truncated
             return None;
         }
-        let mut h = new_healing_tracker();
-        let r = h.unmarshal_msg(&b);
-        internal_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
-        Some(h)
+        let mut tracker = new_healing_tracker();
+        let result = tracker.unmarshal_msg(&bytes);
+        internal_log_if(&GLOBAL_CONTEXT, result.as_ref().err(), &[]);
+        Some(tracker)
     }
 
     // checkODirectDiskSupport asks the disk to write some data
     // with O_DIRECT support, return an error if any and return
     // StorageError::UnsupportedDisk if there is no O_DIRECT support
     pub(crate) fn check_o_direct_disk_support(&self, fs_type: &str) -> Result<()> {
-        let s = self;
         // We know XFS already supports O_DIRECT no need to check.
         if fs_type == "XFS" {
             return Ok(());
@@ -319,17 +312,17 @@ impl XlStorage {
 
         // Check if backend is writable and supports O_DIRECT
         let uuid = must_get_uuid();
-        let file_path = path_join(&[&s.drive_path, s.sys.trash(), &(".writable-check-".to_string() + &uuid + ".tmp")]);
+        let file_path = path_join(&[&self.drive_path, self.sys.trash(), &(".writable-check-".to_string() + &uuid + ".tmp")]);
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.
-        let _ = make_all_directories(&*s.host, &pathx::dir(&file_path), FileMode(0o777), &s.drive_path); // don't need to fail here
+        let _ = make_all_directories(&*self.host, &pathx::dir(&file_path), FileMode(0o777), &self.drive_path); // don't need to fail here
 
-        let mut w = s.open_file_direct(&file_path, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
+        let mut w = self.open_file_direct(&file_path, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
         let mut err = std::io::Write::write_all(&mut w, &ALIGNED_BUF).map_err(Error::from);
         let _ = fsops::close(w);
-        if let Err(e) = &err
-            && is_sys_err_invalid_arg(e) {
+        if let Err(error) = &err
+            && is_sys_err_invalid_arg(error) {
                 err = Err(StorageError::UnsupportedDisk.into());
             }
         err
@@ -337,21 +330,20 @@ impl XlStorage {
 
     // readsMetadata and returns disk mTime information for xl.meta
     pub(crate) fn read_metadata_with_dm_time(&self, ctx: &Ctx, item_path: &str) -> Result<(Vec<u8>, Timestamp)> {
-        let s = self;
         if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
         check_path_length(item_path)?;
 
-        let mut f = open_file(&*s.host, item_path, READ_MODE, FileMode(0o666))?;
+        let mut f = open_file(&*self.host, item_path, READ_MODE, FileMode(0o666))?;
         // defer f.Close()
         let stat = f.metadata()?;
         if stat.is_dir() {
             return Err(anyhow::Error::from(std::io::Error::from_raw_os_error(libc::EISDIR)).context(format!("open {item_path}")));
         }
         let buffer = match read_xl_meta_no_data(&mut f, stat.len() as i64) {
-            Ok(b) => b,
+            Ok(bytes) => bytes,
             Err(err) => {
                 return Err(anyhow!("{err} -> {item_path}"));
             }
@@ -360,11 +352,10 @@ impl XlStorage {
     }
 
     pub async fn read_metadata(&self, ctx: &Ctx, item_path: &str) -> Result<Vec<u8>> {
-        let s = self;
         let item_path = item_path.to_string();
-        let max_timeout = s.host.drive_max_timeout();
+        let max_timeout = self.host.drive_max_timeout();
         with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
-            let (buffer, _) = s.read_metadata_with_dm_time(&ctx, &item_path)?;
+            let (buffer, _) = self.read_metadata_with_dm_time(&ctx, &item_path)?;
             Ok(buffer)
         }).await
     }
@@ -378,7 +369,7 @@ where
     Fut: std::future::Future<Output = Result<V>>,
 {
     match tokio::time::timeout(timeout, work(ctx.clone())).await {
-        Ok(r) => r,
+        Ok(result) => result,
         Err(_) => Err(anyhow!("context deadline exceeded")),
     }
 }

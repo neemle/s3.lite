@@ -54,7 +54,7 @@ impl MetacacheReader {
         while n < 0 || res.len() < n as usize {
             match self.read_name_skipping_metadata() {
                 Ok(name) => res.push(name),
-                Err(e) => return (res, Some(e)),
+                Err(error) => return (res, Some(error)),
             }
         }
         (res, None)
@@ -145,17 +145,17 @@ struct BlockPipeline {
 impl BlockPipeline {
     async fn run(mut self, mut r#in: Receiver<MetaCacheEntry>, block_entries: usize) {
         let mut n: usize = 0;
-        while let Some(o) = r#in.recv().await {
-            if o.name.is_empty() || self.stream_err.lock().unwrap().is_some() {
+        while let Some(entry) = r#in.recv().await {
+            if entry.name.is_empty() || self.stream_err.lock().unwrap().is_some() {
                 continue;
             }
             if self.current.first == "" {
-                self.current.first = o.name.clone();
+                self.current.first = entry.name.clone();
             }
 
             n = self.cut_if_full(n, block_entries).await + 1;
 
-            self.append(o).await;
+            self.append(entry).await;
         }
         if n > 0 || self.current.n == 0 {
             self.current.eos = true;
@@ -175,11 +175,11 @@ impl BlockPipeline {
     }
 
     // append writes the entry to the current block.
-    async fn append(&mut self, o: MetaCacheEntry) {
-        let name = o.name.clone();
-        let e = self.block.write(vec![o]).await.err();
-        let failed = e.is_some();
-        *self.stream_err.lock().unwrap() = e;
+    async fn append(&mut self, entry: MetaCacheEntry) {
+        let name = entry.name.clone();
+        let error = self.block.write(vec![entry]).await.err();
+        let failed = error.is_some();
+        *self.stream_err.lock().unwrap() = error;
         if !failed {
             self.current.last = name;
         }
@@ -209,9 +209,9 @@ impl MetacacheBlockWriter {
         if let Some(wg) = self.wg.take() {
             let _ = wg.await;
         }
-        let e = self.stream_err.lock().unwrap().take();
-        match e {
-            Some(e) => Err(e),
+        let error = self.stream_err.lock().unwrap().take();
+        match error {
+            Some(error) => Err(error),
             None => Ok(()),
         }
     }
@@ -234,37 +234,34 @@ pub struct MetacacheBlock {
 
 impl MetacacheBlock {
     pub fn header_kv(&self) -> Option<HashMap<String, String>> {
-        let b = self;
-        let v = match serde_json::to_string(b) {
-            Ok(v) => v,
+        let json = match serde_json::to_string(self) {
+            Ok(json) => json,
             Err(error) => {
                 bug_log_if(&Ctx::background(), Some(&error.into()), &[]); // Unlikely
                 return None;
             }
         };
-        let mut m = HashMap::new();
-        m.insert(format!("{}-metacache-part-{}", RESERVED_METADATA_PREFIX_LOWER, b.n), v);
-        Some(m)
+        let mut map = HashMap::new();
+        map.insert(format!("{}-metacache-part-{}", RESERVED_METADATA_PREFIX_LOWER, self.n), json);
+        Some(map)
     }
 
     // pastPrefix returns true if the given prefix is before start of the block.
     pub fn past_prefix(&self, prefix: &str) -> bool {
-        let b = self;
-        if prefix == "" || b.first.starts_with(prefix) {
+        if prefix == "" || self.first.starts_with(prefix) {
             return false;
         }
         // We have checked if prefix matches, so we can do direct compare.
-        b.first.as_str() > prefix
+        self.first.as_str() > prefix
     }
 
     // endedPrefix returns true if the given prefix ends within the block.
     pub fn ended_prefix(&self, prefix: &str) -> bool {
-        let b = self;
-        if prefix == "" || b.last.starts_with(prefix) {
+        if prefix == "" || self.last.starts_with(prefix) {
             return false;
         }
 
         // We have checked if prefix matches, so we can do direct compare.
-        b.last.as_str() > prefix
+        self.last.as_str() > prefix
     }
 }

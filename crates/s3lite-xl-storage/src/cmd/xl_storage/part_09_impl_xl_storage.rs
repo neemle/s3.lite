@@ -9,8 +9,7 @@ impl XlStorage {
 
     // CheckParts check if path has necessary parts available.
     pub async fn check_parts(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
-        let s = self;
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         check_path_length(&path_join(&[&volume_dir, path]))?;
 
@@ -26,14 +25,14 @@ impl XlStorage {
         };
 
         for (i, part) in file_info.parts.iter().enumerate() {
-            response.results[i] = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |_ctx| async {
-                Ok(s.check_part(&PartCheck {
+            response.results[i] = with_deadline_borrowed(ctx, self.host.drive_max_timeout(), |_ctx| async {
+                Ok(self.check_part(&PartCheck {
                     volume_dir: &volume_dir,
                     path,
                     data_dir: &file_info.data_dir,
                     part_num: part.number as isize,
                     expected_size: file_info.erasure.shard_file_size(part.size),
-                    skip_access_check: s.skip_access_checks(volume),
+                    skip_access_check: self.skip_access_checks(volume),
                 }))
             }).await?;
         }
@@ -47,7 +46,6 @@ impl XlStorage {
     // with files in it. Returns nil for a non-empty directory even when
     // recursive is set to false.
     pub(crate) async fn delete_file(&self, base_path: &str, delete_path: &str, recursive: bool, immediate: bool) -> Result<()> {
-        let s = self;
         if base_path == "" || delete_path == "" {
             return Ok(());
         }
@@ -58,8 +56,8 @@ impl XlStorage {
             return Ok(());
         }
 
-        let r = if recursive { s.move_to_trash(delete_path, true, immediate).await } else { remove_entries(&*s.host, delete_path) };
-        if let Err(error) = r {
+        let result = if recursive { self.move_to_trash(delete_path, true, immediate).await } else { remove_entries(&*self.host, delete_path) };
+        if let Err(error) = result {
             return delete_file_error(error, delete_path);
         }
 
@@ -68,7 +66,7 @@ impl XlStorage {
         // removes only an empty directory: a concurrent writer can have
         // replaced the parent with a file, for example the xl.meta of an
         // object whose name is that parent path, and it must stay.
-        let _ = Box::pin(s.delete_file(base_path, &(pathx::dir(&pathx::clean(delete_path)) + SLASH_SEPARATOR), false, false)).await;
+        let _ = Box::pin(self.delete_file(base_path, &(pathx::dir(&pathx::clean(delete_path)) + SLASH_SEPARATOR), false, false)).await;
 
         Ok(())
     }
@@ -79,11 +77,10 @@ impl XlStorage {
     // please use Delete() instead. This API is meant as
     // an optimization for Multipart operations.
     pub async fn delete_bulk(&self, _ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
-        let s = self;
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
+        self.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
         for fp in paths.iter() {
             // Following code is needed so that we retain SlashSeparator suffix if any in
@@ -91,7 +88,7 @@ impl XlStorage {
             let file_path = path_join(&[&volume_dir, fp]);
             check_path_length(&file_path)?;
 
-            s.move_to_trash(&file_path, false, false).await?;
+            self.move_to_trash(&file_path, false, false).await?;
         }
 
         Ok(())
@@ -99,11 +96,10 @@ impl XlStorage {
 
     // Delete - delete a file at path.
     pub async fn delete(&self, _ctx: &Ctx, volume: &str, path: &str, delete_opts: DeleteOptions) -> Result<()> {
-        let s = self;
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
+        self.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
         // Following code is needed so that we retain SlashSeparator suffix if any in
         // path argument.
@@ -111,7 +107,7 @@ impl XlStorage {
         check_path_length(&file_path)?;
 
         // Delete file and delete parent directory as well if it's empty.
-        s.delete_file(&volume_dir, &file_path, delete_opts.recursive, delete_opts.immediate).await
+        self.delete_file(&volume_dir, &file_path, delete_opts.recursive, delete_opts.immediate).await
     }
 }
 

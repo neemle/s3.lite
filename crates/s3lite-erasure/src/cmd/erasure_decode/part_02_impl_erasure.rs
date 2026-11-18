@@ -26,10 +26,10 @@ impl Erasure {
             reader.prefer_readers(prefer);
         }
         // defer reader.Done() -- see do_decode wrapper below
-        let r = self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await;
+        let result = self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await;
         reader.done();
-        match r {
-            Err(e) => e,
+        match result {
+            Err(error) => error,
             Ok((bytes_written, derr)) => {
                 if bytes_written != length {
                     return (bytes_written, Some(StorageError::LessData.into()));
@@ -52,8 +52,8 @@ impl Erasure {
                 break;
             }
 
-            let (b, err) = reader.read_into(bufs).await;
-            bufs = b;
+            let (buffers, err) = reader.read_into(bufs).await;
+            bufs = buffers;
             if !bufs.is_empty() {
                 // Set only if there are be enough data for reconstruction.
                 // and only for expected errors, also set once.
@@ -89,9 +89,9 @@ impl Erasure {
         if nreaders == prefer.len() {
             reader.prefer_readers(prefer);
         }
-        let r = self.heal_blocks(ctx, writers, &mut reader, total_length).await;
+        let result = self.heal_blocks(ctx, writers, &mut reader, total_length).await;
         reader.done();
-        r
+        result
     }
 
     // The block loop of Heal: the first healable error is returned once every block is written.
@@ -106,8 +106,8 @@ impl Erasure {
         let mut bufs: Vec<Vec<u8>> = Vec::new();
         let mut block = start_block;
         while block < end_block {
-            let (b, err) = reader.read_into(bufs).await;
-            bufs = b;
+            let (buffers, err) = reader.read_into(bufs).await;
+            bufs = buffers;
             if !bufs.is_empty() {
                 remember_healable(&mut derr, err);
             } else if let Some(err) = err {
@@ -119,7 +119,7 @@ impl Erasure {
             block += 1;
         }
         match derr {
-            Some(e) => Err(e),
+            Some(error) => Err(error),
             None => Ok(()),
         }
     }
@@ -189,7 +189,7 @@ async fn write_healed_blocks(ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, 
         errs: (0..nw).map(|_| None).collect(),
     };
 
-    let r = w.write_from(ctx, bufs).await;
+    let result = w.write_from(ctx, bufs).await;
     *writers = std::mem::take(&mut w.writers); // writers slice is shared with the caller in Go
-    r
+    result
 }

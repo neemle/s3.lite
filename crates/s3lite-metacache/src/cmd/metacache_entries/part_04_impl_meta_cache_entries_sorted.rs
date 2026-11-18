@@ -11,20 +11,20 @@ impl MetaCacheEntriesSorted {
         let mut merged: MetaCacheEntries = MetaCacheEntries(Vec::with_capacity(self.len() + other.len()));
         let a_owned: Vec<MetaCacheEntry> = self.entries().0.clone();
         let b_owned: Vec<MetaCacheEntry> = other.entries().0.clone();
-        let mut a: &[MetaCacheEntry] = &a_owned;
-        let mut b: &[MetaCacheEntry] = &b_owned;
-        while !a.is_empty() && !b.is_empty() {
-            if a[0].name == b[0].name && a[0].metadata == b[0].metadata {
+        let mut left: &[MetaCacheEntry] = &a_owned;
+        let mut right: &[MetaCacheEntry] = &b_owned;
+        while !left.is_empty() && !right.is_empty() {
+            if left[0].name == right[0].name && left[0].metadata == right[0].metadata {
                 // Same, discard one.
-                merged.push(a[0].clone());
-                a = &a[1..];
-                b = &b[1..];
-            } else if a[0].name < b[0].name {
-                merged.push(a[0].clone());
-                a = &a[1..];
+                merged.push(left[0].clone());
+                left = &left[1..];
+                right = &right[1..];
+            } else if left[0].name < right[0].name {
+                merged.push(left[0].clone());
+                left = &left[1..];
             } else {
-                merged.push(b[0].clone());
-                b = &b[1..];
+                merged.push(right[0].clone());
+                right = &right[1..];
             }
             if limit > 0 && merged.len() >= limit as usize {
                 break;
@@ -32,10 +32,10 @@ impl MetaCacheEntriesSorted {
         }
         // Append anything left.
         if limit < 0 || merged.len() < limit as usize {
-            merged.extend_from_slice(a);
-            merged.extend_from_slice(b);
+            merged.extend_from_slice(left);
+            merged.extend_from_slice(right);
         }
-        self.o = merged;
+        self.entries = merged;
     }
 
     // filterPrefix will filter m to only contain entries with the specified prefix.
@@ -44,9 +44,9 @@ impl MetaCacheEntriesSorted {
             return;
         }
         self.forward_to(text);
-        for i in 0..self.o.len() {
-            if !self.o[i].has_prefix(text) {
-                self.o.0.truncate(i);
+        for i in 0..self.entries.len() {
+            if !self.entries[i].has_prefix(text) {
+                self.entries.0.truncate(i);
                 break;
             }
         }
@@ -55,13 +55,13 @@ impl MetaCacheEntriesSorted {
     // filterObjectsOnly will remove prefix directories.
     // Order is preserved, but the underlying slice is modified.
     pub fn filter_objects_only(&mut self) {
-        self.o.0.retain(|o| !o.is_dir());
+        self.entries.0.retain(|entry| !entry.is_dir());
     }
 
     // filterPrefixesOnly will remove objects.
     // Order is preserved, but the underlying slice is modified.
     pub fn filter_prefixes_only(&mut self) {
-        self.o.0.retain(super::part_01_os_mode_dir::MetaCacheEntry::is_dir);
+        self.entries.0.retain(super::part_01_os_mode_dir::MetaCacheEntry::is_dir);
     }
 
     // filterRecursiveEntries will keep entries only with the prefix that doesn't contain separator.
@@ -71,35 +71,35 @@ impl MetaCacheEntriesSorted {
     pub fn filter_recursive_entries(&mut self, prefix: &str, separator: &str) {
         self.forward_to(prefix);
         let destination: Vec<MetaCacheEntry> = self
-            .o
+            .entries
             .0
             .iter()
-            .filter(|o| o.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
+            .filter(|entry| entry.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
             .cloned()
             .collect();
-        self.o = MetaCacheEntries(destination);
+        self.entries = MetaCacheEntries(destination);
     }
 
     // truncate the number of entries to maximum n.
     pub fn truncate(&mut self, n: usize) {
-        if self.o.len() <= n {
+        if self.entries.len() <= n {
             return;
         }
         if self.reuse {
-            for entry in &mut self.o.0[n..] {
+            for entry in &mut self.entries.0[n..] {
                 meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
-        self.o.0.truncate(n);
+        self.entries.0.truncate(n);
     }
 
     // len returns the number of objects and prefix dirs in m.
     pub fn len(&self) -> usize {
-        self.o.len()
+        self.entries.len()
     }
 
     // entries returns the underlying objects as is currently represented.
     pub fn entries(&self) -> &MetaCacheEntries {
-        &self.o
+        &self.entries
     }
 }

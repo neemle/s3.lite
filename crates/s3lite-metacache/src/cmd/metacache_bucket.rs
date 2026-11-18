@@ -75,38 +75,38 @@ impl BucketMetacache {
     // If none can be found a new is created with the provided ID.
     // NOTE: the Go `if b == nil` branch (logger.Info("bucketMetacache.findCache: nil cache for bucket %s", o.Bucket); return metacache{})
     // cannot occur with a Rust receiver.
-    pub fn find_cache(&self, o: ListPathOptions) -> Metacache {
-        if o.bucket != self.bucket {
-            logger::info("bucketMetacache.findCache: bucket %s does not match this bucket %s", &[&o.bucket, &self.bucket]);
+    pub fn find_cache(&self, options: ListPathOptions) -> Metacache {
+        if options.bucket != self.bucket {
+            logger::info("bucketMetacache.findCache: bucket %s does not match this bucket %s", &[&options.bucket, &self.bucket]);
             eprintln!("{}", std::backtrace::Backtrace::force_capture()); // debug.PrintStack()
             return Metacache::default();
         }
 
         // Grab a write lock, since we create one if we cannot find one.
-        let mut g = self.mu.write();
-        let state = &mut *g;
+        let mut guard = self.mu.write();
+        let state = &mut *guard;
 
         // Check if exists already.
-        if let Some(c) = state.caches.get(&o.id) {
-            let mut c = c.clone();
-            c.last_handout = Timestamp::now();
-            state.caches.insert(o.id.clone(), c.clone());
-            self.debugf(format!("returning existing {:?}", o.id));
-            return c;
+        if let Some(cache) = state.caches.get(&options.id) {
+            let mut cache = cache.clone();
+            cache.last_handout = Timestamp::now();
+            state.caches.insert(options.id.clone(), cache.clone());
+            self.debugf(format!("returning existing {:?}", options.id));
+            return cache;
         }
 
-        if !o.create {
+        if !options.create {
             return Metacache {
-                id: o.id.clone(),
-                bucket: o.bucket,
+                id: options.id.clone(),
+                bucket: options.bucket,
                 status: SCAN_STATE_NONE,
                 ..Default::default()
             };
         }
 
         // Create new and add.
-        let best = o.new_metacache();
-        state.caches.insert(o.id, best.clone());
+        let best = options.new_metacache();
+        state.caches.insert(options.id, best.clone());
         state.caches_root.entry(best.root.clone()).or_default().push(best.id.clone());
         state.updated = true;
         self.debugf(format!("returning new cache {}, bucket: {:?}", best.id, best.bucket));
@@ -151,28 +151,28 @@ impl BucketMetacache {
     // updateCacheEntry will update a cache.
     // Returns the updated status.
     pub fn update_cache_entry(&self, update: Metacache) -> Result<Metacache> {
-        let mut g = self.mu.write();
-        let mut existing = match g.caches.get(&update.id) {
+        let mut guard = self.mu.write();
+        let mut existing = match guard.caches.get(&update.id) {
             Some(existing) => existing.clone(),
             None => return Err(StorageError::FileNotFound.into()),
         };
         existing.update(update.clone());
-        g.caches.insert(update.id, existing.clone());
-        g.updated = true;
+        guard.caches.insert(update.id, existing.clone());
+        guard.updated = true;
         Ok(existing)
     }
 
     // cloneCaches will return a clone of all current caches.
     pub fn clone_caches(&self) -> (HashMap<String, Metacache>, HashMap<String, Vec<String>>) {
-        let g = self.mu.read();
-        let mut destination: HashMap<String, Metacache> = HashMap::with_capacity(g.caches.len());
-        for (k, v) in g.caches.iter() {
-            destination.insert(k.clone(), v.clone());
+        let guard = self.mu.read();
+        let mut destination: HashMap<String, Metacache> = HashMap::with_capacity(guard.caches.len());
+        for (k, cache) in guard.caches.iter() {
+            destination.insert(k.clone(), cache.clone());
         }
         // Copy indexes
-        let mut dst2: HashMap<String, Vec<String>> = HashMap::with_capacity(g.caches_root.len());
-        for (k, v) in g.caches_root.iter() {
-            let temporary = v.clone();
+        let mut dst2: HashMap<String, Vec<String>> = HashMap::with_capacity(guard.caches_root.len());
+        for (k, cache) in guard.caches_root.iter() {
+            let temporary = cache.clone();
             dst2.insert(k.clone(), temporary);
         }
 
@@ -196,10 +196,10 @@ impl BucketMetacache {
         // Go holds mu across the whole delete; a std lock cannot be held across `.await`, so the (now empty)
         // index is installed first and the data of the old caches is deleted afterwards.
         {
-            let mut g = self.mu.write();
-            g.updated = true;
-            g.caches = HashMap::with_capacity(10);
-            g.caches_root = HashMap::with_capacity(10);
+            let mut guard = self.mu.write();
+            guard.updated = true;
+            guard.caches = HashMap::with_capacity(10);
+            guard.caches_root = HashMap::with_capacity(10);
         }
         // Delete all.
         self.host.delete_all(&ctx, self.host.sys_dirs().meta(), &metacache_prefix_for_id(&self.bucket, SLASH_PATH_SEPARATOR)).await;
@@ -207,25 +207,25 @@ impl BucketMetacache {
 
     // deleteCache will delete a specific cache and all files related to it across the cluster.
     pub async fn delete_cache(&self, id: &str) {
-        let c = self.unregister_cache(id);
-        if let Some(c) = c {
-            c.delete(&Ctx::background(), &*self.host).await;
+        let cache = self.unregister_cache(id);
+        if let Some(cache) = cache {
+            cache.delete(&Ctx::background(), &*self.host).await;
         }
     }
 
     // unregisterCache removes the cache from the index and returns it.
     fn unregister_cache(&self, id: &str) -> Option<Metacache> {
-        let mut g = self.mu.write();
-        let c = g.caches.get(id).cloned()?;
+        let mut guard = self.mu.write();
+        let cache = guard.caches.get(id).cloned()?;
         // Delete from root map.
-        let mut list = g.caches_root.get(&c.root).cloned().unwrap_or_default();
+        let mut list = guard.caches_root.get(&cache.root).cloned().unwrap_or_default();
         if let Some(pos) = list.iter().position(|cached| cached.as_str() == id) {
             list.remove(pos);
         }
-        g.caches_root.insert(c.root.clone(), list);
-        g.caches.remove(id);
-        g.updated = true;
-        Some(c)
+        guard.caches_root.insert(cache.root.clone(), list);
+        guard.caches.remove(id);
+        guard.updated = true;
+        Some(cache)
     }
 }
 
@@ -240,7 +240,7 @@ fn remove_overflowing_caches(caches: &HashMap<String, Metacache>, remove: &mut H
         return;
     }
     // Sort oldest last...
-    remain_caches.sort_by_key(|a| a.last_handout);
+    remain_caches.sort_by_key(|cache| cache.last_handout);
     // Keep first metacacheMaxEntries...
     for cache in remain_caches[METACACHE_MAX_ENTRIES as usize..].iter() {
         // time.Since(cache.lastHandout) > metacacheMaxClientWait

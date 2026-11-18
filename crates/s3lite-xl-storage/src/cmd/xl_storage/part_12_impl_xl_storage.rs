@@ -12,14 +12,13 @@ impl XlStorage {
     // and delete any data directories and inline data that isn't referenced in metadata.
     // Metadata itself is not modified, only inline data.
     pub async fn clean_abandoned_data(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
-        let s = self;
         if volume == "" || path == "" {
             return Ok(()); // Ignore
         }
 
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
         let meta_path = pathx::join(&[abandoned_base_dir(&volume_dir, path).as_str(), XL_STORAGE_FORMAT_FILE]);
-        let buffer = s.read_all_data(ctx, volume, &volume_dir, &meta_path).await?;
+        let buffer = self.read_all_data(ctx, volume, &volume_dir, &meta_path).await?;
         // defer metaDataPoolPut(buf)
 
         if !is_xl2_v1_format(&buffer) {
@@ -27,7 +26,7 @@ impl XlStorage {
         }
         let mut xl = XlMetaV2::with_settings(self.host.xl_meta_settings());
         xl.load_or_convert(&buffer)?;
-        let want_dirs = s.delete_stray_data_dirs(ctx, &volume_dir, path, &xl).await?;
+        let want_dirs = self.delete_stray_data_dirs(ctx, &volume_dir, path, &xl).await?;
 
         // Do the same for inline data
         let stale_inline = stale_inline_entries(&xl, &want_dirs)?;
@@ -43,10 +42,10 @@ impl XlStorage {
             && let Ok(new_buf) = xl.append_to(meta_data_pool_get()) {
                 // defer metaDataPoolPut(newBuf)
                 // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
-                let r = s.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await;
+                let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await;
                 meta_data_pool_put(new_buf);
                 meta_data_pool_put(buffer);
-                return r;
+                return result;
             }
         meta_data_pool_put(buffer);
         Ok(())
@@ -55,10 +54,9 @@ impl XlStorage {
     /// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
     /// returns the data directories the metadata does reference.
     async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, xl: &XlMetaV2) -> Result<Vec<String>> {
-        let s = self;
         let base_dir = abandoned_base_dir(volume_dir, path);
         let mut found_dirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
-        read_dir_fn(&*s.host, &base_dir, |name: String, typ: FileMode| -> Result<()> {
+        read_dir_fn(&*self.host, &base_dir, |name: String, typ: FileMode| -> Result<()> {
             if !typ.is_dir() {
                 return Ok(());
             }
@@ -80,7 +78,7 @@ impl XlStorage {
         // Do not abort on context errors.
         for directory in found_dirs.iter() {
             let to_remove = path_join(&[volume_dir, path, &(directory.clone() + SLASH_SEPARATOR)]);
-            let error = s.delete_file(volume_dir, &to_remove, true, true).await;
+            let error = self.delete_file(volume_dir, &to_remove, true, true).await;
             disk_health_check_ok(ctx, error.as_ref().err());
             error?;
         }

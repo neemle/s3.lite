@@ -6,7 +6,7 @@ use super::*;
 
 impl MetacacheMsgpReader {
     pub fn read_byte(&mut self) -> Result<u8> {
-        rmp::decode::read_int::<u8, _>(&mut self.r).map_err(|e| match e {
+        rmp::decode::read_int::<u8, _>(&mut self.reader).map_err(|error| match error {
             rmp::decode::NumValueReadError::InvalidMarkerRead(ioe) | rmp::decode::NumValueReadError::InvalidDataRead(ioe) => mcs_io_err(&ioe),
             other => anyhow!("{other:?}"),
         })
@@ -14,9 +14,9 @@ impl MetacacheMsgpReader {
 
     // ReadBool returns (value, err) like msgp.
     pub fn read_bool(&mut self) -> (bool, Option<Error>) {
-        match rmp::decode::read_bool(&mut self.r) {
-            Ok(v) => (v, None),
-            Err(e) => (false, Some(mcs_vre(e))),
+        match rmp::decode::read_bool(&mut self.reader) {
+            Ok(value) => (value, None),
+            Err(error) => (false, Some(mcs_vre(error))),
         }
     }
 
@@ -38,9 +38,9 @@ impl MetacacheMsgpReader {
             let step = left.min(STEP);
             let start = buffer.len();
             buffer.resize(start + step, 0);
-            if let Err(e) = self.r.read_exact(&mut buffer[start..]) {
+            if let Err(error) = self.reader.read_exact(&mut buffer[start..]) {
                 buffer.clear();
-                return Err(mcs_io_err(&e));
+                return Err(mcs_io_err(&error));
             }
             left -= step;
         }
@@ -48,29 +48,29 @@ impl MetacacheMsgpReader {
     }
 
     pub fn read_string_header(&mut self) -> Result<u32> {
-        rmp::decode::read_str_len(&mut self.r).map_err(mcs_vre)
+        rmp::decode::read_str_len(&mut self.reader).map_err(mcs_vre)
     }
 
     // ReadBytes reads a binary blob, appending to (reusing) the scratch buffer.
     pub fn read_bytes(&mut self, scratch: Vec<u8>) -> (Vec<u8>, Option<Error>) {
         let mut scratch = scratch;
         scratch.clear();
-        let size = match rmp::decode::read_bin_len(&mut self.r) {
+        let size = match rmp::decode::read_bin_len(&mut self.reader) {
             Ok(size) => size,
-            Err(e) => return (scratch, Some(mcs_vre(e))),
+            Err(error) => return (scratch, Some(mcs_vre(error))),
         };
-        if let Err(e) = self.r_read_full_capped(&mut scratch, size as usize) {
-            return (scratch, Some(e));
+        if let Err(error) = self.r_read_full_capped(&mut scratch, size as usize) {
+            return (scratch, Some(error));
         }
         (scratch, None)
     }
 
     // Skip skips the next msgpack object.
     pub fn skip(&mut self) -> Result<()> {
-        match rmpv::decode::read_value(&mut self.r) {
+        match rmpv::decode::read_value(&mut self.reader) {
             Ok(_) => Ok(()),
             Err(rmpv::decode::Error::InvalidMarkerRead(ioe)) | Err(rmpv::decode::Error::InvalidDataRead(ioe)) => Err(mcs_io_err(&ioe)),
-            Err(e) => Err(anyhow!(e.to_string())),
+            Err(error) => Err(anyhow!(error.to_string())),
         }
     }
 
@@ -94,9 +94,9 @@ pub struct MetacacheReader {
 // newMetacacheReader creates a new cache reader.
 // Nothing will be read from the stream yet.
 // TODO(port): Go takes io.Reader; a blocking std::io::Read is used here (wrap async readers in SyncIoBridge).
-pub fn new_metacache_reader(r: Box<dyn Read + Send>) -> MetacacheReader {
-    let dec = new_s2_stream_reader(r);
-    let mr = MetacacheMsgpReader { r: dec };
+pub fn new_metacache_reader(reader: Box<dyn Read + Send>) -> MetacacheReader {
+    let dec = new_s2_stream_reader(reader);
+    let mr = MetacacheMsgpReader { reader: dec };
     MetacacheReader {
         mr: mr,
         closer: Some(Box::new(move || {

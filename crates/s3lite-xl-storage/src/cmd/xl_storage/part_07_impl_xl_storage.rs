@@ -12,11 +12,10 @@ impl XlStorage {
     // for all objects less than `32KiB` this call returns data as well
     // along with metadata.
     pub async fn read_version(&self, ctx: &Ctx, loc: &VersionLoc, options: ReadOptions) -> Result<FileInfo> {
-        let s = self;
         let (volume, path, version_id) = (loc.path.volume.as_str(), loc.path.path.as_str(), loc.version_id.as_str());
-        s.check_orig_volume(&loc.origvolume)?;
+        self.check_orig_volume(&loc.origvolume)?;
 
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         // Validate file path length, before reading.
         let file_path = path_join(&[&volume_dir, path]);
@@ -24,8 +23,8 @@ impl XlStorage {
 
         let read_data = options.read_data;
 
-        let buffer = match s.read_raw(ctx, &VolumeFile { volume, volume_dir: &volume_dir, file_path: &file_path }, read_data) {
-            Ok((b, _)) => b,
+        let buffer = match self.read_raw(ctx, &VolumeFile { volume, volume_dir: &volume_dir, file_path: &file_path }, read_data) {
+            Ok((bytes, _)) => bytes,
             Err(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) && version_id != "" => {
                 return Err(StorageError::FileVersionNotFound.into());
             }
@@ -45,9 +44,9 @@ impl XlStorage {
 
         // Delete markers have no payload. In particular, do not manufacture an
         // inline-data metadata key when healing their zero-size FileInfo.
-        if read_data && !file_info.deleted && !s.inline_data_settled(&mut file_info, &volume_dir, path)
-            && let Some(data_path) = s.small_part_path(&file_info, &volume_dir, path) {
-                file_info.data = Some(s.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
+        if read_data && !file_info.deleted && !self.inline_data_settled(&mut file_info, &volume_dir, path)
+            && let Some(data_path) = self.small_part_path(&file_info, &volume_dir, path) {
+                file_info.data = Some(self.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
             }
 
         Ok(file_info)
@@ -120,7 +119,6 @@ impl XlStorage {
     }
 
     pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<(Vec<u8>, Timestamp)> {
-        let s = self;
         if file_path == "" {
             return Err(StorageError::FileNotFound.into());
         }
@@ -129,8 +127,8 @@ impl XlStorage {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let mut f = open_file(&*s.host, file_path, READ_MODE, FileMode(0o666))
-            .map_err(|err| s.read_open_error(err, volume, volume_dir, file_path))?;
+        let mut f = open_file(&*self.host, file_path, READ_MODE, FileMode(0o666))
+            .map_err(|err| self.read_open_error(err, volume, volume_dir, file_path))?;
         // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
@@ -152,10 +150,10 @@ impl XlStorage {
         }
 
         // Read file...
-        let r = std::io::Read::read_exact(&mut f, &mut buffer);
+        let result = std::io::Read::read_exact(&mut f, &mut buffer);
 
-        if let Some(e) = os_err_to_file_err(r.err().map(Error::from)) {
-            return Err(e);
+        if let Some(error) = os_err_to_file_err(result.err().map(Error::from)) {
+            return Err(error);
         }
         Ok((buffer, mod_time(&stat)))
     }
@@ -191,25 +189,24 @@ impl XlStorage {
 
     // ReadAll is a raw call, reads content at any path and returns the buffer.
     pub async fn read_all(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<Vec<u8>> {
-        let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == s.sys.meta() && path == FORMAT_CONFIG_FILE {
+        if volume == self.sys.meta() && path == FORMAT_CONFIG_FILE {
             let format_data = {
-                let g = s.r_lock();
-                g.format_data.clone()
+                let guard = self.r_lock();
+                guard.format_data.clone()
             };
             if !format_data.is_empty() {
                 return Ok(format_data);
             }
         }
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         // Validate file path length, before reading.
         let file_path = path_join(&[&volume_dir, path]);
         check_path_length(&file_path)?;
 
-        s.read_all_data(ctx, volume, &volume_dir, &file_path).await
+        self.read_all_data(ctx, volume, &volume_dir, &file_path).await
     }
 
     // ReadFile reads exactly len(buf) bytes into buf. It returns the
@@ -225,17 +222,16 @@ impl XlStorage {
     //
     // Additionally ReadFile also starts reading from an offset. ReadFile
     // semantics are same as io.ReadFull.
-    pub async fn read_file(&self, _ctx: &Ctx, p: &StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        let s = self;
-        let (volume, path, offset, buffer) = (p.volume.as_str(), p.path.as_str(), destination.offset, destination.buf);
+    pub async fn read_file(&self, _ctx: &Ctx, target: &StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+        let (volume, path, offset, buffer) = (target.volume.as_str(), target.path.as_str(), destination.offset, destination.buf);
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.check_volume_access(volume, &volume_dir, StorageError::FileAccessDenied)?;
+        self.check_volume_access(volume, &volume_dir, StorageError::FileAccessDenied)?;
 
         // Validate effective path length before reading.
         let file_path = path_join(&[&volume_dir, path]);
@@ -243,7 +239,7 @@ impl XlStorage {
 
         // Open the file for reading.
         // Close the file descriptor: defer file.Close() -- closed on drop
-        let file = open_file(&*s.host, &file_path, READ_MODE, FileMode(0o666)).map_err(read_file_open_error)?;
+        let file = open_file(&*self.host, &file_path, READ_MODE, FileMode(0o666)).map_err(read_file_open_error)?;
 
         let state = file.metadata()?;
 
@@ -264,8 +260,7 @@ impl XlStorage {
     }
 
     pub(crate) fn open_file_direct(&self, path: &str, mode: i32) -> Result<std::fs::File> {
-        let s = self;
-        match open_file_direct_io(&*s.host, path, mode, FileMode(0o666)) {
+        match open_file_direct_io(&*self.host, path, mode, FileMode(0o666)) {
             Err(error) => {
                 if is_sys_err_invalid_arg(&error) {
                     return Err(StorageError::UnsupportedDisk.into());
@@ -286,18 +281,16 @@ impl XlStorage {
     }
 
     pub(crate) fn open_file_sync(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
-        let s = self;
-        s.open_file(file_path, mode | WRITE_MODE, skip_parent)
+        self.open_file(file_path, mode | WRITE_MODE, skip_parent)
     }
 
     pub(crate) fn open_file(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
-        let s = self;
         let mut skip_parent = skip_parent.to_string();
         if skip_parent == "" {
-            skip_parent = s.drive_path.clone();
+            skip_parent = self.drive_path.clone();
         }
         // Create top level directories if they don't exist, then open the file.
-        match open_file_all(&*s.host, file_path, mode, false, &skip_parent) {
+        match open_file_all(&*self.host, file_path, mode, false, &skip_parent) {
             Err(error) => {
                 // File path cannot be verified since one of the parents is a file.
                 if is_sys_err_is_dir(&error) {
@@ -348,19 +341,19 @@ fn read_unsized_file(f: &mut std::fs::File) -> Result<(Vec<u8>, Timestamp)> {
     let mut all = Vec::new();
     match std::io::Read::read_to_end(f, &mut all) {
         Ok(_) => Ok((all, Timestamp::default())),
-        Err(e) => Err(os_err_to_file_err(Some(Error::from(e))).unwrap()),
+        Err(error) => Err(os_err_to_file_err(Some(Error::from(error))).unwrap()),
     }
 }
 
 /// readVerified reads `buffer` at `offset` of `file` while hashing the whole file; a mismatch of the sum is bitrot.
 fn read_verified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
-    let mut h = verifier.algorithm.new();
-    std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut h)?;
+    let mut hasher = verifier.algorithm.new();
+    std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut hasher)?;
     std::io::Read::read_exact(&mut file, buffer)?;
-    h.write_from(buffer)?;
-    std::io::copy(&mut file, &mut h)?;
+    hasher.write_from(buffer)?;
+    std::io::copy(&mut file, &mut hasher)?;
 
-    if h.sum(&[]) != verifier.sum {
+    if hasher.sum(&[]) != verifier.sum {
         return Err(StorageError::FileCorrupt.into());
     }
 

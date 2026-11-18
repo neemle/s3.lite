@@ -24,9 +24,9 @@ pub enum ShardError {
 }
 
 impl From<reed_solomon_erasure::Error> for ShardError {
-    fn from(e: reed_solomon_erasure::Error) -> Self {
+    fn from(error: reed_solomon_erasure::Error) -> Self {
         use reed_solomon_erasure::Error as E;
-        match e {
+        match error {
             E::IncorrectShardSize => ShardError::ShardSize,
             E::EmptyShard => ShardError::ShardNoData,
             E::TooFewShards | E::TooFewShardsPresent => ShardError::TooFewShards,
@@ -63,8 +63,8 @@ impl ShardCoder {
         let per_shard = data.len().div_ceil(self.data);
         let mut out: Vec<Vec<u8>> = data.chunks(per_shard).map(<[u8]>::to_vec).collect();
         out.resize_with(self.total, Vec::new);
-        for s in out.iter_mut() {
-            s.resize(per_shard, 0);
+        for shard in out.iter_mut() {
+            shard.resize(per_shard, 0);
         }
         Ok(out)
     }
@@ -97,33 +97,33 @@ impl ShardCoder {
         }
         check_shards(shards, true)?;
         let limit = if data_only { self.data } else { self.total };
-        if shards[..limit].iter().all(|s| !s.is_empty()) {
+        if shards[..limit].iter().all(|shard| !shard.is_empty()) {
             return Ok(());
         }
         let Some(rs) = &self.rs else { return Err(ShardError::TooFewShards) };
-        if shards.iter().filter(|s| !s.is_empty()).count() < self.data {
+        if shards.iter().filter(|shard| !shard.is_empty()).count() < self.data {
             return Err(ShardError::TooFewShards);
         }
-        let mut opt: Vec<Option<Vec<u8>>> = shards.iter_mut().map(|s| Some(std::mem::take(s)).filter(|v| !v.is_empty())).collect();
-        let r = if data_only { rs.reconstruct_data(&mut opt) } else { rs.reconstruct(&mut opt) };
+        let mut opt: Vec<Option<Vec<u8>>> = shards.iter_mut().map(|shard| Some(std::mem::take(shard)).filter(|taken| !taken.is_empty())).collect();
+        let result = if data_only { rs.reconstruct_data(&mut opt) } else { rs.reconstruct(&mut opt) };
         for (slot, shard) in shards.iter_mut().zip(opt) {
             *slot = shard.unwrap_or_default();
         }
-        Ok(r?)
+        Ok(result?)
     }
 }
 
 // All non-empty shards must have the same size; empty ones are only allowed when `empty_ok`.
 fn check_shards(shards: &[Vec<u8>], empty_ok: bool) -> Result<(), ShardError> {
     let mut size = 0usize;
-    for s in shards {
-        if s.is_empty() {
+    for shard in shards {
+        if shard.is_empty() {
             if !empty_ok {
                 return Err(ShardError::ShardNoData);
             }
         } else if size == 0 {
-            size = s.len();
-        } else if size != s.len() {
+            size = shard.len();
+        } else if size != shard.len() {
             return Err(ShardError::ShardSize);
         }
     }

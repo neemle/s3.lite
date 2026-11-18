@@ -12,13 +12,12 @@ impl XlStorage {
 
     // The storage error of an error of reading format.json of the drive.
     fn format_file_err(&self, err: Error) -> Error {
-        let s = self;
         // If the disk is still not initialized.
         let err = if os_is_not_exist(&err) {
-            match check_access(&*s.host, &s.drive_path) {
+            match check_access(&*self.host, &self.drive_path) {
                 // Disk is present but missing `format.json`
                 Ok(()) => return StorageError::UnformattedDisk.into(),
-                Err(e) => e,
+                Err(error) => error,
             }
         } else {
             err
@@ -34,60 +33,57 @@ impl XlStorage {
     }
 
     pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
-        let s = self;
-        lstat(&*s.host, &s.format_file).map_err(|error| s.format_file_err(error))
+        lstat(&*self.host, &self.format_file).map_err(|error| self.format_file_err(error))
     }
 
     // The drive found at (m, n) of the format must be at the place the endpoint says.
-    fn check_drive_ordering(&self, m: i32, n: i32) -> Result<()> {
-        let s = self;
-        let ep = &s.endpoint;
-        if (m as i64) == ep.set_idx && (n as i64) == ep.disk_idx {
+    fn check_drive_ordering(&self, set_index: i32, n: i32) -> Result<()> {
+        let ep = &self.endpoint;
+        if (set_index as i64) == ep.set_idx && (n as i64) == ep.disk_idx {
             return Ok(());
         }
-        let cached_disk_id = s.r_lock().disk_id.clone();
+        let cached_disk_id = self.r_lock().disk_id.clone();
         storage_log_once_if(&GLOBAL_CONTEXT,
             Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                units::ordinal(ep.pool_idx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.set_idx + 1), units::ordinal(ep.disk_idx + 1),
-                s.string(), cached_disk_id, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+                units::ordinal(ep.pool_idx + 1), units::ordinal(set_index + 1), units::ordinal(n + 1), units::ordinal(ep.set_idx + 1), units::ordinal(ep.disk_idx + 1),
+                self.string(), cached_disk_id, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
         Err(StorageError::InconsistentDisk.into())
     }
 
     // GetDiskID - returns the cached disk uuid
     pub fn get_disk_id(&self) -> Result<String> {
-        let s = self;
         let (disk_id, file_info) = {
-            let g = s.r_lock();
+            let guard = self.r_lock();
             // check if we have a valid disk ID that is less than 1 seconds old.
-            if g.format_file_info.is_some() && g.disk_id != "" && g.format_last_check.elapsed() <= Duration::from_secs(1) {
-                return Ok(g.disk_id.clone());
+            if guard.format_file_info.is_some() && guard.disk_id != "" && guard.format_last_check.elapsed() <= Duration::from_secs(1) {
+                return Ok(guard.disk_id.clone());
             }
-            (g.disk_id.clone(), g.format_file_info.clone())
+            (guard.disk_id.clone(), guard.format_file_info.clone())
         };
 
-        let fi = s.check_format_json()?;
+        let fi = self.check_format_json()?;
 
         if file_info.as_ref().is_some_and(|f| xioutil::same_file(&fi, f)) && disk_id != "" {
-            let mut g = s.lock_exclusive();
+            let mut guard = self.lock_exclusive();
             // If the file has not changed, just return the cached diskID information.
-            g.format_last_check = Timestamp::now();
+            guard.format_last_check = Timestamp::now();
             return Ok(disk_id);
         }
 
-        let b = std::fs::read(&s.format_file).map_err(|e| s.format_file_err(e.into()))?;
+        let bytes = std::fs::read(&self.format_file).map_err(|error| self.format_file_err(error.into()))?;
 
-        let format = parse_format_file(&b)?;
+        let format = parse_format_file(&bytes)?;
 
-        let (m, n) = disk_format_index_of(&format, &format.erasure.this)?;
+        let (set_index, n) = disk_format_index_of(&format, &format.erasure.this)?;
 
         let disk_id = format.erasure.this.clone();
-        s.check_drive_ordering(m, n)?;
+        self.check_drive_ordering(set_index, n)?;
         {
-            let mut sm = s.lock_exclusive();
+            let mut sm = self.lock_exclusive();
             sm.disk_id = disk_id.clone();
             sm.format_legacy = format.legacy();
             sm.format_file_info = Some(Arc::new(fi));
-            sm.format_data = b;
+            sm.format_data = bytes;
             sm.format_last_check = Timestamp::now();
         }
         Ok(disk_id)
@@ -101,32 +97,30 @@ impl XlStorage {
     }
 
     pub async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
-        let s = self;
         for volume in volumes.iter() {
-            let r = s.make_vol(ctx, volume).await;
-            if let Err(error) = &r
+            let result = self.make_vol(ctx, volume).await;
+            if let Err(error) = &result
                 && !s3lite_errkit::has(error, &StorageError::VolumeExists) {
-                    return r;
+                    return result;
                 }
-            disk_health_check_ok(ctx, r.as_ref().err());
+            disk_health_check_ok(ctx, result.as_ref().err());
         }
         Ok(())
     }
 
     // Make a volume entry.
     pub async fn make_vol(&self, _ctx: &Ctx, volume: &str) -> Result<()> {
-        let s = self;
         if !is_valid_volname(volume) {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let volume_dir = s.get_vol_dir(volume)?;
+        let volume_dir = self.get_vol_dir(volume)?;
 
-        if let Err(error) = check_access(&*s.host, &volume_dir) {
+        if let Err(error) = check_access(&*self.host, &volume_dir) {
             // Volume does not exist we proceed to create.
             let res: Result<()> = if os_is_not_exist(&error) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
-                make_all_directories(&*s.host, &volume_dir, FileMode(0o777), &s.drive_path)
+                make_all_directories(&*self.host, &volume_dir, FileMode(0o777), &self.drive_path)
             } else {
                 Err(error)
             };
@@ -139,8 +133,7 @@ impl XlStorage {
 
     // ListVols - list volumes.
     pub async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
-        let s = self;
-        list_vols(&*s.host, ctx, &s.drive_path)
+        list_vols(&*self.host, ctx, &self.drive_path)
     }
 }
 

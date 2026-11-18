@@ -108,8 +108,8 @@ pub mod kes {
     /// IsConnError reports whether err is (or wraps) a connection error and returns it.
     pub fn is_conn_error(err: &anyhow::Error) -> Option<ConnError> {
         for cause in err.chain() {
-            if let Some(c) = s3lite_errkit::find::<_, ConnError>(&cause) {
-                return Some(c.clone());
+            if let Some(conn_error) = s3lite_errkit::find::<_, ConnError>(&cause) {
+                return Some(conn_error.clone());
             }
         }
         None
@@ -182,21 +182,21 @@ pub mod kes {
     impl Client {
         /// Version tries to fetch the version information from the KES server.
         pub async fn version(&self) -> Result<String> {
-            let b = self.perform_round_trip("GET", "/version", None).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            Ok(v.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string())
+            let body = self.perform_round_trip("GET", "/version", None).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            Ok(json.get("version").and_then(|value| value.as_str()).unwrap_or("").to_string())
         }
 
         /// Status returns the current state of the KES server.
         pub async fn status(&self) -> Result<State> {
-            let b = self.perform_round_trip("GET", "/v1/status", None).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            let s = |k: &str| v.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let n = |ks: &[&str]| ks.iter().find_map(|k| v.get(*k).and_then(serde_json::Value::as_u64)).unwrap_or(0);
+            let body = self.perform_round_trip("GET", "/v1/status", None).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            let field = |k: &str| json.get(k).and_then(|value| value.as_str()).unwrap_or("").to_string();
+            let n = |ks: &[&str]| ks.iter().find_map(|k| json.get(*k).and_then(serde_json::Value::as_u64)).unwrap_or(0);
             Ok(State {
-                version: s("version"),
-                os: s("os"),
-                arch: s("arch"),
+                version: field("version"),
+                os: field("os"),
+                arch: field("arch"),
                 up_time: Duration::from_nanos(n(&["uptime"])),
                 cp_us: n(&["num_cpu", "cpus"]) as i32,
                 usable_cp_us: n(&["num_cpu_used", "usable_cpus"]) as i32,
@@ -207,17 +207,17 @@ pub mod kes {
 
         /// APIs returns a list of all API endpoints supported by the KES server.
         pub async fn ap_is(&self) -> Result<Vec<API>> {
-            let b = self.perform_round_trip("GET", "/v1/api", None).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            Ok(v.as_array().map(|a| a.iter().map(Self::parse_api).collect()).unwrap_or_default())
+            let body = self.perform_round_trip("GET", "/v1/api", None).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            Ok(json.as_array().map(|items| items.iter().map(Self::parse_api).collect()).unwrap_or_default())
         }
 
-        fn parse_api(e: &serde_json::Value) -> API {
+        fn parse_api(entry: &serde_json::Value) -> API {
             API {
-                method: e.get("method").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                path: e.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                max_body: e.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
-                timeout: Duration::from_nanos(e.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
+                method: entry.get("method").and_then(|value| value.as_str()).unwrap_or("").to_string(),
+                path: entry.get("path").and_then(|value| value.as_str()).unwrap_or("").to_string(),
+                max_body: entry.get("max_body").and_then(serde_json::Value::as_i64).unwrap_or(0),
+                timeout: Duration::from_nanos(entry.get("timeout").and_then(serde_json::Value::as_u64).unwrap_or(0)),
             }
         }
 
@@ -242,8 +242,8 @@ pub mod kes {
 
         /// ListKeys lists the names of keys matching the prefix. Returns (names, continueAt).
         pub async fn list_keys(&self, prefix: &str, n: i64) -> Result<(Vec<String>, String)> {
-            let b = self.perform_round_trip("GET", &format!("/v1/key/list/{}*", esc(prefix)), None).await?;
-            let mut names = Self::parse_key_names(&String::from_utf8_lossy(&b))?;
+            let body = self.perform_round_trip("GET", &format!("/v1/key/list/{}*", esc(prefix)), None).await?;
+            let mut names = Self::parse_key_names(&String::from_utf8_lossy(&body))?;
             names.sort();
             let mut continue_at = String::new();
             if n > 0 && (names.len() as i64) > n {
@@ -259,8 +259,8 @@ pub mod kes {
             if !trimmed.starts_with('[') {
                 return Self::parse_key_name_lines(trimmed);
             }
-            let v: Vec<serde_json::Value> = serde_json::from_str(trimmed)?;
-            Ok(v.iter().filter_map(|e| e.get("name").and_then(|v| v.as_str())).map(str::to_string).collect())
+            let json: Vec<serde_json::Value> = serde_json::from_str(trimmed)?;
+            Ok(json.iter().filter_map(|entry| entry.get("name").and_then(|value| value.as_str())).map(str::to_string).collect())
         }
 
         /// parseKeyNameLines extracts the key names from JSON lines: {"name":"...","error":"..."}
@@ -274,44 +274,44 @@ pub mod kes {
 
         /// parseKeyNameLine extracts the key name of one JSON line, or the server's error message.
         fn parse_key_name_line(line: &str) -> Result<Option<String>> {
-            let e: serde_json::Value = serde_json::from_str(line)?;
-            if let Some(msg) = e.get("error").and_then(|v| v.as_str())
+            let entry: serde_json::Value = serde_json::from_str(line)?;
+            if let Some(msg) = entry.get("error").and_then(|value| value.as_str())
                 && !msg.is_empty()
             {
                 return Err(anyhow::Error::new(ApiError { status: 500, message: std::borrow::Cow::Owned(msg.to_string()) }));
             }
-            Ok(e.get("name").and_then(|v| v.as_str()).map(str::to_string))
+            Ok(entry.get("name").and_then(|value| value.as_str()).map(str::to_string))
         }
 
         /// GenerateKey returns a new generated data encryption key (DEK) bound to the context.
         pub async fn generate_key(&self, name: &str, context: &[u8]) -> Result<DEK> {
-            let b = self.perform_round_trip("POST", &format!("/v1/key/generate/{}", esc(name)), Some(serde_json::json!({ "context": b64(context) }))).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
+            let body = self.perform_round_trip("POST", &format!("/v1/key/generate/{}", esc(name)), Some(serde_json::json!({ "context": b64(context) }))).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
             Ok(DEK {
-                plaintext: unb64(v.get("plaintext").and_then(|v| v.as_str()).unwrap_or(""))?,
-                ciphertext: unb64(v.get("ciphertext").and_then(|v| v.as_str()).unwrap_or(""))?,
+                plaintext: unb64(json.get("plaintext").and_then(|value| value.as_str()).unwrap_or(""))?,
+                ciphertext: unb64(json.get("ciphertext").and_then(|value| value.as_str()).unwrap_or(""))?,
             })
         }
 
         /// Encrypt encrypts the given plaintext (max 1 MB) with the named key.
         pub async fn encrypt(&self, name: &str, plaintext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
-            let b = self.perform_round_trip("POST", &format!("/v1/key/encrypt/{}", esc(name)), Some(serde_json::json!({ "plaintext": b64(plaintext), "context": b64(context) }))).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            unb64(v.get("ciphertext").and_then(|v| v.as_str()).unwrap_or(""))
+            let body = self.perform_round_trip("POST", &format!("/v1/key/encrypt/{}", esc(name)), Some(serde_json::json!({ "plaintext": b64(plaintext), "context": b64(context) }))).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            unb64(json.get("ciphertext").and_then(|value| value.as_str()).unwrap_or(""))
         }
 
         /// Decrypt decrypts the ciphertext with the named key.
         pub async fn decrypt(&self, name: &str, ciphertext: &[u8], context: &[u8]) -> Result<Vec<u8>> {
-            let b = self.perform_round_trip("POST", &format!("/v1/key/decrypt/{}", esc(name)), Some(serde_json::json!({ "ciphertext": b64(ciphertext), "context": b64(context) }))).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            unb64(v.get("plaintext").and_then(|v| v.as_str()).unwrap_or(""))
+            let body = self.perform_round_trip("POST", &format!("/v1/key/decrypt/{}", esc(name)), Some(serde_json::json!({ "ciphertext": b64(ciphertext), "context": b64(context) }))).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            unb64(json.get("plaintext").and_then(|value| value.as_str()).unwrap_or(""))
         }
 
         /// HMAC computes the HMAC of msg with the named key.
         pub async fn hmac(&self, name: &str, message: &[u8]) -> Result<Vec<u8>> {
-            let b = self.perform_round_trip("POST", &format!("/v1/key/hmac/{}", esc(name)), Some(serde_json::json!({ "message": b64(message) }))).await?;
-            let v: serde_json::Value = serde_json::from_slice(&b)?;
-            unb64(v.get("hmac").and_then(|v| v.as_str()).unwrap_or(""))
+            let body = self.perform_round_trip("POST", &format!("/v1/key/hmac/{}", esc(name)), Some(serde_json::json!({ "message": b64(message) }))).await?;
+            let json: serde_json::Value = serde_json::from_slice(&body)?;
+            unb64(json.get("hmac").and_then(|value| value.as_str()).unwrap_or(""))
         }
 
         /// Metrics returns the KES server metrics (Prometheus text format).

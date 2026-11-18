@@ -16,7 +16,7 @@ pub(crate) fn dirent_namlen(dirent: &libc::dirent) -> Result<u64> {
     }
     // Avoid bugs in long file names
     // https://github.com/golang/tools/commit/5f9a5413737ba4b4f692214aebee582b47c8be74
-    let name_len = name_buf[..limit as usize].iter().position(|&b| b == 0);
+    let name_len = name_buf[..limit as usize].iter().position(|&byte| byte == 0);
     match name_len {
         None => Err(anyhow!("failed to find terminating 0 byte in dirent")),
         Some(n) => Ok(n as u64),

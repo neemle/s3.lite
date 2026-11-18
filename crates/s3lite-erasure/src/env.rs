@@ -34,9 +34,9 @@ pub trait EngineHost: Send + Sync + 'static {
         if let Some(parent) = std::path::Path::new(destination).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        std::fs::rename(source, destination).map_err(|e| match e.kind() {
+        std::fs::rename(source, destination).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => anyhow::Error::new(StorageError::FileNotFound),
-            _ => anyhow::Error::new(e),
+            _ => anyhow::Error::new(error),
         })
     }
     /// Engine hook (`healingTracker.save`): persists the healing tracker of a freshly formatted drive (and publishes

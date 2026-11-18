@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 pub fn common_e_tags(etags: &[String]) -> (String, i64) {
@@ -18,8 +18,8 @@ pub fn common_e_tags(etags: &[String]) -> (String, i64) {
         if etag == "" {
             continue;
         }
-        match etag_occurrence_map.iter_mut().find(|e| &e.0 == etag) {
-            Some(e) => e.1 += 1,
+        match etag_occurrence_map.iter_mut().find(|entry| &entry.0 == etag) {
+            Some(entry) => entry.1 += 1,
             None => etag_occurrence_map.push((etag.clone(), 1)),
         }
     }
@@ -64,11 +64,11 @@ pub(crate) fn common_time_and_occurrence(times: &[Timestamp], group: Duration) -
     let mut time_occurrence_map: HashMap<i64, i64> = HashMap::with_capacity(times.len());
     let group_nano = group.as_nanos() as i64;
     // Ignore the uuid sentinel and count the rest.
-    for t in times {
-        if *t == *TIME_SENTINEL || timestamp_is_zero(t) {
+    for time in times {
+        if *time == *TIME_SENTINEL || timestamp_is_zero(time) {
             continue;
         }
-        let nano = t.timestamp_nanos_opt().unwrap_or(0);
+        let nano = time.timestamp_nanos_opt().unwrap_or(0);
         if group > Duration::ZERO {
             count_times_within_group(&mut time_occurrence_map, nano, group_nano);
         }
@@ -220,13 +220,13 @@ pub fn list_online_disks(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: 
 
         if etag != "" {
             // allow this fallback only if a non-empty etag is found.
-            pick_online_disks(&mut online_disks, disks, parts_metadata, etags.iter().map(|e| *e == etag));
+            pick_online_disks(&mut online_disks, disks, parts_metadata, etags.iter().map(|candidate| *candidate == etag));
             return (online_disks, mod_time, etag);
         }
     }
 
     // Create a new online disks slice, which have common uuid.
-    pick_online_disks(&mut online_disks, disks, parts_metadata, mod_times.iter().map(|t| *t == mod_time));
+    pick_online_disks(&mut online_disks, disks, parts_metadata, mod_times.iter().map(|candidate| *candidate == mod_time));
 
     (online_disks, mod_time, String::new())
 }
@@ -242,11 +242,11 @@ fn pick_online_disks(online_disks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[
 pub use s3lite_types::reloc::erasure::conv_part_err_to_int;
 
 pub fn count_part_not_success(part_errs: &[i32]) -> i64 {
-    let mut c = 0;
+    let mut count = 0;
     for pe in part_errs {
         if *pe != CHECK_PART_SUCCESS {
-            c += 1;
+            count += 1;
         }
     }
-    c
+    count
 }

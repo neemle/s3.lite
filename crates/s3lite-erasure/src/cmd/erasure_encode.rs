@@ -45,8 +45,8 @@ impl MultiWriter {
                 self.errs[i] = Some(anyhow::Error::new(s3lite_errkit::short_write()).into());
                 self.writers[i] = None;
             }
-            Err(e) => {
-                self.errs[i] = Some(e);
+            Err(error) => {
+                self.errs[i] = Some(error);
                 self.writers[i] = None;
             }
         }
@@ -78,9 +78,9 @@ impl std::fmt::Display for WrappedErr {
 
 impl std::error::Error for WrappedErr {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.err.as_ref().map(|e| {
-            let r: &(dyn std::error::Error + Send + Sync + 'static) = e.as_ref();
-            r as &(dyn std::error::Error + 'static)
+        self.err.as_ref().map(|wrapped| {
+            let inner: &(dyn std::error::Error + Send + Sync + 'static) = wrapped.as_ref();
+            inner as &(dyn std::error::Error + 'static)
         })
     }
 }

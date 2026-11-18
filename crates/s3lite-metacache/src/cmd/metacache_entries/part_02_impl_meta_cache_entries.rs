@@ -11,19 +11,19 @@ impl MetaCacheEntries {
     // entries are resolved by majority, then if tied by mod-time and versions.
     // Names must match on all entries in m.
     // TODO(port): Go returns a pointer into m (or a new entry); here a clone of the selected entry is returned.
-    pub fn resolve(&mut self, r: &mut MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
-        let m = &mut self.0;
-        if m.is_empty() {
+    pub fn resolve(&mut self, params: &mut MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
+        let entries = &mut self.0;
+        if entries.is_empty() {
             return (None, false);
         }
 
-        if r.candidates.capacity() < m.len() {
-            r.candidates = Vec::with_capacity(m.len());
+        if params.candidates.capacity() < entries.len() {
+            params.candidates = Vec::with_capacity(entries.len());
         }
-        r.candidates.clear();
+        params.candidates.clear();
         let mut scan = ResolveScan::default();
-        for entry in m.iter_mut() {
-            scan.consider(entry, r);
+        for entry in entries.iter_mut() {
+            scan.consider(entry, params);
         }
         // SAFETY: `selected` is null or points to an element of `m`, which is not accessed anywhere else.
         let selected = unsafe { scan.selected.as_ref() };
@@ -31,13 +31,13 @@ impl MetaCacheEntries {
         // Return dir entries, if enough...
         if let Some(selected) = selected
             && selected.is_dir()
-            && scan.dir_exists >= r.dir_quorum
+            && scan.dir_exists >= params.dir_quorum
         {
             return (Some(selected.clone()), true);
         }
 
         // If we would never be able to reach read quorum.
-        if scan.objs_valid < r.obj_quorum {
+        if scan.objs_valid < params.obj_quorum {
             return (None, false);
         }
 
@@ -49,7 +49,7 @@ impl MetaCacheEntries {
         if scan.objs_agree == scan.objs_valid {
             return (Some(selected.clone()), true);
         }
-        merge_disagreeing(selected, r)
+        merge_disagreeing(selected, params)
     }
 
     // firstFound returns the first found and the number of set entries.
@@ -88,7 +88,7 @@ impl Default for ResolveScan {
 impl ResolveScan {
     // consider counts one entry and updates the selection. All entries have to belong to the same slice, which
     // outlives the scan, and are not moved while it is used.
-    fn consider(&mut self, entry: &mut MetaCacheEntry, r: &mut MetadataResolutionParams) {
+    fn consider(&mut self, entry: &mut MetaCacheEntry, params: &mut MetadataResolutionParams) {
         // Empty entry
         if entry.name.is_empty() {
             return;
@@ -106,7 +106,7 @@ impl ResolveScan {
         self.objs_valid += 1;
 
         // Add all valid to candidates.
-        r.candidates.push(xl.versions.clone());
+        params.candidates.push(xl.versions.clone());
 
         // We select the first object we find as a candidate and see if all match that.
         // This is to quickly identify if all agree.
@@ -117,7 +117,7 @@ impl ResolveScan {
         }
         // Names match, check meta...
         // SAFETY: `selected` points to an earlier element of the slice `entry` belongs to, so it is not `entry`.
-        let (prefer, ok) = unsafe { entry.matches(self.selected, r.strict) };
+        let (prefer, ok) = unsafe { entry.matches(self.selected, params.strict) };
         if ok {
             self.selected = prefer;
             self.objs_agree += 1;
@@ -126,21 +126,21 @@ impl ResolveScan {
 }
 
 // mergeDisagreeing merges the versions of the candidates into a new entry for when the entries disagree.
-fn merge_disagreeing(selected: &MetaCacheEntry, r: &MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
+fn merge_disagreeing(selected: &MetaCacheEntry, params: &MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
     // If cached is nil we shall skip the entry.
     let Some(cached) = selected.cached.as_ref() else { return (None, false) };
 
     // Merge if we have disagreement.
     // Create a new merged result.
     let mut merged = XlMetaV2 { meta_v: cached.meta_v.clone(), ..Default::default() };
-    merged.versions = merge_xlv2_versions(r.obj_quorum as usize, r.strict, r.requested_versions as usize, &r.candidates);
+    merged.versions = merge_xlv2_versions(params.obj_quorum as usize, params.strict, params.requested_versions as usize, &params.candidates);
     if merged.versions.is_empty() {
         return (None, false);
     }
 
     // Reserialize
     let metadata = match merged.append_to(meta_data_pool_get()) {
-        Ok(b) => b,
+        Ok(bytes) => bytes,
         Err(error) => {
             bug_log_if(&Ctx::background(), Some(&error), &[]);
             return (None, false);
@@ -159,7 +159,7 @@ fn merge_disagreeing(selected: &MetaCacheEntry, r: &MetadataResolutionParams) ->
 // metaCacheEntriesSorted contains metacache entries that are sorted.
 #[derive(Clone, Default)]
 pub struct MetaCacheEntriesSorted {
-    pub o: MetaCacheEntries,
+    pub entries: MetaCacheEntries,
     // list id is not serialized
     pub list_id: String,
     // Reuse buffers
@@ -183,9 +183,9 @@ impl MetaCacheEntriesSorted {
     // but object metadata will not be cloned.
     pub fn shallow_clone(&self) -> MetaCacheEntriesSorted {
         // We have value receiver so we already have a copy.
-        let mut m = self.clone();
-        m.o = m.o.shallow_clone();
-        m
+        let mut copy = self.clone();
+        copy.entries = copy.entries.shallow_clone();
+        copy
     }
 
     // fileInfoVersions converts the metadata to FileInfoVersions where possible.
@@ -194,12 +194,12 @@ impl MetaCacheEntriesSorted {
         let mut after_v = after_v.to_string();
         let mut listing = ObjectListing::new(scope, self.len()).await;
 
-        for entry in self.o.0.iter_mut() {
+        for entry in self.entries.0.iter_mut() {
             if !listing.roll_up(entry) {
                 continue;
             }
             let Ok(fiv) = entry.file_info_versions(scope.bucket) else { continue };
-            for version in versions_after(&fiv, &mut after_v).iter().filter(|v| v.version_purge_status().empty()) {
+            for version in versions_after(&fiv, &mut after_v).iter().filter(|version| version.version_purge_status().empty()) {
                 listing.push_object(version, &entry.name);
             }
         }
@@ -212,7 +212,7 @@ impl MetaCacheEntriesSorted {
     pub async fn file_infos(&mut self, scope: &ListScope<'_>) -> Vec<ObjectInfo> {
         let mut listing = ObjectListing::new(scope, self.len()).await;
 
-        for entry in self.o.0.iter_mut() {
+        for entry in self.entries.0.iter_mut() {
             if !listing.roll_up(entry) {
                 continue;
             }
@@ -231,15 +231,15 @@ impl MetaCacheEntriesSorted {
         if text == "" {
             return;
         }
-        let index = self.o.0.partition_point(|e| !(e.name.as_str() >= text));
+        let index = self.entries.0.partition_point(|entry| !(entry.name.as_str() >= text));
         if self.reuse {
             for i in 0..index {
-                let entry = &mut self.o.0[i];
+                let entry = &mut self.entries.0[i];
                 meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
 
-        self.o.0.drain(..index);
+        self.entries.0.drain(..index);
     }
 
     // forwardPast will truncate m so only entries that are after s is in the list.
@@ -247,14 +247,14 @@ impl MetaCacheEntriesSorted {
         if text == "" {
             return;
         }
-        let index = self.o.0.partition_point(|e| !(e.name.as_str() > text));
+        let index = self.entries.0.partition_point(|entry| !(entry.name.as_str() > text));
         if self.reuse {
             for i in 0..index {
-                let entry = &mut self.o.0[i];
+                let entry = &mut self.entries.0[i];
                 meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
-        self.o.0.drain(..index);
+        self.entries.0.drain(..index);
     }
 }
 
@@ -310,7 +310,7 @@ impl<'a> ObjectListing<'a> {
     // pushObject lists one version of the object `name`.
     fn push_object(&mut self, file_info: &FileInfo, name: &str) {
         let ListScope { host, bucket, .. } = *self.scope;
-        let versioned = self.vcfg.as_ref().is_some_and(|v| v.versioned(name));
+        let versioned = self.vcfg.as_ref().is_some_and(|config| config.versioned(name));
         self.objects.push(file_info.to_object_info(host.decrypter(), bucket, name, versioned));
     }
 }

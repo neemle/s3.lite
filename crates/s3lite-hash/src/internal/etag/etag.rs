@@ -29,8 +29,8 @@ impl std::ops::Deref for ETag {
 }
 
 impl From<Vec<u8>> for ETag {
-    fn from(v: Vec<u8>) -> Self {
-        ETag(v)
+    fn from(bytes: Vec<u8>) -> Self {
+        ETag(bytes)
     }
 }
 
@@ -46,11 +46,11 @@ impl ETag {
     // The returned string is a hex representation of the
     // binary ETag with an optional '-<part-number>' suffix.
     pub fn string(&self) -> String {
-        let e = &self.0;
+        let bytes = &self.0;
         if self.is_multipart() {
-            return hex::encode(&e[..16]) + &String::from_utf8_lossy(&e[16..]);
+            return hex::encode(&bytes[..16]) + &String::from_utf8_lossy(&bytes[16..]);
         }
-        hex::encode(e)
+        hex::encode(bytes)
     }
 
     // IsEncrypted reports whether the ETag is encrypted.
@@ -92,10 +92,10 @@ impl ETag {
             return 1;
         }
 
-        let e = &self.0;
-        let n = e.iter().position(|&c| c == b'-').unwrap();
+        let bytes = &self.0;
+        let n = bytes.iter().position(|&byte| byte == b'-').unwrap();
         // malformed ETag
-        String::from_utf8_lossy(&e[n + 1..])
+        String::from_utf8_lossy(&bytes[n + 1..])
             .parse()
             .unwrap_or_else(|error| panic!("{error}"))
     }
@@ -161,18 +161,18 @@ const CONTENT_MD5: http::HeaderName = http::HeaderName::from_static("content-md5
 // as ETag, if set. If no Content-MD5 header is set
 // it returns an empty ETag and no error.
 pub fn from_content_md5(headers: &http::HeaderMap) -> Result<ETag> {
-    let Some(v) = headers.get(CONTENT_MD5) else {
+    let Some(header) = headers.get(CONTENT_MD5) else {
         return Ok(ETag(Vec::new()));
     };
-    let v0 = v.to_str().unwrap_or("");
+    let v0 = header.to_str().unwrap_or("");
     if v0 == "" {
         return Err(anyhow!("etag: content-md5 is set but contains no value"));
     }
-    let b = base64::engine::general_purpose::STANDARD.decode(v0)?;
-    if b.len() != 16 {
+    let decoded = base64::engine::general_purpose::STANDARD.decode(v0)?;
+    if decoded.len() != 16 {
         return Err(anyhow!("etag: invalid content-md5"));
     }
-    Ok(ETag(b))
+    Ok(ETag(decoded))
 }
 
 // ContentMD5Requested - for http.request.header is not request Content-Md5
@@ -192,14 +192,14 @@ pub fn multipart(etags: &[ETag]) -> ETag {
     }
 
     let mut n: i64 = 0;
-    let mut h = md5::Md5::new();
+    let mut hasher = md5::Md5::new();
     for etag in etags {
         if !etag.is_multipart() && !etag.is_encrypted() {
-            h.update(&etag.0);
+            hasher.update(&etag.0);
             n += 1;
         }
     }
-    let mut etag: Vec<u8> = h.finalize().to_vec();
+    let mut etag: Vec<u8> = hasher.finalize().to_vec();
     etag.push(b'-');
     etag.extend_from_slice(n.to_string().as_bytes());
     ETag(etag)
@@ -215,8 +215,8 @@ pub fn multipart(etags: &[ETag]) -> ETag {
 pub fn set(etag: &ETag, headers: &mut http::HeaderMap) {
     // Some (broken) S3 clients expect an ETag in double quotes. The header name is case-insensitive in
     // `http::HeaderMap` (the wire writer decides the casing), the value is the quoted ETag.
-    if let Ok(v) = http::HeaderValue::from_str(&format!("\"{}\"", etag.string())) {
-        headers.insert(http::header::ETAG, v);
+    if let Ok(value) = http::HeaderValue::from_str(&format!("\"{}\"", etag.string())) {
+        headers.insert(http::header::ETAG, value);
     }
 }
 
@@ -230,14 +230,14 @@ pub fn get_value(headers: &http::HeaderMap) -> Result<ETag> {
     const STRICT: bool = true;
     match headers.get(http::header::ETAG) {
         None => Err(anyhow!("etag: HTTP header does not contain an ETag")),
-        Some(v) => parse(v.to_str().unwrap_or(""), STRICT),
+        Some(value) => parse(value.to_str().unwrap_or(""), STRICT),
     }
 }
 
 // Equal returns true if and only if the two ETags are
 // identical.
-pub fn equal(a: &ETag, b: &ETag) -> bool {
-    a.0 == b.0
+pub fn equal(left: &ETag, right: &ETag) -> bool {
+    left.0 == right.0
 }
 
 // Decrypt decrypts the ETag with the given key.
@@ -359,15 +359,15 @@ mod dare_tests {
 
     // one DARE 2.0 AES-256-GCM final package, sealed with the primitives (independent of the decoder above)
     fn seal(key: &[u8], plain: &[u8], fin: bool) -> Vec<u8> {
-        let mut h = [0u8; 16];
-        h[0] = 0x20;
-        h[2..4].copy_from_slice(&((plain.len() - 1) as u16).to_le_bytes());
-        h[4..16].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        let mut digest = [0u8; 16];
+        digest[0] = 0x20;
+        digest[2..4].copy_from_slice(&((plain.len() - 1) as u16).to_le_bytes());
+        digest[4..16].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
         if fin {
-            h[4] |= 0x80;
+            digest[4] |= 0x80;
         }
-        let ct = aes_gcm::Aes256Gcm::new_from_slice(key).unwrap().encrypt(&Array::try_from(&h[4..16]).unwrap(), Payload { msg: plain, aad: &h[0..4] }).unwrap();
-        [h.to_vec(), ct].concat()
+        let ct = aes_gcm::Aes256Gcm::new_from_slice(key).unwrap().encrypt(&Array::try_from(&digest[4..16]).unwrap(), Payload { msg: plain, aad: &digest[0..4] }).unwrap();
+        [digest.to_vec(), ct].concat()
     }
 
     #[test]

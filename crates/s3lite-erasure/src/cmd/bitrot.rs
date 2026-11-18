@@ -15,10 +15,10 @@ pub enum ShardWriter {
 }
 
 impl ShardWriter {
-    pub async fn write(&mut self, p: &[u8]) -> Result<usize> {
+    pub async fn write(&mut self, bytes: &[u8]) -> Result<usize> {
         match self {
-            ShardWriter::Streaming(w) => w.write_from(p).await,
-            ShardWriter::Whole(w) => w.write_from(p).await,
+            ShardWriter::Streaming(w) => w.write_from(bytes).await,
+            ShardWriter::Whole(w) => w.write_from(bytes).await,
         }
     }
 
@@ -81,8 +81,8 @@ pub fn new_bitrot_reader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardR
 
 // Close all the readers.
 pub async fn close_bitrot_readers(rs: &mut [Option<Box<dyn ReadAt>>]) {
-    for r in rs.iter_mut().flatten() {
-        r.close().await;
+    for reader in rs.iter_mut().flatten() {
+        reader.close().await;
     }
 }
 
@@ -145,7 +145,7 @@ pub fn bitrot_self_test() {
         }
 
         let checksum = match hex::decode(checksums[&algorithm]) {
-            Ok(c) => c,
+            Ok(decoded) => decoded,
             Err(err) => {
                 logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), format!("bitrot: failed to decode {} checksum {} for selftest: {}", algorithm, checksums[&algorithm], err), &[]);
                 return;

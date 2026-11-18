@@ -194,8 +194,8 @@ impl KMS {
     pub async fn metrics(&self) -> Result<Box<Metrics>> {
         let k = self;
         let mut latency: HashMap<Duration, u64> = HashMap::with_capacity(k.latency_buckets.len());
-        for (i, b) in k.latency_buckets.iter().enumerate() {
-            latency.insert(*b, k.latency[i].load(Ordering::SeqCst));
+        for (i, bound) in k.latency_buckets.iter().enumerate() {
+            latency.insert(*bound, k.latency[i].load(Ordering::SeqCst));
         }
 
         Ok(Box::new(Metrics {
@@ -291,7 +291,7 @@ impl KMS {
         // Therefore, find the first bucket that holds the counter for
         // requests with a latency at least as large as the given request
         // latency and update its and all subsequent counters.
-        let bucket = k.latency_buckets.iter().position(|b| latency < *b);
+        let bucket = k.latency_buckets.iter().position(|bound| latency < *bound);
         let bucket: usize = bucket.unwrap_or_else(|| k.latency_buckets.len() - 1);
         for i in bucket..k.latency.len() {
             k.latency[i].fetch_add(1, Ordering::SeqCst);

@@ -196,7 +196,7 @@ async fn gather_returns_every_kept_entry_and_eof_when_the_input_ends_before_the_
     let mut o = opts("b");
     o.limit = 10;
     let (res, error) = gather(&o, vec![live("a"), deleted("b"), live("c")]).await;
-    assert_eq!(names(&res.o), ["a", "c"], "the delete marker is filtered");
+    assert_eq!(names(&res.entries), ["a", "c"], "the delete marker is filtered");
     assert!(is_eof(&error.expect("EOF marks that the listing is complete")));
 }
 
@@ -205,7 +205,7 @@ async fn gather_stops_at_the_limit_without_eof_when_more_entries_follow() {
     let mut o = opts("b");
     o.limit = 2;
     let (res, error) = gather(&o, vec![live("a"), live("b"), live("c"), live("d")]).await;
-    assert_eq!(names(&res.o), ["a", "b"]);
+    assert_eq!(names(&res.entries), ["a", "b"]);
     assert!(error.is_none(), "more results exist: not EOF");
 }
 
@@ -214,7 +214,7 @@ async fn gather_with_exactly_the_limit_still_reports_eof() {
     let mut o = opts("b");
     o.limit = 2;
     let (res, error) = gather(&o, vec![live("a"), live("b")]).await;
-    assert_eq!(names(&res.o), ["a", "b"]);
+    assert_eq!(names(&res.entries), ["a", "b"]);
     assert!(is_eof(&error.unwrap()), "nothing follows the limit");
 }
 
@@ -227,7 +227,7 @@ async fn gather_with_a_canceled_context_returns_the_cancellation() {
     let f = o.gather_results(&context, receiver);
     context.cancel();
     let (res, error) = f().await;
-    assert!(res.o.is_empty());
+    assert!(res.entries.is_empty());
     assert!(error.is_some(), "a canceled listing reports the context error");
     drop(sender);
 }

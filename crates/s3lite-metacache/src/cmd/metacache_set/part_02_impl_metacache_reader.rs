@@ -8,54 +8,53 @@ impl MetacacheReader {
     // Will return io.EOF if there are no more entries with the same filter.
     // The last entry can be used as a marker to resume the listing.
     // NOTE: returns (entries, err) tuple like Go; entries accompany io.EOF.
-    pub fn filter(&mut self, o: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
-        let r = self;
+    pub fn filter(&mut self, options: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let entries = MetaCacheEntriesSorted::default();
         // Forward to prefix, if any
-        if let Err(err) = r.forward_to(&o.prefix) {
+        if let Err(err) = self.forward_to(&options.prefix) {
             return (entries, Some(err));
         }
-        if o.marker != ""
-            && let Err(err) = r.forward_to(&o.marker) {
+        if options.marker != ""
+            && let Err(err) = self.forward_to(&options.marker) {
                 return (entries, Some(err));
             }
-        o.debugln(&[&"forwarded to ", &o.prefix, &"marker:", &o.marker, &"sep:", &o.separator]);
+        options.debugln(&[&"forwarded to ", &options.prefix, &"marker:", &options.marker, &"sep:", &options.separator]);
 
         // We should not need to filter more.
-        if o.recursive {
+        if options.recursive {
             let filter = ReadFilter {
-                incl_deleted: o.incl_deleted,
-                incl_dirs: o.include_directories,
-                incl_versions: o.versioned,
-                prefix: &o.prefix,
+                incl_deleted: options.incl_deleted,
+                incl_dirs: options.include_directories,
+                incl_versions: options.versioned,
+                prefix: &options.prefix,
             };
-            return r.read_n(o.limit, filter);
+            return self.read_n(options.limit, filter);
         }
-        r.filter_non_recursive(&o, entries)
+        self.filter_non_recursive(&options, entries)
     }
 
     // filterNonRecursive collects the entries directly in the listed directory, up to the limit of the options.
     fn filter_non_recursive(
         &mut self,
-        o: &ListPathOptions,
+        options: &ListPathOptions,
         mut entries: MetaCacheEntriesSorted,
     ) -> (MetaCacheEntriesSorted, Option<Error>) {
-        entries.o = MetaCacheEntries(Vec::with_capacity(o.limit.max(0) as usize));
+        entries.entries = MetaCacheEntries(Vec::with_capacity(options.limit.max(0) as usize));
         let mut past_prefix = false;
         let res = self.read_fn(|mut entry: MetaCacheEntry| -> bool {
-            if o.prefix != "" && !entry.name.starts_with(&o.prefix) {
+            if options.prefix != "" && !entry.name.starts_with(&options.prefix) {
                 // We are past the prefix, don't continue.
                 past_prefix = true;
                 return false;
             }
-            if !lists_entry(o, &mut entry) {
+            if !lists_entry(options, &mut entry) {
                 return true;
             }
-            entries.o.push(entry);
-            (entries.len() as i32) < o.limit
+            entries.entries.push(entry);
+            (entries.len() as i32) < options.limit
         });
         let is_eof = match &res {
-            Err(e) => s3lite_errkit::is_stream_end(e),
+            Err(error) => s3lite_errkit::is_stream_end(error),
             Ok(_) => false,
         };
         if is_eof || past_prefix || self.next_eof() {
@@ -66,18 +65,18 @@ impl MetacacheReader {
 }
 
 // listsEntry reports whether `metacacheReader::filter` lists the entry of a non-recursive listing.
-fn lists_entry(o: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
-    let hidden_dir = entry.is_dir() || (!o.versioned && entry.is_object_dir() && entry.is_latest_deletemarker());
-    if !o.include_directories && hidden_dir {
+fn lists_entry(options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
+    let hidden_dir = entry.is_dir() || (!options.versioned && entry.is_object_dir() && entry.is_latest_deletemarker());
+    if !options.include_directories && hidden_dir {
         return false;
     }
-    if !entry.is_in_dir(&o.prefix, &o.separator) {
+    if !entry.is_in_dir(&options.prefix, &options.separator) {
         return false;
     }
-    if !o.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
+    if !options.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
         return false;
     }
-    o.incl_deleted || !entry.is_all_free_versions()
+    options.incl_deleted || !entry.is_all_free_versions()
 }
 
 // (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

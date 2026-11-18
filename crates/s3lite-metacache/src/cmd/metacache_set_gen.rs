@@ -12,31 +12,31 @@ enum MsgpField<'a> {
 }
 
 impl MsgpField<'_> {
-    fn append(&self, o: Vec<u8>) -> Vec<u8> {
+    fn append(&self, out: Vec<u8>) -> Vec<u8> {
         match *self {
-            MsgpField::Str(v) => msgp::append_string(o, v),
-            MsgpField::Int(v) => msgp::append_int(o, v as i64),
-            MsgpField::Bool(v) => msgp::append_bool(o, v),
+            MsgpField::Str(value) => msgp::append_string(out, value),
+            MsgpField::Int(value) => msgp::append_int(out, value as i64),
+            MsgpField::Bool(value) => msgp::append_bool(out, value),
         }
     }
 }
 
 fn read_string_field<'a>(bytes: &'a [u8], name: &str, destination: &mut String) -> Result<&'a [u8]> {
-    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[name])?;
-    *destination = v.into();
-    Ok(r)
+    let (value, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &[name])?;
+    *destination = value.into();
+    Ok(rest)
 }
 
 fn read_bool_field<'a>(bytes: &'a [u8], name: &str, destination: &mut bool) -> Result<&'a [u8]> {
-    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &[name])?;
-    *destination = v;
-    Ok(r)
+    let (value, rest) = msgp::wrap(msgp::read_bool_bytes(bytes), &[name])?;
+    *destination = value;
+    Ok(rest)
 }
 
 fn read_int_field<'a>(bytes: &'a [u8], name: &str, destination: &mut i32) -> Result<&'a [u8]> {
-    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &[name])?;
-    *destination = v as _;
-    Ok(r)
+    let (value, rest) = msgp::wrap(msgp::read_int_bytes(bytes), &[name])?;
+    *destination = value as _;
+    Ok(rest)
 }
 
 impl ListPathOptions {
@@ -64,12 +64,12 @@ impl ListPathOptions {
             ("pool", MsgpField::Int(z.pool)),
             ("set", MsgpField::Int(z.set)),
         ];
-        let mut o = msgp::append_map_header(bytes, fields.len() as u32);
+        let mut out = msgp::append_map_header(bytes, fields.len() as u32);
         for (name, value) in fields {
-            o = msgp::append_string(o, name);
-            o = value.append(o);
+            out = msgp::append_string(out, name);
+            out = value.append(out);
         }
-        Ok(o)
+        Ok(out)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

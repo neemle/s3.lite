@@ -20,16 +20,16 @@ fn read_dirent(fd: i32, buffer: &mut [u8]) -> Result<isize> {
         if n >= 0 {
             return Ok(n as isize);
         }
-        let e = std::io::Error::last_os_error();
-        if e.kind() != std::io::ErrorKind::Interrupted {
-            return Err(e.into());
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error.into());
         }
     }
 }
 
 pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {
     // unix.Access(name, unix.F_OK)
-    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{e}"))?;
+    let cname = std::ffi::CString::new(name).map_err(|error| anyhow!("{error}"))?;
     let rc = unsafe { libc::access(cname.as_ptr(), libc::F_OK) };
     if rc != 0 {
         return Err(last_errno().context(format!("lstat {name}")));
@@ -42,11 +42,11 @@ pub(crate) fn open_file_with_fd(host: &dyn XlStorageHost, name: &str, flag: i32,
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
     let metric = if flag & WRITE_MODE == WRITE_MODE { OS_METRIC_OPEN_FILE_W_FD } else { OS_METRIC_OPEN_FILE_R_FD };
     let _defer = scopeguard::guard(update_os_metrics(host, metric, &[name]), |f: OsCallDone| f(None));
-    let cname = std::ffi::CString::new(name).map_err(|e| anyhow!("{e}"))?;
+    let cname = std::ffi::CString::new(name).map_err(|error| anyhow!("{error}"))?;
     let fd = unsafe { libc::open(cname.as_ptr(), flag | libc::O_CLOEXEC, perm.0 as libc::c_uint) };
     if fd < 0 {
-        let e = last_errno();
-        return Err(e.context(format!("open {name}")));
+        let error = last_errno();
+        return Err(error.context(format!("open {name}")));
     }
     Ok(fd)
 }
@@ -135,9 +135,9 @@ fn dirent_file_mode(d_type: u8) -> FileMode {
 pub(crate) fn parse_dir_ent(buffer: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
     // golang.org/issue/15653
     let dirent: &libc::dirent = unsafe { &*(buffer.as_ptr() as *const libc::dirent) };
-    let v = std::mem::offset_of!(libc::dirent, d_reclen) + std::mem::size_of::<u16>();
-    if buffer.len() < v {
-        return Err(anyhow!("buf size of {} smaller than dirent header size {}", buffer.len(), v));
+    let reclen_end = std::mem::offset_of!(libc::dirent, d_reclen) + std::mem::size_of::<u16>();
+    if buffer.len() < reclen_end {
+        return Err(anyhow!("buf size of {} smaller than dirent header size {}", buffer.len(), reclen_end));
     }
     if buffer.len() < dirent.d_reclen as usize {
         return Err(anyhow!("buf size {} < record length {}", buffer.len(), dirent.d_reclen));
@@ -186,9 +186,9 @@ fn fill_dirent_buf(host: &dyn XlStorageHost, fd: i32, buffer: &mut [u8], current
     }
     current.boff = 0;
     let stop = host.os_metrics().time(OS_METRIC_READ_DIRENT);
-    let r = read_dirent(fd, buffer);
+    let result = read_dirent(fd, buffer);
     stop();
-    current.nbuf = r?;
+    current.nbuf = result?;
     Ok(current.nbuf > 0)
 }
 
@@ -254,7 +254,7 @@ pub fn read_dir_fn(host: &dyn XlStorageHost, dir_path: &str, mut f: impl FnMut(S
         libc::close(fd);
     });
 
-    let mut bufg = scopeguard::guard(DIRENT_POOL.get_value(), |b| DIRENT_POOL.put(b));
+    let mut bufg = scopeguard::guard(DIRENT_POOL.get_value(), |buffer| DIRENT_POOL.put(buffer));
     let buffer: &mut Vec<u8> = &mut *bufg;
     let mut current = DirentCursor::default();
 
@@ -313,10 +313,10 @@ pub(crate) fn read_dir_with_opts(host: &dyn XlStorageHost, dir_path: &str, optio
         libc::close(fd);
     });
 
-    let mut bufg = scopeguard::guard(DIRENT_POOL.get_value(), |b| DIRENT_POOL.put(b));
+    let mut bufg = scopeguard::guard(DIRENT_POOL.get_value(), |buffer| DIRENT_POOL.put(buffer));
     let buffer: &mut Vec<u8> = &mut *bufg;
 
-    let mut name_tmp = scopeguard::guard(DIRENT_NAME_POOL.get_value(), |b| DIRENT_NAME_POOL.put(b));
+    let mut name_tmp = scopeguard::guard(DIRENT_NAME_POOL.get_value(), |buffer| DIRENT_NAME_POOL.put(buffer));
     let temporary: &mut Vec<u8> = &mut *name_tmp;
 
     let mut current = DirentCursor::default();

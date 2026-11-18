@@ -114,7 +114,7 @@ impl<'a, 'r> Merger<'a, 'r> {
     async fn send(&mut self, entry: MetaCacheEntry) -> Result<bool> {
         tokio::select! {
             _ = self.ctx.cancelled() => merge_cancelled(self.ctx),
-            r = self.out.send(entry) => Ok(r.is_ok()),
+            sent = self.out.send(entry) => Ok(sent.is_ok()),
         }
     }
 
@@ -149,21 +149,21 @@ impl<'a, 'r> Merger<'a, 'r> {
         let mut buffered: Option<MetaCacheEntry> = None;
         loop {
             let next = match buffered.take() {
-                Some(v) => Some(v),
+                Some(entry) => Some(entry),
                 None => self.recv_from(0).await?,
             };
-            let Some(mut v) = next else { return self.terminal_for(0) };
+            let Some(mut entry) = next else { return self.terminal_for(0) };
             let mut exhausted = false;
-            if v.listing_set.is_some() {
+            if entry.listing_set.is_some() {
                 self.require_resolver()?;
                 (buffered, exhausted) = self.look_ahead().await?;
-                match self.resolve_group(vec![v]).await? {
-                    Some(resolved) => v = resolved,
+                match self.resolve_group(vec![entry]).await? {
+                    Some(resolved) => entry = resolved,
                     None if exhausted => return Ok(()),
                     None => continue,
                 }
             }
-            if !self.send(v).await? || exhausted {
+            if !self.send(entry).await? || exhausted {
                 return Ok(());
             }
         }

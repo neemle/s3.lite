@@ -20,7 +20,7 @@ pub(crate) fn boot_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&
 
 /// IsErr returns whether given error is exact error.
 pub(crate) fn is_err(err: &anyhow::Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
-    errs.iter().any(|e| e.matches(err))
+    errs.iter().any(|ignored| ignored.matches(err))
 }
 
 /// IsErrIgnored returns whether given error is ignored or not.

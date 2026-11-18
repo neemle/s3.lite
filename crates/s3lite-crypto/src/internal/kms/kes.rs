@@ -45,9 +45,9 @@ async fn single_endpoint_status(client: &kes::Client) -> Result<HashMap<String, 
             admin_types::ITEM_OFFLINE
         }
     };
-    let mut m = HashMap::new();
-    m.insert(client.endpoints[0].clone(), state);
-    Ok(m)
+    let mut map = HashMap::new();
+    map.insert(client.endpoints[0].clone(), state);
+    Ok(map)
 }
 
 // multiEndpointStatus probes every KES endpoint concurrently.
@@ -67,9 +67,9 @@ async fn multi_endpoint_status(client: &kes::Client) -> HashMap<String, admin_ty
             (i, (endpoint, item))
         });
     }
-    while let Some(r) = wg.join_next().await {
-        if let Ok((i, r)) = r {
-            results[i] = Some(r);
+    while let Some(joined) = wg.join_next().await {
+        if let Ok((i, outcome)) = joined {
+            results[i] = Some(outcome);
         }
     }
 
@@ -87,9 +87,8 @@ impl Conn for KesConn {
     }
 
     async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
-        let c = self;
-        let ap_is = match c.client.ap_is().await {
-            Ok(a) => a,
+        let ap_is = match self.client.ap_is().await {
+            Ok(answer) => answer,
             Err(err) => {
                 if s3lite_errkit::has(&err, &kes::ERR_NOT_ALLOWED) {
                     return Err(ERR_PERMISSION.into());
@@ -119,16 +118,14 @@ impl Conn for KesConn {
     // Stat returns the current KES status containing a
     // list of KES endpoints and the default key ID.
     async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
-        let c = self;
-        if c.client.endpoints.len() == 1 {
-            return single_endpoint_status(&c.client).await;
+        if self.client.endpoints.len() == 1 {
+            return single_endpoint_status(&self.client).await;
         }
-        Ok(multi_endpoint_status(&c.client).await)
+        Ok(multi_endpoint_status(&self.client).await)
     }
 
     async fn list_keys(&self, request: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
-        let c = self;
-        let (names, continue_at) = c.client.list_keys(&request.prefix, request.limit).await?;
+        let (names, continue_at) = self.client.list_keys(&request.prefix, request.limit).await?;
         let mut key_infos: Vec<admin_types::KMSKeyInfo> = (0..names.len()).map(|_| Default::default()).collect();
         for i in 0..names.len() {
             key_infos[i].name = names[i].clone();
@@ -142,8 +139,7 @@ impl Conn for KesConn {
     // If the a key with the same keyID already exists then
     // CreateKey returns kes.ErrKeyExists.
     async fn create_key(&self, request: &CreateKeyRequest) -> Result<()> {
-        let c = self;
-        if let Err(error) = c.client.create_key(&request.name).await {
+        if let Err(error) = self.client.create_key(&request.name).await {
             if s3lite_errkit::has(&error, &kes::ERR_KEY_EXISTS) {
                 return Err(ERR_KEY_EXISTS.into());
             }
@@ -164,16 +160,15 @@ impl Conn for KesConn {
     // The same context must be provided when the generated
     // key should be decrypted.
     async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
-        let c = self;
         let aad = request.associated_data.marshal_text()?;
 
         let mut name = request.name.clone();
         if name == "" {
-            name = c.default_key_id.clone();
+            name = self.default_key_id.clone();
         }
 
-        let dek = match c.client.generate_key(&name, &aad).await {
-            Ok(d) => d,
+        let dek = match self.client.generate_key(&name, &aad).await {
+            Ok(dek) => dek,
             Err(error) => {
                 if s3lite_errkit::has(&error, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(ERR_KEY_NOT_FOUND.into());
@@ -196,11 +191,10 @@ impl Conn for KesConn {
     // server referenced by the key ID. The context must match the
     // context value used to generate the ciphertext.
     async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
-        let c = self;
         let aad = request.associated_data.marshal_text()?;
 
-        let plaintext = match c.client.decrypt(&request.name, &request.ciphertext, &aad).await {
-            Ok(p) => p,
+        let plaintext = match self.client.decrypt(&request.name, &request.ciphertext, &aad).await {
+            Ok(path) => path,
             Err(error) => {
                 // TODO(port): if ctx.Err() != nil { return nil, ctx.Err() } (context dropped)
                 if s3lite_errkit::has(&error, &kes::ERR_KEY_NOT_FOUND) {
@@ -221,9 +215,8 @@ impl Conn for KesConn {
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
     async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
-        let c = self;
-        let mac = match c.client.hmac(&request.name, &request.message).await {
-            Ok(m) => m,
+        let mac = match self.client.hmac(&request.name, &request.message).await {
+            Ok(map) => map,
             Err(err) => {
                 if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(ERR_KEY_NOT_FOUND.into());

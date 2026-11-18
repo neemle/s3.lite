@@ -11,18 +11,18 @@ pub const MARKER_TAG_VERSION: &str = "v2";
 impl ListPathOptions {
     // parseMarker will parse a marker possibly encoded with encodeMarker
     pub fn parse_marker(&mut self) {
-        let s = self.marker.clone();
-        if !s.contains(&format!("[minio_cache:{MARKER_TAG_VERSION}")) {
+        let marker = self.marker.clone();
+        if !marker.contains(&format!("[minio_cache:{MARKER_TAG_VERSION}")) {
             return;
         }
         // A marker comes from the client: an unterminated or reversed tag (`x[minio_cache:v2`, `a]b[minio_cache:v2`) is
         // a plain object name, not a cache marker (Go slices out of range there and panics).
-        let (start, end) = match (s.rfind('['), s.rfind(']')) {
+        let (start, end) = match (marker.rfind('['), marker.rfind(']')) {
             (Some(start), Some(end)) if start < end => (start, end),
             _ => return,
         };
-        self.marker = s[..start].to_string();
-        let tag = s[start..end].trim_matches(|c| c == '[' || c == ']');
+        self.marker = marker[..start].to_string();
+        let tag = marker[start..end].trim_matches(|character| character == '[' || character == ']');
         for tag in tag.split(',') {
             self.apply_marker_tag(tag);
         }
@@ -41,12 +41,12 @@ impl ListPathOptions {
             "return" => self.restart_listing(),
             // pool
             "p" => match kv[1].parse::<i64>() {
-                Ok(v) => self.pool = v as i32,
+                Ok(number) => self.pool = number as i32,
                 Err(_) => self.restart_listing(),
             },
             // set
             "s" => match kv[1].parse::<i64>() {
-                Ok(v) => self.set = v as i32,
+                Ok(number) => self.set = number as i32,
                 Err(_) => self.restart_listing(),
             },
             // Ignore unknown

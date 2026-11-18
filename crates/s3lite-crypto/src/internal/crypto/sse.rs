@@ -142,9 +142,9 @@ pub(crate) fn unseal_stored_object_key(client_key: &[u8], metadata: &HashMap<Str
 
 // EncryptSinglePart encrypts an io.Reader which must be the
 // body of a single-part PUT request.
-pub fn encrypt_single_part(r: Box<dyn AsyncRead + Send + Unpin>, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
-    match sio::encrypt_reader(r, sio::Config { min_version: sio::VERSION20, key: key.0.to_vec(), ..Default::default() }) {
-        Ok(r) => r,
+pub fn encrypt_single_part(reader: Box<dyn AsyncRead + Send + Unpin>, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
+    match sio::encrypt_reader(reader, sio::Config { min_version: sio::VERSION20, key: key.0.to_vec(), ..Default::default() }) {
+        Ok(encrypted) => encrypted,
         Err(_) => {
             logger::critical_if(&GLOBAL_CONTEXT, anyhow!("Unable to encrypt io.Reader using object key"), &[]);
             unreachable!()
@@ -155,9 +155,9 @@ pub fn encrypt_single_part(r: Box<dyn AsyncRead + Send + Unpin>, key: ObjectKey)
 // EncryptMultiPart encrypts an io.Reader which must be the body of
 // multi-part PUT request. It derives an unique encryption key from
 // the partID and the object key.
-pub fn encrypt_multi_part(r: Box<dyn AsyncRead + Send + Unpin>, part_id: i32, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
+pub fn encrypt_multi_part(reader: Box<dyn AsyncRead + Send + Unpin>, part_id: i32, key: ObjectKey) -> Box<dyn AsyncRead + Send + Unpin> {
     let part_key = key.derive_part_key(part_id as u32);
-    encrypt_single_part(r, ObjectKey(part_key))
+    encrypt_single_part(reader, ObjectKey(part_key))
 }
 
 // DecryptSinglePart decrypts an io.Writer which must an object
@@ -225,19 +225,19 @@ impl AsyncWrite for AsyncLimitWriter {
             this.skip_bytes = 0;
             return Poll::Ready(Ok(n));
         }
-        let p = &buffer[skip..];
-        let take = std::cmp::min(p.len() as i64, this.w_limit) as usize;
-        match std::pin::Pin::new(&mut this.w).poll_write(cx, &p[..take]) {
+        let payload = &buffer[skip..];
+        let take = std::cmp::min(payload.len() as i64, this.w_limit) as usize;
+        match std::pin::Pin::new(&mut this.w).poll_write(cx, &payload[..take]) {
             Poll::Pending => Poll::Pending,
-            Poll::Ready(Err(e)) => Poll::Ready(Err(e)),
-            Poll::Ready(Ok(m)) => {
+            Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
+            Poll::Ready(Ok(written)) => {
                 this.skip_bytes = 0;
-                this.w_limit -= m as i64;
-                if m == take && take < p.len() {
+                this.w_limit -= written as i64;
+                if written == take && take < payload.len() {
                     // limit reached: discard the remainder
                     return Poll::Ready(Ok(n));
                 }
-                Poll::Ready(Ok(skip + m))
+                Poll::Ready(Ok(skip + written))
             }
         }
     }

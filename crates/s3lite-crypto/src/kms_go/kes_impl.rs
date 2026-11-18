@@ -19,11 +19,11 @@ use super::ApiError;
 /// Decodes `kes:v1:<base64>` into the 32 byte Ed25519 seed.
 pub(super) fn api_key_seed(raw: &str) -> Result<[u8; 32]> {
     let b64 = raw.strip_prefix("kes:v1:").ok_or_else(|| anyhow!("kes: invalid API key"))?;
-    let b = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| anyhow!("kes: invalid API key"))?;
+    let decoded = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| anyhow!("kes: invalid API key"))?;
     // 1 byte algorithm id (0 = Ed25519) + 64 byte Ed25519 private key (seed || public), or the bare 64 bytes.
-    let key = match b.len() {
-        65 => &b[1..],
-        64 => &b[..],
+    let key = match decoded.len() {
+        65 => &decoded[1..],
+        64 => &decoded[..],
         _ => return Err(anyhow!("kes: invalid API key")),
     };
     let mut seed = [0u8; 32];
@@ -65,13 +65,13 @@ const OID_ED25519: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
 fn spki(pub_key: &[u8; 32]) -> Vec<u8> {
     let mut bits = vec![0u8];
     bits.extend_from_slice(pub_key);
-    let mut c = der(0x30, OID_ED25519);
-    c.extend(der(0x03, &bits));
-    der(0x30, &c)
+    let mut certificate = der(0x30, OID_ED25519);
+    certificate.extend(der(0x03, &bits));
+    der(0x30, &certificate)
 }
 
-fn utc_time(t: Timestamp) -> Vec<u8> {
-    der(0x17, t.format("%y%m%d%H%M%SZ").to_string().as_bytes())
+fn utc_time(timestamp: Timestamp) -> Vec<u8> {
+    der(0x17, timestamp.format("%y%m%d%H%M%SZ").to_string().as_bytes())
 }
 
 fn name(cn: &str) -> Vec<u8> {
@@ -164,13 +164,13 @@ impl KesTlsConfig for crate::internal::kms::tls::Config {
     fn into_http(self) -> KesHttp {
         let get_cert = self.get_client_certificate;
         KesHttp {
-            roots: self.root_c_as.map(|p| p.0).unwrap_or_default(),
+            roots: self.root_c_as.map(|pem| pem.0).unwrap_or_default(),
             insecure: false,
             get_cert: Some(Arc::new(move || {
                 get_cert.as_ref().and_then(|f| {
                     f(&crate::internal::kms::tls::CertificateRequestInfo)
                         .ok()
-                        .map(|c| (c.certificate, c.private_key))
+                        .map(|identity| (identity.certificate, identity.private_key))
                 })
             })),
             cache: Mutex::new(None),
@@ -198,25 +198,25 @@ impl KesHttp {
     }
 
     fn builder(&self) -> reqwest::ClientBuilder {
-        let mut b = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).pool_max_idle_per_host(8);
+        let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).pool_max_idle_per_host(8);
         for der in self.roots.iter() {
-            if let Ok(c) = reqwest::Certificate::from_der(der) {
-                b = b.add_root_certificate(c);
+            if let Ok(certificate) = reqwest::Certificate::from_der(der) {
+                builder = builder.add_root_certificate(certificate);
             }
         }
         if self.insecure {
-            b = b.danger_accept_invalid_certs(true);
+            builder = builder.danger_accept_invalid_certs(true);
         }
-        b
+        builder
     }
 
     /// Returns the reqwest client, rebuilding it when the client certificate rotated.
     pub fn client(&self) -> Result<reqwest::Client> {
         let cert = self.get_cert.as_ref().and_then(|f| f());
-        let fp: Vec<u8> = cert.as_ref().map(|c| c.0.concat()).unwrap_or_default();
-        if let Some((cfp, c)) = &*self.cache.lock()
+        let fp: Vec<u8> = cert.as_ref().map(|chain| chain.0.concat()).unwrap_or_default();
+        if let Some((cfp, client)) = &*self.cache.lock()
             && *cfp == fp {
-                return Ok(c.clone());
+                return Ok(client.clone());
             }
         let cl = match &cert {
             Some((chain, key)) => self.identity_client(chain, key)?,
@@ -230,8 +230,8 @@ impl KesHttp {
     /// trying the private key under each PEM label it may carry.
     fn identity_client(&self, chain: &[Vec<u8>], key: &[u8]) -> Result<reqwest::Client> {
         let mut pem_chain = String::new();
-        for d in chain.iter() {
-            pem_chain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", d.clone())));
+        for der in chain.iter() {
+            pem_chain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", der.clone())));
         }
         for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
             let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, key.to_vec())));
@@ -251,20 +251,20 @@ fn api_error(status: u16, body: &[u8]) -> anyhow::Error {
         #[serde(default)]
         message: String,
     }
-    let mut msg = serde_json::from_slice::<Msg>(body).map(|m| m.message).unwrap_or_default();
+    let mut msg = serde_json::from_slice::<Msg>(body).map(|body| body.message).unwrap_or_default();
     if msg.is_empty() {
         msg = String::from_utf8_lossy(body).trim().to_string();
     }
     if msg.is_empty() {
-        msg = reqwest::StatusCode::from_u16(status).ok().and_then(|s| s.canonical_reason()).unwrap_or("").to_string();
+        msg = reqwest::StatusCode::from_u16(status).ok().and_then(|status| status.canonical_reason()).unwrap_or("").to_string();
     }
     anyhow::Error::new(ApiError { status: status as i32, message: std::borrow::Cow::Owned(msg) })
 }
 
 impl Client {
     fn http(&self) -> Result<Arc<KesHttp>> {
-        if let Some(h) = &self.http_client
-            && let Ok(k) = h.clone().downcast::<KesHttp>() {
+        if let Some(client) = &self.http_client
+            && let Ok(k) = client.clone().downcast::<KesHttp>() {
                 return Ok(k);
             }
         Ok(Arc::new(KesHttp::plain()))
@@ -283,8 +283,8 @@ impl Client {
             let endpoint = &self.endpoints[(start + i) % self.endpoints.len()];
             let url = format!("{}{}", endpoint.trim_end_matches('/'), path);
             let mut rb = http.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
-            if let Some(b) = &body {
-                rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(b)?);
+            if let Some(payload) = &body {
+                rb = rb.header("Content-Type", "application/json").body(serde_json::to_vec(payload)?);
             }
             match send_request(rb, endpoint).await {
                 Attempt::Answered(result) => return result,
@@ -306,7 +306,7 @@ enum Attempt {
 async fn send_request(rb: reqwest::RequestBuilder, endpoint: &str) -> Attempt {
     match rb.send().await {
         Ok(response) => Attempt::Answered(read_response(response).await),
-        Err(e) => Attempt::Unreachable(anyhow::Error::new(ConnError { host: endpoint.to_string(), err: format!("{:#}", anyhow::Error::new(e)) })),
+        Err(error) => Attempt::Unreachable(anyhow::Error::new(ConnError { host: endpoint.to_string(), err: format!("{:#}", anyhow::Error::new(error)) })),
     }
 }
 
@@ -328,5 +328,5 @@ pub(super) fn b64(data: &[u8]) -> String {
 }
 
 pub(super) fn unb64(text: &str) -> Result<Vec<u8>> {
-    base64::engine::general_purpose::STANDARD.decode(text).map_err(|e| anyhow!("kes: invalid response encoding: {}", e))
+    base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| anyhow!("kes: invalid response encoding: {}", error))
 }

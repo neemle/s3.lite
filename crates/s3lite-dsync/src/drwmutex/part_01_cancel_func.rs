@@ -23,12 +23,12 @@ impl Drop for CancelFunc {
 }
 
 /// context.WithTimeout(parent, d). Must be called inside a tokio runtime.
-pub fn with_timeout(parent: &CancellationToken, d: Duration) -> (CancellationToken, CancelFunc) {
+pub fn with_timeout(parent: &CancellationToken, timeout: Duration) -> (CancellationToken, CancelFunc) {
     let child = parent.child_token();
     let c2 = child.clone();
     tokio::spawn(async move {
         tokio::select! {
-            _ = tokio::time::sleep(d) => c2.cancel(),
+            _ = tokio::time::sleep(timeout) => c2.cancel(),
             _ = c2.cancelled() => {}
         }
     });
@@ -52,7 +52,7 @@ pub fn retry_interval_from_env(lri: &str) -> Duration {
         return Duration::from_millis(250);
     }
     match lri.parse::<u64>() {
-        Ok(v) => Duration::from_millis(v),
+        Ok(millis) => Duration::from_millis(millis),
         Err(error) => panic!("{}", error),
     }
 }
@@ -119,7 +119,7 @@ pub const DEFAULT_TIMEOUTS: Timeouts = Timeouts {
     force_unlock_call: DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT,
 };
 
-// State protected by DRWMutex.m (Go: fields writeLocks, readLocks, cancelRefresh guarded by `m sync.Mutex`).
+// State protected by DRWMutex.state (Go: fields writeLocks, readLocks, cancelRefresh guarded by `m sync.Mutex`).
 pub(crate) struct DRWMutexState {
     pub write_locks: Vec<String>, // Array of nodes that granted a write lock
     pub read_locks: Vec<String>,  // Array of array of nodes that granted reader locks
@@ -130,7 +130,7 @@ pub(crate) struct DRWMutexState {
 pub struct DRWMutex {
     pub names: Vec<String>,
     pub(super) rng: Arc<LockedRandSource>,
-    pub(super) m: PMutex<DRWMutexState>, // Mutex to prevent multiple simultaneous locks from this node
+    pub(super) state: PMutex<DRWMutexState>, // Mutex to prevent multiple simultaneous locks from this node
     pub(super) clnt: Arc<Dsync>,
     pub(super) refresh_interval: Duration,
     pub(super) lock_retry_min_interval: Duration,
@@ -160,10 +160,10 @@ pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
     names.sort();
     let nanos = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as i64)
+        .map(|duration| duration.as_nanos() as i64)
         .unwrap_or(0);
     DRWMutex {
-        m: PMutex::new(DRWMutexState {
+        state: PMutex::new(DRWMutexState {
             write_locks: vec![String::new(); rest_clnts.len()],
             read_locks: vec![String::new(); rest_clnts.len()],
             cancel_refresh: None,

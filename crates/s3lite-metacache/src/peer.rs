@@ -13,9 +13,9 @@ use s3lite_ctx::Ctx;
 #[async_trait::async_trait]
 pub trait MetacachePeer: Send + Sync {
     /// `peerRESTClient.UpdateMetacacheListing`: report the state of `m`, answered with the owner's merged state.
-    async fn update_metacache_listing(&self, ctx: &Ctx, m: Metacache) -> anyhow::Result<Metacache>;
+    async fn update_metacache_listing(&self, ctx: &Ctx, cache: Metacache) -> anyhow::Result<Metacache>;
     /// `peerRESTClient.GetMetacacheListing`: ask for the cache that serves `o`.
-    async fn get_metacache_listing(&self, ctx: &Ctx, o: ListPathOptions) -> anyhow::Result<Metacache>;
+    async fn get_metacache_listing(&self, ctx: &Ctx, options: ListPathOptions) -> anyhow::Result<Metacache>;
 }
 
 /// The peer that owns a listing: a remote node, or the local manager.

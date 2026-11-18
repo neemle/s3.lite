@@ -90,19 +90,18 @@ impl Metacache {
 
     // keepAlive will continuously update lastHandout until ctx is canceled.
     // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
-    pub async fn keep_alive(self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
+    pub async fn keep_alive(mut self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
         // we intentionally operate on a copy of m, so we can update without locks.
-        let mut m = self;
         let period = METACACHE_MAX_CLIENT_WAIT / 10;
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     // Request is done, stop updating.
                     return;
                 }
-                _ = t.tick() => {
-                    if !m.refresh_handout(ctx, &rpc, &*host).await {
+                _ = ticker.tick() => {
+                    if !self.refresh_handout(ctx, &rpc, &*host).await {
                         return;
                     }
                 }
@@ -140,17 +139,17 @@ impl Metacache {
 // baseDirFromPrefix will return the base directory given an object path.
 // For example an object with name prefix/folder/object.ext will return `prefix/folder/`.
 pub fn base_dir_from_prefix(prefix: &str) -> String {
-    let mut b = pathx::dir(prefix);
-    if b == "." || b == "./" || b == "/" {
-        b = String::new();
+    let mut directory = pathx::dir(prefix);
+    if directory == "." || directory == "./" || directory == "/" {
+        directory = String::new();
     }
     if !prefix.contains(SLASH_PATH_SEPARATOR) {
-        b = String::new();
+        directory = String::new();
     }
-    if !b.is_empty() && !b.ends_with(SLASH_PATH_SEPARATOR) {
-        b += SLASH_PATH_SEPARATOR;
+    if !directory.is_empty() && !directory.ends_with(SLASH_PATH_SEPARATOR) {
+        directory += SLASH_PATH_SEPARATOR;
     }
-    b
+    directory
 }
 
 impl Metacache {

@@ -19,7 +19,7 @@ pub trait Tagger {
 
 // hash.Hash (the subset used here)
 pub trait Hash: Send {
-    fn write_from(&mut self, p: &[u8]) -> usize;
+    fn write_from(&mut self, bytes: &[u8]) -> usize;
     fn sum(&self, bytes: Vec<u8>) -> Vec<u8>;
     fn reset(&mut self);
     fn size(&self) -> usize;
@@ -28,9 +28,9 @@ pub trait Hash: Send {
 
 // crypto/md5 as hash.Hash
 impl Hash for md5::Md5 {
-    fn write_from(&mut self, p: &[u8]) -> usize {
-        self.update(p);
-        p.len()
+    fn write_from(&mut self, bytes: &[u8]) -> usize {
+        self.update(bytes);
+        bytes.len()
     }
     fn sum(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut bytes = bytes;
@@ -58,7 +58,7 @@ pub struct WrapReader {
 // ETag returns the ETag of the underlying Tagger.
 impl Tagger for WrapReader {
     fn e_tag(&self) -> ETag {
-        self.tagger.as_ref().map_or_else(|| ETag(Vec::new()), |t| t.e_tag())
+        self.tagger.as_ref().map_or_else(|| ETag(Vec::new()), |tagger| tagger.e_tag())
     }
 }
 
@@ -90,10 +90,10 @@ impl AsyncRead for WrapReader {
 //	reader := etag.Wrap(encryptedContent, content)
 // TODO(port): Go does `content.(Tagger)` on an io.Reader; Rust cannot downcast, so the caller passes the Tagger (if any) explicitly.
 pub fn wrap(wrapped: IoReader, content: Option<Arc<dyn Tagger + Send + Sync>>) -> WrapReader {
-    if let Some(t) = content {
+    if let Some(tagger) = content {
         return WrapReader {
             reader: wrapped,
-            tagger: Some(t),
+            tagger: Some(tagger),
         };
     }
     WrapReader {
@@ -128,19 +128,19 @@ pub struct Reader {
 // If the provided etag is not nil the returned
 // Reader compares the etag with the computed
 // MD5 sum once the r returns io.EOF.
-pub fn new_reader(_ctx: CancellationToken, r: IoReader, etag: ETag, force_md5: &[u8]) -> Reader {
+pub fn new_reader(_ctx: CancellationToken, reader: IoReader, etag: ETag, force_md5: &[u8]) -> Reader {
     // TODO(port): `if er, ok := r.(*Reader); ok { if er.readN == 0 && Equal(etag, er.checksum) { return er } }`
     // needs a downcast of the boxed reader; skipped (pure optimization).
     if force_md5.len() != 0 {
         return Reader {
-            src: r,
+            src: reader,
             md5: Box::new(new_uuid_hash(force_md5.to_vec())),
             checksum: etag,
             read_n: 0,
         };
     }
     Reader {
-        src: r,
+        src: reader,
         md5: Box::new(md5::Md5::new()),
         checksum: etag,
         read_n: 0,
@@ -151,17 +151,17 @@ pub fn new_reader(_ctx: CancellationToken, r: IoReader, etag: ETag, force_md5: &
 // io.Reader as specified by the io.Reader interface.
 impl AsyncRead for Reader {
     fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let r = self.get_mut();
+        let reader = self.get_mut();
         let before = buffer.filled().len();
         let rem = buffer.remaining();
-        std::task::ready!(Pin::new(&mut r.src).poll_read(cx, buffer))?;
+        std::task::ready!(Pin::new(&mut reader.src).poll_read(cx, buffer))?;
         let n = buffer.filled().len() - before;
-        r.read_n += n as i64;
-        r.md5.write_from(&buffer.filled()[before..]);
+        reader.read_n += n as i64;
+        reader.md5.write_from(&buffer.filled()[before..]);
 
         // io.EOF: zero bytes read into a non-empty buffer
-        if n == 0 && rem > 0 && r.checksum.len() != 0 {
-            r.verify_checksum()?;
+        if n == 0 && rem > 0 && reader.checksum.len() != 0 {
+            reader.verify_checksum()?;
         }
         Poll::Ready(Ok(()))
     }
@@ -233,8 +233,8 @@ pub struct UUIDHash {
 // Size -  implement hash.Hash Size
 // BlockSize -  implement hash.Hash BlockSize
 impl Hash for UUIDHash {
-    fn write_from(&mut self, p: &[u8]) -> usize {
-        p.len()
+    fn write_from(&mut self, bytes: &[u8]) -> usize {
+        bytes.len()
     }
     fn sum(&self, _b: Vec<u8>) -> Vec<u8> {
         self.uuid.clone()
