@@ -1,6 +1,6 @@
 //! A host handed to the engine functions is the host that answers: nothing is installed process-wide, so two hosts can
 //! live side by side in one binary (the old `set_env` kept the first one and refused every later install).
-use s3lite_erasure::cmd::{fix_format_erasure_v3, init_storage_disks_with_errors, save_format_erasure};
+use s3lite_erasure::cmd::init_storage_disks_with_errors;
 use s3lite_erasure::env::{StorageOpts, DefaultEngineHost, EngineHost};
 use s3lite_ports::cmd::StorageAPI;
 use s3lite_types::cmd::{Endpoint, Endpoints, new_endpoint};
@@ -67,14 +67,4 @@ fn a_custom_host_overrides_only_what_it_implements() {
     host.rename_all(directory.join("a").to_str().unwrap(), directory.join("sub/b").to_str().unwrap(), directory.to_str().unwrap()).unwrap();
     assert_eq!(std::fs::read(directory.join("sub/b")).unwrap(), b"x");
     let _ = std::fs::remove_dir_all(&directory);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_format_that_cannot_be_saved_never_reaches_the_tracker_store() {
-    // the healing tracker is only persisted for a drive that was formatted: a missing drive fails first
-    let r = save_format_erasure(None, None, "heal-id", &DefaultEngineHost).await;
-    assert!(r.is_err());
-    let mut formats = vec![None];
-    let r = fix_format_erasure_v3(&[None], &endpoints(1), &mut formats, &DefaultEngineHost).await;
-    assert!(r.is_ok(), "nothing to fix without a format");
 }

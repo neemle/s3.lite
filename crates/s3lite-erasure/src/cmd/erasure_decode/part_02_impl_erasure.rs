@@ -7,12 +7,11 @@ use super::*;
 impl Erasure {
     // Decode reads from readers, reconstructs data if needed and writes the data to the writer.
     // A set of preferred drives can be supplied. In that case they will be used and the data reconstructed.
+    // Returns the bytes written and the error to report: a shard that was missing or corrupt although the data could be
+    // rebuilt (`FileNotFound` / `FileCorrupt`, the caller queues a heal) or the failure that stopped the read.
     pub async fn decode_value(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, request: &DecodeRequest<'_>) -> (i64, Option<Error>) {
         let DecodeRequest { range: DecodeRange { offset, length }, plan: ReadPlan { total_length, prefer } } = *request;
-        if offset < 0 || length < 0 {
-            return (-1, Some(RequestError::InvalidArgument.into()));
-        }
-        if offset + length > total_length {
+        if offset < 0 || length < 0 || offset + length > total_length {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }
 
@@ -20,30 +19,18 @@ impl Erasure {
             return (0, None);
         }
 
-        let nreaders = readers.len();
-        let mut reader = new_parallel_reader(readers, self, offset, total_length);
-        if prefer.len() == nreaders {
-            reader.prefer_readers(prefer);
-        }
-        // defer reader.Done() -- see do_decode wrapper below
-        let result = self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await;
-        reader.done();
-        match result {
-            Err(error) => error,
-            Ok((bytes_written, derr)) => {
-                if bytes_written != length {
-                    return (bytes_written, Some(StorageError::LessData.into()));
-                }
-
-                (bytes_written, derr)
-            }
+        let mut reader = new_parallel_reader(readers, self, offset, total_length, prefer);
+        match self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await {
+            Err(error) => (-1, Some(error)),
+            Ok((bytes_written, _)) if bytes_written != length => (bytes_written, Some(StorageError::LessData.into())),
+            Ok((bytes_written, healable)) => (bytes_written, healable),
         }
     }
 
     // body of Decode between newParallelReader and the final length check: the bytes written and the first error that
     // the reconstruction made good (a missing or corrupt shard, to heal)
-    pub(super) async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: DecodeRange) -> std::result::Result<(i64, Option<Error>), (i64, Option<Error>)> {
-        let mut derr: Option<Error> = None;
+    async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: DecodeRange) -> Result<(i64, Option<Error>)> {
+        let mut healable: Option<Error> = None;
         let mut bytes_written: i64 = 0;
         let mut bufs: Vec<Vec<u8>> = Vec::new();
         for block in range.blocks(self.block_size) {
@@ -52,76 +39,39 @@ impl Erasure {
                 break;
             }
 
-            let (buffers, err) = reader.read_into(bufs).await;
+            let (buffers, damage) = reader.read_into(bufs).await?;
             bufs = buffers;
-            if !bufs.is_empty() {
-                // Set only if there are be enough data for reconstruction.
-                // and only for expected errors, also set once.
-                remember_healable(&mut derr, err);
-            } else if let Some(err) = err {
-                // For all errors that cannot be reconstructed fail the read operation.
-                return Err((-1, Some(err)));
-            }
-
-            if let Err(err) = self.decode_data_blocks(&mut bufs) {
-                return Err((-1, Some(err)));
-            }
-
-            let n = match write_data_blocks(writer, &bufs, self.data_blocks, block_offset, block_length).await {
-                Ok(n) => n,
-                Err(err) => return Err((-1, Some(err))),
-            };
-
-            bytes_written += n;
+            healable = healable.or(damage);
+            self.decode_data_blocks(&mut bufs)?;
+            bytes_written += write_data_blocks(writer, &bufs, self.data_blocks, block_offset, block_length).await?;
         }
-        Ok((bytes_written, derr))
+        Ok((bytes_written, healable))
     }
 
-    // Heal reads from readers, reconstruct shards and writes the data to the writers.
+    // Heal reads from readers, reconstruct shards and writes the data to the writers (the slots of the shards that are
+    // not rebuilt are empty, a single writer is enough). The first damage the reads met is returned once every block
+    // is written.
     pub async fn heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, plan: &ReadPlan<'_>) -> Result<()> {
         let ReadPlan { total_length, prefer } = *plan;
-        if writers.len() != self.parity_blocks + self.data_blocks {
-            return Err(RequestError::InvalidArgument.into());
-        }
-
-        let nreaders = readers.len();
-        let mut reader = new_parallel_reader(readers, self, 0, total_length);
-        if nreaders == prefer.len() {
-            reader.prefer_readers(prefer);
-        }
-        let result = self.heal_blocks(ctx, writers, &mut reader, total_length).await;
-        reader.done();
+        let mut sink = self.multi_writer(writers, 1)?;
+        let mut reader = new_parallel_reader(readers, self, 0, total_length, prefer);
+        let result = self.heal_blocks(ctx, &mut sink, &mut reader, total_length).await;
+        *writers = std::mem::take(&mut sink.writers); // writers slice is shared with the caller in Go
         result
     }
 
     // The block loop of Heal: the first healable error is returned once every block is written.
-    async fn heal_blocks(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, reader: &mut ParallelReader, total_length: i64) -> Result<()> {
-        let mut derr: Option<Error> = None;
-        let start_block = 0i64;
-        let mut end_block = total_length / self.block_size;
-        if total_length % self.block_size != 0 {
-            end_block += 1;
-        }
-
+    async fn heal_blocks(&self, ctx: &Ctx, sink: &mut MultiWriter, reader: &mut ParallelReader, total_length: i64) -> Result<()> {
+        let mut healable: Option<Error> = None;
         let mut bufs: Vec<Vec<u8>> = Vec::new();
-        let mut block = start_block;
-        while block < end_block {
-            let (buffers, err) = reader.read_into(bufs).await;
+        for _ in 0..ceil_frac(total_length, self.block_size) {
+            let (buffers, damage) = reader.read_into(bufs).await?;
             bufs = buffers;
-            if !bufs.is_empty() {
-                remember_healable(&mut derr, err);
-            } else if let Some(err) = err {
-                return Err(err);
-            }
-
+            healable = healable.or(damage);
             self.decode_data_and_parity_blocks(ctx, &mut bufs)?;
-            write_healed_blocks(ctx, writers, &bufs).await?;
-            block += 1;
+            sink.write_from(ctx, &bufs).await?;
         }
-        match derr {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        healable.map_or(Ok(()), Err)
     }
 }
 
@@ -167,29 +117,4 @@ impl DecodeRange {
             (0, block_size)
         }
     }
-}
-
-// Keeps `err` as the error to report when it says a shard is missing or corrupt (the data can be rebuilt, the shard
-// healed) and no earlier one was kept.
-fn remember_healable(derr: &mut Option<Error>, err: Option<Error>) {
-    if let Some(err) = err
-        && derr.is_none()
-        && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
-    {
-        *derr = Some(err);
-    }
-}
-
-// Writes the blocks to every writer, a single writer being enough (healing a single drive).
-async fn write_healed_blocks(ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, bufs: &[Vec<u8>]) -> Result<()> {
-    let nw = writers.len();
-    let mut w = MultiWriter {
-        writers: std::mem::take(writers),
-        write_quorum: 1,
-        errs: (0..nw).map(|_| None).collect(),
-    };
-
-    let result = w.write_from(ctx, bufs).await;
-    *writers = std::mem::take(&mut w.writers); // writers slice is shared with the caller in Go
-    result
 }

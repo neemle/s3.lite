@@ -13,6 +13,12 @@ pub(crate) struct MultiWriter {
 }
 
 impl MultiWriter {
+    // The writers of one shard set; none has failed yet.
+    pub(crate) fn new(writers: Vec<Option<ShardWriter>>, write_quorum: i64) -> Self {
+        let errs = writers.iter().map(|_| None).collect();
+        MultiWriter { writers, write_quorum, errs }
+    }
+
     // Write writes data to writers.
     pub async fn write_from(&mut self, ctx: &Ctx, blocks: &[Vec<u8>]) -> Result<()> {
         for i in 0..self.writers.len() {
@@ -33,22 +39,15 @@ impl MultiWriter {
         Err(self.quorum_error(ctx))
     }
 
-    // Writes one block to the writer of shard `i`; a failed or short write drops that writer.
+    // Writes one block to the writer of shard `i`; a failed write drops that writer.
     async fn write_shard(&mut self, i: usize, block: &[u8]) {
         let Some(writer) = self.writers[i].as_mut() else {
             self.errs[i] = Some(StorageError::DiskNotFound.into());
             return;
         };
-        match writer.write(block).await {
-            Ok(n) if n == block.len() => self.errs[i] = None,
-            Ok(_) => {
-                self.errs[i] = Some(anyhow::Error::new(s3lite_errkit::short_write()).into());
-                self.writers[i] = None;
-            }
-            Err(error) => {
-                self.errs[i] = Some(error);
-                self.writers[i] = None;
-            }
+        self.errs[i] = writer.write(block).await.err();
+        if self.errs[i].is_some() {
+            self.writers[i] = None;
         }
     }
 
@@ -95,15 +94,19 @@ impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
     pub async fn encode_value(&self, ctx: &Ctx, source: &mut (dyn AsyncRead + Send + Unpin), sink: EncodeSink<'_>, buffer: &mut [u8]) -> Result<i64> {
         let EncodeSink { writers, quorum } = sink;
-        let nw = writers.len();
-        let mut writer = MultiWriter {
-            writers: std::mem::take(writers),
-            write_quorum: quorum,
-            errs: (0..nw).map(|_| None).collect(),
-        };
+        let mut writer = self.multi_writer(writers, quorum)?;
         let res = self.encode_blocks(ctx, source, &mut writer, buffer).await;
         *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
         res
+    }
+
+    // The writers of a shard set for a write quorum: the shared slice is taken for the duration of the call; there must
+    // be one slot per shard.
+    pub(crate) fn multi_writer(&self, writers: &mut Vec<Option<ShardWriter>>, quorum: i64) -> Result<MultiWriter> {
+        if writers.len() != self.data_blocks + self.parity_blocks {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        Ok(MultiWriter::new(std::mem::take(writers), quorum))
     }
 
     // The block loop of Encode: returns the number of bytes read from `src`.

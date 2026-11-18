@@ -4,31 +4,13 @@ use super::*;
 use crate::prelude::*;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
-// getDataBlockLen - get length of data blocks from encoded blocks.
-pub fn get_data_block_len(en_blocks: &[Vec<u8>], data_blocks: usize) -> usize {
-    let mut size = 0;
-    // Figure out the data block length.
-    for block in &en_blocks[..data_blocks] {
-        size += block.len();
-    }
-    size
-}
-
 // Writes all the data blocks from encoded blocks until requested
-// outSize length. Provides a way to skip bytes until the offset.
-pub async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
-    // Offset and out size cannot be negative.
-    if offset < 0 || length < 0 {
-        return Err(StorageError::Unexpected.into());
-    }
-
-    // Do we have enough blocks?
-    if en_blocks.len() < data_blocks {
-        return Err(anyhow::Error::new(ShardError::TooFewShards));
-    }
-
+// outSize length. Provides a way to skip bytes until the offset. `offset` and `length` are not negative and
+// `en_blocks` holds the data blocks (the caller validated both).
+pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Do we have enough data?
-    if (get_data_block_len(en_blocks, data_blocks) as i64) < length {
+    let available: usize = en_blocks[..data_blocks].iter().map(Vec::len).sum();
+    if (available as i64) < length {
         return Err(anyhow::Error::new(ShardError::ShortData));
     }
 

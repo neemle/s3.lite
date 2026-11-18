@@ -192,8 +192,11 @@ async fn handle_env_and_args(app: App, ctx: &StartArgs) {
 /// S5: self-tests of the bitrot, erasure and compression implementations.
 async fn run_self_tests(app: App) {
     bootstrap_trace(app, "selftests", async {
-        bitrot_self_test();
-        erasure_self_test();
+        for outcome in [bitrot_self_test(), erasure_self_test()] {
+            if let Err(error) = outcome {
+                logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), error.to_string(), &[]);
+            }
+        }
         compress_self_test().await;
     }).await;
 }

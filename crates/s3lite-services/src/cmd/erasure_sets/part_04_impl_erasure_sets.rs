@@ -52,7 +52,7 @@ impl FormatHealing<'_> {
     async fn save_formats(&self, new_formats: &mut [Option<FormatErasureV3>], format_op_id: &str) {
         for (disk, new_format) in self.storage_disks.iter().zip(new_formats.iter_mut()) {
             let (Some(disk), Some(format)) = (disk, new_format.as_ref()) else { continue };
-            let Err(error) = save_format_erasure(Some(disk), Some(format), format_op_id, self.erasure_sets.deps.engine.as_ref()).await else { continue };
+            let Err(error) = save_format_erasure(disk, format, format_op_id, self.erasure_sets.deps.engine.as_ref()).await else { continue };
             healing_log_if(self.ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", disk.string(), error), &[]);
             let _ = disk.close(); // Go ignores the returned error
             *new_format = None; // this disk failed to write new format

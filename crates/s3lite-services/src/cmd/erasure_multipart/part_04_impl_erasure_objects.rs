@@ -233,7 +233,7 @@ impl PartWrite<'_> {
         for disk in &self.online_disks {
             writers.push(disk.as_ref().map(|disk| {
                 let io = erasure.shard_io(self.set.deps.engine.drive_max_timeout());
-                new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.set.sys().tmp(), file_path: &self.tmp_part_path, length: erasure.shard_file_size(data.size()), algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, io)
+                new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.set.sys().tmp(), file_path: &self.tmp_part_path, length: erasure.shard_file_size(data.size()), shard_size: erasure.shard_size() }, io)
             }));
         }
 

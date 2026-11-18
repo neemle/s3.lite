@@ -5,104 +5,35 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 
-// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
-pub fn common_e_tags(etags: &[String]) -> (String, i64) {
-    let mut etag_occurrence_map: Vec<(String, i64)> = Vec::with_capacity(etags.len());
+// The most frequent non-empty etag and how many times it occurs; the first one seen wins a tie.
+fn common_e_tags(etags: &[String]) -> (String, i64) {
+    let mut occurrences: Vec<(&String, i64)> = Vec::with_capacity(etags.len());
 
     // Ignore the uuid sentinel and count the rest.
-    for etag in etags {
-        if etag == "" {
-            continue;
-        }
-        match etag_occurrence_map.iter_mut().find(|entry| &entry.0 == etag) {
+    for etag in etags.iter().filter(|etag| !etag.is_empty()) {
+        match occurrences.iter_mut().find(|entry| entry.0 == etag) {
             Some(entry) => entry.1 += 1,
-            None => etag_occurrence_map.push((etag.clone(), 1)),
+            None => occurrences.push((etag, 1)),
         }
     }
 
-    let mut maxima: i64 = 0; // Counter for remembering max occurrence of elements.
-    let mut latest = String::new();
-
-    // Find the common cardinality from previously collected
-    // occurrences of elements.
-    for (etag, count) in etag_occurrence_map.iter() {
-        if *count < maxima {
-            continue;
-        }
-
-        // We are at or above maxima
-        if *count > maxima {
-            maxima = *count;
-            latest = etag.clone();
-        }
-    }
-
-    // Return the collected common max time, with maxima
-    (latest, maxima)
-}
-
-// Counts the time `nano` for every other time that is within `groupNano` of it.
-fn count_times_within_group(time_occurrence_map: &mut HashMap<i64, i64>, nano: i64, group_nano: i64) {
-    for (k, count) in time_occurrence_map.iter_mut() {
-        if *k == nano {
-            // We add to ourself later
-            continue;
-        }
-        // We are within the limit
-        if (*k - nano).abs() < group_nano {
-            *count += 1;
-        }
-    }
-}
-
-// commonTime returns a maximally occurring time from a list of time.
-pub(crate) fn common_time_and_occurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
-    let mut time_occurrence_map: HashMap<i64, i64> = HashMap::with_capacity(times.len());
-    let group_nano = group.as_nanos() as i64;
-    // Ignore the uuid sentinel and count the rest.
-    for time in times {
-        if *time == *TIME_SENTINEL || timestamp_is_zero(time) {
-            continue;
-        }
-        let nano = time.timestamp_nanos_opt().unwrap_or(0);
-        if group > Duration::ZERO {
-            count_times_within_group(&mut time_occurrence_map, nano, group_nano);
-        }
-        // Add ourself...
-        *time_occurrence_map.entry(nano).or_insert(0) += 1;
-    }
-
-    let mut maxima: i64 = 0; // Counter for remembering max occurrence of elements.
-    let mut latest: i64 = 0;
-
-    // Find the common cardinality from previously collected
-    // occurrences of elements.
-    for (nano, count) in time_occurrence_map.iter() {
-        if *count < maxima {
-            continue;
-        }
-
-        // We are at or above maxima
-        if *count > maxima || *nano > latest {
-            maxima = *count;
-            latest = *nano;
-        }
-    }
-
-    // Return the collected common max time, with maxima
-    (Timestamp(DateTime::<Utc>::from_timestamp_nanos(latest)), maxima)
+    // The most frequent one; the first seen wins a tie.
+    occurrences.into_iter().rev().max_by_key(|(_, count)| *count).map_or((String::new(), 0), |(etag, count)| (etag.clone(), count))
 }
 
 // commonTime returns a maximally occurring time from a list of time if it
-// occurs >= quorum, else return timeSentinel
+// occurs >= quorum, else return timeSentinel (the latest of equally frequent times wins)
 pub fn common_time(mod_times: &[Timestamp], quorum: i64) -> Timestamp {
-    let (mod_time, count) = common_time_and_occurrence(mod_times, Duration::ZERO);
-    if count >= quorum {
-        return mod_time;
+    let mut time_occurrence_map: HashMap<i64, i64> = HashMap::with_capacity(mod_times.len());
+    // Ignore the uuid sentinel and count the rest.
+    for time in mod_times.iter().filter(|time| **time != *TIME_SENTINEL && !time.is_zero()) {
+        *time_occurrence_map.entry(time.timestamp_nanos_opt().unwrap_or(0)).or_insert(0) += 1;
+    }
+
+    // The most frequent one, the latest of equally frequent ones.
+    let (latest, maxima) = time_occurrence_map.into_iter().max_by_key(|&(nano, count)| (count, nano)).unwrap_or((0, 0));
+    if maxima >= quorum {
+        return Timestamp(DateTime::<Utc>::from_timestamp_nanos(latest));
     }
 
     TIME_SENTINEL.clone()
@@ -118,16 +49,10 @@ pub fn common_e_tag(etags: &[String], quorum: i64) -> String {
 
 // Beginning of unix time is treated as sentinel value here.
 pub static TIME_SENTINEL: LazyLock<Timestamp> = LazyLock::new(Timestamp::epoch);
-pub use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
 
 // Boot modTimes up to disk count, setting the value to time sentinel.
-pub fn boot_modtimes(disk_count: usize) -> Vec<Timestamp> {
-    let mut mod_times: Vec<Timestamp> = vec![TIME_SENTINEL.clone(); disk_count];
-    // Boots up all the modtimes.
-    for i in 0..mod_times.len() {
-        mod_times[i] = TIME_SENTINEL.clone();
-    }
-    mod_times
+fn boot_modtimes(disk_count: usize) -> Vec<Timestamp> {
+    vec![TIME_SENTINEL.clone(); disk_count]
 }
 
 pub(crate) fn list_object_e_tags(parts_metadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> Vec<String> {
@@ -213,7 +138,7 @@ pub fn list_online_disks(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: 
     // Reduce list of UUIDs to a single common value.
     let mod_time = common_time(&mod_times, quorum);
 
-    if timestamp_is_zero(&mod_time) || mod_time == *TIME_SENTINEL {
+    if mod_time.is_zero() || mod_time == *TIME_SENTINEL {
         let etags = list_object_e_tags(parts_metadata, errs, quorum);
 
         let etag = common_e_tag(&etags, quorum);
@@ -237,9 +162,6 @@ fn pick_online_disks(online_disks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[
         online_disks[index] = if parts_metadata[index].is_valid() && is_common { disks[index].clone() } else { None };
     }
 }
-
-// convPartErrToInt moved down into s3lite-types (reloc::erasure): the local drive's CheckParts returns its result.
-pub use s3lite_types::reloc::erasure::conv_part_err_to_int;
 
 pub fn count_part_not_success(part_errs: &[i32]) -> i64 {
     let mut count = 0;

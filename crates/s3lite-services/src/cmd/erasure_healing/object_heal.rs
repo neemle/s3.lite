@@ -503,14 +503,14 @@ impl<'a> ObjectHeal<'a> {
             let part_path = path_join(&[&plan.tmp_id, &plan.dst_data_dir, &format!("part.{part_number}")]);
             writers[index] = Some(if plan.inline_buffers.is_empty() {
                 let io = plan.erasure.shard_io(self.set.deps.engine.drive_max_timeout());
-                new_bitrot_writer(disk, &ShardFileSpec { origvolume: self.subject.object.bucket, volume: self.set.sys().tmp(), file_path: &part_path, length: till_offset, algo: DEFAULT_BITROT_ALGORITHM, shard_size: plan.erasure.shard_size() }, io)
+                new_bitrot_writer(disk, &ShardFileSpec { origvolume: self.subject.object.bucket, volume: self.set.sys().tmp(), file_path: &part_path, length: till_offset, shard_size: plan.erasure.shard_size() }, io)
             } else {
                 let mut buffer = grid::get_byte_buffer_cap(plan.erasure.shard_file_size(plan.latest_meta.size) as usize + 64);
                 buffer.clear();
                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
                 let shared = Arc::new(std::sync::Mutex::new(buffer));
                 plan.inline_buffers[index] = Some(shared.clone());
-                new_streaming_bitrot_writer_buffer(shared, DEFAULT_BITROT_ALGORITHM, plan.erasure.shard_size())
+                new_streaming_bitrot_writer_buffer(shared, plan.erasure.shard_size())
             });
         }
         writers

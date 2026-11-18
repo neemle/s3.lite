@@ -148,7 +148,7 @@ impl MetacacheWrite<'_> {
         let data = &mut reader.reader;
         let capacity = self.erasure.shard_file_size(data.size()) as usize + 64;
         let shards: Vec<Option<Arc<Mutex<Vec<u8>>>>> = online_disks.iter().map(|disk| disk.as_ref().filter(|disk| disk.is_online()).map(|_| Arc::new(Mutex::new(Vec::with_capacity(capacity))))).collect();
-        let mut writers: Vec<Option<ShardWriter>> = shards.iter().map(|shard| shard.as_ref().map(|shard| new_streaming_bitrot_writer_buffer(shard.clone(), DEFAULT_BITROT_ALGORITHM, self.erasure.shard_size()))).collect();
+        let mut writers: Vec<Option<ShardWriter>> = shards.iter().map(|shard| shard.as_ref().map(|shard| new_streaming_bitrot_writer_buffer(shard.clone(), self.erasure.shard_size()))).collect();
 
         let mut buffer = self.io_buffer(data.size());
         let mut to_encode = data.clone_reader();

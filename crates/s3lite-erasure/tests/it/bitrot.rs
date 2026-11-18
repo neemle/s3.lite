@@ -2,8 +2,8 @@
 //! verification on read, the writer contract (chunk sizes, finished streams) and the start-up self tests.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    bitrot_self_test, bitrot_writer_sum, close_bitrot_readers, close_bitrot_writers, erasure_self_test, new_bitrot_reader,
-    new_bitrot_writer, ShardFileSpec, ShardReadSpec, ShardWriter,
+    bitrot_self_test, close_bitrot_readers, close_bitrot_writers, erasure_self_test, new_bitrot_reader, new_bitrot_writer,
+    new_streaming_bitrot_writer_buffer, ShardFileSpec, ShardReadSpec, ShardWriter,
 };
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_types::reloc::erasure::{bitrot_shard_file_size, HIGHWAY_HASH256_S, SHA256};
@@ -25,7 +25,7 @@ fn payload(n: usize) -> Vec<u8> {
 /// Writes `data` as consecutive shard-sized chunks through a streaming bitrot writer and closes it.
 async fn write_streaming(d: &Drive, data: &[u8]) {
     let len = data.len() as i64;
-    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: len, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, shard_io());
+    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: len, shard_size: SHARD }, shard_io());
     for chunk in data.chunks(SHARD as usize) {
         w.write(chunk).await.unwrap();
     }
@@ -139,49 +139,106 @@ async fn inline_data_is_read_without_touching_the_drive() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short_tail() {
-    let d = drive().await;
-    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: SHARD + 4, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, shard_io());
-    assert!(
-        w.write(&payload(SHARD as usize + 1)).await.is_err(),
-        "larger than the shard size"
-    );
-    assert_eq!(w.write(&[]).await.unwrap(), 0, "an empty write is a no-op");
+async fn nothing_may_follow_the_short_tail_of_a_shard_stream() {
+    let memory = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut w = new_streaming_bitrot_writer_buffer(memory.clone(), SHARD);
+    w.write(&[]).await.expect("an empty write is a no-op");
     w.write(&payload(SHARD as usize)).await.unwrap();
     w.write(&payload(4)).await.unwrap(); // the short tail finishes the stream
     assert!(w.write(&payload(1)).await.is_err(), "nothing may follow the short tail");
-    let errs = close_bitrot_writers(&mut [Some(w)]).await;
-    assert!(errs[0].is_none());
+    assert_eq!(memory.lock().unwrap().len() as i64, bitrot_shard_file_size(SHARD + 4, SHARD, HIGHWAY_HASH256_S), "the two accepted blocks");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
+async fn a_refused_chunk_breaks_the_stream_of_a_drive_writer() {
     let d = drive().await;
-    let data = payload(200);
-    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: data.len() as i64, algo: SHA256, shard_size: SHARD }, shard_io());
-    w.write(&data).await.unwrap();
-    let sum = bitrot_writer_sum(&mut w).expect("whole-file writers know their sum");
-    assert_eq!(sum.len(), 32);
+    let spec = ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: 2 * SHARD, shard_size: SHARD };
+    let mut w = new_bitrot_writer(d.api(), &spec, shard_io());
+    w.write(&payload(SHARD as usize)).await.unwrap();
+    assert!(w.write(&payload(SHARD as usize + 1)).await.is_err(), "larger than the shard size");
+    assert!(w.write(&payload(SHARD as usize)).await.is_err(), "the drive was told that the stream is broken");
+    let _ = close_bitrot_writers(&mut [Some(w)]).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_writer_keeps_only_the_blocks_it_accepted() {
+    let memory = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut w = new_streaming_bitrot_writer_buffer(memory.clone(), SHARD);
+    w.write(&payload(SHARD as usize)).await.unwrap();
+    assert!(w.write(&payload(SHARD as usize + 1)).await.is_err(), "larger than the shard size");
+    assert_eq!(memory.lock().unwrap().len(), 32 + SHARD as usize, "one hash and one block");
+    let errs = close_bitrot_writers(&mut [Some(w)]).await;
+    assert!(errs[0].is_none(), "closing a memory writer never fails");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_writer_of_unknown_length_creates_the_file_of_the_blocks_it_got() {
+    let d = drive().await;
+    let spec = ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: -1, shard_size: SHARD };
+    let mut w = new_bitrot_writer(d.api(), &spec, shard_io());
+    w.write(&payload(SHARD as usize)).await.unwrap();
+    w.write(&payload(7)).await.unwrap();
     let errs = close_bitrot_writers(&mut [Some(w)]).await;
     assert!(errs[0].is_none());
-    assert_eq!(
-        std::fs::read(d.path("bucket/obj/part.1")).unwrap(),
-        data,
-        "whole bitrot stores the plain file"
-    );
+    assert_eq!(std::fs::metadata(d.path("bucket/obj/part.1")).unwrap().len() as usize, 2 * 32 + SHARD as usize + 7);
+}
 
-    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: SHA256, shard_size: SHARD }, sum.clone());
-    let mut buffer = vec![0u8; data.len()];
-    assert_eq!(r.read_at(&mut buffer, 0).await.unwrap(), data.len());
-    assert_eq!(buffer, data);
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_range_has_no_block_to_read() {
+    let d = drive().await;
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: "obj/none", till_offset: 0, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
+    let mut buffer = vec![0u8; 4];
+    let error = r.read_at(&mut buffer, 0).await.unwrap_err();
+    assert!(error.downcast_ref::<std::io::Error>().is_some_and(|io| io.kind() == std::io::ErrorKind::UnexpectedEof), "{error:?}");
+}
+
+/// The plain file and the SHA256 sum an older server recorded in xl.meta for it.
+async fn write_whole_file(d: &Drive, data: &[u8]) -> Vec<u8> {
+    d.api().write_all(&ctx(), BUCKET.to_string(), FILE.to_string(), data.to_vec()).await.unwrap();
+    let mut hash = SHA256.new();
+    hash.write_from(data).unwrap();
+    hash.sum(&[])
+}
+
+fn whole_reader(d: &Drive, till_offset: i64, sum: Vec<u8>) -> Box<dyn s3lite_erasure::cmd::ReadAt> {
+    new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset, algo: SHA256, shard_size: SHARD }, sum)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn whole_file_bitrot_verifies_against_the_recorded_sum_and_serves_the_file_in_pieces() {
+    let d = drive().await;
+    let data = payload(200);
+    let sum = write_whole_file(&d, &data).await;
+
+    let mut r = whole_reader(&d, data.len() as i64, sum.clone());
+    let mut first = vec![0u8; 120];
+    let mut second = vec![0u8; 80];
+    assert_eq!(r.read_at(&mut first, 0).await.unwrap(), 120);
+    assert_eq!(r.read_at(&mut second, 120).await.unwrap(), 80, "the verified bytes are served in pieces");
+    assert_eq!([first, second].concat(), data);
+    let mut more = vec![0u8; 1];
+    assert!(s3lite_errkit::has(&r.read_at(&mut more, 200).await.unwrap_err(), &SE::LessData), "nothing is left");
+
+    // closing drops the verified bytes: the next read verifies the file again
+    r.close().await;
+    let mut again = vec![0u8; 200];
+    assert_eq!(r.read_at(&mut again, 0).await.unwrap(), 200);
+    assert_eq!(again, data);
 
     let mut wrong = sum;
     wrong[0] ^= 0xff;
-    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: SHA256, shard_size: SHARD }, wrong);
-    assert!(s3lite_errkit::has(
-        &r.read_at(&mut buffer, 0).await.unwrap_err(),
-        &SE::FileCorrupt
-    ));
+    let mut r = whole_reader(&d, data.len() as i64, wrong);
+    assert!(s3lite_errkit::has(&r.read_at(&mut again, 0).await.unwrap_err(), &SE::FileCorrupt));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_whole_file_read_beyond_the_requested_range_is_an_error() {
+    let d = drive().await;
+    let data = payload(64);
+    let sum = write_whole_file(&d, &data).await;
+    let mut r = whole_reader(&d, 64, sum);
+    let mut buffer = vec![0u8; 8];
+    assert!(r.read_at(&mut buffer, 128).await.is_err(), "the offset is past the end of the range");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -193,6 +250,6 @@ async fn closing_a_missing_writer_reports_disk_not_found() {
 
 #[test]
 fn the_start_up_self_tests_pass() {
-    bitrot_self_test();
-    erasure_self_test();
+    bitrot_self_test().unwrap();
+    erasure_self_test().unwrap();
 }

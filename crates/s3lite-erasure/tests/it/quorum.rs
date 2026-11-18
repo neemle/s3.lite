@@ -2,9 +2,8 @@
 //! xl.meta copies, the disk shuffle and the part-size helper.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    boot_modtimes, calculate_part_size_from_idx, common_e_tag, common_e_tags, common_parity, common_time, disk_count, eval_disks,
-    hash_order, list_object_parities, OBJECT_OP_IGNORED_ERRS, object_quorum_from_meta, reduce_errs, reduce_read_quorum_errs,
-    reduce_write_quorum_errs, shuffle_check_parts, shuffle_disks, shuffle_with_dist, TIME_SENTINEL,
+    common_e_tag, common_parity, common_time, disk_count, eval_disks, list_object_parities, OBJECT_OP_IGNORED_ERRS, object_quorum_from_meta,
+    reduce_errs, reduce_read_quorum_errs, reduce_write_quorum_errs, shuffle_check_parts, shuffle_disks, shuffle_with_dist, TIME_SENTINEL,
 };
 use s3lite_errkit::ErrMatch;
 use s3lite_testkit::catch_panic;
@@ -79,23 +78,27 @@ fn a_cancelled_context_beats_the_vote() {
 }
 
 #[test]
-fn common_time_needs_quorum_and_ignores_the_sentinel() {
+fn common_time_needs_quorum_ignores_the_sentinel_and_prefers_the_latest_of_a_tie() {
     let times = vec![t(100), t(100), t(100), t(200), TIME_SENTINEL.clone()];
     assert_eq!(common_time(&times, 3), t(100));
     assert_eq!(common_time(&times, 4), *TIME_SENTINEL, "no time occurs 4 times");
     assert_eq!(
-        common_time(&boot_modtimes(4), 1),
+        common_time(&vec![TIME_SENTINEL.clone(); 4], 1),
         *TIME_SENTINEL,
         "only sentinels: nothing common"
     );
+    assert_eq!(common_time(&[t(100), t(200), t(100), t(200)], 2), t(200), "equally frequent: the latest wins");
+    assert_eq!(common_time(&[t(300), t(100), t(100), t(200), t(200)], 2), t(200), "the latest of the most frequent, not the latest overall");
 }
 
 #[test]
-fn common_etag_needs_quorum_and_ignores_empty() {
+fn common_etag_needs_quorum_ignores_empty_and_keeps_the_first_of_a_tie() {
     let etags: Vec<String> = ["a", "a", "b", "", ""].iter().map(std::string::ToString::to_string).collect();
-    assert_eq!(common_e_tags(&etags), ("a".to_string(), 2));
     assert_eq!(common_e_tag(&etags, 2), "a");
     assert_eq!(common_e_tag(&etags, 3), "");
+    let tie: Vec<String> = ["b", "a", "a", "b"].iter().map(std::string::ToString::to_string).collect();
+    assert_eq!(common_e_tag(&tie, 2), "b", "the etag seen first wins a tie");
+    assert_eq!(common_e_tag(&[String::new(), String::new()], 0), "", "no etag at all");
 }
 
 #[test]
@@ -161,18 +164,6 @@ fn parity_zero_expects_every_copy() {
 }
 
 #[test]
-fn hash_order_is_a_stable_permutation_of_one_to_n() {
-    for n in [1i64, 2, 6, 16] {
-        let d = hash_order("bucket/some/key", n);
-        let mut sorted = d.clone();
-        sorted.sort();
-        assert_eq!(sorted, (1..=n as usize).collect::<Vec<_>>());
-        assert_eq!(d, hash_order("bucket/some/key", n), "deterministic");
-    }
-    assert!(hash_order("k", 0).is_empty());
-}
-
-#[test]
 fn shuffles_place_element_i_at_distribution_minus_one() {
     let dist = vec![3usize, 1, 2];
     assert_eq!(
@@ -215,19 +206,31 @@ fn eval_disks_with_mismatched_lengths_does_not_panic() {
 }
 
 #[test]
-fn part_size_from_index_follows_the_part_layout() {
-    let c = ctx();
-    assert_eq!(calculate_part_size_from_idx(&c, 25, 10, 1).unwrap(), 10);
-    assert_eq!(calculate_part_size_from_idx(&c, 25, 10, 2).unwrap(), 10);
-    assert_eq!(calculate_part_size_from_idx(&c, 25, 10, 3).unwrap(), 5, "the tail part");
-    assert_eq!(
-        calculate_part_size_from_idx(&c, 25, 10, 4).unwrap(),
-        0,
-        "past the last part"
-    );
-    assert_eq!(calculate_part_size_from_idx(&c, -1, 10, 1).unwrap(), -1, "unknown size");
-    assert_eq!(calculate_part_size_from_idx(&c, 0, 10, 1).unwrap(), 0);
-    assert!(calculate_part_size_from_idx(&c, -2, 10, 1).is_err());
-    assert!(calculate_part_size_from_idx(&c, 25, 0, 1).is_err(), "zero part size");
-    assert!(calculate_part_size_from_idx(&c, 25, 10, 0).is_err(), "part index below one");
+fn an_empty_distribution_keeps_the_order() {
+    assert_eq!(shuffle_check_parts(&[10, 20, 30], &[]), vec![10, 20, 30]);
+    assert_eq!(shuffle_with_dist(&["a", "b"].map(String::from), &[]), vec!["a", "b"]);
+}
+
+#[test]
+fn every_kind_of_copy_votes_for_its_own_parity() {
+    let mut copies = metas(6, 4, 2);
+    let mut errs: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
+    errs[1] = some(SE::FileNotFound); // the drive could not read it
+    copies[2] = FileInfo::default(); // no valid erasure info
+    copies[3].deleted = true; // a delete marker takes the highest parity
+    copies[4].size = 0; // so does a zero byte object
+    let mut tiered = metas(6, 5, 1);
+    tiered[5].transition_status = "complete".to_string(); // read quorum N/2+1 on the xl.meta, never below the own parity
+    copies[5] = tiered.remove(5);
+    assert_eq!(list_object_parities(&copies, &errs), vec![2, -1, -1, 3, 3, 2]);
+}
+
+#[test]
+fn the_object_quorum_follows_the_common_parity_of_delete_markers_too() {
+    let mut markers = metas(4, 2, 2);
+    for marker in &mut markers {
+        marker.deleted = true;
+    }
+    let mut errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
+    assert_eq!(object_quorum_from_meta(&ctx(), &markers, &mut errs, 2).unwrap(), (2, 3), "markers vote N/2, which equals the data blocks");
 }

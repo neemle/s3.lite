@@ -33,7 +33,7 @@ pub(crate) mod shard_coder;
 
 pub use bitrot::*;
 pub use bitrot_streaming::*;
-pub use bitrot_whole::*;
+pub(crate) use bitrot_whole::*;
 pub use erasure_coding::*;
 pub use erasure_decode::*;
 pub(crate) use erasure_encode::*;
@@ -41,6 +41,6 @@ pub use erasure_encode::EncodeSink;
 pub use erasure_healing_common::*;
 pub use erasure_metadata::*;
 pub use erasure_metadata_utils::*;
-pub use erasure_utils::*;
+pub(crate) use erasure_utils::*;
 pub use format_erasure::*;
 pub use shard_coder::*;

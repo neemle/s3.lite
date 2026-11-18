@@ -89,7 +89,7 @@ impl ShardWriters {
         // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
         let pooled = grid::get_byte_buffer_cap(shard_file_size as usize + 64);
         let buffer = Arc::new(Mutex::new(Vec::with_capacity(pooled.capacity())));
-        self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), DEFAULT_BITROT_ALGORITHM, self.erasure.shard_size()));
+        self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), self.erasure.shard_size()));
         self.inline_buffers[index] = Some(buffer);
     }
 
@@ -341,7 +341,7 @@ impl PutObject<'_> {
             }
             let erasure = &shard_writers.erasure;
             let shard_io = erasure.shard_io(self.erasure_objects.deps.engine.drive_max_timeout());
-            shard_writers.writers[index] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: &temp_path, length: shard_file_size, algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, shard_io));
+            shard_writers.writers[index] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: &temp_path, length: shard_file_size, shard_size: erasure.shard_size() }, shard_io));
         }
         shard_writers
     }

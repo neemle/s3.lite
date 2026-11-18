@@ -29,16 +29,14 @@ pub async fn check_object_with_all_parts(ctx: &Ctx, online_disks: &mut Vec<Optio
     copy_meta_errs_to_part_errs(&meta_errs, &mut data_errs_by_part);
 
     let check = PartsCheck { ctx, bucket, object, scan_mode, nparts };
-    for i in 0..online_disks.len() {
-        if meta_errs[i].is_some() {
-            continue;
-        }
-
+    for (i, (online_disk, meta_err)) in online_disks.iter().zip(&meta_errs).enumerate() {
+        // a drive that answered with an error or is offline has no metadata to audit
+        let (None, Some(disk)) = (meta_err, online_disk) else { continue };
         let metadata = &parts_metadata[i];
         if metadata.deleted || metadata.is_remote() {
             continue;
         }
-        check.record(&online_disks[i], metadata, i, &mut data_errs_by_part).await;
+        check.record(disk, metadata, i, &mut data_errs_by_part).await;
     }
 
     // Build dataErrs by disk from dataErrs by part
@@ -97,7 +95,8 @@ fn meta_is_corrupted(meta: &FileInfo, latest_meta: &FileInfo, filter_by_e_tag: b
     } else {
         meta.mod_time != latest_meta.mod_time || meta.data_dir != latest_meta.data_dir
     };
-    if outdated {
+    // a copy with another number of parts cannot be audited part by part against the latest one
+    if outdated || meta.parts.len() != latest_meta.parts.len() {
         return true;
     }
     // Erasure distribution is not the same as onlineDisks: attempt a fix if possible, assuming other entries
@@ -143,7 +142,7 @@ struct PartsCheck<'a> {
 
 impl PartsCheck<'_> {
     // Records the state of every part on disk `i` in `dataErrsByPart`.
-    async fn record(&self, online_disk: &Option<Arc<dyn StorageAPI>>, metadata: &FileInfo, i: usize, data_errs_by_part: &mut HashMap<usize, Vec<i32>>) {
+    async fn record(&self, disk: &Arc<dyn StorageAPI>, metadata: &FileInfo, i: usize, data_errs_by_part: &mut HashMap<usize, Vec<i32>>) {
         // Always check data, if we got it.
         let meta_data: &[u8] = metadata.data.as_deref().unwrap_or(&[]);
         if (!meta_data.is_empty() || metadata.size == 0) && !metadata.parts.is_empty() {
@@ -151,7 +150,7 @@ impl PartsCheck<'_> {
             return;
         }
 
-        let verified = self.verify_on_disk(online_disk.as_ref().unwrap(), metadata).await;
+        let verified = self.verify_on_disk(disk, metadata).await;
         for part in 0..self.nparts {
             data_errs_by_part.get_mut(&part).unwrap()[i] = match &verified {
                 Ok(response) => response.results[part],

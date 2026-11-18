@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::internal::logger;
 use crate::internal::bpool;
 use xxhash_rust::xxh64::Xxh64;
 
@@ -64,10 +63,14 @@ impl Erasure {
         ShardIo { drive_timeout, pool: self.pool.clone() }
     }
 
-    // The shard coder of this geometry. NewErasure validated the geometry, so building it cannot fail; the empty coder of a
-    // heal that finds nothing to rebuild (`Default`) never reaches a codec call.
-    fn encoder(&self) -> &ShardCoder {
-        self.coder.get_or_init(|| ShardCoder::new(self.data_blocks, self.parity_blocks).expect("erasure geometry checked by NewErasure"))
+    // The shard coder of this geometry, built on first use. A geometry made by `new_erasure` always has one; the empty
+    // coder of a heal that finds nothing to rebuild (`Default`) has none.
+    fn encoder(&self) -> Result<&ShardCoder> {
+        if let Some(coder) = self.coder.get() {
+            return Ok(coder);
+        }
+        let coder = ShardCoder::new(self.data_blocks, self.parity_blocks)?;
+        Ok(self.coder.get_or_init(|| coder))
     }
 
     // EncodeData encodes the given data and returns the erasure-coded data.
@@ -76,8 +79,9 @@ impl Erasure {
         if data.is_empty() {
             return Ok(vec![Vec::new(); self.data_blocks + self.parity_blocks]);
         }
-        let mut encoded = self.encoder().split(data)?;
-        self.encoder().encode(&mut encoded)?;
+        let coder = self.encoder()?;
+        let mut encoded = coder.split(data)?;
+        coder.encode(&mut encoded)?;
         Ok(encoded)
     }
 
@@ -85,23 +89,18 @@ impl Erasure {
     // It only decodes the data blocks but does not verify them.
     // It returns an error if the decoding failed.
     pub fn decode_data_blocks(&self, data: &mut [Vec<u8>]) -> Result<()> {
-        let mut is_zero = 0;
-        for byte in data.iter() {
-            if byte.is_empty() {
-                is_zero += 1;
-            }
-        }
-        if is_zero == 0 || is_zero == data.len() {
-            // If all are zero, payload is 0 bytes.
+        let missing = data.iter().filter(|shard| shard.is_empty()).count();
+        if missing == 0 || missing == data.len() {
+            // Nothing is missing, or all are zero: the payload is 0 bytes.
             return Ok(());
         }
-        Ok(self.encoder().reconstruct_data(data)?)
+        Ok(self.encoder()?.reconstruct_data(data)?)
     }
 
     // DecodeDataAndParityBlocks decodes the given erasure-coded data and verifies it.
     // It returns an error if the decoding failed.
     pub fn decode_data_and_parity_blocks(&self, _ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
-        Ok(self.encoder().reconstruct(data)?)
+        Ok(self.encoder()?.reconstruct(data)?)
     }
 
     // ShardSize - returns actual shared size from erasure blockSize.
@@ -141,40 +140,39 @@ impl Erasure {
 }
 
 // erasureSelfTest performs a self-test to ensure that erasure
-// algorithms compute expected erasure codes. If any algorithm
-// produces an incorrect value it fails with a hard error.
-//
-// erasureSelfTest tries to catch any issue in the erasure implementation
-// early instead of silently corrupting data.
-pub fn erasure_self_test() {
-    // Approx runtime ~1ms
-    let test_configs = self_test_configs();
-    let mut got: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::with_capacity(test_configs.len());
-    let want = self_test_want();
-    let test_data: [u8; 256] = std::array::from_fn(|i| i as u8);
-    let mut ok = true;
-    let mut algo: ErasureAlgo = ErasureAlgo(INVALID_ERASURE_ALGO.0 + 1);
-    while algo < LAST_ERASURE_ALGO {
-        for conf in test_configs.iter() {
-            ok &= self_test_config(algo, *conf, &test_data, &want, &mut got);
-        }
-        algo = ErasureAlgo(algo.0 + 1);
-    }
-    if !ok {
-        logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
-    }
+// algorithms compute expected erasure codes. A wrong value is an error:
+// the caller refuses to start instead of silently corrupting data later.
+pub fn erasure_self_test() -> Result<()> {
+    check_erasure_digests(SELF_TEST_WANT)
 }
 
-// The [data, parity] configurations the self test runs.
-fn self_test_configs() -> Vec<[u8; 2]> {
-    let mut test_configs: Vec<[u8; 2]> = Vec::new();
-    for total in 4u8..16u8 {
-        for data in (total / 2)..total {
-            let parity = total - data;
-            test_configs.push([data, parity]);
-        }
+// Every [data, parity] configuration of the table must produce shards with the expected digest.
+fn check_erasure_digests(want: &[([u8; 2], u64)]) -> Result<()> {
+    let test_data: [u8; 256] = std::array::from_fn(|i| i as u8);
+    for (config, digest) in want {
+        check_erasure_config(*config, *digest, &test_data)?;
     }
-    test_configs
+    Ok(())
+}
+
+// Encodes the test data, loses the first shard, reconstructs it and checks the digest of all the shards.
+fn check_erasure_config(config: [u8; 2], want: u64, test_data: &[u8]) -> Result<()> {
+    let [data, parity] = config;
+    let erasure = new_erasure(&Ctx::background(), data as usize, parity as usize, BLOCK_SIZE_V2)?;
+    let mut shards = erasure.encode_data(&GLOBAL_CONTEXT, test_data)?;
+    shards[0] = Vec::new();
+    erasure.decode_data_blocks(&mut shards)?;
+    let mut hash = Xxh64::new(0);
+    for (index, shard) in shards.iter().enumerate() {
+        // Write index to keep track of sizes of each.
+        hash.update(&[index as u8]);
+        hash.update(shard);
+    }
+    let got = hash.digest();
+    if got != want {
+        bail!("error on self-test [d:{data},p:{parity}]: want {want:#x}, got {got:#x}. Unsafe to start server.");
+    }
+    Ok(())
 }
 
 // Copied from output of fmt.Printf("%#v", got) at the end.
@@ -196,72 +194,6 @@ const SELF_TEST_WANT: &[([u8; 2], u64)] = &[
     ([0xc, 0x3], 0xd5ce58368ae90b13), ([0xd, 0x1], 0x9c88e2a9d1b8fff8), ([0xd, 0x2], 0xcb8460aa4cf6613), ([0xe, 0x1], 0x78a28bbaec57996e),
 ];
 
-fn self_test_want() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
-    let mut want: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::new();
-    for &(k, value) in SELF_TEST_WANT {
-        let mut per_algo = HashMap::new();
-        per_algo.insert(ErasureAlgo(0x1), value);
-        want.insert(k, per_algo);
-    }
-    want
-}
-
-fn self_test_fail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
-    logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.
-", algo, conf[0], conf[1], err), &[]);
-}
-
-fn self_test_encode(algo: ErasureAlgo, conf: [u8; 2], test_data: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
-    let erasure = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|error| {
-        self_test_fail(algo, conf, error);
-        unreachable!()
-    });
-    let encoded = erasure.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|error| {
-        self_test_fail(algo, conf, error);
-        unreachable!()
-    });
-    (erasure, encoded)
-}
-
-// Runs one [data, parity] configuration: the encoded shards must hash to the expected value and a deleted first shard
-// must reconstruct. Returns false (after reporting) when either check fails.
-fn self_test_config(
-    algo: ErasureAlgo,
-    conf: [u8; 2],
-    test_data: &[u8],
-    want: &HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
-    got: &mut HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
-) -> bool {
-    let (erasure, mut encoded) = self_test_encode(algo, conf, test_data);
-    let mut hash = Xxh64::new(0);
-    for (i, data) in encoded.iter().enumerate() {
-        // Write index to keep track of sizes of each.
-        hash.update(&[i as u8]);
-        hash.update(data);
-        let mut per_algo = HashMap::new();
-        per_algo.insert(algo, hash.digest());
-        got.insert(conf, per_algo);
-    }
-
-    let (wanted, actual) = (want.get(&conf), got.get(&conf));
-    if wanted != actual {
-        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], wanted, actual);
-        return false;
-    }
-    // Delete first shard and reconstruct...
-    let first = encoded[0].clone();
-    encoded[0] = Vec::new();
-    if let Err(error) = erasure.decode_data_blocks(&mut encoded) {
-        self_test_fail(algo, conf, error);
-    }
-    let (original, restored) = (&first, &encoded[0]);
-    if original != restored {
-        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(original), hex::encode(restored));
-        return false;
-    }
-    true
-}
-
 /// A small pool of block-sized shard buffers for library use and tests; the object layer builds its own sized for the node
 /// (`ObjectLayerDeps::byte_pool`) and hands it to the coders it creates (`Erasure::with_pool`).
 pub fn default_byte_pool() -> Arc<bpool::BytePoolCap> {
@@ -275,3 +207,6 @@ pub enum SelfTestError {
     #[error("self test failed. unsafe to start server")]
     Failure,
 }
+
+#[cfg(test)]
+mod tests;

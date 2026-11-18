@@ -73,3 +73,23 @@ fn a_bare_coder_has_a_default_pool_of_its_own_and_with_pool_replaces_it() {
     assert!(std::sync::Arc::ptr_eq(&a.pool, &shared));
     assert!(std::sync::Arc::ptr_eq(&a.pool, &shared), "a clone shares the pool");
 }
+
+#[test]
+fn a_rename_that_fails_for_another_reason_keeps_the_os_error() {
+    let directory = std::env::temp_dir().join(format!("s3lite-er-ren-busy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(directory.join("occupied")).unwrap();
+    std::fs::write(directory.join("occupied/inside"), b"y").unwrap();
+    std::fs::write(directory.join("a"), b"x").unwrap();
+    let error = DefaultEngineHost
+        .rename_all(
+            directory.join("a").to_str().unwrap(),
+            directory.join("occupied").to_str().unwrap(),
+            directory.to_str().unwrap(),
+        )
+        .unwrap_err();
+    assert!(!s3lite_errkit::has(&error, &s3lite_types::cmd::StorageError::FileNotFound), "{error:?}");
+    assert!(error.downcast_ref::<std::io::Error>().is_some(), "the operating system error is kept: {error:?}");
+    assert_eq!(std::fs::read(directory.join("a")).unwrap(), b"x", "the source stays");
+    let _ = std::fs::remove_dir_all(&directory);
+}

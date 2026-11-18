@@ -31,9 +31,7 @@ pub trait EngineHost: Send + Sync + 'static {
     /// The default is the plain filesystem call (a missing source is `FileNotFound`); the root supplies the
     /// drive's reliable rename with its error mapping.
     fn rename_all(&self, source: &str, destination: &str, _base_dir: &str) -> Result<()> {
-        if let Some(parent) = std::path::Path::new(destination).parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
+        let _ = std::fs::create_dir_all(std::path::Path::new(destination).parent().unwrap_or(std::path::Path::new("")));
         std::fs::rename(source, destination).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => anyhow::Error::new(StorageError::FileNotFound),
             _ => anyhow::Error::new(error),

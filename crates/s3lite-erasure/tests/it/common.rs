@@ -3,7 +3,8 @@
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{Endpoint, new_endpoint};
+use s3lite_time::Timestamp;
+use s3lite_types::cmd::{Endpoint, FileInfo, ObjectPartInfo, new_endpoint, new_file_info};
 use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check, XlStorage, XlStorageDiskIDCheck};
 use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
@@ -95,8 +96,13 @@ pub fn endpoint(directory: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 
 /// Opens an unformatted drive at position `disk` of set 0.
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
+    open_drive_at(tag, 0, disk)
+}
+
+/// Opens an unformatted drive at position `disk` of set `set`.
+pub fn open_drive_at(tag: &str, set: i64, disk: i64) -> Drive {
     let directory = unique_dir(tag);
-    let xl = new_xl_storage(endpoint(&directory, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
+    let xl = new_xl_storage(endpoint(&directory, 0, set, disk), false, drive_host(), sys()).expect("newXLStorage");
     Drive {
         dir: directory,
         disk: new_xl_storage_disk_id_check(xl, false),
@@ -115,4 +121,20 @@ pub fn apis(drives: &[Drive]) -> Vec<Option<Arc<dyn StorageAPI>>> {
 
 pub fn is_err<T>(r: &anyhow::Result<T>, want: &s3lite_types::cmd::StorageError) -> bool {
     matches!(r, Err(e) if s3lite_errkit::has(e, want))
+}
+
+/// A valid version of `object` in a 4+2 set (the identity distribution, so drive `i` holds shard `i + 1`) with one part
+/// of `size` bytes, written at `secs` seconds after the epoch.
+pub fn version_of(object: &str, size: i64, secs: i64) -> FileInfo {
+    let mut file_info = new_file_info(object, 4, 2);
+    file_info.volume = "bucket".to_string();
+    file_info.name = object.to_string();
+    file_info.size = size;
+    file_info.mod_time = Timestamp::from_unix(secs, 0).unwrap();
+    file_info.data_dir = "00000000-0000-0000-0000-000000000001".to_string();
+    file_info.erasure.distribution = (1..=6).collect();
+    file_info.erasure.index = 1;
+    file_info.parts = vec![ObjectPartInfo { number: 1, size, actual_size: size, ..Default::default() }];
+    file_info.metadata.insert("etag".to_string(), "etag-1".to_string());
+    file_info
 }

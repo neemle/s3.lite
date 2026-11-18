@@ -38,7 +38,7 @@ fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
             if skip.contains(&i) {
                 return None;
             }
-            Some(new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(total), algo: HIGHWAY_HASH256_S, shard_size: e.shard_size() }, shard_io()))
+            Some(new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(total), shard_size: e.shard_size() }, shard_io()))
         })
         .collect()
 }
@@ -191,7 +191,7 @@ async fn heal_rewrites_a_lost_shard_identically() {
 
     let rs = readers(&ds, &e, 0, 900, 900, &[2]);
     let mut ws: Writers = (0..ds.len()).map(|_| None).collect();
-    ws[2] = Some(new_bitrot_writer(ds[2].api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(900), algo: HIGHWAY_HASH256_S, shard_size: e.shard_size() }, shard_io()));
+    ws[2] = Some(new_bitrot_writer(ds[2].api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(900), shard_size: e.shard_size() }, shard_io()));
     let prefer = vec![false; ds.len()];
     e.heal(&ctx(), &mut ws, rs, &ReadPlan { total_length: 900, prefer: &prefer }).await.unwrap();
     close_bitrot_writers(&mut ws).await;
@@ -215,7 +215,7 @@ async fn an_empty_object_encodes_to_nothing() {
 async fn encode_to_memory(e: &Erasure, data: &[u8], n: usize) -> (Vec<Arc<std::sync::Mutex<Vec<u8>>>>, anyhow::Result<i64>) {
     let bufs: Vec<_> = (0..n).map(|_| Arc::new(std::sync::Mutex::new(Vec::new()))).collect();
     let mut ws: Writers =
-        bufs.iter().map(|b| Some(new_streaming_bitrot_writer_buffer(b.clone(), HIGHWAY_HASH256_S, e.shard_size()))).collect();
+        bufs.iter().map(|b| Some(new_streaming_bitrot_writer_buffer(b.clone(), e.shard_size()))).collect();
     let mut source = std::io::Cursor::new(data.to_vec());
     let mut buffer = vec![0u8; BLOCK as usize];
     let res = e.encode_value(&ctx(), &mut source, EncodeSink { writers: &mut ws, quorum: 5 }, &mut buffer).await;

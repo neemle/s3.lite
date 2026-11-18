@@ -1,6 +1,6 @@
 //! Reed-Solomon coding: construction guards, encode / reconstruct round trips, shard arithmetic and the block writer.
 use crate::common::*;
-use s3lite_erasure::cmd::{get_data_block_len, write_data_blocks, new_erasure};
+use s3lite_erasure::cmd::{new_erasure, Erasure};
 use s3lite_testkit::catch_panic;
 
 fn payload(n: usize) -> Vec<u8> {
@@ -88,62 +88,49 @@ fn empty_payload_encodes_to_empty_shards_and_decodes_to_nothing() {
 }
 
 #[test]
-fn data_block_len_sums_only_the_data_shards() {
-    let blocks = vec![vec![0u8; 3], vec![0u8; 4], vec![0u8; 100]];
-    assert_eq!(get_data_block_len(&blocks, 2), 7);
-    assert_eq!(get_data_block_len(&blocks, 0), 0);
+fn decoding_without_missing_or_without_any_shard_changes_nothing() {
+    let e = new_erasure(&ctx(), 4, 2, 1 << 20).unwrap();
+    let shards = e.encode_data(&ctx(), &payload(4096)).unwrap();
+    let mut complete = shards.clone();
+    e.decode_data_blocks(&mut complete).unwrap();
+    assert_eq!(complete, shards, "every shard is there: nothing to rebuild");
+    let mut nothing = vec![Vec::<u8>::new(); 6];
+    e.decode_data_blocks(&mut nothing).unwrap();
+    assert_eq!(nothing, vec![Vec::<u8>::new(); 6], "no shard at all is a payload of 0 bytes");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn write_data_blocks_writes_the_requested_window() {
-    let blocks = vec![vec![1u8, 2, 3, 4], vec![5u8, 6, 7, 8], vec![9u8; 4]];
-    let mut out = Vec::new();
-    let n = write_data_blocks(&mut out, &blocks, 2, 3, 4).await.unwrap();
-    assert_eq!((n, out.as_slice()), (4, &[4u8, 5, 6, 7][..]));
+#[test]
+fn shards_of_different_sizes_are_refused() {
+    let e = new_erasure(&ctx(), 4, 2, 1 << 20).unwrap();
+    let mut shards = e.encode_data(&ctx(), &payload(4096)).unwrap();
+    shards[1].truncate(10);
+    shards[0] = Vec::new();
+    let error = e.decode_data_blocks(&mut shards).unwrap_err();
+    assert!(error.to_string().contains("shard sizes do not match"), "{error}");
+    let mut parity = e.encode_data(&ctx(), &payload(4096)).unwrap();
+    parity[5].truncate(10);
+    let error = e.decode_data_and_parity_blocks(&ctx(), &mut parity).unwrap_err();
+    assert!(error.to_string().contains("shard sizes do not match"), "a short parity shard is caught even when nothing is missing: {error}");
 }
 
-// io.Writer contract: a bounded pipe (the ILM transition and replication pipes) takes fewer bytes than offered per
-// AsyncWrite::write; the block writer must keep going until all of the window is written (live smoke: every ILM transition
-// failed with LessData because a short write was counted as the whole block).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn write_data_blocks_survives_short_writes_of_a_bounded_pipe() {
-    use tokio::io::AsyncReadExt;
-    let blocks = vec![payload(40_000), payload(40_000), vec![9u8; 40_000]];
-    let (mut sender, mut receiver) = tokio::io::duplex(7);
-    let reader = tokio::spawn(async move {
-        let mut got = Vec::new();
-        receiver.read_to_end(&mut got).await.unwrap();
-        got
-    });
-    let n = write_data_blocks(&mut sender, &blocks, 2, 100, 60_000).await.unwrap();
-    drop(sender);
-    let got = reader.await.unwrap();
-    let want: Vec<u8> = blocks[0].iter().chain(blocks[1].iter()).copied().skip(100).take(60_000).collect();
-    assert_eq!(n, 60_000);
-    assert!(got == want, "the pipe saw {} bytes, the window has {}", got.len(), want.len());
+#[test]
+fn a_coder_without_parity_stores_the_data_and_loses_it_with_one_shard() {
+    let e = new_erasure(&ctx(), 3, 0, 1 << 20).unwrap();
+    let shards = e.encode_data(&ctx(), &payload(300)).unwrap();
+    assert_eq!(shards.len(), 3);
+    assert_eq!(shards.concat(), payload(300));
+    let mut lost = shards;
+    lost[1] = Vec::new();
+    assert!(e.decode_data_blocks(&mut lost).is_err(), "there is no parity to rebuild from");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn write_data_blocks_rejects_bad_arguments() {
-    let blocks = vec![vec![1u8; 4], vec![2u8; 4]];
-    let mut out = Vec::new();
-    assert!(
-        write_data_blocks(&mut out, &blocks, 2, -1, 1).await.is_err(),
-        "negative offset"
-    );
-    assert!(
-        write_data_blocks(&mut out, &blocks, 2, 0, -1).await.is_err(),
-        "negative length"
-    );
-    assert!(
-        write_data_blocks(&mut out, &blocks, 3, 0, 1).await.is_err(),
-        "fewer shards than data blocks"
-    );
-    assert!(
-        write_data_blocks(&mut out, &blocks, 2, 0, 9).await.is_err(),
-        "length beyond the data"
-    );
-    assert!(out.is_empty());
+#[test]
+fn the_empty_coder_of_a_heal_without_parts_has_no_geometry_and_encodes_nothing() {
+    let e = Erasure::default();
+    assert_eq!(e.shard_size(), 0);
+    assert_eq!(e.shard_file_size(100), 0, "a zero block size does not divide by zero");
+    assert_eq!(e.shard_file_size(-1), -1);
+    assert!(e.encode_data(&ctx(), &payload(10)).is_err(), "no data shards");
 }
 
 #[test]

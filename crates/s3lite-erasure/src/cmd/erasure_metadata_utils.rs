@@ -1,45 +1,21 @@
 //! PORT OF go-src/cmd/erasure-metadata-utils.go (381 lines)
 #![warn(unused_must_use)]
-use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
-// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
-// counterMap type adds GetValueWithQuorum method to a map[T]int used to count occurrences of values of type T.
-pub(crate) type CounterMap<T> = HashMap<T, i64>;
-
-pub trait CounterMapExt<T> {
-    fn get_value_with_quorum(&self, quorum: i64) -> (T, bool);
-}
-
-impl<T: Clone + Default + std::hash::Hash + Eq> CounterMapExt<T> for CounterMap<T> {
-    // GetValueWithQuorum returns the first key which occurs >= quorum number of times.
-    fn get_value_with_quorum(&self, quorum: i64) -> (T, bool) {
-        let zero: T = T::default();
-        for (x, count) in self.iter() {
-            if *count >= quorum {
-                return (x.clone(), true);
-            }
-        }
-        (zero, false)
-    }
+// The signature of a drive's versions: its first 8 bytes, big endian (a drive that returned fewer has none).
+fn version_signature(versions: &[u8]) -> Option<u64> {
+    versions.first_chunk::<8>().map(|signature| u64::from_be_bytes(*signature))
 }
 
 // figure out the most commonVersions across disk that satisfies
 // the 'writeQuorum' this function returns "" if quorum cannot
 // be achieved and disks have too many inconsistent versions.
 pub fn reduce_common_versions(disk_versions: &[Vec<u8>], write_quorum: i64) -> Vec<u8> {
-    let be_u64 = |bytes: &[u8]| -> u64 { u64::from_be_bytes(bytes[..8].try_into().unwrap()) }; // binary.BigEndian.Uint64
     let mut disk_versions_count: HashMap<u64, i64> = HashMap::new();
-    for versions in disk_versions {
-        if !versions.is_empty() {
-            *disk_versions_count.entry(be_u64(versions)).or_insert(0) += 1;
-        }
+    for signature in disk_versions.iter().filter_map(|versions| version_signature(versions)) {
+        *disk_versions_count.entry(signature).or_insert(0) += 1;
     }
 
     let mut common_versions: u64 = 0;
@@ -51,13 +27,10 @@ pub fn reduce_common_versions(disk_versions: &[Vec<u8>], write_quorum: i64) -> V
         }
     }
 
-    if max_cnt >= write_quorum {
-        for versions in disk_versions {
-            // (Go indexes without a length check and would panic on a drive that returned no versions)
-            if versions.len() >= 8 && be_u64(versions) == common_versions {
-                return versions.clone();
-            }
-        }
+    if max_cnt >= write_quorum
+        && let Some(versions) = disk_versions.iter().find(|versions| version_signature(versions) == Some(common_versions))
+    {
+        return versions.clone();
     }
 
     Vec::new()
@@ -182,8 +155,6 @@ pub fn disk_count(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
     disk_count
 }
 
-pub use s3lite_types::reloc::erasure::hash_order;
-
 // The object version `xl.meta` is read of: `origbucket` is the bucket the request came for when `bucket` is an
 // internal one (empty otherwise), `read_data` also reads the inline data and `healing` marks a read of a heal.
 #[derive(Clone, Copy)]
@@ -200,36 +171,23 @@ pub struct VersionSource<'a> {
 // Returns error slice indicating the failed metadata reads.
 pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], source: &VersionSource<'_>) -> (Vec<FileInfo>, Vec<Option<Error>>) {
     let VersionSource { origbucket, bucket, object, version_id, read_data, healing } = *source;
-    let mut metadata_array: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
+    let options = ReadOptions { read_data, healing, ..Default::default() };
 
-    let options = ReadOptions {
-        read_data: read_data,
-        healing: healing,
-        ..Default::default()
-    };
-
-    // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     // Read `xl.meta` in parallel across disks.
-    let mut futs = Vec::with_capacity(disks.len());
-    for index in 0..disks.len() {
+    let reads = disks.iter().map(|disk| {
         let options = options.clone();
-        futs.push(async move {
-            if disks[index].is_none() {
+        async move {
+            let Some(disk) = disk else {
                 return (FileInfo::default(), Some(StorageError::DiskNotFound.into()));
-            }
-            match disks[index].as_ref().unwrap().read_version(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), version_id: version_id.to_string() }, options).await {
+            };
+            let location = VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), version_id: version_id.to_string() };
+            match disk.read_version(ctx, location, options).await {
                 Ok(file_info) => (file_info, None),
                 Err(err) => (FileInfo::default(), Some(err)),
             }
-        });
-    }
-    let mut errs: Vec<Option<Error>> = Vec::with_capacity(disks.len());
-    for (index, (file_info, err)) in futures::future::join_all(futs).await.into_iter().enumerate() {
-        metadata_array[index] = file_info;
-        errs.push(err);
-    }
-
-    (metadata_array, errs) // g.Wait()
+        }
+    });
+    futures::future::join_all(reads).await.into_iter().unzip()
 }
 
 // shuffleDisksAndPartsMetadataByIndex this function should be always used by GetObjectNInfo()
@@ -288,7 +246,7 @@ pub fn shuffle_disks_and_parts_metadata(disks: &[Option<Arc<dyn StorageAPI>>], p
     let mut shuffled_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); parts_metadata.len()];
     let distribution = &file_info.erasure.distribution;
 
-    let init = timestamp_is_zero(&file_info.mod_time);
+    let init = file_info.mod_time.is_zero();
     // Shuffle slice xl metadata for expected distribution.
     for index in 0..parts_metadata.len() {
         if disks[index].is_none() {
@@ -343,51 +301,7 @@ pub fn shuffle_disks(disks: &[Option<Arc<dyn StorageAPI>>], distribution: &[usiz
 // evalDisks - returns a new slice of disks where nil is set if
 // the corresponding error in errs slice is not nil
 pub fn eval_disks(disks: &[Option<Arc<dyn StorageAPI>>], errs: &[Option<Error>]) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    if errs.len() != disks.len() {
-        bug_log_if(&GLOBAL_CONTEXT, anyhow!("unexpected drives/errors slice length"), &[]);
-        return Vec::new();
-    }
-    let mut new_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
-    for index in 0..errs.len() {
-        if errs[index].is_none() {
-            new_disks[index] = disks[index].clone();
-        } else {
-            new_disks[index] = None;
-        }
-    }
-    new_disks
-}
-
-// calculatePartSizeFromIdx calculates the part size according to input index.
-// returns error if totalSize is -1, partSize is 0, partIndex is 0.
-pub fn calculate_part_size_from_idx(_ctx: &Ctx, total_size: i64, part_size: i64, part_index: i64) -> Result<i64> {
-    let mut curr_part_size: i64 = 0;
-    if total_size < -1 {
-        return Err(RequestError::InvalidArgument.into());
-    }
-    if part_size == 0 {
-        return Err(anyhow::Error::new(PartIndexError::PartSizeZero));
-    }
-    if part_index < 1 {
-        return Err(anyhow::Error::new(PartIndexError::PartSizeIndex));
-    }
-    if total_size == -1 {
-        return Ok(-1);
-    }
-    if total_size > 0 {
-        // Compute the total count of parts
-        let parts_count = total_size / part_size + 1;
-        // Return the part's size
-        if part_index < parts_count {
-            curr_part_size = part_size;
-        } else if part_index == parts_count {
-            // Size of last part
-            curr_part_size = total_size % part_size;
-        } else {
-            curr_part_size = 0;
-        }
-    }
-    Ok(curr_part_size)
+    disks.iter().zip(errs).map(|(disk, error)| disk.clone().filter(|_| error.is_none())).collect()
 }
 
 // list all errors which can be ignored in object operations.
@@ -404,13 +318,3 @@ pub static OBJECT_OP_IGNORED_ERRS: std::sync::LazyLock<IgnoredErrsList> = std::s
     let ignored = BASE_IGNORED_ERRS.iter().chain(extra.iter()).map(|matcher| &*Box::leak(Box::new(*matcher)) as &'static dyn s3lite_errkit::ErrMatch);
     IgnoredErrsList(ignored.collect())
 });
-
-// Failures of a part index or size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum PartIndexError {
-    /// Errors specifically generated by calculatePartSizeFromIdx function.
-    #[error("Part size cannot be zero")]
-    PartSizeZero,
-    #[error("Part index cannot be smaller than 1")]
-    PartSizeIndex,
-}

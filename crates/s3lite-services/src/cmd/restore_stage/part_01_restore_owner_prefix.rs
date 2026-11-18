@@ -228,7 +228,7 @@ impl<'a> StagePlan<'a> {
             .iter()
             .map(|disk| {
                 disk.as_ref().map(|disk| {
-                    new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: part_path, length: self.erasure.shard_file_size(part_size), algo: DEFAULT_BITROT_ALGORITHM, shard_size: self.erasure.shard_size() }, self.erasure.shard_io(deps.engine.drive_max_timeout()))
+                    new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: part_path, length: self.erasure.shard_file_size(part_size), shard_size: self.erasure.shard_size() }, self.erasure.shard_io(deps.engine.drive_max_timeout()))
                 })
             })
             .collect()

@@ -10,10 +10,6 @@ pub(crate) fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 
-pub(crate) fn bug_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, Subsys::INTERNAL, error, err_kind);
-}
-
 pub(crate) fn boot_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, Subsys::BOOTSTRAP, error, err_kind);
 }

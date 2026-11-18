@@ -9,276 +9,193 @@ pub type ReaderAtShared = Arc<tokio::sync::Mutex<Box<dyn ReadAt>>>;
 
 // Reads in parallel from readers.
 pub(crate) struct ParallelReader {
-    pub readers: Vec<Option<ReaderAtShared>>,
-    pub org_readers: Vec<Option<ReaderAtShared>>,
-    pub data_blocks: usize,
-    pub offset: i64,
-    pub shard_size: i64,
-    pub shard_file_size: i64,
-    pub buf: Vec<Vec<u8>>,
-    pub reader_to_buf: Vec<usize>,
-    pub stash_buffer: Option<Vec<u8>>,
-    // The pool `stashBuffer` came from (the pool of the coder).
-    pub pool: Arc<crate::internal::bpool::BytePoolCap>,
+    readers: Vec<Option<ReaderAtShared>>,
+    data_blocks: usize,
+    offset: i64,
+    shard_size: i64,
+    shard_file_size: i64,
+    buf: Vec<Vec<u8>>,
+    reader_to_buf: Vec<usize>,
 }
 
-// newParallelReader returns parallelReader.
-pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure: &Erasure, offset: i64, total_length: i64) -> ParallelReader {
-    let mut r2b: Vec<usize> = vec![0; readers.len()];
-    for i in 0..r2b.len() {
-        r2b[i] = i;
-    }
-    let bufs: Vec<Vec<u8>> = vec![Vec::new(); readers.len()];
-    let shard_size = erasure.shard_size() as usize;
-    let mut stash: Option<Vec<u8>> = None;
-
-    // We should always have enough capacity, but older objects may be bigger
-    // we do not need stashbuffer for them.
-    if erasure.pool.width_cap() >= readers.len() * shard_size {
-        // Fill buffers
-        let bb = erasure.pool.get_value();
-        // Seed the buffers.
-        // Go reslices the pooled buffer up to its capacity (b[i*shardSize:(i+1)*shardSize]); a Rust Vec
-        // is only addressable up to len (pool width), so slicing would panic. Buffers are owned Vecs here
-        // and are allocated lazily on first read (see Read), the pooled buffer is kept as the stash.
-        stash = Some(bb);
-    }
-
-    ParallelReader {
-        readers: readers.clone(),
-        org_readers: readers,
+// newParallelReader returns parallelReader. `prefer` is empty or has one flag per reader: the flagged readers are
+// tried first (a slice of another length is ignored).
+pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure: &Erasure, offset: i64, total_length: i64, prefer: &[bool]) -> ParallelReader {
+    let mut reader = ParallelReader {
         data_blocks: erasure.data_blocks,
         offset: (offset / erasure.block_size) * erasure.shard_size(),
         shard_size: erasure.shard_size(),
         shard_file_size: erasure.shard_file_size(total_length),
-        buf: bufs,
-        reader_to_buf: r2b,
-        stash_buffer: stash,
-        pool: erasure.pool.clone(),
+        buf: vec![Vec::new(); readers.len()],
+        reader_to_buf: (0..readers.len()).collect(),
+        readers,
+    };
+    if prefer.len() == reader.readers.len() {
+        reader.prefer_readers(prefer);
     }
+    reader
 }
 
 impl ParallelReader {
-    // Done will release any resources used by the parallelReader.
-    pub fn done(&mut self) {
-        if self.stash_buffer.is_some() {
-            self.pool.put(self.stash_buffer.take().unwrap());
-            self.stash_buffer = None;
-        }
-    }
-
     // preferReaders can mark readers as preferred.
     // These will be chosen before others.
-    pub(crate) fn prefer_readers(&mut self, prefer: &[bool]) {
-        if prefer.len() != self.org_readers.len() {
-            return;
-        }
-        // Copy so we don't change our input.
-        let temporary: Vec<Option<ReaderAtShared>> = self.org_readers.clone();
-        self.readers = temporary;
+    fn prefer_readers(&mut self, prefer: &[bool]) {
         // next is the next non-preferred index.
         let mut next = 0;
         for (i, ok) in prefer.iter().enumerate() {
             if !*ok || self.readers[i].is_none() {
                 continue;
             }
-            if i == next {
-                next += 1;
-                continue;
+            if i != next {
+                // Move reader with index i to index next.
+                // Do this by swapping next and i
+                self.readers.swap(next, i);
+                self.reader_to_buf.swap(next, i);
             }
-            // Move reader with index i to index next.
-            // Do this by swapping next and i
-            self.readers.swap(next, i);
-            self.reader_to_buf.swap(next, i);
             next += 1;
         }
     }
 
     // Returns if buf can be erasure decoded.
-    pub(crate) fn can_decode(&self, buffer: &[Vec<u8>]) -> bool {
-        let mut buf_count = 0;
-        for shard in buffer {
-            if !shard.is_empty() {
-                buf_count += 1;
-            }
-        }
-        buf_count >= self.data_blocks
+    fn can_decode(&self, buffer: &[Vec<u8>]) -> bool {
+        buffer.iter().filter(|shard| !shard.is_empty()).count() >= self.data_blocks
     }
 
-    // Read reads from readers in parallel. Returns p.dataBlocks number of bufs.
-    pub async fn read_into(&mut self, destination: Vec<Vec<u8>>) -> (Vec<Vec<u8>>, Option<Error>) {
+    // Read reads from readers in parallel. Returns the shards of the next block (at least `data_blocks` of them are
+    // present) and the damage the reads ran into when the block could still be served: a missing shard file
+    // (`FileNotFound`) takes precedence over a corrupt one (`FileCorrupt`), so the caller can heal.
+    pub async fn read_into(&mut self, destination: Vec<Vec<u8>>) -> Result<(Vec<Vec<u8>>, Option<Error>)> {
         let new_buf = self.reset_bufs(destination);
 
-        self.clamp_shard_size();
-        if self.shard_size == 0 {
-            return (new_buf, None);
-        }
+        // The last shard of the file may be shorter than the others.
+        self.shard_size = self.shard_size.min(self.shard_file_size - self.offset);
 
-        let mut round = ReadRound::new(new_buf, self.data_blocks);
-        let mut reader_index = 0;
-        // wg: in-flight reads. Each yields (reader index i, bufIdx, buffer, ReadAt result).
-        let mut wg: ReadsInFlight = FuturesUnordered::new();
-
-        // if readTrigger is true, it implies next disk.ReadAt() should be tried
-        // if readTrigger is false, it implies previous disk.ReadAt() was successful and there is no need
-        // to try reading the next disk.
-        loop {
-            let read_trigger = self.next_read_trigger(&mut wg, &mut round).await;
-            if self.can_decode(&round.new_buf) || reader_index == self.readers.len() {
-                break;
-            }
-            if !read_trigger && wg.is_empty() && round.trigger_rx.is_empty() {
-                break;
-            }
-            if !read_trigger {
-                continue;
-            }
-            wg.push(self.start_read(reader_index));
-            reader_index += 1;
+        let mut round = ReadRound { new_buf, disks_not_found: 0, bitrot_heal: false, missing_parts_heal: false };
+        // Read in parallel from p.dataBlocks readers; every failed read brings the next reader in.
+        let mut in_flight: ReadsInFlight = FuturesUnordered::new();
+        let mut next_reader = 0;
+        while next_reader < self.data_blocks.min(self.readers.len()) {
+            in_flight.push(self.start_read(next_reader));
+            next_reader += 1;
         }
-        while let Some(result) = wg.next().await {
-            self.handle_done(&mut round, result).await;
+        while let Some(finished) = in_flight.next().await {
+            let failed = self.finish_read(&mut round, finished);
+            if failed && next_reader < self.readers.len() {
+                in_flight.push(self.start_read(next_reader));
+                next_reader += 1;
+            }
         }
         self.finish_round(round)
     }
 
-    // The last shard of the file may be shorter than the others.
-    fn clamp_shard_size(&mut self) {
-        if self.offset + self.shard_size > self.shard_file_size {
-            self.shard_size = self.shard_file_size - self.offset;
-        }
-    }
-
     // The buffers the next Read fills: `dst` emptied, or fresh ones when its length does not match the readers.
     fn reset_bufs(&self, destination: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
-        let mut new_buf = destination;
-        if new_buf.len() != self.readers.len() {
-            new_buf = vec![Vec::new(); self.readers.len()];
-        } else {
-            for i in 0..new_buf.len() {
-                new_buf[i].clear();
-            }
+        if destination.len() != self.readers.len() {
+            return vec![Vec::new(); self.readers.len()];
         }
-        new_buf
+        let mut cleared = destination;
+        for shard in cleared.iter_mut() {
+            shard.clear();
+        }
+        cleared
     }
 
-    // for readTrigger := range readTriggerCh: waits for the next trigger, completing the reads that finish meanwhile.
-    async fn next_read_trigger(&mut self, wg: &mut ReadsInFlight, round: &mut ReadRound) -> bool {
-        loop {
-            if let Ok(trigger) = round.trigger_rx.try_recv() {
-                return trigger;
-            }
-            match wg.next().await {
-                Some(result) => self.handle_done(round, result).await,
-                // nothing in flight and no triggers left
-                None => return false,
-            }
-        }
-    }
-
-    // go func(i int) { ... }(readerIndex): the read of reader `i` as a future that owns its buffer.
-    fn start_read(&mut self, i: usize) -> ReadFuture {
-        let rr = self.readers[i].clone();
-        let buf_idx = self.reader_to_buf[i];
+    // go func(i int) { ... }(readerIndex): the read of reader `i` as a future that owns its buffer. A reader that
+    // fails is closed.
+    fn start_read(&mut self, index: usize) -> ReadFuture {
+        let reader = self.readers[index].clone();
+        let buf_idx = self.reader_to_buf[index];
         let mut buffer = std::mem::take(&mut self.buf[buf_idx]);
         let shard_size = self.shard_size as usize;
         let offset = self.offset;
         Box::pin(async move {
-            let Some(rr) = rr else {
-                return (i, buf_idx, buffer, None);
+            let Some(reader) = reader else {
+                return FinishedRead { index, buf_idx, buffer, outcome: ReadOutcome::NoReader };
             };
-            if buffer.is_empty() {
-                // Reading first time on this disk, hence the buffer needs to be allocated.
-                // Subsequent reads will reuse this buffer.
-                buffer = vec![0u8; shard_size];
-            }
             // For the last shard, the shardsize might be less than previous shard sizes.
-            // Hence the following statement ensures that the buffer size is reset to the right size.
+            // Hence the following statement ensures that the buffer size is reset to the right size
+            // (the first read on a disk allocates it, later reads reuse it).
             buffer.resize(shard_size, 0);
-            let res = rr.lock().await.read_at(&mut buffer, offset).await;
-            (i, buf_idx, buffer, Some(res))
+            let mut guard = reader.lock().await;
+            let outcome = match guard.read_at(&mut buffer, offset).await {
+                Ok(read) => ReadOutcome::Read(read),
+                Err(error) => {
+                    guard.close().await;
+                    ReadOutcome::Failed(error)
+                }
+            };
+            FinishedRead { index, buf_idx, buffer, outcome }
         })
     }
 
-    // Completion handler for one finished goroutine (the body of the Go goroutine after ReadAt).
-    async fn handle_done(&mut self, round: &mut ReadRound, done: ReadDone) {
-        let (i, buf_idx, buffer, res) = done;
+    // Completion handler for one finished goroutine (the body of the Go goroutine after ReadAt): whether another
+    // reader has to be tried.
+    fn finish_read(&mut self, round: &mut ReadRound, finished: FinishedRead) -> bool {
+        let FinishedRead { index, buf_idx, buffer, outcome } = finished;
         self.buf[buf_idx] = buffer;
-        match res {
-            None => {
-                // Since reader is nil, trigger another read.
-                let _ = round.trigger_tx.send(true);
-            }
-            Some(Err(error)) => {
+        match outcome {
+            // Since reader is nil, trigger another read.
+            ReadOutcome::NoReader => true,
+            ReadOutcome::Failed(error) => {
                 round.note_read_error(&error);
-                self.drop_reader(i, buf_idx).await;
+                self.readers[index] = None;
                 // Since ReadAt returned error, trigger another read.
-                let _ = round.trigger_tx.send(true);
+                true
             }
-            Some(Ok(n)) => {
-                round.new_buf[buf_idx] = self.buf[buf_idx][..n].to_vec();
+            ReadOutcome::Read(read) => {
+                round.new_buf[buf_idx] = self.buf[buf_idx][..read].to_vec();
                 // Since ReadAt returned success, there is no need to trigger another read.
-                let _ = round.trigger_tx.send(false);
+                false
             }
         }
-    }
-
-    // Closes and forgets reader `i` after a failed read.
-    async fn drop_reader(&mut self, i: usize, buf_idx: usize) {
-        // This will be communicated upstream.
-        // TODO(port): Go's orgReaders aliases the caller's slice, so the caller sees this nil.
-        self.org_readers[buf_idx] = None;
-        if let Some(br) = self.readers[i].as_ref() {
-            let mut guard = br.lock().await;
-            guard.close().await;
-        }
-        self.readers[i] = None;
     }
 
     // The result of a Read once every started read has completed.
-    fn finish_round(&mut self, round: ReadRound) -> (Vec<Vec<u8>>, Option<Error>) {
-        let ReadRound { new_buf, disks_not_found, bitrot_heal, missing_parts_heal, .. } = round;
-        if self.can_decode(&new_buf) {
-            self.offset += self.shard_size;
-            if missing_parts_heal {
-                return (new_buf, Some(StorageError::FileNotFound.into()));
-            } else if bitrot_heal {
-                return (new_buf, Some(StorageError::FileCorrupt.into()));
-            }
-            return (new_buf, None);
+    fn finish_round(&mut self, round: ReadRound) -> Result<(Vec<Vec<u8>>, Option<Error>)> {
+        let ReadRound { new_buf, disks_not_found, bitrot_heal, missing_parts_heal } = round;
+        if !self.can_decode(&new_buf) {
+            // If we cannot decode, just return read quorum error.
+            // fmt.Errorf("%w (offline-disks=%d/%d)", ErasureError::ReadQuorum, ...): the sentinel stays reachable (errors.Is)
+            let message = format!("{} (offline-disks={}/{})", ErasureError::ReadQuorum, disks_not_found, self.readers.len());
+            return Err(anyhow::Error::new(WrappedErr { msg: message, err: Some(anyhow::Error::new(ErasureError::ReadQuorum)) }));
         }
-
-        // If we cannot decode, just return read quorum error.
-        // fmt.Errorf("%w (offline-disks=%d/%d)", ErasureError::ReadQuorum, ...): the sentinel stays reachable (errors.Is)
-        (Vec::new(), Some(anyhow::Error::new(WrappedErr { msg: format!("{} (offline-disks={}/{})", ErasureError::ReadQuorum, disks_not_found, self.readers.len()), err: Some(anyhow::Error::new(ErasureError::ReadQuorum)) })))
+        self.offset += self.shard_size;
+        let damage = match (missing_parts_heal, bitrot_heal) {
+            (true, _) => Some(StorageError::FileNotFound),
+            (false, true) => Some(StorageError::FileCorrupt),
+            (false, false) => None,
+        };
+        Ok((new_buf, damage.map(anyhow::Error::from)))
     }
 }
 
-// One finished read: (reader index i, bufIdx, buffer, ReadAt result; `None` when the reader is nil).
-type ReadDone = (usize, usize, Vec<u8>, Option<Result<usize>>);
-type ReadFuture = std::pin::Pin<Box<dyn std::future::Future<Output = ReadDone> + Send>>;
+// One finished read: the reader, its buffer and what came of the read.
+struct FinishedRead {
+    index: usize,
+    buf_idx: usize,
+    buffer: Vec<u8>,
+    outcome: ReadOutcome,
+}
+
+enum ReadOutcome {
+    // the reader is nil (a drive that is not there)
+    NoReader,
+    Failed(Error),
+    Read(usize),
+}
+
+type ReadFuture = std::pin::Pin<Box<dyn std::future::Future<Output = FinishedRead> + Send>>;
 type ReadsInFlight = FuturesUnordered<ReadFuture>;
 
-// The state of one `parallelReader::Read`: the blocks read so far, the failures seen and the read-trigger channel.
+// The state of one `parallelReader::Read`: the blocks read so far and the failures seen.
 struct ReadRound {
     new_buf: Vec<Vec<u8>>,
     disks_not_found: i32,
     bitrot_heal: bool,
     missing_parts_heal: bool,
-    trigger_tx: tokio::sync::mpsc::UnboundedSender<bool>,
-    trigger_rx: tokio::sync::mpsc::UnboundedReceiver<bool>,
 }
 
 impl ReadRound {
-    fn new(new_buf: Vec<Vec<u8>>, data_blocks: usize) -> Self {
-        let (trigger_tx, trigger_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
-        for _ in 0..data_blocks {
-            // Setup read triggers for p.dataBlocks number of reads so that it reads in parallel.
-            let _ = trigger_tx.send(true);
-        }
-        ReadRound { new_buf, disks_not_found: 0, bitrot_heal: false, missing_parts_heal: false, trigger_tx, trigger_rx }
-    }
-
     // Records what a failed read says about the drive: a part to heal, a bitrot to heal or a drive that is gone.
     fn note_read_error(&mut self, err: &Error) {
         if s3lite_errkit::has(err, &StorageError::FileNotFound) {

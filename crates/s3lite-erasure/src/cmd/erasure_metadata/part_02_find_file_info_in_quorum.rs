@@ -6,7 +6,6 @@ use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::crypto;
-use super::*;
 
 pub(crate) fn find_file_info_in_quorum(_ctx: &Ctx, meta_arr: &[FileInfo], mod_time: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
@@ -15,31 +14,20 @@ pub(crate) fn find_file_info_in_quorum(_ctx: &Ctx, meta_arr: &[FileInfo], mod_ti
     }
     let meta_hashes = meta_hashes_of(meta_arr, mod_time, etag);
 
-    let mut meta_hash_count_map: HashMap<String, i64> = HashMap::new();
-    for hash in meta_hashes.iter() {
-        if hash == "" {
-            continue;
-        }
-        *meta_hash_count_map.entry(hash.clone()).or_insert(0) += 1;
+    // How many FileInfos carry each hash, and the position of the first one.
+    let mut meta_hash_count_map: HashMap<&str, (i64, usize)> = HashMap::new();
+    for (position, hash) in meta_hashes.iter().enumerate().filter(|(_, hash)| !hash.is_empty()) {
+        meta_hash_count_map.entry(hash).or_insert((0, position)).0 += 1;
     }
 
-    let mut max_hash = String::new();
-    let mut max_count: i64 = 0;
-    for (hash, count) in meta_hash_count_map.iter() {
-        if *count > max_count {
-            max_count = *count;
-            max_hash = hash.clone();
-        }
-    }
+    let (max_hash, first_position) = meta_hash_count_map
+        .iter()
+        .max_by_key(|(_, (count, _))| *count)
+        .filter(|(_, (count, _))| *count >= quorum)
+        .map(|(hash, (_, position))| (*hash, *position))
+        .ok_or_else(|| read_quorum_error(RQ_INCONSISTENT_META))?;
 
-    if max_count < quorum {
-        return Err(read_quorum_error(RQ_INCONSISTENT_META));
-    }
-
-    match pick_candidate(meta_arr, &meta_hashes, &max_hash, quorum) {
-        Some(candidate) => Ok(candidate),
-        None => Err(read_quorum_error(RQ_INCONSISTENT_META)),
-    }
+    Ok(with_props_in_quorum(meta_arr[first_position].clone(), meta_arr, &meta_hashes, max_hash, quorum))
 }
 
 fn read_quorum_error(type_: RQErrType) -> anyhow::Error {
@@ -109,36 +97,25 @@ struct ObjProps {
     num_versions: i64,
 }
 
-// The first valid FileInfo with the hash in quorum, its successor mod time and numVersions updated with the values
-// in quorum when available; `None` when no FileInfo carries the hash.
-fn pick_candidate(meta_arr: &[FileInfo], meta_hashes: &[String], max_hash: &str, quorum: i64) -> Option<FileInfo> {
+// The candidate FileInfo (the first one with the hash in quorum) with its successor mod time and numVersions updated
+// with the values in quorum when available.
+fn with_props_in_quorum(mut candidate: FileInfo, meta_arr: &[FileInfo], meta_hashes: &[String], max_hash: &str, quorum: i64) -> FileInfo {
     // Find the successor mod time and numVersions in quorum, otherwise leave the
     // candidate as found
-    let mut other_props_map: CounterMap<ObjProps> = HashMap::new();
-    let mut candidate: Option<FileInfo> = None;
-    for (i, hash) in meta_hashes.iter().enumerate() {
-        if *hash != max_hash || !meta_arr[i].is_valid() {
-            continue;
-        }
-        if candidate.is_none() {
-            candidate = Some(meta_arr[i].clone());
-        }
-        let props = ObjProps {
-            succ_mod_time: meta_arr[i].successor_mod_time.clone(),
-            num_versions: meta_arr[i].num_versions as i64,
-        };
+    let mut other_props_map: HashMap<ObjProps, i64> = HashMap::new();
+    for (meta, _) in meta_arr.iter().zip(meta_hashes).filter(|(_, hash)| *hash == max_hash) {
+        let props = ObjProps { succ_mod_time: meta.successor_mod_time.clone(), num_versions: meta.num_versions as i64 };
         *other_props_map.entry(props).or_insert(0) += 1;
     }
 
-    let mut candidate = candidate?;
     // Update candidate FileInfo with succModTime and numVersions in quorum when available
-    let (props, ok) = other_props_map.get_value_with_quorum(quorum);
-    if ok {
-        candidate.successor_mod_time = props.succ_mod_time.clone();
-        candidate.is_latest = timestamp_is_zero(&props.succ_mod_time);
+    let in_quorum = other_props_map.into_iter().filter(|(_, count)| *count >= quorum).max_by_key(|(_, count)| *count);
+    if let Some((props, _)) = in_quorum {
+        candidate.is_latest = props.succ_mod_time.is_zero();
+        candidate.successor_mod_time = props.succ_mod_time;
         candidate.num_versions = props.num_versions as _;
     }
-    Some(candidate)
+    candidate
 }
 
 // pickValidFileInfo - picks one valid FileInfo content and returns from a
@@ -178,8 +155,8 @@ impl MetaWriter<'_> {
 
         let err = reduce_write_quorum_errs(self.ctx, &mut m_errs, &OBJECT_OP_IGNORED_ERRS, self.target.quorum);
         if err.is_some() && revert {
-            let ng: Vec<_> = (0..self.disks.len()).filter(|&index| m_errs[index].is_none()).map(|index| self.revert_one(index)).collect();
-            let _: Vec<Option<Error>> = futures::future::join_all(ng).await; // ng.Wait()
+            let written = self.disks.iter().zip(&m_errs).filter_map(|(disk, write_error)| disk.as_ref().filter(|_| write_error.is_none()));
+            futures::future::join_all(written.map(|disk| self.revert_one(disk))).await; // ng.Wait()
         }
 
         (eval_disks(self.disks, &m_errs), err)
@@ -198,14 +175,10 @@ impl MetaWriter<'_> {
         Some(StorageError::FileCorrupt.into())
     }
 
-    async fn revert_one(&self, index: usize) -> Option<Error> {
-        let Some(disk) = self.disks[index].as_ref() else {
-            return Some(StorageError::DiskNotFound.into());
-        };
-        disk.delete(self.ctx, self.target.bucket.to_string(), (path_join(&[self.target.prefix, XL_STORAGE_FORMAT_FILE])).to_string(), DeleteOptions {
-            recursive: true,
-            ..Default::default()
-        }).await.err()
+    // Deletes the `xl.meta` just written to `disk`; a failure leaves it for the healer.
+    async fn revert_one(&self, disk: &Arc<dyn StorageAPI>) {
+        let path = path_join(&[self.target.prefix, XL_STORAGE_FORMAT_FILE]).to_string();
+        let _ = disk.delete(self.ctx, self.target.bucket.to_string(), path, DeleteOptions { recursive: true, ..Default::default() }).await;
     }
 }
 
@@ -325,8 +298,6 @@ pub fn object_quorum_from_meta(ctx: &Ctx, parts_meta_data: &[FileInfo], errs: &m
     // from latestFileInfo to get the quorum
     Ok((data_blocks, write_quorum))
 }
-
-pub use s3lite_types::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
 pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
