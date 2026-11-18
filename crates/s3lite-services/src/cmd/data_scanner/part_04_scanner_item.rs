@@ -269,16 +269,21 @@ impl ItemActions<'_> {
         }
     }
 
-    /// Applies the event of a version. Returns false when the events of the next versions are not to be applied.
-    async fn apply_event(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) -> bool {
-        let info = run.versions[index].clone();
+    /// The actual size of a version; the error is logged when debugging.
+    fn actual_size_of(&self, info: &ObjectInfo) -> i64 {
         let actual_size = info.get_actual_size();
         if self.item.debug
             && let Err(resolved) = &actual_size
         {
             scanner_log_if(self.ctx, &resolved, &[]);
         }
-        let actual_size = actual_size.unwrap_or_default();
+        actual_size.unwrap_or_default()
+    }
+
+    /// Applies the event of a version. Returns false when the events of the next versions are not to be applied.
+    async fn apply_event(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) -> bool {
+        let info = run.versions[index].clone();
+        let actual_size = self.actual_size_of(&info);
         let ilm = &self.svc.app.ilm;
         let mut size = actual_size;
         match event.action {
@@ -288,8 +293,7 @@ impl ItemActions<'_> {
             }
             lifecycle::DELETE_ACTION | lifecycle::DELETE_RESTORED_ACTION | lifecycle::DELETE_RESTORED_VERSION_ACTION => {
                 if run.unversioned && event.action == lifecycle::DELETE_ACTION {
-                    run.remaining_versions -= 1;
-                    size = 0;
+                    (run.remaining_versions, size) = (run.remaining_versions - 1, 0);
                 }
                 apply_expiry_rule(ilm, event.clone(), LC_EVENT_SRC_SCANNER, info.clone());
             }

@@ -164,8 +164,7 @@ impl ErasureObjects {
         Self::complete_upload_metadata(object, options, &mut user_defined);
 
         // Initialize erasure metadata.
-        let parts_metadata: Vec<FileInfo> = vec![file_info.clone(); online_disks.len()];
-        let (online_disks, mut parts_metadata) = shuffle_disks_and_parts_metadata(&online_disks, &parts_metadata, &file_info);
+        let (online_disks, mut parts_metadata) = shuffle_disks_and_parts_metadata(&online_disks, &vec![file_info.clone(); online_disks.len()], &file_info);
 
         // Fill all the necessary metadata.
         // Update `xl.meta` content on each disks.

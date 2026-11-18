@@ -295,14 +295,12 @@ impl ReplicationResyncer {
         }
         // Check if the current bucket has quota restrictions, if not skip it
         let config = get_replication_config(&self.app.buckets, ctx, &options.bucket).await?;
-        let tgt_arns = config.as_ref().unwrap().filter_target_arns(
-            &replication::ObjectOpts {
-                op_type: replication::RESYNC_REPLICATION_TYPE,
-                target_arn: options.arn.clone(),
-                ..Default::default()
-            });
-
-        if tgt_arns.is_empty() {
+        let target_arns = config.as_ref().unwrap().filter_target_arns(&replication::ObjectOpts {
+            op_type: replication::RESYNC_REPLICATION_TYPE,
+            target_arn: options.arn.clone(),
+            ..Default::default()
+        });
+        if target_arns.is_empty() {
             return Err(anyhow!("arn {} specified for resync not found in replication config", options.arn));
         }
         let _g = self.rw_mutex.write().await;
@@ -312,63 +310,65 @@ impl ReplicationResyncer {
             None => load_bucket_resync_metadata(ctx, &options.bucket, obj_api.clone()).await?,
         };
         // validate if resync is in progress for this arn
-        for (t_arn, state) in data.targets_map.iter() {
-            if options.arn == *t_arn && (state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING) {
-                return Err(anyhow!("Resync of bucket {} is already in progress for remote bucket {}", options.bucket, options.arn));
-            }
+        let in_progress = data.targets_map.get(&options.arn).is_some_and(|state| state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING);
+        if in_progress {
+            return Err(anyhow!("Resync of bucket {} is already in progress for remote bucket {}", options.bucket, options.arn));
         }
 
-        let status = TargetReplicationResyncStatus {
-            resync_id: options.resync_id.clone(),
-            resync_before_date: options.resync_before,
-            start_time: utc_now(),
-            resync_status: RESYNC_PENDING,
-            bucket: options.bucket.clone(),
-            ..Default::default()
-        };
         data.targets_map = data.clone_tgt_stats();
-        data.targets_map.insert(options.arn.clone(), status);
+        data.targets_map.insert(options.arn.clone(), pending_resync_status(&options));
         save_resync_status(ctx, &options.bucket, &data, obj_api.clone()).await?;
 
         self.status_map.lock().insert(options.bucket.clone(), data);
-        {
-            let resyncer = self.clone();
-            tokio::spawn(async move { resyncer.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
-        }
+        let resyncer = self.clone();
+        tokio::spawn(async move { resyncer.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
         Ok(())
     }
 
     pub fn trace(&self, resync_id: &str, path: &str) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let start_time = std::time::Instant::now();
-        let start_time_utc = utc_now();
-        let resync_id = resync_id.to_string();
-        let path = path.to_string();
-        let app = self.app;
-        Box::new(move |size: i64, err: Option<&Error>| {
-            let duration = start_time.elapsed();
-            if app.tele.trace.num_subscribers(admin_types::TRACE_REPLICATION_RESYNC) > 0 {
-                let node_name = app.rt.local_node_name.read().clone();
-                app.tele.trace.publish(replication_resync_trace(node_name, &resync_id, start_time_utc, duration, &path, err, size));
-            }
-        })
+        let trace = ResyncTrace { app: self.app, resync_id: resync_id.to_string(), path: path.to_string(), started: std::time::Instant::now(), started_utc: utc_now() };
+        Box::new(move |size: i64, err: Option<&Error>| trace.publish(size, err))
     }
 }
 
-pub(crate) fn replication_resync_trace(node_name: String, resync_id: &str, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>, size: i64) -> admin_types::TraceInfo {
-    let mut err_str = String::new();
-    if let Some(err) = err {
-        err_str = err.to_string();
-    }
-    let func_name = format!("replication.(resyncID={resync_id})");
-    admin_types::TraceInfo {
-        trace_type: admin_types::TRACE_REPLICATION_RESYNC,
-        time: start_time,
-        node_name: node_name,
-        func_name: func_name,
-        duration: duration,
-        path: path.to_string(),
-        error: err_str,
-        bytes: size,
+/// The status of a resync that is about to start.
+fn pending_resync_status(options: &ResyncOpts) -> TargetReplicationResyncStatus {
+    TargetReplicationResyncStatus {
+        resync_id: options.resync_id.clone(),
+        resync_before_date: options.resync_before,
+        start_time: utc_now(),
+        resync_status: RESYNC_PENDING,
+        bucket: options.bucket.clone(),
         ..Default::default()
+    }
+}
+
+/// The trace of the replication of one object by a resync.
+struct ResyncTrace {
+    app: &'static AppState,
+    resync_id: String,
+    path: String,
+    started: std::time::Instant,
+    started_utc: Timestamp,
+}
+
+impl ResyncTrace {
+    /// Publishes the trace of the object of the given size, when somebody listens.
+    fn publish(&self, size: i64, err: Option<&Error>) {
+        let duration = self.started.elapsed();
+        if self.app.tele.trace.num_subscribers(admin_types::TRACE_REPLICATION_RESYNC) == 0 {
+            return;
+        }
+        self.app.tele.trace.publish(admin_types::TraceInfo {
+            trace_type: admin_types::TRACE_REPLICATION_RESYNC,
+            time: self.started_utc,
+            node_name: self.app.rt.local_node_name.read().clone(),
+            func_name: format!("replication.(resyncID={})", self.resync_id),
+            duration,
+            path: self.path.clone(),
+            error: err.map(ToString::to_string).unwrap_or_default(),
+            bytes: size,
+            ..Default::default()
+        });
     }
 }
