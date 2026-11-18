@@ -96,7 +96,7 @@ fn certificate_tbs(pub_key: &[u8; 32], serial: &[u8; 8]) -> Vec<u8> {
     tbs.extend(der(0x02, serial));
     tbs.extend(der(0x30, OID_ED25519));
     tbs.extend(name("s3.lite KES API key"));
-    let mut validity = utc_time(now - chrono::Duration::minutes(5));
+    let mut validity = utc_time(now - std::time::Duration::from_secs(300));
     validity.extend(utc_time(now + chrono::Duration::days(365 * 10)));
     tbs.extend(der(0x30, &validity));
     tbs.extend(name("s3.lite KES API key"));

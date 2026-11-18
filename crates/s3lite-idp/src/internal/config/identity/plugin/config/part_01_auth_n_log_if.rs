@@ -202,11 +202,11 @@ impl PluginMetrics {
         }
 
         // Round the request time *down* to whole minute.
-        let req_time_minute = req_start_time.duration_trunc(chrono::Duration::minutes(1)).unwrap();
+        let req_time_minute = Timestamp(req_start_time.duration_trunc(chrono::Duration::minutes(1)).unwrap());
         if req_time_minute > guard.current_minute.stats_time {
             // Drop the last full minute now, since we got a request for a time we
             // are not yet tracking.
-            guard.update_last_full_minute(Timestamp(req_time_minute));
+            guard.update_last_full_minute(req_time_minute);
         }
         
         let entry: &mut ServiceRTTMinuteStats = if req_time_minute == guard.current_minute.stats_time {

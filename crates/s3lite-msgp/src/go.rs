@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// Reports `t.IsZero()`: only year 1 is zero, the unix epoch is a real instant.
 pub fn time_is_go_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_go_zero()
+    timestamp.is_zero()
 }
 
 /// Marks an escaped byte in a Rust String that carries Go string bytes. Go strings hold any bytes (a msgp 'str' is not

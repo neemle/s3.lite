@@ -1,0 +1,67 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-time",
+ "gate": 100,
+ "lines": {
+  "covered": 488,
+  "total": 488,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 86,
+  "total": 86,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 625,
+  "total": 625,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 130,
+  "total": 130,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-time/src/duration.rs": {
+   "lines": [131, 131],
+   "functions": [22, 22],
+   "regions": [167, 167],
+   "branches": [42, 42]
+  },
+  "crates/s3lite-time/src/go_duration.rs": {
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [12, 12],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-time/src/go_json.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-time/src/go_syntax.rs": {
+   "lines": [180, 180],
+   "functions": [15, 15],
+   "regions": [236, 236],
+   "branches": [76, 76]
+  },
+  "crates/s3lite-time/src/timestamp.rs": {
+   "lines": [163, 163],
+   "functions": [45, 45],
+   "regions": [203, 203],
+   "branches": [12, 12]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (RUSTC_BOOTSTRAP branch)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

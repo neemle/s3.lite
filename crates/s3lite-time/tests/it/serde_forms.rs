@@ -43,3 +43,35 @@ fn duration_string_matches_go_spelling() {
     assert_eq!(duration_string(Duration::from_secs(3723)), "1h2m3s");
     assert_eq!(duration_string(Duration::ZERO), "0s");
 }
+
+#[test]
+fn go_duration_writes_at_most_the_int64_nanosecond_range() {
+    let huge = Held { every: Duration::from_secs(u64::MAX) };
+    assert_eq!(serde_json::to_string(&huge).unwrap(), format!(r#"{{"every":{}}}"#, i64::MAX));
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Default, PartialEq)]
+struct Stamped {
+    #[serde(with = "s3lite_time::go_json")]
+    at: s3lite_time::Timestamp,
+}
+
+#[test]
+fn go_json_adapter_round_trips_a_timestamp_field() {
+    let zero = Stamped::default();
+    assert_eq!(serde_json::to_string(&zero).unwrap(), r#"{"at":"0001-01-01T00:00:00Z"}"#);
+    let back: Stamped = serde_json::from_str(r#"{"at":"2023-11-14T22:13:20.12Z"}"#).unwrap();
+    assert_eq!(back.at.to_rfc3339_nano(), "2023-11-14T22:13:20.12Z");
+    assert!(serde_json::from_str::<Stamped>(r#"{"at":"nope"}"#).is_err());
+}
+
+#[test]
+fn go_duration_refuses_what_is_neither_form() {
+    assert!(serde_json::from_str::<Held>(r#"{"every":"5s"}"#).is_err());
+}
+
+#[test]
+fn go_json_adapter_keeps_null_as_the_zero_time() {
+    let back: Stamped = serde_json::from_str(r#"{"at":null}"#).unwrap();
+    assert!(back.at.is_zero());
+}

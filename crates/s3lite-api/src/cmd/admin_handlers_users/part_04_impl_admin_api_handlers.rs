@@ -6,7 +6,6 @@ use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use crate::prelude::*;
-use chrono::Timelike;
 use s3lite_time::Timestamp;
 use super::*;
 
@@ -50,7 +49,7 @@ impl AdminAPIHandlers {
             && !exp.is_zero()
         {
             // truncate expiration at the second.
-            create_req.expiration = Some(exp.with_nanosecond(0).unwrap_or(exp));
+            create_req.expiration = Some(exp.truncate(std::time::Duration::from_secs(1)));
         }
         // The access key cannot have space characters beginning and end of the string. The validation would happen client side
         // as well, so only a generic error message is sent.

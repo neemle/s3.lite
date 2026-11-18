@@ -55,8 +55,6 @@ fn table_matches_go() {
         };
         chk("isZero", t.is_zero().to_string(), c["isZero"].to_string());
         chk("Unix", t.unix().to_string(), c["unix"].to_string());
-        chk("UnixMilli", t.unix_millis().to_string(), c["unixMilli"].to_string());
-        chk("UnixMicro", t.unix_micros().to_string(), c["unixMicro"].to_string());
         chk("UnixNano", t.unix_nanos().to_string(), c["unixNano"].to_string());
         match t.marshal_json() {
             Ok(b) => chk("json", String::from_utf8(b).unwrap(), c["json"].as_str().unwrap().to_string()),

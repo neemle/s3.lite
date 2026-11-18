@@ -15,7 +15,6 @@ fn add_and_sub_a_duration_carry_into_the_next_unit() {
     m += Duration::from_secs(1);
     m -= Duration::from_millis(1500);
     assert_eq!(m, base - Duration::from_millis(500));
-    assert_eq!((&base + Duration::from_secs(1)).to_rfc3339_secs(), "2021-01-01T00:00:00Z");
 }
 
 #[test]

@@ -16,7 +16,7 @@ fn build(spec: &serde_json::Value) -> Timestamp {
 }
 
 fn pair(t: Timestamp) -> (i64, i64) {
-    (t.unix(), chrono::Timelike::nanosecond(&t) as i64)
+    (t.unix(), chrono::Timelike::nanosecond(&*t) as i64)
 }
 
 fn want_pair(v: &serde_json::Value) -> (i64, i64) {

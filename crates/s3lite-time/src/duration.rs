@@ -82,8 +82,6 @@ fn fmt_frac(value: u128, div: u128, prec: usize) -> String {
 pub struct SignedDuration(pub i64);
 
 const SECOND: i64 = 1_000_000_000;
-const MINUTE: i64 = 60 * SECOND;
-const HOUR: i64 = 60 * MINUTE;
 
 impl std::fmt::Debug for SignedDuration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -114,28 +112,12 @@ impl SignedDuration {
         self.0
     }
 
-    pub fn as_micros(self) -> i64 {
-        self.0 / 1_000
-    }
 
-    pub fn as_millis(self) -> i64 {
-        self.0 / 1_000_000
-    }
 
     /// Seconds returns the duration as a floating point number of seconds.
     pub fn as_secs_f64(self) -> f64 {
         let (sec, nsec) = (self.0 / SECOND, self.0 % SECOND);
         sec as f64 + nsec as f64 / 1e9
-    }
-
-    pub fn as_mins_f64(self) -> f64 {
-        let (min, nsec) = (self.0 / MINUTE, self.0 % MINUTE);
-        min as f64 + nsec as f64 / (60.0 * 1e9)
-    }
-
-    pub fn as_hours_f64(self) -> f64 {
-        let (hours, nsec) = (self.0 / HOUR, self.0 % HOUR);
-        hours as f64 + nsec as f64 / (60.0 * 60.0 * 1e9)
     }
 
     /// Abs returns the absolute value; the most negative duration (whose negation overflows) gives the largest one.
@@ -187,15 +169,10 @@ impl SignedDuration {
         self.0 < 0
     }
 
-    /// The same duration as a std duration; `None` for a negative one, which std cannot hold.
-    pub fn try_std(self) -> Option<Duration> {
-        (self.0 >= 0).then(|| Duration::from_nanos(self.0 as u64))
-    }
-
     /// The std duration for consumers that treat a negative duration like zero (a sleep, a timer, a deadline that
     /// already passed: Go returns at once for both).
     pub fn to_std(self) -> Duration {
-        self.try_std().unwrap_or(Duration::ZERO)
+        u64::try_from(self.0).map_or(Duration::ZERO, Duration::from_nanos)
     }
 
     /// The std duration for a timeout or deadline that Go treats as "already expired" when it is negative (and as "no

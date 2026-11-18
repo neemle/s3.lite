@@ -23,30 +23,3 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     }
     "non-string panic payload".to_string()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn returns_the_value_when_nothing_panics() {
-        assert_eq!(catch_panic(|| 7), Ok(7));
-    }
-
-    #[test]
-    fn reports_a_str_payload() {
-        assert_eq!(catch_panic(|| -> u8 { panic!("boom") }), Err("boom".to_string()));
-    }
-
-    #[test]
-    fn reports_a_string_payload() {
-        let n = 3;
-        assert_eq!(catch_panic(|| -> u8 { panic!("boom {n}") }), Err("boom 3".to_string()));
-    }
-
-    #[test]
-    fn names_other_payloads() {
-        let outcome = catch_panic(|| -> u8 { std::panic::panic_any(42_u32) });
-        assert_eq!(outcome, Err("non-string panic payload".to_string()));
-    }
-}

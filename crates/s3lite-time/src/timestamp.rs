@@ -25,7 +25,13 @@ impl Timestamp {
     }
     /// Go's `time.RFC3339Nano` in UTC (a fraction only when non-zero, no trailing zeros).
     pub fn to_rfc3339_nano(&self) -> String {
-        go_rfc3339_nano(self)
+        let seconds = self.0.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let nanos = self.0.timestamp_subsec_nanos();
+        if nanos == 0 {
+            return seconds;
+        }
+        let fraction = format!("{nanos:09}");
+        format!("{}.{}Z", &seconds[..seconds.len() - 1], fraction.trim_end_matches('0'))
     }
     /// Go's `time.Timestamp{}`.
     pub fn zero() -> Timestamp {
@@ -38,12 +44,9 @@ impl Timestamp {
     pub fn from_unix(sec: i64, nsec: u32) -> Option<Timestamp> {
         Utc.timestamp_opt(sec, nsec).single().map(Timestamp)
     }
-    pub fn is_go_zero(&self) -> bool {
-        self.0.timestamp() == ZERO_TIME_UNIX && chrono::Timelike::nanosecond(&self.0) == 0
-    }
     /// Is this the zero time (0001-01-01T00:00:00Z, the `Default`)? The Unix epoch is an ordinary instant.
     pub fn is_zero(&self) -> bool {
-        self.is_go_zero()
+        self.0.timestamp() == ZERO_TIME_UNIX && self.0.timestamp_subsec_nanos() == 0
     }
     /// Is this instant strictly before `other`?
     pub fn is_before(&self, other: impl Into<Timestamp>) -> bool {
@@ -146,14 +149,6 @@ impl Timestamp {
     pub fn unix_nanos(&self) -> i64 {
         self.0.timestamp().wrapping_mul(1_000_000_000).wrapping_add(self.0.timestamp_subsec_nanos() as i64)
     }
-    /// Milliseconds since the Unix epoch.
-    pub fn unix_millis(&self) -> i64 {
-        self.0.timestamp().wrapping_mul(1000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000_000) as i64)
-    }
-    /// Microseconds since the Unix epoch.
-    pub fn unix_micros(&self) -> i64 {
-        self.0.timestamp().wrapping_mul(1_000_000).wrapping_add((self.0.timestamp_subsec_nanos() / 1_000) as i64)
-    }
 }
 
 impl From<&Timestamp> for Timestamp {
@@ -191,16 +186,6 @@ impl From<DateTime<Utc>> for Timestamp {
         Timestamp(date_time)
     }
 }
-impl From<DateTime<chrono::FixedOffset>> for Timestamp {
-    fn from(date_time: DateTime<chrono::FixedOffset>) -> Timestamp {
-        Timestamp(date_time.with_timezone(&Utc))
-    }
-}
-impl From<DateTime<chrono::Local>> for Timestamp {
-    fn from(date_time: DateTime<chrono::Local>) -> Timestamp {
-        Timestamp(date_time.with_timezone(&Utc))
-    }
-}
 impl From<Timestamp> for DateTime<Utc> {
     fn from(timestamp: Timestamp) -> DateTime<Utc> {
         timestamp.0
@@ -217,43 +202,10 @@ impl From<Timestamp> for std::time::SystemTime {
     }
 }
 
-impl PartialEq<DateTime<Utc>> for Timestamp {
-    fn eq(&self, other: &DateTime<Utc>) -> bool {
-        self.0 == *other
-    }
-}
-impl PartialEq<Timestamp> for DateTime<Utc> {
-    fn eq(&self, other: &Timestamp) -> bool {
-        *self == other.0
-    }
-}
-impl PartialOrd<DateTime<Utc>> for Timestamp {
-    fn partial_cmp(&self, other: &DateTime<Utc>) -> Option<std::cmp::Ordering> {
-        self.0.partial_cmp(other)
-    }
-}
-impl PartialOrd<Timestamp> for DateTime<Utc> {
-    fn partial_cmp(&self, other: &Timestamp) -> Option<std::cmp::Ordering> {
-        self.partial_cmp(&other.0)
-    }
-}
-
 impl Sub<Timestamp> for Timestamp {
     type Output = CDuration;
     fn sub(self, other: Timestamp) -> CDuration {
         self.0 - other.0
-    }
-}
-impl Sub<DateTime<Utc>> for Timestamp {
-    type Output = CDuration;
-    fn sub(self, other: DateTime<Utc>) -> CDuration {
-        self.0 - other
-    }
-}
-impl Sub<Timestamp> for DateTime<Utc> {
-    type Output = CDuration;
-    fn sub(self, other: Timestamp) -> CDuration {
-        self - other.0
     }
 }
 impl Sub<CDuration> for Timestamp {
@@ -280,18 +232,6 @@ impl Sub<Duration> for Timestamp {
         Timestamp::from_nanos(self.nanos() - duration.as_nanos() as i128)
     }
 }
-impl Add<Duration> for &Timestamp {
-    type Output = Timestamp;
-    fn add(self, duration: Duration) -> Timestamp {
-        *self + duration
-    }
-}
-impl Sub<Duration> for &Timestamp {
-    type Output = Timestamp;
-    fn sub(self, duration: Duration) -> Timestamp {
-        *self - duration
-    }
-}
 impl AddAssign<Duration> for Timestamp {
     fn add_assign(&mut self, duration: Duration) {
         *self = *self + duration;
@@ -302,37 +242,10 @@ impl SubAssign<Duration> for Timestamp {
         *self = *self - duration;
     }
 }
-impl AddAssign<CDuration> for Timestamp {
-    fn add_assign(&mut self, duration: CDuration) {
-        self.0 += duration;
-    }
-}
-impl SubAssign<CDuration> for Timestamp {
-    fn sub_assign(&mut self, duration: CDuration) {
-        self.0 -= duration;
-    }
-}
-
-/// Formats like Go's `time.RFC3339Nano` in UTC (a fraction only when non-zero, no trailing zeros).
-fn go_rfc3339_nano(timestamp: &Timestamp) -> String {
-    let text = timestamp.0.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match text.find('.') {
-        Some(dot) => {
-            let (head, tail) = text.split_at(dot);
-            let frac = tail[1..tail.len() - 1].trim_end_matches('0');
-            if frac.is_empty() {
-                format!("{}Z", head)
-            } else {
-                format!("{}.{}Z", head, frac)
-            }
-        }
-        None => text,
-    }
-}
 
 impl serde::Serialize for Timestamp {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&go_rfc3339_nano(self))
+        serializer.serialize_str(&self.to_rfc3339_nano())
     }
 }
 
@@ -347,87 +260,6 @@ impl<'de> serde::Deserialize<'de> for Timestamp {
     }
 }
 
-impl std::borrow::Borrow<DateTime<Utc>> for Timestamp {
-    fn borrow(&self) -> &DateTime<Utc> {
-        &self.0
-    }
-}
 
-impl chrono::Datelike for Timestamp {
-    fn year(&self) -> i32 {
-        self.0.year()
-    }
-    fn month(&self) -> u32 {
-        self.0.month()
-    }
-    fn month0(&self) -> u32 {
-        self.0.month0()
-    }
-    fn day(&self) -> u32 {
-        self.0.day()
-    }
-    fn day0(&self) -> u32 {
-        self.0.day0()
-    }
-    fn ordinal(&self) -> u32 {
-        self.0.ordinal()
-    }
-    fn ordinal0(&self) -> u32 {
-        self.0.ordinal0()
-    }
-    fn weekday(&self) -> chrono::Weekday {
-        self.0.weekday()
-    }
-    fn iso_week(&self) -> chrono::IsoWeek {
-        self.0.iso_week()
-    }
-    fn with_year(&self, year: i32) -> Option<Timestamp> {
-        self.0.with_year(year).map(Timestamp)
-    }
-    fn with_month(&self, month: u32) -> Option<Timestamp> {
-        self.0.with_month(month).map(Timestamp)
-    }
-    fn with_month0(&self, month0: u32) -> Option<Timestamp> {
-        self.0.with_month0(month0).map(Timestamp)
-    }
-    fn with_day(&self, day: u32) -> Option<Timestamp> {
-        self.0.with_day(day).map(Timestamp)
-    }
-    fn with_day0(&self, day0: u32) -> Option<Timestamp> {
-        self.0.with_day0(day0).map(Timestamp)
-    }
-    fn with_ordinal(&self, ordinal: u32) -> Option<Timestamp> {
-        self.0.with_ordinal(ordinal).map(Timestamp)
-    }
-    fn with_ordinal0(&self, ordinal0: u32) -> Option<Timestamp> {
-        self.0.with_ordinal0(ordinal0).map(Timestamp)
-    }
-}
 
-impl chrono::Timelike for Timestamp {
-    fn hour(&self) -> u32 {
-        self.0.hour()
-    }
-    fn minute(&self) -> u32 {
-        self.0.minute()
-    }
-    fn second(&self) -> u32 {
-        self.0.second()
-    }
-    fn nanosecond(&self) -> u32 {
-        self.0.nanosecond()
-    }
-    fn with_hour(&self, hour: u32) -> Option<Timestamp> {
-        self.0.with_hour(hour).map(Timestamp)
-    }
-    fn with_minute(&self, min: u32) -> Option<Timestamp> {
-        self.0.with_minute(min).map(Timestamp)
-    }
-    fn with_second(&self, sec: u32) -> Option<Timestamp> {
-        self.0.with_second(sec).map(Timestamp)
-    }
-    fn with_nanosecond(&self, nano: u32) -> Option<Timestamp> {
-        self.0.with_nanosecond(nano).map(Timestamp)
-    }
-}
 

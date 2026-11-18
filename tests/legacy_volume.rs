@@ -26,7 +26,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 fn time_eq(rust: &Timestamp, go: &str) -> bool {
-    *rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
+    **rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
 }
 
 /// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.

@@ -55,10 +55,6 @@ fn duration_methods_match_go() {
         let mut got = vec![
             ("String", d.to_string(), c["str"].as_str().unwrap().to_string()),
             ("Seconds", go_float(d.as_secs_f64()), c["sec"].as_str().unwrap().to_string()),
-            ("Minutes", go_float(d.as_mins_f64()), c["min"].as_str().unwrap().to_string()),
-            ("Hours", go_float(d.as_hours_f64()), c["hour"].as_str().unwrap().to_string()),
-            ("Milliseconds", d.as_millis().to_string(), c["ms"].as_str().unwrap().to_string()),
-            ("Microseconds", d.as_micros().to_string(), c["us"].as_str().unwrap().to_string()),
             ("Abs", d.abs().0.to_string(), c["abs"].as_str().unwrap().to_string()),
         ];
         for (m, want) in c["trunc"].as_object().unwrap() {
@@ -80,8 +76,23 @@ fn duration_methods_match_go() {
 fn std_view_of_a_negative_duration_is_zero() {
     let d = parse_signed_duration("-5s").unwrap();
     assert!(d.is_negative());
-    assert_eq!(d.try_std(), None);
     assert_eq!(d.to_std(), std::time::Duration::ZERO);
-    assert_eq!(parse_signed_duration("5s").unwrap().try_std(), Some(std::time::Duration::from_secs(5)));
+    assert!(!parse_signed_duration("5s").unwrap().is_negative());
+    assert_eq!(parse_signed_duration("5s").unwrap().to_std(), std::time::Duration::from_secs(5));
     assert_eq!(SignedDuration::from(std::time::Duration::from_secs(u64::MAX)), SignedDuration::MAX);
+    assert_eq!(SignedDuration::from(std::time::Duration::from_millis(1500)), SignedDuration(1_500_000_000));
+}
+
+#[test]
+fn deadline_view_keeps_zero_and_turns_a_negative_value_into_one_nanosecond() {
+    assert_eq!(SignedDuration::ZERO.to_std_deadline(), std::time::Duration::ZERO);
+    assert_eq!(SignedDuration(7).to_std_deadline(), std::time::Duration::from_nanos(7));
+    assert_eq!(SignedDuration(-7).to_std_deadline(), std::time::Duration::from_nanos(1));
+}
+
+#[test]
+fn debug_and_display_print_like_go() {
+    assert_eq!(format!("{}", SignedDuration(-1_500_000)), "-1.5ms");
+    assert_eq!(format!("{:?}", SignedDuration(3_723_000_000_000)), "1h2m3s");
+    assert_eq!(SignedDuration::MIN.abs(), SignedDuration::MAX);
 }

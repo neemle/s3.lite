@@ -223,7 +223,7 @@ fn since_ns(time: Timestamp) -> i64 {
 
 // time.Time.IsZero()
 fn is_unset(time: &Timestamp) -> bool {
-    time.timestamp() == 0 || chrono::Datelike::year(time) == 1
+    time.timestamp() == 0 || chrono::Datelike::year(&**time) == 1
 }
 
 impl BatchJobKeyRotateV1 {

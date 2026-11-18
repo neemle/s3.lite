@@ -13,7 +13,7 @@ use std::time::Duration;
 #[test]
 fn decommission_status_json_has_the_go_fields_only() {
     let info = PoolDecommissionInfo {
-        start_time: chrono::DateTime::parse_from_rfc3339("2026-11-14T01:02:03.5Z").unwrap().into(),
+        start_time: chrono::DateTime::parse_from_rfc3339("2026-11-14T01:02:03.5Z").unwrap().with_timezone(&chrono::Utc).into(),
         start_size: 10,
         total_size: 100,
         current_size: 20,

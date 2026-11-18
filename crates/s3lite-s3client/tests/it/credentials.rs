@@ -125,7 +125,7 @@ fn expiry_window_scales_the_remaining_lifetime() {
     assert!(!e.is_expired());
     let copy = e.clone();
     assert!(!copy.is_expired());
-    e.set_expiration(now - chrono::Duration::hours(1), 0.8);
+    e.set_expiration(now - std::time::Duration::from_secs(3600), 0.8);
     assert!(e.is_expired());
     assert!(!copy.is_expired(), "clone is independent");
     let _ = format!("{copy:?}");

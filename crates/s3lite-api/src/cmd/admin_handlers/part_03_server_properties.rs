@@ -156,7 +156,7 @@ pub(crate) fn lri_to_lock_entry(lock: &LockRequesterInfo, now: Timestamp, resour
     let locked_at = DateTime::<Utc>::from_timestamp_nanos(lock.timestamp);
     admin_types::LockEntry {
         timestamp: Timestamp(locked_at),
-        elapsed: (now - locked_at).to_std().unwrap_or_default(),
+        elapsed: (now - Timestamp(locked_at)).to_std().unwrap_or_default(),
         resource: resource.to_string(),
         server_list: vec![server.to_string()],
         source: lock.source.clone(),
