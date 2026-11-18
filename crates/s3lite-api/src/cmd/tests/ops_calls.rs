@@ -124,3 +124,25 @@ async fn the_health_info_reports_every_kind_of_data_it_is_asked_for() {
     let plain = server.get("/api/v1/health-info?syscpu=true&sysnet=true").await;
     assert_eq!(plain.status, 200, "{}", plain.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_network_test_of_a_cluster_runs_with_the_node_alone() {
+    let server = TestServer::start("ops-netperf").await;
+    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    let reply = server.post("/api/v1/speedtest/net?duration=1s", "").await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_object_speed_test_needs_read_and_write_access_to_its_bucket() {
+    let server = TestServer::start("ops-speed-access").await;
+    assert_eq!(server.put("/api/v1/users/tester", r#"{"secretKey":"tester-secret-12","status":"enabled"}"#).await.status, 200);
+    let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:OBDInfo"]}]}"#;
+    assert_eq!(server.put("/api/v1/policies/speed", policy).await.status, 200);
+    assert_eq!(server.put("/api/v1/policy-mappings?policyName=speed&userOrGroup=tester&isGroup=false", "").await.status, 200);
+    let switched = server.put("/api/v1/config/kv", "api root_access=off").await;
+    assert_eq!(switched.status, 200, "{}", switched.text());
+    let denied = server.send(server.call("POST", "/api/v1/speedtest/object?duration=1s").as_user("tester", "tester-secret-12")).await;
+    assert_eq!(denied.status, 403, "{}", denied.text());
+    assert!(denied.text().contains("does not have read and write access"), "{}", denied.text());
+}

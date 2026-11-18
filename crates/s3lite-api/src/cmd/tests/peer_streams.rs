@@ -92,3 +92,23 @@ async fn the_metric_groups_of_the_node_are_collected_for_the_peer() {
         assert!(error.is_none() && answer.val.is_some());
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_console_log_of_the_node_is_streamed_to_a_peer_until_it_leaves() {
+    let server = TestServer::start("peer-console-log").await;
+    let console = server.app.tele.console_sys.read().clone().expect("the console logger");
+    let entry = admin_types::logger::log::Entry { level: "ERROR".to_string(), message: "disk failed".to_string(), time: s3lite_time::Timestamp::now(), ..Default::default() };
+    let _ = console.deliver_entry(&s3lite_ctx::Ctx::background(), &entry).await;
+    let peer = std::sync::Arc::new(peer_of(server.app));
+    let ctx = grid::Ctx::background().child();
+    let (out, mut lines) = mpsc::channel(16);
+    let running = tokio::spawn({
+        let (peer, ctx) = (peer.clone(), ctx.clone());
+        async move { peer.console_log_handler(ctx, parameters(&[]), out).await }
+    });
+    let first = tokio::time::timeout(Duration::from_secs(5), lines.recv()).await.expect("a line in five seconds").expect("a line");
+    assert!(String::from_utf8_lossy(first.0.as_deref().unwrap_or_default()).contains("disk failed"));
+    ctx.cancel();
+    let answer = message(running.await.unwrap());
+    assert!(answer == "context canceled" || answer == "console log channel closed", "a stream that its peer left ends with the reason: {answer}");
+}

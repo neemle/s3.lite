@@ -1,7 +1,6 @@
 //! The streams of the admin API that run until the client leaves: the trace of the calls and the console log.
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::*;
 use futures::StreamExt;
 use std::time::Duration;
 

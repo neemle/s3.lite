@@ -63,3 +63,26 @@ async fn a_replication_config_with_a_missing_target_cannot_be_reset_or_checked()
     assert_eq!(statuses[4].0, 200);
     assert_eq!(statuses[5], statuses[0], "the credentials check of a rule needs its target");
 }
+
+fn target(endpoint: &str, bucket: &str, bandwidth: u64) -> String {
+    format!(r#"{{"sourcebucket":"docs","endpoint":"{endpoint}","credentials":{{"accessKey":"access","secretKey":"secret-key-1"}},"targetbucket":"{bucket}","secure":false,"type":"replication","region":"us-east-1","bandwidth":{bandwidth}}}"#)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_target_is_checked_before_it_is_stored() {
+    let server = TestServer::start("repl-targets").await;
+    server.make_bucket("docs").await;
+    let path = "/api/v1/buckets/docs/replication-targets";
+    let mut seen = Vec::new();
+    seen.push(("not json", server.put(path, "not json").await.status));
+    seen.push(("too little bandwidth", server.put(path, target("127.0.0.1:1", "dest", 50)).await.status));
+    seen.push(("unreachable", server.put(path, target("127.0.0.1:1", "dest", 0)).await.status));
+    seen.push(("update of an unknown target", server.put(&format!("{path}?update=true"), target("127.0.0.1:1", "dest", 0)).await.status));
+    seen.push(("unknown bucket", server.put("/api/v1/buckets/nosuchbucket/replication-targets", target("127.0.0.1:1", "dest", 0)).await.status));
+    seen.push(("removal of an unknown target", server.delete(&format!("{path}?arn=arn:minio:replication::none:dest")).await.status));
+    seen.push(("removal from an unknown bucket", server.delete("/api/v1/buckets/nosuchbucket/replication-targets?arn=a").await.status));
+    seen.push(("list", server.get(path).await.status));
+    seen.push(("typed list", server.get(&format!("{path}?type=replication")).await.status));
+    let expected = [("not json", 400), ("too little bandwidth", 503), ("unreachable", 503), ("update of an unknown target", 400), ("unknown bucket", 404), ("removal of an unknown target", 404), ("removal from an unknown bucket", 404), ("list", 200), ("typed list", 200)];
+    assert_eq!(seen, expected);
+}

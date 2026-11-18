@@ -1,7 +1,6 @@
 //! The backend of the site-to-site RPC: what a peer site gets when it calls this one without site replication set up.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::SiteRpc;
-use crate::cmd::*;
 use s3lite_sitepb::{Perm, SiteBackend, pb};
 
 fn outcome<T>(result: Result<T, tonic::Status>) -> String {
