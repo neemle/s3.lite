@@ -10,14 +10,13 @@ use crate::s3_client;
 pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
     let t: admin_types::BucketTargets;
-    let mut meta: HashMap<String, String> = HashMap::new();
     if cdata.is_empty() {
         return Ok(None);
     }
     data = cdata.to_vec();
     // json := jsoniter.ConfigCompatibleWithStandardLibrary
     if !cmetadata.is_empty() {
-        meta = serde_json::from_slice(cmetadata)?;
+        let mut meta: HashMap<String, String> = serde_json::from_slice(cmetadata)?;
         rekey_metadata(&mut meta, MetaPrefix::S3lite);
         if crypto::S3.IsEncrypted(&meta) {
             data = decryptBucketMetadata(

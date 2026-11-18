@@ -21,7 +21,7 @@ impl batchJobMetric {
     pub fn String(&self) -> String {
         let i = self.0;
         let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _batchJobMetric_index.len() - 1 {
+        if idx as usize >= _batchJobMetric_index.len() - 1 {
             return format!("batchJobMetric({i})");
         }
         _batchJobMetric_name[_batchJobMetric_index[idx as usize] as usize.._batchJobMetric_index[idx as usize + 1] as usize].to_string()

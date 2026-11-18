@@ -278,7 +278,4 @@ impl erasureObjects {
     }
 }
 
-// pr.CloseWithError(err) on the pipe reader (the reader itself was handed to fn above)
-// TODO(port): PipeReader ownership: Go shares *PipeReader between fn and the error path
-fn pr_close_with_error(_err: &Error) {}
 pub use s3lite_ports::cmd::engine_vocab::{replicaContentGuardFn, replicaContentOpenFn};

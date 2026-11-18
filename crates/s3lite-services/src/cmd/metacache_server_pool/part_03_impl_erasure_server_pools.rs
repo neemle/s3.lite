@@ -123,9 +123,7 @@ impl erasureServerPools {
                 }
                 // The typed scan result is enough to finish the HTTP response.
                 listingDone.cancelled().await;
-                if !returned {
-                    outTx = None; // xioutil.SafeClose(outCh)
-                }
+                drop(outTx); // xioutil.SafeClose(outCh)
                 // Closing saveCh writes an end-of-stream cache block. On failure,
                 // wait until the error is recorded and the writer is canceled.
                 let ced = cacheErrorDone.lock().unwrap().clone();

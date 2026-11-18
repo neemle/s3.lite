@@ -12,7 +12,6 @@ impl erasureServerPools {
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
     pub async fn getPoolInfoExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
         let noReadQuorumPools: Vec<poolErrs> = Vec::new();
-        let mut poolObjInfos: Vec<PoolObjInfo> = Vec::with_capacity(self.serverPools.len());
         let mut poolOpts: Vec<ObjectOptions> = Vec::with_capacity(self.serverPools.len());
         for _i in 0..self.serverPools.len() {
             poolOpts.push(opts.clone());
@@ -41,7 +40,7 @@ impl erasureServerPools {
                 pinfo
             });
         }
-        poolObjInfos = join_all(futs).await;
+        let mut poolObjInfos: Vec<PoolObjInfo> = join_all(futs).await;
 
         // Sort the objInfos such that we always serve latest
         // this is a defensive change to handle any duplicate
@@ -147,19 +146,19 @@ impl erasureServerPools {
     }
 
     pub async fn getPoolIdxNoLock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
-        let mut idx = -1;
-        match self.getPoolIdxExistingNoLock(ctx, bucket, object).await {
-            Ok(i) => idx = i,
+        let idx = match self.getPoolIdxExistingNoLock(ctx, bucket, object).await {
+            Ok(i) => i,
             Err(err) => {
                 if !isErrObjectNotFound(&err) {
                     return Err(err);
                 }
-                idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
+                let idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
                 if idx < 0 {
                     return Err(toObjectErr(anyhow::Error::new(StorageError::DiskFull), &[]));
                 }
+                idx
             }
-        }
+        };
 
         Ok(idx)
     }

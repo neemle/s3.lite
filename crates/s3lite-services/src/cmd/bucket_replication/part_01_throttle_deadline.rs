@@ -72,7 +72,6 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
                 ),
             );
         };
-        let mut err: Option<Arc<Error>> = None;
         if opts.CheckRemoteBucket {
             // validate remote bucket
             let found = match clnt.BucketExists(ctx, &arn.Bucket).await {
@@ -100,22 +99,14 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
         // if checked bucket, then check the ready is unnecessary
         if !opts.CheckRemoteBucket && opts.CheckReady {
             let endpoint = clnt.EndpointURL().String();
-            match opts.checkReadyErr.get(&endpoint) {
+            let err: Option<Arc<Error>> = match opts.checkReadyErr.get(&endpoint) {
                 None => {
-                    err = checkRemoteEndpoint(app, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
+                    let err = checkRemoteEndpoint(app, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
                     opts.checkReadyErr.insert(endpoint.clone(), err.clone());
+                    err
                 }
-                Some(errInt) => {
-                    match errInt.value() {
-                        None => {
-                            err = None;
-                        }
-                        Some(e) => {
-                            err = Some(e.clone());
-                        }
-                    }
-                }
-            }
+                Some(errInt) => errInt.value().clone(),
+            };
             if let Some(e) = &err
                 && e.is::<BucketRemoteIdenticalToSource>() {
                     return (true, errorCodes.ToAPIErrWithErr(ErrBucketRemoteIdenticalToSource, Some(&anyhow!("remote target endpoint {} is self referential", clnt.EndpointURL().String()))));

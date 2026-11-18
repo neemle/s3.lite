@@ -180,20 +180,13 @@ impl erasureServerPools {
             let opts = opts.clone();
             let dec = self.deps.cfg;
             tokio::spawn(async move {
-                let mut sentErr = false;
                 // sendErr: select on results<- or parentCtx.Done()
                 macro_rules! sendErr {
                     ($err:expr_2021) => {{
                         let err: Error = $err;
-                        if !sentErr {
-                            tokio::select! {
-                                r = results.send(itemOrErr::<ObjectInfo> { Item: ObjectInfo::default(), Err: Some(err) }) => {
-                                    if r.is_ok() {
-                                        sentErr = true;
-                                    }
-                                }
-                                _ = parentCtx.cancelled() => {}
-                            }
+                        tokio::select! {
+                            _ = results.send(itemOrErr::<ObjectInfo> { Item: ObjectInfo::default(), Err: Some(err) }) => {}
+                            _ = parentCtx.cancelled() => {}
                         }
                     }};
                 }
@@ -203,7 +196,7 @@ impl erasureServerPools {
                         let oi: ObjectInfo = $oi;
                         let mut ok = true;
                         tokio::select! {
-                            r = results.send(itemOrErr::<ObjectInfo> { Item: oi, Err: None }) => {}
+                            _ = results.send(itemOrErr::<ObjectInfo> { Item: oi, Err: None }) => {}
                             _ = ctx.cancelled() => {
                                 sendErr!(contextCause());
                                 ok = false;

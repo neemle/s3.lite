@@ -166,8 +166,7 @@ impl erasureServerPools {
                 opts.RefuseLockedOverwrite = false;
             }}
             if let Some(f) = &opts.EvalMetadataFn {
-                let (newLogical, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
-                logical = newLogical;
+                let (_, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
                 if let Some(err) = err {
                     return Err(err);
                 }

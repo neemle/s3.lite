@@ -258,7 +258,6 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
         if let Ok(f) = format {
             return Ok(f);
         }
-        let mut err = format.err().unwrap();
 
         tries += 1; // tried already once
 
@@ -273,12 +272,10 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
                 tries = 1;
             }
 
-            match connectLoadInitFormats(deps, verbose, &storageDisks, pool).await {
+            let err = match connectLoadInitFormats(deps, verbose, &storageDisks, pool).await {
                 Ok(f) => return Ok(f),
-                Err(e) => {
-                    err = e;
-                }
-            }
+                Err(e) => e,
+            };
 
             tries += 1;
             if s3lite_errkit::has(&err, &PeerError::NotFirstDisk) {

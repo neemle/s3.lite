@@ -239,7 +239,7 @@ impl IAMStoreSys {
         let mut cache = self.lock().await;
 
         // Load existing policy mapping
-        let mut mp = MappedPolicy::default();
+        let mp: MappedPolicy;
         if !isGroup {
             if userType == stsUser {
                 let stsMap = MappedPolicyMap::new();

@@ -186,19 +186,18 @@ impl BatchJobExpire {
             let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricExpire, &ri.get().JobID, attempts);
             let latest = matched.clone();
             let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
-            let mut result: Result<()> = Ok(());
-            match job.Submitter.principal(AuthCtx::of(app), ctx).await {
-                Err(e) => result = Err(e),
+            let result: Result<()> = match job.Submitter.principal(AuthCtx::of(app), ctx).await {
+                Err(e) => Err(e),
                 Ok(p) => {
-                    result = ObjectLayer::DeleteObject(&api, ctx, &exp.Bucket, &encodeDirObject(&exp.Name), ObjectOptions {
+                    ObjectLayer::DeleteObject(&api, ctx, &exp.Bucket, &encodeDirObject(&exp.Name), ObjectOptions {
                         DeleteAllVersions: true,
                         DeleteAllLatest: Some(Arc::new(latest)),
                         DeleteAllResult: Some(purge.clone()),
                         deleteAllAuthorize: Some(self.expireAllAuthorize(p, &exp.Name)),
                         ..Default::default()
-                    }).await.map(|_| ());
+                    }).await.map(|_| ())
                 }
-            }
+            };
             let purge = purge.lock().clone();
             // Removed versions are gone for any later run: count them now.
             if purge.Removed > 0 {

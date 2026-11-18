@@ -65,8 +65,6 @@ pub fn getDefaultOpts(header: &::http::HeaderMap, copySource: bool, metadata: Op
 
 // get ObjectOptions for GET calls from encryption headers
 pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let mut opts = ObjectOptions::default();
-
     let mut partNumber: i32 = 0;
     let pn = r.form().Get(xhttp::PartNumber);
     if !pn.is_empty() {
@@ -91,8 +89,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &st
         }
 
     // default case of passing encryption headers to backend
-    let (o, err) = getDefaultOpts(&r.headers, false, None);
-    opts = o;
+    let (mut opts, err) = getDefaultOpts(&r.headers, false, None);
     if let Some(err) = err {
         return Err(err);
     }

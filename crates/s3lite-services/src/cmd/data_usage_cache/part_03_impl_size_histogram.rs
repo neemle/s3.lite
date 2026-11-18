@@ -7,7 +7,6 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use s3lite_ctx::Ctx;
 
 pub use s3lite_types::reloc::usage_cache::*;
 

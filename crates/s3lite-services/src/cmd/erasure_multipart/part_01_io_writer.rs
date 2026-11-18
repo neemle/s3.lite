@@ -11,8 +11,6 @@ use crate::pkg::sync::errgroup;
 // `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()).
-pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
-
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }

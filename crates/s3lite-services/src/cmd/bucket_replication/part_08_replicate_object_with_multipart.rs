@@ -47,7 +47,6 @@ pub async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx: &Ctx, 
     let res: Result<()> = async {
         let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
 
-        let mut objectSize: i64 = 0;
         for partInfo in objInfo.Parts.iter() {
             let mut hr: hash::Reader;
             if isSSEC {
@@ -76,7 +75,6 @@ pub async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx: &Ctx, 
             } else {
                 size = partInfo.ActualSize;
             }
-            objectSize += size;
             let pInfo = c.PutObjectPart(ctx, bucket, object, &uploadID, partInfo.Number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
             if pInfo.Size != size {
                 return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", isSSEC, pInfo.Size, size));

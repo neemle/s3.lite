@@ -27,7 +27,7 @@ impl erasureObjects {
     // committed write quorum. All of those drives must be checked: a minority
     // remnant still prevents progress. Unknown set geometry tolerates no outages.
     pub fn migrationReadQuorum(&self, diskCount: usize) -> usize {
-        if self.setDriveCount <= 0 || self.setDriveCount != diskCount || self.defaultParityCount < 0 || self.defaultParityCount > self.setDriveCount / 2 {
+        if self.setDriveCount == 0 || self.setDriveCount != diskCount || self.defaultParityCount > self.setDriveCount / 2 {
             return diskCount;
         }
         self.defaultRQuorum()

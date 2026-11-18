@@ -197,8 +197,6 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, ob
         }
     }
 
-    let mut start: i64 = 0;
-    let mut rangeLen: i64 = 0;
     let totalObjectSize = objInfo.GetActualSize()?;
 
     if rs.is_none() && opts.PartNumber > 0 {
@@ -206,7 +204,7 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, ob
     }
 
     // For providing ranged content
-    (start, rangeLen) = rs.GetOffsetLength(totalObjectSize)?;
+    let (start, rangeLen) = rs.GetOffsetLength(totalObjectSize)?;
 
     // Set content length.
     xhttp::hdr::set(w, xhttp::ContentLength, &rangeLen.to_string());

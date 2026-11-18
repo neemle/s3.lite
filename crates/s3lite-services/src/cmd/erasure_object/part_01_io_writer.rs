@@ -12,15 +12,10 @@ use super::*;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
 // Go func values `er.getObjectInfo` are modelled as `getObjectInfoFn` closures.
-pub(super) type ioWriter = Box<dyn tokio::io::AsyncWrite + Send + Unpin>;
 pub type getObjectInfoFn = GetObjectInfoFn;
 
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.is_zero()
-}
-
-pub(super) fn time_Since(t: &Timestamp) -> Duration {
-    (Timestamp::now() - *t).to_std().unwrap_or_default()
 }
 
 // er.getObjectInfo as a func value (method value in Go).
@@ -251,7 +246,6 @@ impl erasureObjects {
 
         let mut unlockOnDefer = false;
         let mut nsUnlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
-        let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
 
         // Acquire lock
         if !opts.NoLock {
@@ -269,9 +263,7 @@ impl erasureObjects {
             //   however writing the response doesn't need to serialize
             //   concurrent writers
             unlockOnDefer = true;
-            let (l2, c2) = (lock.clone(), lkctx.clone());
-            held = Some((lock, lkctx));
-            nsUnlocker = Box::new(move || { l2.RUnlock(c2) });
+            nsUnlocker = Box::new(move || { lock.RUnlock(lkctx) });
         }
 
         // the deferred `if unlockOnDefer { nsUnlocker() }` is emulated after the body block.

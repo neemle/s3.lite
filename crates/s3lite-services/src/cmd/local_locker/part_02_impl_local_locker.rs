@@ -81,7 +81,6 @@ impl localLocker {
         }
 
         let mut idx: i64 = 0;
-        let mut reply = false;
         loop {
             let mapID = formatUUID(&args.UID, idx);
             let resource = match st.lockUID.get(&mapID) {
@@ -97,7 +96,6 @@ impl localLocker {
                     continue;
                 }
             };
-            reply = true;
             self.removeEntry(&mut st, &resource, &dsync::LockArgs { UID: args.UID.clone(), ..Default::default() }, &mut lris);
             idx += 1;
         }

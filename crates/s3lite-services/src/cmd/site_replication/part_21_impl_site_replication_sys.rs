@@ -171,7 +171,6 @@ impl SiteReplicationSys {
     /// cancelResync stops an ongoing site level resync for the peer specified.
     pub async fn cancelResync(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, peer: admin_types::PeerInfo) -> Result<admin_types::SRResyncOpStatus> {
         let _resyncGuard = self.resyncMu.lock();
-        let mut res = admin_types::SRResyncOpStatus::default();
         let (state, ok) = self.stateSnapshot();
         if !ok {
             return Err(errSRNotEnabled.clone().into());
@@ -184,7 +183,7 @@ impl SiteReplicationSys {
             return Err(errSRPeerNotFound.clone().into());
         }
         let mut rs = repl.site_resync_metrics.siteStatus(repl, objAPI, &peer.DeploymentID).await?;
-        res = admin_types::SRResyncOpStatus {
+        let mut res = admin_types::SRResyncOpStatus {
             Status: rs.Status.String(),
             OpType: "cancel".to_string(),
             ResyncID: rs.ResyncID.clone(),

@@ -60,7 +60,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
             (sys.meta().to_string(), pathx::join(&[sys.meta(), objPath])),
         ])).await {
             Ok(pdata) => return Ok(pdata),
-            Err(e) => err = e,
+            Err(_) => {}
         }
         // Cancellation must not trigger the legacy associated-data fallback.
         if let Some(err) = ctx.err() {

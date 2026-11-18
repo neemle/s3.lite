@@ -62,7 +62,7 @@ impl SiteReplicationSys {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         let updReq = change.UpdateReq.clone();
-        let mut err: Result<()> = Ok(());
+        let mut err: Result<()>;
 
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt) && (!updReq.IsRemove || !updReq.Members.is_empty())

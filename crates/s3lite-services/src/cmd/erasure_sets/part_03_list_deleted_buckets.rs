@@ -100,8 +100,6 @@ impl erasureSets {
 
         #[derive(Clone)]
         struct delObj {
-            // Set index associated to this object
-            setIndex: i32,
             // Original index from the list of arguments
             // where this object is passed
             origIndex: usize,
@@ -130,7 +128,7 @@ impl erasureSets {
         // Group objects by set index
         for (i, object) in objects.iter().enumerate() {
             let index = s.getHashedSetIndex(&object.ObjectName);
-            objSetMap.entry(index).or_default().push(delObj { setIndex: index, origIndex: i, object: object.clone() });
+            objSetMap.entry(index).or_default().push(delObj { origIndex: i, object: object.clone() });
         }
 
         // Invoke bulk delete on objects per set and save

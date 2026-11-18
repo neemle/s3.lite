@@ -75,16 +75,14 @@ impl erasureServerPools {
                 async move {
                     let mut updateTicker = tokio::time::interval(Duration::from_secs(30));
                     updateTicker.tick().await;
-                    let mut lastUpdate = Timestamp::default();
+                    let lastUpdate = std::cell::Cell::new(Timestamp::default());
 
                     // We need to merge since we will get the same buckets from each pool.
                     // Therefore to get the exact bucket sizes we must merge before we can convert.
-                    let mut allMerged = dataUsageCache::default();
-
                     macro_rules! update {
                         () => {{
                             let snapshot = results.lock().clone();
-                            allMerged = dataUsageCache { Info: dataUsageCacheInfo { Name: dataUsageRoot.to_string(), ..Default::default() }, ..Default::default() };
+                            let mut allMerged = dataUsageCache { Info: dataUsageCacheInfo { Name: dataUsageRoot.to_string(), ..Default::default() }, ..Default::default() };
                             let mut incomplete = false;
                             for info in snapshot.iter() {
                                 if msgp::timeIsGoZero(&info.Info.LastUpdate) {
@@ -94,9 +92,9 @@ impl erasureServerPools {
                                 }
                                 allMerged.merge(info.clone());
                             }
-                            if !incomplete && allMerged.root().is_some() && allMerged.Info.LastUpdate > lastUpdate {
+                            if !incomplete && allMerged.root().is_some() && allMerged.Info.LastUpdate > lastUpdate.get() {
                                 let _ = updates.send(allMerged.dui(&allMerged.Info.Name, &allBuckets)).await;
-                                lastUpdate = allMerged.Info.LastUpdate;
+                                lastUpdate.set(allMerged.Info.LastUpdate);
                             }
                         }};
                     }

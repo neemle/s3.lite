@@ -8,7 +8,6 @@ pub use s3lite_xl_storage::cmd::xl_storage::*;
 // object-lock and versioning services of the server and the data scanner's vocabulary, so it lives in the root crate.
 use crate::prelude::*;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::ioutil as xioutil;
 use crate::admin_types;
@@ -23,7 +22,6 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
     let NsScanRequest { cache, updates, scanMode, weSleep } = req;
     let mut cache = cache;
 
-    let mut err: Option<Error> = None;
     let stopFn = svc.scanner.scanner_metrics.log(svc.app, scannerMetricScanBucketDrive, &[&s.drivePath, &cache.Info.Name]);
     // defer func() { res := ...; stopFn(res) }()
     // NOTE: err is reported through `finish` below on every return path.
@@ -37,43 +35,24 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
 
     // Updates must be closed before we return.
     // defer xioutil.SafeClose(updates) -- the sender is moved into cache.Info.updates below / dropped on return.
-    let mut lc: Option<Arc<lifecycle::Lifecycle>> = None;
 
     // Check if the current bucket has a configured lifecycle policy
-    if true {
-        match app.ilm.lifecycle_sys.Get(&cache.Info.Name).await {
-            Ok(l) => {
-                let l = Arc::new(l);
-                err = None;
-                if l.HasActiveRules("") {
-                    cache.Info.lifeCycle = Some(l.clone());
-                }
-                lc = Some(l);
-            }
-            Err(e) => {
-                err = Some(e);
-            }
+    if let Ok(l) = app.ilm.lifecycle_sys.Get(&cache.Info.Name).await {
+        let l = Arc::new(l);
+        if l.HasActiveRules("") {
+            cache.Info.lifeCycle = Some(l);
         }
     }
 
     // Check if the current bucket has replication configuration
-    let mut rcfg: Option<Arc<replication::Config>> = None;
-    match app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await {
-        Ok((r, _)) => {
-            err = None;
-            if r.HasActiveRules("", true)
-                && let Ok(tgts) = app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
-                    cache.Info.replication = replicationConfig {
-                        Config: Some((*r).clone()),
-                        remotes: Some(tgts),
-                    };
-                }
-            rcfg = Some(r);
+    if let Ok((r, _)) = app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, &cache.Info.Name).await
+        && r.HasActiveRules("", true)
+        && let Ok(tgts) = app.repl.bucket_target_sys.ListBucketTargets(ctx, &cache.Info.Name) {
+            cache.Info.replication = replicationConfig {
+                Config: Some((*r).clone()),
+                remotes: Some(tgts),
+            };
         }
-        Err(e) => {
-            err = Some(e);
-        }
-    }
 
     // Check if bucket is object locked.
     let lr = match app.buckets.bucket_object_lock_sys.Get(&cache.Info.Name).await {

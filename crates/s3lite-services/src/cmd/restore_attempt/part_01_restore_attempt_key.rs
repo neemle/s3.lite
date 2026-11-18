@@ -116,7 +116,7 @@ pub fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revis
     let mut o = (**v.ObjectV2.as_ref().unwrap()).clone();
     for k in restoreFieldKeys.iter() {
         o.MetaUser.swap_remove(*k);
-        o.MetaSys.remove(*k);
+        o.MetaSys.shift_remove(*k);
     }
     v.ObjectV2 = Some(Box::new(o));
     let Ok(meta) = v.MarshalMsg(Vec::new()) else { return (revisionKey::default(), false) };

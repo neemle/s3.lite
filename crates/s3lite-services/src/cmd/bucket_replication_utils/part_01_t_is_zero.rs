@@ -7,11 +7,6 @@ use crate::internal::bucket::replication;
 
 pub use s3lite_types::reloc::replication::{replStatusRegex, replicateTargetDecision, newReplicateTargetDecision, ReplicateDecision, ResyncDecision, ResyncTargetDecision, ReplicationState};
 
-// time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
-pub(super) fn tIsZero(t: &Timestamp) -> bool {
-    t.is_zero()
-}
-
 //go:generate msgp -file=$GOFILE
 
 /// replicatedTargetInfo struct represents replication info on a target

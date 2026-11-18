@@ -45,23 +45,19 @@ impl poolMeta {
         struct poolInfo {
             position: usize,
             completed: bool,
-            decomStarted: bool, // started but not finished yet
         }
 
         let mut rememberedPools: HashMap<String, poolInfo> = HashMap::new();
         for (idx, pool) in self.Pools.iter().enumerate() {
             let mut complete = false;
-            let mut decomStarted = false;
             if let Some(d) = &pool.Decommission {
                 if d.Complete {
                     complete = true;
                 }
-                decomStarted = true;
             }
             rememberedPools.insert(pool.CmdLine.clone(), poolInfo {
                 position: idx,
                 completed: complete,
-                decomStarted: decomStarted,
             });
         }
 

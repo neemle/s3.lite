@@ -214,7 +214,6 @@ impl erasureServerPools {
 
     pub(super) async fn CompleteMultipartUpload_locked(&self, ctx: &mut Ctx, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions, locks: &mut Vec<(Arc<dyn RWLocker>, LockContext)>) -> Result<ObjectInfo> {
         let mut opts = opts;
-        let mut objInfo = ObjectInfo::default();
         if !self.SinglePool() {
             // A conditional completion must be evaluated against the logical
             // latest object across pools, under the object write lock held for
@@ -265,7 +264,7 @@ impl erasureServerPools {
             }
             match pool.CompleteMultipartUpload(ctx, bucket, object, uploadID, uploadedParts.clone(), opts.clone()).await {
                 Ok(oi) => {
-                    objInfo = oi;
+                    let objInfo = oi;
                     if opts.ReplicaLockReconcile && !opts.DataMovement {
                         self.retireReplicaCopies(ctx, bucket, &encodeDirObject(object), idx as usize, &objInfo).await?;
                     }

@@ -16,7 +16,6 @@ impl SiteReplicationSys {
     /// RemovePeerCluster - removes one or more clusters from site replication configuration.
     pub async fn RemovePeerCluster(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
         // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
-        let mut st = admin_types::ReplicateRemoveStatus::default();
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
@@ -138,7 +137,7 @@ impl SiteReplicationSys {
         }
         self.saveToDisk(state).await?;
 
-        st = admin_types::ReplicateRemoveStatus {
+        let mut st = admin_types::ReplicateRemoveStatus {
             Status: admin_types::ReplicateRemoveStatusSuccess.to_string(),
             ..Default::default()
         };

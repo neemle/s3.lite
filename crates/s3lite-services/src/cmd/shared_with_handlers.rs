@@ -818,7 +818,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             }, index);
         }
 
-        errs = g.Wait().await;
+        g.Wait().await;
     }
 
     let afterStateV = afterState.lock().clone();

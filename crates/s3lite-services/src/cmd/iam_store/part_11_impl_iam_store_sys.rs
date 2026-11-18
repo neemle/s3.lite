@@ -59,12 +59,9 @@ impl IAMStoreSys {
                 err = store.loadUser(ctx, accessKey, stsUser, &mut newCache.iamSTSAccountsMap).await.err();
                 if let Some(c) = newCache.iamSTSAccountsMap.get(accessKey).cloned() {
                     stsUserCred = c;
-                    found = true;
                     // Load mapped policy
                     // NOTE: we are not worried about loading errors from policies.
                     let _ = store.loadMappedPolicyWithRetry(ctx, MappedPolicyKey { name: &stsUserCred.Credentials.ParentUser, userType: stsUser, isGroup: false }, &newCache.iamSTSPolicyMap, 3).await;
-                } else {
-                    found = false;
                 }
             }
 
