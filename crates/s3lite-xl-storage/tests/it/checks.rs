@@ -275,3 +275,18 @@ async fn deleting_a_volume_that_is_not_there_or_a_force_delete_of_one_with_conte
     d.api().delete_vol(&ctx(), BUCKET.into(), true).await.unwrap();
     assert!(!d.path("bucket-a").exists());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reading_the_metadata_of_an_item_gives_its_xl_meta_without_the_inline_data() {
+    let d = bucket_drive("readmeta").await;
+    put_version(&d, "obj", object_version("obj", "", 1_700_000_000)).await;
+    let path = d.path("bucket-a/obj/xl.meta").to_str().unwrap().to_string();
+    let bytes = d.xl.read_metadata(&ctx(), &path).await.unwrap();
+    assert_eq!(bytes, std::fs::read(&path).unwrap());
+    let error = d.xl.read_metadata(&ctx(), &d.path("bucket-a/obj").to_str().unwrap().to_string()).await.unwrap_err();
+    assert!(error.to_string().to_lowercase().contains("is a directory"), "a directory has no metadata: {error:#}");
+    let error = d.xl.read_metadata(&cancelled(), &path).await.unwrap_err();
+    assert!(error.to_string().contains("cancel"), "{error:#}");
+    let long = format!("/{}", "n".repeat(300));
+    assert!(is_storage_err(&d.xl.read_metadata(&ctx(), &long).await.unwrap_err(), &SE::FileNameTooLong));
+}

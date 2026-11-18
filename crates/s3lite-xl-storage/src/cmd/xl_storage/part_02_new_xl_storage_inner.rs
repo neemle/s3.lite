@@ -286,6 +286,15 @@ impl XlStorage {
         err
     }
 
+    /// Reads the xl.meta of an object without its inline data, within the deadline of the drive.
+    pub async fn read_metadata(&self, ctx: &Ctx, item_path: &str) -> Result<Vec<u8>> {
+        let max_timeout = self.host.drive_max_timeout();
+        with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
+            let (buffer, _) = self.read_metadata_with_dm_time(&ctx, item_path)?;
+            Ok(buffer)
+        }).await
+    }
+
     // readsMetadata and returns disk mTime information for xl.meta
     pub(crate) fn read_metadata_with_dm_time(&self, ctx: &Ctx, item_path: &str) -> Result<(Vec<u8>, Timestamp)> {
         if context_canceled(ctx) {
