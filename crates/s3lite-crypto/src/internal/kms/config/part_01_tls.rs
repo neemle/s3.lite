@@ -46,7 +46,7 @@ use super::*;
 pub mod tls {
     use super::*;
 
-    pub const VersionTLS12: u16 = 0x0303;
+    pub(crate) const VersionTLS12: u16 = 0x0303;
 
     #[derive(Clone, Default)]
     pub struct Certificate {
@@ -58,7 +58,7 @@ pub mod tls {
 
     pub struct ClientSessionCache(pub usize);
 
-    pub fn NewLRUClientSessionCache(capacity: usize) -> ClientSessionCache {
+    pub(crate) fn NewLRUClientSessionCache(capacity: usize) -> ClientSessionCache {
         ClientSessionCache(capacity)
     }
 
@@ -87,33 +87,27 @@ pub mod tls {
     pub mod x509 {
         pub use crate::internal::pkg::certs::CertPool;
 
-        // pem.Block
-        pub struct PemBlock {
-            pub Type: String,
-            pub Bytes: Vec<u8>,
-            pub Headers: std::collections::BTreeMap<String, String>,
-        }
     }
 }
 
 // Environment variables for s3.lite KMS.
-pub const EnvKMSEndpoint: &str = "S3LITE_KMS_SERVER"; // List of s3.lite KMS endpoints, separated by ','
-pub const EnvKMSEnclave: &str = "S3LITE_KMS_ENCLAVE"; // s3.lite KMS enclave in which the key and identity exists
-pub const EnvKMSDefaultKey: &str = "S3LITE_KMS_SSE_KEY"; // Default key used for SSE-S3 or when no SSE-KMS key ID is specified
-pub const EnvKMSAPIKey: &str = "S3LITE_KMS_API_KEY"; // Credential to access the s3.lite KMS.
+pub(crate) const EnvKMSEndpoint: &str = "S3LITE_KMS_SERVER"; // List of s3.lite KMS endpoints, separated by ','
+pub(crate) const EnvKMSEnclave: &str = "S3LITE_KMS_ENCLAVE"; // s3.lite KMS enclave in which the key and identity exists
+pub(crate) const EnvKMSDefaultKey: &str = "S3LITE_KMS_SSE_KEY"; // Default key used for SSE-S3 or when no SSE-KMS key ID is specified
+pub(crate) const EnvKMSAPIKey: &str = "S3LITE_KMS_API_KEY"; // Credential to access the s3.lite KMS.
 
 // Environment variables for s3.lite KES.
-pub const EnvKESEndpoint: &str = "S3LITE_KMS_KES_ENDPOINT"; // One or multiple KES endpoints, separated by ','
-pub const EnvKESDefaultKey: &str = "S3LITE_KMS_KES_KEY_NAME"; // The default key name used for IAM data and when no key ID is specified on a bucket
-pub const EnvKESAPIKey: &str = "S3LITE_KMS_KES_API_KEY"; // Access credential for KES - API keys and private key / certificate are mutually exclusive
-pub const EnvKESClientKey: &str = "S3LITE_KMS_KES_KEY_FILE"; // Path to TLS private key for authenticating to KES with mTLS - usually prefer API keys
-pub const EnvKESClientCert: &str = "S3LITE_KMS_KES_CERT_FILE"; // Path to TLS certificate for authenticating to KES with mTLS - usually prefer API keys
-pub const EnvKESServerCA: &str = "S3LITE_KMS_KES_CAPATH"; // Path to file/directory containing CA certificates to verify the KES server certificate
-pub const EnvKESClientPassword: &str = "S3LITE_KMS_KES_KEY_PASSWORD"; // Optional password to decrypt an encrypt TLS private key
+pub(crate) const EnvKESEndpoint: &str = "S3LITE_KMS_KES_ENDPOINT"; // One or multiple KES endpoints, separated by ','
+pub(crate) const EnvKESDefaultKey: &str = "S3LITE_KMS_KES_KEY_NAME"; // The default key name used for IAM data and when no key ID is specified on a bucket
+pub(crate) const EnvKESAPIKey: &str = "S3LITE_KMS_KES_API_KEY"; // Access credential for KES - API keys and private key / certificate are mutually exclusive
+pub(crate) const EnvKESClientKey: &str = "S3LITE_KMS_KES_KEY_FILE"; // Path to TLS private key for authenticating to KES with mTLS - usually prefer API keys
+pub(crate) const EnvKESClientCert: &str = "S3LITE_KMS_KES_CERT_FILE"; // Path to TLS certificate for authenticating to KES with mTLS - usually prefer API keys
+pub(crate) const EnvKESServerCA: &str = "S3LITE_KMS_KES_CAPATH"; // Path to file/directory containing CA certificates to verify the KES server certificate
+pub(crate) const EnvKESClientPassword: &str = "S3LITE_KMS_KES_KEY_PASSWORD"; // Optional password to decrypt an encrypt TLS private key
 
 // Environment variables for static KMS key.
 pub const EnvKMSSecretKey: &str = "S3LITE_KMS_SECRET_KEY"; // Static KMS key in the form "<key-name>:<base64-32byte-key>". Implements a subset of KMS/KES APIs
-pub const EnvKMSSecretKeyFile: &str = "S3LITE_KMS_SECRET_KEY_FILE"; // Path to a file to read the static KMS key from
+pub(crate) const EnvKMSSecretKeyFile: &str = "S3LITE_KMS_SECRET_KEY_FILE"; // Path to a file to read the static KMS key from
 
 // EnvKMSReplicateKeyID is an env. variable that controls whether s3.lite
 // replicates the KMS key ID. By default, KMS key ID replication is enabled
@@ -122,7 +116,7 @@ pub const EnvKMSReplicateKeyID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 
 pub const tlsClientSessionCacheSize: usize = 100;
 
-pub static replicateKeyID: LazyLock<bool> = LazyLock::new(|| {
+pub(crate) static replicateKeyID: LazyLock<bool> = LazyLock::new(|| {
     if let Some(v) = s3lite_kernel::pkg::envname::var(EnvKMSReplicateKeyID)
         && v.to_lowercase() == "off" {
             return false;

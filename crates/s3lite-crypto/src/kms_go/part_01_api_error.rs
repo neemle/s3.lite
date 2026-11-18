@@ -61,8 +61,6 @@ pub mod kes {
     pub static ErrNotAllowed: ApiError = ApiError::new(403, "prohibited by policy");
     /// ErrDecrypt is returned by a KES server when it cannot decrypt a ciphertext.
     pub static ErrDecrypt: ApiError = ApiError::new(400, "decryption failed: ciphertext is not authentic");
-    /// ErrKeyDisabled / ErrKeyUnavailable etc. (kms-go compatibility).
-    pub static ErrUnauthorized: ApiError = ApiError::new(401, "unauthorized");
 
     /// API describes a KES server API endpoint.
     #[derive(Debug, Clone, Default)]
@@ -91,12 +89,6 @@ pub mod kes {
     pub struct DEK {
         pub Plaintext: Vec<u8>,
         pub Ciphertext: Vec<u8>,
-    }
-
-    /// ImportKeyRequest is the request body of Client::ImportKey.
-    #[derive(Debug, Clone, Default)]
-    pub struct ImportKeyRequest {
-        pub Key: Vec<u8>,
     }
 
     /// ConnError is returned for failures to connect to a KES server.
@@ -172,7 +164,7 @@ pub mod kes {
 
     /// NewClientWithConfig returns a new KES client with the given endpoint and TLS config
     /// (client certificate for mTLS, root CAs).
-    pub fn NewClientWithConfig<T: super::super::kes_impl::KesTlsConfig>(endpoint: &str, conf: T) -> Client {
+    pub(crate) fn NewClientWithConfig<T: super::super::kes_impl::KesTlsConfig>(endpoint: &str, conf: T) -> Client {
         Client {
             Endpoints: if endpoint == "" { Vec::new() } else { vec![endpoint.to_string()] },
             HTTPClient: Some(Arc::new(conf.into_http())),
@@ -235,12 +227,6 @@ pub mod kes {
             Ok(())
         }
 
-        /// ImportKey imports the given key into a KES server.
-        pub async fn ImportKey(&self, name: &str, req: &ImportKeyRequest) -> Result<()> {
-            self.roundTrip("POST", &format!("/v1/key/import/{}", esc(name)), Some(serde_json::json!({ "bytes": b64(&req.Key) }))).await?;
-            Ok(())
-        }
-
         /// DeleteKey deletes the key with the given name.
         pub async fn DeleteKey(&self, name: &str) -> Result<()> {
             self.roundTrip("DELETE", &format!("/v1/key/delete/{}", esc(name)), None).await?;
@@ -249,7 +235,7 @@ pub mod kes {
 
         /// DescribeKey asks the server about the key (the key info itself is not modelled; the call
         /// succeeds if the key exists and the client may access it).
-        pub async fn DescribeKey(&self, name: &str) -> Result<()> {
+        pub(crate) async fn DescribeKey(&self, name: &str) -> Result<()> {
             self.roundTrip("GET", &format!("/v1/key/describe/{}", esc(name)), None).await?;
             Ok(())
         }

@@ -22,7 +22,7 @@ pub fn Errorf(msg: String) -> Error {
 }
 
 // Errorf variant for the `%w` case: wraps `cause` (errors.Unwrap(fmt.Errorf("...%w", cause))).
-pub fn ErrorfW(msg: String, cause: anyhow::Error) -> Error {
+pub(crate) fn ErrorfW(msg: String, cause: anyhow::Error) -> Error {
     let mut ee = Error::default();
     ee.msg = msg;
     let b: Box<dyn std::error::Error + Send + Sync> = cause.into();
@@ -34,11 +34,6 @@ impl Error {
     // Unwrap the internal error.
     pub fn Unwrap(&self) -> Option<Arc<dyn std::error::Error + Send + Sync>> {
         self.cause.clone()
-    }
-
-    /// A fresh `anyhow::Error` carrying a copy of this crypto error.
-    pub fn to_anyhow(&self) -> anyhow::Error {
-        anyhow::Error::new(self.clone())
     }
 
     // Error 'error' compatible method.

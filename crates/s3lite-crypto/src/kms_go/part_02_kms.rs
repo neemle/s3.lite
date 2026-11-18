@@ -15,7 +15,6 @@ pub mod kms {
     pub static ErrKeyExists: ApiError = ApiError::new(409, "key already exists");
     pub static ErrKeyNotFound: ApiError = ApiError::new(404, "key does not exist");
     pub static ErrPermission: ApiError = ApiError::new(403, "access denied: insufficient permission");
-    pub static ErrNotFound: ApiError = ApiError::new(404, "not found");
     pub static ErrNotAllowed: ApiError = ErrPermission_const();
 
     const fn ErrPermission_const() -> ApiError {
@@ -24,22 +23,13 @@ pub mod kms {
 
     /// SecretKeyType is the type of a secret key (the cryptographic algorithm of a KMS key).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-    pub struct SecretKeyType(pub u8);
+    pub(crate) struct SecretKeyType(pub u8);
 
     /// AES256 is the secret key type of an AES-256 key.
-    pub const AES256: SecretKeyType = SecretKeyType(1);
+    pub(crate) const AES256: SecretKeyType = SecretKeyType(1);
     /// ChaCha20 is the secret key type of a ChaCha20 key.
-    pub const ChaCha20: SecretKeyType = SecretKeyType(2);
+    pub(crate) const ChaCha20: SecretKeyType = SecretKeyType(2);
 
-    impl SecretKeyType {
-        pub fn String(&self) -> String {
-            match self.0 {
-                1 => "AES256".to_string(),
-                2 => "ChaCha20".to_string(),
-                n => format!("SecretKeyType({})", n),
-            }
-        }
-    }
 
     /// Identity is the (hash) identity of a KMS client.
     #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -101,7 +91,7 @@ pub mod kms {
 
     /// HostError is an error returned by one specific KMS host.
     #[derive(Debug, Clone)]
-    pub struct HostError {
+    pub(crate) struct HostError {
         pub Host: String,
         pub Err: String,
     }
@@ -114,7 +104,7 @@ pub mod kms {
     impl std::error::Error for HostError {}
 
     /// UnwrapHostErrors returns the per-host errors contained in err (which may be a joined error).
-    pub fn UnwrapHostErrors(err: Option<&anyhow::Error>) -> Vec<HostError> {
+    pub(crate) fn UnwrapHostErrors(err: Option<&anyhow::Error>) -> Vec<HostError> {
         err.into_iter()
             .flat_map(|err| err.chain())
             .filter_map(|cause| s3lite_errkit::find::<_, HostError>(&cause).cloned())
@@ -122,10 +112,10 @@ pub mod kms {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct VersionRequest {}
+    pub(crate) struct VersionRequest {}
 
     #[derive(Debug, Clone, Default)]
-    pub struct VersionResponse {
+    pub(crate) struct VersionResponse {
         pub Host: String,
         pub Version: String,
     }
@@ -139,14 +129,14 @@ pub mod kms {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct KeyInfo {
+    pub(crate) struct KeyInfo {
         pub Name: String,
         pub CreatedAt: Timestamp,
         pub CreatedBy: Identity,
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct ListResponse {
+    pub(crate) struct ListResponse {
         pub Items: Vec<KeyInfo>,
         pub ContinueAt: String,
     }
@@ -164,7 +154,7 @@ pub mod kms {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct GenerateKeyResponse {
+    pub(crate) struct GenerateKeyResponse {
         pub Version: u32,
         pub Plaintext: Vec<u8>,
         pub Ciphertext: Vec<u8>,
@@ -178,12 +168,6 @@ pub mod kms {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct EncryptResponse {
-        pub Version: u32,
-        pub Ciphertext: Vec<u8>,
-    }
-
-    #[derive(Debug, Clone, Default)]
     pub struct DecryptRequest {
         pub Name: String,
         pub Ciphertext: Vec<u8>,
@@ -191,18 +175,18 @@ pub mod kms {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct DecryptResponse {
+    pub(crate) struct DecryptResponse {
         pub Plaintext: Vec<u8>,
     }
 
     impl Client {
         /// Version returns the versions of all reachable KMS hosts together with the (joined) per-host errors.
-        pub async fn Version(&self, _req: &VersionRequest) -> (Vec<VersionResponse>, Option<anyhow::Error>) {
+        pub(crate) async fn Version(&self, _req: &VersionRequest) -> (Vec<VersionResponse>, Option<anyhow::Error>) {
             (Vec::new(), Some(notSupported()))
         }
 
         /// ListKeys lists the keys of an enclave.
-        pub async fn ListKeys(&self, _req: &ListRequest) -> Result<ListResponse> {
+        pub(crate) async fn ListKeys(&self, _req: &ListRequest) -> Result<ListResponse> {
             Err(notSupported())
         }
 
@@ -212,17 +196,12 @@ pub mod kms {
         }
 
         /// GenerateKey generates DEK(s) with the given key of the enclave.
-        pub async fn GenerateKey(&self, _enclave: &str, _req: &GenerateKeyRequest) -> Result<Vec<GenerateKeyResponse>> {
-            Err(notSupported())
-        }
-
-        /// Encrypt encrypts a (small) plaintext with a key of the enclave.
-        pub async fn Encrypt(&self, _enclave: &str, _req: &EncryptRequest) -> Result<Vec<EncryptResponse>> {
+        pub(crate) async fn GenerateKey(&self, _enclave: &str, _req: &GenerateKeyRequest) -> Result<Vec<GenerateKeyResponse>> {
             Err(notSupported())
         }
 
         /// Decrypt decrypts a ciphertext with a key of the enclave.
-        pub async fn Decrypt(&self, _enclave: &str, _req: &DecryptRequest) -> Result<Vec<DecryptResponse>> {
+        pub(crate) async fn Decrypt(&self, _enclave: &str, _req: &DecryptRequest) -> Result<Vec<DecryptResponse>> {
             Err(notSupported())
         }
     }
@@ -248,7 +227,7 @@ pub mod mtls {
 
     /// ParsePrivateKey parses an mTLS private key (API key) string.
     // TODO(port): validate/decode the key like aead.dev/mtls does.
-    pub fn ParsePrivateKey(s: &str) -> anyhow::Result<PrivateKey> {
+    pub(crate) fn ParsePrivateKey(s: &str) -> anyhow::Result<PrivateKey> {
         if s.is_empty() {
             return Err(anyhow::anyhow!("mtls: empty private key"));
         }

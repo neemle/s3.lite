@@ -56,7 +56,7 @@ impl sses3 {
 
     // unsealObjectKey unseals one object key; the listing request's cancellation is checked by the callers.
     // Keep the existing single-object API for callers without a request context.
-    pub async fn unsealObjectKey(&self, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+    pub(crate) async fn unsealObjectKey(&self, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
         let mut key = ObjectKey::default();
         let Some(k) = k else {
             return Err(Errorf("KMS not configured".to_string()).into());

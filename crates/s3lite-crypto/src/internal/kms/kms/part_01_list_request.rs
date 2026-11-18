@@ -66,14 +66,6 @@ pub struct CreateKeyRequest {
     pub Name: String,
 }
 
-// DeleteKeyRequest is a structure containing fields
-// and options for deleting keys.
-#[derive(Debug, Clone, Default)]
-pub struct DeleteKeyRequest {
-    // Name is the name of the key that gets deleted.
-    pub Name: String,
-}
-
 // GenerateKeyRequest is a structure containing fields
 // and options for generating data keys.
 #[derive(Debug, Clone, Default)]
@@ -143,7 +135,7 @@ pub struct Metrics {
     pub Latency: HashMap<Duration, u64>, // Latency histogram of all requests
 }
 
-pub static defaultLatencyBuckets: LazyLock<Vec<Duration>> = LazyLock::new(|| {
+pub(crate) static defaultLatencyBuckets: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![
         Duration::from_millis(10),
         Duration::from_millis(50),
@@ -293,7 +285,7 @@ impl KMS {
         mac
     }
 
-    pub fn updateMetrics(&self, err: Option<&anyhow::Error>, latency: Duration) {
+    pub(crate) fn updateMetrics(&self, err: Option<&anyhow::Error>, latency: Duration) {
         let k = self;
         // First, update the latency histogram
         // Therefore, find the first bucket that holds the counter for
@@ -320,7 +312,7 @@ impl KMS {
     }
 }
 
-pub struct kmsConn {
+pub(crate) struct kmsConn {
     pub endpoints: Vec<String>,
     pub enclave: String,
     pub defaultKey: String,

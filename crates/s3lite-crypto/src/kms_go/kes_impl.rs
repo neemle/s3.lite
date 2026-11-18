@@ -142,7 +142,7 @@ pub(super) fn generateCertificate(raw: &str) -> Result<(Vec<Vec<u8>>, Vec<u8>)> 
 // HTTP client
 
 /// A client certificate: DER chain + private key DER (PKCS#8 / PKCS#1 / SEC1).
-pub type CertParts = (Vec<Vec<u8>>, Vec<u8>);
+pub(crate) type CertParts = (Vec<Vec<u8>>, Vec<u8>);
 
 /// Implemented by the TLS certificate types a caller hands to the KES client.
 pub trait KesCertificate: Sized {
@@ -179,7 +179,7 @@ impl KesTlsConfig for crate::internal::kms::tls::Config {
 }
 
 /// KesHttp is the HTTP stack behind a `kes::Client` (stored in `Client::HTTPClient`).
-pub struct KesHttp {
+pub(crate) struct KesHttp {
     roots: Vec<Vec<u8>>,
     insecure: bool,
     getCert: Option<Arc<dyn Fn() -> Option<CertParts> + Send + Sync>>,
@@ -193,7 +193,7 @@ impl KesHttp {
     }
 
     /// An HTTP stack presenting the given client certificate.
-    pub fn with_cert(chain: Vec<Vec<u8>>, key: Vec<u8>) -> KesHttp {
+    pub(crate) fn with_cert(chain: Vec<Vec<u8>>, key: Vec<u8>) -> KesHttp {
         KesHttp { roots: Vec::new(), insecure: false, getCert: Some(Arc::new(move || Some((chain.clone(), key.clone())))), cache: Mutex::new(None) }
     }
 

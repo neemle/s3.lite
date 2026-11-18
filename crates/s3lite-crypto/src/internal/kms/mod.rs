@@ -13,7 +13,7 @@ pub use context::*;
 mod errors;
 pub use errors::*;
 mod kes;
-pub use kes::*;
+pub(crate) use kes::*;
 mod kms;
 pub use kms::*;
 mod secret_key;

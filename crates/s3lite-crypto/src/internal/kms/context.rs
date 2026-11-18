@@ -87,7 +87,7 @@ impl Context {
 
 // Adapted from Go stdlib.
 
-pub static hexTable: &str = "0123456789abcdef";
+pub(crate) static hexTable: &str = "0123456789abcdef";
 
 // flushPending writes the pending unescaped run s[start..end] to dst.
 fn flushPending(dst: &mut Vec<u8>, s: &str, start: usize, end: usize) {
@@ -137,7 +137,7 @@ fn specialRuneEscape(c: char, size: usize) -> Option<&'static [u8]> {
 }
 
 // escapeStringJSON will escape a string for JSON and write it to dst.
-pub fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
+pub(crate) fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
     let sb = s.as_bytes();
     let mut start = 0usize;
     let mut i = 0usize;
@@ -172,7 +172,7 @@ pub fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
 // All values are true except for the ASCII control characters (0-31), the
 // double quote ("), the backslash character ("\"), HTML opening and closing
 // tags ("<" and ">"), and the ampersand ("&").
-pub static htmlSafeSet: [bool; 128] = {
+pub(crate) static htmlSafeSet: [bool; 128] = {
     let mut a = [false; 128];
     // ' ' (0x20) through '~' (0x7e), and '\u007f' are true ...
     let mut i = 0x20;

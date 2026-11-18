@@ -26,7 +26,7 @@ use super::conn::conn;
 use crate::internal::admin_types;
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
-pub struct kesConn {
+pub(crate) struct kesConn {
     pub defaultKeyID: String,
     pub client: Arc<kes::Client>,
 }
@@ -244,37 +244,5 @@ impl conn for kesConn {
 }
 
 impl kesConn {
-    // DeleteKey deletes a key at the KMS with the given key ID.
-    // Please note that is a dangerous operation.
-    // Once a key has been deleted all data that has been encrypted with it cannot be decrypted
-    // anymore, and therefore, is lost.
-    pub async fn DeleteKey(&self, req: &DeleteKeyRequest) -> Result<()> {
-        let c = self;
-        if let Err(err) = c.client.DeleteKey(&req.Name).await {
-            if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
-                return Err(ErrKeyNotFound.into());
-            }
-            if s3lite_errkit::has(&err, &kes::ErrNotAllowed) {
-                return Err(ErrPermission.into());
-            }
-            return Err(errKeyDeletionFailed(err).into());
-        }
-        Ok(())
-    }
 
-    // ImportKey imports a cryptographic key into the KMS.
-    pub async fn ImportKey(&self, keyID: &str, bytes: &[u8]) -> Result<()> {
-        let c = self;
-        c.client
-            .ImportKey(keyID, &kes::ImportKeyRequest { Key: bytes.to_vec() })
-            .await
-    }
-
-    // EncryptKey Encrypts and authenticates a (small) plaintext with the cryptographic key
-    // The plaintext must not exceed 1 MB
-    pub async fn EncryptKey(&self, keyID: &str, plaintext: &[u8], ctx: &Context) -> Result<Vec<u8>> {
-        let c = self;
-        let ctxBytes = ctx.MarshalText()?;
-        c.client.Encrypt(keyID, plaintext, &ctxBytes).await
-    }
 }

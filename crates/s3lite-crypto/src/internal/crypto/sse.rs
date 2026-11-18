@@ -133,7 +133,7 @@ impl ssecCopy {
 
 // unsealObjectKey decrypts and returns the sealed object key
 // from the metadata using the SSE-C client key.
-pub fn unsealObjectKey(clientKey: &[u8], metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
+pub(crate) fn unsealObjectKey(clientKey: &[u8], metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
     let mut key = ObjectKey::default();
     let sealedKey = SSEC.ParseMetadata(metadata)?;
     key.Unseal(clientKey, &sealedKey, &SSEC.String(), bucket, object)?;

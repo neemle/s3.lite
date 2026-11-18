@@ -108,16 +108,7 @@ pub fn errKeyCreationFailed(err: impl std::fmt::Display) -> Error {
     }
 }
 
-pub fn errKeyDeletionFailed(err: impl std::fmt::Display) -> Error {
-    Error {
-        Code: StatusInternalServerError,
-        APICode: "kms:KeyDeletionFailed",
-        Err: "failed to delete KMS key",
-        Cause: Some(err.to_string()),
-    }
-}
-
-pub fn errListingKeysFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn errListingKeysFailed(err: impl std::fmt::Display) -> Error {
     Error {
         Code: StatusInternalServerError,
         APICode: "kms:KeyListingFailed",
@@ -126,7 +117,7 @@ pub fn errListingKeysFailed(err: impl std::fmt::Display) -> Error {
     }
 }
 
-pub fn errKeyGenerationFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn errKeyGenerationFailed(err: impl std::fmt::Display) -> Error {
     Error {
         Code: StatusInternalServerError,
         APICode: "kms:KeyGenerationFailed",
@@ -135,7 +126,7 @@ pub fn errKeyGenerationFailed(err: impl std::fmt::Display) -> Error {
     }
 }
 
-pub fn errDecryptionFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn errDecryptionFailed(err: impl std::fmt::Display) -> Error {
     Error {
         Code: StatusInternalServerError,
         APICode: "kms:DecryptionFailed",

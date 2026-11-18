@@ -73,12 +73,12 @@ fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
 }
 
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
-pub fn ErrMaliciousData() -> Error {
+pub(crate) fn ErrMaliciousData() -> Error {
     anyhow!("sio: data is not authentic")
 }
 
 /// ErrUnexpectedHeader indicates that the data stream returned unexpected header
-pub fn ErrUnexpectedHeader() -> Error {
+pub(crate) fn ErrUnexpectedHeader() -> Error {
     anyhow!("payload: data stream contains unexpected header")
 }
 

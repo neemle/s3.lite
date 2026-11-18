@@ -31,7 +31,7 @@ use crate::internal::admin_types;
 use crate::internal::pkg::wildcard;
 
 // StubCreatedAt is a constant timestamp for testing
-pub static StubCreatedAt: LazyLock<Timestamp> =
+pub(crate) static StubCreatedAt: LazyLock<Timestamp> =
     LazyLock::new(|| Timestamp(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
 // StubCreatedBy is a constant created identity for testing
 pub static StubCreatedBy: &str = "s3.lite";
@@ -54,7 +54,7 @@ pub fn NewStub(defaultKeyName: &str) -> Box<KMS> {
 
 // StubKMS is a KMS implementation for tests
 // TODO(port): KeyNames is behind a Mutex because CreateKey mutates it through &self.
-pub struct StubKMS {
+pub(crate) struct StubKMS {
     pub KeyNames: PLMutex<Vec<String>>,
 }
 
@@ -141,7 +141,7 @@ impl conn for StubKMS {
 
 impl StubKMS {
     // containsKeyName returns true if the given key name exists in the stub KMS.
-    pub fn containsKeyName(&self, keyName: &str) -> bool {
+    pub(crate) fn containsKeyName(&self, keyName: &str) -> bool {
         self.KeyNames.lock().iter().any(|k| k == keyName)
     }
 }

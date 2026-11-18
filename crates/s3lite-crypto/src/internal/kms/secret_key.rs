@@ -247,7 +247,7 @@ fn decryptChaCha20Poly1305(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
 // Previous implementations of the secretKey produced a structured
 // ciphertext. parseCiphertext converts all previously generated
 // formats into the expected format.
-pub fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
+pub(crate) fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
     if b.len() == 0 {
         return (b.to_vec(), kmsgo::AES256);
     }
@@ -276,7 +276,7 @@ pub fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
 // bytes again with a cryptographic key.
 #[derive(Clone, Default)]
 pub struct ciphertext {
-    pub Algorithm: kmsgo::SecretKeyType,
+    pub(crate) Algorithm: kmsgo::SecretKeyType,
     pub ID: String,
     pub IV: Vec<u8>,
     pub Nonce: Vec<u8>,
