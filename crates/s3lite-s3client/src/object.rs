@@ -248,9 +248,9 @@ impl Object {
 
 /// Sync `io.ReadCloser` view of an object handle (the handle shares its state across clones).
 impl s3lite_rt::io::ReadCloser for Object {
-    fn read_into(&self, p: &mut [u8]) -> Result<usize> {
+    fn read_into(&self, buffer: &mut [u8]) -> Result<usize> {
         let mut copy = self.clone();
-        Ok(std::io::Read::read(&mut copy, p)?)
+        Ok(std::io::Read::read(&mut copy, buffer)?)
     }
     fn close(&self) -> Result<()> {
         Object::close(self)
