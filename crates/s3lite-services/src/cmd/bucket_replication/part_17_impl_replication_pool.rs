@@ -48,12 +48,7 @@ impl ReplicationPool {
                     return;
                 }
                 MrfEvent::Received(None) => return,
-                MrfEvent::Received(Some(received)) => {
-                    entries.insert(received.version_id.clone(), received);
-                    if entries.len() >= MRF_MAX_ENTRIES {
-                        self.save_mrf_to_disk(&mut entries).await;
-                    }
-                }
+                MrfEvent::Received(Some(received)) => self.collect_mrf(&mut entries, received).await,
             }
         }
     }
@@ -63,6 +58,14 @@ impl ReplicationPool {
             _ = save_timer => MrfEvent::Tick,
             _ = self.ctx.cancelled() => MrfEvent::Canceled,
             received = async { save_rx.lock().await.recv().await } => MrfEvent::Received(received),
+        }
+    }
+
+    /// Collects an entry of a failed object, and saves the entries when there are many.
+    async fn collect_mrf(self: &Arc<Self>, entries: &mut HashMap<String, MRFReplicateEntry>, received: MRFReplicateEntry) {
+        entries.insert(received.version_id.clone(), received);
+        if entries.len() >= MRF_MAX_ENTRIES {
+            self.save_mrf_to_disk(entries).await;
         }
     }
 
@@ -299,24 +302,27 @@ impl ReplicationPool {
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let node_name = self.app.rt.local_node_name.read().clone();
-        tokio::spawn(async move {
-            // defer xioutil.SafeClose(mrfCh): dropped at task end
-            for (version_id, entry) in mrf_rec.entries.iter().filter(|(_, entry)| bucket.is_empty() || entry.bucket == bucket) {
-                let report = admin_types::ReplicationMRF {
-                    node_name: node_name.clone(),
-                    object: entry.object.clone(),
-                    version_id: version_id.clone(),
-                    bucket: entry.bucket.clone(),
-                    retry_count: entry.retry_count,
-                    ..Default::default()
-                };
-                if !send_unless_canceled(&mrf_ch, report, &ctx).await {
-                    return;
-                }
-            }
-        });
+        tokio::spawn(send_mrf_reports(mrf_rec, (bucket, node_name), mrf_ch, ctx));
 
         Ok(mrf_rx)
+    }
+}
+
+/// Sends the failed objects of the bucket (of all buckets when empty) until the context is canceled.
+async fn send_mrf_reports(mrf_rec: MRFReplicateEntries, (bucket, node_name): (String, String), mrf_ch: tokio::sync::mpsc::Sender<admin_types::ReplicationMRF>, ctx: Ctx) {
+    // defer xioutil.SafeClose(mrfCh): dropped at task end
+    for (version_id, entry) in mrf_rec.entries.iter().filter(|(_, entry)| bucket.is_empty() || entry.bucket == bucket) {
+        let report = admin_types::ReplicationMRF {
+            node_name: node_name.clone(),
+            object: entry.object.clone(),
+            version_id: version_id.clone(),
+            bucket: entry.bucket.clone(),
+            retry_count: entry.retry_count,
+            ..Default::default()
+        };
+        if !send_unless_canceled(&mrf_ch, report, &ctx).await {
+            return;
+        }
     }
 }
 

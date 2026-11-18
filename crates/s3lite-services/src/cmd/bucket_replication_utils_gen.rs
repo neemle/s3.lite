@@ -350,32 +350,39 @@ impl ResyncTargetsInfo {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
         let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
             let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Targets" => {
-                    {
-                        let (n, rest) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Targets"])?;
-                        bytes = rest;
-                        let mut zv3 = std::mem::take(&mut z.targets);
-                        zv3.clear();
-                        for zv4 in 0..n {
-                            let mut zv2 = msgp::vec_default(&zv3);
-                            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Targets", &zv4.to_string()])?;
-                            zv3.push(zv2);
-                        }
-                        z.targets = zv3;
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
+            bytes = self.unmarshal_field(msgp::unsafe_string(field), rest)?;
         }
+        Ok(bytes)
+    }
+
+    /// Reads the value of a field of the map.
+    fn unmarshal_field<'a>(&mut self, field: &str, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        match field {
+            "Targets" => {
+                z.unmarshal_targets(bytes)
+            }
+            _ => msgp::wrap(msgp::skip(bytes), &[]),
+        }
+    }
+
+    /// Reads the "Targets" field.
+    fn unmarshal_targets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let (n, rest) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Targets"])?;
+        let mut bytes = rest;
+        let mut zv3 = std::mem::take(&mut z.targets);
+        zv3.clear();
+        for zv4 in 0..n {
+            let mut zv2 = msgp::vec_default(&zv3);
+            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Targets", &zv4.to_string()])?;
+            zv3.push(zv2);
+        }
+        z.targets = zv3;
         Ok(bytes)
     }
 }

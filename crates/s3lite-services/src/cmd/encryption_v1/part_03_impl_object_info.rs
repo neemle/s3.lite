@@ -293,7 +293,7 @@ fn refused_encrypted_request(info: &ObjectInfo, request_head: &ReqHead, ctx: &Ct
     refused.then(|| anyhow::Error::new(EncryptionError::EncryptedObject))
 }
 
-/ (async because decryptObjectMeta needs the KMS)
+// (async because decryptObjectMeta needs the KMS)
 pub(crate) type ObjectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
 
 // metadataEncrypter returns a function that will read data from input,

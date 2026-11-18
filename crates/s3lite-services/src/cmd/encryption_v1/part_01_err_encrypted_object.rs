@@ -126,7 +126,7 @@ async fn decrypt_batch(ctx: &CancellationToken, key_manager: Option<&kms::KMS>, 
     Ok(())
 }
 
-/ ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
+// ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
 pub fn parse_sse_copy_customer_request(headers: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
     if crypto::S3.is_encrypted(metadata) && crypto::SSE_COPY.is_requested(headers) {
