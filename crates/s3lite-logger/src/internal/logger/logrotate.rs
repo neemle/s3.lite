@@ -38,26 +38,40 @@ pub struct Options {
 }
 
 // logFile - stand-in for *os.File (keeps the name after Close, like Go's File.Name()).
-pub(crate) struct LogFile {
-    pub name: String,
-    pub file: Option<std::fs::File>,
+struct LogFile {
+    name: String,
+    // None once the file is closed
+    file: Option<std::fs::File>,
+}
+
+impl LogFile {
+    // Creates the next log file of the writer: the name comes from `file_name_func`, else from the default one.
+    fn create_next(options: &Options) -> Result<LogFile> {
+        let file_name = match &options.file_name_func {
+            Some(file_name_func) => file_name_func(),
+            None => default_filename_func(),
+        };
+        let path = std::path::Path::new(&options.directory).join(file_name).to_string_lossy().to_string();
+        let file = new_file(&path).map_err(|error| anyhow!("unable to create new file at {path}: {error}"))?;
+        Ok(LogFile { name: path, file: Some(file) })
+    }
 }
 
 // Writer is a concurrency-safe writer with file rotation.
 pub struct Writer {
     // opts are the configuration options for this Writer
-    pub opts: parking_lot::Mutex<Options>,
+    opts: parking_lot::Mutex<Options>,
 
     // f is the currently open file used for appends.
     // Writes to f are only synchronized once Close() is called,
     // or when files are being rotated.
-    pub(crate) f: parking_lot::Mutex<Option<LogFile>>,
+    f: parking_lot::Mutex<LogFile>,
 
-    pub pw: xioutil::PipeWriter,
-    pub pr: xioutil::PipeReader,
+    pw: xioutil::PipeWriter,
+    pr: xioutil::PipeReader,
 
     // the thread running `listen`; Close joins it so that every accepted write reaches the file first
-    pub listener: parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>,
+    listener: parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl Writer {
@@ -81,16 +95,12 @@ impl Writer {
             let _ = listener.join();
         }
 
-        if self.f.lock().is_some() {
-            self.close_current_file()?;
-        }
-
-        Ok(())
+        self.close_current_file()
     }
 
     // listen copies the pipe into the current file and rotates after every full file. It returns once the writer is
     // closed (Go's listen keeps looping on the closed pipe and rotates forever; see `copyOne`).
-    pub fn listen(&self) {
+    fn listen(&self) {
         loop {
             let closed = match self.copy_one() {
                 Ok(closed) => closed,
@@ -117,143 +127,105 @@ impl Writer {
         let mut buffer = vec![0u8; 32 * 1024];
         while remaining > 0 {
             let want = std::cmp::min(buffer.len() as i64, remaining) as usize;
-            let n = self.pr.read_into(&mut buffer[..want])?;
+            // a pipe that was closed with an error ends the stream like a closed one: nothing more will be read
+            let n = self.pr.read_into(&mut buffer[..want]).unwrap_or(0);
             if n == 0 {
                 return Ok(true);
             }
             remaining -= n as i64;
-            let mut f = self.f.lock();
-            if let Some(file) = f.as_mut().and_then(|lf| lf.file.as_mut()) {
+            // after a failed rotation there is no open file: the bytes are dropped
+            if let Some(file) = self.f.lock().file.as_mut() {
                 file.write_all(&buffer[..n])?;
             }
         }
         Ok(false)
     }
 
+    // The name of the current log file (kept after it was closed).
+    fn current_name(&self) -> String {
+        self.f.lock().name.clone()
+    }
+
     // reportErr writes an error entry in JSON form to stderr (the log file itself is what failed).
     fn report_err(&self, what: &str, err: &Error) {
-        let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-        let msg = format!("unable to {what} log file {name}: {err}");
-        std_err_enc_encode(&log::Entry {
-            level: ERROR_KIND.to_string(),
-            message: msg.clone(),
-            time: Timestamp::now(),
-            trace: Some(log::Trace { message: msg, ..Default::default() }),
-            ..Default::default()
-        });
+        report_error(format!("unable to {what} log file {}: {err}", self.current_name()));
     }
 
-    pub(crate) fn close_current_file(&self) -> Result<()> {
-        let mut guard = self.f.lock();
-        if let Some(lf) = guard.as_mut() {
-            match lf.file.take() {
-                Some(file) => {
-                    drop(file); // w.f.Close()
-                }
-                None => {
-                    return Err(anyhow!("unable to close current log file: close {}: file already closed", lf.name));
-                }
+    fn close_current_file(&self) -> Result<()> {
+        let mut current = self.f.lock();
+        match current.file.take() {
+            Some(file) => {
+                drop(file); // w.f.Close()
+                Ok(())
             }
+            None => Err(anyhow!("unable to close current log file: close {}: file already closed", current.name)),
         }
-
-        Ok(())
     }
 
-    pub fn compress(&self) -> Result<()> {
+    // Compresses the finished file next to itself (`<name>.gz`) and removes the original; a no-op without Options.compress.
+    fn compress(&self) -> Result<()> {
         if !self.opts.lock().compress {
             return Ok(());
         }
-
-        let old_lg_file = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-        let mut reader = std::fs::File::open(&old_lg_file)?;
-
-        let gw = std::fs::File::create(old_lg_file.clone() + ".gz")?;
-
-        let mut wc = flate2::write::GzEncoder::new(gw, flate2::Compression::default());
-        std::io::copy(&mut reader, &mut wc)?;
-
-        let gw = wc.finish()?;
-
-        // Persist to disk any caches.
-        gw.sync_all()?;
-
-        // close everything before we delete.
-        drop(gw);
-        drop(reader);
-
-        // Attempt to remove after all fd's are closed.
-        std::fs::remove_file(&old_lg_file)?;
-        Ok(())
+        Ok(gzip_and_remove(&self.current_name())?)
     }
 
-    pub fn rotate(&self) -> Result<()> {
-        if self.f.lock().is_some() {
-            self.close_current_file()?;
+    fn rotate(&self) -> Result<()> {
+        self.close_current_file()?;
 
-            // This function is a no-op if opts.Compress is false
-            // writes an error in JSON form to stderr, if we cannot
-            // compress.
-            if let Err(error) = self.compress() {
-                let name = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-                let msg = format!("unable to compress log file {name}: {error}, ignoring and moving on");
-                std_err_enc_encode(&log::Entry {
-                    level: ERROR_KIND.to_string(),
-                    message: msg.clone(),
-                    time: Timestamp::now(),
-                    trace: Some(log::Trace { message: msg, ..Default::default() }),
-                    ..Default::default()
-                });
-            }
+        // This function is a no-op if opts.Compress is false
+        // writes an error in JSON form to stderr, if we cannot
+        // compress.
+        if let Err(error) = self.compress() {
+            report_error(format!("unable to compress log file {}: {error}, ignoring and moving on", self.current_name()));
         }
 
-        let (dir, fnf) = {
-            let options = self.opts.lock();
-            (options.directory.clone(), options.file_name_func.clone())
-        };
-        let path = std::path::Path::new(&dir).join((fnf.unwrap())()).to_string_lossy().to_string();
-        let f = match new_file(&path) {
-            Ok(f) => f,
-            Err(error) => return Err(anyhow!("unable to create new file at {path}: {error}")),
-        };
-
-        *self.f.lock() = Some(LogFile { name: path, file: Some(f) });
-
+        let options = self.opts.lock().clone();
+        *self.f.lock() = LogFile::create_next(&options)?;
         Ok(())
     }
 }
 
-// var stdErrEnc = json.NewEncoder(os.Stderr)
-pub(crate) fn std_err_enc_encode(entry: &log::Entry) {
-    if let Ok(text) = serde_json::to_string(entry) {
-        let _ = writeln!(std::io::stderr(), "{text}");
-    }
+// Writes `<path>.gz` (synced to disk) with the compressed content of `path`, then removes `path`.
+fn gzip_and_remove(path: &str) -> std::io::Result<()> {
+    let mut reader = std::fs::File::open(path)?;
+    let mut encoder = flate2::write::GzEncoder::new(std::fs::File::create(path.to_string() + ".gz")?, flate2::Compression::default());
+    // Persist to disk any caches.
+    std::io::copy(&mut reader, &mut encoder).and_then(|_| encoder.finish()).and_then(|compressed| compressed.sync_all())?;
+    // Attempt to remove after all fd's are closed (the reader is closed first).
+    drop(reader);
+    std::fs::remove_file(path)
+}
+
+// Writes an error entry in JSON form to stderr: the log file is what failed, so the message cannot go there.
+fn report_error(message: String) {
+    let entry = log::Entry {
+        level: ERROR_KIND.to_string(),
+        message: message.clone(),
+        time: Timestamp::now(),
+        trace: Some(log::Trace { message, ..Default::default() }),
+        ..Default::default()
+    };
+    // var stdErrEnc = json.NewEncoder(os.Stderr); an entry of strings always serializes
+    let _ = writeln!(std::io::stderr(), "{}", serde_json::to_string(&entry).unwrap_or_default());
 }
 
 // NewDir creates a new concurrency safe Writer which performs log rotation.
 pub fn new_dir(opts: Options) -> Result<Arc<Writer>> {
-    let mut opts = opts;
-    if let Err(error) = std::fs::create_dir_all(&opts.directory) {
-        return Err(anyhow!("directory {} does not exist and could not be created: {}", opts.directory, error));
-    }
+    std::fs::create_dir_all(&opts.directory)
+        .map_err(|error| anyhow!("directory {} does not exist and could not be created: {}", opts.directory, error))?;
 
-    if opts.file_name_func.is_none() {
-        opts.file_name_func = Some(Arc::new(default_filename_func));
-    }
+    let first_file = LogFile::create_next(&opts).map_err(|error| anyhow!("Failed to create log file: {error}"))?;
 
     let (pr, pw) = xioutil::wait_pipe();
 
     let w = Arc::new(Writer {
         opts: parking_lot::Mutex::new(opts),
-        f: parking_lot::Mutex::new(None),
+        f: parking_lot::Mutex::new(first_file),
         pw,
         pr,
         listener: parking_lot::Mutex::new(None),
     });
-
-    if w.f.lock().is_none()
-        && let Err(error) = w.rotate() {
-            return Err(anyhow!("Failed to create log file: {error}"));
-        }
 
     let w2 = w.clone();
     *w.listener.lock() = Some(std::thread::spawn(move || w2.listen())); // go w.listen()
@@ -261,7 +233,7 @@ pub fn new_dir(opts: Options) -> Result<Arc<Writer>> {
     Ok(w)
 }
 
-pub(crate) fn new_file(path: &str) -> Result<std::fs::File> {
+fn new_file(path: &str) -> Result<std::fs::File> {
     // os.OpenFile(path, os.O_WRONLY|os.O_TRUNC|os.O_CREATE|os.O_SYNC, 0o666)
     let mut oo = std::fs::OpenOptions::new();
     oo.write(true).truncate(true).create(true);

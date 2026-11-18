@@ -1,15 +1,11 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
 #![warn(unused_must_use)]
 use super::*;
-use s3lite_api::prelude::*;
 
 
-use std::sync::LazyLock;
 
 use s3lite_api::internal::color;
-use s3lite_api::internal::logger;
 use s3lite_api::pkg::console;
-use s3lite_api::pkg::env;
 use s3lite_api::pkg::trie;
 use s3lite_api::pkg::words;
 use super::cli;
@@ -48,39 +44,45 @@ fn command_not_found(app_name: &str, command: &str) {
     }
 }
 
-/// Parses the command line and runs the command it names.
-fn run(app: App, app_name: &str, args: &[String]) -> Result<()> {
+/// Parses the command line and runs the command it names; returns the exit status of the process.
+fn run(app: App, app_name: &str, args: &[String]) -> i32 {
     let parsed = match cli::parse(app_name, args) {
         Ok(Some(parsed)) => parsed,
-        Ok(None) => return Ok(()),
+        Ok(None) => return 0,
         Err(error) => {
             let _ = error.print();
-            return Err(error.into());
+            return 1;
         }
     };
     if parsed.version {
         print_srv_version(app_name);
-        return Ok(());
+        return 0;
     }
     match parsed.command {
         Some(command) => run_command(app, app_name, &parsed.global, command),
         None => {
             let _ = cli::command(app_name).print_help();
+            0
         }
     }
-    Ok(())
 }
 
-/// Runs one sub-command of the command line.
-fn run_command(app: App, app_name: &str, global: &cli::GlobalArgs, command: cli::Commands) {
+/// Runs one sub-command of the command line; returns the exit status of the process.
+fn run_command(app: App, app_name: &str, global: &cli::GlobalArgs, command: cli::Commands) -> i32 {
     match command {
         // serverMain is async in the Rust port; run it to completion from the (sync) command.
-        cli::Commands::Server(server) => s3lite_rt::block_on(server_main(app, &cli::StartArgs::server(global, server))),
-        cli::Commands::FmtGen(fmt_gen) => fmt_gen_main(app, &cli::StartArgs::fmt_gen(global, &fmt_gen), &fmt_gen.deployment_id),
+        cli::Commands::Server(server) => {
+            s3lite_rt::block_on(server_main(app, &cli::StartArgs::server(global, server)));
+            0
+        }
+        cli::Commands::FmtGen(fmt_gen) => {
+            fmt_gen_main(app, &cli::StartArgs::fmt_gen(global, &fmt_gen), &fmt_gen.deployment_id);
+            0
+        }
         cli::Commands::Healthcheck(health) => healthcheck_main(app, global, &health),
         cli::Commands::External(command) => {
             command_not_found(app_name, command.first().map(String::as_str).unwrap_or(""));
-            std::process::exit(1);
+            1
         }
     }
 }
@@ -108,42 +110,12 @@ pub(crate) fn print_srv_version(app_name: &str) {
     let _ = std::io::copy(&mut banner, &mut std::io::stdout());
 }
 
-pub(crate) static DEBUG_NO_EXIT: LazyLock<bool> = LazyLock::new(|| env::get_value("_S3LITE_DEBUG_NO_EXIT", "") != "");
-
-// Main is the s3.lite server entry point.
-pub(crate) fn main(app: App, args: Vec<String>) {
+/// The s3.lite server entry point: runs the command line `args` (the program name first) and returns the exit status.
+pub(crate) fn main(app: App, args: &[String]) -> i32 {
     // Set the s3.lite app name.
-    let app_name = std::path::Path::new(&args[0]).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
-
-    if *DEBUG_NO_EXIT {
-        let freeze = |_: i32| {
-            // Infinite blocking op
-            loop {
-                std::thread::park();
-            }
-        };
-
-        // Override the logger os.Exit()
-        *logger::EXIT_FUNC.write() = Arc::new(freeze);
-
-        // defer func() { if err := recover(); ... freeze(-1) }()
-        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // Run the app - exit on error.
-            if let Err(_err) = run(app, &app_name, &args) {
-                std::process::exit(1);
-            }
-        }));
-        if let Err(error) = res {
-            println!("panic: {:?}", error.downcast_ref::<String>());
-            println!("");
-            println!("{}", std::backtrace::Backtrace::force_capture()); // string(debug.Stack())
-        }
-        freeze(-1);
-        return;
-    }
-
-    // Run the app - exit on error.
-    if let Err(_err) = run(app, &app_name, &args) {
-        std::process::exit(1); //nolint:gocritic
-    }
+    let app_name = args.first().and_then(|program| std::path::Path::new(program).file_name()).map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+    run(app, &app_name, args)
 }
+
+#[cfg(test)]
+mod tests;

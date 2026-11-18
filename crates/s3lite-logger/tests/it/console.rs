@@ -25,7 +25,7 @@ fn a_message_without_arguments_is_printed_verbatim() {
 fn quiet_mode_keeps_only_errors_and_warnings() {
     let e = env();
     logger::enable_quiet();
-    assert!(logger::is_quiet() && !logger::is_json());
+    assert!(!logger::is_json());
     logger::info("hidden", &[]);
     logger::startup("hidden", &[]);
     logger::error("shown %s", &[&"err"]);
@@ -37,7 +37,7 @@ fn quiet_mode_keeps_only_errors_and_warnings() {
 fn json_mode_prints_one_entry_per_line_with_the_level() {
     let e = env();
     logger::enable_json();
-    assert!(logger::is_json() && logger::is_quiet(), "JSON implies quiet");
+    assert!(logger::is_json());
     logger::info("hello %s", &[&"json"]);
     logger::error("bad", &[]);
     let text = e.out.text();
@@ -109,7 +109,7 @@ fn a_custom_error_renderer_replaces_the_default_one() {
     logger::register_error(std::sync::Arc::new(|intro, error, _json| format!("custom[{intro}|{error}]")));
     logger::log_fatal(anyhow!("why"), "what", &[]);
     assert!(e.out.text().contains("custom[what|why]"), "{}", e.out.text());
-    logger::register_error(std::sync::Arc::new(|intro, error, _| format!("msg: {intro}\n err:{error}")));
+    logger::register_error(std::sync::Arc::new(logger::default_error_format));
 }
 
 #[test]
@@ -118,4 +118,75 @@ fn fmt_sprintf_supports_the_verbs_the_logger_uses() {
     assert_eq!(logger::fmt_sprintf("100%%", &[]), "100%");
     assert_eq!(logger::fmt_sprintf("%d", &[]), "%!d(MISSING)");
     assert_eq!(logger::fmt_sprint(&[&"a", &1]), "a1");
+}
+
+#[test]
+fn an_empty_message_prints_the_prefix_only_whatever_the_arguments() {
+    let e = env();
+    logger::error("", &[&"a", &"b"]);
+    logger::info("", &[&1, &2]);
+    assert_eq!(e.out.text(), "ERRO: \nINFO: \n");
+}
+
+#[test]
+fn json_mode_names_the_source_of_errors_and_warnings_but_not_of_info_and_startup() {
+    let e = env();
+    logger::enable_json();
+    logger::warning("careful %d", &[&1]);
+    logger::error("", &[&"joined", &"args"]);
+    logger::startup("up", &[]);
+    logger::info("fine", &[]);
+    let text = e.out.text();
+    let lines: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 4);
+    assert_eq!((lines[0]["level"].as_str(), lines[0]["message"].as_str()), (Some(logger::WARNING_KIND), Some("careful 1")));
+    assert_eq!(lines[0]["error"]["message"], "careful 1");
+    assert_eq!(lines[0]["error"]["source"].as_array().unwrap().len(), 1);
+    assert_eq!(lines[1]["message"], "joinedargs");
+    assert_eq!(lines[2]["level"], logger::INFO_KIND);
+    assert!(lines[2].get("error").is_none());
+    assert!(lines[3].get("error").is_none());
+}
+
+#[test]
+fn an_escape_sequence_without_an_end_stays_in_the_json_message() {
+    let e = env();
+    logger::enable_json();
+    logger::info("keep \u{1b}[31 open", &[]);
+    logger::info("\u{1b}[1mbold\u{1b}[0m and \u{1b}[32mgreen\u{1b}[0m", &[]);
+    let text = e.out.text();
+    let lines: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines[0]["message"], "keep \u{1b}[31 open");
+    assert_eq!(lines[1]["message"], "bold and green");
+}
+
+#[test]
+fn fatal_messages_are_shown_in_quiet_mode_and_every_line_gets_the_banner() {
+    let e = env();
+    logger::enable_quiet();
+    logger::log_fatal(anyhow!("first\nsecond"), "stop", &[]);
+    let text = e.out.text();
+    assert!(text.contains("FATAL"), "{text}");
+    assert!(text.contains("err:first"), "{text}");
+    assert!(text.contains("second"), "{text}");
+    assert_eq!(*e.exits.lock(), vec![1]);
+    logger::log_fatal(None::<&anyhow::Error>, "", &[]);
+    assert!(e.out.text().contains("msg: a fatal error"), "{}", e.out.text());
+}
+
+#[test]
+fn fmt_sprintf_handles_flags_quoting_and_a_dangling_percent() {
+    assert_eq!(logger::fmt_sprintf("[%5d]", &[&42]), "[42]", "width and flags are accepted and ignored");
+    assert_eq!(logger::fmt_sprintf("%q", &[&"quoted"]), "\"quoted\"");
+    assert_eq!(logger::fmt_sprintf("50%", &[]), "50%!(NOVERB)");
+    assert_eq!(logger::fmt_sprintf("%s %s", &[&"only"]), "only %!s(MISSING)");
+}
+
+#[test]
+fn errors_are_matched_by_the_text_of_any_cause() {
+    let error = anyhow!("disk gone").context("while healing");
+    assert!(logger::error_matches(&error, &anyhow!("disk gone")));
+    assert!(logger::error_matches(&error, &anyhow!("while healing")));
+    assert!(!logger::error_matches(&error, &anyhow!("other")));
+    assert!(logger::errors_is_msg(&error, "disk gone") && !logger::errors_is_msg(&error, "other"));
 }

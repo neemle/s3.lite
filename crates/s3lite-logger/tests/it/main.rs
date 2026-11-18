@@ -6,12 +6,14 @@
 mod audit;
 mod common;
 mod console;
+mod exit;
 mod hooks;
 mod log_if;
 mod logonce;
 mod panics;
 mod reqinfo;
 mod rotate;
+mod stack_trace;
 mod store;
 mod subsys;
 mod targets;

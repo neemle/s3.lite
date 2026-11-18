@@ -8,16 +8,9 @@ use std::sync::LazyLock;
 // LogOnce provides the function type for logger.LogOnceIf() function
 pub type LogOnce = Arc<dyn Fn(&Ctx, Option<&Error>, &str, &[&str]) + Send + Sync>;
 
-// NOTE(port): Err is kept as the message of the (unwrapped) error: anyhow::Error is not Clone.
-#[derive(Debug, Clone, Default)]
-pub struct OnceErr {
-    pub err: String,
-    pub count: i64,
-}
-
-// Holds a map of recently logged errors.
+// Holds a map of recently logged errors: the id of a group of related messages and the text of the error logged for it.
 pub struct LogOnceType {
-    pub id_map: parking_lot::Mutex<HashMap<String, OnceErr>>,
+    pub id_map: parking_lot::Mutex<HashMap<String, String>>,
 }
 
 // Where an error is reported from: the subsystem, the identifier of the related log messages and the error kinds.
@@ -28,108 +21,86 @@ pub(crate) struct OnceSite<'a> {
 }
 
 impl LogOnceType {
-    pub(crate) fn log_once_console_if(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
-        if let Some(err) = err
-            && self.is_new_error(err, site.id)
-        {
-            console_log_if(ctx, site.subsystem, Some(err), site.err_kind);
+    pub(crate) fn log_once_console_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
+        if self.is_new_error(err, site.id) {
+            console_log_if(ctx, site.subsystem, err, site.err_kind);
         }
     }
 
     // One log message per error.
-    pub(crate) fn log_once_if(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
-        if let Some(err) = err
-            && self.is_new_error(err, site.id)
-        {
-            log_if_error(ctx, site.subsystem, Some(err), site.err_kind);
+    pub(crate) fn log_once_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
+        if self.is_new_error(err, site.id) {
+            log_if_error(ctx, site.subsystem, err, site.err_kind);
         }
     }
 
-    // isNewError records `err` under `id`; false when the same error was recorded for `id` before (it is counted).
+    // isNewError records `err` under `id`; false when the same error was recorded for `id` before. A different error is
+    // logged again and the record stays (as ported).
     fn is_new_error(&self, err: &Error, id: &str) -> bool {
-        let nerr = unwrap_errs(err);
+        let error_text = unwrap_errs(err);
         let mut id_map = self.id_map.lock();
-        let Some(previous) = id_map.get_mut(id) else {
-            id_map.insert(id.to_string(), OnceErr { err: nerr, count: 1 });
-            return true;
-        };
-        if previous.err != nerr {
-            return true;
+        match id_map.get(id) {
+            Some(recorded) => *recorded != error_text,
+            None => {
+                id_map.insert(id.to_string(), error_text);
+                true
+            }
         }
-        // if errors are equal do not log.
-        previous.count += 1;
-        false
     }
 
-    // Cleanup the map every one hour so that the log message is printed again for the user to notice.
-    pub(crate) fn cleanup_routine(&self) {
-        loop {
-            std::thread::sleep(Duration::from_hours(1));
-
-            let mut id_map = self.id_map.lock();
-            *id_map = HashMap::new();
-        }
+    // Starts a map that forgets everything every `interval`, so that the log message is printed again for the user to
+    // notice. The cleanup thread ends (the handle joins it) once the last handle of the map is dropped.
+    pub fn start(interval: Duration) -> (Arc<LogOnceType>, std::thread::JoinHandle<()>) {
+        let once = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
+        let weak = Arc::downgrade(&once);
+        let cleanup = std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(interval);
+                let Some(once) = weak.upgrade() else { return };
+                once.id_map.lock().clear();
+            }
+        }); // go l.cleanupRoutine()
+        (once, cleanup)
     }
 }
 
-pub const UNWRAP_ERRS_DEPTH: i32 = 3;
+pub const UNWRAP_ERRS_DEPTH: usize = 3;
 
-// unwrapErrs upto the point where errors.Unwrap(err) returns nil
-// (returns the message of the leaf error, see onceErr)
+// unwrapErrs: the text of the leaf error `UNWRAP_ERRS_DEPTH` levels down. A chain that ends within the depth is keyed
+// by the top error itself (kept as ported).
 pub fn unwrap_errs(err: &Error) -> String {
-    let chain: Vec<String> = err.chain().map(std::string::ToString::to_string).collect();
-    let mut leaf_err: String = String::new();
-    // uerr := errors.Unwrap(err)
-    let mut index = 1usize;
-    let mut uerr: Option<&String> = chain.get(index);
-    let mut depth = 1;
-    while let Some(current) = uerr {
-        // Save the current `uerr`
-        leaf_err = current.clone();
-        // continue to look for leaf errors underneath
-        index += 1;
-        uerr = chain.get(index);
-        depth += 1;
-        if depth == UNWRAP_ERRS_DEPTH {
-            // If we have reached enough depth we
-            // do not further recurse down, this
-            // is done to avoid any unnecessary
-            // latencies this might bring.
-            break;
-        }
+    let mut causes = err.chain().skip(UNWRAP_ERRS_DEPTH - 1);
+    match (causes.next(), causes.next()) {
+        (Some(leaf), Some(_)) => leaf.to_string(),
+        _ => err.to_string(),
     }
-    if uerr.is_none() {
-        leaf_err = err.to_string();
-    }
-    leaf_err
 }
 
-// Returns logOnceType
-pub(crate) fn new_log_once_type() -> Arc<LogOnceType> {
-    let once = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
-    let l2 = once.clone();
-    std::thread::spawn(move || l2.cleanup_routine()); // go l.cleanupRoutine()
-    once
-}
+// The cleanup interval of the process-wide map: every hour.
+const CLEANUP_INTERVAL: Duration = Duration::from_hours(1);
 
-pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(new_log_once_type);
+pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(|| LogOnceType::start(CLEANUP_INTERVAL).0);
 
 // LogOnceIf - Logs notification errors - once per error.
 // id is a unique identifier for related log messages, refer to cmd/notification.go
 // on how it is used.
 pub fn log_once_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
-    let error = error.as_log_err();
-    if log_ignore_error(error) {
-        return;
-    }
+    log_once_if_option(ctx, subsystem, error.as_log_err(), id, err_kind);
+}
+
+// The logic of `log_once_if` once the error argument is a plain option.
+pub(crate) fn log_once_if_option(ctx: &Ctx, subsystem: &str, error: Option<&Error>, id: &str, err_kind: &[&str]) {
+    let Some(error) = error.filter(|error| !is_ignored_error(error)) else { return };
     LOG_ONCE.log_once_if(ctx, error, &OnceSite { subsystem, id, err_kind });
 }
 
 // LogOnceConsoleIf - similar to LogOnceIf but exclusively only logs to console target.
 pub fn log_once_console_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
-    let error = error.as_log_err();
-    if log_ignore_error(error) {
-        return;
-    }
+    log_once_console_if_option(ctx, subsystem, error.as_log_err(), id, err_kind);
+}
+
+// The logic of `log_once_console_if` once the error argument is a plain option.
+pub(crate) fn log_once_console_if_option(ctx: &Ctx, subsystem: &str, error: Option<&Error>, id: &str, err_kind: &[&str]) {
+    let Some(error) = error.filter(|error| !is_ignored_error(error)) else { return };
     LOG_ONCE.log_once_console_if(ctx, error, &OnceSite { subsystem, id, err_kind });
 }

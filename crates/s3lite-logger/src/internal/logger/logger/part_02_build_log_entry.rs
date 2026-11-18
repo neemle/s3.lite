@@ -11,25 +11,37 @@ pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: 
     // if ek, ok := errKind[0].(admin_types.LogKind); ok
     let log_kind: &str = err_kind.first().copied().unwrap_or(admin_types::LOG_KIND_ERROR);
 
-    let request = request_or_system(ctx);
-    let req_tags = request.r_lock(); // req.RLock(); defer req.RUnlock()
+    let request = request_info(ctx);
+    let anonymous = ANON_FLAG.load(Ordering::SeqCst);
 
-    // Copy tags. We hold read lock already.
-    let tags: HashMap<String, serde_json::Value> =
-        req_tags.iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect();
+    // Copy tags (the read lock is held while they are copied); anonymous mode drops the tag values.
+    let tags: HashMap<String, serde_json::Value> = if anonymous {
+        HashMap::new()
+    } else {
+        request.r_lock().iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect()
+    };
 
     // Get the cause for the Error
     let deployment_id = if request.deployment_id == "" { deployment_id() } else { request.deployment_id.clone() };
 
+    // Anonymous mode hashes what identifies the caller.
+    let mut args = request_args(&request);
+    let mut remote_host = request.remote_host.clone();
+    if anonymous {
+        args.bucket = hash_string(&args.bucket);
+        args.object = hash_string(&args.object);
+        remote_host = hash_string(&remote_host);
+    }
+
     let mut entry = log::Entry {
-        deployment_id: deployment_id,
+        deployment_id,
         level: log_kind.to_string(),
-        remote_host: request.remote_host.clone(),
+        remote_host,
         host: request.host.clone(),
         request_id: request.request_id.clone(),
         user_agent: request.user_agent.clone(),
         time: Timestamp::now(),
-        api: Some(log::API { name: entry_api_name(&request, subsystem), args: Some(request_args(&request)) }),
+        api: Some(log::API { name: entry_api_name(&request, subsystem), args: Some(args) }),
         ..Default::default()
     };
 
@@ -39,22 +51,7 @@ pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: 
         entry.message = message.to_string();
     }
 
-    if ANON_FLAG.load(Ordering::SeqCst) {
-        anonymize_entry(&mut entry);
-    }
-
     entry
-}
-
-// requestOrSystem is the request info of the context; a context without one logs as the SYSTEM.
-fn request_or_system(ctx: &Ctx) -> Arc<ReqInfo> {
-    get_req_info(ctx).unwrap_or_else(|| {
-        Arc::new(ReqInfo {
-            api: "SYSTEM".to_string(),
-            request_id: format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)),
-            ..Default::default()
-        })
-    })
 }
 
 // entryAPIName is the API of the request, or SYSTEM (qualified by the subsystem) when it has none.
@@ -79,28 +76,16 @@ fn request_args(request: &ReqInfo) -> log::Args {
         bucket: request.bucket_name.get(),
         object: request.object_name.get(),
         version_id: request.version_id.get(),
-        objects: objects,
-    }
-}
-
-// anonymizeEntry hashes what identifies the caller and drops the trace variables.
-fn anonymize_entry(entry: &mut log::Entry) {
-    let args = entry.api.as_mut().unwrap().args.as_mut().unwrap();
-    args.bucket = hash_string(&args.bucket);
-    args.object = hash_string(&args.object);
-    entry.remote_host = hash_string(&entry.remote_host);
-    if let Some(trace) = entry.trace.as_mut() {
-        trace.variables = HashMap::new();
+        objects,
     }
 }
 
 // consoleLogIf prints a detailed error message during
 // the execution of the server.
-pub(crate) fn console_log_if(ctx: &Ctx, subsystem: &str, err: Option<&Error>, err_kind: &[&str]) {
+pub(crate) fn console_log_if(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[&str]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    let Some(err) = err else { return };
     let console = CONSOLE_TGT.read().clone();
     if let Some(console) = console {
         let entry = err_to_entry(ctx, subsystem, err, err_kind);
@@ -110,23 +95,17 @@ pub(crate) fn console_log_if(ctx: &Ctx, subsystem: &str, err: Option<&Error>, er
 
 // logIf prints a detailed error message during
 // the execution of the server.
-pub(crate) fn log_if_error(ctx: &Ctx, subsystem: &str, err: Option<&Error>, err_kind: &[&str]) {
+pub(crate) fn log_if_error(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[&str]) {
     if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    let Some(err) = err else { return };
     let entry = err_to_entry(ctx, subsystem, err, err_kind);
     send_log(ctx, entry);
 }
 
 pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
-    let system_tgts = system_targets();
-    if system_tgts.is_empty() {
-        return;
-    }
-
     // Iterate over all logger targets to send the log entry
-    for target in system_tgts.iter() {
+    for target in system_targets().iter() {
         if let Err(error) = target.deliver_entry(ctx, &entry) {
             let console = CONSOLE_TGT.read().clone();
             if let Some(console) = console {
@@ -162,23 +141,22 @@ pub const ERR_CRITICAL: ErrCriticalT = ErrCriticalT;
 // CriticalIf logs the provided error on the console. It fails the
 // current go-routine by causing a `panic(ErrCritical)`.
 pub fn critical_if(ctx: &Ctx, error: impl AsLogErr, err_kind: &[&str]) {
-    let error = error.as_log_err();
+    critical_if_option(ctx, error.as_log_err(), err_kind);
+}
+
+fn critical_if_option(ctx: &Ctx, error: Option<&Error>, err_kind: &[&str]) {
     if error.is_some() {
-        log_if(ctx, "", error, err_kind);
+        log_if_option(ctx, "", error, err_kind);
         std::panic::panic_any(ERR_CRITICAL);
     }
 }
 
 // FatalIf is similar to Fatal() but it ignores passed nil error
 pub fn fatal_if(error: impl AsLogErr, message: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
-    let message: &str = message.as_ref();
-    let error = error.as_log_err();
-    let Some(error) = error else { return };
-    fatal(error, message, data);
+    fatal_if_option(error.as_log_err(), message.as_ref(), data);
 }
 
-impl std::fmt::Display for ErrCriticalT {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("{}")
-    }
+fn fatal_if_option(error: Option<&Error>, message: &str, data: &[&dyn std::fmt::Display]) {
+    let Some(error) = error else { return };
+    fatal(error, message, data);
 }

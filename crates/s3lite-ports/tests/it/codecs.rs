@@ -144,3 +144,35 @@ fn healing_tracker_decoding_never_panics_on_prefixes_or_garbage() {
         assert!(new_healing_tracker().unmarshal_msg(garbage).is_err(), "{garbage:?}");
     }
 }
+
+/// The encoded map with one more entry: `key` and a one byte value (or none at all when `value` is `None`).
+fn with_one_more_key(encoded: &[u8], key: &str, value: Option<u8>) -> Vec<u8> {
+    let (count, body) = match encoded[0] {
+        header @ 0x80..=0x8f => (usize::from(header & 0x0f), &encoded[1..]),
+        0xde => (usize::from(u16::from_be_bytes([encoded[1], encoded[2]])), &encoded[3..]),
+        header => panic!("not a map: {header:#x}"),
+    };
+    let mut out = if count + 1 < 16 { vec![0x80 | (count + 1) as u8] } else { [&[0xde][..], &((count + 1) as u16).to_be_bytes()].concat() };
+    out.extend_from_slice(body);
+    out.push(0xa0 | key.len() as u8);
+    out.extend_from_slice(key.as_bytes());
+    out.extend(value);
+    out
+}
+
+fn assert_unknown_keys_are_skipped_and_broken_ones_rejected(encoded: &[u8], mut decode: impl FnMut(&[u8]) -> bool) {
+    assert!(decode(&with_one_more_key(encoded, "Unknown", Some(0x07))), "an unknown key with its value is skipped");
+    assert!(!decode(&with_one_more_key(encoded, "Unknown", None)), "an unknown key without a value is an error");
+}
+
+#[test]
+fn every_codec_skips_the_keys_it_does_not_know() {
+    let expiration = ExpirationOptions { expire: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    assert_unknown_keys_are_skipped_and_broken_ones_rejected(&expiration, |bytes| ExpirationOptions::default().unmarshal_msg(bytes).is_ok());
+    let make_bucket = MakeBucketOptions { lock_enabled: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    assert_unknown_keys_are_skipped_and_broken_ones_rejected(&make_bucket, |bytes| MakeBucketOptions::default().unmarshal_msg(bytes).is_ok());
+    let walk = WalkOptions { limit: 3, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    assert_unknown_keys_are_skipped_and_broken_ones_rejected(&walk, |bytes| WalkOptions::default().unmarshal_msg(bytes).is_ok());
+    let tracker = new_healing_tracker().marshal_msg(Vec::new()).unwrap();
+    assert_unknown_keys_are_skipped_and_broken_ones_rejected(&tracker, |bytes| new_healing_tracker().unmarshal_msg(bytes).is_ok());
+}

@@ -32,14 +32,14 @@ fn register_without_a_set_matrix_fills_only_the_map() {
     assert_eq!(drives.get(&key).unwrap().endpoint().string(), key);
     // no set matrix: a local caller is answered from the map
     assert_eq!(drives.via_endpoint(&d.api().endpoint()).unwrap().endpoint().string(), key);
-    assert!(drives.set_drives.read().is_empty());
+    assert!(drives.at(pos(0, 0)).is_none());
 }
 
 #[test]
 fn register_in_distributed_mode_fills_the_set_matrix_and_the_matrix_answers_local_callers() {
     let drives = LocalDrives::new();
     // one pool, one set, two drives; the drives of open_drive sit at set 0, drive 0 and 1
-    *drives.set_drives.write() = vec![vec![vec![None, None]]];
+    drives.reset(&[(1, 2)]);
     let d0 = open_drive("ld-dist", 0);
     let d1 = open_drive("ld-dist", 1);
     assert!(drives.at(pos(0, 1)).is_none(), "a position nothing registered at is empty");
@@ -84,9 +84,13 @@ fn reset_empties_the_map_and_sizes_the_set_matrix_to_the_pool_layout() {
     // two pools: 2 sets of 3 drives, 1 set of 4 drives
     drives.reset(&[(2, 3), (1, 4)]);
     assert!(drives.snapshot().is_empty(), "the map is emptied");
-    let m = drives.set_drives.read();
-    assert_eq!((m.len(), m[0].len(), m[0][1].len(), m[1].len(), m[1][0].len()), (2, 2, 3, 1, 4));
-    assert!(m.iter().flatten().flatten().all(std::option::Option::is_none), "every slot is empty");
+    // every slot of the layout exists and is empty: registering at the last place of each pool finds the drive again
+    let last_places = [DrivePos { pool: 0, set: 1, drive: 2 }, DrivePos { pool: 1, set: 0, drive: 3 }];
+    assert!(last_places.iter().all(|place| drives.at(*place).is_none()), "every slot is empty");
+    for place in last_places {
+        drives.register(place, &d.api(), true);
+        assert!(drives.at(place).is_some());
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! `ReqInfo`: construction, tags, context transport and the JSON shape.
 use crate::common::{ctx, env};
-use s3lite_logger::internal::logger::{self as logger, get_req_info, KeyVal, new_req_info, RequestOrigin, ReqInfo, ReqInfoPtr, set_req_info};
+use s3lite_logger::internal::logger::{get_req_info, KeyVal, new_req_info, RequestOrigin, ReqInfo, ReqInfoPtr, set_req_info};
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 
@@ -118,5 +118,21 @@ fn a_panic_while_holding_the_tag_lock_does_not_poison_it() {
     assert_eq!(res.unwrap_err(), "holder failed");
     r.set_tags("b", "2");
     assert_eq!(r.get_tags_map().len(), 2);
-    let _ = logger::is_quiet();
+}
+
+#[test]
+fn a_field_prints_as_its_value_and_the_pointer_forwards_reach_an_existing_info() {
+    let info = new_req_info(&RequestOrigin::default(), "bkt", "obj");
+    assert_eq!(format!("{:?}", info.bucket_name), "\"bkt\"");
+    let some = Some(Arc::new(info));
+    some.append_tags("k", "1");
+    some.append_tags("k", "2");
+    assert_eq!(some.get_tags(), vec![KeyVal { key: "k".into(), val: "1".into() }, KeyVal { key: "k".into(), val: "2".into() }]);
+}
+
+#[test]
+fn the_credentials_setter_writes_through_the_shared_pointer() {
+    let info = Arc::new(ReqInfo::default());
+    info.set_cred(s3lite_auth::auth::Credentials { access_key: "AK".into(), ..Default::default() });
+    assert_eq!(info.cred.get().access_key, "AK");
 }

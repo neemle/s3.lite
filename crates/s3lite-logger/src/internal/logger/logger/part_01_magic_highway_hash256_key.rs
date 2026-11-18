@@ -29,17 +29,9 @@ pub static DISABLE_LOG: AtomicBool = AtomicBool::new(false);
 // Output allows configuring custom writer, defaults to os.Stderr
 pub static OUTPUT: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
 
-pub(crate) static TRIM_STRINGS: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
-
 // TimeFormat - logging time format.
 // (Go layout "15:04:05 MST 01/02/2006", expressed as a chrono format string)
 pub const TIME_FORMAT: &str = "%H:%M:%S %Z %m/%d/%Y";
-
-pub(crate) const MATCHING_FUNC_NAMES: [&str; 2] = [
-    "http.HandlerFunc.ServeHTTP",
-    "cmd.serverMain",
-    // add more here ..
-];
 
 // quietFlag: Hide startup messages if enabled
 // jsonFlag: Display in JSON format, if enabled
@@ -50,10 +42,13 @@ pub static ANON_FLAG: AtomicBool = AtomicBool::new(false);
 // Custom function to format error
 // can be registered by RegisterError
 pub(crate) static ERROR_FMT_FUNC: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
-    parking_lot::RwLock::new(Arc::new(|intro_msg: &str, error: &Error, _json_flag: bool| {
-        format!("msg: {intro_msg}\n err:{error}")
-    }))
+    parking_lot::RwLock::new(Arc::new(default_error_format))
 });
+
+/// The default rendering of a fatal error (the plain intro and error text), replaced by `register_error`.
+pub fn default_error_format(intro_msg: &str, error: &Error, _json_flag: bool) -> String {
+    format!("msg: {intro_msg}\n err:{error}")
+}
 
 // EnableQuiet - turns quiet option on.
 pub fn enable_quiet() {
@@ -79,231 +74,31 @@ pub fn is_json() -> bool {
     JSON_FLAG.load(Ordering::SeqCst)
 }
 
-// IsQuiet - returns true if quietFlag is true
-pub fn is_quiet() -> bool {
-    QUIET_FLAG.load(Ordering::SeqCst)
-}
-
 // RegisterError registers the specified rendering function. This latter
 // will be called for a pretty rendering of fatal errors.
 pub fn register_error(f: Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>) {
     *ERROR_FMT_FUNC.write() = f;
 }
 
-// sort_Interface - stand-in for Go's sort.Interface
-pub trait SortInterface {
-    fn length(&self) -> usize;
-    fn less(&self, i: usize, j: usize) -> bool;
-    fn swap(&mut self, i: usize, j: usize);
-}
-
-// sort_StringSlice - stand-in for sort.StringSlice
-pub(crate) struct SortStringSlice<'a>(pub &'a mut Vec<String>);
-
-impl<'a> SortInterface for SortStringSlice<'a> {
-    fn length(&self) -> usize {
-        self.0.len()
-    }
-    fn less(&self, i: usize, j: usize) -> bool {
-        self.0[i] < self.0[j]
-    }
-    fn swap(&mut self, i: usize, j: usize) {
-        self.0.swap(i, j)
-    }
-}
-
-// uniq swaps away duplicate elements in data, returning the size of the
-// unique set. data is expected to be pre-sorted, and the resulting set in
-// the range [0:size] will remain in sorted order. Uniq, following a
-// sort.Sort call, can be used to prepare arbitrary inputs for use as sets.
-pub(crate) fn uniq(data: &mut dyn SortInterface) -> usize {
-    let (mut position, length) = (0usize, data.length());
-    if length <= 1 {
-        return length;
-    }
-    for i in 1..length {
-        if !data.less(position, i) {
-            continue;
-        }
-        position += 1;
-        if position < i {
-            data.swap(position, i);
-        }
-    }
-    position + 1
-}
-
-// Remove any duplicates and return unique entries.
-pub(crate) fn unique_entries(mut paths: Vec<String>) -> Vec<String> {
-    paths.sort();
-    let n = uniq(&mut SortStringSlice(&mut paths));
-    paths.truncate(n);
-    paths
-}
-
-// filepath.Join(a, b) stand-in
-pub fn filepath_join(left: &str, right: &str) -> String {
-    std::path::Path::new(left).join(right).to_string_lossy().to_string()
-}
-
-// Init sets the trimStrings to possible GOPATHs
-// and GOROOT directories. Also append the upstream repository
-// This is done to clean up the filename, when stack trace is
-// displayed when an error happens.
-pub fn initialize(go_path: &str, go_root: &str) {
-    let go_path_list: Vec<String>;
-    let go_root_list: Vec<String>;
-    let defaultgo_path_list: Vec<String>;
-    let defaultgo_root_list: Vec<String>;
-    let path_separator = ":";
-    // Add all possible GOPATH paths into trimStrings
-
-    let filepath_separator = std::path::MAIN_SEPARATOR.to_string();
-
-    go_path_list = go_path.split(path_separator).map(std::string::ToString::to_string).collect();
-    go_root_list = go_root.split(path_separator).map(std::string::ToString::to_string).collect();
-    // TODO(port): go/build.Default.GOPATH / GOROOT and runtime.GOROOT() approximated via env
-    defaultgo_path_list = std::env::var("GOPATH").unwrap_or_default().split(path_separator).map(std::string::ToString::to_string).collect();
-    defaultgo_root_list = std::env::var("GOROOT").unwrap_or_default().split(path_separator).map(std::string::ToString::to_string).collect();
-
-    // Add trim string "{GOROOT}/src/" into trimStrings
-    let mut ts: Vec<String> = vec![filepath_join(&std::env::var("GOROOT").unwrap_or_default(), "src") + &filepath_separator];
-
-    // Add all possible path from GOPATH=path1:path2...:pathN
-    // as "{path#}/src/" into trimStrings
-    for go_path_string in go_path_list.iter() {
-        ts.push(filepath_join(go_path_string, "src") + &filepath_separator);
-    }
-
-    for go_root_string in go_root_list.iter() {
-        ts.push(filepath_join(go_root_string, "src") + &filepath_separator);
-    }
-
-    for defaultgo_path_string in defaultgo_path_list.iter() {
-        ts.push(filepath_join(defaultgo_path_string, "src") + &filepath_separator);
-    }
-
-    for defaultgo_root_string in defaultgo_root_list.iter() {
-        ts.push(filepath_join(defaultgo_root_string, "src") + &filepath_separator);
-    }
-
-    // Remove duplicate entries.
-    ts = unique_entries(ts);
-
-    // Add "the upstream repository" as the last to cover
-    // paths like "{GOROOT}/src/the upstream repository"
-    // and "{GOPATH}/src/the upstream repository"
-    ts.push(filepath_join(&filepath_join("github.com", "s3.lite"), "s3.lite") + &filepath_separator);
-
-    *TRIM_STRINGS.write() = ts;
-}
-
-pub(crate) fn trim_trace(f: &str) -> String {
-    let mut f = f.to_string();
-    for trim_string in TRIM_STRINGS.read().iter() {
-        f = f.strip_prefix(trim_string.as_str()).unwrap_or(&f).to_string();
-    }
-    f
-}
-
-// backtraceFrames - stand-in for the runtime.Caller(i) loop: returns (funcName, file, line) of
-// the frames below (and excluding) this function.
-// TODO(port): runtime.Caller/FuncForPC have no direct equivalent; parses std::backtrace text.
-pub(crate) fn backtrace_frames() -> Vec<(String, String, u32)> {
-    let bt = std::backtrace::Backtrace::force_capture().to_string();
-    let mut frames: Vec<(String, String, u32)> = Vec::new();
-    let mut current: Option<String> = None;
-    for line in bt.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("at ") {
-            let mut it = rest.rsplitn(3, ':');
-            let _col = it.next();
-            let ln = it.next().and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
-            let file = it.next().unwrap_or("").to_string();
-            if let Some(name) = current.take() {
-                frames.push((name, file, ln));
-            }
-        } else if let Some(index) = trimmed.find(": ")
-            && trimmed[..index].chars().all(|character| character.is_ascii_digit()) && index > 0 {
-                if let Some(name) = current.take() {
-                    frames.push((name, String::new(), 0));
-                }
-                current = Some(trimmed[index + 2..].to_string());
-            }
-    }
-    if let Some(name) = current.take() {
-        frames.push((name, String::new(), 0));
-    }
-    // drop the capture frames up to and including this function
-    if let Some(pos) = frames.iter().position(|f| f.0.contains("backtraceFrames")) {
-        frames.drain(..=pos);
-    }
-    frames
-}
-
-pub fn get_source(level: usize) -> String {
-    let frames = backtrace_frames();
-    if let Some((func_name, file, line_number)) = frames.get(level) {
-        // Clean up the common prefixes
-        let file = trim_trace(file);
-        let func_name = func_name.rsplit('/').next().unwrap_or("");
-        return format!("{file}:{line_number}:{func_name}()");
-    }
-    String::new()
-}
-
-// getTrace method - creates and returns stack trace
-pub(crate) fn get_trace(trace_level: usize) -> Vec<String> {
-    let mut trace: Vec<String> = Vec::new();
-    let frames = backtrace_frames();
-
-    for (func_name_full, file, line_number) in frames.iter().skip(trace_level) {
-        if file == "" {
-            break;
-        }
-        // Clean up the common prefixes
-        let file = trim_trace(file);
-        // Get the function name
-        let func_name = func_name_full.rsplit('/').next().unwrap_or("");
-        // Skip duplicate traces that start with file name, "<autogenerated>"
-        // and also skip traces with function name that starts with "runtime."
-        if file.starts_with("<autogenerated>") || func_name.starts_with("runtime.") {
-            continue;
-        }
-        // Form and append a line of stack trace into a
-        // collection, 'trace', to build full stack trace
-        trace.push(format!("{file}:{line_number}:{func_name}()"));
-
-        // Ignore trace logs beyond the following conditions
-        if MATCHING_FUNC_NAMES.iter().any(|name| func_name == *name) {
-            return trace;
-        }
-    }
-    trace
-}
-
 // HashString - return the highway hash of the passed string
 pub fn hash_string(input: &str) -> String {
-    let mut k = [0u64; 4];
-    for i in 0..4 {
-        k[i] = u64::from_le_bytes(MAGIC_HIGHWAY_HASH256_KEY[i * 8..i * 8 + 8].try_into().unwrap());
-    }
-    let hh = highway::HighwayHasher::new(highway::Key(k));
-    let digest = hh.hash256(input.as_bytes()); // hh.Write([]byte(input)); hh.Sum(nil)
-    let mut sum: Vec<u8> = Vec::with_capacity(32);
-    for w in digest.iter() {
-        sum.extend_from_slice(&w.to_le_bytes());
-    }
-    hex::encode(sum)
+    let key_words: [u64; 4] = std::array::from_fn(|word_index| {
+        u64::from_le_bytes(std::array::from_fn(|byte_index| MAGIC_HIGHWAY_HASH256_KEY[word_index * 8 + byte_index]))
+    });
+    let hasher = highway::HighwayHasher::new(highway::Key(key_words));
+    let digest = hasher.hash256(input.as_bytes()); // hh.Write([]byte(input)); hh.Sum(nil)
+    hex::encode(digest.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>())
 }
 
 // LogAlwaysIf prints a detailed error message during
 // the execution of the server.
 pub fn log_always_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, err_kind: &[&str]) {
-    let error = error.as_log_err();
-    if error.is_none() {
-        return;
-    }
+    log_always_if_option(ctx, subsystem, error.as_log_err(), err_kind);
+}
+
+// The logic of `log_always_if` once the error argument is a plain option: one copy, whatever the argument type was.
+pub(crate) fn log_always_if_option(ctx: &Ctx, subsystem: &str, error: Option<&Error>, err_kind: &[&str]) {
+    let Some(error) = error else { return };
     log_if_error(ctx, subsystem, error, err_kind);
 }
 
@@ -311,25 +106,23 @@ pub fn log_always_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, err_kind:
 // the execution of the server, if it is not an
 // ignored error.
 pub fn log_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, err_kind: &[&str]) {
-    let error = error.as_log_err();
-    if log_ignore_error(error) {
-        return;
-    }
+    log_if_option(ctx, subsystem, error.as_log_err(), err_kind);
+}
+
+// The logic of `log_if` once the error argument is a plain option.
+pub(crate) fn log_if_option(ctx: &Ctx, subsystem: &str, error: Option<&Error>, err_kind: &[&str]) {
+    let Some(error) = error.filter(|error| !is_ignored_error(error)) else { return };
     log_if_error(ctx, subsystem, error, err_kind);
 }
 
 // LogIfNot prints a detailed error message during
 // the execution of the server, if it is not an ignored error (either internal or given).
 pub fn log_if_not(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn s3lite_errkit::ErrMatch]) {
-    if log_ignore_error(err) {
+    let Some(error) = err.filter(|error| !is_ignored_error(error)) else { return };
+    if ignored.iter().any(|ignore| ignore.matches(error)) {
         return;
     }
-    for ignore in ignored.iter() {
-        if ignore.matches(err.unwrap()) {
-            return;
-        }
-    }
-    log_if_error(ctx, subsystem, err, &[]);
+    log_if_error(ctx, subsystem, error, &[]);
 }
 
 pub(crate) fn err_to_entry(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[&str]) -> log::Entry {
@@ -339,8 +132,8 @@ pub(crate) fn err_to_entry(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[
     } else {
         text = format!("{} ({})", err, std::any::type_name::<Error>());
     }
-    let trace = get_trace(3);
-    build_log_entry(ctx, subsystem, &text, if trace.is_empty() { None } else { Some(trace) }, err_kind)
+    let trace = Some(StackTrace::capture().trace(3)).filter(|trace| !trace.is_empty());
+    build_log_entry(ctx, subsystem, &text, trace, err_kind)
 }
 
 pub(crate) fn log_to_entry(ctx: &Ctx, subsystem: &str, message: &str, err_kind: &[&str]) -> log::Entry {

@@ -12,11 +12,11 @@ use s3lite_types::reloc::iam::{
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-fn group(members: &[&str]) -> GroupInfo {
+pub(crate) fn group(members: &[&str]) -> GroupInfo {
     GroupInfo { version: 1, status: STATUS_ENABLED.to_string(), members: members.iter().map(std::string::ToString::to_string).collect(), ..Default::default() }
 }
 
-fn user(access: &str) -> UserIdentity {
+pub(crate) fn user(access: &str) -> UserIdentity {
     let mut u = UserIdentity::default();
     u.credentials.access_key = access.to_string();
     u.credentials.secret_key = "a-secret-key-123".to_string();
@@ -131,14 +131,16 @@ fn an_extractor_failure_leaves_the_cache_untouched() {
 // policy resolution through the loader port
 // ----------------------------------------------------------------------------------------------------------------
 #[derive(Default)]
-struct FakeLoader {
-    sys: String,
-    groups: HashMap<String, GroupInfo>,
-    group_policies: HashMap<String, MappedPolicy>,
-    user_policies: HashMap<String, MappedPolicy>,
-    sts_policies: HashMap<String, MappedPolicy>,
-    fail_with: Option<fn() -> anyhow::Error>,
-    loads: Mutex<Vec<String>>,
+pub(crate) struct FakeLoader {
+    pub(crate) sys: String,
+    pub(crate) groups: HashMap<String, GroupInfo>,
+    pub(crate) group_policies: HashMap<String, MappedPolicy>,
+    pub(crate) user_policies: HashMap<String, MappedPolicy>,
+    pub(crate) sts_policies: HashMap<String, MappedPolicy>,
+    pub(crate) fail_with: Option<fn() -> anyhow::Error>,
+    /// `load_group` answers Ok for a group it does not have, without delivering it.
+    pub(crate) lenient_groups: bool,
+    pub(crate) loads: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
@@ -153,6 +155,7 @@ impl IamMappingLoader for FakeLoader {
                 map.insert(group.to_string(), g.clone());
                 Ok(())
             }
+            None if self.lenient_groups => Ok(()),
             None => Err(anyhow::Error::new(IamError::NoSuchGroup)),
         }
     }
@@ -179,7 +182,7 @@ impl IamMappingLoader for FakeLoader {
     }
 }
 
-fn with_index() -> IamCache {
+pub(crate) fn with_index() -> IamCache {
     let mut c = new_iam_cache();
     c.revisions = Some(std::sync::Arc::new(Default::default()));
     c
@@ -317,7 +320,7 @@ fn the_revision_index_vetoes_a_deleted_mapping_record() {
 // ----------------------------------------------------------------------------------------------------------------
 // a session of a disabled parent user
 
-fn session_of(parent: &str) -> UserIdentity {
+pub(crate) fn session_of(parent: &str) -> UserIdentity {
     let mut u = user("sts-key");
     u.credentials.parent_user = parent.to_string();
     u.credentials.session_token = "tok".to_string();

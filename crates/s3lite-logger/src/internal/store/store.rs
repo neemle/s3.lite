@@ -29,12 +29,10 @@ pub trait Store<I>: Send + Sync {
     fn get_value(&self, key: &Key) -> Result<I>;
     fn get_multiple(&self, key: &Key) -> Result<Vec<I>>;
     fn get_raw(&self, key: &Key) -> Result<Vec<u8>>;
-    fn put_raw(&self, bytes: Vec<u8>) -> Result<Key>;
     fn length(&self) -> i32;
     fn list_all(&self) -> Vec<Key>;
     fn delete_key(&self, key: &Key) -> Result<()>;
     fn open(&self) -> Result<()>;
-    fn delete(&self) -> Result<()>;
 }
 
 // Key denotes the key present in the store.
@@ -49,60 +47,36 @@ pub struct Key {
 impl Key {
     // String returns the filepath name
     pub fn string(&self) -> String {
-        let mut key_str = self.name.clone();
-        if self.item_count > 1 {
-            key_str = format!("{}:{}", self.item_count, self.name);
-        }
-        key_str
-            + &self.extension
-            + &(|| -> String {
-                if self.compress {
-                    return COMPRESS_EXT.to_string();
-                }
-                String::new()
-            })()
+        let name = if self.item_count > 1 { format!("{}:{}", self.item_count, self.name) } else { self.name.clone() };
+        name + &self.extension + if self.compress { COMPRESS_EXT } else { "" }
     }
 }
 
-pub fn get_item_count(key: &str) -> (i32, Option<Error>) {
-    let count = 1;
-    let parts: Vec<&str> = key.split(':').collect();
-    if parts.len() == 2 {
-        return match parts[0].parse::<i32>() {
-            Ok(n) => (n, None),
-            Err(error) => (0, Some(anyhow!(error))),
-        };
+// The number of items of an entry: `<count>:<name>` entries hold that many (0 when the count is no number), any other one item.
+fn item_count(key: &str) -> i32 {
+    match key.split(':').collect::<Vec<&str>>().as_slice() {
+        [count, _] => count.parse::<i32>().unwrap_or(0),
+        _ => 1,
     }
-    (count, None)
 }
 
-pub fn parse_key(k: &str) -> Key {
-    let mut key = Key::default();
-    key.name = k.to_string();
-    if k.ends_with(COMPRESS_EXT) {
-        key.compress = true;
-        key.name = key.name.strip_suffix(COMPRESS_EXT).unwrap_or(&key.name).to_string();
-    }
-    key.item_count = get_item_count(k).0;
-    if key.item_count > 1 {
-        let prefix = format!("{}:", key.item_count);
-        key.name = key.name.strip_prefix(prefix.as_str()).unwrap_or(&key.name).to_string();
-    }
-    let values: Vec<&str> = key.name.split('.').collect();
-    if values.len() == 2 {
-        key.extension = format!(".{}", values[1]);
-        key.name = key.name.strip_suffix(key.extension.as_str()).unwrap_or(&key.name).to_string();
-    }
-    key
+// The key of a stored file name: `[<count>:]<name>[.<extension>][.snappy]`.
+pub fn parse_key(file_name: &str) -> Key {
+    let (rest, compress) = match file_name.strip_suffix(COMPRESS_EXT) {
+        Some(rest) => (rest, true),
+        None => (file_name, false),
+    };
+    let item_count = item_count(file_name);
+    let rest = if item_count > 1 { rest.strip_prefix(&format!("{item_count}:")).unwrap_or(rest) } else { rest };
+    let (name, extension) = match rest.split_once('.') {
+        Some((name, extension)) if !extension.contains('.') => (name, format!(".{extension}")),
+        _ => (rest, String::new()),
+    };
+    Key { name: name.to_string(), compress, extension, item_count }
 }
 
 // replayItems - Reads the items from the store and replays.
-pub fn replay_items<I: Send + Sync + 'static>(
-    store: Arc<dyn Store<I>>,
-    done_ch: CancellationToken,
-    _log: Logger,
-    _id: String,
-) -> mpsc::Receiver<Key> {
+pub fn replay_items<I: Send + Sync + 'static>(store: Arc<dyn Store<I>>, done_ch: CancellationToken) -> mpsc::Receiver<Key> {
     let (key_ch, receiver) = mpsc::channel::<Key>(1);
 
     tokio::spawn(async move {
@@ -136,13 +110,7 @@ pub fn replay_items<I: Send + Sync + 'static>(
 
 // sendKey - send := func(key Key) bool of sendItems: replays one key until it succeeds; false when done.
 async fn send_key(target: &Arc<dyn Target>, key: Key, done_ch: &CancellationToken, logger: &Logger, retry_ticker: &mut tokio::time::Interval) -> bool {
-    loop {
-        let error = target.send_from_store(key.clone());
-        let error = match error {
-            Ok(()) => break,
-            Err(send_error) => send_error,
-        };
-
+    while let Err(error) = target.send_from_store(key.clone()) {
         logger(
             &Ctx::background(),
             Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.name(), error)),
@@ -189,7 +157,7 @@ pub fn stream_items<I: Send + Sync + 'static>(
     logger: Logger,
 ) {
     tokio::spawn(async move {
-        let key_ch = replay_items(store, done_ch.clone(), logger.clone(), target.name());
+        let key_ch = replay_items(store, done_ch.clone());
         send_items(target, key_ch, done_ch, logger).await;
     });
 }

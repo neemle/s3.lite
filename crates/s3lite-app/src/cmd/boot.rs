@@ -423,11 +423,6 @@ async fn wait_for_quorum(app: App, new_object: &Obj) {
     bootstrap_trace(app, "waitForQuorum", async {
         let mut result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
         while !result.healthy_read {
-            if *DEBUG_NO_EXIT {
-                logger::info("Not waiting for quorum since we are debugging.. possible cause unhealthy sets", &[]);
-                logger::info(&result.string(), &[]);
-                break;
-            }
             let duration = Duration::from_secs_f64(rand::random::<f64>());
             logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{duration:?}")]);
             logger::info(&result.string(), &[]);

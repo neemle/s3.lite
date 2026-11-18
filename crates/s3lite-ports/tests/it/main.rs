@@ -10,4 +10,6 @@ mod warm_backend;
 mod codecs;
 mod healing_tracker;
 mod iam_cache;
+mod iam_groups;
+mod local_drives;
 mod locking;

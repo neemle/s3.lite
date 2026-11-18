@@ -173,3 +173,6 @@ fn os_signal_string(signal: i32) -> String {
         _ => format!("signal {signal}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

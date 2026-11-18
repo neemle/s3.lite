@@ -33,11 +33,9 @@ pub struct QueueStore<I> {
     _marker: std::marker::PhantomData<fn() -> I>,
 }
 
+// The modification time as nanoseconds since the epoch (the store orders its entries by it; earlier times count as 0).
 fn unix_nano(time: SystemTime) -> i64 {
-    match time.duration_since(SystemTime::UNIX_EPOCH) {
-        Ok(elapsed) => elapsed.as_nanos() as i64,
-        Err(before_epoch) => -(before_epoch.duration().as_nanos() as i64),
-    }
+    time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as i64)
 }
 
 // NewQueueStore - Creates an instance for QueueStore.
@@ -59,182 +57,80 @@ pub fn new_queue_store<I>(directory: &str, mut limit: u64, mut ext: &str) -> Que
     }
 }
 
-impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
-    // multiWrite - writes an item to the directory.
-    pub(crate) fn multi_write(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
-        let mut buffer: Vec<u8> = Vec::new(); // bytebufferpool.Get()
+impl<I> QueueStore<I> {
+    fn path_of(&self, key: &Key) -> PathBuf {
+        PathBuf::from(&self.directory).join(key.string())
+    }
 
-        // enc := jsoniter.ConfigCompatibleWithStandardLibrary.NewEncoder(buf)
-        for i in 0..items.len() {
-            // Encoder.Encode appends a newline after each value
-            serde_json::to_writer(&mut buffer, &items[i])?;
-            buffer.push(b'\n');
+    // The store refuses new entries once it holds `entry_limit` of them.
+    fn check_room(&self, entries: &HashMap<String, i64>) -> Result<()> {
+        if entries.len() as u64 >= self.entry_limit {
+            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
         }
-
-        let path = PathBuf::from(&self.directory).join(key.string());
-        // TODO(port): file mode 0o770
-        let error = if key.compress {
-            std::fs::write(&path, s2::encode_value(&buffer))
-        } else {
-            std::fs::write(&path, &buffer)
-        };
-
-        buffer.clear();
-        error?;
-
-        // Increment the item count.
-        entries.insert(key.string(), unix_nano(SystemTime::now()));
-
         Ok(())
     }
 
-    // write - writes an item to the directory.
-    pub fn write(&self, entries: &mut HashMap<String, i64>, key: Key, item: &I) -> Result<()> {
-        // Marshals the item.
-        let event_data = serde_json::to_vec(item)?;
-        self.write_bytes(entries, key, &event_data)
+    // A fresh key (new UUID) for an entry of `item_count` items.
+    fn new_key(&self, item_count: i32, compress: bool) -> Key {
+        Key { name: uuid::Uuid::new_v4().to_string(), extension: self.file_ext.clone(), item_count, compress }
     }
 
-    // writeBytes - writes bytes to the directory.
-    pub fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: Key, bytes: &[u8]) -> Result<()> {
-        let path = PathBuf::from(&self.directory).join(key.string());
-
+    // writeBytes - writes bytes to the directory (s2 compressed when the key says so) and registers the entry.
+    fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: &Key, bytes: &[u8]) -> Result<()> {
         // TODO(port): file mode 0o770
-        let error = if key.compress {
-            std::fs::write(&path, s2::encode_value(bytes))
+        if key.compress {
+            std::fs::write(self.path_of(key), s2::encode_value(bytes))?;
         } else {
-            std::fs::write(&path, bytes)
-        };
-
-        error?;
+            std::fs::write(self.path_of(key), bytes)?;
+        }
         // Increment the item count.
         entries.insert(key.string(), unix_nano(SystemTime::now()));
         Ok(())
-    }
-
-    // lockless call
-    pub fn del(&self, entries: &mut HashMap<String, i64>, key: Key) -> Result<()> {
-        let error = std::fs::remove_file(PathBuf::from(&self.directory).join(key.string()));
-
-        // Delete as entry no matter the result
-        entries.remove(&key.string());
-
-        error.map_err(|remove_error| anyhow!(remove_error))
-    }
-
-    // list will read all entries from disk.
-    // Entries are returned sorted by modtime, oldest first.
-    // Underlying entry list in store is *not* updated.
-    pub fn list(&self) -> Result<Vec<std::fs::DirEntry>> {
-        let mut files: Vec<std::fs::DirEntry> = std::fs::read_dir(&self.directory)?.filter_map(std::result::Result::ok).collect();
-
-        // Sort the entries.
-        files.sort_by(|left, right| {
-            let less = |i: &std::fs::DirEntry, j: &std::fs::DirEntry| -> bool {
-                let ii = match i.metadata() {
-                    Ok(ii) => ii,
-                    Err(_) => return false,
-                };
-                let ji = match j.metadata() {
-                    Ok(ji) => ji,
-                    Err(_) => return true,
-                };
-                ii.modified().unwrap_or(SystemTime::UNIX_EPOCH) < ji.modified().unwrap_or(SystemTime::UNIX_EPOCH)
-            };
-            if less(left, right) {
-                std::cmp::Ordering::Less
-            } else if less(right, left) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
-
-        Ok(files)
     }
 }
 
 impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
-    // Open - Creates the directory if not present.
+    // Open - Creates the directory if not present and picks up the entries of an earlier run.
     fn open(&self) -> Result<()> {
         let mut entries = self.entries.write();
 
         // TODO(port): os.MkdirAll mode 0o770
         std::fs::create_dir_all(&self.directory)?;
 
-        let files = self.list()?;
-
-        for file in files {
+        for file in std::fs::read_dir(&self.directory)?.filter_map(std::result::Result::ok) {
             if file.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
-            if let Ok(file_info) = file.metadata() {
-                entries.insert(
-                    file.file_name().to_string_lossy().to_string(),
-                    unix_nano(file_info.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
-                );
-            }
+            // a file whose time cannot be read counts as the oldest
+            let modified = file.metadata().and_then(|file_info| file_info.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+            entries.insert(file.file_name().to_string_lossy().to_string(), unix_nano(modified));
         }
 
         Ok(())
     }
 
-    // Delete - Remove the store directory from disk
-    fn delete(&self) -> Result<()> {
-        Ok(std::fs::remove_dir(&self.directory)?)
-    }
-
     // PutMultiple - puts an item to the store.
     fn put_multiple(&self, items: Vec<I>) -> Result<Key> {
-        // Generate a new UUID for the key.
-        let uid = uuid::Uuid::new_v4();
-
         let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entry_limit {
-            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
+        self.check_room(&entries)?;
+        let key = self.new_key(items.len() as i32, true);
+
+        // One JSON value per line.
+        let mut buffer: Vec<u8> = Vec::new();
+        for item in &items {
+            serde_json::to_writer(&mut buffer, item)?;
+            buffer.push(b'\n');
         }
-        let key = Key {
-            name: uid.to_string(),
-            item_count: items.len() as i32,
-            compress: true,
-            extension: self.file_ext.clone(),
-        };
-        self.multi_write(&mut entries, key.clone(), &items)?;
+        self.write_bytes(&mut entries, &key, &buffer)?;
         Ok(key)
     }
 
     // Put - puts an item to the store.
     fn put(&self, item: I) -> Result<Key> {
         let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entry_limit {
-            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
-        }
-        // Generate a new UUID for the key.
-        let uid = uuid::Uuid::new_v4();
-        let key = Key {
-            name: uid.to_string(),
-            extension: self.file_ext.clone(),
-            item_count: 1,
-            ..Default::default()
-        };
-        self.write(&mut entries, key.clone(), &item)?;
-        Ok(key)
-    }
-
-    // PutRaw - puts the raw bytes to the store
-    fn put_raw(&self, bytes: Vec<u8>) -> Result<Key> {
-        let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entry_limit {
-            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
-        }
-        // Generate a new UUID for the key.
-        let uid = uuid::Uuid::new_v4();
-        let key = Key {
-            name: uid.to_string(),
-            extension: self.file_ext.clone(),
-            ..Default::default()
-        };
-        self.write_bytes(&mut entries, key.clone(), &bytes)?;
+        self.check_room(&entries)?;
+        let key = self.new_key(1, false);
+        self.write_bytes(&mut entries, &key, &serde_json::to_vec(&item)?)?;
         Ok(key)
     }
 
@@ -243,7 +139,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         let guard = self.entries.read();
 
         let res: Result<Vec<u8>> = (|| {
-            let raw = std::fs::read(PathBuf::from(&self.directory).join(key.string()))?;
+            let raw = std::fs::read(self.path_of(key))?;
 
             if raw.is_empty() {
                 return Err(anyhow!(std::io::Error::from(std::io::ErrorKind::NotFound)));
@@ -259,10 +155,11 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         // defer: RUnlock, then on error remove the entry
         drop(guard);
         if let Err(err) = &res
-            && !is_not_exist(err) {
-                // Upon error we remove the entry.
-                let _ = self.delete_key(key);
-            }
+            && !is_not_exist(err)
+        {
+            // Upon error we remove the entry.
+            let _ = self.delete_key(key);
+        }
         res
     }
 
@@ -275,47 +172,27 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     // GetMultiple will read the multi payload file and fetch the items
     fn get_multiple(&self, key: &Key) -> Result<Vec<I>> {
         let raw = self.get_raw(key)?;
-
-        let mut items: Vec<I> = Vec::new();
-        let decoder = serde_json::Deserializer::from_slice(&raw).into_iter::<I>();
-        for item in decoder {
-            let item = item?;
-            items.push(item);
-        }
-
-        Ok(items)
+        Ok(serde_json::Deserializer::from_slice(&raw).into_iter::<I>().collect::<std::result::Result<Vec<I>, _>>()?)
     }
 
-    // Del - Deletes an entry from the store.
+    // Del - Deletes an entry from the store (the entry is forgotten whatever the removal of its file returns).
     fn delete_key(&self, key: &Key) -> Result<()> {
         let mut entries = self.entries.write();
-        self.del(&mut entries, key.clone())
+        let removed = std::fs::remove_file(self.path_of(key));
+        entries.remove(&key.string());
+        Ok(removed?)
     }
 
     // Len returns the entry count.
     fn length(&self) -> i32 {
-        let entries = self.entries.read();
-        let count = entries.len();
-        count as i32
+        self.entries.read().len() as i32
     }
 
-    // List - lists all files registered in the store.
+    // List - lists all files registered in the store, oldest first.
     fn list_all(&self) -> Vec<Key> {
-        let entries_map = self.entries.read();
-
-        let mut entries: Vec<String> = Vec::with_capacity(entries_map.len());
-        for entry in entries_map.keys() {
-            entries.push(entry.clone());
-        }
-
-        // Sort entries...
-        entries.sort_by(|left, right| entries_map[left].cmp(&entries_map[right]));
-
-        let mut keys: Vec<Key> = Vec::new();
-        for i in 0..entries.len() {
-            keys.push(parse_key(&entries[i]));
-        }
-
-        keys
+        let entries = self.entries.read();
+        let mut listed: Vec<(&String, &i64)> = entries.iter().collect();
+        listed.sort_by(|left, right| (left.1, left.0).cmp(&(right.1, right.0)));
+        listed.into_iter().map(|(name, _)| parse_key(name)).collect()
     }
 }

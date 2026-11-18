@@ -1,4 +1,5 @@
 //! The option structs of the object layer and the helper logic they carry.
+use crate::common::{ctx, FakeRWLocker};
 use s3lite_time::Timestamp;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_ports::cmd::engine_vocab::{
@@ -182,6 +183,15 @@ fn transition_options_are_zero_only_when_every_field_is() {
         Box::new(|t| t.restore_expiry = Timestamp::now()),
         Box::new(|t| t.restore_request = Some(Arc::new(Default::default()))),
         Box::new(|t| t.attempt = Some(Arc::new(Default::default()))),
+        Box::new(|t| {
+            let owner_ctx = ctx().child();
+            t.owner = Some(Arc::new(s3lite_ports::cmd::engine_vocab::RestoreOwner::new(
+                Arc::new(FakeRWLocker::default()),
+                Default::default(),
+                owner_ctx.clone(),
+                owner_ctx,
+            )));
+        }),
     ];
     for (i, f) in setters.iter().enumerate() {
         let mut t = TransitionOptions::default();
@@ -253,4 +263,26 @@ fn defaults_of_the_option_structs() {
     assert!(!m.lock_enabled && !m.versioning_enabled && !m.force_create);
     let b = BucketOptions::default();
     assert!(!b.deleted && !b.cached && !b.no_metadata);
+}
+
+#[test]
+fn a_completed_purge_stays_a_purge_and_a_replica_delete_needs_a_replication_request() {
+    let base = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
+    let mut complete = base.clone();
+    complete.delete_replication.version_purge_status_internal = "COMPLETE".to_string();
+    assert!(complete.is_version_purge());
+
+    let mut replica = base.clone();
+    replica.delete_replication.replication_status_internal = "REPLICA".to_string();
+    assert!(!replica.is_version_purge(), "a replica of a delete marker is no purge on its own");
+    replica.replication_request = true;
+    assert!(replica.is_version_purge(), "a request of a replication peer purges the replica");
+
+    let mut each_check = vec![expiry_purge(); 3];
+    each_check[0].check_precond_fn = Some(Arc::new(|_| Box::pin(async { false })));
+    each_check[1].eval_metadata_fn = Some(eval_metadata_fn_sync(|_, _| (Default::default(), None)));
+    each_check[2].eval_retention_bypass_fn = Some(Arc::new(|_, _| Box::pin(async { Ok(()) })));
+    for (index, options) in each_check.into_iter().enumerate() {
+        assert!(reason(options).contains("options of other deletes"), "callback {index}");
+    }
 }

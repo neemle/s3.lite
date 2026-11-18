@@ -26,12 +26,6 @@ pub fn copyright_end_year() -> String {
 // set through ‘buildscripts/gen-ldflags.go’.
 // TODO(port): Go `var`s overridden via ldflags; here plain consts (could be option_env!)
 
-/// GOPATH - GOPATH value at the time of build.
-pub const GOPATH: &str = "";
-
-/// GOROOT - GOROOT value at the time of build.
-pub const GOROOT: &str = "";
-
 /// Version - version time.RFC3339.
 pub const VERSION: &str = "DEVELOPMENT.GOGET";
 

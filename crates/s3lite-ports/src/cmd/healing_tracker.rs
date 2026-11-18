@@ -110,10 +110,7 @@ pub struct HealingTracker {
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
 pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys_dirs: &SysDirs) -> Result<HealingTracker> {
-    if disk.is_none() {
-        return Err(anyhow!("loadHealingTracker: nil drive given"));
-    }
-    let disk = disk.unwrap();
+    let Some(disk) = disk else { return Err(anyhow!("loadHealingTracker: nil drive given")) };
     let disk_id = disk.get_disk_id()?;
     let contents = disk.read_all(ctx, sys_dirs.meta().to_string(),
         path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME])).await?;
@@ -226,12 +223,20 @@ impl HealingTracker {
         let mu = self.mu.clone();
         let _g = mu.write();
         if self.id == "" || self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
-            self.id = self.disk.as_ref().unwrap().get_disk_id().unwrap_or_default();
-            let (pool_idx, set_idx, disk_idx) = self.disk.as_ref().unwrap().get_disk_loc();
+            let disk = self.attached_disk();
+            let id = disk.get_disk_id().unwrap_or_default();
+            let (pool_idx, set_idx, disk_idx) = disk.get_disk_loc();
+            self.id = id;
             (self.pool_index, self.set_index, self.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
         }
     }
 
+
+    // The drive of the tracker (set by `initHealingTracker` / `loadHealingTracker`). A tracker built by hand without a
+    // drive is a contract violation of the caller and panics here.
+    fn attached_disk(&self) -> &Arc<dyn StorageAPI> {
+        self.disk.as_ref().expect("healing tracker without a drive")
+    }
 
     // The system directory of the drive (set by `initHealingTracker` / `loadHealingTracker`, like `disk`).
     pub fn sys_dirs(&self) -> &SysDirs {
@@ -240,7 +245,7 @@ impl HealingTracker {
 
     // delete the tracker on disk.
     pub async fn delete(&self, ctx: &Ctx) -> Result<()> {
-        self.disk.as_ref().unwrap().delete(ctx, self.sys_dirs().meta().to_string(),
+        self.attached_disk().delete(ctx, self.sys_dirs().meta().to_string(),
             path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
             DeleteOptions {
                 recursive: false,
@@ -303,13 +308,8 @@ impl HealingTracker {
     pub fn print_to(&self, writer: &mut dyn std::io::Write) {
         let _g = self.mu.read();
 
-        let bytes = match serde_json::to_vec_pretty(self) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let _ = writer.write_all(error.to_string().as_bytes()); // Go ignores the returned error
-                return;
-            }
-        };
+        // a tracker of strings, numbers and times always serializes
+        let bytes = serde_json::to_vec_pretty(self).unwrap_or_default();
         let _ = writer.write_all(&bytes); // Go ignores the returned error
     }
 

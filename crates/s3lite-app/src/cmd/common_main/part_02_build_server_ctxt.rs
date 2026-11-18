@@ -216,7 +216,7 @@ pub(crate) fn run_dns_cache(ctx: &StartArgs) {
     });
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct EnvKV {
     pub key: String,
     pub value: String,
@@ -317,3 +317,6 @@ pub(crate) fn srv_environ_from_file(env_config_file: &str) -> Result<Vec<EnvKV>>
     }
     Ok(ekvs)
 }
+
+#[cfg(test)]
+mod tests;

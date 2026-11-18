@@ -252,12 +252,14 @@ pub fn set_req_info(ctx: &Ctx, request: impl Into<Arc<ReqInfo>>) -> Ctx {
     ctx.with_value(request)
 }
 
-// GetReqInfo returns ReqInfo if set.
+// The ReqInfo of the context; a context without one carries an empty value (the entry then logs as `SYSTEM`).
+pub(crate) fn request_info(ctx: &Ctx) -> Arc<ReqInfo> {
+    ctx.value::<Arc<ReqInfo>>().unwrap_or_default()
+}
+
+// GetReqInfo returns the ReqInfo of the context: always `Some` (Go's nil check stays valid for the callers).
 pub fn get_req_info(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
-    match ctx.value::<Arc<ReqInfo>>() {
-        Some(info) => Some(info),
-        None => Some(Arc::new(ReqInfo::default())),
-    }
+    Some(request_info(ctx))
 }
 
 /// Go `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the

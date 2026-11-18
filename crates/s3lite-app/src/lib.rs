@@ -19,7 +19,10 @@ pub fn main() {
     // thread of the runtime so that Handle::current() is available to it.
     let _guard = runtime.enter();
     runtime.block_on(async move {
-        tokio::task::spawn_blocking(move || cmd::main(app, args)).await.expect("s3lite::cmd::Main panicked");
+        let status = tokio::task::spawn_blocking(move || cmd::main(app, &args)).await.expect("s3lite::cmd::Main panicked");
+        if status != 0 {
+            std::process::exit(status);
+        }
     });
 }
 

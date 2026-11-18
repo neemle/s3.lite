@@ -1,0 +1,160 @@
+use super::*;
+
+fn args(text: &str) -> Vec<String> {
+    std::iter::once("s3lite").chain(text.split_whitespace()).map(String::from).collect()
+}
+
+// The environment is process wide: every parse sees the variables the environment test sets.
+fn locked_parse(text: &str) -> Result<Option<Cli>, clap::Error> {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    parse("s3lite", &args(text))
+}
+
+fn parsed(text: &str) -> Cli {
+    locked_parse(text).expect("parses").expect("not a help text")
+}
+
+fn server(text: &str) -> ServerArgs {
+    match parsed(text).command {
+        Some(Commands::Server(text)) => text,
+        other => panic!("not the server command: {other:?}"),
+    }
+}
+
+#[test]
+fn the_default_address_is_the_server_port() {
+    assert_eq!(DEFAULT_ADDRESS, format!(":{}", s3lite_api::cmd::GLOBAL_SRV_DEFAULT_PORT));
+}
+
+#[test]
+fn the_server_command_takes_flags_before_and_after_the_drives() {
+    let server_args = server("server /data --address :9100");
+    assert_eq!((server_args.dirs, server_args.address), (vec!["/data".to_string()], ":9100".to_string()));
+    let server_args = server("server --address :9100 /data1 /data2");
+    assert_eq!((server_args.dirs, server_args.address), (vec!["/data1".to_string(), "/data2".to_string()], ":9100".to_string()));
+    assert_eq!(server("server /d").address, ":9000");
+}
+
+#[test]
+fn global_flags_work_before_and_after_the_command() {
+    for line in ["--certs-dir /c --json server /d", "server /d --certs-dir /c --json", "-S /c --json server /d"] {
+        let cli = parsed(line);
+        assert_eq!(cli.global.certs_dir.as_deref(), Some("/c"), "{line}");
+        assert!(cli.global.json && !cli.global.quiet, "{line}");
+    }
+    assert_eq!(parsed("server /d -C /legacy").global.config_dir.as_deref(), Some("/legacy"));
+    assert!(parsed("server /d --no-compat").global.no_compat);
+}
+
+#[test]
+fn the_help_and_version_flags_exist() {
+    assert!(parsed("-v").version && parsed("--version").version);
+    assert!(locked_parse("--help").unwrap().is_none());
+    assert!(locked_parse("server -h").unwrap().is_none());
+}
+
+#[test]
+fn durations_use_the_go_syntax_and_sizes_are_plain_numbers() {
+    let server_args = server("server /d --idle-timeout 1m30s --conn-user-timeout=250ms --send-buf-size 1024");
+    assert_eq!(server_args.idle_timeout, Some(Duration::from_secs(90)));
+    assert_eq!(server_args.conn_user_timeout, Some(Duration::from_millis(250)));
+    assert_eq!(server_args.send_buf_size, Some(1024));
+    assert!(locked_parse("server /d --idle-timeout soon").is_err());
+}
+
+#[test]
+fn start_args_carry_the_defaults_of_the_server() {
+    let start_args = StartArgs::server(&GlobalArgs::default(), server("server /d"));
+    assert_eq!((start_args.address.as_str(), start_args.dirs.len(), start_args.log_size, start_args.send_buf_size), (":9000", 1, 10 * 4 * 1024 * 1024, 4 * 1024 * 1024));
+    assert_eq!(start_args.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
+    assert_eq!(start_args.dns_cache_ttl, Duration::ZERO, "zero selects the default of runDNSCache");
+    assert!(start_args.memlimit.is_none() && start_args.config_dir.is_none() && start_args.log_prefix.is_none());
+}
+
+#[test]
+fn a_misspelled_command_is_an_external_command_and_a_bare_call_has_none() {
+    match parsed("serve /d").command {
+        Some(Commands::External(arguments)) => assert_eq!(arguments, vec!["serve", "/d"]),
+        other => panic!("{other:?}"),
+    }
+    assert!(parsed("").command.is_none());
+    assert!(locked_parse("--no-such-flag server").is_err());
+}
+
+#[test]
+fn the_healthcheck_command_has_its_own_flags_and_the_check_argument() {
+    match parsed("healthcheck --address :9010 --maintenance --timeout 3s cluster --json").command {
+        Some(Commands::Healthcheck(healthcheck)) => {
+            assert_eq!((healthcheck.address.as_str(), healthcheck.maintenance, healthcheck.timeout, healthcheck.check), (":9010", true, Some(Duration::from_secs(3)), vec!["cluster".to_string()]));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_CONN_USER_TIMEOUT"]);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ADDRESS", ":9200") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_LOG_COMPRESS", "true") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_IDLE_TIMEOUT", "45s") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_CONN_USER_TIMEOUT", "") };
+    let parsed = parse("s3lite", &args("server /d")).expect("parses").expect("not a help text");
+    let server_args = match parsed.command {
+        Some(Commands::Server(server_args)) => server_args,
+        other => panic!("not the server command: {other:?}"),
+    };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("S3LITE_ADDRESS") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("S3LITE_LOG_COMPRESS") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("S3LITE_IDLE_TIMEOUT") };
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("S3LITE_CONN_USER_TIMEOUT") };
+    assert_eq!((server_args.address.as_str(), server_args.log_compress, server_args.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
+    assert_eq!(server_args.conn_user_timeout, None, "an empty variable is not a duration");
+}
+
+fn server_address() -> String {
+    match parse("s3lite", &args("server /d")).expect("parses").expect("not a help text").command {
+        Some(Commands::Server(server_args)) => server_args.address,
+        other => panic!("not the server command: {other:?}"),
+    }
+}
+
+#[test]
+fn a_legacy_spelling_of_the_variable_feeds_the_flag_and_the_primary_one_wins() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "MINIO_ADDRESS", "SILO_ADDRESS"]);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("SILO_ADDRESS", ":9300") };
+    assert_eq!(server_address(), ":9300", "the oldest spelling works");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("MINIO_ADDRESS", ":9301") };
+    assert_eq!(server_address(), ":9301", "the upstream spelling beats the oldest one");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ADDRESS", ":9302") };
+    assert_eq!(server_address(), ":9302", "the primary spelling wins");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ADDRESS", "") };
+    assert_eq!(server_address(), ":9301", "an empty primary value does not shadow a legacy one");
+}
+
+// Removes the variables of the environment test, also when it fails.
+struct UnsetOnDrop<const N: usize>([&'static str; N]);
+
+impl<const N: usize> Drop for UnsetOnDrop<N> {
+    fn drop(&mut self) {
+        for name in self.0 {
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::remove_var(name) };
+        }
+    }
+}
+
+static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

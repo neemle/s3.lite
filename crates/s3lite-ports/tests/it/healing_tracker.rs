@@ -204,3 +204,43 @@ async fn load_reports_a_missing_drive_a_missing_file_and_a_corrupt_file() {
     d.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![0xc1, 0x00, 0x01]);
     assert!(load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.is_err(), "garbage is an error, not a default tracker");
 }
+
+#[test]
+fn a_tracker_built_by_hand_without_a_drive_or_a_system_directory_panics_where_it_needs_them() {
+    // the contract of the crate documentation: `init_healing_tracker` and `load_healing_tracker` set both
+    let mut tracker = new_healing_tracker();
+    let message = s3lite_testkit::catch_panic(|| tracker.update_prepare()).unwrap_err();
+    assert_eq!(message, "healing tracker without a drive");
+    let message = s3lite_testkit::catch_panic(|| tracker.sys_dirs().meta().to_string()).unwrap_err();
+    assert_eq!(message, "healing tracker without a system directory");
+    // a tracker that knows its place does not look at the drive
+    let mut placed = new_healing_tracker();
+    (placed.id, placed.pool_index, placed.set_index, placed.disk_index) = ("id".to_string(), 0, 1, 2);
+    placed.update_prepare();
+    assert_eq!(placed.id, "id");
+}
+
+#[tokio::test]
+async fn deleting_a_tracker_without_a_drive_panics_with_the_contract_message() {
+    use futures::FutureExt;
+    let tracker = new_healing_tracker();
+    let outcome = std::panic::AssertUnwindSafe(tracker.delete(&ctx())).catch_unwind().await;
+    let payload = outcome.unwrap_err();
+    assert_eq!(s3lite_testkit::panic_message(&*payload), "healing tracker without a drive");
+}
+
+#[test]
+fn each_missing_part_of_the_identity_makes_update_prepare_ask_the_drive() {
+    for broken in 0..3 {
+        let mut tracker = init_healing_tracker(drive(), "heal-1", &sys());
+        tracker.id = "kept".to_string();
+        match broken {
+            0 => tracker.pool_index = -1,
+            1 => tracker.set_index = -1,
+            _ => tracker.disk_index = -1,
+        }
+        tracker.update_prepare();
+        assert_eq!(tracker.id, "drive-1", "case {broken}: the identity is read again");
+        assert_eq!((tracker.pool_index, tracker.set_index, tracker.disk_index), (0, 1, 2), "case {broken}");
+    }
+}

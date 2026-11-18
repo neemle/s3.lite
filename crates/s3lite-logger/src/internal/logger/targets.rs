@@ -47,7 +47,7 @@ impl TargetsList {
     pub fn contains(&self, target: &Arc<dyn Target>) -> bool {
         let list = self.mu.read();
 
-        Self::index_of(&list, target) >= 0
+        Self::holds(&list, target)
     }
 
     // addIfAbsent appends t unless it is already registered.
@@ -55,21 +55,16 @@ impl TargetsList {
     pub fn add_if_absent(&self, target: Arc<dyn Target>) -> bool {
         let mut list = self.mu.write();
 
-        if Self::index_of(&list, &target) >= 0 {
+        if Self::holds(&list, &target) {
             return false;
         }
         list.push(target);
         true
     }
 
-    // indexOf must be called with tl.mu held.
-    pub fn index_of(list: &Vec<Arc<dyn Target>>, target: &Arc<dyn Target>) -> isize {
-        for (i, existing) in list.iter().enumerate() {
-            if Arc::ptr_eq(existing, target) {
-                return i as isize;
-            }
-        }
-        -1
+    // Whether `list` holds this very target (identity, not equality); must be called with tl.mu held.
+    fn holds(list: &[Arc<dyn Target>], target: &Arc<dyn Target>) -> bool {
+        list.iter().any(|existing| Arc::ptr_eq(existing, target))
     }
 
     pub fn set(&self, tgts: Vec<Arc<dyn Target>>) {
@@ -105,29 +100,21 @@ pub fn audit_targets() -> Vec<Arc<dyn Target>> {
 
 // CurrentStats returns the current statistics.
 pub fn current_stats() -> HashMap<String, types::TargetStats> {
-    let sys = system_targets();
-    let audit = audit_targets();
-    let mut res: HashMap<String, types::TargetStats> = HashMap::with_capacity(sys.len() + audit.len());
-    let mut count: HashMap<String, i64> = HashMap::with_capacity(sys.len() + audit.len());
+    let mut stats: HashMap<String, types::TargetStats> = HashMap::new();
+    // how many targets of each type came before (the second HTTP target of the system list is `sys_http_1`)
+    let mut counts: HashMap<String, i64> = HashMap::new();
 
     // Add system and audit.
-    for target in sys.iter() {
-        let mut key = target.type_().string().to_lowercase();
-        let n = *count.get(&key).unwrap_or(&0);
-        *count.entry(key.clone()).or_insert(0) += 1;
-        key = format!("sys_{key}_{n}");
-        res.insert(key, target.stats());
+    for (prefix, targets) in [("sys", system_targets()), ("audit", audit_targets())] {
+        for target in targets {
+            let type_name = target.type_().string().to_lowercase();
+            let number = counts.entry(type_name.clone()).or_insert(0);
+            stats.insert(format!("{prefix}_{type_name}_{number}"), target.stats());
+            *number += 1;
+        }
     }
 
-    for target in audit.iter() {
-        let mut key = target.type_().string().to_lowercase();
-        let n = *count.get(&key).unwrap_or(&0);
-        *count.entry(key.clone()).or_insert(0) += 1;
-        key = format!("audit_{key}_{n}");
-        res.insert(key, target.stats());
-    }
-
-    res
+    stats
 }
 
 // AddSystemTarget adds a new logger target to the

@@ -56,10 +56,8 @@ fn the_list_helpers_compare_targets_by_identity() {
     assert!(!list.add_if_absent(a.clone()));
     assert!(list.add_if_absent(b.clone()), "an equal-looking but different target is another target");
     assert!(list.contains(&a) && list.contains(&b));
-    assert_eq!(logger::TargetsList::index_of(&list.get(), &b), 1);
     list.set(vec![b.clone()]);
     assert!(!list.contains(&a));
-    assert_eq!(logger::TargetsList::index_of(&list.get(), &a), -1);
 }
 
 #[test]

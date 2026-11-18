@@ -86,3 +86,6 @@ pub(crate) fn config_common_to_srv_ctx(cf: config::ServerConfigCommon, ctxt: &mu
         ctxt.certs_dir_set = true;
     }
 }
+
+#[cfg(test)]
+mod tests;

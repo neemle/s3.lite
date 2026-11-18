@@ -261,3 +261,6 @@ pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dy
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

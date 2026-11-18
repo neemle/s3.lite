@@ -182,7 +182,9 @@ fn log_if_not_skips_the_listed_error_targets() {
     system(&[&sink]);
     logger::log_if_not(&ctx(), "s", Some(&anyhow!("other")), &[&Gone]);
     logger::log_if_not(&ctx(), "s", None, &[&Gone]);
-    assert_eq!(sink.logs.lock().len(), 1);
+    logger::log_if_not(&ctx(), "s", Some(&anyhow::Error::new(Gone)), &[&Gone]);
+    logger::log_if_not(&ctx(), "s", Some(&anyhow!("context canceled")), &[&Gone]);
+    assert_eq!(sink.logs.lock().len(), 1, "only the error that is neither ignored nor listed is logged");
 }
 
 #[test]
@@ -197,4 +199,49 @@ fn critical_if_logs_and_then_panics_with_err_critical() {
     assert!(payload.downcast_ref::<logger::ErrCriticalT>().is_some(), "the payload is ErrCritical");
     assert_eq!(sink.logs.lock().len(), 1);
     assert_eq!(catch_panic(|| logger::critical_if(&ctx(), anyhow!("x"), &[])), Err("non-string panic payload".to_string()));
+}
+
+#[test]
+fn every_shape_of_optional_error_is_accepted_and_only_a_present_error_is_logged() {
+    let _e = env();
+    let sink = MemSink::http("h1");
+    system(&[&sink]);
+    let error = anyhow!("shape");
+    logger::log_if(&ctx(), "s", &error, &[]);
+    logger::log_if(&ctx(), "s", Some(&error), &[]);
+    logger::log_if(&ctx(), "s", Some(anyhow!("owned option")), &[]);
+    logger::log_if(&ctx(), "s", None::<anyhow::Error>, &[]);
+    logger::log_if(&ctx(), "s", Err::<(), _>(anyhow!("result error")), &[]);
+    logger::log_if(&ctx(), "s", Ok::<(), anyhow::Error>(()), &[]);
+    assert_eq!(sink.logs.lock().len(), 4);
+}
+
+#[test]
+fn the_objects_of_the_request_are_part_of_the_entry_arguments() {
+    let _e = env();
+    let sink = MemSink::http("h1");
+    system(&[&sink]);
+    let request = logger::ReqInfo {
+        objects: vec![logger::ObjectVersion { object_name: "a".into(), version_id: "v1".into() }],
+        ..new_req_info(&RequestOrigin { api: "DeleteMultipleObjects", ..Default::default() }, "photos", "")
+    };
+    logger::log_if(&set_req_info(&ctx(), request), "api", anyhow!("failed"), &[]);
+    let logs = sink.logs.lock();
+    let args = logs[0].api.as_ref().unwrap().args.as_ref().unwrap();
+    assert_eq!(args.objects.iter().map(|o| (o.object_name.as_str(), o.version_id.as_str())).collect::<Vec<_>>(), [("a", "v1")]);
+}
+
+#[test]
+fn disabled_logging_silences_the_console_target_too() {
+    let _e = env();
+    let console = MemSink::console();
+    *logger::CONSOLE_TGT.write() = Some(console.clone());
+    logger::DISABLE_LOG.store(true, Ordering::SeqCst);
+    logger::log_once_console_if(&ctx(), "s", anyhow!("quiet"), "id", &[]);
+    assert!(console.logs.lock().is_empty());
+}
+
+#[test]
+fn the_default_error_format_is_the_intro_and_the_error() {
+    assert_eq!(logger::default_error_format("starting", &anyhow!("no disk"), true), "msg: starting\n err:no disk");
 }

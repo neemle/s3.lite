@@ -36,6 +36,6 @@ fn log_once_if_logs_one_entry_per_id_and_error() {
         subsys_log_once_if(&ctx(), Subsys::BOOTSTRAP, anyhow!("peer down"), "boot-1", &[]);
     }
     assert_eq!(sink.logs.lock().len(), 1);
-    assert_eq!(logger::LOG_ONCE.id_map.lock()["boot-1"].count, 3);
+    assert_eq!(logger::LOG_ONCE.id_map.lock()["boot-1"], "peer down");
     assert_eq!(sink.logs.lock()[0].api.as_ref().unwrap().name, "SYSTEM.bootstrap");
 }

@@ -105,13 +105,13 @@ fn the_status_text_is_the_one_go_prints() {
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);
     let (request, response) = (request_headers(), HeaderMap::new());
-    for code in [200_u16, 413, 416, 499] {
+    for code in [200_u16, 413, 414, 416, 499] {
         let info = ResponseInfo { status_code: code, ..response_info().unwrap() };
         logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), Some(info));
     }
     let a = sink.audits.lock();
     let texts: Vec<&str> = a.iter().map(|e| e.api.status.as_str()).collect();
-    assert_eq!(texts, ["OK", "Request Entity Too Large", "Requested Range Not Satisfiable", ""]);
+    assert_eq!(texts, ["OK", "Request Entity Too Large", "Request URI Too Long", "Requested Range Not Satisfiable", ""]);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn audit_log_without_a_call_sends_the_context_entry() {
     let a = sink.audits.lock();
     assert_eq!((a[0].version.as_str(), a[0].deployment_id.as_str()), ("1", "dep-9"), "the default entry takes the hook's deployment ID");
     assert_eq!((a[1].deployment_id.as_str(), a[1].event.as_str()), ("custom", "internal"));
-    assert_eq!(logger::get_audit_entry(&c).unwrap().event, "internal");
+    assert_eq!(logger::get_audit_entry(&c).event, "internal");
 }
 
 #[test]
@@ -182,4 +182,36 @@ fn a_failing_audit_target_is_reported_once_on_the_system_targets() {
     let msgs = sys.messages();
     assert_eq!(msgs.len(), 1, "LogOnce de-duplicates the repeated failure: {msgs:?}");
     assert!(msgs[0].contains("Unable to send audit event(s) to the target `audit`"));
+}
+
+#[test]
+fn a_reply_without_a_first_byte_time_leaves_the_time_to_first_byte_empty() {
+    let _e = env();
+    let sink = MemSink::http("audit");
+    audit_targets(&[&sink]);
+    let (request, response) = (request_headers(), HeaderMap::new());
+    let info = ResponseInfo { ttfb: Duration::ZERO, ..response_info().unwrap() };
+    logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), Some(info));
+    let a = sink.audits.lock();
+    assert_eq!((a[0].api.time_to_first_byte.as_str(), a[0].api.time_to_first_byte_in_ns.as_str()), ("", ""));
+    assert!(a[0].api.time_to_response.ends_with("ns"));
+}
+
+#[test]
+fn the_objects_of_a_multi_object_request_are_listed_in_the_entry() {
+    let _e = env();
+    let sink = MemSink::http("audit");
+    audit_targets(&[&sink]);
+    let request_info = logger::ReqInfo {
+        objects: vec![
+            logger::ObjectVersion { object_name: "a".into(), version_id: "v1".into() },
+            logger::ObjectVersion { object_name: "b".into(), version_id: String::new() },
+        ],
+        ..new_req_info(&RequestOrigin { api: "DeleteMultipleObjects", ..Default::default() }, "photos", "")
+    };
+    let (request, response) = (request_headers(), HeaderMap::new());
+    logger::audit_log_with(&set_req_info(&ctx(), request_info), Some(&call(&request, &response)), (HashMap::new(), &[]), None);
+    let a = sink.audits.lock();
+    let objects: Vec<(&str, &str)> = a[0].api.objects.iter().map(|o| (o.object_name.as_str(), o.version_id.as_str())).collect();
+    assert_eq!(objects, [("a", "v1"), ("b", "")]);
 }

@@ -178,3 +178,6 @@ pub(crate) fn print_event_notifiers(app: App) {
 
     logger::startup(&(arn_msg + "\n"), &[]);
 }
+
+#[cfg(test)]
+mod tests;

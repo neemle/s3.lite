@@ -1,9 +1,15 @@
 //! The `ObjectLayer` contract through the blanket forwarding impls (`Arc<T>`, `&T`) and the `GetObject` adapter.
 use crate::common::*;
 use s3lite_ports::cmd::object_api_interface::{
-    BucketOptions, DeleteBucketOptions, get_object, GetObjectTarget, MakeBucketOptions, ObjectOptions,
+    BucketOptions, DeleteBucketOptions, get_object, GetObjectTarget, MakeBucketOptions, ObjectOptions, WalkOptions,
 };
-use s3lite_ports::ports::object::{ListObjectsArgs, ObjectLayer, ObjectRef};
+use s3lite_ports::ports::object::{
+    BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage,
+    ReadRequest, UploadRef,
+};
+use s3lite_admin_types as admin_types;
+use s3lite_types::reloc::erasure::HealObjectFn;
+use s3lite_types::reloc::readers::PutObjReader;
 use std::sync::Arc;
 
 /// Drives a fixed sequence of calls through whatever `ObjectLayer` it is given and returns what came back.
@@ -41,6 +47,75 @@ async fn exercise<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
         .map(|e| e.to_string());
     out.push(format!("unsupported={}", unsupported.unwrap()));
     l.shutdown(&c).await.unwrap();
+    out.extend(exercise_remaining(l).await);
+    out
+}
+
+fn outcome<T>(name: &str, result: anyhow::Result<T>) -> String {
+    match result {
+        Ok(_) => format!("{name}: ok"),
+        Err(error) => format!("{name}: {error}"),
+    }
+}
+
+fn copy_spec() -> CopySpec<'static> {
+    CopySpec {
+        src_bucket: "src",
+        src_object: "a",
+        dst_bucket: "dst",
+        dst_object: "b",
+        src_info: Default::default(),
+        src_opts: ObjectOptions::default(),
+        dst_opts: ObjectOptions::default(),
+    }
+}
+
+fn put_reader() -> PutObjReader {
+    PutObjReader { reader: None, raw_reader: None, checksum_reader: None, seal_md5_fn: None }
+}
+
+/// Calls every method of the port that `exercise` leaves out. The double answers them with `unsupported`, so what
+/// comes back is the proof that the call reached the inner layer and its answer travelled back unchanged.
+async fn exercise_remaining<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
+    let c = ctx();
+    let opts = ObjectOptions::default;
+    let object = ObjectRef::new("photos", "a.jpg");
+    let upload = UploadRef::new("photos", "a.jpg", "up-1");
+    let mut out = Vec::new();
+    out.push(outcome("lock_objects", l.lock_objects(&c, &[]).await));
+    out.push(outcome("prepare_copy_object", l.prepare_copy_object(&c, copy_spec()).await));
+    let (updates, _updates_rx) = tokio::sync::mpsc::channel(1);
+    out.push(outcome("ns_scanner", l.ns_scanner(&c, updates, 1, admin_types::HealScanMode(0)).await));
+    let (results, _results_rx) = tokio::sync::mpsc::channel(1);
+    out.push(outcome("walk", l.walk(&c, BucketPrefix::new("photos", ""), results, WalkOptions::default()).await));
+    out.push(outcome("list_objects_v2", l.list_objects_v2(&c, ListObjectsV2Args { bucket: "photos", prefix: "", continuation_token: "", delimiter: "/", max_keys: 10, fetch_owner: false, start_after: "" }).await));
+    out.push(outcome("list_object_versions", l.list_object_versions(&c, ListVersionsArgs { bucket: "photos", prefix: "", marker: "", version_marker: "", delimiter: "/", max_keys: 10 }).await));
+    out.push(outcome("get_object_n_info", l.get_object_n_info(&c, object, ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, opts()).await));
+    out.push(outcome("put_object", l.put_object(&c, object, put_reader(), opts()).await));
+    out.push(outcome("copy_object", l.copy_object(&c, copy_spec()).await));
+    out.push(outcome("transition_object", l.transition_object(&c, "photos", "a.jpg", opts()).await));
+    out.push(outcome("restore_transitioned_object", l.restore_transitioned_object(&c, "photos", "a.jpg", opts()).await));
+    out.push(outcome("restore_request", l.restore_request(&c, object, opts(), Default::default()).await));
+    out.push(outcome("list_multipart_uploads", l.list_multipart_uploads(&c, ListUploadsArgs { bucket: "photos", prefix: "", key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await));
+    out.push(outcome("new_multipart_upload", l.new_multipart_upload(&c, "photos", "a.jpg", opts()).await));
+    out.push(outcome("copy_object_part", l.copy_object_part(&c, CopyPartSpec { copy: copy_spec(), upload_id: "up-1", part_id: 1, start_offset: 0, length: 1 }).await));
+    out.push(outcome("put_object_part", l.put_object_part(&c, PartRef { upload, part_id: 1 }, put_reader(), opts()).await));
+    out.push(outcome("get_multipart_info", l.get_multipart_info(&c, upload, opts()).await));
+    out.push(outcome("list_object_parts", l.list_object_parts(&c, upload, PartsPage { part_number_marker: 0, max_parts: 10 }, opts()).await));
+    out.push(outcome("abort_multipart_upload", l.abort_multipart_upload(&c, upload, opts()).await));
+    out.push(outcome("complete_multipart_upload", l.complete_multipart_upload(&c, upload, vec![Default::default()], opts()).await));
+    out.push(outcome("heal_format", l.heal_format(&c, true).await));
+    out.push(outcome("heal_bucket", l.heal_bucket(&c, "photos", Default::default()).await));
+    let heal_object: HealObjectFn = Arc::new(|_, _, _, _| Box::pin(async { Ok(()) }));
+    out.push(outcome("heal_objects", l.heal_objects(&c, BucketPrefix::new("photos", ""), Default::default(), heal_object).await));
+    out.push(outcome("check_abandoned_parts", l.check_abandoned_parts(&c, "photos", "a.jpg", Default::default()).await));
+    out.push(outcome("put_object_metadata", l.put_object_metadata(&c, "photos", "a.jpg", opts()).await));
+    out.push(outcome("decom_tiered_object", l.decom_tiered_object(&c, object, Default::default(), opts()).await));
+    out.push(outcome("put_object_tags", l.put_object_tags(&c, object, "k=v", opts()).await));
+    out.push(outcome("get_object_tags", l.get_object_tags(&c, "photos", "a.jpg", opts()).await));
+    out.push(outcome("delete_object_tags", l.delete_object_tags(&c, "photos", "a.jpg", opts()).await));
+    out.push(format!("sys_dirs={}", l.sys_dirs().meta()));
+    out.push(format!("as_any_is_the_fake={}", l.as_any().is::<FakeObjectLayer>()));
     out
 }
 
@@ -71,7 +146,7 @@ async fn forwarding_impls_reach_the_inner_layer_with_the_same_arguments_and_resu
     assert!(calls.contains(&"GetDisks 1 2".to_string()));
     assert!(calls.contains(&"NewNSLock photos x,y".to_string()));
     assert!(calls.contains(&"DeleteBucket photos force=true".to_string()));
-    assert_eq!(calls.last().unwrap(), "Shutdown");
+    assert!(calls.contains(&"Shutdown".to_string()));
     assert!(direct_out.contains(&"delete_marker=true".to_string()));
     assert!(direct_out.contains(&"deleted=2 errs=0".to_string()));
     assert!(direct_out.iter().any(|l| l.starts_with("unsupported=fake: ListObjects")));
@@ -137,4 +212,31 @@ async fn get_object_passes_a_layer_error_through() {
     let error = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "missing", start_offset: 0, length: 1, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap_err();
     assert_eq!(error.to_string(), "object not found");
     assert!(sink.is_empty(), "no partial output when the layer fails");
+}
+
+#[tokio::test]
+async fn get_object_reports_a_reader_that_fails_and_still_releases_it() {
+    let layer = FakeObjectLayer::default();
+    layer.read_fails.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut sink: Vec<u8> = Vec::new();
+    let error = get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", start_offset: 0, length: 3, etag: "" }, &mut sink, ObjectOptions::default()).await.unwrap_err();
+    assert!(error.to_string().contains("disk read failed"), "{error}");
+    assert_eq!(layer.closed.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_etag_that_is_no_header_value_is_left_out_of_the_request() {
+    let layer = FakeObjectLayer::default();
+    let mut sink: Vec<u8> = Vec::new();
+    get_object(&ctx(), &layer, GetObjectTarget { bucket: "b", object: "o", start_offset: 0, length: 0, etag: "line
+break" }, &mut sink, ObjectOptions::default()).await.unwrap();
+    assert_eq!(layer.calls(), vec!["GetObjectNInfo b/o etag= range=0-0".to_string()]);
+}
+
+#[test]
+fn the_retention_bypass_callback_is_kept_in_the_options() {
+    let mut options = ObjectOptions::default();
+    assert!(options.eval_retention_bypass_fn.is_none());
+    options.set_eval_retention_bypass_fn(Arc::new(|_, _| Box::pin(async { Ok(()) })));
+    assert!(options.eval_retention_bypass_fn.is_some());
 }

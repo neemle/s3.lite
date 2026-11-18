@@ -13,6 +13,18 @@ pub const TARGET_CONSOLE: TargetType = TargetType(1);
 pub const TARGET_HTTP: TargetType = TargetType(2);
 pub const TARGET_KAFKA: TargetType = TargetType(3);
 
+impl TargetType {
+    // The name of the type without the `Target` prefix (Go's stringer output); unknown values print their number.
+    pub fn string(&self) -> String {
+        match *self {
+            TARGET_CONSOLE => "Console".to_string(),
+            TARGET_HTTP => "HTTP".to_string(),
+            TARGET_KAFKA => "Kafka".to_string(),
+            TargetType(unknown) => format!("TargetType({unknown})"),
+        }
+    }
+}
+
 // TargetStats contains statistics for a target.
 #[derive(Debug, Clone, Default)]
 pub struct TargetStats {

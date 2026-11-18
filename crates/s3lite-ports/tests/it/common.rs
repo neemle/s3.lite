@@ -263,6 +263,17 @@ pub struct FakeObjectLayer {
     pub last_opts: Mutex<Option<ObjectOptions>>,
     pub get_error: Mutex<Option<String>>,
     pub closed: Arc<std::sync::atomic::AtomicUsize>,
+    /// The reader of `get_object_n_info` fails on its first read.
+    pub read_fails: std::sync::atomic::AtomicBool,
+}
+
+/// A reader that never delivers a byte.
+pub struct BrokenReader;
+
+impl AsyncRead for BrokenReader {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, _: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "disk read failed")))
+    }
 }
 
 impl FakeObjectLayer {
@@ -349,7 +360,7 @@ impl ObjectLayer for FakeObjectLayer {
         }
         let slice = self.body.lock().unwrap().clone();
         Ok(GetObjectReader {
-            reader: Box::new(std::io::Cursor::new(slice)),
+            reader: if self.read_fails.load(std::sync::atomic::Ordering::SeqCst) { Box::new(BrokenReader) } else { Box::new(std::io::Cursor::new(slice)) },
             obj_info: ObjectInfo { bucket: obj.bucket.to_string(), name: obj.object.to_string(), ..Default::default() },
             clean_up_fns: {
                 let closed = self.closed.clone();

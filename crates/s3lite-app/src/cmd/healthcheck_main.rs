@@ -142,7 +142,7 @@ fn net_join_host_port(host: &str, port: &str) -> String {
 // probeHealth performs one bounded, strictly anonymous GET against the
 // health endpoint for check. Anonymity is load-bearing: a credentialed
 // request is rejected by the reserved-path guard instead of answered.
-pub fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Duration) -> HealthcheckResult {
+pub async fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Duration) -> HealthcheckResult {
     let mut res = HealthcheckResult { check: check.to_string(), ..Default::default() };
 
     let mut probe_url = base_url.to_string() + HEALTH_CHECK_PATH_PREFIX + HEALTHCHECK_CHECKS.get(check).map(std::string::String::as_str).unwrap_or("");
@@ -167,8 +167,7 @@ pub fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Dur
     };
 
     // ctx, cancel := context.WithTimeout(context.Background(), timeout) -> client timeout above
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    rt.block_on(fetch_probe(&client, &probe_url, &mut res));
+    fetch_probe(&client, &probe_url, &mut res).await;
     res
 }
 
@@ -211,57 +210,78 @@ pub(crate) fn healthcheck_certs_dir(app: App, global: &GlobalArgs) -> String {
     app.rt.default_certs_dir.get_value()
 }
 
-// healthcheckFail reports a failure of the command line and exits.
-fn healthcheck_fail(message: &str) -> ! {
-    eprint!("healthcheck: {message}\n");
-    std::process::exit(1);
+// healthcheckFail reports a failure of the command line; the command ends with status 1.
+fn healthcheck_fail(message: &str) -> i32 {
+    eprintln!("healthcheck: {message}");
+    1
 }
 
-// healthcheckCheckName is the check the command line selects; an invalid command line stops the command.
-fn healthcheck_check_name(args: &HealthcheckArgs) -> String {
+// healthcheckCheckName is the check the command line selects; the error is the message of an invalid command line.
+fn healthcheck_check_name(args: &HealthcheckArgs) -> std::result::Result<String, String> {
     if args.check.len() > 1 {
-        healthcheck_fail("too many arguments, expected at most one CHECK");
+        return Err("too many arguments, expected at most one CHECK".to_string());
     }
     let check = args.check.first().cloned().unwrap_or_else(|| "live".to_string());
     if !HEALTHCHECK_CHECKS.contains_key(&check) {
-        healthcheck_fail(&format!("unknown check {check:?}, expected one of: live, ready, cluster, cluster-read"));
+        return Err(format!("unknown check {check:?}, expected one of: live, ready, cluster, cluster-read"));
     }
     if args.maintenance && check != "cluster" {
-        healthcheck_fail("--maintenance applies to the cluster check only");
+        return Err("--maintenance applies to the cluster check only".to_string());
     }
-    check
+    Ok(check)
 }
 
-pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
-    let check = healthcheck_check_name(args);
+/// Runs `s3lite healthcheck` and returns the exit status of the command: 0 for a healthy server, else 1.
+pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &HealthcheckArgs) -> i32 {
+    let check = match healthcheck_check_name(args) {
+        Ok(check) => check,
+        Err(message) => return healthcheck_fail(&message),
+    };
 
     let timeout = args.timeout.unwrap_or(if check.starts_with("cluster") { HEALTHCHECK_CLUSTER_TIMEOUT } else { HEALTHCHECK_LOCAL_TIMEOUT });
 
     let base_url = match healthcheck_target(&args.url, &args.address, &healthcheck_certs_dir(app, global)) {
         Ok(target) => target,
-        Err(error) => healthcheck_fail(&format!("{error}")),
+        Err(error) => return healthcheck_fail(&format!("{error}")),
     };
 
-    let res = probe_health(&base_url, &check, args.maintenance, timeout);
+    let res = s3lite_rt::block_on(probe_health(&base_url, &check, args.maintenance, timeout));
 
     print_healthcheck_result(&res, global);
 
-    if !res.healthy {
-        std::process::exit(1);
+    i32::from(!res.healthy)
+}
+
+/// The stream a line of the command is written to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OutputStream {
+    Stdout,
+    Stderr,
+}
+
+// What the command prints for the outcome of the probe: the JSON document, or the one line (an unhealthy one to stderr);
+// nothing for a healthy probe of a quiet command.
+pub(crate) fn healthcheck_output(res: &HealthcheckResult, global: &GlobalArgs) -> Option<(OutputStream, String)> {
+    if global.json {
+        // a result of strings and numbers always serializes
+        Some((OutputStream::Stdout, serde_json::to_string(res).unwrap_or_default()))
+    } else if !res.healthy {
+        Some((OutputStream::Stderr, res.line()))
+    } else if !global.quiet {
+        Some((OutputStream::Stdout, res.line()))
+    } else {
+        None
     }
 }
 
-// printHealthcheckResult writes the outcome of the probe: the JSON document, or the one line (an unhealthy one to stderr).
+// printHealthcheckResult writes the outcome of the probe.
 fn print_healthcheck_result(res: &HealthcheckResult, global: &GlobalArgs) {
-    if global.json {
-        let buffer = match serde_json::to_vec(res) {
-            Ok(body) => body,
-            Err(jerr) => healthcheck_fail(&format!("{jerr}")),
-        };
-        println!("{}", String::from_utf8_lossy(&buffer));
-    } else if !res.healthy {
-        eprintln!("{}", res.line());
-    } else if !global.quiet {
-        println!("{}", res.line());
+    match healthcheck_output(res, global) {
+        Some((OutputStream::Stdout, text)) => println!("{text}"),
+        Some((OutputStream::Stderr, text)) => eprintln!("{text}"),
+        None => {}
     }
 }
+
+#[cfg(test)]
+mod tests;

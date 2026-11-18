@@ -28,18 +28,9 @@ pub fn set_audit_entry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
     ctx.with_value(audit)
 }
 
-// GetAuditEntry returns Audit entry if set.
-pub fn get_audit_entry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
-    if let Some(entry) = ctx.value::<Arc<audit::Entry>>() {
-        return Some(entry);
-    }
-    let entry = audit::Entry {
-        version: internalAudit::VERSION.to_string(),
-        deployment_id: deployment_id(),
-        time: Timestamp::now(),
-        ..Default::default()
-    };
-    Some(Arc::new(entry))
+// GetAuditEntry returns the audit entry of the context, a fresh one (version, deployment ID, now) when none is set.
+pub fn get_audit_entry(ctx: &Ctx) -> Arc<audit::Entry> {
+    ctx.value::<Arc<audit::Entry>>().unwrap_or_else(|| Arc::new(internalAudit::new_entry(&deployment_id())))
 }
 
 // AuditLogWith - logs audit logs to all audit targets. `call` is the request with its response; without it the entry of
@@ -56,11 +47,8 @@ pub fn audit_log_with(
     }
 
     let entry = match call {
-        Some(call) => {
-            let Some(entry) = incoming_entry(ctx, call, claims, response) else { return };
-            entry
-        }
-        None => get_audit_entry(ctx).map(|audit_entry| (*audit_entry).clone()).unwrap_or_default(),
+        Some(call) => incoming_entry(ctx, call, claims, response),
+        None => (*get_audit_entry(ctx)).clone(),
     };
 
     // Send audit logs only to http targets.
@@ -77,14 +65,14 @@ pub fn audit_log_with(
     }
 }
 
-// The entry of a request that is inbound for this API call; None while the context carries no request info.
+// The entry of a request that is inbound for this API call.
 fn incoming_entry(
     ctx: &Ctx,
     call: &AuditCall<'_>,
     (req_claims, filter_keys): (HashMap<String, serde_json::Value>, &[&str]),
     response: Option<ResponseInfo>,
-) -> Option<audit::Entry> {
-    let req_info = get_req_info(ctx)?;
+) -> audit::Entry {
+    let req_info = request_info(ctx);
     let mut entry = internalAudit::to_entry(call, req_claims, &deployment_id());
     // indicates all requests for this API call are inbound
     entry.trigger = "incoming".to_string();
@@ -98,7 +86,7 @@ fn incoming_entry(
     entry.parent_user = req_info.cred.read().parent_user.clone();
     fill_api(&mut entry, &req_info, call.content_length, response);
     entry.tags = tags_of(&req_info);
-    Some(entry)
+    entry
 }
 
 // The `API` block of the entry: what was called and how the reply went.

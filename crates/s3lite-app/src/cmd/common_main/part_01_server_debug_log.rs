@@ -44,7 +44,6 @@ pub fn init(app: App) {
         color::turn_off();
     }
 
-    logger::initialize(GOPATH, GOROOT);
     logger::register_error(Arc::new(|intro_msg: &str, err: &Error, json_flag: bool| config::fmt_error(intro_msg, Some(err), json_flag)));
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()

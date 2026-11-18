@@ -12,7 +12,7 @@ fn the_same_error_under_the_same_id_is_logged_once() {
         logger::log_once_if(&ctx(), "notify", anyhow!("target down"), "notify-1", &[]);
     }
     assert_eq!(sink.logs.lock().len(), 1);
-    assert_eq!(logger::LOG_ONCE.id_map.lock()["notify-1"].count, 5, "the repeats are counted");
+    assert_eq!(logger::LOG_ONCE.id_map.lock()["notify-1"], "target down", "the first error is the recorded one");
 }
 
 #[test]
@@ -74,4 +74,32 @@ fn errors_that_differ_only_above_the_leaf_count_as_the_same_error() {
     logger::log_once_if(&ctx(), "s", &long1, "id", &[]);
     logger::log_once_if(&ctx(), "s", &long2, "id", &[]);
     assert_eq!(sink.logs.lock().len(), 1);
+}
+
+#[test]
+fn the_map_clears_itself_every_interval_and_its_thread_ends_with_the_last_handle() {
+    use s3lite_logger::internal::logger::LogOnceType;
+    let (once, cleanup) = LogOnceType::start(std::time::Duration::from_millis(5));
+    once.id_map.lock().insert("id".to_string(), "error".to_string());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !once.id_map.lock().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the map was not cleared");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    drop(once);
+    cleanup.join().unwrap();
+}
+
+#[test]
+fn the_console_variant_ignores_no_error_and_ignored_errors_and_needs_a_console_target() {
+    let _e = env();
+    let console = MemSink::console();
+    *logger::CONSOLE_TGT.write() = Some(console.clone());
+    logger::log_once_console_if(&ctx(), "s", None::<&anyhow::Error>, "id", &[]);
+    logger::log_once_console_if(&ctx(), "s", anyhow!("http: Server closed"), "id", &[]);
+    assert!(console.logs.lock().is_empty());
+    assert!(logger::LOG_ONCE.id_map.lock().is_empty());
+    *logger::CONSOLE_TGT.write() = None;
+    logger::log_once_console_if(&ctx(), "s", anyhow!("nobody listens"), "id", &[]);
+    assert_eq!(logger::LOG_ONCE.id_map.lock().len(), 1, "the error is recorded even though no console target prints it");
 }

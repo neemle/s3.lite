@@ -2,33 +2,39 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-use std::sync::LazyLock;
-
-use crate::internal::color;
-
-pub(crate) static ANSI_RE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
-
-// Print ANSI Control escape
-pub(crate) fn ansi_escape(format: &str, args: &[&dyn std::fmt::Display]) {
-    let esc = "\x1b";
-    print!("{}{}", esc, fmt_sprintf(format, args));
+/// The ANSI cursor escapes around the lines of the fatal banner: they save the text color of the message, restore it
+/// and move the cursor behind the banner. They are written only while colors are on.
+#[derive(Debug, Clone, Copy)]
+pub struct BannerEscapes {
+    enabled: bool,
 }
 
-pub(crate) fn ansi_move_right(n: usize) {
-    if color::is_terminal() {
-        ansi_escape("[%dC", &[&n]);
+impl BannerEscapes {
+    pub fn new(enabled: bool) -> Self {
+        BannerEscapes { enabled }
     }
-}
 
-pub(crate) fn ansi_save_attributes() {
-    if color::is_terminal() {
-        ansi_escape("7", &[]);
+    /// Saves the attributes of the cursor.
+    pub fn save_attributes(&self, out: &mut dyn std::io::Write) -> std::io::Result<()> {
+        self.write(out, "\x1b7")
     }
-}
 
-pub(crate) fn ansi_restore_attributes() {
-    if color::is_terminal() {
-        ansi_escape("8", &[]);
+    /// Restores the attributes of the cursor.
+    pub fn restore_attributes(&self, out: &mut dyn std::io::Write) -> std::io::Result<()> {
+        self.write(out, "\x1b8")
+    }
+
+    /// Moves the cursor `columns` to the right.
+    pub fn move_right(&self, out: &mut dyn std::io::Write, columns: usize) -> std::io::Result<()> {
+        self.write(out, &format!("\x1b[{columns}C"))
+    }
+
+    fn write(&self, out: &mut dyn std::io::Write, escape: &str) -> std::io::Result<()> {
+        if self.enabled {
+            out.write_all(escape.as_bytes())
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -53,13 +59,9 @@ impl<T: AsLogErr + ?Sized> AsLogErr for &T {
     fn as_log_err(&self) -> Option<&Error> { (**self).as_log_err() }
 }
 
-// logIgnoreError if true,the error will ignore.
-pub(crate) fn log_ignore_error(err: Option<&Error>) -> bool {
-    let Some(err) = err else { return true };
-    // errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) || err.Error() == "drive not found"
-    errors_is_msg(err, "context canceled")
-        || errors_is_msg(err, "http: Server closed")
-        || err.to_string() == "drive not found"
+// errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) || err.Error() == "drive not found"
+pub(crate) fn is_ignored_error(err: &Error) -> bool {
+    errors_is_msg(err, "context canceled") || errors_is_msg(err, "http: Server closed") || err.to_string() == "drive not found"
 }
 
 // ---- helpers standing in for Go stdlib (fmt / errors) ----
