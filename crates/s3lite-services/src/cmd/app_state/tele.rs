@@ -1,4 +1,4 @@
-//! AppState context `tele`: Trace bus, request statistics, metric collectors, profiler, bootstrap tracer.
+//! AppState context `tele`: Trace bus, request statistics, metric collectors, bootstrap tracer.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
@@ -8,7 +8,7 @@ use crate::internal::pubsub;
 use parking_lot::RwLock as PLRwLock;
 
 s3lite_state::state_struct! {
-    /// Trace bus, request statistics, metric collectors, profiler, bootstrap tracer.
+    /// Trace bus, request statistics, metric collectors, bootstrap tracer.
     pub struct TeleState {
         /// Was `static globalBootstrapTracer`.
         pub bootstrap_tracer: LazyLock<BootstrapTracer> = LazyLock::new(BootstrapTracer::default);
@@ -64,11 +64,5 @@ s3lite_state::state_struct! {
         pub node_collector: LazyLock<PLRwLock<Option<Arc<SrvNodeCollector>>>> = LazyLock::new(|| PLRwLock::new(None));
         /// Was `static peerMetricsGroups`.
         pub peer_metrics_groups: LazyLock<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
-        /// Global profiler to be used by service go-routine.
-        /// TODO(port): Go has a bare map + sync.Mutex; here the map is itself behind a Mutex (callers adapt)
-        /// Was `static globalProfiler`.
-        pub profiler: LazyLock<parking_lot::Mutex<HashMap<String, Box<dyn SrvProfiler>>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
-        /// Was `static globalProfilerMu`.
-        pub profiler_mu: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     }
 }

@@ -15,13 +15,10 @@ fn node_url(scheme: &str, host: String) -> String {
 }
 
 /// Opens the stream that `call` opens on one peer, and keeps its channel at the index of the peer.
-async fn open_peer_stream<Call>(client: Option<Arc<PeerRESTClient>>, call: Arc<Call>, ctx: Ctx, peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>>, index: usize) -> Result<()>
+async fn open_peer_stream<Call>(client: Arc<PeerRESTClient>, call: Arc<Call>, ctx: Ctx, peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>>, index: usize) -> Result<()>
 where
     Call: Fn(Arc<PeerRESTClient>, Ctx) -> futures::future::BoxFuture<'static, Result<mpsc::Receiver<MetricV2>>>,
 {
-    let Some(client) = client else {
-        return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
-    };
     let channel = call(client, ctx).await?;
     peer_channels.lock().unwrap()[index] = Some(channel);
     Ok(())
@@ -56,10 +53,8 @@ impl NotificationSys {
 
     /// Logs why a peer's call failed; `index` is the slot of the peer.
     pub(crate) fn log_peer_failure(&self, ctx: &Ctx, index: usize, error: &Error) {
-        match &self.peer_clients[index] {
-            Some(peer) => peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &peer.host.string()), Some(error), &peer.host.string(), &[]),
-            None => peers_log_once_if(ctx, Some(error), "peer-offline", &[]),
-        }
+        let peer = &self.peer_clients[index];
+        peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &peer.host.string()), Some(error), &peer.host.string(), &[]);
     }
 
     /// Forwards the streams of the peers whose call succeeded (`errs` has one slot per peer) to `sender`; the peers that
@@ -198,7 +193,7 @@ impl NotificationSys {
     pub async fn drive_speed_test(&self, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
         let (sender, receiver) = mpsc::channel::<admin_types::DriveSpeedTestResult>(1);
         let mut tests = tokio::task::JoinSet::new();
-        for client in self.peer_clients.iter().flatten() {
+        for client in self.peer_clients.iter() {
             tests.spawn(peer_drive_speed_test(client.clone(), ctx.clone(), options.clone(), sender.clone()));
         }
         tests.spawn(local_drive_speed_test(self.app, ctx.clone(), options, sender.clone()));

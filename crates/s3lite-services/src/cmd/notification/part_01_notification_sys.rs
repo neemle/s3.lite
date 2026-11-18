@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 
 // NotificationSys - notification system.
 pub struct NotificationSys {
-    pub(crate) peer_clients: Vec<Option<Arc<PeerRESTClient>>>,    // Excludes self
+    pub(crate) peer_clients: Vec<Arc<PeerRESTClient>>,    // Excludes self
     pub(crate) all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
     // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
     pub(crate) app: &'static AppState,
@@ -60,21 +60,6 @@ pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
 // WithNPeersThrottled returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks, optionally allows for X workers
 // only "per" parallel task.
-pub(crate) fn with_n_peers_throttled(nerrs: usize, worker_limit: usize) -> NotificationGroup {
-    let (mut nerrs, mut worker_count) = (nerrs, worker_limit);
-    if nerrs <= 0 {
-        nerrs = 1;
-    }
-    if worker_count > nerrs {
-        worker_count = nerrs;
-    }
-    let worker_pool = workers::new(worker_count as i32).ok().map(Arc::new);
-    NotificationGroup {
-        errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
-        workers: worker_pool,
-        retry_count: 3,
-    }
-}
 
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
@@ -188,9 +173,6 @@ impl NotificationSys {
         let outputs: Arc<std::sync::Mutex<Vec<Output>>> = Arc::new(std::sync::Mutex::new(default_vec(self.peer_clients.len())));
         let call = Arc::new(call);
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             let (peer, call_ctx, call, outputs) = (client.clone(), ctx.clone(), call.clone(), outputs.clone());
             group.go(ctx, move || peer_call_task(call.clone(), peer.clone(), call_ctx.clone(), outputs.clone(), index), index, client.host.clone()).await;
         }
@@ -217,9 +199,6 @@ impl NotificationSys {
         let group = errgroup::with_n_errs(self.peer_clients.len());
         let call = Arc::new(call);
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             let (peer, call_ctx, call, replies) = (client.clone(), ctx.clone(), call.clone(), replies.clone());
             group.go(async move {
                 let info = call(peer, call_ctx).await?;
@@ -230,7 +209,7 @@ impl NotificationSys {
 
         for (index, error) in group.wait().await.iter().enumerate() {
             if let Some(error) = error {
-                self.add_node_err(&mut replies.lock().unwrap()[index], self.peer_clients[index].as_ref().unwrap(), error);
+                self.add_node_err(&mut replies.lock().unwrap()[index], &self.peer_clients[index], error);
             }
         }
         let replies = std::mem::take(&mut *replies.lock().unwrap());
@@ -247,9 +226,6 @@ impl NotificationSys {
         let query = Arc::new(query);
         let mut queries = tokio::task::JoinSet::new();
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             let (peer, query, replies) = (client.clone(), query.clone(), replies.clone());
             queries.spawn(async move {
                 let reply = query(peer).await;

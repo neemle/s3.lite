@@ -1,4 +1,4 @@
-//! The server administration API of `/api/v1` (info, storage, usage, metrics, health info, service, update, heal, profiling,
+//! The server administration API of `/api/v1` (info, storage, usage, metrics, health info, service, update, heal,
 //! locks, speed tests, trace and log) as native handlers: their routes, the JSON errors they answer without an object layer,
 //! the helpers that parse their input and the streamed reply the long calls share.
 use axum::body::Body;
@@ -52,9 +52,6 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/heal/bucket"),
     ("POST", "/heal/bucket/some/prefix"),
     ("GET", "/heal-status"),
-    ("POST", "/profiling?profilerType=cpu"),
-    ("GET", "/profiling"),
-    ("POST", "/profile?profilerType=cpu"),
     ("GET", "/locks"),
     ("DELETE", "/locks?paths=bucket%2Fobject"),
     ("POST", "/speedtest/object"),
@@ -68,7 +65,7 @@ const ROUTES: &[(&str, &str)] = &[
 /// The routes whose handler asks for the credentials without the object layer: an unsigned call is answered by the
 /// authentication.
 fn checks_credentials_first(uri: &str) -> bool {
-    ["/info", "/profil", "/trace"].iter().any(|path| uri.starts_with(path))
+    ["/info", "/trace"].iter().any(|path| uri.starts_with(path))
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -91,7 +88,7 @@ async fn other_methods_are_not_allowed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_route_serves_exactly_the_methods_it_was_registered_for() {
     let state = fresh(true);
-    for (m, path) in [("GET", "/service/restart"), ("DELETE", "/service/restart"), ("POST", "/info"), ("POST", "/storage"), ("GET", "/heal"), ("POST", "/heal-status"), ("POST", "/trace"), ("GET", "/speedtest/net"), ("PUT", "/locks"), ("DELETE", "/profiling")] {
+    for (m, path) in [("GET", "/service/restart"), ("DELETE", "/service/restart"), ("POST", "/info"), ("POST", "/storage"), ("GET", "/heal"), ("POST", "/heal-status"), ("POST", "/trace"), ("GET", "/speedtest/net"), ("PUT", "/locks")] {
         assert_eq!(status(state, m, &format!("{A}{path}")).await, 405, "{m} {path}");
     }
 }
@@ -100,11 +97,10 @@ async fn a_route_serves_exactly_the_methods_it_was_registered_for() {
 async fn routes_with_query_patterns_need_their_query() {
     let state = fresh(true);
     // the path has routes for other methods too, so the call that matches none of them is answered as a wrong method
-    for (m, path) in [("POST", "/profiling"), ("DELETE", "/locks")] {
+    for (m, path) in [("DELETE", "/locks")] {
         let s = status(state, m, &format!("{A}{path}")).await;
         assert!(s == 404 || s == 405, "{m} {path} without its query: {s}");
     }
-    assert!(status(state, "GET", &format!("{A}/profiling")).await != 404, "the download needs no query");
     assert!(status(state, "POST", &format!("{A}/update")).await != 404, "the update URL is optional");
 }
 
@@ -223,14 +219,11 @@ async fn handlers_that_need_the_object_layer_answer_not_initialized() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn info_and_profiling_ask_for_credentials_without_the_object_layer() {
+async fn info_asks_for_credentials_without_the_object_layer() {
     let h = AdminAPIHandlers { app: fresh(true) };
     let u = |p: &str| format!("{A}{p}");
     let replies = [
         failure(h.server_info_handler(call(h.app, "GET", &u("/info"), &[])).await).await,
-        failure(h.start_profiling_handler(call(h.app, "POST", &u("/profiling?profilerType=cpu"), &[])).await).await,
-        failure(h.download_profiling_handler(call(h.app, "GET", &u("/profiling"), &[])).await).await,
-        failure(h.profile_handler(call(h.app, "POST", &u("/profile?profilerType=cpu&duration=1s"), &[])).await).await,
     ];
     for (status, body) in replies {
         assert!((400..500).contains(&status) && status != 404, "{status} {body}");
@@ -354,30 +347,6 @@ fn top_locks_without_quorum_are_stale() {
     let stale = top_lock_entries(&peers, true);
     assert_eq!(stale.len(), 1);
     assert_eq!(stale.iter().next().unwrap().type_, "READ");
-}
-
-#[test]
-fn profile_duration() {
-    assert_eq!(parse_profile_duration(""), Some(Duration::from_secs(60)));
-    assert_eq!(parse_profile_duration("5s"), Some(Duration::from_secs(5)));
-    assert_eq!(parse_profile_duration("-5s"), Some(Duration::ZERO), "a negative duration is no time");
-    assert_eq!(parse_profile_duration("soon"), None);
-}
-
-#[test]
-fn profilers_are_a_comma_separated_list() {
-    assert_eq!(split_profilers("cpu,mem"), ["cpu", "mem"]);
-    assert_eq!(split_profilers("cpu"), ["cpu"]);
-}
-
-#[test]
-fn profiling_zip_buffer_hands_over_what_was_written() {
-    use std::io::Write;
-    let mut buffer = SharedBuf::default();
-    buffer.write_all(b"PK").unwrap();
-    buffer.write_all(b"zip").unwrap();
-    assert_eq!(buffer.take(), b"PKzip");
-    assert!(buffer.take().is_empty(), "taken once");
 }
 
 fn heal_params(uri: &str, vars: &[(&str, &str)], body: &str) -> Result<HealInitParams, APIErrorCode> {

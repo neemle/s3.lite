@@ -62,8 +62,8 @@ impl NotificationSys {
     // GetPeerOnlineCount gets the count of online and offline nodes.
     pub(crate) fn get_peer_online_count(&self) -> (i32, i32) {
         let online_flags: Vec<bool> = std::thread::scope(|scope| {
-            let probes: Vec<_> = self.peer_clients.iter().map(|client| client.as_ref().map(|client| scope.spawn(move || s3lite_rt::block_on(client.rest_client.health_check_fn())))).collect();
-            probes.into_iter().map(|probe| probe.is_some_and(|probe| probe.join().unwrap_or(false))).collect()
+            let probes: Vec<_> = self.peer_clients.iter().map(|client| scope.spawn(move || s3lite_rt::block_on(client.rest_client.health_check_fn()))).collect();
+            probes.into_iter().map(|probe| probe.join().unwrap_or(false)).collect()
         });
         let online_peers = online_flags.iter().filter(|online| **online).count() as i32;
         // Self is always online.
@@ -85,7 +85,7 @@ fn offline_server_properties(app: &AppState, endpoint: String) -> admin_types::S
 pub fn new_notification_sys(endpoints: EndpointServerPools, app: &'static AppState) -> NotificationSys {
     let (remote, all) = new_peer_rest_clients(&endpoints, rpc_host_of(app));
     NotificationSys {
-        peer_clients: remote.into_iter().map(Some).collect(),
+        peer_clients: remote,
         all_peer_clients: all,
         app,
     }

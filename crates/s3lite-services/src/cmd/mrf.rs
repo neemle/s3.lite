@@ -150,7 +150,8 @@ impl MrfState {
             return;
         }
 
-        if let Ok(()) = self.op_ch.try_send(op) {}
+        // a full queue drops the operation, like the select with a default of the original
+        let _ = self.op_ch.try_send(op);
     }
 
     /// The queued operations, serialised as a drive keeps them (Go streams through an io.Pipe fed by a goroutine; here the
@@ -162,10 +163,7 @@ impl MrfState {
         buffer.extend_from_slice(&HEAL_MRF_META_VERSION_V1.to_le_bytes());
         let mut receiver = self.op_ch_rx.lock().await;
         while let Ok(item) = receiver.try_recv() {
-            match item.marshal_msg(std::mem::take(&mut buffer)) {
-                Ok(marshalled) => buffer = marshalled,
-                Err(_) => break,
-            }
+            buffer = item.marshal_msg(std::mem::take(&mut buffer)).expect("the encoder of an operation cannot fail");
         }
         std::io::Cursor::new(buffer)
     }

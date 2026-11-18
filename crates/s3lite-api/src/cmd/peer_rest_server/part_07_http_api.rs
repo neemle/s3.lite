@@ -1,5 +1,5 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
-//! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
+//! stream or run long (speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
 use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
 use super::super::*;
@@ -69,21 +69,6 @@ impl PeerRESTServer {
     async fn in_place_update(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
         Err(UpdateError::InplaceDisabled.into())
-    }
-
-    async fn start_profiling(self: Arc<Self>, rest_request: RestReq) -> Reply {
-        self.valid(&rest_request)?;
-        let profiler_names = rest_request.form(PEER_REST_PROFILER);
-        let profiles: Vec<&str> = profiler_names.split(',').collect();
-        for profiler in profiles {
-            start_profiler(profiler)?;
-        }
-        Ok(empty_reply())
-    }
-
-    async fn download_profiling_data(self: Arc<Self>, rest_request: RestReq) -> Reply {
-        self.valid(&rest_request)?;
-        Ok(gob_reply(&get_profile_data(&self.app.tele)?)?)
     }
 
     async fn speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
@@ -172,13 +157,11 @@ impl PeerRESTServer {
 }
 
 /// Method suffix, the query keys the call requires, trace name and handler of every HTTP call.
-const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
+const ROUTES: [(&str, &[&str], &str, Handler); 8] = [
     (PEER_REST_METHOD_HEALTH, &[], "peer.Health", |server, request| server.health(request).boxed()),
     (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO], "peer.VerifyBinary", |server, request| server.in_place_update(request).boxed()),
     (PEER_REST_METHOD_COMMIT_BINARY, &[], "peer.CommitBinary", |server, request| server.in_place_update(request).boxed()),
     (PEER_REST_METHOD_GET_REPLICATION_MRF, &[PEER_REST_BUCKET], "peer.GetReplicationMRF", |server, request| server.get_replication_mrf(request).boxed()),
-    (PEER_REST_METHOD_START_PROFILING, &[PEER_REST_PROFILER], "peer.StartProfiling", |server, request| server.start_profiling(request).boxed()),
-    (PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], "peer.DownloadProfilingData", |server, request| server.download_profiling_data(request).boxed()),
     (PEER_REST_METHOD_SPEED_TEST, &[], "peer.SpeedTest", |server, request| server.speed_test(request).boxed()),
     (PEER_REST_METHOD_DRIVE_SPEED_TEST, &[], "peer.DriveSpeedTest", |server, request| server.drive_speed_test(request).boxed()),
     (PEER_REST_METHOD_NETPERF, &[], "peer.Netperf", |server, request| server.net_speed_test(request).boxed()),

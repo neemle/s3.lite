@@ -3,9 +3,8 @@ use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
 use crate::internal::dsync;
-use crate::pkg::net as xnet;
 use crate::pkg::policy;
-use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
+use super::super::rest_kit::{AdminCall, AdminResult};
 use super::*;
 
 /// The lockers of the first pool, which `ForceUnlockHandler` asks to release a lock; `None` for a layer that is no
@@ -57,148 +56,6 @@ impl AdminAPIHandlers {
         }
         // Reply with the locks (across nodes in a distributed setup) as json.
         call.ok_json(&top_locks)
-    }
-}
-
-// StartProfilingResult contains the status of the starting
-// profiling action in a given server
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct StartProfilingResult {
-    #[serde(rename = "nodeName")]
-    pub node_name: String,
-    #[serde(rename = "success")]
-    pub success: bool,
-    #[serde(rename = "error")]
-    pub error: String,
-}
-
-/// The profilers a comma separated list names.
-pub fn split_profilers(list: &str) -> Vec<String> {
-    list.split(',').map(std::string::ToString::to_string).collect()
-}
-
-/// How long the profiling of `ProfileHandler` runs: a minute, or what the `duration` parameter says; `None` when the
-/// parameter is no duration.
-pub fn parse_profile_duration(dstr: &str) -> Option<Duration> {
-    if dstr.is_empty() {
-        return Some(Duration::from_secs(60));
-    }
-    // Go takes a negative duration as it is; as std duration it is "no time", like zero
-    s3lite_time::parse_signed_duration(dstr).ok().map(|duration| duration.to_std())
-}
-
-/// A zip in memory: what the writer handed to the notification system fills.
-#[derive(Clone, Default)]
-pub struct SharedBuf(Arc<parking_lot::Mutex<Vec<u8>>>);
-
-impl SharedBuf {
-    pub fn take(&self) -> Vec<u8> {
-        std::mem::take(&mut *self.0.lock())
-    }
-}
-
-impl std::io::Write for SharedBuf {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// The profiling a request started: when the request ends without the download (the client went away), the profilers of
-/// the other nodes are stopped (this node runs none: it has no profiler).
-struct ProfilingRun {
-    app: &'static AppState,
-    done: bool,
-}
-
-impl Drop for ProfilingRun {
-    fn drop(&mut self) {
-        if self.done {
-            return;
-        }
-        let app = self.app;
-        tokio::spawn(async move { app.notify.notification_sys.download_profiling_data(&GLOBAL_CONTEXT, Box::new(std::io::sink())).await });
-    }
-}
-
-impl AdminAPIHandlers {
-    /// Authenticates a profiling call; it needs the notification system, but not the object layer.
-    async fn auth_profiling(&self, call: &AdminCall) -> std::result::Result<(), AdminErr> {
-        call.auth_cred(policy::PROFILING_ADMIN_ACTION).await?;
-        if self.app.notify.notification_sys.is_none() {
-            return Err(call.fail(ERR_SERVER_NOT_INITIALIZED));
-        }
-        Ok(())
-    }
-
-    /// The profiling data of all nodes as a zip.
-    async fn profiling_zip(&self, call: &AdminCall) -> AdminResult {
-        let buffer = SharedBuf::default();
-        if !self.app.notify.notification_sys.download_profiling_data(&call.ctx, Box::new(buffer.clone())).await {
-            return Err(call.fail(ERR_ADMIN_PROFILER_NOT_ENABLED));
-        }
-        let mut resp = axum::response::Response::new(axum::body::Body::from(buffer.take()));
-        super::super::rest_kit::set_header(&mut resp, "content-type", "application/zip");
-        Ok(resp)
-    }
-
-    // StartProfilingHandler - POST /api/v1/profiling?profilerType={profilerType}
-    // ----------
-    // Enable server profiling
-    pub async fn start_profiling_handler(&self, call: AdminCall) -> AdminResult {
-        self.auth_profiling(&call).await?;
-        let profiles = split_profilers(&call.form("profilerType"));
-        let this_addr = xnet::parse_host(&self.app.rt.local_node_name.read()).map_err(|err| call.fail_err(&err))?;
-        // Start profiling on remote servers.
-        let mut host_errs: Vec<NotificationPeerErr> = Vec::new();
-        for profiler in profiles.iter() {
-            host_errs.extend(self.app.notify.notification_sys.start_profiling(&call.ctx, profiler).await);
-            // This node has no profiler to start: the reply says why.
-            host_errs.push(NotificationPeerErr { host: this_addr.clone(), err: start_profiler(profiler).err() });
-        }
-        let results: Vec<StartProfilingResult> = host_errs.iter().map(|nerr| StartProfilingResult {
-            node_name: nerr.host.string(),
-            success: nerr.err.is_none(),
-            error: nerr.err.as_ref().map(|err| err.to_string()).unwrap_or_default(),
-        }).collect();
-        call.ok_json(&results)
-    }
-
-    // ProfileHandler - POST /api/v1/profile?profilerType={profilerType}&duration={duration}
-    // ----------
-    // Enable server profiling
-    pub async fn profile_handler(&self, call: AdminCall) -> AdminResult {
-        self.auth_profiling(&call).await?;
-        let profiles = split_profilers(&call.form("profilerType"));
-        let duration = parse_profile_duration(&call.form("duration")).ok_or_else(|| call.fail(ERR_INVALID_REQUEST))?;
-        for profiler in profiles.iter() {
-            // Start profiling on remote servers; limit start time to max 10s.
-            let ctx = call.ctx.with_timeout(Duration::from_secs(10));
-            self.app.notify.notification_sys.start_profiling(&ctx, profiler).await;
-            // StartProfiling blocks, so we can cancel now.
-            ctx.cancel();
-        }
-        let mut run = ProfilingRun { app: self.app, done: false };
-        tokio::select! {
-            () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
-            () = tokio::time::sleep(duration) => {
-                let zip = self.profiling_zip(&call).await;
-                run.done = true;
-                zip
-            }
-        }
-    }
-
-    // DownloadProfilingHandler - GET /api/v1/profiling
-    // ----------
-    // Download profiling information of all nodes in a zip format
-    pub async fn download_profiling_handler(&self, call: AdminCall) -> AdminResult {
-        self.auth_profiling(&call).await?;
-        self.profiling_zip(&call).await
     }
 }
 

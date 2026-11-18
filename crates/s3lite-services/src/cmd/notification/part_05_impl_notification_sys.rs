@@ -30,9 +30,6 @@ impl NotificationSys {
 
         let group = errgroup::with_n_errs(self.peer_clients.len());
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             let host = client.host.string();
             if !options.hosts.is_empty()
                 && !options.hosts.contains(&host) {
@@ -49,7 +46,7 @@ impl NotificationSys {
 
         for (index, error) in group.wait().await.iter().enumerate() {
             if let Some(error) = error {
-                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", self.peer_clients[index].as_ref().unwrap().string(), error)];
+                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", self.peer_clients[index].string(), error)];
             }
         }
         

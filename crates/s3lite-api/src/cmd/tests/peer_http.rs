@@ -48,7 +48,7 @@ async fn a_peer_call_needs_a_valid_token() {
     let calls = PeerCalls::of(&server);
     assert_eq!(calls.send("POST", PEER_REST_METHOD_HEALTH, &[], Vec::new()).await.status, 200);
     assert_eq!(calls.send_with("POST", PEER_REST_METHOD_HEALTH, &[], Vec::new(), "").await.status, 403);
-    assert_eq!(calls.send_with("POST", PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], Vec::new(), "x.y.z").await.status, 403);
+    assert_eq!(calls.send_with("POST", PEER_REST_METHOD_SPEED_TEST, &[], Vec::new(), "x.y.z").await.status, 403);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -58,7 +58,6 @@ async fn unknown_calls_and_calls_without_their_arguments_are_not_found() {
     assert_eq!(calls.send("POST", "/nothing", &[], Vec::new()).await.status, 404);
     assert_eq!(calls.send("GET", PEER_REST_METHOD_HEALTH, &[], Vec::new()).await.status, 404, "calls are POSTs");
     assert_eq!(calls.send("POST", PEER_REST_METHOD_VERIFY_BINARY, &[(PEER_RESTURL, "http://x/y")], Vec::new()).await.status, 404, "the checksum and the release info are required");
-    assert_eq!(calls.send("POST", PEER_REST_METHOD_START_PROFILING, &[], Vec::new()).await.status, 404, "the profiler is required");
 }
 
 #[tokio::test(flavor = "multi_thread")]

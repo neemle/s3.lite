@@ -25,8 +25,6 @@ use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::sync::mpsc;
 /// contextCanceled returns whether a context is canceled.
 pub fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
@@ -679,13 +677,28 @@ where
     Call: Fn(Target) -> Pending,
     Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
 {
+    fan_out_all(targets, concurrency, |target| {
+        let pending = target.clone().map(&call);
+        async move { pending.ok_or_else(offline)?.await }
+    })
+    .await
+}
+
+/// Runs `call` on every target, each on its own task (`concurrency` caps how many run at once, 0 means no cap), and returns what
+/// the calls produced next to their errors.
+pub(crate) async fn fan_out_all<Target, Output, Call, Pending>(targets: &[Target], concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
+where
+    Output: Default + Send + 'static,
+    Call: Fn(&Target) -> Pending,
+    Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
+{
     let group = errgroup::with_n_errs(targets.len()).with_concurrency(concurrency);
     let outputs: Arc<parking_lot::Mutex<Vec<Output>>> = Arc::new(parking_lot::Mutex::new((0..targets.len()).map(|_| Output::default()).collect()));
     for (index, target) in targets.iter().enumerate() {
-        let pending = target.clone().map(&call);
+        let pending = call(target);
         let outputs = outputs.clone();
         group.go(async move {
-            let output = pending.ok_or_else(offline)?.await?;
+            let output = pending.await?;
             outputs.lock()[index] = output;
             Ok(())
         }, index);
@@ -948,73 +961,10 @@ pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashM
     Ok(())
 }
 
-/// What the cluster registration reports about this cluster: servers, drives, capacity and the usage of the buckets.
-async fn collect_registration_info(app: &AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>) -> admin_types::ClusterRegistrationInfo {
-    let mut info = admin_types::ClusterRegistrationInfo::default();
-    let runtime = &app.rt;
-    info.info.no_of_server_pools = runtime.endpoints.read().len() as i64;
-    info.info.no_of_servers = total_node_count(runtime);
-    info.info.srv_version = VERSION.to_string();
-
-    // `storage_info` is scoped so it is not kept alive across the later await points.
-    {
-        let storage_info = object_api.storage_info(ctx, false).await;
-
-        info.info.no_of_drives = storage_info.disks.len() as i64;
-        for disk in storage_info.disks.iter() {
-            info.info.total_drive_space += disk.total_space;
-            info.info.used_drive_space += disk.used_space;
-        }
-    }
-
-    let data_usage_info = load_data_usage_from_backend(&ctx.to_token(), object_api).await.unwrap_or_default();
-
-    info.used_capacity = data_usage_info.objects_total_size;
-    info.info.no_of_buckets = data_usage_info.buckets_count;
-    info.info.no_of_objects = data_usage_info.objects_total_count;
-
-    info.deployment_id = app.rt.deployment_id();
-    info.cluster_name = format!("{}-servers-{}-disks-{}", info.info.no_of_servers, info.info.no_of_drives, info.info.srv_version);
-    info
-}
-
 // getClusterMetaInfo gets information of the current cluster and
 // returns it.
 // This is not a critical function, and it is allowed
 // to fail with a ten seconds timeout, returning nil.
-pub(crate) async fn get_cluster_meta_info(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
-    let Some(object_api) = app.infra.objects.clone() else {
-        return Vec::new();
-    };
-
-    // Add a ten seconds timeout because getting profiling data
-    // is critical for debugging, in contrary to getting cluster info
-    let ctx = ctx.with_timeout(Duration::from_secs(10)); let cancel = ctx.clone();
-    let _cancel = scopeguard::guard((), |_| { cancel.cancel(); });
-
-    let (result_tx, mut result_ch) = mpsc::channel::<admin_types::ClusterRegistrationInfo>(1); // TODO(port): unbuffered Go channel
-
-    let collector_ctx = ctx.clone();
-    tokio::spawn(async move {
-        // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
-        let info = collect_registration_info(app, &collector_ctx, object_api).await;
-        tokio::select! {
-            _ = result_tx.send(info) => {}
-            _ = collector_ctx.cancelled() => {}
-        }
-    });
-
-    tokio::select! {
-        _ = ctx.cancelled() => Vec::new(),
-        info = result_ch.recv() => {
-            // json.MarshalIndent(info, "", "  ")
-            serde_json::to_vec_pretty(&info.unwrap_or_default()).unwrap_or_else(|error| {
-                bug_log_if(&ctx, anyhow::Error::from(error), &[]);
-                Vec::new()
-            })
-        }
-    }
-}
 
 // Admin API errors
 pub const ADMIN_UPDATE_UNEXPECTED_FAILURE: &str = "XMinioAdminUpdateUnexpectedFailure";

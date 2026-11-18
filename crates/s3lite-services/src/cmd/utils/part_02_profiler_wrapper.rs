@@ -5,69 +5,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::rest;
-use crate::admin_types;
 use super::*;
-
-
-// srvProfiler - s3.lite profiler interface.
-pub trait SrvProfiler: Send + Sync {
-    // Return recorded profiles, each profile associated with a distinct generic name.
-    fn records(&self) -> HashMap<String, Vec<u8>>;
-    // Stop the profiler
-    fn stop(&self) -> Result<Vec<u8>>;
-    // Return extension of profile
-    fn extension(&self) -> String;
-}
-
-
-// Returns current profile data, returns error if there is no active
-// profiling in progress. Stops an active profile.
-pub fn get_profile_data(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
-    let _g = tele.profiler_mu.lock();
-
-    let mut gp = tele.profiler.lock();
-    if gp.is_empty() {
-        return Err(anyhow!("profiler not enabled"));
-    }
-
-    let mut destination: HashMap<String, Vec<u8>> = HashMap::with_capacity(gp.len());
-    let keys: Vec<String> = gp.keys().cloned().collect();
-    for typ in keys {
-        let prof = gp.remove(&typ).unwrap();
-        // Stop the profiler
-        let res = prof.stop();
-        if let Ok(buffer) = res {
-            destination.insert(typ.clone() + "." + &prof.extension(), buffer);
-        }
-        for (name, buffer) in prof.records() {
-            if !buffer.is_empty() {
-                destination.insert(typ.clone() + "-" + &name + "." + &prof.extension(), buffer);
-            }
-        }
-    }
-    Ok(destination)
-}
-
-// Starts a profiler. The Go runtime profilers (runtime/pprof, fgprof, runtime/trace) have no Rust counterpart, so
-// every known profiler type is refused here; the admin handlers report the error per host.
-pub fn start_profiler(profiler_type: &str) -> Result<Box<dyn SrvProfiler>> {
-    let pt = admin_types::ProfilerType::from(profiler_type);
-    let known = [
-        &admin_types::PROFILER_CPU,
-        &admin_types::PROFILER_CPUIO,
-        &admin_types::PROFILER_MEM,
-        &admin_types::PROFILER_BLOCK,
-        &admin_types::PROFILER_MUTEX,
-        &admin_types::PROFILER_THREADS,
-        &admin_types::PROFILER_GOROUTINES,
-        &admin_types::PROFILER_TRACE,
-    ];
-    if !known.iter().any(|k| pt == **k) {
-        return Err(anyhow!("profiler type unknown"));
-    }
-    Err(anyhow!("profiler {profiler_type} is not supported by this server"))
-}
-
 
 
 // isFile - returns whether given path is a file or not.

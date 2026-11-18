@@ -1,4 +1,4 @@
-//! The `/api/v1` routes of the server family: server and cluster information, service control, update, heal, profiling, locks,
+//! The `/api/v1` routes of the server family: server and cluster information, service control, update, heal, locks,
 //! speed tests, trace and log.
 use super::super::rest_kit::{native, native_checked, routes::RouteTable};
 use super::super::*;
@@ -44,11 +44,8 @@ fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHa
     }
 }
 
-/// Profiling, locks, speed tests, trace and log.
+/// Locks, speed tests, trace and log.
 fn register_diagnostics(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) {
-    table.route(&[Method::POST], "/profiling").native(open!(app, api, start_profiling_handler, "StartProfilingHandler")).queries(&["profilerType", "{profilerType:.*}"]);
-    table.route(&[Method::GET], "/profiling").native(open!(app, api, download_profiling_handler, "DownloadProfilingHandler")).no_compress();
-    table.route(&[Method::POST], "/profile").native(open!(app, api, profile_handler, "ProfileHandler")).no_compress();
 
     if app.rt.is_dist_erasure.load(SeqCst) {
         table.route(&[Method::GET], "/locks").native(checked!(app, api, top_locks_handler, "TopLocksHandler")).no_compress();

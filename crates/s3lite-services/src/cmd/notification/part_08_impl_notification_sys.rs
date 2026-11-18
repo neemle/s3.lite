@@ -21,7 +21,7 @@ impl NotificationSys {
             match reply {
                 None => {}
                 Some(Ok(stats)) => merged.merge(&stats),
-                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].as_ref().unwrap().host.string(), &[]),
+                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].host.string(), &[]),
             }
         }
         merged
@@ -32,9 +32,6 @@ impl NotificationSys {
         let group = errgroup::with_n_errs(self.peer_clients.len());
         let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             if client.host.string() != node && node != "all" {
                 continue;
             }
