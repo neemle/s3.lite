@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
     /// The role ARN (the dummy one for a claim-based provider) to the name of each config asked for, and the empty user lists.
     fn openid_targets(&self, call: &AdminCall, all_configs: bool, cfg_name: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
         let server_config = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let configs = call.or_fail(self.app.iam.iam_sys.open_id_config.read().get_config_list(&server_config))?;
+        let configs = self.app.iam.iam_sys.open_id_config.read().get_config_list(&server_config).expect("the identity sub-systems are registered by the boot");
         let mut role_arn_map = HashMap::new();
         let mut cfg_to_users_map = HashMap::new();
         for config in configs.iter().filter(|config| all_configs || cfg_name == config.name) {

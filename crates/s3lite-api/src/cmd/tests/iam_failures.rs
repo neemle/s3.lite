@@ -6,7 +6,6 @@ use crate::cmd::rest_kit::ZipBuf;
 use crate::cmd::*;
 use s3lite_time::Timestamp;
 use serde_json::json;
-use std::sync::Arc;
 
 /// A zip of IAM documents (file name and content).
 fn zip_of(files: &[(&str, String)]) -> Vec<u8> {
@@ -15,27 +14,6 @@ fn zip_of(files: &[(&str, String)]) -> Vec<u8> {
         zip.add(&path_join(&[IAM_ASSETS_DIR, file]), 0o600, Timestamp::now(), document.as_bytes()).unwrap();
     }
     zip.finish().unwrap()
-}
-
-/// The IAM of the server starts over and is not loaded: it refuses everything that needs its documents.
-fn iam_not_ready(server: &TestServer) {
-    *server.app.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(server.app))));
-}
-
-/// Three of the four drives go away: nothing can be written, nor read from the drives.
-async fn lose_drives(server: &TestServer) {
-    let drives: Vec<String> = server.app.infra.drives.snapshot().into_iter().flatten().map(|drive| drive.endpoint().path.clone()).collect();
-    for drive in drives.iter().take(3) {
-        std::fs::remove_dir_all(drive).unwrap();
-    }
-    // the node notices the loss when it lists its buckets
-    for _ in 0..100 {
-        if server.get("/api/v1/account").await.status != 200 {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    panic!("the node did not notice that it lost its drives");
 }
 
 /// The files of the IAM documents on the drives that match the path below `config/iam`, made unreadable.
@@ -112,7 +90,7 @@ fn not_ready_status(call: &Call) -> u16 {
 async fn a_node_whose_iam_is_not_loaded_asks_to_try_again() {
     let server = start_with_users("failures-not-ready").await;
     server.make_bucket("photos").await;
-    iam_not_ready(&server);
+    iam_without_documents(&server);
     let mut calls = iam_calls();
     calls.push(call("DELETE", "/api/v1/service-accounts/nokey", ""));
     let mut wrong = Vec::new();
@@ -222,7 +200,7 @@ async fn an_import_of_mappings_refuses_a_temporary_user_and_a_state_of_the_iam_i
     assert_eq!(group.status, 200, "a group has no temporary credentials to refuse: {}", group.text());
     let sts = server.put("/api/v1/iam/import", zip_of(&[(STS_USER_POLICY_MAPPINGS_FILE, mapping("someone"))])).await;
     assert_eq!(sts.json()["added"]["stsPolicies"], json!([{"someone": ["readonly"]}]), "{}", sts.text());
-    iam_not_ready(&server);
+    iam_without_documents(&server);
     let unready = server.put("/api/v1/iam/import", zip_of(&[(USER_POLICY_MAPPINGS_FILE, mapping("bob"))])).await;
     assert_eq!(unready.status, 500, "{}", unready.text());
 }

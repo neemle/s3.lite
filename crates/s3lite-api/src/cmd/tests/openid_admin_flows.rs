@@ -132,3 +132,12 @@ async fn a_login_that_names_a_revocation_type_revokes_its_own_tokens_by_it() {
         assert_eq!(own.status, 200, "{query}: {}", own.text());
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_openid_listing_of_a_node_without_iam_documents_asks_to_try_again() {
+    let idp = Idp::start();
+    let server = TestServer::start_configured("openid-admin-not-ready", &identity_lines(&idp)).await;
+    iam_without_documents(&server);
+    let reply = server.get("/api/v1/openid/access-keys?listType=all&allConfigs=true&all=true").await;
+    assert_eq!(reply.status, 503, "{}", reply.text());
+}

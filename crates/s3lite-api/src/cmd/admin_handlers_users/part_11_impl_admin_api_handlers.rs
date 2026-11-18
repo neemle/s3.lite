@@ -98,7 +98,8 @@ fn zip_entry_json<T: serde::de::DeserializeOwned>(call: &AdminCall, zr: &mut Zip
         Err(error) => return Err(import_fail(call, ERR_INVALID_REQUEST, &error, file, "")),
         Ok(entry) => entry,
     };
-    let data = io_read_all(&mut entry).map_err(|error| import_fail(call, ERR_INVALID_REQUEST, &error, file, ""))?;
+    let mut data = Vec::new();
+    std::io::Read::read_to_end(&mut entry, &mut data).map_err(|error| import_fail(call, ERR_INVALID_REQUEST, &error, file, ""))?;
     serde_json::from_slice(&data).map(Some).map_err(|error| import_fail(call, ERR_ADMIN_CONFIG_BAD_JSON, &error, file, ""))
 }
 

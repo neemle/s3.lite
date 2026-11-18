@@ -82,17 +82,14 @@ impl AdminAPIHandlers {
         Ok(())
     }
 
-    /// The session policy of the request, none when it is absent, null or empty (inheritance, also for expiring keys: the
-    /// replication request is normalized as well as the local credential).
+    /// The session policy of the request, none when it is absent, null or without a statement (inheritance, also for expiring
+    /// keys: the replication request is normalized as well as the local credential).
     fn create_session_policy(&self, call: &AdminCall, create_req: &mut admin_types::AddServiceAccountReq) -> Failable<Option<policy::Policy>> {
-        let trimmed = trim_space_bytes(&create_req.policy);
-        if trimmed.is_empty() || trimmed == b"null" {
-            if !trimmed.is_empty() {
-                create_req.policy = Vec::new();
-            }
+        // A request without a policy, or with a JSON null for one, has no policy: the account inherits that of its user.
+        if create_req.policy.is_empty() {
             return Ok(None);
         }
-        let parsed = call.or_fail(parse_session_policy_strict_bytes(&trimmed))?;
+        let parsed = call.or_fail(parse_session_policy_strict_bytes(&create_req.policy))?;
         if parsed.is_blank() {
             create_req.policy = Vec::new();
             return Ok(None);
@@ -220,8 +217,7 @@ impl AdminAPIHandlers {
     /// A request without a policy, or with a JSON null for one, keeps the policy the account has. An empty policy document is
     /// passed on as such: it is the request to remove the embedded policy.
     fn update_options(&self, call: &AdminCall, update_req: &admin_types::UpdateServiceAccountReq, svc_account: &auth::Credentials) -> Failable<UpdateServiceAccountOpts> {
-        let trimmed_policy = trim_space_bytes(&update_req.new_policy);
-        let sp = if trimmed_policy.is_empty() || trimmed_policy == b"null" { None } else { Some(call.or_fail(parse_session_policy_strict_bytes(&trimmed_policy))?) };
+        let sp = if update_req.new_policy.is_empty() { None } else { Some(call.or_fail(parse_session_policy_strict_bytes(&update_req.new_policy))?) };
         Ok(UpdateServiceAccountOpts {
             secret_key: update_req.new_secret_key.clone(),
             status: update_req.new_status.clone(),

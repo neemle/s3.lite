@@ -83,7 +83,7 @@ impl AdminAPIHandlers {
         self.authorize_delete(&call, (&cred, owner), &svc_account).await?;
         call.or_fail(self.app.iam.iam_sys.delete_service_account(&call.ctx, &service_account, true).await)?;
         // Call site replication hook - non-root user accounts are replicated.
-        if !svc_account.parent_user.is_empty() && svc_account.parent_user != self.app.iam.active_cred.read().access_key {
+        if svc_account.parent_user != self.app.iam.active_cred.read().access_key {
             call.iam_hook(deleted_service_account_item(&service_account)).await;
         }
         call.ok()

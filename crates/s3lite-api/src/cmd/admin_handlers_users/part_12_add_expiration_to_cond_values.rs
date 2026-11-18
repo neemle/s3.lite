@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::io::Read;
 use super::super::rest_kit::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::internal::logger;
@@ -56,20 +55,21 @@ pub(crate) fn can_manage_root_credentials(iam: &IamState, cred: &auth::Credentia
 // Derived credentials and external authorization plugins use full IAM evaluation.
 pub(crate) async fn is_allowed_service_account_action(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
     if args.deny_only && !args.is_owner && !cred.is_temp() && !cred.is_service_account() && iam.authz_plugin().is_none() {
-        let policies = match iam.iam_sys.policy_db_get(&args.account_name, &args.groups).await {
-            Ok(policy_document) => policy_document,
-            Err(_) => return false,
-        };
-        let combined = match iam.iam_sys.get_combined_policy(&policies).await {
-            Ok(combined_policy) => combined_policy,
+        return match policy_of_user(iam, &args.account_name, &args.groups).await {
+            Ok(combined_policy) => combined_policy.is_allowed(&args),
             Err(error) => {
                 iam_log_if(&GLOBAL_CONTEXT, &error, &[]);
-                return false;
+                false
             }
         };
-        return combined.is_allowed(&args);
     }
     iam.iam_sys.is_allowed(args).await
+}
+
+/// The policies attached to a user and its groups, combined.
+async fn policy_of_user(iam: &IamState, name: &str, groups: &[String]) -> Result<policy::Policy> {
+    let policies = iam.iam_sys.policy_db_get(name, groups).await?;
+    iam.iam_sys.get_combined_policy(&policies).await
 }
 
 /// The object layer of the server, or the reply that says that the server is not ready.
@@ -106,13 +106,6 @@ pub(super) fn policy_indented<T: Serialize>(value: &T) -> Vec<u8> {
     value.serialize(&mut serde_json::Serializer::with_formatter(&mut buffer, formatter)).expect("a policy serializes to JSON");
     buffer
 }
-
-pub(super) fn io_read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    reader.read_to_end(&mut buffer)?;
-    Ok(buffer)
-}
-
 
 pub(super) fn trim_space_bytes(bytes: &[u8]) -> Vec<u8> {
     bytes.trim_ascii().to_vec()

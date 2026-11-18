@@ -152,14 +152,11 @@ impl AdminAPIHandlers {
     /// The type of the access key and its session policy; any other kind of credential is no access key.
     async fn access_key_session(&self, ctx: &Ctx, access_key: &str, target: &auth::Credentials) -> Result<(&'static str, Option<policy::Policy>)> {
         let iam = &self.app.iam.iam_sys;
-        let no_such_key = |err: Error, missing: IamError| if err_eq!(err, missing) { anyhow::Error::new(IamError::NoSuchAccessKey) } else { err };
         if target.is_temp() {
-            let (_, sp) = iam.get_temporary_account(ctx, access_key).await.map_err(|err| no_such_key(err, IamError::NoSuchTempAccount))?;
-            return Ok(("STS", sp));
+            return iam.get_temporary_account(ctx, access_key).await.map(|(_, sp)| ("STS", sp));
         }
         if target.is_service_account() {
-            let (_, sp) = iam.get_service_account(ctx, access_key).await.map_err(|err| no_such_key(err, IamError::NoSuchServiceAccount))?;
-            return Ok(("Service Account", sp));
+            return iam.get_service_account(ctx, access_key).await.map(|(_, sp)| ("Service Account", sp));
         }
         Err(anyhow::Error::new(IamError::NoSuchAccessKey))
     }

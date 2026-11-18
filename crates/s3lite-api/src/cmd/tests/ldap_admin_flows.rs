@@ -146,3 +146,39 @@ async fn an_ldap_user_lists_the_own_access_keys_and_an_administrator_those_of_th
     let unknown = server.get(&bulk(&format!("userDNs={ALICE}&userDNs=uid=nobody,{PEOPLE}"))).await.json();
     assert_eq!(unknown.as_object().unwrap().keys().collect::<Vec<_>>(), [ALICE], "a user that the directory does not know is left out: {unknown}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ldap_calls_of_a_node_without_iam_documents_ask_to_try_again() {
+    let (server, _directory) = start("ldap-admin-not-ready").await;
+    attach_ldap(&server, "readwrite", ALICE).await;
+    iam_without_documents(&server);
+    for (method, path, body) in [
+        ("GET", format!("/api/v1/ldap/access-keys?userDN={ALICE}&listType=sts-only"), ""),
+        ("GET", format!("/api/v1/ldap/access-keys?userDN={ALICE}&listType=svcacc-only"), ""),
+        ("GET", format!("/api/v1/ldap/access-keys?listType=sts-only&userDNs={ALICE}"), ""),
+        ("GET", "/api/v1/ldap/access-keys?listType=all&all=true".to_string(), ""),
+        ("GET", "/api/v1/ldap/policy-mappings".to_string(), ""),
+        ("PUT", "/api/v1/ldap/service-accounts".to_string(), r#"{"targetUser":"alice"}"#),
+    ] {
+        let reply = server.send(server.call(method, &path).body(body)).await;
+        assert_eq!(reply.status, 503, "{method} {path}: {}", reply.text());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_lost_its_drives_does_not_make_a_service_account_of_an_ldap_user() {
+    let (server, _directory) = start("ldap-admin-lost").await;
+    attach_ldap(&server, "readwrite", ALICE).await;
+    lose_drives(&server).await;
+    let reply = server.put("/api/v1/ldap/service-accounts", r#"{"targetUser":"alice"}"#).await;
+    assert!(reply.status >= 400, "{}", reply.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ldap_user_lists_the_own_keys_when_the_call_names_no_user() {
+    let (server, _directory) = start("ldap-admin-self").await;
+    attach_ldap(&server, "readwrite", ALICE).await;
+    let alice = ldap_login(&server, "alice", "alicepw").await;
+    let own = send_as(&server, &alice, "GET", "/api/v1/ldap/access-keys?userDN=", "").await.json();
+    assert_eq!((own["stsKeys"][0]["accessKey"].as_str(), own["serviceAccounts"].is_null()), (Some(alice.access_key.as_str()), true), "{own}");
+}

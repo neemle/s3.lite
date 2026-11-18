@@ -1,6 +1,8 @@
 //! The principals of the identity tests: the root user, regular users with and without policies, temporary credentials of an
 //! AssumeRole login (with and without a session policy) and service accounts of users, and a call signed as any of them.
 use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
+use crate::cmd::*;
+use std::sync::Arc;
 
 pub const FORM: &str = "application/x-www-form-urlencoded";
 
@@ -88,4 +90,40 @@ pub async fn service_account(server: &TestServer, maker: &Who, body: serde_json:
     assert_eq!(reply.status, 200, "{body}: {}", reply.text());
     let credentials = &reply.json()["credentials"];
     Who { access_key: credentials["accessKey"].as_str().unwrap().to_string(), secret_key: credentials["secretKey"].as_str().unwrap().to_string(), session_token: String::new() }
+}
+
+/// The IAM of the server starts over and has no documents (it was not loaded), but keeps the identity providers it was given: the
+/// calls that need the documents answer that the server is not initialized.
+pub fn iam_without_documents(server: &TestServer) {
+    let old = server.app.iam.iam_sys.write().take().expect("the IAM of the server");
+    let fresh = new_iam_sys_with(AuthCtx::of(server.app));
+    *fresh.ldap_config.write() = std::mem::take(&mut *old.ldap_config.write());
+    *fresh.open_id_config.write() = std::mem::take(&mut *old.open_id_config.write());
+    *fresh.users_sys_type.write() = old.users_sys_type.read().clone();
+    *server.app.iam.iam_sys.write() = Some(Arc::new(fresh));
+}
+
+/// A document of the IAM that cannot be read, where no document was stored before (on every drive).
+pub fn plant_unreadable_document(server: &TestServer, document: &str) {
+    for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
+        let directory = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config/iam").join(document);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("xl.meta"), b"garbage").unwrap();
+    }
+}
+
+/// Three of the four drives go away: nothing can be written, nor read from the drives.
+pub async fn lose_drives(server: &TestServer) {
+    let drives: Vec<String> = server.app.infra.drives.snapshot().into_iter().flatten().map(|drive| drive.endpoint().path.clone()).collect();
+    for drive in drives.iter().take(3) {
+        std::fs::remove_dir_all(drive).unwrap();
+    }
+    // the node notices the loss when it lists its buckets
+    for _ in 0..100 {
+        if server.get("/api/v1/account").await.status != 200 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the node did not notice that it lost its drives");
 }

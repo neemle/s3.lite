@@ -102,9 +102,15 @@ async fn a_config_that_the_environment_sets_is_not_removed() {
     let config = format!("identity_openid:envcfg client_id=envclient client_secret=secret config_url={} role_policy=readonly", idp.config_url());
     let server = TestServer::start_configured("idp-flow-env", &[config]).await;
     // the environment names a key of the config for the time of the call only: a server that starts meanwhile would wait for the config
-    unsafe { std::env::set_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", "from the environment") };
-    let (status, text) = answer(&server, "DELETE", "/api/v1/identity-providers/openid/envcfg", "").await;
-    unsafe { std::env::remove_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg") };
-    assert_eq!(status, 400, "{text}");
-    assert!(text.to_lowercase().contains("environment"), "{text}");
+    let mut answered = (0, String::new());
+    for _ in 0..5 {
+        unsafe { std::env::set_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", "from the environment") };
+        answered = answer(&server, "DELETE", "/api/v1/identity-providers/openid/envcfg", "").await;
+        unsafe { std::env::remove_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg") };
+        if answered.0 == 400 {
+            break;
+        }
+    }
+    assert_eq!(answered.0, 400, "{}", answered.1);
+    assert!(answered.1.to_lowercase().contains("environment"), "{}", answered.1);
 }

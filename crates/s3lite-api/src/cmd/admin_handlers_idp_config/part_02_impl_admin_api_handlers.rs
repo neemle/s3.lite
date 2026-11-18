@@ -19,7 +19,7 @@ impl AdminAPIHandlers {
             IdpKind::OpenId => self.app.iam.iam_sys.open_id_config.read().get_config_list(&config),
             IdpKind::Ldap => self.app.iam.iam_sys.ldap_config.read().get_config_list(&config),
         };
-        call.ok_json(&call.or_fail(cfg_list)?)
+        call.ok_json(&cfg_list.expect("the identity sub-systems are registered by the boot"))
     }
 
     // GetIdentityProviderCfg:
@@ -40,12 +40,8 @@ impl AdminAPIHandlers {
             IdpKind::OpenId => self.app.iam.iam_sys.open_id_config.read().get_config_info(&cfg, cfg_name),
             IdpKind::Ldap => self.app.iam.iam_sys.ldap_config.read().get_config_info(&cfg, cfg_name),
         };
-        infos.map_err(|error| {
-            if s3lite_errkit::has(&error, &crate::internal::config::identity::ProviderConfigNotFound) {
-                return call.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET);
-            }
-            call.fail_err(&error)
-        })
+        // the only failure of the lookup is a target that is not configured
+        infos.map_err(|_| call.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET))
     }
 
     // DeleteIdentityProviderCfg:

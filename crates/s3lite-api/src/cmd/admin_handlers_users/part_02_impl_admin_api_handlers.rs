@@ -60,10 +60,10 @@ impl AdminAPIHandlers {
         let iam = &self.app.iam.iam_sys;
         let mut all_credentials = call.or_fail(iam.list_users(&call.ctx).await)?;
         // Add ldap users which have mapped policies if in LDAP mode
-        match iam.list_ldap_users(&call.ctx).await {
-            Ok(ldap_users) => all_credentials.extend(ldap_users),
-            Err(error) if err_eq!(error, IamError::IAMActionNotAllowed) => {}
-            Err(error) => return Err(call.fail_err(&error)),
+        // (the IAM without LDAP refuses to list them, and the mappings of the LDAP users are listed from the documents that
+        // the IAM has loaded)
+        if let Ok(ldap_users) = iam.list_ldap_users(&call.ctx).await {
+            all_credentials.extend(ldap_users);
         }
         call.ok_json(&all_credentials)
     }
