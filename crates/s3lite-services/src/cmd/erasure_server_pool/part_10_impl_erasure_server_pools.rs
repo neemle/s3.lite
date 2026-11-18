@@ -38,8 +38,7 @@ impl ErasureServerPools {
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
     pub async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
-        let PartRef { upload, part_id } = part;
-        let UploadRef { bucket, object, upload_id } = upload;
+        let UploadRef { bucket, object, upload_id } = part.upload;
         check_put_object_part_args(ctx, self.sys(), bucket, object, upload_id)?;
 
         if self.single_pool() {
@@ -73,7 +72,6 @@ impl ErasureServerPools {
     }
 
     pub(super) async fn get_multipart_info_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
-        let UploadRef { bucket, object, upload_id } = upload;
         if self.single_pool() {
             return self.server_pools[0].get_multipart_info(upload, options).await;
         }
@@ -105,7 +103,6 @@ impl ErasureServerPools {
     }
 
     pub(super) async fn list_object_parts_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
-        let UploadRef { bucket, object, upload_id } = upload;
         if self.single_pool() {
             return self.server_pools[0].list_object_parts(upload, page, options).await;
         }
@@ -241,7 +238,7 @@ impl ErasureServerPools {
 
     // Completes the upload in the first pool that knows it.
     async fn complete_in_pools(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
-        let UploadRef { bucket, object, upload_id } = upload;
+        let UploadRef { bucket, object, .. } = upload;
         let mut options = options;
         if self.single_pool() {
             return self.server_pools[0].complete_multipart_upload(upload, uploaded_parts, options).await;
