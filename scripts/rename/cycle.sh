@@ -11,7 +11,7 @@ git checkout -q -- . ':(exclude)scripts/rename'
 python scripts/rename/phase0_lints.py warn
 rm -rf .rename-report
 cargo build --release --quiet --manifest-path scripts/rename/Cargo.toml
-scripts/rename/target/release/rename-tool run --root . --oracle $W/oracle.tsv --out .rename-report --overrides scripts/rename/overrides.toml 2>&1 | grep -E "^(phase|files|edits|total|oracle def|ambig|collision)" || true
+scripts/rename/target/release/rename-tool run --root . --oracle $W/oracle.tsv --out .rename-report --overrides scripts/rename/overrides.toml ${ABBREV:+--abbrev scripts/rename/abbreviations.toml} 2>&1 | grep -E "^(phase|files|edits|total|oracle def|ambig|collision)" || true
 # the legacy name allowlist names a renamed field of the metric description goldens (the rule text itself must not carry the legacy words)
 sed -i 's/## Namespace: (?:Cow/## namespace: (?:Cow/' arch/legacy_names_allowlist.txt
 scripts/dkr.sh scripts/dk.sh cargo check ${CHK:---workspace --all-targets} --keep-going --message-format=json 2>$W/chk-$TAG.err >$W/chk-$TAG.json || true

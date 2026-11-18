@@ -219,6 +219,10 @@ pub struct V<'s> {
     bind_mods: HashMap<String, Vec<(String, String)>>,
     /// which handler produced the edit (RENAME_TRACE=<name> prints every edit of that name)
     why: &'static str,
+    /// start offsets of the calls `name(..)` inside the initializer of `let name = ..` (they call the function, not the new binding)
+    shadow_calls: HashSet<usize>,
+    /// token fallback: the tokens being scanned are the body of a `Path { .. }` group
+    fb_struct: bool,
     in_json: bool,
     /// the inline module the `use` item being scanned is in
     use_mod: Option<String>,
@@ -523,7 +527,7 @@ fn macro_arms(body: TokenStream) -> Vec<(proc_macro2::Group, proc_macro2::Group)
 impl<'s> V<'s> {
     pub fn new(apply: bool, src: &'s str, file: &str, sh: &'s mut Shared) -> Self {
         let file_is_modrs = matches!(std::path::Path::new(file).file_stem().and_then(|s| s.to_str()), Some("mod" | "lib" | "main"));
-        V { apply, src, file: file.to_string(), file_is_modrs, sh, edits: Vec::new(), handled: HashSet::new(), in_foreign: false, fmt_ctx: false, locals: Vec::new(), krate: crate_of(file), ext_names: HashSet::new(), int_alias: HashSet::new(), parents: vec![vec![module_name(file)]], binds: HashMap::new(), globs: Vec::new(), import_crates: Vec::new(), bind_mods: HashMap::new(), why: "", in_json: false, use_mod: None, in_src: module_of_file(file).is_some(), mpath: module_of_file(file).map(|k| k.1).unwrap_or_default(), prefix: Vec::new(), next_seg: None, scopes: vec![format!("mod:{file}")] }
+        V { apply, src, file: file.to_string(), file_is_modrs, sh, edits: Vec::new(), handled: HashSet::new(), in_foreign: false, fmt_ctx: false, locals: Vec::new(), krate: crate_of(file), ext_names: HashSet::new(), int_alias: HashSet::new(), parents: vec![vec![module_name(file)]], binds: HashMap::new(), globs: Vec::new(), import_crates: Vec::new(), bind_mods: HashMap::new(), why: "", shadow_calls: HashSet::new(), fb_struct: false, in_json: false, use_mod: None, in_src: module_of_file(file).is_some(), mpath: module_of_file(file).map(|k| k.1).unwrap_or_default(), prefix: Vec::new(), next_seg: None, scopes: vec![format!("mod:{file}")] }
     }
 
     pub fn fallback_file(&mut self, ts: TokenStream) {
@@ -569,7 +573,9 @@ impl<'s> V<'s> {
             set.extend(outer.iter().cloned());
         }
         self.locals.push(set);
-        self.scopes.push(format!("fn:{}:{start}", self.file));
+        // a macro inside a function belongs to that function (its bindings and their overrides)
+        let scope = self.scopes.iter().rev().find(|s| s.starts_with("fn:")).cloned().unwrap_or_else(|| format!("fn:{}:{start}", self.file));
+        self.scopes.push(scope);
     }
 
     /// The initializer of a static or const may contain closures and blocks with bindings: treat it like a function body.
@@ -592,6 +598,13 @@ impl<'s> V<'s> {
         self.scopes.push(format!("fn:{}:{}", self.file, syn::spanned::Spanned::span(e).byte_range().start));
         body(self);
         self.leave_fn();
+    }
+
+    /// A function item of that name is visible from this file: `let rt = rt();` calls the function, not the binding that is
+    /// introduced by the same statement.
+    fn fn_item_visible(&self, name: &str) -> bool {
+        self.sh.visible.get(&self.file).and_then(|v| v.get(name)).is_some_and(|m| m & FN as u16 != 0)
+            || self.sh.items.get(&(self.krate.clone(), name.to_string())).is_some_and(|m| m & FN as u16 != 0)
     }
 
     fn leave_fn(&mut self) {
@@ -1172,7 +1185,7 @@ impl<'s> V<'s> {
         let single = p.segments.len() == 1 && !qself_tail;
         let last: &[u8] = if single && p.segments.first().is_some_and(|s| self.is_local_const(&nm(&s.ident))) {
             &[CONST]
-        } else if single && p.segments.first().is_some_and(|s| self.is_local(&nm(&s.ident))) {
+        } else if single && p.segments.first().is_some_and(|s| self.is_local(&nm(&s.ident)) && !(called && self.shadow_calls.contains(&s.ident.span().byte_range().start))) {
             &[VAR]
         } else if called {
             &[FN, TY, CONST]
@@ -1184,8 +1197,29 @@ impl<'s> V<'s> {
 
     /// Names bound in a function: patterns (syn), `let`/`mut`/`ref` tokens (also inside macros), and the variables rustc flagged in it.
     fn enter_fn(&mut self, node: &(impl ToTokens + syn::spanned::Spanned), sig: &Signature, block: Option<&Block>) {
-        struct P(HashSet<String>, HashSet<usize>);
+        struct P(HashSet<String>, HashSet<usize>, HashSet<usize>);
+        struct CallFinder<'n>(&'n str, Vec<usize>);
+        impl<'a, 'n> Visit<'a> for CallFinder<'n> {
+            fn visit_expr_call(&mut self, c: &'a ExprCall) {
+                if let Expr::Path(p) = &*c.func {
+                    if p.qself.is_none() && p.path.segments.len() == 1 && p.path.segments[0].ident == self.0 {
+                        self.1.push(p.path.segments[0].ident.span().byte_range().start);
+                    }
+                }
+                visit::visit_expr_call(self, c);
+            }
+            fn visit_expr_closure(&mut self, _: &'a ExprClosure) {}
+        }
         impl<'a> Visit<'a> for P {
+            fn visit_local(&mut self, l: &'a Local) {
+                if let (Pat::Ident(pi), Some(init)) = (&l.pat, &l.init) {
+                    let name = nm(&pi.ident);
+                    let mut cf = CallFinder(name.as_str(), Vec::new());
+                    cf.visit_expr(&init.expr);
+                    self.2.extend(cf.1);
+                }
+                visit::visit_local(self, l);
+            }
             fn visit_pat_ident(&mut self, p: &'a PatIdent) {
                 // a constant used as a pattern is not a binding
                 if !self.1.contains(&p.ident.span().byte_range().start) {
@@ -1203,13 +1237,14 @@ impl<'s> V<'s> {
                 visit::visit_item_static(self, i);
             }
         }
-        let mut pc = P(HashSet::new(), self.sh.const_pat_at.get(&self.file).cloned().unwrap_or_default());
+        let mut pc = P(HashSet::new(), self.sh.const_pat_at.get(&self.file).cloned().unwrap_or_default(), HashSet::new());
         for a in &sig.inputs {
             pc.visit_fn_arg(a);
         }
         if let Some(b) = block {
             pc.visit_block(b);
         }
+        self.shadow_calls.extend(pc.2.iter().copied());
         let mut set = pc.0;
         fn flat(ts: TokenStream, out: &mut Vec<TokenTree>) {
             for t in ts {
@@ -1271,7 +1306,7 @@ impl<'s> V<'s> {
             for a in &sig.inputs {
                 if let FnArg::Typed(pt) = a {
                     let ty = type_last(&pt.ty);
-                    let mut pc2 = P(HashSet::new(), HashSet::new());
+                    let mut pc2 = P(HashSet::new(), HashSet::new(), HashSet::new());
                     pc2.visit_pat(&pt.pat);
                     for n in pc2.0 {
                         self.sh.params.insert((scope.clone(), n), ty.clone());
@@ -1365,7 +1400,10 @@ impl<'s> V<'s> {
             match &toks[idx] {
                 TokenTree::Group(g) => {
                     let st = g.stream();
+                    let was = self.fb_struct;
+                    self.fb_struct = g.delimiter() == Delimiter::Brace && idx > 0 && matches!(&toks[idx - 1], TokenTree::Ident(p) if !names::KEYWORDS.contains(&p.to_string().as_str()));
                     self.fb(st);
+                    self.fb_struct = was;
                 }
                 TokenTree::Literal(l) => {
                     if self.fmt_ctx && self.apply {
@@ -1408,6 +1446,11 @@ impl<'s> V<'s> {
                     let prev_lt = punct(i - 1, '\'');
                     let name = nm(id);
                     if names::KEYWORDS.contains(&name.as_str()) {
+                        continue;
+                    }
+                    // `Foo { name, other }`: a shorthand field of a struct literal in unparsed tokens
+                    if self.fb_struct && self.apply && (idx == 0 || punct(i - 1, ',')) && (idx + 1 == toks.len() || punct(i + 1, ',')) && !punct(i - 1, '$') {
+                        self.shorthand(id, false, None);
                         continue;
                     }
                     if PRELUDE.contains(&name.as_str()) && !punct(i - 1, '.') && !punct(i + 1, ':') | (punct(i + 1, ':') && punct(i + 2, ':')) && !self.binds.contains_key(&name) {
@@ -2292,7 +2335,11 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
                         self.sh.scoped.push((VAR, scope, n));
                     }
                 }
-                self.shorthand(id, true);
+                let mods_from = match &*f.pat {
+                    Pat::Ident(pi) if pi.by_ref.is_some() || pi.mutability.is_some() => Some(first_byte(&*f.pat)),
+                    _ => None,
+                };
+                self.shorthand(id, true, mods_from);
                 if let Pat::Ident(pi) = &*f.pat {
                     self.mark(&pi.ident);
                 }
@@ -2305,7 +2352,7 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
     fn visit_field_value(&mut self, f: &'ast FieldValue) {
         if let Member::Named(id) = &f.member {
             if f.colon_token.is_none() {
-                self.shorthand(id, false);
+                self.shorthand(id, false, None);
                 if let Expr::Path(ep) = &f.expr {
                     if let Some(s) = ep.path.segments.first() {
                         self.mark(&s.ident);
@@ -2522,7 +2569,7 @@ impl<'s> V<'s> {
         self.sh.notes.insert(format!("{}: invocation of macro {name}! does not match any arm (arguments left to the generic rules)", self.file));
     }
 
-    fn shorthand(&mut self, id: &Ident, pattern: bool) {
+    fn shorthand(&mut self, id: &Ident, pattern: bool, mods_from: Option<usize>) {
         self.why = "shorthand";
         let name = nm(id);
         let (s, e) = rg(id);
@@ -2537,11 +2584,24 @@ impl<'s> V<'s> {
             None if pattern && !names::is_snake(&name) => Some(names::snake(&name)),
             l => l,
         };
+        // `Foo { mut name }`: the modifiers move behind the colon (`field: mut local`)
+        let mods = mods_from.filter(|&m| m < s).map(|m| self.src[m..s].trim().to_string()).unwrap_or_default();
+        let with_mods = |x: &str, l: &str| if mods.is_empty() { format!("{x}: {l}") } else { format!("{x}: {mods} {l}") };
+        let start = if mods.is_empty() { s } else { mods_from.unwrap_or(s) };
+        let mut put2 = |me: &mut Self, text: String, g: u8| {
+            // the span check of `put` compares the identifier: widen the edit by hand when modifiers are involved
+            if start == s {
+                me.put(s, e, &name, text, g);
+            } else {
+                *me.sh.stats.entry((g, name.clone())).or_default() += 1;
+                me.edits.push(Edit { start, end: e, text });
+            }
+        };
         match (field, local) {
-            (Some(f), Some(l)) if f == l => self.put(s, e, &name, f, FIELD),
-            (Some(f), Some(l)) => self.put(s, e, &name, format!("{f}: {l}"), FIELD),
-            (Some(f), None) => self.put(s, e, &name, format!("{f}: {name}"), FIELD),
-            (None, Some(l)) => self.put(s, e, &name, format!("{name}: {l}"), VAR),
+            (Some(f), Some(l)) if f == l => put2(self, if mods.is_empty() { f } else { format!("{mods} {f}") }, FIELD),
+            (Some(f), Some(l)) => put2(self, with_mods(&f, &l), FIELD),
+            (Some(f), None) => put2(self, with_mods(&f, &name), FIELD),
+            (None, Some(l)) => put2(self, with_mods(&name, &l), VAR),
             (None, None) => {}
         }
     }

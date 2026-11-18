@@ -66,7 +66,18 @@ pub fn plan(sh: &mut Shared, d: &Dict) -> Plan {
         }
     }
     for (scope, olds) in &by_scope {
-        let mut taken: HashSet<String> = sh.fn_idents.get(scope).cloned().unwrap_or_default();
+        let mut taken: HashSet<String> = HashSet::new();
+        for id in sh.fn_idents.get(scope).into_iter().flatten() {
+            taken.insert(id.clone());
+            // the spelling the identifier gets from the case conversion (a function `Error` becomes `error`)
+            if let Some(&mask) = sh.d.get(id) {
+                for g in ALL {
+                    if mask & g != 0 {
+                        taken.insert(sh.new_name(g, id));
+                    }
+                }
+            }
+        }
         for o in olds {
             taken.insert(o.clone());
             if sh.d.get(o).is_some_and(|m| m & VAR != 0) {
