@@ -97,11 +97,15 @@ where
         let _end = CancelOnDrop(task_ctx.clone());
         run(out, task_ctx).await;
     });
-    let feed = Feed { rx: receiver, _gone: CancelOnDrop(ctx) };
-    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
-    let mut resp = Response::new(Body::from_stream(futures::StreamExt::fuse(body)));
+    let mut resp = Response::new(feed_body(Feed { rx: receiver, _gone: CancelOnDrop(ctx) }));
     set_stream_headers(&mut resp, kind);
     resp
+}
+
+/// The body of a streamed reply: what the task writes, until the task is done; the feed goes with the body.
+fn feed_body(feed: Feed) -> Body {
+    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
+    Body::from_stream(futures::StreamExt::fuse(body))
 }
 
 fn set_stream_headers(resp: &mut Response, kind: StreamKind) {
@@ -138,14 +142,16 @@ pub fn chunk_frames(filler: &'static [u8]) -> impl FnMut(Frame<Vec<u8>>) -> Opti
 pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>, tick: Duration, mut encode: impl FnMut(Frame<T>) -> Option<Bytes>) {
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);
     loop {
+        // The end of the stream is asked first, then what is queued: a filler only goes out when nothing is.
         let chunk = tokio::select! {
+            biased;
+            () = ctx.cancelled() => return,
+            () = out.closed() => return,
             item = receiver.recv() => match item {
                 Some(item) => encode(Frame::Item(item)),
                 None => return,
             },
-            _ = ticker.tick() => if receiver.is_empty() { encode(Frame::Idle) } else { None },
-            () = ctx.cancelled() => return,
-            () = out.closed() => return,
+            _ = ticker.tick() => encode(Frame::Idle),
         };
         if let Some(chunk) = chunk
             && !out.send(chunk).await

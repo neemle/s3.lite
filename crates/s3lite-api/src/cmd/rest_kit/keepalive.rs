@@ -30,8 +30,13 @@ pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<Can
         // The reply starts once the request body is read: an answer sent earlier makes the peer stop sending.
         let _ = ready_rx.await;
     }
+    Response::new(receiver_body(receiver))
+}
+
+/// A body of the chunks a channel yields, until its senders are gone.
+pub fn receiver_body(receiver: mpsc::Receiver<Bytes>) -> Body {
     let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
-    Response::new(Body::from_stream(futures::StreamExt::fuse(stream)))
+    Body::from_stream(futures::StreamExt::fuse(stream))
 }
 
 /// The writing end of the reply; once the client is gone it only swallows.

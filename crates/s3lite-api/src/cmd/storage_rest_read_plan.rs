@@ -18,11 +18,13 @@ pub(crate) const MAX_READ_FILE_LENGTH_ENV: &str = "S3LITE_STORAGE_READ_FILE_MAX"
 
 /// The ceiling in force: the environment value when it parses to a positive number, else `maxReadFileLength`.
 pub fn configured_max_read_file_length() -> i64 {
-    static MAX: LazyLock<i64> = LazyLock::new(|| {
-        let set = std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().and_then(|value| value.trim().parse::<i64>().ok());
-        set.filter(|value| *value > 0).unwrap_or(MAX_READ_FILE_LENGTH)
-    });
+    static MAX: LazyLock<i64> = LazyLock::new(|| max_read_file_length(std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().as_deref()));
     *MAX
+}
+
+/// The ceiling for a value of the environment variable: the number when it is positive, else `maxReadFileLength`.
+pub(crate) fn max_read_file_length(configured: Option<&str>) -> i64 {
+    configured.and_then(|value| value.trim().parse::<i64>().ok()).filter(|value| *value > 0).unwrap_or(MAX_READ_FILE_LENGTH)
 }
 
 /// The range a `/rfile` request asks for.
@@ -68,8 +70,5 @@ pub(crate) async fn reserve_read_file_buffer(state: &GuardedStorage, ctx: &Ctx, 
 // have answered (FileNotFound, IsNotRegular, ...), so peers see the same typed error as before.
 async fn explain_unreadable(state: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
     let probe = state.read_file(ctx, StoragePath::new(range.volume.clone(), range.path.clone()), FileSlice { offset: range.offset, buf: &mut [] }, None).await;
-    match probe {
-        Err(err) => err,
-        Ok(_) => stat_err.unwrap_or_else(|| StorageError::PathNotFound.into()),
-    }
+    probe.err().or(stat_err).unwrap_or(anyhow::Error::new(StorageError::PathNotFound))
 }

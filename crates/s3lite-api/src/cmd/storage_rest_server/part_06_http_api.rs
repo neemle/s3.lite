@@ -11,6 +11,7 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
+use s3lite_ctx::Ctx;
 use futures::future::{BoxFuture, FutureExt};
 use http::{Method, StatusCode};
 use tokio::io::AsyncReadExt;
@@ -111,13 +112,13 @@ impl StorageRESTServer {
             version_id: rest_request.form(STORAGE_REST_VERSION_ID),
         };
         let file_info = storage.read_version(&rest_request.ctx, location, options).await?;
-        Ok(bytes_reply(msgp_marshal(&file_info)?))
+        Ok(bytes_reply(msgp_marshal(&file_info).expect("a FileInfo encodes as msgpack")))
     }
 
     async fn read_xl(self: Arc<Self>, rest_request: RestReq) -> Reply {
         let storage = self.valid(&rest_request)?;
         let raw_file_info = storage.read_xl(&rest_request.ctx, rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), true).await?;
-        Ok(bytes_reply(msgp_marshal(&raw_file_info)?))
+        Ok(bytes_reply(msgp_marshal(&raw_file_info).expect("a RawFileInfo encodes as msgpack")))
     }
 
     async fn read_parts(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
@@ -165,11 +166,7 @@ impl StorageRESTServer {
         let reader = storage.read_file_stream(&rest_request.ctx, StoragePath::new(volume, file_path), offset, length).await?;
         let ctx = rest_request.ctx.clone();
         let stream = tokio_util::io::ReaderStream::with_capacity(reader, 128 * 1024).inspect_err(move |stream_error| {
-            let err = anyhow::Error::new(std::io::Error::new(stream_error.kind(), stream_error.to_string()));
-            // do not need to log disconnected clients
-            if !xnet::is_network_or_host_down(&err, true) {
-                storage_log_if(&ctx, &err, &[]);
-            }
+            log_stream_error(&ctx, stream_error);
         });
         Ok(Response::new(Body::from_stream(stream)))
     }
@@ -267,10 +264,10 @@ const ROUTES: [(Method, &str, &str, Handler); 13] = [
 impl StorageHttp {
     /// The drive and the call a path names: `<prefix>/<drive path>/v63/<method>`.
     fn resolve(&self, path: &str) -> Option<(&Arc<StorageRESTServer>, String)> {
-        let (before, method) = path.rsplit_once('/')?;
-        let (drive, version) = before.rsplit_once('/')?;
-        (version == STORAGE_REST_VERSION).then_some(())?;
-        Some((self.servers.get(drive)?, format!("/{method}")))
+        self.servers.iter().find_map(|(drive, server)| {
+            let call = path.strip_prefix(drive.as_str())?.strip_prefix(&format!("/{STORAGE_REST_VERSION}"))?;
+            Some((server, call.to_string()))
+        })
     }
 }
 
@@ -284,6 +281,17 @@ async fn storage_dispatch(State(routes): State<Arc<StorageHttp>>, req: axum::ext
     };
     let reply = handler(server.clone(), RestReq::new(req)).await;
     named(name, reply.unwrap_or_else(IntoResponse::into_response))
+}
+
+/// Logs the failure of a read stream, unless the client that read it is gone. Returns whether it was logged.
+pub(crate) fn log_stream_error(ctx: &Ctx, stream_error: &std::io::Error) -> bool {
+    let err = anyhow::Error::new(std::io::Error::new(stream_error.kind(), stream_error.to_string()));
+    // do not need to log disconnected clients
+    let disconnected = xnet::is_network_or_host_down(&err, true);
+    if !disconnected {
+        storage_log_if(ctx, &err, &[]);
+    }
+    !disconnected
 }
 
 /// The router of the storage REST calls of this node's drives.

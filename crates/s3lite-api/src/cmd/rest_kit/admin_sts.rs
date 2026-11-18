@@ -27,7 +27,13 @@ pub fn sts_native<F>(app: &'static AppState, name: &'static str, api: &'static s
 where
     F: Fn(AdminCall) -> BoxFuture<'static, StsOut> + Send + Sync + 'static,
 {
-    let f = Arc::new(f);
+    sts_handler(app, (name, api, filter), Arc::new(f))
+}
+
+/// What an STS handler is, whatever closure made it: one body of code serves every route.
+type StsHandler = Arc<dyn Fn(AdminCall) -> BoxFuture<'static, StsOut> + Send + Sync>;
+
+fn sts_handler(app: &'static AppState, (name, api, filter): (&'static str, &'static str, &'static [&'static str]), f: StsHandler) -> Native {
     Arc::new(move |request: RestReq, vars: StdHashMap<String, String>| {
         let f = f.clone();
         Box::pin(async move {

@@ -1,0 +1,29 @@
+//! How a node starts its grids: the dialer resolves names, and a node that is not among the hosts of its grid does not start one.
+use crate::cmd::*;
+use s3lite_ctx::Ctx;
+use tokio::net::TcpListener;
+
+fn fresh() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_dialer_resolves_the_name_of_a_host_before_it_connects() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let accepted = tokio::spawn(async move { listener.accept().await.is_ok() });
+    let dialer = grid_context_dialer(fresh());
+    dialer.dial_context(Ctx::background(), "tcp".to_string(), format!("localhost:{port}")).await.expect("a connection by name");
+    assert!(accepted.await.unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_is_not_among_the_hosts_of_its_grid_does_not_start_one() {
+    let app = fresh();
+    let none = EndpointServerPools::default();
+    let refused = init_global_grid(app, &Ctx::background(), &none).await.err().expect("a grid without the local node");
+    assert!(refused.to_string().contains("local host"), "{refused}");
+    let refused = init_global_lock_grid(app, &Ctx::background(), &none).await.err().expect("a lock grid without the local node");
+    assert!(refused.to_string().contains("local host"), "{refused}");
+    assert!(app.infra.grid.load_full().is_none() && app.infra.lock_grid.load_full().is_none());
+}

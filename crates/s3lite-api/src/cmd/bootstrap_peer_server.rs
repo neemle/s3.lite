@@ -224,7 +224,11 @@ pub(crate) static BINARY_CHECKSUM: LazyLock<String> = LazyLock::new(|| declared_
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declared_binary_checksum() -> Option<String> {
-    let raw = std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?;
+    declared_checksum_of(&std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?)
+}
+
+// The checksum a declaration names: 32 hex digits, lower-cased; a declaration that is none of that is logged and ignored.
+pub(crate) fn declared_checksum_of(raw: &str) -> Option<String> {
     let checksum = raw.trim().to_ascii_lowercase();
     if checksum.is_empty() {
         return None;
@@ -237,32 +241,33 @@ pub fn declared_binary_checksum() -> Option<String> {
     Some(checksum)
 }
 
+/// The checksum of the running executable. An executable that cannot be found has the checksum of a file that cannot be read.
 pub(crate) fn get_binary_checksum() -> String {
-    let mut mw = md5::Md5::new();
-    let bin_path = match std::env::current_exe() {
-        Ok(path) => path,
-        Err(err) => {
-            logger::error(&format!("Calculating checksum failed: {}", err), &[]);
-            return "00000000000000000000000000000000".to_string();
-        }
-    };
-    let mut binary = match std::fs::File::open(&bin_path) {
-        Ok(f) => f,
-        Err(err) => {
-            logger::error(&format!("Calculating checksum failed: {}", err), &[]);
-            return "00000000000000000000000000000000".to_string();
-        }
-    };
+    binary_checksum_of(&std::env::current_exe().unwrap_or_default())
+}
 
-    // defer b.Close()
-    let mut chunk = [0u8; 64 * 1024];
-    while let Ok(n) = std::io::Read::read(&mut binary, &mut chunk) {
-        if n == 0 {
-            break;
+/// The MD5 of the file as lower case hex; a file that cannot be read gives 32 zeros and a line in the log.
+pub(crate) fn binary_checksum_of(path: &std::path::Path) -> String {
+    const UNREADABLE: &str = "00000000000000000000000000000000";
+    let mut binary = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) => {
+            logger::error(&format!("Calculating checksum failed: {}", err), &[]);
+            return UNREADABLE.to_string();
         }
-        md5::Digest::update(&mut mw, &chunk[..n]);
+    };
+    let mut digest = md5::Md5::new();
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        match std::io::Read::read(&mut binary, &mut chunk) {
+            Ok(0) => return hex::encode(digest.finalize()),
+            Ok(count) => md5::Digest::update(&mut digest, &chunk[..count]),
+            Err(err) => {
+                logger::error(&format!("Calculating checksum failed: {}", err), &[]);
+                return UNREADABLE.to_string();
+            }
+        }
     }
-    hex::encode(mw.finalize())
 }
 
 pub async fn verify_server_system_config(app: &AppState, ctx: &Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
@@ -270,10 +275,22 @@ pub async fn verify_server_system_config(app: &AppState, ctx: &Ctx, endpoint_ser
 }
 
 /// What the rounds of a verification have found out about the peers.
-struct VerificationFindings {
-    online_servers: usize,
-    offline_endpoints: Vec<Error>,
-    incorrect_configs: Vec<Error>,
+pub(crate) struct VerificationFindings {
+    pub online_servers: usize,
+    pub offline_endpoints: Vec<Error>,
+    pub incorrect_configs: Vec<Error>,
+}
+
+/// What a node that waits for `required` peers says about the ones it has found so far.
+pub(crate) fn waiting_messages(required: usize, findings: &VerificationFindings) -> Vec<String> {
+    let mut messages = vec![format!("Waiting for at least {required} remote servers with valid configuration to be online")];
+    if !findings.offline_endpoints.is_empty() {
+        messages.push(format!("Following servers are currently offline or unreachable {}", fmt_err_slice(&findings.offline_endpoints)));
+    }
+    if !findings.incorrect_configs.is_empty() {
+        messages.push(format!("Following servers have mismatching configuration {}", fmt_err_slice(&findings.incorrect_configs)));
+    }
+    messages
 }
 
 /// The check of the server configuration against the peers at start-up: it asks them in rounds until at least half of
@@ -328,21 +345,13 @@ impl<'a> PeerVerification<'a> {
     }
 
     fn log_waiting(&self, findings: &VerificationFindings) {
-        logger::info(&format!("Waiting for at least {} remote servers with valid configuration to be online", self.clients.len() / 2), &[]);
-        if !findings.offline_endpoints.is_empty() {
-            logger::info(&format!("Following servers are currently offline or unreachable {}", fmt_err_slice(&findings.offline_endpoints)), &[]);
-        }
-        if !findings.incorrect_configs.is_empty() {
-            logger::info(&format!("Following servers have mismatching configuration {}", fmt_err_slice(&findings.incorrect_configs)), &[]);
+        for message in waiting_messages(self.clients.len() / 2, findings) {
+            logger::info(&message, &[]);
         }
     }
 
     /// Verifies the configuration of one peer and notes what came out.
     async fn check(&self, client: &BootstrapRESTClient) {
-        if client.grid_conn.state() != grid::STATE_CONNECTED {
-            self.findings.lock().offline_endpoints.push(anyhow!("{} is unreachable: {}", client, *grid::ERR_DISCONNECTED));
-            return;
-        }
         let ctx = self.ctx.with_timeout(Duration::from_secs(2));
         let verified = client.verify(self.app, &ctx, &self.config).await;
         ctx.cancel();

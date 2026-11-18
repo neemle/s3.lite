@@ -11,17 +11,9 @@ use crate::internal::grid;
 use crate::internal::logger;
 
 // context.WithTimeout(context.Background(), d): returns the ctx and a guard that cancels it when dropped (defer cancel()).
-fn context_with_timeout(timeout: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
-    let ctx = CancellationToken::new();
-    let token = ctx.clone();
-    tokio::spawn(async move {
-        tokio::select! {
-            _ = tokio::time::sleep(timeout) => { token.cancel(); }
-            _ = token.cancelled() => {}
-        }
-    });
-    let guard = ctx.clone().drop_guard();
-    (ctx, guard)
+fn context_with_timeout(timeout: Duration) -> (CancellationToken, impl Drop) {
+    let ctx = s3lite_ctx::Ctx::background().with_timeout(timeout);
+    (ctx.to_token(), scopeguard::guard(ctx, |ctx| ctx.cancel()))
 }
 
 // To abstract a node over network.
@@ -29,11 +21,12 @@ pub(crate) struct LockRESTServer {
     pub ll: Arc<LocalLocker>,
 }
 
-/// The error of an acquisition that did not get the lock: a refusal is a conflict.
-fn acquisition_error(acquired: Result<bool>) -> Option<Error> {
-    match acquired {
+/// The error of a call that did not get what it asked of the lock table: a refusal is the given error (a conflict for an
+/// acquisition, a lock that is not found for a refresh).
+fn refusal_error(asked: Result<bool>, refused: LockError) -> Option<Error> {
+    match asked {
         Ok(true) => None,
-        Ok(false) => Some(LockError::Conflict.into()),
+        Ok(false) => Some(refused.into()),
         Err(error) => Some(error),
     }
 }
@@ -43,19 +36,14 @@ impl LockRESTServer {
     pub(crate) async fn refresh_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.refresh_call);
-        let error = match self.ll.refresh(ctx, args.clone()).await {
-            Ok(true) => None,
-            Ok(false) => Some(LockError::NotFound.into()),
-            Err(error) => Some(error),
-        };
-        Self::make_resp(error)
+        Self::make_resp(refusal_error(self.ll.refresh(ctx, args.clone()).await, LockError::NotFound))
     }
 
     // LockHandler - Acquires a lock.
     pub(crate) async fn lock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.acquire);
-        Self::make_resp(acquisition_error(self.ll.lock_exclusive(ctx, args.clone()).await))
+        Self::make_resp(refusal_error(self.ll.lock_exclusive(ctx, args.clone()).await, LockError::Conflict))
     }
 
     // UnlockHandler - releases the acquired lock.
@@ -69,7 +57,7 @@ impl LockRESTServer {
     pub(crate) async fn r_lock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.acquire);
-        Self::make_resp(acquisition_error(self.ll.r_lock(ctx, args.clone()).await))
+        Self::make_resp(refusal_error(self.ll.r_lock(ctx, args.clone()).await, LockError::Conflict))
     }
 
     // RUnlockHandler - releases the acquired read lock.

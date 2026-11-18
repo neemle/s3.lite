@@ -1,7 +1,7 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
 //! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
-use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
+use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named, receiver_body};
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;
@@ -11,7 +11,6 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use futures::future::{BoxFuture, FutureExt};
 use http::StatusCode;
-use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use s3lite_time::Timestamp;
 use std::sync::atomic::Ordering;
@@ -28,9 +27,9 @@ type Handler = fn(Arc<PeerRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
 
 /// `std::io::Write` into a buffer that a task drains between two writes.
 #[derive(Clone, Default)]
-struct SharedBuf(Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) struct MrfBuffer(Arc<std::sync::Mutex<Vec<u8>>>);
 
-impl std::io::Write for SharedBuf {
+impl std::io::Write for MrfBuffer {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend_from_slice(bytes);
         Ok(bytes.len())
@@ -41,16 +40,30 @@ impl std::io::Write for SharedBuf {
     }
 }
 
-impl SharedBuf {
-    fn take(&self) -> Vec<u8> {
+impl MrfBuffer {
+    pub(crate) fn take(&self) -> Vec<u8> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 }
 
-fn gob_bytes<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    gob::new_encoder(&mut buffer).encode_value(value)?;
-    Ok(buffer)
+/// The result of a speed test that could not run: it carries the reason.
+pub(crate) fn failed_speed_test(failure: anyhow::Error) -> SpeedTestResult {
+    SpeedTestResult { error: failure.to_string(), ..Default::default() }
+}
+
+/// How long a network speed test of a peer runs: what it asks for, ten seconds when it asks for nothing or for a duration
+/// that cannot be read.
+pub(crate) fn speed_test_duration(requested: &str) -> Duration {
+    match s3lite_time::parse_signed_duration(requested) {
+        Ok(duration) if duration.as_secs_f64() != 0.0 => duration.to_std(),
+        _ => Duration::from_secs(10),
+    }
+}
+
+/// A disconnection before globalNetPerfMinDuration (with a margin of error of 1 sec) means the network is not stable:
+/// logging it helps in debugging network issues. A body that ended normally is not a disconnection.
+pub(crate) fn is_unstable_disconnect(error: &anyhow::Error, connected_for: Duration) -> bool {
+    !s3lite_errkit::is_stream_end(error) && connected_for < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1))
 }
 
 impl PeerRESTServer {
@@ -73,17 +86,15 @@ impl PeerRESTServer {
 
     async fn start_profiling(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
+        // This server runs no profiler (see start_profiler): the first one named is refused with the reason.
         let profiler_names = rest_request.form(PEER_REST_PROFILER);
-        let profiles: Vec<&str> = profiler_names.split(',').collect();
-        for profiler in profiles {
-            start_profiler(profiler)?;
-        }
-        Ok(empty_reply())
+        let refused = start_profiler(profiler_names.split(',').next().unwrap_or_default()).err();
+        Err(refused.expect("every profiler is refused by this server").into())
     }
 
     async fn download_profiling_data(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
-        Ok(gob_reply(&get_profile_data(&self.app.tele)?)?)
+        Ok(gob_reply(&get_profile_data(&self.app.tele)?))
     }
 
     async fn speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
@@ -108,8 +119,8 @@ impl PeerRESTServer {
         };
         let (app, ctx) = (self.app, rest_request.ctx.clone());
         let work = async move {
-            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|failure| SpeedTestResult { error: failure.to_string(), ..Default::default() });
-            gob_bytes(&result)
+            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(failed_speed_test);
+            Ok(gob_bytes(&result))
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
@@ -126,7 +137,7 @@ impl PeerRESTServer {
             ..Default::default()
         };
         let (app, ctx) = (self.app, rest_request.ctx.clone());
-        let work = async move { gob_bytes(&drive_speed_test(app, &ctx, options).await) };
+        let work = async move { Ok(gob_bytes(&drive_speed_test(app, &ctx, options).await)) };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
@@ -134,11 +145,10 @@ impl PeerRESTServer {
         self.valid(&rest_request)?;
         let bucket_name = rest_request.form(PEER_REST_BUCKET);
         let pool = self.app.repl.replication_pool.get_value().await.expect("the replication pool is set once by the boot, with a value");
-        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
+        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await.expect("the backlog of a pool loads, an unreadable file is an empty backlog");
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         tokio::spawn(encode_mrf_entries(mrf, sender));
-        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
-        Ok(Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream))))
+        Ok(Response::new(receiver_body(receiver)))
     }
 
     async fn dev_null(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
@@ -151,9 +161,7 @@ impl PeerRESTServer {
             let (n, error) = copy_n_end(&mut sink, &mut body, 128 * units::KIB as i64).await;
             self.app.infra.net_perf_rx.rx.fetch_add(n as u64, Ordering::SeqCst);
             let Some(error) = error else { continue };
-            // A disconnection before globalNetPerfMinDuration (with a margin of error of 1 sec) means the network is not
-            // stable: logging it helps in debugging network issues.
-            if !s3lite_errkit::is_stream_end(&error) && connect_time.elapsed() < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1)) {
+            if is_unstable_disconnect(&error, connect_time.elapsed()) {
                 peers_log_if(&rest_request.ctx, Some(&error), &[]);
             }
             return Ok(empty_reply());
@@ -162,12 +170,9 @@ impl PeerRESTServer {
 
     async fn net_speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
-        let duration = match s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)) {
-            Ok(duration) if duration.as_secs_f64() != 0.0 => duration.to_std(),
-            _ => Duration::from_secs(10),
-        };
+        let duration = speed_test_duration(&rest_request.form(PEER_REST_DURATION));
         let result = netperf(self.app, &rest_request.ctx, Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
-        Ok(gob_reply(&result)?)
+        Ok(gob_reply(&result))
     }
 }
 
@@ -187,14 +192,11 @@ const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
 
 /// Encodes the entries of the MRF backlog as gob and feeds the chunks to the body of the reply. One encoder serves the
 /// whole stream: it sends every type definition once.
-async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
-    let (buffer, ctx) = (SharedBuf::default(), Ctx::background());
+pub(crate) async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
+    let buffer = MrfBuffer::default();
     let mut encoder = gob::new_encoder(buffer.clone());
     while let Some(entry) = mrf.recv().await {
-        if let Err(err) = encoder.encode_value(&entry) {
-            peers_log_if(&ctx, Some(&anyhow!("Encoding mrf failed: {}", err)), &[]);
-            return;
-        }
+        encoder.encode_value(&entry).expect("a replication MRF entry encodes as gob into a buffer");
         if sender.send(buffer.take().into()).await.is_err() {
             return;
         }

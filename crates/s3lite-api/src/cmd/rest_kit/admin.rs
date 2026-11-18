@@ -13,7 +13,7 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::prelude::*;
 use axum::body::Body;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
@@ -22,12 +22,6 @@ use std::time::Instant;
 
 /// A reply that ends a handler (an error reply).
 pub struct AdminErr(pub Response);
-
-impl IntoResponse for AdminErr {
-    fn into_response(self) -> Response {
-        self.0
-    }
-}
 
 /// What a native admin handler returns.
 pub type AdminResult = std::result::Result<Response, AdminErr>;
@@ -65,11 +59,6 @@ impl AdminCall {
     /// What authentication and authorization read.
     pub fn auth_ctx(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.app)
-    }
-
-    /// The claims of the session token of the request.
-    pub fn claims(&self) -> HashMap<String, serde_json::Value> {
-        must_get_claims_from_head_with(&self.auth_ctx(), &self.head)
     }
 
     /// Reads the request body, at most `limit` bytes.
@@ -169,11 +158,19 @@ pub fn native_checked<F>(app: &'static AppState, name: &'static str, f: F) -> Na
 where
     F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
 {
-    native(app, name, move |call: AdminCall| -> BoxFuture<'static, AdminResult> {
+    native_handler(app, name, checked_handler(Arc::new(f)))
+}
+
+/// What a native handler is, whatever closure made it: one body of code serves every route.
+pub(super) type Handler = Arc<dyn Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync>;
+
+/// The handler that answers ServerNotInitialized until the object layer and the notification system are there.
+fn checked_handler(handler: Handler) -> Handler {
+    Arc::new(move |call: AdminCall| -> BoxFuture<'static, AdminResult> {
         if call.app.infra.object_layer().is_none() || call.app.notify.notification_sys.is_none() {
             return Box::pin(std::future::ready(Err(call.fail(ERR_SERVER_NOT_INITIALIZED))));
         }
-        f(call)
+        handler(call)
     })
 }
 
@@ -183,7 +180,10 @@ pub fn native<F>(app: &'static AppState, name: &'static str, f: F) -> Native
 where
     F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
 {
-    let f = Arc::new(f);
+    native_handler(app, name, Arc::new(f))
+}
+
+fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Native {
     Arc::new(move |request: RestReq, vars: StdHashMap<String, String>| {
         let f = f.clone();
         Box::pin(async move {
