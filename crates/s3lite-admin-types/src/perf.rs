@@ -115,56 +115,78 @@ impl TimeDurations {
         if self.0.is_empty() {
             return Timings::default();
         }
-        let mut durations: Vec<StdDuration> = self.0.clone();
-        durations.sort();
-        let n = durations.len();
-        let ms = |x: StdDuration| -> u64 { x.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
+        let sorted = SortedDurations::new(self.0.clone());
+        let nanos = |duration: StdDuration| -> u64 { duration.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
 
-        let total: StdDuration = durations.iter().sum();
-        let avg = total / (n as u32);
-        let stddev = standard_deviation(&durations, avg);
-
-        let pct = |percentile: f64| -> StdDuration {
-            durations[((percentile * n as f64) as usize).min(n - 1)]
-        };
-
-        let (long_avg, short_avg) = extremes_average(&durations);
+        let avg = sorted.average();
+        let stddev = sorted.standard_deviation(avg);
+        let (long_avg, short_avg) = sorted.extremes_average();
+        let (min, max) = (sorted.min(), sorted.max());
 
         Timings {
-            avg: ms(avg),
-            p50: ms(pct(0.50)),
-            p75: ms(pct(0.75)),
-            p95: ms(pct(0.95)),
-            p99: ms(pct(0.99)),
-            p999: ms(pct(0.999)),
-            long5p: ms(long_avg),
-            short5p: ms(short_avg),
-            max: ms(durations[n - 1]),
-            min: ms(durations[0]),
-            std_dev: ms(stddev),
-            range: ms(durations[n - 1] - durations[0]),
+            avg: nanos(avg),
+            p50: nanos(sorted.percentile(0.50)),
+            p75: nanos(sorted.percentile(0.75)),
+            p95: nanos(sorted.percentile(0.95)),
+            p99: nanos(sorted.percentile(0.99)),
+            p999: nanos(sorted.percentile(0.999)),
+            long5p: nanos(long_avg),
+            short5p: nanos(short_avg),
+            max: nanos(max),
+            min: nanos(min),
+            std_dev: nanos(stddev),
+            range: nanos(max - min),
         }
     }
 }
 
-// standardDeviation of the durations around their average.
-fn standard_deviation(durations: &[StdDuration], avg: StdDuration) -> StdDuration {
-    let avg_f = avg.as_secs_f64();
-    let mut sq = 0f64;
-    for duration in durations.iter() {
-        let diff = duration.as_secs_f64() - avg_f;
-        sq += diff * diff;
-    }
-    StdDuration::from_secs_f64((sq / durations.len() as f64).sqrt())
-}
+/// Durations in ascending order, never empty: the order is what the percentiles and the extremes read.
+struct SortedDurations(Vec<StdDuration>);
 
-// extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
-fn extremes_average(durations: &[StdDuration]) -> (StdDuration, StdDuration) {
-    let n = durations.len();
-    let count = (n / 20).max(1);
-    let long_sum: StdDuration = durations[n - count..].iter().sum();
-    let short_sum: StdDuration = durations[..count].iter().sum();
-    (long_sum / (count as u32), short_sum / (count as u32))
+impl SortedDurations {
+    fn new(mut durations: Vec<StdDuration>) -> Self {
+        assert!(!durations.is_empty(), "the statistics of no durations are undefined");
+        durations.sort();
+        SortedDurations(durations)
+    }
+
+    fn min(&self) -> StdDuration {
+        self.0[0]
+    }
+
+    fn max(&self) -> StdDuration {
+        self.0[self.0.len() - 1]
+    }
+
+    fn average(&self) -> StdDuration {
+        let total: StdDuration = self.0.iter().sum();
+        total / (self.0.len() as u32)
+    }
+
+    // The duration at the rank `percentile` (0.0 to 1.0) of the sorted durations.
+    fn percentile(&self, percentile: f64) -> StdDuration {
+        self.0[((percentile * self.0.len() as f64) as usize).min(self.0.len() - 1)]
+    }
+
+    // standardDeviation of the durations around their average.
+    fn standard_deviation(&self, avg: StdDuration) -> StdDuration {
+        let avg_f = avg.as_secs_f64();
+        let mut sq = 0f64;
+        for duration in self.0.iter() {
+            let diff = duration.as_secs_f64() - avg_f;
+            sq += diff * diff;
+        }
+        StdDuration::from_secs_f64((sq / self.0.len() as f64).sqrt())
+    }
+
+    // extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
+    fn extremes_average(&self) -> (StdDuration, StdDuration) {
+        let n = self.0.len();
+        let count = (n / 20).max(1);
+        let long_sum: StdDuration = self.0[n - count..].iter().sum();
+        let short_sum: StdDuration = self.0[..count].iter().sum();
+        (long_sum / (count as u32), short_sum / (count as u32))
+    }
 }
 
 // ---------------------------------------------------------------------------
