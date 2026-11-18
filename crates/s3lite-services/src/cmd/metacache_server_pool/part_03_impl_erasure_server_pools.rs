@@ -2,154 +2,205 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 
-impl ErasureServerPools {
-    pub(crate) async fn list_and_save(self: &Arc<Self>, ctx: &Ctx, o: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
-        let z = self;
-        let mut entries = MetaCacheEntriesSorted::default();
-        // Use ID as the object name...
-        o.pool = z.get_available_pool_idx(ctx, self.sys().meta(), &o.id, 10 << 20).await as i32;
-        if o.pool < 0 {
-            // No space or similar, don't persist the listing.
-            o.pool = 0;
-            o.create = false;
-            o.id = String::new();
-            o.transient = true;
-            return (entries, Some(anyhow::Error::new(StorageError::DiskFull)));
+// The typed terminal result of the merged listing, published before either consumer observes EOF:
+// mergeEntryChannels closes the input channel before listMerged has inspected the set errors.
+struct ListingTerminal {
+    metadata: Arc<MetaCacheRPC>,
+    done: CancellationToken,
+    cache_error_done: std::sync::Mutex<Option<CancellationToken>>,
+    error: std::sync::Mutex<Option<Error>>,
+}
+
+impl ListingTerminal {
+    fn new(metadata: Arc<MetaCacheRPC>) -> Self {
+        Self { metadata, done: CancellationToken::new(), cache_error_done: std::sync::Mutex::new(None), error: std::sync::Mutex::new(None) }
+    }
+
+    // Records how the merged listing ended; a failure other than the end of the stream is also written to the cache
+    // record, and the cache writer is canceled once that is done.
+    async fn publish(&self, result: Result<()>, cancel: &Ctx) -> Option<String> {
+        let failed = result.as_ref().is_err_and(|err| !s3lite_errkit::is_stream_end(err));
+        let error_text = result.as_ref().err().map(std::string::ToString::to_string);
+        *self.error.lock().unwrap() = result.err();
+        if failed {
+            *self.cache_error_done.lock().unwrap() = Some(CancellationToken::new());
         }
-        o.set = z.server_pools[o.pool as usize].get_hashed_set_index(&o.id);
-        let saver = z.server_pools[o.pool as usize].sets[o.set as usize].clone();
-
-        // Disconnect from call above, but cancel on exit.
-        let list_ctx = GLOBAL_CONTEXT.child(); let cancel = list_ctx.clone();
-        let (save_tx, save_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(METACACHE_BLOCK_SIZE);
-        let (in_tx, mut in_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(METACACHE_BLOCK_SIZE);
-        let (out_tx, out_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(o.limit as usize);
-
-        let filtered_results = o.gather_results(ctx, out_rx);
-
-        let mc = o.new_metacache();
-        let metadata = Arc::new(MetaCacheRPC {
-            o: o.clone(),
-            mu: tokio::sync::Mutex::new(mc),
-            rpc: metacache_peer(z.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix])), &z.deps.metacache),
-            cancel: cancel.clone(),
-        });
-
-        // Save listing...
-        {
-            let saver = saver.clone();
-            let list_ctx = list_ctx.clone();
-            let metadata = metadata.clone();
-            let cancel = cancel.clone();
-            tokio::spawn(async move {
-                if let Err(err) = saver.save_meta_cache_stream(&list_ctx, &metadata, save_rx).await {
-                    metadata.set_err(&err.to_string()).await;
-                }
-                cancel.cancel();
-            });
+        self.done.cancel();
+        if let Some(text) = error_text.as_ref().filter(|_| failed) {
+            self.metadata.set_err(text).await;
+            cancel.cancel();
+            self.cache_error_done.lock().unwrap().as_ref().unwrap().cancel();
         }
+        error_text
+    }
 
-        // Publish the typed terminal result before either consumer observes EOF.
-        // mergeEntryChannels closes inCh before listMerged has inspected set errors.
-        let listing_done = CancellationToken::new();
-        let cache_error_done: Arc<std::sync::Mutex<Option<CancellationToken>>> = Arc::new(std::sync::Mutex::new(None));
-        let listing_err: Arc<std::sync::Mutex<Option<Error>>> = Arc::new(std::sync::Mutex::new(None));
-        {
-            let z = z.clone();
-            let o = o.clone();
-            let list_ctx = list_ctx.clone();
-            let listing_done = listing_done.clone();
-            let cache_error_done = cache_error_done.clone();
-            let listing_err = listing_err.clone();
-            let metadata = metadata.clone();
-            let cancel = cancel.clone();
-            tokio::spawn(async move {
-                let r = z.list_merged(&list_ctx, o.clone(), in_tx).await;
-                let failed = match &r {
-                    Err(e) => !s3lite_errkit::is_stream_end(e),
-                    Ok(_) => false,
-                };
-                let err_str = r.as_ref().err().map(std::string::ToString::to_string);
-                *listing_err.lock().unwrap() = r.err();
-                if failed {
-                    *cache_error_done.lock().unwrap() = Some(CancellationToken::new());
-                }
-                listing_done.cancel();
-                if failed {
-                    metadata.set_err(err_str.as_ref().unwrap()).await;
-                    cancel.cancel();
-                    cache_error_done.lock().unwrap().as_ref().unwrap().cancel();
-                }
-                o.debugln(&[&"listAndSave: listing", &o.id, &"finished with ", &format!("{err_str:?}")]);
-            });
+    // The error that ended a complete listing, unless it is the end of the stream.
+    fn scan_error(&self) -> Option<Error> {
+        if !self.done.is_cancelled() {
+            return None;
         }
+        s3lite_errkit::share_slot(&mut self.error.lock().unwrap()).filter(|err| !s3lite_errkit::is_stream_end(err))
+    }
 
-        // Keep track of when we return since we no longer have to send entries to output.
-        let func_returned: Arc<std::sync::Mutex<bool>> = Arc::new(std::sync::Mutex::new(false));
-        struct FuncReturnedGuard(Arc<std::sync::Mutex<bool>>);
-        impl Drop for FuncReturnedGuard {
-            fn drop(&mut self) {
-                *self.0.lock().unwrap() = true;
-            }
-        }
-        let _guard = FuncReturnedGuard(func_returned.clone());
-        // Write listing to results and saver.
-        {
-            let o = o.clone();
-            let ctx = ctx.clone();
-            let func_returned = func_returned.clone();
-            let listing_done = listing_done.clone();
-            let cache_error_done = cache_error_done.clone();
-            tokio::spawn(async move {
-                let mut out_tx = Some(out_tx);
-                let mut returned = false;
-                while let Some(mut entry) = in_rx.recv().await {
-                    if o.should_skip(&ctx, &mut entry) {
-                        continue;
-                    }
-                    if !returned {
-                        returned = *func_returned.lock().unwrap();
-                        if let Some(sender) = &out_tx {
-                            let _ = sender.send(entry.clone()).await;
-                        }
-                        if returned {
-                            out_tx = None; // xioutil.SafeClose(outCh)
-                        }
-                    }
-                    entry.reusable = returned;
-                    let _ = save_tx.send(entry).await;
-                }
-                // The typed scan result is enough to finish the HTTP response.
-                listing_done.cancelled().await;
-                drop(out_tx); // xioutil.SafeClose(outCh)
-                // Closing saveCh writes an end-of-stream cache block. On failure,
-                // wait until the error is recorded and the writer is canceled.
-                let ced = cache_error_done.lock().unwrap().clone();
-                if let Some(ced) = ced {
-                    ced.cancelled().await;
-                }
-                drop(save_tx); // xioutil.SafeClose(saveCh)
-            });
-        }
-
-        let (e2, err) = filtered_results().await;
-        entries = e2;
-        if err.is_none() || s3lite_errkit::is_stream_end(err.as_ref().unwrap()) {
-            // Full pages may return before the scan ends. A final page has
-            // crossed the completion barrier above and must preserve scan errors.
-            if listing_done.is_cancelled() {
-                let le = s3lite_errkit::share_slot(&mut listing_err.lock().unwrap());
-                if let Some(le) = le
-                    && !s3lite_errkit::is_stream_end(&le) {
-                        return (entries, Some(le));
-                    }
-            }
-            if let Some(cache_err) = metadata.get_err().await {
-                return (entries, Some(cache_err));
+    // The page a listing ends with: unless it failed, the error of the scan (else of the cache) takes its place. Full
+    // pages may return before the scan ends; a final page has crossed the completion barrier and must preserve scan
+    // errors.
+    async fn final_page(&self, entries: MetaCacheEntriesSorted, err: Option<Error>) -> (MetaCacheEntriesSorted, Option<Error>) {
+        if err.as_ref().is_none_or(s3lite_errkit::is_stream_end) {
+            let final_error = match self.scan_error() {
+                Some(scan_error) => Some(scan_error),
+                None => self.metadata.get_err().await,
+            };
+            if final_error.is_some() {
+                return (entries, final_error);
             }
         }
         (entries, err)
+    }
+}
+
+// Sets the flag when dropped: the caller of listAndSave has returned and no longer reads the output channel.
+struct ReturnedFlag(Arc<AtomicBool>);
+
+impl Drop for ReturnedFlag {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+// Writes the listing to the results and to the cache saver.
+struct EntryForwarder {
+    options: ListPathOptions,
+    ctx: Ctx,
+    caller_returned: Arc<AtomicBool>,
+    terminal: Arc<ListingTerminal>,
+    input: Receiver<MetaCacheEntry>,
+    results: Option<Sender<MetaCacheEntry>>,
+    saver: Sender<MetaCacheEntry>,
+}
+
+impl EntryForwarder {
+    async fn run(mut self) {
+        let mut returned = false;
+        while let Some(mut entry) = self.input.recv().await {
+            if self.options.should_skip(&self.ctx, &mut entry) {
+                continue;
+            }
+            if !returned {
+                returned = self.caller_returned.load(Ordering::SeqCst);
+                self.send_result(&entry, returned).await;
+            }
+            entry.reusable = returned;
+            let _ = self.saver.send(entry).await;
+        }
+        // The typed scan result is enough to finish the HTTP response.
+        self.terminal.done.cancelled().await;
+        drop(self.results.take()); // xioutil.SafeClose(outCh)
+        // Closing saveCh writes an end-of-stream cache block. On failure,
+        // wait until the error is recorded and the writer is canceled.
+        let cache_error_done = self.terminal.cache_error_done.lock().unwrap().clone();
+        if let Some(cache_error_done) = cache_error_done {
+            cache_error_done.cancelled().await;
+        }
+        // The saver sender is dropped with `self`: xioutil.SafeClose(saveCh)
+    }
+
+    async fn send_result(&mut self, entry: &MetaCacheEntry, returned: bool) {
+        if let Some(sender) = &self.results {
+            let _ = sender.send(entry.clone()).await;
+        }
+        if returned {
+            self.results = None; // xioutil.SafeClose(outCh)
+        }
+    }
+}
+
+impl ErasureServerPools {
+    pub(crate) async fn list_and_save(self: &Arc<Self>, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
+        let saver = match self.pick_listing_saver(ctx, options).await {
+            Ok(saver) => saver,
+            Err(err) => return (MetaCacheEntriesSorted::default(), Some(err)),
+        };
+
+        // Disconnect from call above, but cancel on exit.
+        let list_ctx = GLOBAL_CONTEXT.child();
+        let (save_tx, save_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(METACACHE_BLOCK_SIZE);
+        let (merged_tx, merged_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(METACACHE_BLOCK_SIZE);
+        let (results_tx, results_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(options.limit as usize);
+
+        let filtered_results = options.gather_results(ctx, results_rx);
+
+        let metadata = self.listing_record(options, &list_ctx);
+
+        // Save listing...
+        Self::spawn_cache_writer(saver, &list_ctx, metadata.clone(), save_rx);
+
+        let terminal = Arc::new(ListingTerminal::new(metadata));
+        self.spawn_merged_listing(&list_ctx, options.clone(), merged_tx, terminal.clone());
+
+        // Keep track of when we return since we no longer have to send entries to output.
+        let returned_flag = ReturnedFlag(Arc::new(AtomicBool::new(false)));
+        // Write listing to results and saver.
+        tokio::spawn(EntryForwarder {
+            options: options.clone(),
+            ctx: ctx.clone(),
+            caller_returned: returned_flag.0.clone(),
+            terminal: terminal.clone(),
+            input: merged_rx,
+            results: Some(results_tx),
+            saver: save_tx,
+        }.run());
+
+        let (entries, err) = filtered_results().await;
+        terminal.final_page(entries, err).await
+    }
+
+    // The record of the listing that is kept in step with the peer owning its cache.
+    fn listing_record(&self, options: &ListPathOptions, list_ctx: &Ctx) -> Arc<MetaCacheRPC> {
+        let peer = metacache_peer(self.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&options.bucket, &options.prefix])), &self.deps.metacache);
+        Arc::new(MetaCacheRPC::new(options.clone(), options.new_metacache(), peer, list_ctx.clone()))
+    }
+
+    // Persists the listing: the saver writes the cache blocks it is sent, and records a failure of its own.
+    fn spawn_cache_writer(saver: Arc<ErasureObjects>, list_ctx: &Ctx, metadata: Arc<MetaCacheRPC>, blocks: Receiver<MetaCacheEntry>) {
+        let writer_ctx = list_ctx.clone();
+        tokio::spawn(async move {
+            if let Err(err) = saver.save_meta_cache_stream(&writer_ctx, &metadata, blocks).await {
+                metadata.set_err(&err.to_string()).await;
+            }
+            writer_ctx.cancel();
+        });
+    }
+
+    // Picks the pool and set that persist the listing (the listing id is the object name there), or fails when no pool
+    // has room; then the listing is not persisted.
+    async fn pick_listing_saver(&self, ctx: &Ctx, options: &mut ListPathOptions) -> Result<Arc<ErasureObjects>> {
+        options.pool = self.get_available_pool_idx(ctx, self.sys().meta(), &options.id, 10 << 20).await as i32;
+        if options.pool < 0 {
+            // No space or similar, don't persist the listing.
+            options.pool = 0;
+            options.create = false;
+            options.id = String::new();
+            options.transient = true;
+            return Err(anyhow::Error::new(StorageError::DiskFull));
+        }
+        let pool = &self.server_pools[options.pool as usize];
+        options.set = pool.get_hashed_set_index(&options.id);
+        Ok(pool.sets[options.set as usize].clone())
+    }
+
+    // Runs the merged listing of all sets in the background and publishes how it ended.
+    fn spawn_merged_listing(self: &Arc<Self>, list_ctx: &Ctx, options: ListPathOptions, merged: Sender<MetaCacheEntry>, terminal: Arc<ListingTerminal>) {
+        let pools = self.clone();
+        let list_ctx = list_ctx.clone();
+        tokio::spawn(async move {
+            let result = pools.list_merged(&list_ctx, options.clone(), merged).await;
+            let error_text = terminal.publish(result, &list_ctx).await;
+            options.debugln(&[&"listAndSave: listing", &options.id, &"finished with ", &format!("{error_text:?}")]);
+        });
     }
 }

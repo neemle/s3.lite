@@ -3,313 +3,383 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use futures::future::BoxFuture;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc::{Receiver, Sender};
 
 // listingSetOf recovers the erasure set a walk entry came from: the listing cache keeps it as an opaque handle.
-pub(crate) fn listing_set_of(ls: &ListingSet) -> Option<Arc<ErasureObjects>> {
-    ls.clone().downcast::<ErasureObjects>().ok()
+pub(crate) fn listing_set_of(listing_set: &ListingSet) -> Option<Arc<ErasureObjects>> {
+    listing_set.clone().downcast::<ErasureObjects>().ok()
 }
 
-impl ErasureServerPools {
+fn entry_set(entry: &MetaCacheEntry) -> Option<Arc<ErasureObjects>> {
+    entry.listing_set.as_ref().and_then(listing_set_of)
+}
 
-    pub(super) async fn resolve_listing_group_inner(&self, ctx: &Ctx, bucket: &str, group: &mut Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
-        let mut source: Option<Arc<ErasureObjects>> = None;
-        for entry in group.iter() {
-            if let Some(ls) = &entry.listing_set {
-                source = listing_set_of(ls);
-                break;
-            }
-        }
-        if source.is_none() {
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-        let source = source.unwrap();
-        let name = group[0].name.clone();
-        let object = encode_dir_object(&name);
-        if self.single_pool() {
-            let target = self.server_pools[0].get_hashed_set(&object);
-            for entry in group.iter() {
-                if let Some(ls) = entry.listing_set.as_ref().and_then(listing_set_of)
-                    && !Arc::ptr_eq(&ls, &target) {
-                        // Unexpected placement is not evidence of absence at the
-                        // current write target. Do not extend recovery to arbitrary sets.
-                        return Err(listing_read_quorum_error(bucket, &object));
-                    }
-            }
-        }
-        #[derive(Clone)]
-        struct ReadResult {
-            fi: FileInfo,
-            absent: bool,
-        }
-        let mut reads: HashMap<usize, ReadResult> = HashMap::new();
-        let mut current_only = false;
-        let mut current: Option<FileInfo> = None;
+// The listing lock is only good while the context it was taken under is alive.
+fn ensure_lock_alive(lock: &LockContext) -> Result<()> {
+    lock.context().err().map_or(Ok(()), |err| Err(err.into()))
+}
 
-        // read (closure in Go)
-        async fn read(reads: &mut HashMap<usize, ReadResult>, _lkctx: &Ctx, bucket: &str, object: &str, set: &Arc<ErasureObjects>) -> Result<ReadResult> {
-            let key = Arc::as_ptr(set) as usize;
-            if let Some(result) = reads.get(&key) {
-                return Ok(result.clone());
-            }
-            let r = set.read_listing_file_info(bucket, object).await;
-            match r {
-                Ok((file_info, absent)) => {
-                    let result = ReadResult { fi: file_info, absent };
-                    reads.insert(key, result.clone());
-                    Ok(result)
-                }
-                Err(error) => Err(error),
-            }
-        }
+// What one set reports for the object of a listed group.
+#[derive(Clone)]
+struct ListedFile {
+    file_info: FileInfo,
+    absent: bool,
+}
 
-        let err: Result<()> = async {
-            let lock_ctx = ctx.with_timeout(Duration::from_secs(5));
-            let r = self.listing_r_lock(&lock_ctx, bucket, &object, &source).await;
-            let (lkctx, unlock) = match r {
-                Ok(v) => v,
-                Err(err) => {
-                    lock_ctx.cancel();
-                    return Err(err);
-                }
-            };
-            let body: Result<()> = async {
-                for entry in group.iter() {
-                    let Some(set) = entry.listing_set.as_ref().and_then(listing_set_of) else { continue };
-                    let result = read(&mut reads, &lkctx.context(), bucket, &object, &set).await?;
-                    current_only = current_only || result.absent;
-                }
-                if !current_only {
-                    return lkctx.context().err().map_or(Ok(()), |e| Err(e.into()));
-                }
-                // Migration publishes the replacement through the pooled write lock
-                // before source cleanup. While this read lock is held, new publication
-                // cannot pass these reads; any concurrent cleanup already has a copy.
-                // Unknown pools still fail rather than being counted as absent.
-                for pool in self.server_pools.iter() {
-                    let hs = pool.get_hashed_set(&object);
-                    let result = read(&mut reads, &lkctx.context(), bucket, &object, &hs).await?;
-                    if result.absent {
-                        continue;
-                    }
-                    // Match latest GET: newest ModTime, then lowest pool index.
-                    if current.is_none() || result.fi.mod_time.is_after(current.as_ref().unwrap().mod_time) {
-                        let file_info = result.fi;
-                        current = Some(file_info);
-                    }
-                }
-                lkctx.context().err().map_or(Ok(()), |e| Err(e.into()))
-            }.await;
-            unlock().await;
-            lock_ctx.cancel();
-            body
-        }.await;
-        err?;
-        // All FileInfo values above are owned decoded results. Encoding and merge
-        // allocation happen after RUnlock, as do all stream sends and cache RPCs.
-        // encode (closure in Go)
-        let encode = |file_info: FileInfo| -> Result<Option<MetaCacheEntry>> {
-            let mut xl = XlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
-            if xl.add_version(file_info).is_err() {
-                return Err(listing_read_quorum_error(bucket, &object));
-            }
-            let mut entry = MetaCacheEntry { name: name.clone(), reusable: true, ..Default::default() };
-            let md = xl.append_to(meta_data_pool_get());
-            entry.cached = Some(Box::new(xl));
-            match md {
-                Ok(m) => {
-                    entry.metadata = m;
-                    Ok(Some(entry))
-                }
-                Err(e) => Err(e),
+// What the reads under the listing lock decided: a strictly absent source makes the newest copy of any pool the answer.
+struct CurrentState {
+    current_only: bool,
+    current: Option<FileInfo>,
+}
+
+// The recovery of one complete same-name group of a listing, with the reads it has made (one per set).
+struct GroupResolution<'a> {
+    pools: &'a ErasureServerPools,
+    bucket: &'a str,
+    object: String,
+    name: String,
+    reads: HashMap<usize, ListedFile>,
+}
+
+impl<'a> GroupResolution<'a> {
+    fn new(pools: &'a ErasureServerPools, bucket: &'a str, name: String) -> Self {
+        Self { pools, bucket, object: encode_dir_object(&name), name, reads: HashMap::new() }
+    }
+
+    fn read_quorum_error(&self) -> Error {
+        listing_read_quorum_error(self.bucket, &self.object)
+    }
+
+    // The set that has to answer for the group: the first set a walk entry came from.
+    fn source_of(group: &[MetaCacheEntry]) -> Result<Arc<ErasureObjects>> {
+        group.iter().find_map(|entry| entry.listing_set.as_ref()).and_then(listing_set_of).ok_or_else(|| anyhow::Error::new(RequestError::InvalidArgument))
+    }
+
+    // In a single pool every walk entry has to come from the set the object belongs to.
+    fn check_placement(&self, group: &[MetaCacheEntry]) -> Result<()> {
+        if !self.pools.single_pool() {
+            return Ok(());
+        }
+        let target = self.pools.server_pools[0].get_hashed_set(&self.object);
+        // Unexpected placement is not evidence of absence at the
+        // current write target. Do not extend recovery to arbitrary sets.
+        if group.iter().filter_map(entry_set).any(|set| !Arc::ptr_eq(&set, &target)) {
+            return Err(self.read_quorum_error());
+        }
+        Ok(())
+    }
+
+    // read (closure in Go): the answer of a set, read once.
+    async fn read(&mut self, set: &Arc<ErasureObjects>) -> Result<ListedFile> {
+        let key = Arc::as_ptr(set) as usize;
+        if let Some(result) = self.reads.get(&key) {
+            return Ok(result.clone());
+        }
+        let (file_info, absent) = set.read_listing_file_info(self.bucket, &self.object).await?;
+        let result = ListedFile { file_info, absent };
+        self.reads.insert(key, result.clone());
+        Ok(result)
+    }
+
+    // The reads of the group, under the listing read lock.
+    async fn read_locked(&mut self, ctx: &Ctx, group: &[MetaCacheEntry], source: &Arc<ErasureObjects>) -> Result<CurrentState> {
+        let lock_ctx = ctx.with_timeout(Duration::from_secs(5));
+        let (lock, unlock) = match self.pools.listing_r_lock(&lock_ctx, self.bucket, &self.object, source).await {
+            Ok(locked) => locked,
+            Err(err) => {
+                lock_ctx.cancel();
+                return Err(err);
             }
         };
-        if current_only {
-            if current.is_none() {
-                return Ok(None);
+        let state = self.read_group(group, &lock).await;
+        unlock().await;
+        lock_ctx.cancel();
+        state
+    }
+
+    async fn read_group(&mut self, group: &[MetaCacheEntry], lock: &LockContext) -> Result<CurrentState> {
+        let mut current_only = false;
+        for set in group.iter().filter_map(entry_set) {
+            let result = self.read(&set).await?;
+            current_only = current_only || result.absent;
+        }
+        if !current_only {
+            ensure_lock_alive(lock)?;
+            return Ok(CurrentState { current_only, current: None });
+        }
+        // Migration publishes the replacement through the pooled write lock
+        // before source cleanup. While this read lock is held, new publication
+        // cannot pass these reads; any concurrent cleanup already has a copy.
+        // Unknown pools still fail rather than being counted as absent.
+        let mut current: Option<FileInfo> = None;
+        for pool in self.pools.server_pools.iter() {
+            let hashed_set = pool.get_hashed_set(&self.object);
+            let result = self.read(&hashed_set).await?;
+            if result.absent {
+                continue;
             }
+            // Match latest GET: newest ModTime, then lowest pool index.
+            if current.as_ref().is_none_or(|newest| result.file_info.mod_time.is_after(newest.mod_time)) {
+                current = Some(result.file_info);
+            }
+        }
+        ensure_lock_alive(lock)?;
+        Ok(CurrentState { current_only, current })
+    }
+
+    // All FileInfo values above are owned decoded results. Encoding and merge
+    // allocation happen after RUnlock, as do all stream sends and cache RPCs.
+    // encode (closure in Go)
+    fn encode(&self, file_info: FileInfo) -> Result<Option<MetaCacheEntry>> {
+        let mut xl_meta = XlMetaV2::with_settings(self.pools.deps.xl.xl_meta_settings());
+        if xl_meta.add_version(file_info).is_err() {
+            return Err(self.read_quorum_error());
+        }
+        let mut entry = MetaCacheEntry { name: self.name.clone(), reusable: true, ..Default::default() };
+        let metadata = xl_meta.append_to(meta_data_pool_get());
+        entry.cached = Some(Box::new(xl_meta));
+        entry.metadata = metadata?;
+        Ok(Some(entry))
+    }
+
+    // The versions one walk entry (or the set's own read for it) contributes to the merge.
+    fn entry_versions(&self, entry: &mut MetaCacheEntry) -> Result<Vec<XlMetaV2ShallowVersion>> {
+        if let Some(set) = entry_set(entry) {
+            let file_info = self.reads[&(Arc::as_ptr(&set) as usize)].file_info.clone();
+            let mut xl_meta = XlMetaV2::with_settings(self.pools.deps.xl.xl_meta_settings());
+            if xl_meta.add_version(file_info).is_err() {
+                return Err(self.read_quorum_error());
+            }
+            return Ok(xl_meta.versions.clone());
+        }
+        let Ok(xl_meta) = entry.xlmeta() else {
+            return Err(self.read_quorum_error());
+        };
+        Ok(xl_meta.versions.clone())
+    }
+
+    async fn resolve(&mut self, ctx: &Ctx, group: &mut [MetaCacheEntry]) -> Result<Option<MetaCacheEntry>> {
+        let source = Self::source_of(group)?;
+        self.check_placement(group)?;
+        let state = self.read_locked(ctx, group, &source).await?;
+        if state.current_only {
             // Replace the whole group: no stale live copy or marker can override
             // this current global decision.
-            return encode(current.unwrap());
+            return state.current.map_or(Ok(None), |file_info| self.encode(file_info));
         }
         let mut versions: Vec<Vec<XlMetaV2ShallowVersion>> = Vec::with_capacity(group.len());
         for entry in group.iter_mut() {
-            if let Some(ls) = entry.listing_set.as_ref().and_then(listing_set_of) {
-                let file_info = reads[&(Arc::as_ptr(&ls) as usize)].fi.clone();
-                let mut xl = XlMetaV2::with_settings(self.deps.xl.xl_meta_settings());
-                if xl.add_version(file_info).is_err() {
-                    return Err(listing_read_quorum_error(bucket, &object));
-                }
-                versions.push(xl.versions.clone());
-                continue;
-            }
-            let Ok(xl) = entry.xlmeta() else {
-                return Err(listing_read_quorum_error(bucket, &object));
-            };
-            versions.push(xl.versions.clone());
+            versions.push(self.entry_versions(entry)?);
         }
         // Preserve the existing cross-pool merge rule for recovered live metadata
         // and delete markers when no source was strictly absent.
-        let xl = XlMetaV2 { versions: merge_xlv2_versions(1, true, 0, &versions), ..Default::default() };
+        let xl_meta = XlMetaV2 { versions: merge_xlv2_versions(1, true, 0, &versions), ..Default::default() };
         // Do not retain shallow versions referencing reusable input buffers.
-        let mut resolved = MetaCacheEntry { name: name.clone(), reusable: true, ..Default::default() };
-        resolved.metadata = xl.append_to(meta_data_pool_get())?;
+        let mut resolved = MetaCacheEntry { name: self.name.clone(), reusable: true, ..Default::default() };
+        resolved.metadata = xl_meta.append_to(meta_data_pool_get())?;
         Ok(Some(resolved))
     }
+}
 
-    // listMerged will list across all sets and return a merged results stream.
-    // The result channel is closed when no more results are expected.
-    // TODO(port): receiver is &Arc<Self> to match listPath/listAndSave callers.
-    pub(crate) async fn list_merged(self: &Arc<Self>, ctx: &Ctx, o: ListPathOptions, results: Sender<MetaCacheEntry>) -> Result<()> {
-        let z = self;
-        let errs: Arc<std::sync::Mutex<Vec<Option<Error>>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let all_at_eof: Arc<std::sync::Mutex<bool>> = Arc::new(std::sync::Mutex::new(true));
-        let mut inputs: Vec<Receiver<MetaCacheEntry>> = Vec::new();
-        // One task per set (Go: one goroutine per set). The set listing blocks its thread while it reads the drive pipes
-        // (`s3lite_rt::blocking`); polled in the merger's own task it left the merger parked on a wake-up that was never
-        // delivered, so a listing over two or more sets hung until the client gave up.
-        let mut set_tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-        // Ask all sets and merge entries.
-        let list_ctx = ctx.child();
-        for pool in z.server_pools.iter() {
-            for set in pool.sets.iter() {
-                let (inner_tx, inner_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(100);
-                inputs.push(inner_rx);
-                let i = errs.lock().unwrap().len();
-                errs.lock().unwrap().push(None);
-                let errs2 = errs.clone();
-                let all_at_eof2 = all_at_eof.clone();
-                let list_ctx2 = list_ctx.clone();
-                let o2 = o.clone();
-                let set2 = set.clone();
-                set_tasks.push(tokio::spawn(async move {
-                    let err = set2.list_path(&list_ctx2, o2, &inner_tx).await;
-                    {
-                        if err.is_ok() {
-                            *all_at_eof2.lock().unwrap() = false;
-                        }
-                        errs2.lock().unwrap()[i] = err.err();
-                    }
-                    // The merger must observe the terminal error before treating
-                    // this stream as exhausted and advancing to another pool.
-                    drop(inner_tx); // xioutil.SafeClose(innerResults)
-                }));
-            }
+// What each set's listing ended with, shared by the per-set tasks and the merger.
+struct SetListingErrors {
+    errors: std::sync::Mutex<Vec<Option<Error>>>,
+    all_at_eof: AtomicBool,
+}
+
+impl SetListingErrors {
+    fn new() -> Self {
+        Self { errors: std::sync::Mutex::new(Vec::new()), all_at_eof: AtomicBool::new(true) }
+    }
+
+    // Makes room for the next set and returns its index.
+    fn add_set(&self) -> usize {
+        let mut errors = self.errors.lock().unwrap();
+        errors.push(None);
+        errors.len() - 1
+    }
+
+    fn record(&self, index: usize, result: Result<()>) {
+        if result.is_ok() {
+            self.all_at_eof.store(false, Ordering::SeqCst);
         }
+        self.errors.lock().unwrap()[index] = result.err();
+    }
 
-        // Gather results to a single channel.
-        // Quorum is one since we are merging across sets.
-        let errs3 = errs.clone();
-        let terminal_err = move |i: usize| -> Result<()> {
-            let mut g = errs3.lock().unwrap();
-            let Some(err) = &g[i] else {
-                return Ok(());
-            };
-            // Keep the existing aggregate handling of absent paths and buckets.
-            if s3lite_errkit::is_stream_end(err) || is_all_not_found(std::slice::from_ref(&g[i])) {
-                return Ok(());
-            }
-            Err(s3lite_errkit::share_slot(&mut g[i]).unwrap())
+    // The error that stops the merge at a set's stream, once that stream is exhausted.
+    fn terminal_error(&self, index: usize) -> Result<()> {
+        let mut errors = self.errors.lock().unwrap();
+        let Some(err) = &errors[index] else {
+            return Ok(());
         };
-        let mut resolver = |group: Vec<MetaCacheEntry>| -> BoxFuture<'_, Result<Option<MetaCacheEntry>>> {
-            let z2 = z.clone();
-            let bucket = o.bucket.clone();
-            let ctx2 = ctx.clone();
-            Box::pin(async move { z2.resolve_listing_group(&ctx2, &bucket, group).await })
-        };
-        let merge_fut = async {
-            let err = merge_entry_channels_with_resolver(&*z.deps.metacache.host, ctx, MergeStreams { inputs: &mut inputs, output: results, read_quorum: 1 }, MergeHooks { terminal_err: Some(&terminal_err), resolve: Some(&mut resolver) }).await;
-            list_ctx.cancel();
-            err
-        };
-        let (err, joined) = tokio::join!(merge_fut, futures::future::join_all(set_tasks));
-        list_ctx.cancel();
-        for (i, j) in joined.into_iter().enumerate() {
-            if let Err(e) = j {
-                // A panicked set task has no error of its own; its ended stream must not read as "no more entries".
-                errs.lock().unwrap()[i] = Some(anyhow!("set listing task failed: {e}"));
-            }
+        // Keep the existing aggregate handling of absent paths and buckets.
+        if s3lite_errkit::is_stream_end(err) || is_all_not_found(std::slice::from_ref(&errors[index])) {
+            return Ok(());
         }
+        Err(s3lite_errkit::share_slot(&mut errors[index]).unwrap())
+    }
 
-        // we should return 'errs' from per disk
-        let mut errsv = errs.lock().unwrap();
-        if is_all_not_found(&errsv) {
-            if is_all_volume_not_found(&errsv) {
+    // A panicked set task has no error of its own; its ended stream must not read as "no more entries".
+    fn mark_task_failed(&self, index: usize, failure: &dyn std::fmt::Display) {
+        self.errors.lock().unwrap()[index] = Some(anyhow!("set listing task failed: {failure}"));
+    }
+
+    // The result of the merged listing, from the merge and what every set ended with. We should return the per drive errors.
+    fn conclude(&self, ctx: &Ctx, merged: Result<()>) -> Result<()> {
+        let mut errors = self.errors.lock().unwrap();
+        if is_all_not_found(&errors) {
+            if is_all_volume_not_found(&errors) {
                 return Err(anyhow::Error::new(StorageError::VolumeNotFound));
             }
             return Ok(());
         }
 
-        err?;
+        merged?;
 
         if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
         }
 
-        for i in 0..errsv.len() {
-            let err = &errsv[i];
-            if let Some(e) = err
-                && s3lite_errkit::is_stream_end(e) {
-                    continue;
-                }
-            if err.is_none() || context_canceled(ctx) || s3lite_ctx::is_canceled(err.as_ref().unwrap()) {
-                *all_at_eof.lock().unwrap() = false;
+        for slot in errors.iter_mut() {
+            if slot.as_ref().is_some_and(s3lite_errkit::is_stream_end) {
                 continue;
             }
-            storage_log_if(ctx, err.as_ref(), &[]);
-            return Err(errsv[i].take().unwrap());
+            if slot.as_ref().is_none_or(|err| context_canceled(ctx) || s3lite_ctx::is_canceled(err)) {
+                self.all_at_eof.store(false, Ordering::SeqCst);
+                continue;
+            }
+            storage_log_if(ctx, slot.as_ref(), &[]);
+            return Err(slot.take().unwrap());
         }
-        if *all_at_eof.lock().unwrap() {
+        if self.all_at_eof.load(Ordering::SeqCst) {
             return Err(anyhow::Error::new(s3lite_errkit::StreamEnd));
         }
         Ok(())
     }
 }
 
-// triggerBlockOn drives an async call from the sync listing filter (the caller is a sync closure).
-fn trigger_block_on<F: std::future::Future>(f: F) -> F::Output {
-    s3lite_rt::block_on(f)
+impl ErasureServerPools {
+    // Recovers a complete same-name group (see resolveListingGroup).
+    pub(super) async fn resolve_listing_group_inner(&self, ctx: &Ctx, bucket: &str, group: &mut [MetaCacheEntry]) -> Result<Option<MetaCacheEntry>> {
+        let Some(first) = group.first() else {
+            return Err(anyhow::Error::new(RequestError::InvalidArgument));
+        };
+        GroupResolution::new(self, bucket, first.name.clone()).resolve(ctx, group).await
+    }
+
+    // One task per set (Go: one goroutine per set). The set listing blocks its thread while it reads the drive pipes
+    // (`s3lite_rt::blocking`); polled in the merger's own task it left the merger parked on a wake-up that was never
+    // delivered, so a listing over two or more sets hung until the client gave up.
+    fn spawn_set_listings(&self, list_ctx: &Ctx, options: &ListPathOptions, outcomes: &Arc<SetListingErrors>) -> (Vec<Receiver<MetaCacheEntry>>, Vec<tokio::task::JoinHandle<()>>) {
+        let mut inputs: Vec<Receiver<MetaCacheEntry>> = Vec::new();
+        let mut set_tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+        // Ask all sets and merge entries.
+        for set in self.server_pools.iter().flat_map(|pool| pool.sets.iter()) {
+            let (set_tx, set_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(100);
+            inputs.push(set_rx);
+            let index = outcomes.add_set();
+            let (set, task_ctx, task_options, task_outcomes) = (set.clone(), list_ctx.clone(), options.clone(), outcomes.clone());
+            set_tasks.push(tokio::spawn(async move {
+                let result = set.list_path(&task_ctx, task_options, &set_tx).await;
+                task_outcomes.record(index, result);
+                // The merger must observe the terminal error before treating
+                // this stream as exhausted and advancing to another pool.
+                drop(set_tx); // xioutil.SafeClose(innerResults)
+            }));
+        }
+        (inputs, set_tasks)
+    }
+
+    // listMerged will list across all sets and return a merged results stream.
+    // The result channel is closed when no more results are expected.
+    // TODO(port): receiver is &Arc<Self> to match listPath/listAndSave callers.
+    pub(crate) async fn list_merged(self: &Arc<Self>, ctx: &Ctx, options: ListPathOptions, results: Sender<MetaCacheEntry>) -> Result<()> {
+        let outcomes = Arc::new(SetListingErrors::new());
+        let list_ctx = ctx.child();
+        let (mut inputs, set_tasks) = self.spawn_set_listings(&list_ctx, &options, &outcomes);
+
+        // Gather results to a single channel.
+        // Quorum is one since we are merging across sets.
+        let terminal_outcomes = outcomes.clone();
+        let terminal_err = move |index: usize| terminal_outcomes.terminal_error(index);
+        let mut resolver = |group: Vec<MetaCacheEntry>| -> BoxFuture<'_, Result<Option<MetaCacheEntry>>> {
+            let pools = self.clone();
+            let bucket = options.bucket.clone();
+            let resolver_ctx = ctx.clone();
+            Box::pin(async move { pools.resolve_listing_group(&resolver_ctx, &bucket, group).await })
+        };
+        let merge_fut = async {
+            let merged = merge_entry_channels_with_resolver(&*self.deps.metacache.host, ctx, MergeStreams { inputs: &mut inputs, output: results, read_quorum: 1 }, MergeHooks { terminal_err: Some(&terminal_err), resolve: Some(&mut resolver) }).await;
+            list_ctx.cancel();
+            merged
+        };
+        let (merged, joined) = tokio::join!(merge_fut, futures::future::join_all(set_tasks));
+        list_ctx.cancel();
+        for (index, task) in joined.into_iter().enumerate() {
+            if let Err(failure) = task {
+                outcomes.mark_task_failed(index, &failure);
+            }
+        }
+
+        outcomes.conclude(ctx, merged)
+    }
 }
 
-// triggerExpiryAndRepl applies lifecycle and replication actions on the listing
-// It returns true if the listing is non-versioned and the given object is expired.
-pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, o: &ListPathOptions, object: &mut MetaCacheEntry) -> bool {
-    let mut skip = false;
-    let versioned = o.versioning.as_ref().is_some_and(|v| v.versioned(&object.name));
+// triggerBlockOn drives an async call from the sync listing filter (the caller is a sync closure).
+fn trigger_block_on<F: std::future::Future>(future: F) -> F::Output {
+    s3lite_rt::block_on(future)
+}
 
+// Whether the lifecycle rules delete the latest version of a listed entry (a restored copy aside): such an entry is
+// left out of a regular, unversioned listing. None when the entry cannot be decoded, which ends the whole trigger.
+fn latest_is_expired(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry, versioned: bool) -> Option<bool> {
     // skip latest object from listing only for regular
     // listObjects calls, versioned based listing cannot
     // filter out between versions 'obj' cannot be truncated
     // in such a manner, so look for skipping an object only
     // for regular ListObjects() call only.
-    if !o.versioned && !o.v1 {
-        let Ok(fi) = object.file_info(&o.bucket) else { return skip };
-        let obj_info = fi.to_object_info(&app.cfg, &o.bucket, &object.name, versioned);
-        if let Some(lc) = &o.lifecycle {
-            let act = trigger_block_on(eval_action_from_lifecycle(ctx, (**lc).clone(), o.retention.clone(), o.replication.config.as_ref(), obj_info)).action;
-            skip = act.delete() && !act.delete_restored();
-        }
+    if options.versioned || options.v1 {
+        return Some(false);
     }
+    let file_info = entry.file_info(&options.bucket).ok()?;
+    let object_info = file_info.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
+    let Some(lifecycle) = &options.lifecycle else { return Some(false) };
+    let action = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info)).action;
+    Some(action.delete() && !action.delete_restored())
+}
 
-    let Ok(fiv) = object.file_info_versions(&o.bucket) else { return skip };
+// Queues a version the lifecycle rules delete for expiry; true when it must not be queued for replication (a
+// restored copy still is).
+fn queue_expiry(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, object_info: &ObjectInfo) -> bool {
+    let Some(lifecycle) = &options.lifecycle else { return false };
+    let event = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info.clone()));
+    if !event.action.delete() {
+        return false;
+    }
+    if let Some(expiry) = app.ilm.expiry_state.read().as_ref() {
+        expiry.enqueue_by_days(object_info.clone(), event.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
+    }
+    !event.action.delete_restored()
+}
+
+// triggerExpiryAndRepl applies lifecycle and replication actions on the listing
+// It returns true if the listing is non-versioned and the given object is expired.
+pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
+    let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
+    let Some(skip) = latest_is_expired(app, ctx, options, entry, versioned) else { return false };
+
+    let Ok(file_versions) = entry.file_info_versions(&options.bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
-    for version in fiv.versions.iter() {
-        let obj_info = version.to_object_info(&app.cfg, &o.bucket, &object.name, versioned);
+    for version in file_versions.versions.iter() {
+        let object_info = version.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
 
-        if let Some(lc) = &o.lifecycle {
-            let evt = trigger_block_on(eval_action_from_lifecycle(ctx, (**lc).clone(), o.retention.clone(), o.replication.config.as_ref(), obj_info.clone()));
-            if evt.action.delete() {
-                if let Some(es) = app.ilm.expiry_state.read().as_ref() {
-                    es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
-                }
-                if !evt.action.delete_restored() {
-                    continue;
-                } // queue version for replication upon expired restored copies if needed.
-            }
-        }
+        if queue_expiry(app, ctx, options, &object_info) {
+            continue;
+        } // queue version for replication upon expired restored copies if needed.
 
-        trigger_block_on(enqueue_replication_heal(app, ctx, obj_info, o.replication.clone(), 0));
+        trigger_block_on(enqueue_replication_heal(app, ctx, object_info, options.replication.clone(), 0));
     }
     skip
 }

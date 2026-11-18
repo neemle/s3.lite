@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
-use crate::internal::logger;
+use crate::internal::config::identity::ldap::Config as LdapConfig;
 use crate::pkg::ldap;
 use s3lite_ctx::Ctx;
 use super::*;
@@ -16,95 +16,31 @@ impl IAMSys {
     // accounts) for LDAP users. This normalizes the parent user and the group names
     // whenever the parent user parses validly as a DN.
     pub async fn normalize_ldap_access_keypairs(&self, _ctx: &Ctx, access_key_map: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
-        let mut skipped_access_keys: Vec<String> = Vec::new();
-        let ldap_cfg = self.ldap_config.read();
-        let mut connection = match ldap_cfg.ldap.open_connection() {
-            Ok(c) => c,
-            Err(err) => return (skipped_access_keys, Some(err)),
+        let ldap_config = self.ldap_config.read();
+        let mut connection = match ldap_config.ldap.open_connection() {
+            Ok(connection) => connection,
+            Err(error) => return (Vec::new(), Some(error)),
         };
-        let _conn = scopeguard::guard((), |_| {}); // defer conn.Close() (closed on drop)
+        let _connection_guard = scopeguard::guard((), |_| {}); // defer conn.Close() (closed on drop)
 
         // Bind to the lookup user account
-        if let Err(err) = ldap_cfg.ldap.lookup_bind(&mut connection) {
-            return (skipped_access_keys, Some(err));
+        if let Err(error) = ldap_config.ldap.lookup_bind(&mut connection) {
+            return (Vec::new(), Some(error));
         }
 
-        let mut collected_errors: Vec<Error> = Vec::new();
-        let mut updated_keys_map: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
-        for (ak, create_req) in access_key_map.iter() {
-            let parent = create_req.parent.clone();
-            let groups = create_req.groups.clone();
-
-            if ldap::normalize_dn(&parent).is_err() {
-                // not a valid DN, ignore.
-                continue;
-            }
-
-            let mut has_diff = false;
-
-            // For the parent value, we require that the parent exists in the LDAP
-            // server and is under a configured base DN.
-            let (validated_parent, is_under_base_dn) = match ldap_cfg.get_validated_user_dn(&mut connection, &parent) {
-                Ok(v) => v,
-                Err(err) => {
-                    collected_errors.push(anyhow!("could not validate parent exists in LDAP directory: {err}"));
-                    continue;
-                }
-            };
-            let validated_parent = match validated_parent {
-                Some(v) if is_under_base_dn => v,
-                _ => {
-                    skipped_access_keys.push(ak.clone());
-                    continue;
-                }
-            };
-
-            if validated_parent.norm_dn != parent {
-                has_diff = true;
-            }
-
-            let mut normalized_groups: Vec<String> = Vec::new();
-            for group in groups.iter() {
-                // For a group, we store the normalized DN even if it not under a
-                // configured base DN.
-                let (validated_group, _) = match ldap_cfg.get_validated_group_dn(Some(&mut connection), group) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        collected_errors.push(anyhow!("could not validate group exists in LDAP directory: {err}"));
-                        continue;
-                    }
-                };
-                let Some(validated_group) = validated_group else {
-                    // DN group was not found in the LDAP directory for access-key
-                    continue;
-                };
-
-                if &validated_group.norm_dn != group {
-                    has_diff = true;
-                }
-                normalized_groups.push(validated_group.norm_dn);
-            }
-
-            if has_diff {
-                let mut updated_create_req = create_req.clone();
-                updated_create_req.parent = validated_parent.norm_dn;
-                updated_create_req.groups = normalized_groups;
-
-                updated_keys_map.insert(ak.clone(), updated_create_req);
-            }
+        let mut normalizer = KeypairNormalizer { ldap_config: &ldap_config, connection, collected_errors: Vec::new(), skipped_access_keys: Vec::new(), updated_requests: HashMap::new() };
+        for (access_key, create_request) in access_key_map.iter() {
+            normalizer.normalize(access_key, create_request);
         }
+        let KeypairNormalizer { collected_errors, skipped_access_keys, updated_requests, .. } = normalizer;
 
         // if there are any errors, return a collected error.
         if !collected_errors.is_empty() {
-            // errors.Join
-            let joined = collected_errors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
-            return (skipped_access_keys, Some(anyhow!("errors validating LDAP DN: {joined}")));
+            return (skipped_access_keys, Some(anyhow!("errors validating LDAP DN: {}", join_errors(&collected_errors))));
         }
 
         // Replace the map values with the updated ones
-        for (k, v) in updated_keys_map {
-            access_key_map.insert(k, v);
-        }
+        access_key_map.extend(updated_requests);
 
         (skipped_access_keys, None)
     }
@@ -114,8 +50,8 @@ impl IAMSys {
         let store = self.store();
         let cache = store.rlock();
         let cached_policy_map = if is_group { &cache.iam_group_policy_map } else { &cache.iam_sts_policy_map };
-        for (k, _v) in snapshot(cached_policy_map) {
-            entity_keys_in_storage.add_entry(k);
+        for (key, _mapped_policy) in snapshot(cached_policy_map) {
+            entity_keys_in_storage.add_entry(key);
         }
         drop(cache);
 
@@ -130,121 +66,51 @@ impl IAMSys {
     pub async fn normalize_ldap_mapping_import(&self, ctx: &Ctx, is_group: bool,
         policy_map: &mut HashMap<String, MappedPolicy>,
     ) -> Result<Vec<String>> {
+        let (normalized_dn_keys_map, skipped) = self.collect_normalized_dn_keys(is_group, policy_map)?;
+
+        let stored_keys = self.get_stored_ldap_policy_mapping_keys(ctx, is_group).await;
+        let mut import = MappingImport { iam: self, ctx, is_group, stored_keys, policy_map };
+        for (normalized_key, original_keys) in normalized_dn_keys_map.iter() {
+            import.normalize_key(normalized_key, original_keys).await?;
+        }
+        Ok(skipped)
+    }
+
+    // Maps each key that corresponds to an LDAP DN and exists in the LDAP server to the keys it normalizes from, plus
+    // the keys that are DNs but are not valid entries under a base DN.
+    fn collect_normalized_dn_keys(&self, is_group: bool, policy_map: &HashMap<String, MappedPolicy>) -> Result<(HashMap<String, Vec<String>>, Vec<String>)> {
         // map of normalized DN keys to original keys.
         let mut normalized_dn_keys_map: HashMap<String, Vec<String>> = HashMap::new();
         let mut collected_errors: Vec<Error> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
-        {
-            let ldap_cfg = self.ldap_config.read();
-            let mut connection = ldap_cfg.ldap.open_connection()?;
-            // defer conn.Close() (closed on drop)
+        let ldap_config = self.ldap_config.read();
+        let mut connection = ldap_config.ldap.open_connection()?;
+        // defer conn.Close() (closed on drop)
 
-            // Bind to the lookup user account
-            ldap_cfg.ldap.lookup_bind(&mut connection)?;
+        // Bind to the lookup user account
+        ldap_config.ldap.lookup_bind(&mut connection)?;
 
-            // We map keys that correspond to LDAP DNs and validate that they exist in
-            // the LDAP server.
-            let dn_validator = |connection: &mut ldap::Conn, k: &str| -> Result<(Option<ldap::DNSearchResult>, bool)> {
-                if is_group {
-                    ldap_cfg.get_validated_group_dn(Some(connection), k)
-                } else {
-                    ldap_cfg.get_validated_user_dn(connection, k)
-                }
-            };
-
-            for k in policy_map.keys() {
-                if ldap::normalize_dn(k).is_err() {
-                    // not a valid DN, ignore.
-                    continue;
-                }
-                let (validated_dn, under_base_dn) = match dn_validator(&mut connection, k) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        collected_errors.push(anyhow!("could not validate `{k}` exists in LDAP directory: {err}"));
-                        continue;
-                    }
-                };
-                let validated_dn = match validated_dn {
-                    Some(v) if under_base_dn => v,
-                    _ => {
-                        skipped.push(k.clone());
-                        continue;
-                    }
-                };
-
-                if &validated_dn.norm_dn != k {
-                    normalized_dn_keys_map.entry(validated_dn.norm_dn).or_default().push(k.clone());
-                }
+        // We map keys that correspond to LDAP DNs and validate that they exist in
+        // the LDAP server.
+        for key in policy_map.keys() {
+            if ldap::normalize_dn(key).is_err() {
+                // not a valid DN, ignore.
+                continue;
+            }
+            let validated = if is_group { ldap_config.get_validated_group_dn(Some(&mut connection), key) } else { ldap_config.get_validated_user_dn(&mut connection, key) };
+            match validated {
+                Err(error) => collected_errors.push(anyhow!("could not validate `{key}` exists in LDAP directory: {error}")),
+                Ok((Some(validated_dn), true)) if &validated_dn.norm_dn != key => normalized_dn_keys_map.entry(validated_dn.norm_dn).or_default().push(key.clone()),
+                Ok((Some(_), true)) => {}
+                Ok(_) => skipped.push(key.clone()),
             }
         }
 
         // if there are any errors, return a collected error.
         if !collected_errors.is_empty() {
-            // errors.Join
-            let joined = collected_errors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
-            return Err(anyhow!("errors validating LDAP DN: {joined}"));
+            return Err(anyhow!("errors validating LDAP DN: {}", join_errors(&collected_errors)));
         }
-
-        let entity_keys_in_storage = self.get_stored_ldap_policy_mapping_keys(ctx, is_group).await;
-
-        for (norm_key, orig_keys) in normalized_dn_keys_map.iter() {
-            if orig_keys.len() > 1 {
-                // If there are multiple DN keys that normalize to the same value,
-                // check if the policy mappings are equal, if they are we don't need
-                // to return an error.
-                let mut policies_differ = false;
-                let first_mapped_policies = policy_map[&orig_keys[0]].policy_set();
-                for i in 1..orig_keys.len() {
-                    let other_mapped_policies = policy_map[&orig_keys[i]].policy_set();
-                    if !first_mapped_policies.equals(&other_mapped_policies) {
-                        policies_differ = true;
-                        break;
-                    }
-                }
-
-                if policies_differ {
-                    return Err(anyhow!("multiple DNs map to the same LDAP DN[{norm_key}]: {orig_keys:?}; please remove DNs that are not needed"));
-                }
-
-                if !orig_keys[1..].is_empty() {
-                    // Log that extra DN mappings will not be imported.
-                    iam_log_event(ctx, "import-ldap-normalize: extraneous DN mappings found for LDAP DN[%s]: %v will not be imported", &[&orig_keys[0], &format!("{:?}", &orig_keys[1..])]);
-                }
-
-                // Policies mapped to the DN's are the same, so we remove the extra
-                // ones from the map.
-                for i in 1..orig_keys.len() {
-                    policy_map.remove(&orig_keys[i]);
-
-                    // Remove the mapping from storage by setting the policy to "".
-                    if entity_keys_in_storage.includes(&orig_keys[i]) {
-                        // Ignore any deletion error.
-                        if let Err(del_err) = self.policy_db_set(ctx, &orig_keys[i], "", STS_USER, is_group).await {
-                            let log_err = anyhow!("failed to delete extraneous LDAP DN mapping for `{}`: {}", orig_keys[i], del_err);
-                            iam_log_if(ctx, Some(&log_err), &[]);
-                        }
-                    }
-                }
-            }
-
-            // Replacing origKeys[0] with normKey in the policyMap
-
-            // len(origKeys) is always > 0, so here len(origKeys) == 1
-            let mapping_value = policy_map.get(&orig_keys[0]).cloned().unwrap_or_default();
-            policy_map.remove(&orig_keys[0]);
-            policy_map.insert(norm_key.clone(), mapping_value);
-            iam_log_event(ctx, "import-ldap-normalize: normalized LDAP DN mapping from `%s` to `%s`", &[&orig_keys[0], norm_key]);
-
-            // Remove the mapping from storage by setting the policy to "".
-            if entity_keys_in_storage.includes(&orig_keys[0]) {
-                // Ignore any deletion error.
-                if let Err(del_err) = self.policy_db_set(ctx, &orig_keys[0], "", STS_USER, is_group).await {
-                    let log_err = anyhow!("failed to delete extraneous LDAP DN mapping for `{}`: {}", orig_keys[0], del_err);
-                    iam_log_if(ctx, Some(&log_err), &[]);
-                }
-            }
-        }
-        Ok(skipped)
+        Ok((normalized_dn_keys_map, skipped))
     }
 
     // CheckKey validates the incoming accessKey
@@ -257,38 +123,36 @@ impl IAMSys {
             return Ok((new_user_identity(self.auth.iam.active_cred.read().clone()), true));
         }
 
-        let mut err: Option<Error> = None;
+        let mut load_error: Option<Error> = None;
         let mut load_user_called = false;
         if !self.config_loaded.is_cancelled() {
-            err = self.store().load_user_by_access_key(ctx, access_key).await.err();
+            load_error = self.store().load_user_by_access_key(ctx, access_key).await.err();
             load_user_called = true;
         }
 
-        let (mut u, mut ok) = self.store().get_user(access_key);
-        if !ok && !load_user_called {
-            err = self.store().load_user_by_access_key(ctx, access_key).await.err();
+        let (mut user, mut found) = self.store().get_user(access_key);
+        if !found && !load_user_called {
+            load_error = self.store().load_user_by_access_key(ctx, access_key).await.err();
             load_user_called = true;
 
-            let r = self.store().get_user(access_key);
-            u = r.0;
-            ok = r.1;
+            (user, found) = self.store().get_user(access_key);
         }
 
-        if !ok && load_user_called && err.is_some() {
-            iam_log_once_if(ctx, err.as_ref(), access_key, &[]);
+        if !found && load_user_called && load_error.is_some() {
+            iam_log_once_if(ctx, load_error.as_ref(), access_key, &[]);
 
             // return 503 to application
             return Err(IamError::IAMNotInitialized.into());
         }
 
-        let valid = ok && u.credentials.is_valid();
-        Ok((u, valid))
+        let valid = found && user.credentials.is_valid();
+        Ok((user, valid))
     }
 
     // GetUser - get user credentials
     pub async fn get_user(&self, ctx: &Ctx, access_key: &str) -> (UserIdentity, bool) {
         match self.check_key(ctx, access_key).await {
-            Ok((u, ok)) => (u, ok),
+            Ok((user, valid)) => (user, valid),
             Err(_) => (UserIdentity::default(), false),
         }
     }
@@ -296,21 +160,14 @@ impl IAMSys {
     // Notify all other s3.lite peers to load group.
     pub(crate) async fn notify_for_group(&self, ctx: &Ctx, group: &str) {
         if !self.has_watcher() {
-            for nerr in self.auth.notify.notification_sys.load_group(ctx, group).await.iter() {
-                if let Some(e) = &nerr.err {
-                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
-                    iam_log_if(ctx, Some(e), &[]);
-                }
-            }
+            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_group(ctx, group).await);
         }
     }
 
     // AddUsersToGroup - adds users to a group, creating the group if
     // needed. No error if user(s) already are in the group.
     pub async fn add_users_to_group(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
+        self.initialized_store()?;
 
         if auth::contains_reserved_chars(group) {
             return Err(IamError::GroupNameContainsReservedChars.into());
@@ -333,11 +190,11 @@ impl IAMSys {
             return (zero_time(), Err(IamError::IAMActionNotAllowed.into()));
         }
 
-        let res = self.store().remove_users_from_group(ctx, group, members).await;
-        let updated_at = res.as_ref().map_or_else(|_| zero_time(), std::clone::Clone::clone);
-        let error = res.map(|_| ());
-        if let Err(e) = &error
-            && s3lite_errkit::find::<_, IamCommittedCleanupError>(&e).is_none() {
+        let removal = self.store().remove_users_from_group(ctx, group, members).await;
+        let updated_at = removal.as_ref().map_or_else(|_| zero_time(), std::clone::Clone::clone);
+        let error = removal.map(|_| ());
+        if let Err(failure) = &error
+            && s3lite_errkit::find::<_, IamCommittedCleanupError>(failure).is_none() {
                 return (updated_at, error);
             }
         self.notify_for_group(ctx, group).await;
@@ -346,9 +203,7 @@ impl IAMSys {
 
     // SetGroupStatus - enable/disabled a group
     pub async fn set_group_status(&self, ctx: &Ctx, group: &str, enabled: bool) -> Result<Timestamp> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
+        self.initialized_store()?;
 
         if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE {
             return Err(IamError::IAMActionNotAllowed.into());
@@ -362,10 +217,142 @@ impl IAMSys {
 
     // GetGroupDescription - builds up group description
     pub async fn get_group_description(&self, group: &str) -> Result<admin_types::GroupDesc> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
+        self.initialized_store()?.get_group_description(group).await
+    }
+}
+
+// The errors of a validation pass, one per line (errors.Join).
+fn join_errors(errors: &[Error]) -> String {
+    errors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n")
+}
+
+// Validates and normalizes the parent and the groups of the access key pairs of LDAP users against the directory.
+struct KeypairNormalizer<'a> {
+    ldap_config: &'a LdapConfig,
+    connection: ldap::Conn,
+    collected_errors: Vec<Error>,
+    skipped_access_keys: Vec<String>,
+    updated_requests: HashMap<String, admin_types::SRSvcAccCreate>,
+}
+
+impl KeypairNormalizer<'_> {
+    fn normalize(&mut self, access_key: &str, create_request: &admin_types::SRSvcAccCreate) {
+        let parent = &create_request.parent;
+        if ldap::normalize_dn(parent).is_err() {
+            // not a valid DN, ignore.
+            return;
         }
 
-        self.store().get_group_description(group).await
+        // For the parent value, we require that the parent exists in the LDAP
+        // server and is under a configured base DN.
+        let (validated_parent, is_under_base_dn) = match self.ldap_config.get_validated_user_dn(&mut self.connection, parent) {
+            Ok(validated) => validated,
+            Err(error) => {
+                self.collected_errors.push(anyhow!("could not validate parent exists in LDAP directory: {error}"));
+                return;
+            }
+        };
+        let validated_parent = match validated_parent {
+            Some(validated) if is_under_base_dn => validated,
+            _ => {
+                self.skipped_access_keys.push(access_key.to_string());
+                return;
+            }
+        };
+
+        let (normalized_groups, groups_changed) = self.normalize_groups(&create_request.groups);
+        if validated_parent.norm_dn != *parent || groups_changed {
+            let mut updated_request = create_request.clone();
+            updated_request.parent = validated_parent.norm_dn;
+            updated_request.groups = normalized_groups;
+
+            self.updated_requests.insert(access_key.to_string(), updated_request);
+        }
+    }
+
+    // The normalized DNs of the groups found in the directory, and whether any differs from what was given.
+    fn normalize_groups(&mut self, groups: &[String]) -> (Vec<String>, bool) {
+        let mut normalized_groups: Vec<String> = Vec::new();
+        let mut has_diff = false;
+        for group in groups.iter() {
+            // For a group, we store the normalized DN even if it not under a
+            // configured base DN.
+            let validated_group = match self.ldap_config.get_validated_group_dn(Some(&mut self.connection), group) {
+                Ok((validated_group, _)) => validated_group,
+                Err(error) => {
+                    self.collected_errors.push(anyhow!("could not validate group exists in LDAP directory: {error}"));
+                    continue;
+                }
+            };
+            let Some(validated_group) = validated_group else {
+                // DN group was not found in the LDAP directory for access-key
+                continue;
+            };
+
+            has_diff |= &validated_group.norm_dn != group;
+            normalized_groups.push(validated_group.norm_dn);
+        }
+        (normalized_groups, has_diff)
+    }
+}
+
+// An LDAP policy mapping import in progress: the mappings whose keys normalize to the same DN are folded into one.
+struct MappingImport<'a> {
+    iam: &'a IAMSys,
+    ctx: &'a Ctx,
+    is_group: bool,
+    stored_keys: set::StringSet,
+    policy_map: &'a mut HashMap<String, MappedPolicy>,
+}
+
+impl MappingImport<'_> {
+    // Replaces the original keys of one DN by its normalized key.
+    async fn normalize_key(&mut self, normalized_key: &str, original_keys: &[String]) -> Result<()> {
+        if original_keys.len() > 1 {
+            self.drop_duplicates(normalized_key, original_keys).await?;
+        }
+
+        // Replacing origKeys[0] with normKey in the policyMap
+
+        // len(origKeys) is always > 0, so here len(origKeys) == 1
+        let mapping_value = self.policy_map.remove(&original_keys[0]).unwrap_or_default();
+        self.policy_map.insert(normalized_key.to_string(), mapping_value);
+        iam_log_event(self.ctx, "import-ldap-normalize: normalized LDAP DN mapping from `%s` to `%s`", &[&original_keys[0], &normalized_key]);
+
+        self.delete_stored_mapping(&original_keys[0]).await;
+        Ok(())
+    }
+
+    // If there are multiple DN keys that normalize to the same value, the policy mappings must be equal (else it is an
+    // error); the extra ones are removed from the map and from storage.
+    async fn drop_duplicates(&mut self, normalized_key: &str, original_keys: &[String]) -> Result<()> {
+        let first_mapped_policies = self.policy_map[&original_keys[0]].policy_set();
+        let policies_differ = original_keys[1..].iter().any(|key| !first_mapped_policies.equals(&self.policy_map[key].policy_set()));
+        if policies_differ {
+            return Err(anyhow!("multiple DNs map to the same LDAP DN[{normalized_key}]: {original_keys:?}; please remove DNs that are not needed"));
+        }
+
+        // Log that extra DN mappings will not be imported.
+        iam_log_event(self.ctx, "import-ldap-normalize: extraneous DN mappings found for LDAP DN[%s]: %v will not be imported", &[&original_keys[0], &format!("{:?}", &original_keys[1..])]);
+
+        // Policies mapped to the DN's are the same, so we remove the extra
+        // ones from the map.
+        for key in &original_keys[1..] {
+            self.policy_map.remove(key);
+            self.delete_stored_mapping(key).await;
+        }
+        Ok(())
+    }
+
+    // Remove the mapping from storage by setting the policy to "".
+    async fn delete_stored_mapping(&self, key: &str) {
+        if !self.stored_keys.includes(key) {
+            return;
+        }
+        // Ignore any deletion error.
+        if let Err(error) = self.iam.policy_db_set(self.ctx, MappedPolicyKey { name: key, user_type: STS_USER, is_group: self.is_group }, "").await {
+            let log_error = anyhow!("failed to delete extraneous LDAP DN mapping for `{key}`: {error}");
+            iam_log_if(self.ctx, Some(&log_error), &[]);
+        }
     }
 }

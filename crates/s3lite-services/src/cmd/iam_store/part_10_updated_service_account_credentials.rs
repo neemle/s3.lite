@@ -5,81 +5,114 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
+use crate::internal::jwt;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use super::*;
 
-// updatedServiceAccountCredentials returns cr, the stored credential of
+// updatedServiceAccountCredentials returns credentials, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, cr: auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
-    let mut cr = cr;
-    let current_secret_key = cr.secret_key.clone();
+pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, credentials: auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
+    let mut credentials = credentials;
+    let current_secret_key = credentials.secret_key.clone();
+    apply_credential_edits(ctx, &mut credentials, options)?;
+
+    let mut claims = get_claims_from_token_with_secret_with(auth, &credentials.session_token, &current_secret_key)
+        .map_err(|error| anyhow!("unable to get svc acc claims: {error}"))?;
+
+    // Extracted session policy name string can be removed as its not useful
+    // at this point.
+    claims.delete(&SESSION_POLICY_NAME_EXTRACTED);
+
+    apply_session_policy_edit(&mut claims, options)?;
+
+    credentials.session_token = auth::jwt_sign_with_access_key(access_key, &mut claims.map(), &credentials.secret_key)?;
+    // The stored claims are those of the new token; the save extracts them.
+    credentials.claims = Default::default();
+    Ok(credentials)
+}
+
+// The secret key, name, description, expiration and status edits of the request.
+fn apply_credential_edits(ctx: &Ctx, credentials: &mut auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<()> {
     if !options.secret_key.is_empty() {
         if !auth::is_secret_key_valid(&options.secret_key) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
-        cr.secret_key = options.secret_key.clone();
+        credentials.secret_key = options.secret_key.clone();
     }
 
     if !options.name.is_empty() {
-        cr.name = options.name.clone();
+        credentials.name = options.name.clone();
     }
 
     if !options.description.is_empty() {
-        cr.description = options.description.clone();
+        credentials.description = options.description.clone();
     }
 
     if let Some(expiration) = &options.expiration {
         let expiration_in_utc = *expiration;
         validate_svc_expiration_in_utc(ctx, expiration_in_utc.clone())?;
-        cr.expiration = expiration_in_utc;
+        credentials.expiration = expiration_in_utc;
     }
 
     // The caller did not ask to update status account, do nothing
     if options.status.is_empty() {
-    } else if options.status == admin_types::ACCOUNT_ENABLED.to_string() {
-        cr.status = auth::ACCOUNT_ON.to_string();
-    } else if options.status == admin_types::ACCOUNT_DISABLED.to_string() {
-        cr.status = auth::ACCOUNT_OFF.to_string();
+        return Ok(());
+    }
     // Update account status
+    if options.status == admin_types::ACCOUNT_ENABLED.to_string() {
+        credentials.status = auth::ACCOUNT_ON.to_string();
+    } else if options.status == admin_types::ACCOUNT_DISABLED.to_string() {
+        credentials.status = auth::ACCOUNT_OFF.to_string();
     } else if options.status == auth::ACCOUNT_ON || options.status == auth::ACCOUNT_OFF {
-        cr.status = options.status.clone();
+        credentials.status = options.status.clone();
     } else {
         return Err(anyhow::Error::msg("unknown account status value"));
     }
+    Ok(())
+}
 
-    let mut m = match get_claims_from_token_with_secret_with(auth, &cr.session_token, &current_secret_key) {
-        Err(err) => return Err(anyhow!("unable to get svc acc claims: {err}")),
-        Ok(m) => m,
-    };
-
-    // Extracted session policy name string can be removed as its not useful
-    // at this point.
-    m.delete(&SESSION_POLICY_NAME_EXTRACTED);
-
-    // A nil sessionPolicy is an edit that does not concern the policy, and
-    // the embedded one stays. Only a policy that was given, and is empty,
-    // removes it: the account then has all its parent is allowed, which is
-    // usually more.
-    if options.session_policy.is_some() {
-        let policy_buf = marshal_service_account_policy(options.session_policy.as_ref())?.unwrap_or_default();
-        if policy_buf.is_empty() {
-            m.delete(policy::SESSION_POLICY_NAME);
-            m.set(&iam_policy_claim_name_sa(), INHERITED_POLICY_TYPE.into());
-        } else {
-            // Overwrite session policy claims.
-            use base64::Engine as _;
-            let encoded_policy = base64::engine::general_purpose::STANDARD.encode(&policy_buf);
-            m.set(policy::SESSION_POLICY_NAME, encoded_policy.into());
-            m.set(&iam_policy_claim_name_sa(), EMBEDDED_POLICY_TYPE.into());
-        }
+// A nil sessionPolicy is an edit that does not concern the policy, and
+// the embedded one stays. Only a policy that was given, and is empty,
+// removes it: the account then has all its parent is allowed, which is
+// usually more.
+fn apply_session_policy_edit(claims: &mut jwt::MapClaims, options: &UpdateServiceAccountOpts) -> Result<()> {
+    if options.session_policy.is_none() {
+        return Ok(());
     }
+    let policy_buf = marshal_service_account_policy(options.session_policy.as_ref())?.unwrap_or_default();
+    if policy_buf.is_empty() {
+        claims.delete(policy::SESSION_POLICY_NAME);
+        claims.set(&iam_policy_claim_name_sa(), INHERITED_POLICY_TYPE.into());
+    } else {
+        // Overwrite session policy claims.
+        use base64::Engine as _;
+        let encoded_policy = base64::engine::general_purpose::STANDARD.encode(&policy_buf);
+        claims.set(policy::SESSION_POLICY_NAME, encoded_policy.into());
+        claims.set(&iam_policy_claim_name_sa(), EMBEDDED_POLICY_TYPE.into());
+    }
+    Ok(())
+}
 
-    cr.session_token = auth::jwt_sign_with_access_key(access_key, &mut m.map(), &cr.secret_key)?;
-    // The stored claims are those of the new token; the save extracts them.
-    cr.claims = Default::default();
-    Ok(cr)
+/// A stored identity: the access key and the kind of account it belongs to.
+#[derive(Clone, Copy)]
+pub(crate) struct StoredIdentityKey<'a> {
+    pub(crate) access_key: &'a str,
+    pub(crate) user_type: IAMUserType,
+}
+
+impl<'a> StoredIdentityKey<'a> {
+    pub(crate) fn new(access_key: &'a str, user_type: IAMUserType) -> Self {
+        Self { access_key, user_type }
+    }
+}
+
+// The credentials of an account listing carry neither the secret key nor the session token.
+fn without_secrets(mut credentials: auth::Credentials) -> auth::Credentials {
+    credentials.secret_key = String::new();
+    credentials.session_token = String::new();
+    credentials
 }
 
 impl IAMStoreSys {
@@ -88,38 +121,24 @@ impl IAMStoreSys {
     pub async fn list_service_accounts(&self, _ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
-        let mut service_accounts: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iam_users_map {
-            let mut v = u.credentials.clone();
-            if !access_key.is_empty() && v.parent_user == access_key
-                && v.is_service_account() {
-                    // Hide secret key & session key here
-                    v.secret_key = String::new();
-                    v.session_token = String::new();
-                    service_accounts.push(v);
-                }
-        }
-
-        Ok(service_accounts)
+        // Hide secret key & session key here
+        Ok(cache.iam_users_map.values()
+            .map(|identity| &identity.credentials)
+            .filter(|credentials| !access_key.is_empty() && credentials.parent_user == access_key && credentials.is_service_account())
+            .map(|credentials| without_secrets(credentials.clone()))
+            .collect())
     }
 
     // ListSTSAccounts - lists only STS accounts from the cache.
     pub async fn list_sts_accounts(&self, _ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
-        let mut sts_accounts: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iam_sts_accounts_map {
-            let mut v = u.credentials.clone();
-            if !access_key.is_empty() && v.parent_user == access_key
-                && v.is_temp() {
-                    // Hide secret key & session key here
-                    v.secret_key = String::new();
-                    v.session_token = String::new();
-                    sts_accounts.push(v);
-                }
-        }
-
-        Ok(sts_accounts)
+        // Hide secret key & session key here
+        Ok(cache.iam_sts_accounts_map.values()
+            .map(|identity| &identity.credentials)
+            .filter(|credentials| !access_key.is_empty() && credentials.parent_user == access_key && credentials.is_temp())
+            .map(|credentials| without_secrets(credentials.clone()))
+            .collect())
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
@@ -127,53 +146,47 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut access_keys = self.collect_sts_and_service_accounts(&cache);
-        for i in 0..access_keys.len() {
-            access_keys[i].secret_key = String::new();
-            if access_keys[i].is_temp() {
+        for credentials in &mut access_keys {
+            credentials.secret_key = String::new();
+            if credentials.is_temp() {
                 let secret = get_token_signing_key(&self.auth)?;
-                let claims = match get_claims_from_token_with_secret_with(&self.auth, &access_keys[i].session_token, &secret) {
+                let claims = match get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret) {
                     Err(_) => continue, // ignore invalid session tokens
-                    Ok(c) => c,
+                    Ok(claims) => claims,
                 };
-                access_keys[i].claims = claims.map_claims.into_iter().collect();
+                credentials.claims = claims.map_claims.into_iter().collect();
             }
-            access_keys[i].session_token = String::new();
+            credentials.session_token = String::new();
         }
 
         Ok(access_keys)
     }
 
     // AddUser - adds/updates long term user account to storage.
-    pub async fn add_user(&self, ctx: &Ctx, access_key: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
+    pub async fn add_user(&self, ctx: &Ctx, access_key: &str, update_request: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         cache.updated_at = Timestamp::now();
 
-        let ui = cache.iam_users_map.get(access_key).cloned();
-
         // It is not possible to update an STS account.
-        if let Some(ui) = &ui
-            && ui.credentials.is_temp() {
+        if let Some(existing) = cache.iam_users_map.get(access_key)
+            && existing.credentials.is_temp() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
 
-        let mut u = new_user_identity(auth::Credentials {
+        let requested_status = update_request.status.to_string();
+        let enabled = requested_status == admin_types::ACCOUNT_ENABLED.to_string() || requested_status == auth::ACCOUNT_ON;
+        let mut identity = new_user_identity(auth::Credentials {
             access_key: access_key.to_string(),
-            secret_key: ureq.secret_key.clone(),
-            status: (|| -> String {
-                let s = ureq.status.to_string();
-                if s == admin_types::ACCOUNT_ENABLED.to_string() || s == auth::ACCOUNT_ON {
-                    return auth::ACCOUNT_ON.to_string();
-                }
-                auth::ACCOUNT_OFF.to_string()
-            })(),
+            secret_key: update_request.secret_key.clone(),
+            status: if enabled { auth::ACCOUNT_ON } else { auth::ACCOUNT_OFF }.to_string(),
             ..Default::default()
         });
 
-        self.save_user_identity(ctx, &mut cache, access_key, REG_USER, &mut u, vec![]).await?;
-        cache.update_user_with_claims(access_key, u.clone(), &|u| extract_jwt_claims(&self.auth, u))?;
+        self.save_user_identity(ctx, &mut cache, StoredIdentityKey::new(access_key, REG_USER), &mut identity).await?;
+        cache.update_user_with_claims(access_key, identity.clone(), &|saved| extract_jwt_claims(&self.auth, saved))?;
 
-        Ok(u.updated_at.clone())
+        Ok(identity.updated_at.clone())
     }
 
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
@@ -184,55 +197,41 @@ impl IAMStoreSys {
     }
 
     pub(crate) fn collect_sts_and_service_accounts(&self, cache: &IamCache) -> Vec<auth::Credentials> {
-        let mut res: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iam_users_map {
-            let cred = u.credentials.clone();
-            if cred.is_service_account() {
-                res.push(cred);
-            }
-        }
-        for (_, u) in &cache.iam_sts_accounts_map {
-            res.push(u.credentials.clone());
-        }
-
-        res
+        let service_accounts = cache.iam_users_map.values().map(|identity| &identity.credentials).filter(|credentials| credentials.is_service_account());
+        let sts_accounts = cache.iam_sts_accounts_map.values().map(|identity| &identity.credentials);
+        service_accounts.chain(sts_accounts).cloned().collect()
     }
 
     // RefreshUserGroups sets the groups of the STS or service-account
-    // credential that cred was read from to groups, on the record stored now
+    // credential that credentials was read from to groups, on the record stored now
     // (see editStoredIdentity). Nothing else of the record changes. A
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub(crate) async fn refresh_user_groups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub(crate) async fn refresh_user_groups(&self, ctx: &Ctx, credentials: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock().await;
 
         let mut user_type = SVC_USER;
-        if !cred.is_service_account() {
-            if !cred.is_temp() {
+        if !credentials.is_service_account() {
+            if !credentials.is_temp() {
                 return Err(anyhow::Error::new(RequestError::InvalidArgument));
             }
             user_type = STS_USER;
         }
-        let parent_user = cred.parent_user.clone();
-        let groups2 = groups.clone();
-        let r = self.edit_stored_identity(ctx, &mut cache, &cred.access_key, user_type, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let parent_user = credentials.parent_user.clone();
+        let edited = self.edit_stored_identity(ctx, &mut cache, StoredIdentityKey::new(&credentials.access_key, user_type), Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.credentials.parent_user != parent_user || stored.credentials.is_expired() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            if set::create_string_set(stored.credentials.groups.clone()).equals(set::create_string_set(groups2.clone())) {
+            if set::create_string_set(stored.credentials.groups.clone()).equals(set::create_string_set(groups.clone())) {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityUnchanged));
             }
-            stored.credentials.groups = groups2.clone();
+            stored.credentials.groups = groups.clone();
             Ok(())
         })).await;
-        match r {
-            Err(err) => {
-                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) || s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
-                    return Ok(false);
-                }
-                Err(err)
-            }
+        match edited {
+            Err(error) if s3lite_errkit::has(&error, &IamRevisionError::IdentityGone) || s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) => Ok(false),
+            Err(error) => Err(error),
             Ok((_, unchanged)) => Ok(!unchanged),
         }
     }
@@ -245,21 +244,22 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub(crate) async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
-        let mut op = IamIdentityEdit { user_identity: UserIdentity::default(), access_key: access_key.to_string(), edit: edit, unchanged: false };
-        let error = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut op).await;
-        if let Err(e) = &error
-            && (s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate)) {
+    pub(crate) async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+        let StoredIdentityKey { access_key, user_type } = key;
+        let mut operation = IamIdentityEdit { user_identity: UserIdentity::default(), access_key: access_key.to_string(), edit, unchanged: false };
+        let saved = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut operation).await;
+        if let Err(error) = &saved
+            && (s3lite_errkit::has(error, &IamRevisionError::IdentityGone) || s3lite_errkit::has(error, &IamRevisionError::StaleUpdate)) {
                 // Storage holds something else than the cached copy: drop it.
                 self.forget_cached_identity(cache, access_key, user_type);
             }
-        error?;
-        if let Err(error) = cache.update_user_with_claims(access_key, op.user_identity.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
+        saved?;
+        if let Err(error) = cache.update_user_with_claims(access_key, operation.user_identity.clone(), &|saved_identity| extract_jwt_claims(&self.auth, saved_identity)) {
             // Stored but not cached: a lookup loads it.
             self.forget_cached_identity(cache, access_key, user_type);
             return Err(error);
         }
-        Ok((op.user_identity.clone(), op.unchanged))
+        Ok((operation.user_identity.clone(), operation.unchanged))
     }
 
     // forgetCachedIdentity drops identity accessKey of userType from the cache;
@@ -271,15 +271,13 @@ impl IAMStoreSys {
                 cache.iam_sts_accounts_map.remove(access_key);
             }
             _ => {
-                if let Some(ui) = cache.iam_users_map.get(access_key)
-                    && ui.credentials.is_service_account() == (user_type == SVC_USER) {
+                if let Some(identity) = cache.iam_users_map.get(access_key)
+                    && identity.credentials.is_service_account() == (user_type == SVC_USER) {
                         cache.iam_users_map.remove(access_key);
                     }
             }
         }
         cache.updated_at = Timestamp::now();
-        if let Some(g) = &self.group {
-            g.forget(access_key);
-        }
+        self.forget_in_flight(access_key);
     }
 }

@@ -11,84 +11,32 @@ use super::*;
 //
 // `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageHost::walk_dir`
 // (`RootXlStorageHost`); this function is the walker the engine provides.
-pub(crate) async fn xl_storage_walk_dir(s: &XlStorage, ctx: &Ctx, options: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
-    let legacy_fs = s.fs_type != XFS && s.fs_type != EXT4;
-
-    let legacy = {
-        let g = s.r_lock();
-        g.format_legacy
-    };
-
+pub(crate) async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options: WalkDirOptions, writer: WalkDirWriter) -> Result<()> {
     // Verify if volume is valid and it exists.
-    let volume_dir = s.get_vol_dir(&options.bucket)?;
+    let volume_dir = storage.get_vol_dir(&options.bucket)?;
 
-    if !s.skip_access_checks(&options.bucket) {
+    if !storage.skip_access_checks(&options.bucket) {
         // Stat a volume entry.
-        if let Err(err) = check_access(&*s.host, &volume_dir) {
+        if let Err(err) = check_access(&*storage.host, &volume_dir) {
             return Err(convert_access_error(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));
         }
     }
 
     // Use a small block size to start sending quickly
-    let mut w = new_metacache_writer(wr, 16 << 10);
-    w.reuse_blocks = true; // We are not sharing results, so reuse buffers.
+    let mut cache_writer = new_metacache_writer(writer, 16 << 10);
+    cache_writer.reuse_blocks = true; // We are not sharing results, so reuse buffers.
     // defer w.Close()
-    let out = match w.stream().await {
+    let out = match cache_writer.stream().await {
         Ok(out) => out,
         Err(err) => {
-            let _ = w.close().await;
+            let _ = cache_writer.close().await;
             return Err(err);
         }
     };
-    // defer xioutil.SafeClose(out) -- out is closed when dropped.
-    let objs_returned: usize = 0;
-
-    let mut state = WalkDirState {
-        s,
-        ctx,
-        opts: &options,
-        out,
-        objs_returned,
-        prefix: options.filter_prefix.clone(),
-        legacy,
-        legacy_fs,
-        volume_dir: volume_dir.clone(),
-    };
-
-    let ret: Result<()> = async {
-        // Fast exit track to check if we are listing an object with
-        // a trailing slash, this will avoid to list the object content.
-        if has_suffix(&options.base_dir, SLASH_SEPARATOR) {
-            let res = s.read_metadata(ctx, &path_join(&[&volume_dir, &(options.base_dir[..options.base_dir.len() - 1].to_string() + GLOBAL_DIR_SUFFIX), XL_STORAGE_FORMAT_FILE])).await;
-            disk_health_check_ok(ctx, res.as_ref().err());
-            match res {
-                Ok(metadata) => {
-                    // if baseDir is already a directory object, consider it
-                    // as part of the list call, this is AWS S3 specific
-                    // behavior.
-                    state.send(MetaCacheEntry {
-                        name: options.base_dir.clone(),
-                        metadata,
-                        ..Default::default()
-                    }).await?;
-                }
-                Err(_) => {
-                    let sterr = lstat(&*s.host, &path_join(&[&volume_dir, &options.base_dir, XL_STORAGE_FORMAT_FILE]));
-                    if let Ok(stt) = sterr
-                        && stt.is_file() {
-                            return Err(anyhow::Error::new(StorageError::FileNotFound));
-                        }
-                }
-            }
-        }
-
-        // Stream output.
-        state.scan_dir(options.base_dir.clone()).await
-    }.await;
-
-    drop(state);
-    let _ = w.close().await;
-    ret
+    // defer xioutil.SafeClose(out) -- out is closed when the walk state is dropped.
+    let walked = WalkDirState::new(storage, ctx, &options, out, volume_dir).walk().await;
+    let _ = cache_writer.close().await;
+    walked
 }
 
 // `impl storageRESTClient { WalkDir }` lives in s3lite-rpc-client (cmd::storage_rest_client): the client half of the walk.

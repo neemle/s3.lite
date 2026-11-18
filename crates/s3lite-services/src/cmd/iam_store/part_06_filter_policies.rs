@@ -10,44 +10,41 @@ use super::*;
 // helper function - does not take locks.
 pub(crate) fn filter_policies(cache: &IamCache, policy_name: &str, bucket_name: &str) -> (String, policy::Policy) {
     let mut policies: Vec<String> = Vec::new();
-    let mp = new_mapped_policy(policy_name);
     let mut to_merge: Vec<policy::Policy> = Vec::new();
-    for policy in mp.to_slice() {
+    for policy in new_mapped_policy(policy_name).to_slice() {
         if policy.is_empty() {
             continue;
         }
-        let Some(p) = cache.iam_policy_docs_map.get(&policy) else {
+        let Some(policy_doc) = cache.iam_policy_docs_map.get(&policy) else {
             continue;
         };
-        if bucket_name.is_empty() || p.policy.match_resource(bucket_name) {
-            policies.push(policy.clone());
-            to_merge.push(p.policy.clone());
+        if bucket_name.is_empty() || policy_doc.policy.match_resource(bucket_name) {
+            to_merge.push(policy_doc.policy.clone());
+            policies.push(policy);
         }
     }
     (policies.join(","), policy::merge_all_policies(to_merge))
+}
+
+// Whether the account may sign in.
+fn account_status(credentials: &s3lite_auth::auth::Credentials) -> admin_types::AccountStatus {
+    if credentials.is_valid() {
+        return admin_types::ACCOUNT_ENABLED;
+    }
+    admin_types::ACCOUNT_DISABLED
 }
 
 impl IAMStoreSys {
     // MergePolicies loads and combines the named policies. Only confirmed absent
     // policies may be omitted: a failed read could hide an explicit Deny.
     pub async fn merge_all_policies(&self, policy_name: &str) -> Result<(String, policy::Policy)> {
-        let names = new_mapped_policy(policy_name).to_slice();
-        let mut all_cached = true;
-        let cache = self.rlock();
-        for name in &names {
-            if name.is_empty() {
-                continue;
-            }
-            if !cache.iam_policy_docs_map.contains_key(name) {
-                all_cached = false;
-                break;
+        let names: Vec<String> = new_mapped_policy(policy_name).to_slice().into_iter().filter(|name| !name.is_empty()).collect();
+        {
+            let cache = self.rlock();
+            if names.iter().all(|name| cache.iam_policy_docs_map.contains_key(name)) {
+                return Ok(filter_policies(&cache, policy_name, ""));
             }
         }
-        if all_cached {
-            let (names, combined) = filter_policies(&cache, policy_name, "");
-            return Ok((names, combined));
-        }
-        drop(cache);
 
         // Re-read every document under the writer lock so a concurrent edit or
         // deletion cannot be overwritten by a stale lazy load. Publish the loaded
@@ -57,49 +54,40 @@ impl IAMStoreSys {
         let mut to_merge: Vec<policy::Policy> = Vec::new();
         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
         for name in &names {
-            if name.is_empty() {
+            let Some(policy_doc) = self.policy_doc_for_merge(&mut cache, name, &mut loaded).await? else {
                 continue;
-            }
-            let p: PolicyDoc;
-            match cache.iam_policy_docs_map.get(name) {
-                Some(found) => {
-                    p = found.clone();
-                }
-                None => {
-                    let ctx = Ctx::background().with_timeout(5 * std::time::Duration::from_secs(1));
-                    // Retain writeMu to serialize cache revisions, but let cached
-                    // authorization readers proceed while storage is unavailable.
-                    cache.unlock_cache();
-                    let error: Result<()> = self.load_policy_doc(&ctx, name, &mut loaded).await;
-                    cache.relock_cache();
-                    ctx.cancel();
-                    if let Err(e) = &error
-                        && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                            continue;
-                        }
-                    if let Err(e) = error {
-                        return Err(anyhow!("load IAM policy {name:?}: {e}"));
-                    }
-                    match loaded.get(name) {
-                        Some(found) => {
-                            p = found.clone();
-                        }
-                        None => {
-                            return Err(anyhow!("load IAM policy {name:?} returned no document"));
-                        }
-                    }
-                }
-            }
+            };
             policies.push(name.clone());
-            to_merge.push(p.policy);
+            to_merge.push(policy_doc.policy);
         }
         if !loaded.is_empty() {
-            for (k, v) in loaded {
-                cache.iam_policy_docs_map.insert(k, v);
-            }
+            cache.iam_policy_docs_map.extend(loaded);
             cache.updated_at = Timestamp::now();
         }
         Ok((policies.join(","), policy::merge_all_policies(to_merge)))
+    }
+
+    // The cached document of a policy, else the one loaded from storage into `loaded`; None for a confirmed absent policy.
+    async fn policy_doc_for_merge(&self, cache: &mut IamWriteGuard<'_>, name: &str, loaded: &mut HashMap<String, PolicyDoc>) -> Result<Option<PolicyDoc>> {
+        if let Some(found) = cache.iam_policy_docs_map.get(name) {
+            return Ok(Some(found.clone()));
+        }
+        let ctx = Ctx::background().with_timeout(5 * std::time::Duration::from_secs(1));
+        // Retain writeMu to serialize cache revisions, but let cached
+        // authorization readers proceed while storage is unavailable.
+        cache.unlock_cache();
+        let load_result: Result<()> = self.load_policy_doc(&ctx, name, loaded).await;
+        cache.relock_cache();
+        ctx.cancel();
+        match load_result {
+            Ok(()) => {}
+            Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => return Ok(None),
+            Err(error) => return Err(anyhow!("load IAM policy {name:?}: {error}")),
+        }
+        match loaded.get(name) {
+            Some(found) => Ok(Some(found.clone())),
+            None => Err(anyhow!("load IAM policy {name:?} returned no document")),
+        }
     }
 
     // GetBucketUsers - returns users (not STS or service accounts) that have access
@@ -113,33 +101,17 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
-        for (k, v) in &cache.iam_users_map {
-            let c = &v.credentials;
-            if c.is_temp() || c.is_service_account() {
+        for (user, identity) in &cache.iam_users_map {
+            let credentials = &identity.credentials;
+            if credentials.is_temp() || credentials.is_service_account() {
                 continue;
             }
-            let mut policies: Vec<String> = Vec::new();
-            let (mp, ok) = cache.cached_mapped_policy(k, REG_USER, false);
-            if ok {
-                policies.push(mp.policies);
-                for group in cache.effective_user_groups(k) {
-                    let (nmp, ok) = cache.cached_mapped_policy(&group, REG_USER, true);
-                    if ok {
-                        policies.push(nmp.policies);
-                    }
-                }
-            }
-            let (matched_policies, _) = filter_policies(&cache, &policies.join(","), bucket);
+            let matched_policies = Self::bucket_policies_of_user(&cache, user, bucket);
             if !matched_policies.is_empty() {
-                result.insert(k.clone(), admin_types::UserInfo {
+                result.insert(user.clone(), admin_types::UserInfo {
                     policy_name: matched_policies,
-                    status: (|| -> admin_types::AccountStatus {
-                        if c.is_valid() {
-                            return admin_types::ACCOUNT_ENABLED;
-                        }
-                        admin_types::ACCOUNT_DISABLED
-                    })(),
-                    member_of: cache.effective_user_groups(k),
+                    status: account_status(credentials),
+                    member_of: cache.effective_user_groups(user),
                     ..Default::default()
                 });
             }
@@ -148,28 +120,37 @@ impl IAMStoreSys {
         Ok(result)
     }
 
+    // The comma separated names of the policies of the user (and of its groups) that match the bucket.
+    fn bucket_policies_of_user(cache: &IamCache, user: &str, bucket: &str) -> String {
+        let mut policies: Vec<String> = Vec::new();
+        let (user_policy, found) = cache.cached_mapped_policy(user, REG_USER, false);
+        if found {
+            policies.push(user_policy.policies);
+            policies.extend(cache.effective_user_groups(user).into_iter().filter_map(|group| {
+                let (group_policy, group_found) = cache.cached_mapped_policy(&group, REG_USER, true);
+                group_found.then_some(group_policy.policies)
+            }));
+        }
+        filter_policies(cache, &policies.join(","), bucket).0
+    }
+
     // GetUsers - returns all users (not STS or service accounts).
     pub(crate) fn get_users(&self) -> HashMap<String, admin_types::UserInfo> {
         let cache = self.rlock();
 
         let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
-        for (k, u) in &cache.iam_users_map {
-            let v = &u.credentials;
+        for (user, identity) in &cache.iam_users_map {
+            let credentials = &identity.credentials;
 
-            if v.is_temp() || v.is_service_account() {
+            if credentials.is_temp() || credentials.is_service_account() {
                 continue;
             }
-            let (pl, _) = cache.cached_mapped_policy(k, REG_USER, false);
-            result.insert(k.clone(), admin_types::UserInfo {
-                policy_name: pl.policies.clone(),
-                status: (|| -> admin_types::AccountStatus {
-                    if v.is_valid() {
-                        return admin_types::ACCOUNT_ENABLED;
-                    }
-                    admin_types::ACCOUNT_DISABLED
-                })(),
-                member_of: cache.effective_user_groups(k),
-                updated_at: pl.updated_at.clone(),
+            let (mapped_policy, _) = cache.cached_mapped_policy(user, REG_USER, false);
+            result.insert(user.clone(), admin_types::UserInfo {
+                policy_name: mapped_policy.policies.clone(),
+                status: account_status(credentials),
+                member_of: cache.effective_user_groups(user),
+                updated_at: mapped_policy.updated_at.clone(),
                 ..Default::default()
             });
         }
@@ -186,60 +167,49 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         if self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
-            // If the user has a mapped policy or is a member of a group, we
-            // return that info. Otherwise we return error.
-            let mut groups: Vec<String> = Vec::new();
-            for (_, v) in &cache.iam_users_map {
-                if v.credentials.parent_user == name {
-                    groups = v.credentials.groups.clone();
-                    break;
-                }
-            }
-            for (_, v) in &cache.iam_sts_accounts_map {
-                if v.credentials.parent_user == name {
-                    groups = v.credentials.groups.clone();
-                    break;
-                }
-            }
-            let (mut mapped_policy, mut ok) = cache.cached_mapped_policy(name, REG_USER, false);
-            if !ok {
-                (mapped_policy, ok) = cache.cached_mapped_policy(name, STS_USER, false);
-            }
-            if !ok {
-                // Attempt to load parent user mapping for STS accounts
-                let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await;
-                (mapped_policy, ok) = cache.cached_mapped_policy(name, STS_USER, false);
-                if !ok {
-                    return Err(anyhow::Error::new(IamError::NoSuchUser));
-                }
-            }
-
-            return Ok(admin_types::UserInfo {
-                policy_name: mapped_policy.policies.clone(),
-                member_of: groups,
-                updated_at: mapped_policy.updated_at.clone(),
-                ..Default::default()
-            });
+            return self.external_user_info(&cache, name).await;
         }
 
-        let Some(ui) = cache.iam_users_map.get(name) else {
+        let Some(identity) = cache.iam_users_map.get(name) else {
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         };
-        let cred = &ui.credentials;
-        if cred.is_temp() || cred.is_service_account() {
+        let credentials = &identity.credentials;
+        if credentials.is_temp() || credentials.is_service_account() {
             return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
-        let (pl, _) = cache.cached_mapped_policy(name, REG_USER, false);
+        let (mapped_policy, _) = cache.cached_mapped_policy(name, REG_USER, false);
         Ok(admin_types::UserInfo {
-            policy_name: pl.policies,
-            status: (|| -> admin_types::AccountStatus {
-                if cred.is_valid() {
-                    return admin_types::ACCOUNT_ENABLED;
-                }
-                admin_types::ACCOUNT_DISABLED
-            })(),
+            policy_name: mapped_policy.policies,
+            status: account_status(credentials),
             member_of: cache.effective_user_groups(name),
-            updated_at: ui.updated_at.clone(),
+            updated_at: identity.updated_at.clone(),
+            ..Default::default()
+        })
+    }
+
+    // The user info of a user that lives in an external directory: it is known by its policy mapping or its groups.
+    async fn external_user_info(&self, cache: &IamCache, name: &str) -> Result<admin_types::UserInfo> {
+        // If the user has a mapped policy or is a member of a group, we
+        // return that info. Otherwise we return error.
+        let child_of = |identities: &HashMap<String, UserIdentity>| identities.values().find(|identity| identity.credentials.parent_user == name).map(|identity| identity.credentials.groups.clone());
+        let groups = child_of(&cache.iam_sts_accounts_map).or_else(|| child_of(&cache.iam_users_map)).unwrap_or_default();
+        let (mut mapped_policy, mut found) = cache.cached_mapped_policy(name, REG_USER, false);
+        if !found {
+            (mapped_policy, found) = cache.cached_mapped_policy(name, STS_USER, false);
+        }
+        if !found {
+            // Attempt to load parent user mapping for STS accounts
+            let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await;
+            (mapped_policy, found) = cache.cached_mapped_policy(name, STS_USER, false);
+            if !found {
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
+            }
+        }
+
+        Ok(admin_types::UserInfo {
+            policy_name: mapped_policy.policies.clone(),
+            member_of: groups,
+            updated_at: mapped_policy.updated_at.clone(),
             ..Default::default()
         })
     }
@@ -252,25 +222,23 @@ impl IAMStoreSys {
 
         let mut cache = self.lock().await;
 
-        let m: Arc<MappedPolicyMap>;
-        if is_group {
-            m = cache.iam_group_policy_map.clone();
+        let policy_map: Arc<MappedPolicyMap> = if is_group {
+            cache.iam_group_policy_map.clone()
         } else if user_type == STS_USER {
-            m = cache.iam_sts_policy_map.clone();
+            cache.iam_sts_policy_map.clone()
         } else {
-            m = cache.iam_user_policy_map.clone();
-        }
-        let mut err = self.load_mapped_policy(ctx, MappedPolicyKey { name: user_or_group, user_type, is_group }, &m).await;
-        if let Err(e) = &err
-            && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
+            cache.iam_user_policy_map.clone()
+        };
+        match self.load_mapped_policy(ctx, MappedPolicyKey { name: user_or_group, user_type, is_group }, &policy_map).await {
+            Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => {
                 // This means that the policy mapping was deleted, so we update
                 // the cache.
-                m.remove(user_or_group);
+                policy_map.remove(user_or_group);
                 cache.updated_at = Timestamp::now();
-
-                err = Ok(());
+                Ok(())
             }
-        err
+            other => other,
+        }
     }
 
     // UserDeletionNotificationHandler refreshes all cached state affected by a
@@ -280,31 +248,27 @@ impl IAMStoreSys {
         if access_key.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        let cache = self.rlock();
-        let groups = cache.iam_user_group_memberships.get(access_key).cloned().unwrap_or_default().to_slice();
-        let mut children: HashMap<String, IAMUserType> = HashMap::new();
-        for (key, u) in &cache.iam_users_map {
-            if u.credentials.parent_user == access_key && u.credentials.is_service_account() {
-                children.insert(key.clone(), SVC_USER);
-            }
-        }
-        drop(cache);
+        let (groups, children) = {
+            let cache = self.rlock();
+            let groups = cache.iam_user_group_memberships.get(access_key).cloned().unwrap_or_default().to_slice();
+            let children: Vec<String> = cache.iam_users_map.iter()
+                .filter(|(_, identity)| identity.credentials.parent_user == access_key && identity.credentials.is_service_account())
+                .map(|(key, _)| key.clone())
+                .collect();
+            (groups, children)
+        };
 
         self.user_notification_handler(ctx, access_key, REG_USER).await?;
         self.policy_mapping_notification_handler(ctx, access_key, false, REG_USER).await?;
         // Temporary credentials are loaded on demand. Invalidate their cached
         // copies; a later request must revalidate them against persisted state.
-        let mut cache = self.lock().await;
-        let keys: Vec<(String, String)> = cache.iam_sts_accounts_map.iter().map(|(k, u)| (k.clone(), u.credentials.parent_user.clone())).collect();
-        for (key, parent) in keys {
-            if parent == access_key {
-                cache.iam_sts_accounts_map.remove(&key);
-            }
+        {
+            let mut cache = self.lock().await;
+            cache.iam_sts_accounts_map.retain(|_, identity| identity.credentials.parent_user != access_key);
+            cache.updated_at = Timestamp::now();
         }
-        cache.updated_at = Timestamp::now();
-        drop(cache);
-        for (key, user_type) in &children {
-            self.user_notification_handler(ctx, key, *user_type).await?;
+        for child in &children {
+            self.user_notification_handler(ctx, child, SVC_USER).await?;
         }
         for group in &groups {
             self.group_notification_handler(ctx, group).await?;

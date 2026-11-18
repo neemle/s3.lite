@@ -5,40 +5,35 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl IAMObjectStore {
-
-    pub(crate) async fn load_mapped_policy_internal(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool) -> (MappedPolicy, Result<()>) {
-        let iam_os = self;
-        let mut p = MappedPolicy::default();
-        if let Err(err) = iam_os.load_iam_config(ctx, &mut p, &get_mapped_policy_path(name, user_type, is_group)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return (p, Err(anyhow::Error::new(IamError::NoSuchPolicy)));
-            }
-            return (p, Err(err));
+    pub(crate) async fn load_mapped_policy_internal(&self, ctx: &Ctx, key: MappedPolicyKey<'_>) -> (MappedPolicy, Result<()>) {
+        let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
+        let mut policy = MappedPolicy::default();
+        if let Err(err) = self.load_iam_config(ctx, &mut policy, &path).await {
+            return (policy, Err(absent_as(err, IamError::NoSuchPolicy)));
         }
-        if !iam_os.index.mapping_allowed(&get_mapped_policy_path(name, user_type, is_group), &p) {
+        if !self.index.mapping_allowed(&path, &policy) {
             return (MappedPolicy::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
         }
-        (p, Ok(()))
+        (policy, Ok(()))
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
     pub(crate) async fn load_mapped_policy_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
-        let iam_os = self;
         let mut mapped_policies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
             let user_name = users[index].strip_suffix(".json").unwrap_or(&users[index]).to_string();
-            let (user_mp, err) = iam_os.load_mapped_policy_internal(ctx, &user_name, user_type, is_group).await;
+            let (user_policy, err) = self.load_mapped_policy_internal(ctx, MappedPolicyKey { name: &user_name, user_type, is_group }).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return (index, user_mp, Some(err.context(format!("unable to load the user policy map `{user_name}`"))));
+                    return (index, user_policy, Some(err.context(format!("unable to load the user policy map `{user_name}`"))));
                 }
-            (index, user_mp, None)
+            (index, user_policy, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
-        for (index, user_mp, err) in results {
+        for (index, user_policy, err) in results {
             if err.is_none() {
-                mapped_policies[index] = user_mp;
+                mapped_policies[index] = user_policy;
             }
             errs.push(err);
         }
@@ -47,29 +42,18 @@ impl IAMObjectStore {
         (mapped_policies, err.map_or(Ok(()), Err))
     }
 
-    pub async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
-        let iam_os = self;
-        let (p, error) = iam_os.load_mapped_policy_internal(ctx, name, user_type, is_group).await;
+    pub async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
+        let (policy, error) = self.load_mapped_policy_internal(ctx, key).await;
         error?;
-        m.insert(name.to_string(), p);
+        mapping.insert(key.name.to_string(), policy);
         Ok(())
     }
 
-    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
-        let iam_os = self;
-        let base_path: &str;
-        if is_group {
-            base_path = IAM_CONFIG_POLICY_DB_GROUPS_PREFIX;
-        } else if user_type == SVC_USER {
-            base_path = IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX;
-        } else if user_type == STS_USER {
-            base_path = IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX;
-        } else {
-            base_path = IAM_CONFIG_POLICY_DB_USERS_PREFIX;
-        }
+    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
+        let base_path = policy_db_prefix(user_type, is_group);
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), base_path);
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), base_path);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
@@ -77,7 +61,7 @@ impl IAMObjectStore {
 
             let policy_file = item.item;
             let user_or_group_name = policy_file.strip_suffix(".json").unwrap_or(&policy_file).to_string();
-            if let Err(error) = iam_os.load_mapped_policy(&ctx, &user_or_group_name, user_type, is_group, m).await
+            if let Err(error) = self.load_mapped_policy(&ctx, MappedPolicyKey { name: &user_or_group_name, user_type, is_group }, mapping).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
                     return Err(error);
                 }

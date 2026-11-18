@@ -21,138 +21,115 @@ impl IAMObjectStore {
     }
 
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), obj_path: &str, _opts: Vec<Options>) -> Result<()> {
-        let iam_os = self;
-        if iam_config_name_unstorable(obj_path, &iam_os.auth.rt.sys_dirs()) {
+        let sys_dirs = self.auth.rt.sys_dirs();
+        if iam_config_name_unstorable(obj_path, &sys_dirs) {
             // What a single drive reports for the same key.
-            return Err(ObjectNameInvalid { bucket: iam_os.auth.rt.sys_dirs().meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
+            return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
         let mut data = marshal_iam_any(item)?;
         let plain = data.clone();
         let gkms = self.auth.cfg.kms.read().clone();
         if let Some(gkms) = gkms {
             data = config::encrypt_bytes(&gkms, &data, &kms::Context::from([
-                (iam_os.auth.rt.sys_dirs().meta().to_string(), pathx::join(&[iam_os.auth.rt.sys_dirs().meta(), obj_path])),
+                (sys_dirs.meta().to_string(), pathx::join(&[sys_dirs.meta(), obj_path])),
             ])).await?;
         }
-        save_config(ctx, &iam_os.api(), obj_path, &data).await?;
-        iam_os.index.observe(obj_path, &plain);
+        save_config(ctx, &self.api(), obj_path, &data).await?;
+        self.index.observe(obj_path, &plain);
         Ok(())
     }
 
     pub(crate) async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
-        let iam_os = self;
-        if iam_config_name_unstorable(obj_path, &iam_os.auth.rt.sys_dirs()) {
+        if iam_config_name_unstorable(obj_path, &self.auth.rt.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));
         }
-        let (data, metadata) = match read_config_with_metadata(ctx, &iam_os.api(), obj_path, ObjectOptions::default()).await {
-            Ok(v) => v,
+        let (data, metadata) = match read_config_with_metadata(ctx, &self.api(), obj_path, ObjectOptions::default()).await {
+            Ok(read) => read,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
-        let data = match decrypt_data_with(&iam_os.auth, ctx, &data, obj_path).await {
-            Ok(d) => d,
+        let data = match decrypt_data_with(&self.auth, ctx, &data, obj_path).await {
+            Ok(decrypted) => decrypted,
             Err(err) => return (Vec::new(), metadata, Err(err)),
         };
-        iam_os.index.observe(obj_path, &data);
+        self.index.observe(obj_path, &data);
         (data, metadata, Ok(()))
     }
 
     pub async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), obj_path: &str) -> Result<()> {
-        let iam_os = self;
-        let (data, _, error) = iam_os.load_iam_config_bytes_with_metadata(ctx, obj_path).await;
+        let (data, _, error) = self.load_iam_config_bytes_with_metadata(ctx, obj_path).await;
         error?;
         unmarshal_iam_any(&data, item)
     }
 
     pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
-        let iam_os = self;
-        delete_config(ctx, &iam_os.api(), path).await?;
-        iam_os.index.forget(path);
+        delete_config(ctx, &self.api(), path).await?;
+        self.index.forget(path);
         Ok(())
     }
 
+    // Counts one failed attempt of a retried load: the error ends the retries when none are left, else the load pauses.
+    async fn pause_before_retry(retries: &mut i64, err: Error) -> Result<()> {
+        *retries -= 1;
+        if *retries <= 0 {
+            return Err(err);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        Ok(())
+    }
+
+    // The policy document of a stored record: parsed, tombstones are absent, and a record of the old version (without
+    // any timestamp info) takes the mod time of its file as create and update date.
+    fn policy_doc_of_record(data: &[u8], info: &ObjectInfo) -> Result<PolicyDoc> {
+        let mut policy_doc = PolicyDoc::default();
+        policy_doc.parse_json(data)?;
+
+        if policy_doc.deleted {
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
+        }
+
+        if policy_doc.version == 0 {
+            policy_doc.create_date = info.mod_time.clone();
+            policy_doc.update_date = info.mod_time.clone();
+        }
+        Ok(policy_doc)
+    }
+
     pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
-        let iam_os = self;
         loop {
-            // retry:
-            let (data, obj_info, err) = iam_os.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
-            if let Err(err) = err {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
+            let (data, info, loaded) = self.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
+            match loaded {
+                Ok(()) => {
+                    map.insert(policy.to_string(), Self::policy_doc_of_record(&data, &info)?);
+                    return Ok(());
                 }
-                retries -= 1;
-                if retries <= 0 {
-                    return Err(err);
-                }
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                continue; // goto retry
+                Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(anyhow::Error::new(IamError::NoSuchPolicy)),
+                Err(err) => Self::pause_before_retry(&mut retries, err).await?,
             }
-
-            let mut p = PolicyDoc::default();
-            p.parse_json(&data)?;
-
-            if p.deleted {
-                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-            }
-
-            if p.version == 0 {
-                // This means that policy was in the old version (without any
-                // timestamp info). We fetch the mod time of the file and save
-                // that as create and update date.
-                p.create_date = obj_info.mod_time.clone();
-                p.update_date = obj_info.mod_time.clone();
-            }
-
-            map.insert(policy.to_string(), p);
-            return Ok(());
         }
     }
 
     pub(crate) async fn load_policy(&self, ctx: &Ctx, policy: &str) -> (PolicyDoc, Result<()>) {
-        let iam_os = self;
-        let mut p = PolicyDoc::default();
-
-        let (data, obj_info, err) = iam_os.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
-        if let Err(err) = err {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return (p, Err(anyhow::Error::new(IamError::NoSuchPolicy)));
-            }
-            return (p, Err(err));
+        let (data, info, loaded) = self.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
+        let loaded = loaded.map_err(|err| absent_as(err, IamError::NoSuchPolicy)).and_then(|()| Self::policy_doc_of_record(&data, &info));
+        match loaded {
+            Ok(policy_doc) => (policy_doc, Ok(())),
+            Err(err) => (PolicyDoc::default(), Err(err)),
         }
-
-        if let Err(err) = p.parse_json(&data) {
-            return (p, Err(err));
-        }
-
-        if p.deleted {
-            return (PolicyDoc::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
-        }
-
-        if p.version == 0 {
-            // This means that policy was in the old version (without any
-            // timestamp info). We fetch the mod time of the file and save
-            // that as create and update date.
-            p.create_date = obj_info.mod_time.clone();
-            p.update_date = obj_info.mod_time.clone();
-        }
-
-        (p, Ok(()))
     }
 
     pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
-        let iam_os = self;
-        let (p, error) = iam_os.load_policy(ctx, policy).await;
+        let (policy_doc, error) = self.load_policy(ctx, policy).await;
         error?;
-        map.insert(policy.to_string(), p);
+        map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
 
     pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
-        let iam_os = self;
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
@@ -162,85 +139,78 @@ impl IAMObjectStore {
                 return Err(error.into());
             }
             let policy_name = pathx::dir(&item.item);
-            if let Err(error) = iam_os.load_policy_doc(&ctx, &policy_name, map).await
+            if let Err(error) = self.load_policy_doc(&ctx, &policy_name, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
                     return Err(error);
                 }
         }
-        ctx.err().map_or(Ok(()), |e| Err(e.into()))
+        ctx.err().map_or(Ok(()), |error| Err(error.into()))
     }
 
     pub async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
-        let iam_os = self;
-        let mut u = UserIdentity::default();
-        if let Err(err) = iam_os.load_iam_config(ctx, &mut u, &get_user_identity_path(user, user_type)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
-        }
-        if u.deleted {
+        let mut identity = UserIdentity::default();
+        self.load_iam_config(ctx, &mut identity, &get_user_identity_path(user, user_type)).await.map_err(|err| absent_as(err, IamError::NoSuchUser))?;
+        if identity.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
-        Ok(u.credentials.secret_key.clone())
+        Ok(identity.credentials.secret_key.clone())
     }
 
     pub(crate) async fn load_user_identity(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> (UserIdentity, Result<()>) {
-        let iam_os = self;
-        let mut u = UserIdentity::default();
-        if let Err(err) = iam_os.load_iam_config(ctx, &mut u, &get_user_identity_path(user, user_type)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
-            }
-            return (u, Err(err));
+        let path = get_user_identity_path(user, user_type);
+        let mut identity = UserIdentity::default();
+        if let Err(err) = self.load_iam_config(ctx, &mut identity, &path).await {
+            return (identity, Err(absent_as(err, IamError::NoSuchUser)));
         }
 
-        if u.deleted {
-            if user_type == STS_USER && !u.expires_at.is_zero() && utc_now().is_after(&u.expires_at) {
-                best_effort_iam_expiration(&iam_os.auth, ctx, iam_os, &get_user_identity_path(user, user_type)).await;
+        if identity.deleted {
+            if user_type == STS_USER && !identity.expires_at.is_zero() && utc_now().is_after(&identity.expires_at) {
+                best_effort_iam_expiration(&self.auth, ctx, self, &path).await;
             }
             return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
-        if u.credentials.is_expired() {
-            best_effort_iam_expiration(&iam_os.auth, ctx, iam_os, &get_user_identity_path(user, user_type)).await;
-            return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
+        if identity.credentials.is_expired() {
+            best_effort_iam_expiration(&self.auth, ctx, self, &path).await;
+            return (identity, Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
-        if u.credentials.access_key.is_empty() {
-            u.credentials.access_key = user.to_string();
+        match self.complete_identity(ctx, user, &mut identity).await {
+            Ok(()) => (identity, Ok(())),
+            Err(err) => (UserIdentity::default(), Err(err)),
+        }
+    }
+
+    // Fills in what the stored record leaves out (the access key, the token's claims, the description) and checks the
+    // revision of the parent.
+    async fn complete_identity(&self, ctx: &Ctx, user: &str, identity: &mut UserIdentity) -> Result<()> {
+        if identity.credentials.access_key.is_empty() {
+            identity.credentials.access_key = user.to_string();
         }
 
-        if !u.credentials.session_token.is_empty() {
-            let Ok(jwt_claims) = extract_jwt_claims(&self.auth, &u) else {
+        if !identity.credentials.session_token.is_empty() {
+            let Ok(jwt_claims) = extract_jwt_claims(&self.auth, identity) else {
                 // During startup the site signing key may not be available yet.
                 // Reject this load without deleting a credential that has not expired.
-                return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
+                return Err(anyhow::Error::new(IamError::NoSuchUser));
             };
-            u.credentials.claims = jwt_claims.map().into_iter().collect();
+            identity.credentials.claims = jwt_claims.map().into_iter().collect();
         }
-        if let Err(err) = check_iam_parent_revision(&iam_os.auth, ctx, iam_os, &u.credentials).await {
-            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
-                return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
-            }
-            return (UserIdentity::default(), Err(err));
-        }
+        check_iam_parent_revision(&self.auth, ctx, self, &identity.credentials).await.map_err(absent_when_stale)?;
 
-        if u.credentials.description.is_empty() {
-            u.credentials.description = u.credentials.comment.clone();
+        if identity.credentials.description.is_empty() {
+            identity.credentials.description = identity.credentials.comment.clone();
         }
-
-        (u, Ok(()))
+        Ok(())
     }
 
     // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
     pub(crate) async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
-        let iam_os = self;
         let mut user_identities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
             let user_name = pathx::dir(&users[index]);
-            let (user, err) = iam_os.load_user_identity(ctx, &user_name, user_type).await;
+            let (user, err) = self.load_user_identity(ctx, &user_name, user_type).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                     return (index, user, Some(err.context(format!("unable to load the user `{user_name}`"))));
@@ -260,35 +230,26 @@ impl IAMObjectStore {
     }
 
     pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
-        let iam_os = self;
-        let (u, error) = iam_os.load_user_identity(ctx, user, user_type).await;
+        let (identity, error) = self.load_user_identity(ctx, user, user_type).await;
         error?;
-        map.insert(user.to_string(), u);
+        map.insert(user.to_string(), identity);
         Ok(())
     }
 
     pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
-        let iam_os = self;
         let ctx = with_iam_expiration_cleanup(ctx);
-        let base_prefix: &str;
-        if user_type == SVC_USER {
-            base_prefix = IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX;
-        } else if user_type == STS_USER {
-            base_prefix = IAM_CONFIG_STS_PREFIX;
-        } else {
-            base_prefix = IAM_CONFIG_USERS_PREFIX;
-        }
+        let base_prefix = iam_users_prefix(user_type);
 
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), base_prefix);
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), base_prefix);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
             }
 
             let user_name = pathx::dir(&item.item);
-            if let Err(error) = iam_os.load_user(&ctx, &user_name, user_type, map).await
+            if let Err(error) = self.load_user(&ctx, &user_name, user_type, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(error);
                 }
@@ -297,33 +258,26 @@ impl IAMObjectStore {
     }
 
     pub async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        let iam_os = self;
-        let mut g = GroupInfo::default();
-        if let Err(err) = iam_os.load_iam_config(ctx, &mut g, &get_group_info_path(group)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchGroup));
-            }
-            return Err(err);
-        }
-        if g.deleted {
+        let mut group_info = GroupInfo::default();
+        self.load_iam_config(ctx, &mut group_info, &get_group_info_path(group)).await.map_err(|err| absent_as(err, IamError::NoSuchGroup))?;
+        if group_info.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
-        map.insert(group.to_string(), g);
+        map.insert(group.to_string(), group_info);
         Ok(())
     }
 
     pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        let iam_os = self;
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), IAM_CONFIG_GROUPS_PREFIX);
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_GROUPS_PREFIX);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
             }
 
             let group = pathx::dir(&item.item);
-            if let Err(error) = iam_os.load_group(&ctx, &group, map).await
+            if let Err(error) = self.load_group(&ctx, &group, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                     return Err(error);
                 }
@@ -331,28 +285,24 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap, mut retries: i64) -> Result<()> {
-        let iam_os = self;
+    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, mut retries: i64) -> Result<()> {
+        let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         loop {
-            // retry:
-            let mut p = MappedPolicy::default();
-            if let Err(err) = iam_os.load_iam_config(ctx, &mut p, &get_mapped_policy_path(name, user_type, is_group)).await {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-                }
-                retries -= 1;
-                if retries <= 0 {
-                    return Err(err);
-                }
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                continue; // goto retry
+            let mut policy = MappedPolicy::default();
+            match self.load_iam_config(ctx, &mut policy, &path).await {
+                Ok(()) => return self.admit_mapping(&path, key.name, policy, mapping),
+                Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(anyhow::Error::new(IamError::NoSuchPolicy)),
+                Err(err) => Self::pause_before_retry(&mut retries, err).await?,
             }
-
-            if !iam_os.index.mapping_allowed(&get_mapped_policy_path(name, user_type, is_group), &p) {
-                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-            }
-            m.insert(name.to_string(), p);
-            return Ok(());
         }
+    }
+
+    // Adds a loaded mapping to the map unless the revision index says it is not allowed (a mapping older than a revocation).
+    fn admit_mapping(&self, path: &str, name: &str, policy: MappedPolicy, mapping: &MappedPolicyMap) -> Result<()> {
+        if !self.index.mapping_allowed(path, &policy) {
+            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
+        }
+        mapping.insert(name.to_string(), policy);
+        Ok(())
     }
 }

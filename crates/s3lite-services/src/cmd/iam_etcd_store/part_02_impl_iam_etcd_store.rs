@@ -9,6 +9,20 @@ use crate::domain::kernel::pathx;
 use s3lite_etcd::KeyValue;
 use super::*;
 
+// The identity a record belongs to: the user (or service account, or token) name and its type.
+#[derive(Clone, Copy)]
+struct UserRef<'a> {
+    name: &'a str,
+    user_type: IAMUserType,
+}
+
+// The etcd keys the users of one type live below.
+#[derive(Clone, Copy)]
+struct UserKeySpace<'a> {
+    user_type: IAMUserType,
+    base_prefix: &'a str,
+}
+
 impl IAMEtcdStore {
     pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
@@ -57,169 +71,140 @@ impl IAMEtcdStore {
     }
 
     pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
-        return self.load_policy_doc(ctx, policy, map).await;
+        self.load_policy_doc(ctx, policy, map).await
     }
 
     pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
-        let data = match self.load_iam_config_bytes(ctx, &get_policy_doc_path(policy)).await {
-            Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-                }
-                return Err(err);
-            }
-        };
+        let data = self.load_iam_config_bytes(ctx, &get_policy_doc_path(policy)).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
 
-        let mut p = PolicyDoc::default();
-        p.parse_json(&data)?;
+        let mut policy_doc = PolicyDoc::default();
+        policy_doc.parse_json(&data)?;
 
-        if p.deleted {
+        if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        map.insert(policy.to_string(), p);
+        map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
 
     pub(crate) async fn get_policy_doc_kv(&self, ctx: &Ctx, kvs: &KeyValue, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = kvs.key.clone();
-        let data = match decrypt_data_with(&self.auth, ctx, &kvs.value, &key).await {
-            Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-                }
-                return Err(err);
-            }
-        };
+        let data = decrypt_data_with(&self.auth, ctx, &kvs.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
 
-        let mut p = PolicyDoc::default();
-        p.parse_json(&data)?;
+        let mut policy_doc = PolicyDoc::default();
+        policy_doc.parse_json(&data)?;
 
         self.index.observe(&key, &data);
         let policy = extract_path_prefix_and_suffix(&key, IAM_CONFIG_POLICIES_PREFIX, &pathx::base(&key));
-        if p.deleted {
+        if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        map.insert(policy, p);
+        map.insert(policy, policy_doc);
         Ok(())
     }
 
     pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         // Bound the etcd read without shortening the caller's decryption budget.
-        let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _cancel = scopeguard::guard((), |_| cctx.cancel());
+        let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
         //  Retrieve all keys and values to avoid too many calls to etcd in case of
         //  a large number of policies
-        let r = self.client.get_prefix(IAM_CONFIG_POLICIES_PREFIX, false).await?;
+        let entries = self.client.get_prefix(IAM_CONFIG_POLICIES_PREFIX, false).await?;
 
         // Parse all values to construct the policies data model.
-        for kvs in r.iter() {
+        for entry in entries.iter() {
             if let Some(error) = ctx.err() {
                 return Err(error.into());
             }
-            if let Err(error) = self.get_policy_doc_kv(ctx, kvs, map).await
+            if let Err(error) = self.get_policy_doc_kv(ctx, entry, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
                     return Err(error);
                 }
         }
-        ctx.err().map_or(Ok(()), |e| Err(e.into()))
+        ctx.err().map_or(Ok(()), |error| Err(error.into()))
     }
 
-    pub(crate) async fn get_user_kv(&self, ctx: &Ctx, userkv: &KeyValue, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>, base_prefix: &str) -> Result<()> {
-        let mut u = UserIdentity::default();
-        let key = userkv.key.clone();
-        if let Err(err) = self.decode_iam_config(ctx, &mut u, &userkv.value, &key).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
-        }
-        let user = extract_path_prefix_and_suffix(&key, base_prefix, &pathx::base(&key));
-        return self.add_user(ctx, &user, user_type, u, map).await;
+    async fn get_user_kv(&self, ctx: &Ctx, user_entry: &KeyValue, key_space: UserKeySpace<'_>, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+        let mut identity = UserIdentity::default();
+        let key = user_entry.key.clone();
+        self.decode_iam_config(ctx, &mut identity, &user_entry.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchUser))?;
+        let user = extract_path_prefix_and_suffix(&key, key_space.base_prefix, &pathx::base(&key));
+        self.add_user(ctx, UserRef { name: &user, user_type: key_space.user_type }, identity, map).await
     }
 
-    pub(crate) async fn add_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
-        if u.deleted {
-            if user_type == STS_USER && !u.expires_at.is_zero() && utc_now().is_after(&u.expires_at) {
-                best_effort_iam_expiration(&self.auth, ctx, self, &get_user_identity_path(user, user_type)).await;
+    async fn add_user(&self, ctx: &Ctx, user: UserRef<'_>, mut identity: UserIdentity, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+        if identity.deleted {
+            if user.user_type == STS_USER && !identity.expires_at.is_zero() && utc_now().is_after(&identity.expires_at) {
+                best_effort_iam_expiration(&self.auth, ctx, self, &get_user_identity_path(user.name, user.user_type)).await;
             }
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
-        if u.credentials.is_expired() {
-            best_effort_iam_expiration(&self.auth, ctx, self, &get_user_identity_path(user, user_type)).await;
+        if identity.credentials.is_expired() {
+            best_effort_iam_expiration(&self.auth, ctx, self, &get_user_identity_path(user.name, user.user_type)).await;
             return Ok(());
         }
-        if u.credentials.access_key.is_empty() {
-            u.credentials.access_key = user.to_string();
+        if !self.complete_identity(ctx, user.name, &mut identity).await? {
+            return Ok(());
         }
-        if !u.credentials.session_token.is_empty() {
-            let Ok(jwt_claims) = extract_jwt_claims(&self.auth, &u) else {
-                // A temporarily unavailable signing key is not proof of expiration.
-                return Ok(());
-            };
-            u.credentials.claims = jwt_claims.map().into_iter().collect();
-        }
-        if let Err(err) = check_iam_parent_revision(&self.auth, ctx, self, &u.credentials).await {
-            if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
-        }
-        if u.credentials.description.is_empty() {
-            u.credentials.description = u.credentials.comment.clone();
-        }
-
-        m.insert(user.to_string(), u);
+        map.insert(user.name.to_string(), identity);
         Ok(())
     }
 
-    pub async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
-        let mut u = UserIdentity::default();
-        if let Err(err) = self.load_iam_config(ctx, &mut u, &get_user_identity_path(user, user_type)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
+    // Fills in what the stored record leaves out and checks the revision of the parent; false when the identity is to
+    // be skipped because its token cannot be read now.
+    async fn complete_identity(&self, ctx: &Ctx, user: &str, identity: &mut UserIdentity) -> Result<bool> {
+        if identity.credentials.access_key.is_empty() {
+            identity.credentials.access_key = user.to_string();
         }
-        if u.deleted {
+        if !identity.credentials.session_token.is_empty() {
+            let Ok(jwt_claims) = extract_jwt_claims(&self.auth, identity) else {
+                // A temporarily unavailable signing key is not proof of expiration.
+                return Ok(false);
+            };
+            identity.credentials.claims = jwt_claims.map().into_iter().collect();
+        }
+        check_iam_parent_revision(&self.auth, ctx, self, &identity.credentials).await.map_err(absent_when_stale)?;
+        if identity.credentials.description.is_empty() {
+            identity.credentials.description = identity.credentials.comment.clone();
+        }
+        Ok(true)
+    }
+
+    // The stored record of a user (a tombstone included).
+    async fn load_user_identity(&self, ctx: &Ctx, user: UserRef<'_>) -> Result<UserIdentity> {
+        let mut identity = UserIdentity::default();
+        self.load_iam_config(ctx, &mut identity, &get_user_identity_path(user.name, user.user_type)).await.map_err(|err| absent_as(err, IamError::NoSuchUser))?;
+        Ok(identity)
+    }
+
+    pub async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
+        let identity = self.load_user_identity(ctx, UserRef { name: user, user_type }).await?;
+        if identity.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
-        Ok(u.credentials.secret_key.clone())
+        Ok(identity.credentials.secret_key.clone())
     }
 
     pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
-        let mut u = UserIdentity::default();
-        if let Err(err) = self.load_iam_config(ctx, &mut u, &get_user_identity_path(user, user_type)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
-        }
-        return self.add_user(ctx, user, user_type, u, map).await;
+        let user = UserRef { name: user, user_type };
+        let identity = self.load_user_identity(ctx, user).await?;
+        self.add_user(ctx, user, identity, map).await
     }
 
     pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
-        let base_prefix: &str;
-        if user_type == SVC_USER {
-            base_prefix = IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX;
-        } else if user_type == STS_USER {
-            base_prefix = IAM_CONFIG_STS_PREFIX;
-        } else {
-            base_prefix = IAM_CONFIG_USERS_PREFIX;
-        }
+        let key_space = UserKeySpace { user_type, base_prefix: iam_users_prefix(user_type) };
 
-        let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _cancel = scopeguard::guard((), |_| cctx.cancel());
+        let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
 
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of users
-        let r = self.client.get_prefix(base_prefix, false).await?;
+        let entries = self.client.get_prefix(key_space.base_prefix, false).await?;
 
         // Parse all users values to create the proper data model
-        for user_kv in r.iter() {
-            if let Err(error) = self.get_user_kv(&ctx, user_kv, user_type, map, base_prefix).await
+        for user_entry in entries.iter() {
+            if let Err(error) = self.get_user_kv(&ctx, user_entry, key_space, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(error);
                 }
@@ -228,27 +213,22 @@ impl IAMEtcdStore {
     }
 
     pub async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        let mut gi = GroupInfo::default();
-        if let Err(err) = self.load_iam_config(ctx, &mut gi, &get_group_info_path(group)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchGroup));
-            }
-            return Err(err);
-        }
-        if gi.deleted {
+        let mut group_info = GroupInfo::default();
+        self.load_iam_config(ctx, &mut group_info, &get_group_info_path(group)).await.map_err(|err| absent_as(err, IamError::NoSuchGroup))?;
+        if group_info.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
-        map.insert(group.to_string(), gi);
+        map.insert(group.to_string(), group_info);
         Ok(())
     }
 
     pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _cancel = scopeguard::guard((), |_| cctx.cancel());
+        let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
 
-        let r = self.client.get_prefix(IAM_CONFIG_GROUPS_PREFIX, true).await?;
+        let entries = self.client.get_prefix(IAM_CONFIG_GROUPS_PREFIX, true).await?;
 
-        let groups = etcd_kvs_to_set(IAM_CONFIG_GROUPS_PREFIX, &r);
+        let groups = etcd_kvs_to_set(IAM_CONFIG_GROUPS_PREFIX, &entries);
 
         // Reload config for all groups.
         for group in groups.to_slice() {
@@ -260,62 +240,44 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap, _retries: i64) -> Result<()> {
-        return self.load_mapped_policy(ctx, name, user_type, is_group, m).await;
+    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, _retries: i64) -> Result<()> {
+        self.load_mapped_policy(ctx, key, mapping).await
     }
 
-    pub async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
-        let mut p = MappedPolicy::default();
-        if let Err(err) = self.load_iam_config(ctx, &mut p, &get_mapped_policy_path(name, user_type, is_group)).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-            }
-            return Err(err);
-        }
-        if !self.index.mapping_allowed(&get_mapped_policy_path(name, user_type, is_group), &p) {
+    pub async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
+        let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
+        let mut policy = MappedPolicy::default();
+        self.load_iam_config(ctx, &mut policy, &path).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
+        if !self.index.mapping_allowed(&path, &policy) {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.insert(name.to_string(), p);
+        mapping.insert(key.name.to_string(), policy);
         Ok(())
     }
 
-    pub(crate) async fn get_mapped_policy(&self, ctx: &Ctx, kv: &KeyValue, m: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
-        let mut p = MappedPolicy::default();
-        let key = kv.key.clone();
-        if let Err(err) = self.decode_iam_config(ctx, &mut p, &kv.value, &key).await {
-            if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-            }
-            return Err(err);
-        }
+    pub(crate) async fn get_mapped_policy(&self, ctx: &Ctx, entry: &KeyValue, mapping: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
+        let mut policy = MappedPolicy::default();
+        let key = entry.key.clone();
+        self.decode_iam_config(ctx, &mut policy, &entry.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
         let name = extract_path_prefix_and_suffix(&key, base_prefix, ".json");
-        if !self.index.mapping_allowed(&key, &p) {
+        if !self.index.mapping_allowed(&key, &policy) {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
-        m.insert(name, p);
+        mapping.insert(name, policy);
         Ok(())
     }
 
-    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
-        let cctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _cancel = scopeguard::guard((), |_| cctx.cancel());
-        let base_prefix: &str;
-        if is_group {
-            base_prefix = IAM_CONFIG_POLICY_DB_GROUPS_PREFIX;
-        } else if user_type == SVC_USER {
-            base_prefix = IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX;
-        } else if user_type == STS_USER {
-            base_prefix = IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX;
-        } else {
-            base_prefix = IAM_CONFIG_POLICY_DB_USERS_PREFIX;
-        }
+    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
+        let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
+        let base_prefix = policy_db_prefix(user_type, is_group);
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of policy mappings
-        let r = self.client.get_prefix(base_prefix, false).await?;
+        let entries = self.client.get_prefix(base_prefix, false).await?;
 
         // Parse all policies mapping to create the proper data model
-        for kv in r.iter() {
-            if let Err(error) = self.get_mapped_policy(ctx, kv, m, base_prefix).await
+        for entry in entries.iter() {
+            if let Err(error) = self.get_mapped_policy(ctx, entry, mapping, base_prefix).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
                     return Err(error);
                 }

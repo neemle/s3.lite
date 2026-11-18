@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::Ordering;
-use rand::RngExt;
+use rand::{RngExt, SeedableRng};
 use crate::internal::config;
 use crate::internal::config::identity::ldap as xldap;
 use crate::internal::config::identity::openid;
@@ -19,63 +19,48 @@ use s3lite_errkit::Shared;
 use super::*;
 
 impl IAMSys {
+    // The store once IAM is initialized, else the error the peer notification handlers answer with.
+    pub(super) fn initialized_store(&self) -> Result<Arc<IAMStoreSys>> {
+        if !self.initialized() {
+            return Err(PeerError::ServerNotInitialized.into());
+        }
+        Ok(self.store())
+    }
+
     // LoadGroup - loads a specific group from storage, and updates the
     // memberships cache. If the specified group does not exist in
     // storage, it is removed from in-memory maps as well - this
     // simplifies the implementation for group removal. This is called
     // only via IAM notifications.
-    pub async fn load_group(&self, ctx: &Ctx, _obj_api: &dyn ObjectLayer, group: &str) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        self.store().group_notification_handler(ctx, group).await
+    pub async fn load_group(&self, ctx: &Ctx, group: &str) -> Result<()> {
+        self.initialized_store()?.group_notification_handler(ctx, group).await
     }
 
     // LoadPolicy - reloads a specific canned policy from backend disks or etcd.
-    pub async fn load_policy(&self, ctx: &Ctx, _obj_api: &dyn ObjectLayer, policy_name: &str) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        self.store().policy_notification_handler(ctx, policy_name).await
+    pub async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Result<()> {
+        self.initialized_store()?.policy_notification_handler(ctx, policy_name).await
     }
 
     // LoadPolicyMapping - loads the mapped policy for a user or group
     // from storage into server memory.
-    pub async fn load_policy_mapping(&self, ctx: &Ctx, _obj_api: &dyn ObjectLayer, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        self.store().policy_mapping_notification_handler(ctx, user_or_group, is_group, user_type).await
+    pub async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Result<()> {
+        self.initialized_store()?.policy_mapping_notification_handler(ctx, user_or_group, is_group, user_type).await
     }
 
     // LoadUser - reloads a specific user from backend disks or etcd.
-    pub async fn load_user_by_access_key(&self, ctx: &Ctx, _obj_api: &dyn ObjectLayer, access_key: &str, user_type: IAMUserType) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        self.store().user_notification_handler(ctx, access_key, user_type).await
+    pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, user_type: IAMUserType) -> Result<()> {
+        self.initialized_store()?.user_notification_handler(ctx, access_key, user_type).await
     }
 
     // LoadUserAfterDelete reloads a parent's identity and cached dependents after a
     // sibling committed a deletion. Each record may already have been recreated.
     pub async fn load_user_after_delete(&self, ctx: &Ctx, access_key: &str) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        self.store().user_deletion_notification_handler(ctx, access_key).await
+        self.initialized_store()?.user_deletion_notification_handler(ctx, access_key).await
     }
 
     // LoadServiceAccount - reloads a specific service account from backend disks or etcd.
     pub async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Result<()> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        self.store().user_notification_handler(ctx, access_key, SVC_USER).await
+        self.initialized_store()?.user_notification_handler(ctx, access_key, SVC_USER).await
     }
 
     // initStore initializes IAM stores
@@ -84,31 +69,25 @@ impl IAMSys {
             self.set_users_sys_type(LDAP_USERS_SYS_TYPE.to_string());
         }
 
-        match etcd_client {
+        let store = match etcd_client {
             None => {
-                let mut group: Option<Arc<Group<std::result::Result<(), Shared>>>> = None;
-                let mut policy: Option<Arc<Group<std::result::Result<Vec<String>, Shared>>>> = None;
-                if env::get_value("_S3LITE_IAM_SINGLE_FLIGHT", config::ENABLE_ON) == config::ENABLE_ON {
-                    group = Some(Arc::default());
-                    policy = Some(Arc::default());
-                }
-                *self.store.write() = Some(Arc::new(IAMStoreSys {
+                let single_flight = env::get_value("_S3LITE_IAM_SINGLE_FLIGHT", config::ENABLE_ON) == config::ENABLE_ON;
+                IAMStoreSys {
                     iam_storage_api: Arc::new(new_iam_object_store(Some(obj_api), self.users_sys_type.read().clone(), self.auth)),
                     write_mu: Default::default(),
-                    group: group,
-                    policy: policy,
+                    group: single_flight.then(Arc::<Group<std::result::Result<(), Shared>>>::default),
+                    policy: single_flight.then(Arc::<Group<std::result::Result<Vec<String>, Shared>>>::default),
                     auth: self.auth,
-                }));
+                }
             }
-            Some(etcd_client) => {
-                *self.store.write() = Some(Arc::new(IAMStoreSys { iam_storage_api: Arc::new(new_iam_etcd_store(etcd_client, self.users_sys_type.read().clone(), self.auth)), write_mu: Default::default(), group: None, policy: None, auth: self.auth }));
-            }
-        }
+            Some(etcd_client) => IAMStoreSys { iam_storage_api: Arc::new(new_iam_etcd_store(etcd_client, self.users_sys_type.read().clone(), self.auth)), write_mu: Default::default(), group: None, policy: None, auth: self.auth },
+        };
+        *self.store.write() = Some(Arc::new(store));
     }
 
     // Initialized checks if IAM is initialized
     pub fn initialized(&self) -> bool {
-        let _g = self.lock_exclusive();
+        let _guard = self.lock_exclusive();
         self.store.read().is_some()
     }
 
@@ -128,8 +107,8 @@ impl IAMSys {
         self.total_refresh_successes.fetch_add(1, Ordering::SeqCst);
 
         if !self.auth.repl.site_replicator_cred.is_valid()
-            && let Ok((sa, _)) = self.get_service_account_identity(ctx, SITE_REPLICATOR_SVC_ACC).await {
-                self.auth.repl.site_replicator_cred.set(&sa.credentials.secret_key);
+            && let Ok((service_account, _)) = self.get_service_account_identity(ctx, SITE_REPLICATOR_SVC_ACC).await {
+                self.auth.repl.site_replicator_cred.set(&service_account.credentials.secret_key);
             }
 
         if first_time {
@@ -149,156 +128,22 @@ impl IAMSys {
     // Init - initializes config system by reading entries from config/iam
     pub async fn initialize(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, etcd_client: Option<Arc<EtcdClient>>, iam_refresh_interval: Duration) {
         bootstrap_trace_msg(&self.auth, "IAM initialization started");
-        let mut s = {
-            let _g = self.auth.cfg.server_config_mu.read();
-            self.auth.cfg.server_config.read().clone().unwrap_or_default()
-        };
 
         {
-            let _g = self.lock_exclusive();
+            let _guard = self.lock_exclusive();
             *self.iam_refresh_interval.write() = iam_refresh_interval;
         }
 
-        let mut r = rand::rngs::StdRng::seed_from_u64(SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64);
-        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64);
 
-        let mut openid_init = false;
-        let mut ldap_init = false;
-        let mut auth_n_init = false;
-        let mut auth_z_init = false;
-
-        match xtls::lookup(s.kv(config::IDENTITY_TLS_SUB_SYS, config::DEFAULT)) {
-            Err(error) => {
-                iam_log_if(ctx, Some(&anyhow!("Unable to initialize X.509/TLS STS API: {error}")), &[logger::WARNING_KIND]);
-            }
-            Ok(sts_tls_config) => {
-                if sts_tls_config.insecure_skip_verify {
-                    iam_log_if(ctx, Some(&anyhow!("Enabling {} is not recommended in a production environment", xtls::ENV_IDENTITY_TLS_SKIP_VERIFY)), &[logger::WARNING_KIND]);
-                }
-                let _g = self.lock_exclusive();
-                *self.ststls_config.write() = sts_tls_config;
-            }
-        }
-
-        loop {
-            if !openid_init {
-                // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
-                // reqwest::Client, so cfgHTTPClient(self.auth.rt) (config_current) is used and the User-Agent is not applied.
-                let site_region = self.auth.cfg.site.read().region(); // do not hold the lock guard across the await
-                match openid::lookup_config(&mut s,
-                    cfg_http_client(self.auth.rt), Some(Arc::new(|| {})), &site_region).await {
-                    Err(error) => {
-                        iam_log_if(ctx, Some(&anyhow!("Unable to initialize OpenID: {error}")), &[logger::WARNING_KIND]);
-                    }
-                    Ok(openid_config) => {
-                        openid_init = true;
-                        let _g = self.lock_exclusive();
-                        *self.open_id_config.write() = openid_config;
-                    }
-                }
-            }
-
-            if !ldap_init {
-                // Initialize if LDAP is enabled
-                let (ldap_config, error) = xldap::lookup(&mut s, global_root_cert_store(self.auth.rt));
-                if let Some(error) = error {
-                    iam_log_if(ctx, Some(&anyhow!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {error}")), &[logger::WARNING_KIND]);
-                } else {
-                    ldap_init = true;
-                    let _g = self.lock_exclusive();
-                    *self.ldap_config.write() = ldap_config;
-                }
-            }
-
-            if !auth_n_init {
-                let site_region = self.auth.cfg.site.read().region(); // do not hold the lock guard across the await
-                let (auth_n_plugin_cfg, perr) = idplugin::lookup_config(s.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT),
-                    cfg_http_client(self.auth.rt), drain_resp_fn(), &site_region).await;
-                match perr {
-                    Err(error) => {
-                        iam_log_if(ctx, Some(&anyhow!("Unable to initialize AuthNPlugin: {error}")), &[logger::WARNING_KIND]);
-                    }
-                    Ok(()) => {
-                        auth_n_init = true;
-                        self.auth.iam.set_authn_plugin(idplugin::new(GLOBAL_CONTEXT.to_token(), auth_n_plugin_cfg));
-                    }
-                }
-            }
-
-            if !auth_z_init {
-                let (mut auth_z_plugin_cfg, error) = match polplugin::lookup_config(&s, drain_resp_fn()).await {
-                    Ok(c) => (c, None),
-                    Err(e) => (polplugin::Args::default(), Some(e)),
-                };
-                if let Some(error) = error {
-                    iam_log_if(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin: {error}")), &[logger::WARNING_KIND]);
-                } else {
-                    auth_z_init = true;
-                }
-                if auth_z_plugin_cfg.url.is_none() {
-                    match opa::lookup_config(s.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT),
-                        cfg_http_client(self.auth.rt), drain_resp_fn()).await {
-                        Err(error) => {
-                            iam_log_if(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {error}")), &[]);
-                        }
-                        Ok(opa_cfg) => {
-                            auth_z_plugin_cfg.url = opa_cfg.url;
-                            auth_z_plugin_cfg.auth_token = opa_cfg.auth_token;
-                            auth_z_plugin_cfg.transport = opa_cfg.transport;
-                            auth_z_plugin_cfg.close_resp_fn = opa_cfg.close_resp_fn;
-                            auth_z_init = true;
-                        }
-                    }
-                }
-                if auth_z_init {
-                    self.auth.iam.set_authz_plugin(polplugin::new(auth_z_plugin_cfg).map(Arc::new));
-                }
-            }
-
-            if !openid_init || !ldap_init || !auth_n_init || !auth_z_init {
-                let retry_interval = Duration::from_secs_f64(r.random::<f64>() * 3.0);
-                if !openid_init {
-                    logger::info("Waiting for OpenID to be initialized.. (retrying in %s)", &[&format!("{retry_interval:?}")]);
-                }
-                if !ldap_init {
-                    logger::info("Waiting for LDAP to be initialized.. (retrying in %s)", &[&format!("{retry_interval:?}")]);
-                }
-                if !auth_n_init {
-                    logger::info("Waiting for AuthN to be initialized.. (retrying in %s)", &[&format!("{retry_interval:?}")]);
-                }
-                if !auth_z_init {
-                    logger::info("Waiting for AuthZ to be initialized.. (retrying in %s)", &[&format!("{retry_interval:?}")]);
-                }
-                tokio::time::sleep(retry_interval).await;
-                continue;
-            }
-
-            break;
-        }
+        self.wait_for_providers(ctx, &mut rng).await;
 
         // Initialize IAM store
         {
-            let _g = self.lock_exclusive();
+            let _guard = self.lock_exclusive();
 
             self.init_store(obj_api, etcd_client);
-
-            // Initialize RoleARNs
-            *self.roles_map.write() = HashMap::new();
-
-            // From OpenID
-            if let Some(roles) = self.open_id_config.read().get_role_info() {
-                for (k, v) in roles {
-                    self.roles_map.write().insert(k.clone(), v.clone());
-                }
-            }
-
-            // From AuthN plugin if enabled.
-            if let Some(authn) = self.auth.iam.authn_plugin() {
-                for (k, v) in authn.get_role_info() {
-                    self.roles_map.write().insert(k, v);
-                }
-            }
-
+            self.init_role_arns();
             self.print_iam_roles();
         }
 
@@ -308,21 +153,8 @@ impl IAMSys {
         let _cancel = scopeguard::guard((), |_| retry_ctx.cancel());
 
         // Migrate storage format if needed.
-        loop {
-            // Migrate IAM configuration, if necessary.
-            let iam_store = self.store();
-            if let Err(error) = save_iam_format(&self.auth, &retry_ctx, &*iam_store.iam_storage_api).await {
-                if config_retriable_errors(Some(&error)) {
-                    let retry_interval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
-                    logger::info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&error, &format!("{retry_interval:?}")]);
-                    tokio::time::sleep(retry_interval).await;
-                    continue;
-                }
-                iam_log_if(ctx, Some(&anyhow!("IAM sub-system is partially initialized, unable to write the IAM format: {error}")), &[logger::WARNING_KIND]);
-                return;
-            }
-
-            break;
+        if !self.save_format_with_retry(ctx, &retry_ctx, &mut rng).await {
+            return;
         }
 
         let store = self.store();
@@ -332,24 +164,231 @@ impl IAMSys {
         }
 
         // Load IAM data from storage.
-        loop {
-            if let Err(error) = self.load(&retry_ctx, true).await {
-                if config_retriable_errors(Some(&error)) {
-                    let retry_interval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
-                    logger::info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&error, &format!("{retry_interval:?}")]);
-                    tokio::time::sleep(retry_interval).await;
-                    continue;
-                }
-                iam_log_if(ctx, Some(&anyhow!("Unable to initialize IAM sub-system, some users may not be available: {error}")), &[logger::WARNING_KIND]);
-            }
-            break;
-        }
+        self.load_with_retry(ctx, &retry_ctx, &mut rng).await;
 
         let refresh_interval = *self.iam_refresh_interval.read();
         self.start_iam_watcher(ctx);
         self.start_iam_refresh(ctx, refresh_interval);
 
         bootstrap_trace_msg(&self.auth, "finishing IAM loading");
+    }
+
+    // Retries the identity and policy providers until each of them is configured.
+    async fn wait_for_providers(&self, ctx: &Ctx, rng: &mut rand::rngs::StdRng) {
+        let mut providers = ProviderInit::new(self, ctx);
+        providers.init_tls();
+        loop {
+            providers.attempt_pending().await;
+            if providers.all_ready() {
+                return;
+            }
+            let retry_interval = random_interval(rng, 3.0);
+            providers.log_waiting(retry_interval);
+            tokio::time::sleep(retry_interval).await;
+        }
+    }
+
+    // Initialize RoleARNs: from OpenID, then from the AuthN plugin if enabled.
+    fn init_role_arns(&self) {
+        let mut roles = HashMap::new();
+        if let Some(openid_roles) = self.open_id_config.read().get_role_info() {
+            for (arn, role) in openid_roles {
+                roles.insert(arn.clone(), role.clone());
+            }
+        }
+        if let Some(authn) = self.auth.iam.authn_plugin() {
+            roles.extend(authn.get_role_info());
+        }
+        *self.roles_map.write() = roles;
+    }
+
+    // Migrates the IAM configuration, retrying while the storage is not ready. False when the format could not be written.
+    async fn save_format_with_retry(&self, ctx: &Ctx, retry_ctx: &Ctx, rng: &mut rand::rngs::StdRng) -> bool {
+        loop {
+            let iam_store = self.store();
+            let Err(error) = save_iam_format(&self.auth, retry_ctx, &*iam_store.iam_storage_api).await else {
+                return true;
+            };
+            if sleep_if_retriable(&error, rng).await {
+                continue;
+            }
+            iam_log_if(ctx, Some(&anyhow!("IAM sub-system is partially initialized, unable to write the IAM format: {error}")), &[logger::WARNING_KIND]);
+            return false;
+        }
+    }
+
+    // Loads the IAM data from storage, retrying while the storage is not ready.
+    async fn load_with_retry(&self, ctx: &Ctx, retry_ctx: &Ctx, rng: &mut rand::rngs::StdRng) {
+        loop {
+            let Err(error) = self.load(retry_ctx, true).await else {
+                return;
+            };
+            if sleep_if_retriable(&error, rng).await {
+                continue;
+            }
+            iam_log_if(ctx, Some(&anyhow!("Unable to initialize IAM sub-system, some users may not be available: {error}")), &[logger::WARNING_KIND]);
+            return;
+        }
+    }
+}
+
+// A random wait of up to `max_seconds`.
+fn random_interval(rng: &mut rand::rngs::StdRng, max_seconds: f64) -> Duration {
+    Duration::from_secs_f64(rng.random::<f64>() * max_seconds)
+}
+
+// When the error is one the storage recovers from: logs it, sleeps a random interval and answers true (retry).
+async fn sleep_if_retriable(error: &Error, rng: &mut rand::rngs::StdRng) -> bool {
+    if !config_retriable_errors(Some(error)) {
+        return false;
+    }
+    let retry_interval = random_interval(rng, 1.0);
+    logger::info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[error, &format!("{retry_interval:?}")]);
+    tokio::time::sleep(retry_interval).await;
+    true
+}
+
+// The identity and policy providers (X.509/TLS, OpenID, LDAP, AuthN plugin, AuthZ plugin) that IAM initialization
+// retries until each of them is configured.
+struct ProviderInit<'a> {
+    iam: &'a IAMSys,
+    ctx: &'a Ctx,
+    server_config: config::Config,
+    openid_ready: bool,
+    ldap_ready: bool,
+    authn_ready: bool,
+    authz_ready: bool,
+}
+
+impl<'a> ProviderInit<'a> {
+    fn new(iam: &'a IAMSys, ctx: &'a Ctx) -> Self {
+        let server_config = {
+            let _guard = iam.auth.cfg.server_config_mu.read();
+            iam.auth.cfg.server_config.read().clone().unwrap_or_default()
+        };
+        Self { iam, ctx, server_config, openid_ready: false, ldap_ready: false, authn_ready: false, authz_ready: false }
+    }
+
+    fn warn(&self, message: String) {
+        iam_log_if(self.ctx, Some(&anyhow!("{message}")), &[logger::WARNING_KIND]);
+    }
+
+    fn init_tls(&mut self) {
+        match xtls::lookup(self.server_config.kv(config::IDENTITY_TLS_SUB_SYS, config::DEFAULT)) {
+            Err(error) => self.warn(format!("Unable to initialize X.509/TLS STS API: {error}")),
+            Ok(sts_tls_config) => {
+                if sts_tls_config.insecure_skip_verify {
+                    self.warn(format!("Enabling {} is not recommended in a production environment", xtls::ENV_IDENTITY_TLS_SKIP_VERIFY));
+                }
+                let _guard = self.iam.lock_exclusive();
+                *self.iam.ststls_config.write() = sts_tls_config;
+            }
+        }
+    }
+
+    async fn attempt_pending(&mut self) {
+        self.try_openid().await;
+        self.try_ldap();
+        self.try_authn().await;
+        self.try_authz().await;
+    }
+
+    fn all_ready(&self) -> bool {
+        self.openid_ready && self.ldap_ready && self.authn_ready && self.authz_ready
+    }
+
+    fn log_waiting(&self, retry_interval: Duration) {
+        for (ready, provider) in [(self.openid_ready, "OpenID"), (self.ldap_ready, "LDAP"), (self.authn_ready, "AuthN"), (self.authz_ready, "AuthZ")] {
+            if !ready {
+                logger::info(&format!("Waiting for {provider} to be initialized.. (retrying in %s)"), &[&format!("{retry_interval:?}")]);
+            }
+        }
+    }
+
+    async fn try_openid(&mut self) {
+        if self.openid_ready {
+            return;
+        }
+        // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
+        // reqwest::Client, so cfgHTTPClient(self.auth.rt) (config_current) is used and the User-Agent is not applied.
+        let site_region = self.iam.auth.cfg.site.read().region(); // do not hold the lock guard across the await
+        match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.rt), Some(Arc::new(|| {})), &site_region).await {
+            Err(error) => self.warn(format!("Unable to initialize OpenID: {error}")),
+            Ok(openid_config) => {
+                self.openid_ready = true;
+                let _guard = self.iam.lock_exclusive();
+                *self.iam.open_id_config.write() = openid_config;
+            }
+        }
+    }
+
+    // Initialize if LDAP is enabled
+    fn try_ldap(&mut self) {
+        if self.ldap_ready {
+            return;
+        }
+        let (ldap_config, error) = xldap::lookup(&mut self.server_config, global_root_cert_store(self.iam.auth.rt));
+        if let Some(error) = error {
+            self.warn(format!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {error}"));
+            return;
+        }
+        self.ldap_ready = true;
+        let _guard = self.iam.lock_exclusive();
+        *self.iam.ldap_config.write() = ldap_config;
+    }
+
+    async fn try_authn(&mut self) {
+        if self.authn_ready {
+            return;
+        }
+        let site_region = self.iam.auth.cfg.site.read().region(); // do not hold the lock guard across the await
+        let (plugin_config, lookup) = idplugin::lookup_config(self.server_config.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.rt), drain_resp_fn(), &site_region).await;
+        match lookup {
+            Err(error) => self.warn(format!("Unable to initialize AuthNPlugin: {error}")),
+            Ok(()) => {
+                self.authn_ready = true;
+                self.iam.auth.iam.set_authn_plugin(idplugin::new(GLOBAL_CONTEXT.to_token(), plugin_config));
+            }
+        }
+    }
+
+    async fn try_authz(&mut self) {
+        if self.authz_ready {
+            return;
+        }
+        let mut plugin_args = match polplugin::lookup_config(&self.server_config, drain_resp_fn()).await {
+            Ok(args) => {
+                self.authz_ready = true;
+                args
+            }
+            Err(error) => {
+                self.warn(format!("Unable to initialize AuthZPlugin: {error}"));
+                polplugin::Args::default()
+            }
+        };
+        if plugin_args.url.is_none() && self.adopt_legacy_opa(&mut plugin_args).await {
+            self.authz_ready = true;
+        }
+        if self.authz_ready {
+            self.iam.auth.iam.set_authz_plugin(polplugin::new(plugin_args).map(Arc::new));
+        }
+    }
+
+    // Copies the legacy OPA settings into the plugin arguments; true when they were found.
+    async fn adopt_legacy_opa(&self, plugin_args: &mut polplugin::Args) -> bool {
+        match opa::lookup_config(self.server_config.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.rt), drain_resp_fn()).await {
+            Err(error) => {
+                iam_log_if(self.ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {error}")), &[]);
+                false
+            }
+            Ok(opa_config) => {
+                plugin_args.url = opa_config.url;
+                plugin_args.auth_token = opa_config.auth_token;
+                plugin_args.transport = opa_config.transport;
+                plugin_args.close_resp_fn = opa_config.close_resp_fn;
+                true
+            }
+        }
     }
 }
 

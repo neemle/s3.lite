@@ -8,354 +8,476 @@ use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use super::*;
 
-/// Raw pointer wrapper that may be held across awaits (the pointee is owned by the caller's `item`).
-struct RevSendPtr<T>(*mut T);
-unsafe impl<T> Send for RevSendPtr<T> {}
-unsafe impl<T> Sync for RevSendPtr<T> {}
-
 // Writes the record timestamp back into whichever IAM record `item` holds.
-fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), at: &Timestamp) {
-    if let Some(v) = item.downcast_mut::<UserIdentity>() {
-        v.updated_at = at.clone();
-    } else if let Some(v) = item.downcast_mut::<GroupInfo>() {
-        v.updated_at = at.clone();
-    } else if let Some(v) = item.downcast_mut::<MappedPolicy>() {
-        v.updated_at = at.clone();
-    } else if let Some(v) = item.downcast_mut::<PolicyDoc>() {
-        v.update_date = at.clone();
+fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), updated_at: &Timestamp) {
+    if let Some(identity) = item.downcast_mut::<UserIdentity>() {
+        identity.updated_at = updated_at.clone();
+    } else if let Some(group) = item.downcast_mut::<GroupInfo>() {
+        group.updated_at = updated_at.clone();
+    } else if let Some(mapped_policy) = item.downcast_mut::<MappedPolicy>() {
+        mapped_policy.updated_at = updated_at.clone();
+    } else if let Some(policy_doc) = item.downcast_mut::<PolicyDoc>() {
+        policy_doc.update_date = updated_at.clone();
     }
 }
 
 // Update the caller's record with the persisted revision before it is cached.
 pub(crate) async fn save_iam_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     let IamRevisionTarget { path, opts } = target;
-    let mut opts = opts;
-    let mut ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT); let cancel = ctx.clone();
+    let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+    let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| cancel.cancel());
 
+    let mut write = RevisionWrite { auth, store, ctx, path, opts, previous: IamRevision::default(), retained: false };
+    let _lock_guard = write.lock_revision().await?;
+    write.previous = load_iam_revision(&write.ctx, store, path).await?;
+    write.save(item).await
+}
+
+// The record a write stores, or the end of the write when the operation turned out to need no write.
+enum Prepared<'record> {
+    Record(&'record mut (dyn Any + Send + Sync)),
+    Finished,
+}
+
+// What the stored record says of itself: when it was last updated and whether it is a tombstone.
+struct RecordFacts {
+    updated_at: Timestamp,
+    deleted: bool,
+}
+
+// Whether the write goes on to storage after the record was ordered against the stored revision.
+enum Ordered {
+    Proceed,
+    Finished,
+}
+
+// One revision-checked write of an IAM record (Go's `saveIAMRevision`): the record is ordered against the revision
+// stored now, under the distributed lock of its path, then stored.
+struct RevisionWrite<'a> {
+    auth: &'a AuthCtx<'a>,
+    store: &'a dyn IAMStorageAPI,
+    ctx: Ctx,
+    path: &'a str,
+    opts: Vec<Options>,
+    previous: IamRevision,
+    // A revocation of an older event than the stored record only advances the boundary of the record it keeps.
+    retained: bool,
+}
+
+impl RevisionWrite<'_> {
     // Serialize compare-and-write across nodes, as well as goroutines. Use a
     // separate lock name so saving the config does not reacquire this lock.
     // TODO(port): Go type switch on store.(type); modelled with as_any downcasts
-    let mut _lock_guard: Option<Box<dyn Any + Send>> = None;
-    if let Some(s) = store.as_any().downcast_ref::<IAMObjectStore>() {
-        let api = s.obj_api.as_ref().unwrap();
-        let lock = api.new_ns_lock(api.sys_dirs().meta(), &[&(path.to_string() + ".revision-lock")]);
-        let lc = lock.get_lock(&ctx, &auth.infra.operation_timeout).await?;
-        let lock2 = lock.clone();
-        let lc2 = lc.clone();
-        _lock_guard = Some(Box::new(scopeguard::guard((), move |_| {
-            lock2.unlock_exclusive(lc2);
-        })));
-        ctx = lc.context();
-    } else if let Some(s) = store.as_any().downcast_ref::<IAMEtcdStore>() {
-        // The lock is held by a lease that is kept alive until the guard drops; dropping revokes the lease, also when the
-        // operation was canceled (the revoke runs on its own, bounded by a timeout, and lets the lease expire if etcd is
-        // unreachable).
-        let sum = Sha256::digest(path.as_bytes());
-        let name = format!("{}/iam-revision-locks/{}", SYS_CONFIG_PREFIX, hex::encode(sum));
-        let lock = tokio::select! {
-            l = s.client.lock(&name, 60) => l?,
-            _ = ctx.cancelled() => return Err(ctx.err().map_or_else(|| anyhow!("context canceled"), Error::from)),
+    async fn lock_revision(&mut self) -> Result<Option<Box<dyn Any + Send>>> {
+        if let Some(object_store) = self.store.as_any().downcast_ref::<IAMObjectStore>() {
+            let api = object_store.obj_api.as_ref().unwrap();
+            let lock = api.new_ns_lock(api.sys_dirs().meta(), &[&(self.path.to_string() + ".revision-lock")]);
+            let acquired = lock.get_lock(&self.ctx, &self.auth.infra.operation_timeout).await?;
+            let lock_to_release = lock.clone();
+            let acquired_to_release = acquired.clone();
+            let guard = scopeguard::guard((), move |_| {
+                lock_to_release.unlock_exclusive(acquired_to_release);
+            });
+            self.ctx = acquired.context();
+            return Ok(Some(Box::new(guard)));
+        }
+        if let Some(etcd_store) = self.store.as_any().downcast_ref::<IAMEtcdStore>() {
+            // The lock is held by a lease that is kept alive until the guard drops; dropping revokes the lease, also when the
+            // operation was canceled (the revoke runs on its own, bounded by a timeout, and lets the lease expire if etcd is
+            // unreachable).
+            let digest = Sha256::digest(self.path.as_bytes());
+            let name = format!("{}/iam-revision-locks/{}", SYS_CONFIG_PREFIX, hex::encode(digest));
+            let lock = tokio::select! {
+                lock = etcd_store.client.lock(&name, 60) => lock?,
+                _ = self.ctx.cancelled() => return Err(self.ctx.err().map_or_else(|| anyhow!("context canceled"), Error::from)),
+            };
+            return Ok(Some(Box::new(lock)));
+        }
+        Ok(None)
+    }
+
+    async fn save(&mut self, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+        // Owned storage of the tombstone an expiry writes (Go re-points `item` at a fresh record).
+        let mut expiry_record = UserIdentity { version: 1, deleted: true, ..Default::default() };
+        let record = match self.prepare(item, &mut expiry_record).await? {
+            Prepared::Record(record) => record,
+            Prepared::Finished => return Ok(()),
         };
-        _lock_guard = Some(Box::new(lock));
-    }
-    let previous = load_iam_revision(&ctx, store, path).await?;
-    let mut item: &mut (dyn Any + Send + Sync) = item;
-    // Owned storage for items that Go re-points `item` at (&op.UserIdentity etc).
-    // TODO(port): item reassignment to embedded fields of op; compile pass should restructure
-    if item.is::<IamIdentityCreate>() {
-        let op = item.downcast_mut::<IamIdentityCreate>().unwrap();
-        let (_, replicated) = iam_replication_time(&ctx);
-        if !replicated {
-            let mut current = UserIdentity::default();
-            let err = store.load_iam_config(&ctx, &mut current, path).await;
-            match err {
-                Ok(()) if !current.deleted => {
-                    return Err(anyhow!("{}: access key already exists in storage", IamError::IAMServiceAccountNotAllowed.to_string()));
-                }
-                Ok(()) => {
-                    // A tombstone or an absent record can be recreated. The
-                    // existing revision path below retains its revocation boundary.
-                }
-                Err(e) if s3lite_errkit::has(&e, &ConfigError::NotFound) => {}
-                Err(e) => {
-                    return Err(e);
-                }
-            }
+        let mut facts = self.read_facts(record).await?;
+        self.check_sts_ordering(facts.deleted)?;
+        if let Ordered::Finished = self.order_against_previous(record, &mut facts).await? {
+            return Ok(());
         }
-        item = &mut op.user_identity;
+        self.complete_record(record, &mut facts).await?;
+        self.store.save_iam_config(&self.ctx, record, self.path, std::mem::take(&mut self.opts)).await?;
+        if self.retained {
+            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
+        }
+        Ok(())
     }
-    if item.is::<IamIdentityEdit>() {
-        let op = item.downcast_mut::<IamIdentityEdit>().unwrap();
+
+    // Unwraps the operation the caller asked for into the record to store.
+    async fn prepare<'record>(&mut self, item: &'record mut (dyn Any + Send + Sync), expiry_record: &'record mut UserIdentity) -> Result<Prepared<'record>> {
+        if item.is::<IamIdentityCreate>() {
+            let operation = item.downcast_mut::<IamIdentityCreate>().unwrap();
+            self.check_create_is_new().await?;
+            return Ok(Prepared::Record(&mut operation.user_identity));
+        }
+        if item.is::<IamIdentityEdit>() {
+            let operation = item.downcast_mut::<IamIdentityEdit>().unwrap();
+            return self.prepare_edit(operation).await;
+        }
+        if item.is::<IamExpireIdentity>() {
+            return self.prepare_expiry(expiry_record).await;
+        }
+        if item.is::<IamUserRevocation>() {
+            let operation = item.downcast_mut::<IamUserRevocation>().unwrap();
+            return Ok(Prepared::Record(self.prepare_user_revocation(operation)?));
+        }
+        if item.is::<IamGroupRevocation>() {
+            let operation = item.downcast_mut::<IamGroupRevocation>().unwrap();
+            return Ok(Prepared::Record(self.prepare_group_revocation(operation).await?));
+        }
+        Ok(Prepared::Record(item))
+    }
+
+    // A local create may recreate a deleted access key, but never replace a live stored record.
+    async fn check_create_is_new(&self) -> Result<()> {
+        let (_, replicated) = iam_replication_time(&self.ctx);
+        if replicated {
+            return Ok(());
+        }
         let mut current = UserIdentity::default();
-        let err = store.load_iam_config(&ctx, &mut current, path).await;
-        if let Err(e) = &err
-            && s3lite_errkit::has(e, &ConfigError::NotFound) {
-                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
-            }
-        err?;
-        if current.deleted {
-            let (origin, replicated) = iam_replication_time(&ctx);
-            if replicated && !origin.is_after(&previous.timestamp()) {
-                // A peer's edit from before this deletion: acknowledged.
-                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
-            }
-            return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
+        match self.store.load_iam_config(&self.ctx, &mut current, self.path).await {
+            Ok(()) if !current.deleted => Err(anyhow!("{}: access key already exists in storage", IamError::IAMServiceAccountNotAllowed.to_string())),
+            // A tombstone or an absent record can be recreated. The
+            // existing revision path below retains its revocation boundary.
+            Ok(()) => Ok(()),
+            Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => Ok(()),
+            Err(err) => Err(err),
         }
+    }
+
+    async fn prepare_edit<'record>(&mut self, operation: &'record mut IamIdentityEdit) -> Result<Prepared<'record>> {
+        let mut current = self.stored_identity_for_edit().await?;
         // Normalize the record as the identity loaders do: the path names the
         // access key, the claims are the token's, and a deprecated comment
         // stands in for an empty description.
         if current.credentials.access_key.is_empty() {
-            current.credentials.access_key = op.access_key.clone();
+            current.credentials.access_key = operation.access_key.clone();
         }
         if !current.credentials.session_token.is_empty() {
-            let claims = extract_jwt_claims(auth, &current)?;
+            let claims = extract_jwt_claims(self.auth, &current)?;
             current.credentials.claims = claims.map().into_iter().collect();
         }
         if current.credentials.description.is_empty() {
             current.credentials.description = current.credentials.comment.clone();
         }
-        if let Err(err) = (op.edit)(&mut current) {
+        if let Err(err) = (operation.edit)(&mut current) {
             if s3lite_errkit::has(&err, &IamRevisionError::IdentityUnchanged) {
-                op.user_identity = current;
-                op.unchanged = true;
-                return Ok(());
+                operation.user_identity = current;
+                operation.unchanged = true;
+                return Ok(Prepared::Finished);
             }
             return Err(err);
         }
         current.updated_at = Timestamp::default(); // a new revision, as for any local edit
-        op.user_identity = current.clone();
-        item = &mut op.user_identity;
-        if path.starts_with(IAM_CONFIG_STS_PREFIX) {
+        operation.user_identity = current.clone();
+        if self.path.starts_with(IAM_CONFIG_STS_PREFIX) {
             // Keep the record expiring with its token, as SetTempUser stores it.
-            opts = vec![Options { ttl: std::cmp::max(1, current.credentials.expiration.until_now().as_secs_f64() as i64) }];
+            self.opts = vec![Options { ttl: std::cmp::max(1, current.credentials.expiration.until_now().as_secs_f64() as i64) }];
         }
+        Ok(Prepared::Record(&mut operation.user_identity))
     }
-    if item.is::<IamExpireIdentity>() {
-        let sts = path.starts_with(IAM_CONFIG_STS_PREFIX);
-        if previous.deleted {
-            if sts && !previous.expires_at.is_zero() && utc_now().is_after(&previous.expires_at) {
-                return expire_iamsts_config(&ctx, store, path).await;
+
+    // The record an edit applies to; an identity that is absent or deleted is refused.
+    async fn stored_identity_for_edit(&self) -> Result<UserIdentity> {
+        let mut current = UserIdentity::default();
+        let loaded = self.store.load_iam_config(&self.ctx, &mut current, self.path).await;
+        if let Err(err) = &loaded
+            && s3lite_errkit::has(err, &ConfigError::NotFound) {
+                return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            return Ok(());
-        }
-        if previous.timestamp().is_zero() || !previous.credentials.is_expired() {
-            return Ok(());
-        }
-        if sts {
-            return expire_iamsts_config(&ctx, store, path).await;
-        }
-        // TODO(port): item = &UserIdentity{...}; needs owned storage that outlives this block
-        let tmp_expire = UserIdentity { version: 1, deleted: true, ..Default::default() };
-        item = Box::leak(Box::new(tmp_expire));
-        ctx = with_iam_replication_time(&ctx, previous.timestamp());
-    }
-    let mut revocation: Option<RevSendPtr<IamUserRevocation>> = None;
-    if item.is::<IamUserRevocation>() {
-        let op = item.downcast_mut::<IamUserRevocation>().unwrap();
-        revocation = Some(RevSendPtr(op as *mut IamUserRevocation));
-        op.user_identity = UserIdentity { version: 1, deleted: true, ..Default::default() };
-        let (origin, replicated) = iam_replication_time(&ctx);
-        if replicated && previous.timestamp().is_after(&origin) {
-            if previous.deleted || !origin.is_after(&previous.revoked_before) {
+        loaded?;
+        if current.deleted {
+            let (origin, replicated) = iam_replication_time(&self.ctx);
+            if replicated && !origin.is_after(&self.previous.timestamp()) {
+                // A peer's edit from before this deletion: acknowledged.
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
-            op.retained = true;
-            op.user_identity = UserIdentity { version: 1, credentials: previous.credentials.clone(), updated_at: previous.timestamp(), revoked_before: origin.clone(), ..Default::default() };
-            ctx = with_iam_replication_time(&ctx, previous.timestamp());
+            return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
         }
-        item = &mut op.user_identity;
+        Ok(current)
     }
-    let mut group_revocation: Option<RevSendPtr<IamGroupRevocation>> = None;
-    if item.is::<IamGroupRevocation>() {
-        let op = item.downcast_mut::<IamGroupRevocation>().unwrap();
-        group_revocation = Some(RevSendPtr(op as *mut IamGroupRevocation));
+
+    // An expired immutable STS token is removed; an expired reusable key keeps its tombstone.
+    async fn prepare_expiry<'record>(&mut self, expiry_record: &'record mut UserIdentity) -> Result<Prepared<'record>> {
+        let sts = self.path.starts_with(IAM_CONFIG_STS_PREFIX);
+        let previous = &self.previous;
+        if previous.deleted {
+            if sts && !previous.expires_at.is_zero() && utc_now().is_after(&previous.expires_at) {
+                expire_iamsts_config(&self.ctx, self.store, self.path).await?;
+            }
+            return Ok(Prepared::Finished);
+        }
+        if previous.timestamp().is_zero() || !previous.credentials.is_expired() {
+            return Ok(Prepared::Finished);
+        }
+        if sts {
+            expire_iamsts_config(&self.ctx, self.store, self.path).await?;
+            return Ok(Prepared::Finished);
+        }
+        self.ctx = with_iam_replication_time(&self.ctx, self.previous.timestamp());
+        Ok(Prepared::Record(expiry_record))
+    }
+
+    // Whether a replicated revocation is older than the stored record, so that it only advances the boundary of the
+    // record it keeps. A stale one is refused.
+    fn revocation_is_retained(&self) -> Result<Option<Timestamp>> {
+        let (origin, replicated) = iam_replication_time(&self.ctx);
+        if !replicated || !self.previous.timestamp().is_after(&origin) {
+            return Ok(None);
+        }
+        if self.previous.deleted || !origin.is_after(&self.previous.revoked_before) {
+            return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
+        }
+        Ok(Some(origin))
+    }
+
+    fn prepare_user_revocation<'record>(&mut self, operation: &'record mut IamUserRevocation) -> Result<&'record mut UserIdentity> {
+        operation.user_identity = UserIdentity { version: 1, deleted: true, ..Default::default() };
+        if let Some(origin) = self.revocation_is_retained()? {
+            operation.retained = true;
+            self.retained = true;
+            operation.user_identity = UserIdentity { version: 1, credentials: self.previous.credentials.clone(), updated_at: self.previous.timestamp(), revoked_before: origin, ..Default::default() };
+            self.ctx = with_iam_replication_time(&self.ctx, self.previous.timestamp());
+        }
+        Ok(&mut operation.user_identity)
+    }
+
+    async fn prepare_group_revocation<'record>(&mut self, operation: &'record mut IamGroupRevocation) -> Result<&'record mut GroupInfo> {
+        let group = self.stored_group().await?;
+        if operation.require_empty && !group.deleted && group.members.iter().any(|member| self.member_is_active(&group, member)) {
+            return Err(anyhow::Error::new(IamError::GroupNotEmpty));
+        }
+        operation.group_info = GroupInfo { version: 1, deleted: true, ..Default::default() };
+        if let Some(origin) = self.revocation_is_retained()? {
+            operation.retained = true;
+            self.retained = true;
+            operation.group_info = group;
+            operation.group_info.revoked_before = origin;
+            self.ctx = with_iam_replication_time(&self.ctx, self.previous.timestamp());
+        }
+        Ok(&mut operation.group_info)
+    }
+
+    // The group record stored now (an empty one when there is none).
+    async fn stored_group(&self) -> Result<GroupInfo> {
         let mut group = GroupInfo::default();
-        if let Err(err) = store.load_iam_config(&ctx, &mut group, path).await
+        if let Err(err) = self.store.load_iam_config(&self.ctx, &mut group, self.path).await
             && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return Err(err);
             }
-        if op.require_empty && !group.deleted {
-            for member in &group.members {
-                let r = store.revision_index().get(&get_user_identity_path(member, REG_USER));
-                let at = group.member_grants.get(member).cloned().unwrap_or_default();
-                if !r.deleted && (r.revoked_before.is_zero() || at.is_after(&r.revoked_before)) && (group.revoked_before.is_zero() || at.is_after(&group.revoked_before)) {
-                    return Err(anyhow::Error::new(IamError::GroupNotEmpty));
-                }
-            }
-        }
-        op.group_info = GroupInfo { version: 1, deleted: true, ..Default::default() };
-        let (origin, replicated) = iam_replication_time(&ctx);
-        if replicated && previous.timestamp().is_after(&origin) {
-            if previous.deleted || !origin.is_after(&previous.revoked_before) {
-                return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
-            }
-            op.retained = true;
-            op.group_info = group;
-            op.group_info.revoked_before = origin.clone();
-            ctx = with_iam_replication_time(&ctx, previous.timestamp());
-        }
-        item = &mut op.group_info;
+        Ok(group)
     }
-    let mut at: Timestamp;
-    let deleted: bool;
-    if let Some(v) = item.downcast_mut::<UserIdentity>() {
-        at = v.updated_at.clone();
-        deleted = v.deleted;
-        if let Some(boundary) = ctx.value::<IamRecordBoundary>().map(|v| v.0)
-            && boundary.is_after(&v.revoked_before) {
-                v.revoked_before = boundary;
-            }
-        if previous.revoked_before.is_after(&v.revoked_before) {
-            v.revoked_before = previous.revoked_before.clone();
-        }
-    } else if let Some(v) = item.downcast_mut::<GroupInfo>() {
-        deleted = v.deleted;
-        if let Some(boundary) = ctx.value::<IamRecordBoundary>().map(|v| v.0)
-            && boundary.is_after(&v.revoked_before) {
-                v.revoked_before = boundary;
-            }
-        if !deleted {
-            let mut group = GroupInfo::default();
-            if let Err(err) = store.load_iam_config(&ctx, &mut group, path).await
-                && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    return Err(err);
-                }
-            merge_iam_group_mutation(&ctx, &group, v);
-        }
-        if previous.revoked_before.is_after(&v.revoked_before) {
-            v.revoked_before = previous.revoked_before.clone();
-        }
-        at = v.updated_at.clone();
-    } else if let Some(v) = item.downcast_mut::<MappedPolicy>() {
-        at = v.updated_at.clone();
-        deleted = v.deleted;
-    } else if let Some(v) = item.downcast_mut::<PolicyDoc>() {
-        at = v.update_date.clone();
-        deleted = v.deleted;
-    } else {
-        return Err(anyhow::Error::new(RequestError::InvalidArgument));
+
+    // A member of the group that was granted after the revocations of both the member and the group.
+    fn member_is_active(&self, group: &GroupInfo, member: &str) -> bool {
+        let revision = self.store.revision_index().get(&get_user_identity_path(member, REG_USER));
+        let granted_at = group.member_grants.get(member).cloned().unwrap_or_default();
+        !revision.deleted
+            && (revision.revoked_before.is_zero() || granted_at.is_after(&revision.revoked_before))
+            && (group.revoked_before.is_zero() || granted_at.is_after(&group.revoked_before))
     }
-    if path.starts_with(IAM_CONFIG_STS_PREFIX) && previous.deleted && !deleted {
-        // STS access keys identify immutable tokens, not reusable user names.
-        return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
-    }
-    if path.starts_with(IAM_CONFIG_STS_PREFIX) && deleted {
-        // STS keys are immutable. A delayed revocation must also defeat a
-        // replayed creation that was recorded with a newer event timestamp.
-        let (origin, replicated) = iam_replication_time(&ctx);
-        if replicated && previous.timestamp().is_after(&origin) {
-            ctx = with_iam_replication_time(&ctx, previous.timestamp());
+
+    // Raises the revocation boundary of a record to the boundary of its context and of the stored revision.
+    fn raise_revoked_before(&self, revoked_before: &mut Timestamp) {
+        if let Some(boundary) = self.ctx.value::<IamRecordBoundary>().map(|boundary| boundary.0)
+            && boundary.is_after(&*revoked_before) {
+                *revoked_before = boundary;
+            }
+        if self.previous.revoked_before.is_after(&*revoked_before) {
+            *revoked_before = self.previous.revoked_before.clone();
         }
     }
-    let (origin, replicated) = iam_replication_time(&ctx);
-    if replicated {
-        at = origin.clone();
-        set_iam_record_updated_at(item, &at);
-        if previous.timestamp().is_after(&origin) || (previous.deleted && !deleted && !origin.is_after(&previous.timestamp())) {
+
+    // Reads when the record was updated and whether it is a tombstone, after raising its revocation boundary.
+    async fn read_facts(&self, record: &mut (dyn Any + Send + Sync)) -> Result<RecordFacts> {
+        if let Some(identity) = record.downcast_mut::<UserIdentity>() {
+            self.raise_revoked_before(&mut identity.revoked_before);
+            return Ok(RecordFacts { updated_at: identity.updated_at.clone(), deleted: identity.deleted });
+        }
+        if let Some(group) = record.downcast_mut::<GroupInfo>() {
+            if !group.deleted {
+                merge_iam_group_mutation(&self.ctx, &self.stored_group().await?, group);
+            }
+            self.raise_revoked_before(&mut group.revoked_before);
+            return Ok(RecordFacts { updated_at: group.updated_at.clone(), deleted: group.deleted });
+        }
+        if let Some(mapped_policy) = record.downcast_mut::<MappedPolicy>() {
+            return Ok(RecordFacts { updated_at: mapped_policy.updated_at.clone(), deleted: mapped_policy.deleted });
+        }
+        if let Some(policy_doc) = record.downcast_mut::<PolicyDoc>() {
+            return Ok(RecordFacts { updated_at: policy_doc.update_date.clone(), deleted: policy_doc.deleted });
+        }
+        Err(anyhow::Error::new(RequestError::InvalidArgument))
+    }
+
+    fn check_sts_ordering(&mut self, deleted: bool) -> Result<()> {
+        if !self.path.starts_with(IAM_CONFIG_STS_PREFIX) {
+            return Ok(());
+        }
+        if self.previous.deleted && !deleted {
+            // STS access keys identify immutable tokens, not reusable user names.
             return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
         }
-        if path.starts_with(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX) && !deleted && !previous.credentials.access_key.is_empty() && previous.timestamp().is_equal(&origin) {
+        if deleted {
+            // STS keys are immutable. A delayed revocation must also defeat a
+            // replayed creation that was recorded with a newer event timestamp.
+            let (origin, replicated) = iam_replication_time(&self.ctx);
+            if replicated && self.previous.timestamp().is_after(&origin) {
+                self.ctx = with_iam_replication_time(&self.ctx, self.previous.timestamp());
+            }
+        }
+        Ok(())
+    }
+
+    // Gives the record the revision it is stored under, or finds that there is nothing to store.
+    async fn order_against_previous(&self, record: &mut (dyn Any + Send + Sync), facts: &mut RecordFacts) -> Result<Ordered> {
+        let (origin, replicated) = iam_replication_time(&self.ctx);
+        if replicated {
+            self.order_replicated(record, facts, origin).await
+        } else {
+            Ok(self.order_local(record, facts))
+        }
+    }
+
+    async fn order_replicated(&self, record: &mut (dyn Any + Send + Sync), facts: &mut RecordFacts, origin: Timestamp) -> Result<Ordered> {
+        let previous = &self.previous;
+        facts.updated_at = origin.clone();
+        set_iam_record_updated_at(record, &facts.updated_at);
+        if previous.timestamp().is_after(&origin) || (previous.deleted && !facts.deleted && !origin.is_after(&previous.timestamp())) {
+            return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
+        }
+        if self.path.starts_with(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX) && !facts.deleted && !previous.credentials.access_key.is_empty() && previous.timestamp().is_equal(&origin) {
             // Duplicate service snapshots are acknowledgements, not new creates
             // or edits. Reload the winner without writing, so even a stale
             // sibling cache is refreshed by the retry before acknowledging it.
-            return store.load_iam_config(&ctx, item, path).await;
+            self.store.load_iam_config(&self.ctx, record, self.path).await?;
+            return Ok(Ordered::Finished);
         }
-        if previous.deleted && deleted && !origin.is_after(&previous.timestamp()) {
+        if previous.deleted && facts.deleted && !origin.is_after(&previous.timestamp()) {
             // An already-applied tombstone needs no further persistent write.
-            if let Some(v) = item.downcast_mut::<UserIdentity>() {
-                v.revoked_before = previous.revoked_before.clone();
-            }
-            if let Some(v) = item.downcast_mut::<GroupInfo>() {
-                v.revoked_before = previous.revoked_before.clone();
-            }
-            return Ok(());
+            self.keep_previous_boundary(record);
+            return Ok(Ordered::Finished);
         }
-    } else {
-        if previous.deleted && deleted {
+        Ok(Ordered::Proceed)
+    }
+
+    fn order_local(&self, record: &mut (dyn Any + Send + Sync), facts: &mut RecordFacts) -> Ordered {
+        let previous = &self.previous;
+        if previous.deleted && facts.deleted {
             // A peer notification without an originating revision must not
             // advance a tombstone past a subsequent deliberate recreation.
-            at = previous.timestamp();
-            set_iam_record_updated_at(item, &at);
-            if let Some(v) = item.downcast_mut::<UserIdentity>() {
-                v.revoked_before = previous.revoked_before.clone();
-            }
-            if let Some(v) = item.downcast_mut::<GroupInfo>() {
-                v.revoked_before = previous.revoked_before.clone();
+            facts.updated_at = previous.timestamp();
+            set_iam_record_updated_at(record, &facts.updated_at);
+            self.keep_previous_boundary(record);
+            return Ordered::Finished;
+        }
+        if facts.updated_at.is_zero() {
+            facts.updated_at = utc_now();
+            set_iam_record_updated_at(record, &facts.updated_at);
+        }
+        if !facts.updated_at.is_after(&previous.timestamp()) {
+            facts.updated_at = previous.timestamp() + std::time::Duration::from_nanos(1);
+            set_iam_record_updated_at(record, &facts.updated_at);
+        }
+        Ordered::Proceed
+    }
+
+    // A tombstone that is not rewritten keeps the revocation boundary of the stored one.
+    fn keep_previous_boundary(&self, record: &mut (dyn Any + Send + Sync)) {
+        if let Some(identity) = record.downcast_mut::<UserIdentity>() {
+            identity.revoked_before = self.previous.revoked_before.clone();
+        }
+        if let Some(group) = record.downcast_mut::<GroupInfo>() {
+            group.revoked_before = self.previous.revoked_before.clone();
+        }
+    }
+
+    // The type specific part of storing the record: tombstones drop what they must not keep, live records are checked
+    // against their parent.
+    async fn complete_record(&mut self, record: &mut (dyn Any + Send + Sync), facts: &mut RecordFacts) -> Result<()> {
+        if let Some(identity) = record.downcast_mut::<UserIdentity>() {
+            return self.complete_identity(identity, facts).await;
+        }
+        if let Some(group) = record.downcast_mut::<GroupInfo>() {
+            if facts.deleted {
+                group.revoked_before = facts.updated_at.clone();
+                group.members = Vec::new();
+                group.member_grants = HashMap::new();
             }
             return Ok(());
         }
-        if at.is_zero() {
-            at = utc_now();
-            set_iam_record_updated_at(item, &at);
+        if record.is::<MappedPolicy>() && !facts.deleted {
+            return self.check_mapping_parent(record, facts).await;
         }
-        if !at.is_after(&previous.timestamp()) {
-            at = previous.timestamp() + std::time::Duration::from_nanos(1);
-            set_iam_record_updated_at(item, &at);
-        }
+        Ok(())
     }
-    if let Some(v) = item.downcast_mut::<UserIdentity>() {
-        if deleted {
+
+    async fn complete_identity(&mut self, identity: &mut UserIdentity, facts: &RecordFacts) -> Result<()> {
+        if facts.deleted {
             // Retain only the parent name for root-account exclusion during heal.
-            v.credentials = auth::Credentials { parent_user: previous.credentials.parent_user.clone(), ..Default::default() };
-            v.revoked_before = at.clone();
-            if path.starts_with(IAM_CONFIG_STS_PREFIX) {
-                // Carry expiry when a revocation arrives before the token itself.
-                // It is safe to forget this key only after its signed lifetime.
-                let expiration = previous.credentials.expiration.clone();
-                if !expiration.is_zero() && !expiration.is_equal(&*TIME_SENTINEL) && (expiration + GLOBAL_MAX_SKEW_TIME).is_after(&v.expires_at) {
-                    v.expires_at = expiration + GLOBAL_MAX_SKEW_TIME;
-                }
-                if previous.expires_at.is_after(&v.expires_at) {
-                    v.expires_at = previous.expires_at.clone();
-                }
-                if !v.expires_at.is_zero() {
-                    opts = vec![Options { ttl: std::cmp::max(1, v.expires_at.until_now().as_secs_f64() as i64 + 1) }];
-                }
+            identity.credentials = auth::Credentials { parent_user: self.previous.credentials.parent_user.clone(), ..Default::default() };
+            identity.revoked_before = facts.updated_at.clone();
+            if self.path.starts_with(IAM_CONFIG_STS_PREFIX) {
+                self.carry_sts_expiry(identity);
             }
-        } else {
-            if !v.credentials.session_token.is_empty() && v.credentials.claims.is_empty() {
-                let claims = extract_jwt_claims(auth, v)?;
-                v.credentials.claims = claims.map().into_iter().collect();
-            }
-            check_iam_parent_revision(auth, &ctx, store, &v.credentials).await?;
+            return Ok(());
+        }
+        if !identity.credentials.session_token.is_empty() && identity.credentials.claims.is_empty() {
+            let claims = extract_jwt_claims(self.auth, identity)?;
+            identity.credentials.claims = claims.map().into_iter().collect();
+        }
+        check_iam_parent_revision(self.auth, &self.ctx, self.store, &identity.credentials).await
+    }
+
+    // Carry expiry when a revocation arrives before the token itself.
+    // It is safe to forget this key only after its signed lifetime.
+    fn carry_sts_expiry(&mut self, identity: &mut UserIdentity) {
+        let expiration = self.previous.credentials.expiration.clone();
+        if !expiration.is_zero() && !expiration.is_equal(&*TIME_SENTINEL) && (expiration + GLOBAL_MAX_SKEW_TIME).is_after(&identity.expires_at) {
+            identity.expires_at = expiration + GLOBAL_MAX_SKEW_TIME;
+        }
+        if self.previous.expires_at.is_after(&identity.expires_at) {
+            identity.expires_at = self.previous.expires_at.clone();
+        }
+        if !identity.expires_at.is_zero() {
+            self.opts = vec![Options { ttl: std::cmp::max(1, identity.expires_at.until_now().as_secs_f64() as i64 + 1) }];
         }
     }
-    if let Some(v) = item.downcast_mut::<GroupInfo>()
-        && deleted {
-            v.revoked_before = at.clone();
-            v.members = Vec::new();
-            v.member_grants = HashMap::new();
+
+    // A mapping is stored only below a live parent, and newer than the parent's revocation.
+    async fn check_mapping_parent(&self, record: &mut (dyn Any + Send + Sync), facts: &mut RecordFacts) -> Result<()> {
+        let parent_path = iam_mapping_parent_path(self.path);
+        if parent_path.is_empty() {
+            return Ok(());
         }
-    if item.is::<MappedPolicy>() && !deleted {
-        let parent_path = iam_mapping_parent_path(path);
-        if !parent_path.is_empty() {
-            let parent = load_iam_revision(&ctx, store, &parent_path).await?;
-            if parent.deleted {
+        let parent = load_iam_revision(&self.ctx, self.store, &parent_path).await?;
+        if parent.deleted {
+            return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
+        }
+        if !parent.revoked_before.is_zero() && !facts.updated_at.is_after(&parent.revoked_before) {
+            let (_, replicated) = iam_replication_time(&self.ctx);
+            if replicated {
                 return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
             }
-            if !parent.revoked_before.is_zero() && !at.is_after(&parent.revoked_before) {
-                let (_, replicated) = iam_replication_time(&ctx);
-                if replicated {
-                    return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
-                }
-                at = parent.revoked_before + std::time::Duration::from_nanos(1);
-                set_iam_record_updated_at(item, &at);
-            }
+            facts.updated_at = parent.revoked_before + std::time::Duration::from_nanos(1);
+            set_iam_record_updated_at(record, &facts.updated_at);
         }
+        Ok(())
     }
-    store.save_iam_config(&ctx, item, path, opts).await?;
-    if let Some(revocation) = revocation {
-        // SAFETY: TODO(port) aliasing with `item`
-        if unsafe { (*revocation.0).retained } {
-            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
-        }
-    }
-    if let Some(group_revocation) = group_revocation
-        && unsafe { (*group_revocation.0).retained } {
-            return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
-        }
-    Ok(())
 }
 
 impl IAMObjectStore {
@@ -363,10 +485,10 @@ impl IAMObjectStore {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut paths: Vec<String> = Vec::new();
-        let mut ch = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + "/"));
-        while let Some(item) = ch.recv().await {
-            if let Some(e) = item.err {
-                return Err(e);
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + "/"));
+        while let Some(item) = items.recv().await {
+            if let Some(error) = item.err {
+                return Err(error);
             }
             paths.push(IAM_CONFIG_PREFIX.to_string() + "/" + &item.item);
         }
@@ -376,7 +498,7 @@ impl IAMObjectStore {
 
 impl IAMEtcdStore {
     pub async fn list_iam_config_paths(&self, _ctx: &Ctx) -> Result<Vec<String>> {
-        let kvs = self.client.get_prefix(&(IAM_CONFIG_PREFIX.to_string() + "/"), true).await?;
-        Ok(kvs.into_iter().map(|kv| kv.key).collect())
+        let entries = self.client.get_prefix(&(IAM_CONFIG_PREFIX.to_string() + "/"), true).await?;
+        Ok(entries.into_iter().map(|entry| entry.key).collect())
     }
 }

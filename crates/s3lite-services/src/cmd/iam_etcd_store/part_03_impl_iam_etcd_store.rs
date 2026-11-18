@@ -20,7 +20,7 @@ impl IAMEtcdStore {
             loop {
                 tokio::select! {
                     _ = ctx.cancelled() => return,
-                    err = ies.watch_once(&ctx, &key_path, &ch) => {
+                    err = ies.watch_once(&key_path, &ch) => {
                         if let Some(err) = err {
                             iam_log_if(&ctx, Some(&err), &[]);
                         }
@@ -34,28 +34,36 @@ impl IAMEtcdStore {
     }
 
     // One watch of the keys below `keyPath` until it fails or ends; its error, if any.
-    async fn watch_once(&self, _ctx: &Ctx, key_path: &str, ch: &tokio::sync::mpsc::Sender<IamWatchEvent>) -> Option<Error> {
+    async fn watch_once(&self, key_path: &str, channel: &tokio::sync::mpsc::Sender<IamWatchEvent>) -> Option<Error> {
         let mut watch = match self.client.watch_prefix(key_path).await {
-            Ok(w) => w,
-            Err(e) => return Some(e),
+            Ok(watch) => watch,
+            Err(error) => return Some(error),
         };
         loop {
             let events = match watch.next().await {
                 Ok(Some(events)) => events,
                 Ok(None) => return None,
-                Err(e) => return Some(e),
+                Err(error) => return Some(error),
             };
-            for event in events {
-                let (is_created, key_path) = match event {
-                    WatchEvent::Put(key) => (true, key),
-                    WatchEvent::Delete(key) => (false, key),
-                };
-                if ch.send(IamWatchEvent { is_created, key_path }).await.is_err() {
-                    return None;
-                }
+            if !forward_watch_events(channel, events).await {
+                return None;
             }
         }
     }
+}
+
+// Sends the watch events down the channel; false when the receiver is gone.
+async fn forward_watch_events(channel: &tokio::sync::mpsc::Sender<IamWatchEvent>, events: Vec<WatchEvent>) -> bool {
+    for event in events {
+        let (is_created, key_path) = match event {
+            WatchEvent::Put(key) => (true, key),
+            WatchEvent::Delete(key) => (false, key),
+        };
+        if channel.send(IamWatchEvent { is_created, key_path }).await.is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 // The watch of the IAM config is the one store capability beyond IAMStorageAPI (see `IAMStorageAPI::as_watcher`).
@@ -80,14 +88,8 @@ impl IAMStorageAPI for IAMEtcdStore {
     async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMEtcdStore::load_users(self, ctx, user_type, map).await }
     async fn load_group(&self, ctx: &Ctx, group: &str, map: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::load_group(self, ctx, group, map).await }
     async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMEtcdStore::load_groups(self, ctx, map).await }
-    async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
-        let name = key.name;
-        let user_type = key.user_type;
-        let is_group = key.is_group; IAMEtcdStore::load_mapped_policy(self, ctx, name, user_type, is_group, mapping).await }
-    async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, retries: i64) -> Result<()> {
-        let name = key.name;
-        let user_type = key.user_type;
-        let is_group = key.is_group; IAMEtcdStore::load_mapped_policy_with_retry(self, ctx, name, user_type, is_group, mapping, retries).await }
+    async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> { IAMEtcdStore::load_mapped_policy(self, ctx, key, mapping).await }
+    async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, retries: i64) -> Result<()> { IAMEtcdStore::load_mapped_policy_with_retry(self, ctx, key, mapping, retries).await }
     async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> { IAMEtcdStore::load_mapped_policies(self, ctx, user_type, is_group, mapping).await }
     async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<Options>) -> Result<()> { IAMEtcdStore::save_iam_config(self, ctx, item, path, opts).await }
     async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::load_iam_config(self, ctx, item, path).await }

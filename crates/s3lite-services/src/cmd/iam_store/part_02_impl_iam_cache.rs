@@ -9,9 +9,9 @@ pub use s3lite_types::reloc::iam::IamStorageWatcher;
 
 // Set default canned policies only if not already overridden by users.
 pub(crate) fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
-    for v in policy::DEFAULT_POLICIES.iter() {
-        if !policies.contains_key(&v.name) {
-            policies.insert(v.name.clone(), default_policy_doc(v.definition.clone()));
+    for default_policy in policy::DEFAULT_POLICIES.iter() {
+        if !policies.contains_key(&default_policy.name) {
+            policies.insert(default_policy.name.clone(), default_policy_doc(default_policy.definition.clone()));
         }
     }
 }
@@ -21,11 +21,9 @@ pub(crate) fn set_default_canned_policies(policies: &mut HashMap<String, PolicyD
 // The durable tombstone is retained separately to reject stale overrides.
 pub(crate) fn remove_policy_from_cache(name: &str, policies: &mut HashMap<String, PolicyDoc>) -> bool {
     policies.remove(name);
-    for p in policy::DEFAULT_POLICIES.iter() {
-        if p.name == name {
-            policies.insert(name.to_string(), default_policy_doc(p.definition.clone()));
-            return true;
-        }
-    }
-    false
+    let Some(default_policy) = policy::DEFAULT_POLICIES.iter().find(|default_policy| default_policy.name == name) else {
+        return false;
+    };
+    policies.insert(name.to_string(), default_policy_doc(default_policy.definition.clone()));
+    true
 }

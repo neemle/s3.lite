@@ -19,3 +19,4 @@ pub(crate) use part_06_filter_policies::*;
 pub(crate) use part_07_impl_iam_store_sys::*;
 pub(crate) use part_10_updated_service_account_credentials::*;
 pub use part_11_impl_iam_store_sys::*;
+use part_08_impl_iam_store_sys::{NameDecoder, NamePredicate, decoded_name, passes};

@@ -9,299 +9,259 @@ impl IAMSys {
     // IsAllowedServiceAccount - checks if the given service account is allowed to perform
     // actions. The permission of the parent user is checked first
     pub(crate) async fn is_allowed_service_account(&self, args: policy::Args, parent_user: &str) -> bool {
-        // Verify if the parent claim matches the parentUser.
-        match args.claims.get(PARENT_CLAIM) {
-            Some(p) => {
-                let Some(parent_in_claim) = p.as_str() else {
-                    // Reject malformed/malicious requests.
-                    return false;
-                };
-                // The parent claim in the session token should be equal
-                // to the parent detected in the backend
-                if parent_in_claim != parent_user {
-                    return false;
-                }
-            }
-            None => {
-                // This is needed so a malicious user cannot
-                // use a leaked session key of another user
-                // to widen its privileges.
-                return false;
-            }
+        if !parent_claim_matches(&args, parent_user) {
+            return false;
         }
 
         let is_owner_derived = parent_user == self.auth.iam.active_cred.read().access_key;
+        let Some(combined_policy) = self.combined_service_account_policy(&args, parent_user, is_owner_derived).await else {
+            return false;
+        };
 
-        let mut svc_policies: Vec<String> = Vec::new();
-        let role_arn = args.get_role_arn();
+        let mut parent_args = args.clone();
+        parent_args.account_name = parent_user.to_string();
+        let parent_allows = is_owner_derived || combined_policy.is_allowed(&parent_args);
 
+        // Sub policy if set, should be a string; reject malformed/malicious requests.
+        let Some(sub_policy_type) = args.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) else {
+            return false;
+        };
+
+        if sub_policy_type == INHERITED_POLICY_TYPE {
+            return parent_allows;
+        }
+
+        // 3. If an inline session-policy is present, evaluate it.
+        let (has_session_policy, session_policy_allows) = is_allowed_by_session_policy_for_service_account(&args);
+        // Sub policy not set: evaluate only the parent policies.
+        (!has_session_policy || session_policy_allows) && parent_allows
+    }
+
+    // The policy a service account is evaluated with: the policies of its role ARN, else those of its parent user, else
+    // those named by the policy claim. None when the request has to be rejected; empty (allow all) for the owner.
+    async fn combined_service_account_policy(&self, args: &policy::Args, parent_user: &str, is_owner_derived: bool) -> Option<policy::Policy> {
         if is_owner_derived {
             // All actions are allowed by default and no policy evaluation is
             // required.
-        } else if !role_arn.is_empty() {
-            let arn = match arn::parse_text(&role_arn) {
-                Ok(a) => a,
-                Err(error) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {error}")), &[]);
-                    return false;
-                }
-            };
-            svc_policies = new_mapped_policy(self.roles_map.read().get(&arn).map_or("", std::string::String::as_str)).to_slice();
+            return Some(policy::Policy::default());
+        }
+        let role_arn = args.get_role_arn();
+        let policies = if !role_arn.is_empty() {
+            self.role_policies(&role_arn)?
         } else {
             // Check policy for parent user of service account.
-            svc_policies = match self.policy_db_get(parent_user, &args.groups).await {
-                Ok(p) => p,
+            let mut parent_policies = match self.policy_db_get(parent_user, &args.groups).await {
+                Ok(policies) => policies,
                 Err(error) => {
                     iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                    return false;
+                    return None;
                 }
             };
 
             // Finally, if there is no parent policy, check if a policy claim is
             // present.
-            if svc_policies.is_empty() {
+            if parent_policies.is_empty() {
                 let (policy_set, _) = policy::get_policies_from_claims(&args.claims, &self.iam_policy_claim_name_open_id());
-                svc_policies = policy_set.to_slice();
+                parent_policies = policy_set.to_slice();
             }
-        }
+            parent_policies
+        };
 
         // Defensive code: Do not allow any operation if no policy is found.
-        if !is_owner_derived && svc_policies.is_empty() {
-            return false;
+        if policies.is_empty() {
+            return None;
         }
 
-        let mut combined_policy = policy::Policy::default();
         // Policies were found, evaluate all of them.
-        if !is_owner_derived {
-            let (available_policies_str, c) = match self.store().merge_all_policies(&svc_policies.join(",")).await {
-                Ok(v) => v,
-                Err(error) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                    return false;
-                }
-            };
-            if available_policies_str.is_empty() {
-                return false;
+        let (available_policies, combined_policy) = self.merge_policies_or_log(&policies).await?;
+        if available_policies.is_empty() {
+            return None;
+        }
+        Some(combined_policy)
+    }
+
+    // The policies a role ARN maps to; None (logged) when the ARN does not parse.
+    fn role_policies(&self, role_arn: &str) -> Option<Vec<String>> {
+        match arn::parse_text(role_arn) {
+            Ok(parsed) => Some(new_mapped_policy(self.roles_map.read().get(&parsed).map_or("", std::string::String::as_str)).to_slice()),
+            Err(error) => {
+                iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {error}")), &[]);
+                None
             }
-            combined_policy = c;
         }
+    }
 
-        let mut parent_args = args.clone();
-        parent_args.account_name = parent_user.to_string();
-
-        let Some(sa_policy_claim) = args.claims.get(&iam_policy_claim_name_sa()) else {
-            return false;
-        };
-
-        let Some(sa_policy_claim_str) = sa_policy_claim.as_str() else {
-            // Sub policy if set, should be a string reject
-            // malformed/malicious requests.
-            return false;
-        };
-
-        if sa_policy_claim_str == INHERITED_POLICY_TYPE {
-            return is_owner_derived || combined_policy.is_allowed(&parent_args);
+    // The names of the policies that exist and their combination; None (logged) on failure.
+    async fn merge_policies_or_log(&self, policies: &[String]) -> Option<(String, policy::Policy)> {
+        match self.store().merge_all_policies(&policies.join(",")).await {
+            Ok(merged) => Some(merged),
+            Err(error) => {
+                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+                None
+            }
         }
-
-        // 3. If an inline session-policy is present, evaluate it.
-        let (has_session_policy, is_allowed_sp) = is_allowed_by_session_policy_for_service_account(&args);
-        if has_session_policy {
-            return is_allowed_sp && (is_owner_derived || combined_policy.is_allowed(&parent_args));
-        }
-
-        // Sub policy not set. Evaluate only the parent policies.
-        is_owner_derived || combined_policy.is_allowed(&parent_args)
     }
 
     // IsAllowedSTS is meant for STS based temporary credentials,
     // which implements claims validation and verification other than
     // applying policies.
     pub(crate) async fn is_allowed_sts(&self, args: policy::Args, parent_user: &str) -> bool {
-        // 1. Determine mapped policies
-
+        // 1. Determine mapped policies and 2. combine them into a single combined policy.
         let is_owner_derived = parent_user == self.auth.iam.active_cred.read().access_key;
-        let mut policies: Vec<String> = Vec::new();
-        let role_arn = args.get_role_arn();
+        let Some(combined_policy) = self.combined_sts_policy(&args, parent_user, is_owner_derived).await else {
+            return false;
+        };
 
+        // 3. If an inline session-policy is present, evaluate it.
+
+        // Now check if we have a sessionPolicy.
+        let (has_session_policy, session_policy_allows) = is_allowed_by_session_policy(&args);
+        // Sub policy not set, this is most common since subPolicy
+        // is optional, use the inherited policies.
+        (!has_session_policy || session_policy_allows) && (is_owner_derived || combined_policy.is_allowed(&args))
+    }
+
+    // The policies the policy claim of the session token names; None when the claims have no policy claim (when claims
+    // are set, they should have one).
+    fn policies_from_session_claim(&self, args: &policy::Args) -> Option<Vec<String>> {
+        let (policy_set, found) = args.get_policies(&self.iam_policy_claim_name_open_id());
+        found.then(|| policy_set.to_slice())
+    }
+
+    // The policy an STS credential is evaluated with: the policies of its role ARN, else those of its parent user,
+    // else those named by the policy claim of the session token. None when the request has to be rejected; empty
+    // (allow all) for the owner.
+    async fn combined_sts_policy(&self, args: &policy::Args, parent_user: &str, is_owner_derived: bool) -> Option<policy::Policy> {
         if is_owner_derived {
             // All actions are allowed by default and no policy evaluation is
             // required.
-        } else if !role_arn.is_empty() {
+            return Some(policy::Policy::default());
+        }
+        let role_arn = args.get_role_arn();
+        let policies = if !role_arn.is_empty() {
             // If a roleARN is present, the role policy is applied.
-            let arn = match arn::parse_text(&role_arn) {
-                Ok(a) => a,
-                Err(error) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error parsing role ARN {role_arn}: {error}")), &[]);
-                    return false;
-                }
-            };
-            policies = new_mapped_policy(self.roles_map.read().get(&arn).map_or("", std::string::String::as_str)).to_slice();
+            self.role_policies(&role_arn)?
         } else {
             // Otherwise, inherit parent user's policy
-            policies = match self.policy_db_get(parent_user, &args.groups).await {
-                Ok(p) => p,
+            let mut parent_policies = match self.policy_db_get(parent_user, &args.groups).await {
+                Ok(policies) => policies,
                 Err(error) => {
                     iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("error fetching policies on {parent_user}: {error}")), &[]);
-                    return false;
+                    return None;
                 }
             };
 
             // Finally, if there is no parent policy, check if a policy claim is
             // present in the session token.
-            if policies.is_empty() {
+            if parent_policies.is_empty() {
                 // If there is no parent policy mapping, we fall back to
                 // using policy claim from JWT.
-                let (policy_set, ok) = args.get_policies(&self.iam_policy_claim_name_open_id());
-                if !ok {
-                    // When claims are set, it should have a policy claim field.
-                    return false;
-                }
-                policies = policy_set.to_slice();
+                parent_policies = self.policies_from_session_claim(args)?;
             }
-        }
+            parent_policies
+        };
 
         // Defensive code: Do not allow any operation if no policy is found in the session token
-        if !is_owner_derived && policies.is_empty() {
-            return false;
+        if policies.is_empty() {
+            return None;
         }
 
-        // 2. Combine the mapped policies into a single combined policy.
-
-        let mut combined_policy = policy::Policy::default();
         // Policies were found, evaluate all of them.
-        if !is_owner_derived {
-            let (available_policies_str, c) = match self.store().merge_all_policies(&policies.join(",")).await {
-                Ok(v) => v,
-                Err(error) => {
-                    iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                    return false;
-                }
-            };
-            if available_policies_str.is_empty() {
-                // all policies presented in the claim should exist
-                iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("expected policy ({:?}) missing from the JWT claim {}, rejecting the request", policies, self.iam_policy_claim_name_open_id())), &[]);
-
-                return false;
-            }
-            combined_policy = c;
+        let (available_policies, combined_policy) = self.merge_policies_or_log(&policies).await?;
+        if available_policies.is_empty() {
+            // all policies presented in the claim should exist
+            iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("expected policy ({:?}) missing from the JWT claim {}, rejecting the request", policies, self.iam_policy_claim_name_open_id())), &[]);
+            return None;
         }
-
-        // 3. If an inline session-policy is present, evaluate it.
-
-        // Now check if we have a sessionPolicy.
-        let (has_session_policy, is_allowed_sp) = is_allowed_by_session_policy(&args);
-        if has_session_policy {
-            return is_allowed_sp && (is_owner_derived || combined_policy.is_allowed(&args));
-        }
-
-        // Sub policy not set, this is most common since subPolicy
-        // is optional, use the inherited policies.
-        is_owner_derived || combined_policy.is_allowed(&args)
+        Some(combined_policy)
     }
 }
 
+// The parent claim of a service account session token must name the parent user the backend detected.
+fn parent_claim_matches(args: &policy::Args, parent_user: &str) -> bool {
+    match args.claims.get(PARENT_CLAIM) {
+        // Reject malformed/malicious requests; the claim must equal the parent detected in the backend.
+        Some(claim) => claim.as_str() == Some(parent_user),
+        // This is needed so a malicious user cannot
+        // use a leaked session key of another user
+        // to widen its privileges.
+        None => false,
+    }
+}
+
+// What the extracted session policy claim of a request holds.
+enum SessionPolicyClaim {
+    Absent,
+    // Present but not a string or not a parseable policy: the request is rejected.
+    Unusable,
+    Parsed(policy::Policy),
+}
+
+fn session_policy_claim(args: &policy::Args) -> SessionPolicyClaim {
+    // Now check if we have a sessionPolicy.
+    let Some(claim) = args.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
+        return SessionPolicyClaim::Absent;
+    };
+
+    let Some(policy_text) = claim.as_str() else {
+        // Sub policy if set, should be a string reject
+        // malformed/malicious requests.
+        return SessionPolicyClaim::Unusable;
+    };
+
+    // Check if policy is parseable.
+    match policy::parse_config(&mut std::io::Cursor::new(policy_text.as_bytes().to_vec())) {
+        Ok(parsed) => SessionPolicyClaim::Parsed(parsed),
+        Err(error) => {
+            // Log any error in input session policy config.
+            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+            SessionPolicyClaim::Unusable
+        }
+    }
+}
+
+// Whether a valid session policy allows the request.
+//
+// As the session policy exists, even if the parent is the root account, it
+// must be restricted by it. So, we set `.IsOwner` to false here
+// unconditionally.
+//
+// We also set `DenyOnly` arg to false here - this is an IMPORTANT corner
+// case: DenyOnly is used only for allowing an account to do actions related
+// to its own account (like create service accounts for itself, among
+// others). However when a session policy is present, we need to validate
+// that the action is actually allowed, rather than checking if the action
+// is only disallowed.
+fn session_policy_allows(args: &policy::Args, sub_policy: &policy::Policy) -> bool {
+    let mut session_policy_args = args.clone();
+    session_policy_args.is_owner = false;
+    session_policy_args.deny_only = false;
+    sub_policy.is_allowed(&session_policy_args)
+}
+
+// (has a session policy, the session policy allows the request)
 pub fn is_allowed_by_session_policy_for_service_account(args: &policy::Args) -> (bool, bool) {
-    let mut has_session_policy = false;
-    let is_allowed = false;
-
-    // Now check if we have a sessionPolicy.
-    let Some(spolicy) = args.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
-        return (has_session_policy, is_allowed);
-    };
-
-    has_session_policy = true;
-
-    let Some(spolicy_str) = spolicy.as_str() else {
-        // Sub policy if set, should be a string reject
-        // malformed/malicious requests.
-        return (has_session_policy, is_allowed);
-    };
-
-    // Check if policy is parseable.
-    let sub_policy = match policy::parse_config(&mut std::io::Cursor::new(spolicy_str.as_bytes().to_vec())) {
-        Ok(p) => p,
-        Err(error) => {
-            // Log any error in input session policy config.
-            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-            return (has_session_policy, is_allowed);
-        }
-    };
-
-    // SPECIAL CASE: For service accounts, any valid JSON is allowed as a
-    // policy, regardless of whether the number of statements is 0, this
-    // includes `null`, `{}` and `{"Statement": null}`. In fact, s3.lite Console
-    // sends `null` when no policy is set and the intended behavior is that the
-    // service account should inherit parent policy. So when policy is empty in
-    // all fields we return hasSessionPolicy=false.
-    if sub_policy.version.is_empty() && sub_policy.statements.is_empty() && sub_policy.id.is_empty() {
-        has_session_policy = false;
-        return (has_session_policy, is_allowed);
+    match session_policy_claim(args) {
+        SessionPolicyClaim::Absent => (false, false),
+        SessionPolicyClaim::Unusable => (true, false),
+        // SPECIAL CASE: For service accounts, any valid JSON is allowed as a
+        // policy, regardless of whether the number of statements is 0, this
+        // includes `null`, `{}` and `{"Statement": null}`. In fact, s3.lite Console
+        // sends `null` when no policy is set and the intended behavior is that the
+        // service account should inherit parent policy. So when policy is empty in
+        // all fields we return hasSessionPolicy=false.
+        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() && sub_policy.statements.is_empty() && sub_policy.id.is_empty() => (false, false),
+        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
     }
-
-    // As the session policy exists, even if the parent is the root account, it
-    // must be restricted by it. So, we set `.IsOwner` to false here
-    // unconditionally.
-    //
-    // We also set `DenyOnly` arg to false here - this is an IMPORTANT corner
-    // case: DenyOnly is used only for allowing an account to do actions related
-    // to its own account (like create service accounts for itself, among
-    // others). However when a session policy is present, we need to validate
-    // that the action is actually allowed, rather than checking if the action
-    // is only disallowed.
-    let mut session_policy_args = args.clone();
-    session_policy_args.is_owner = false;
-    session_policy_args.deny_only = false;
-
-    // Sub policy is set and valid.
-    (has_session_policy, sub_policy.is_allowed(&session_policy_args))
 }
 
+// (has a session policy, the session policy allows the request)
 pub fn is_allowed_by_session_policy(args: &policy::Args) -> (bool, bool) {
-    let mut has_session_policy = false;
-    let is_allowed = false;
-
-    // Now check if we have a sessionPolicy.
-    let Some(spolicy) = args.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
-        return (has_session_policy, is_allowed);
-    };
-
-    has_session_policy = true;
-
-    let Some(spolicy_str) = spolicy.as_str() else {
-        // Sub policy if set, should be a string reject
-        // malformed/malicious requests.
-        return (has_session_policy, is_allowed);
-    };
-
-    // Check if policy is parseable.
-    let sub_policy = match policy::parse_config(&mut std::io::Cursor::new(spolicy_str.as_bytes().to_vec())) {
-        Ok(p) => p,
-        Err(error) => {
-            // Log any error in input session policy config.
-            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-            return (has_session_policy, is_allowed);
-        }
-    };
-
-    // Policy without Version string value reject it.
-    if sub_policy.version.is_empty() {
-        return (has_session_policy, is_allowed);
+    match session_policy_claim(args) {
+        SessionPolicyClaim::Absent => (false, false),
+        SessionPolicyClaim::Unusable => (true, false),
+        // Policy without Version string value reject it.
+        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() => (true, false),
+        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
     }
-
-    // As the session policy exists, even if the parent is the root account, it
-    // must be restricted by it. So, we set `.IsOwner` to false here
-    // unconditionally.
-    //
-    // We also set `DenyOnly` arg to false here - this is an IMPORTANT corner
-    // case: DenyOnly is used only for allowing an account to do actions related
-    // to its own account (like create service accounts for itself, among
-    // others). However when a session policy is present, we need to validate
-    // that the action is actually allowed, rather than checking if the action
-    // is only disallowed.
-    let mut session_policy_args = args.clone();
-    session_policy_args.is_owner = false;
-    session_policy_args.deny_only = false;
-
-    // Sub policy is set and valid.
-    (has_session_policy, sub_policy.is_allowed(&session_policy_args))
 }

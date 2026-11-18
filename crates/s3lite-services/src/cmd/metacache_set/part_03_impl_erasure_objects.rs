@@ -3,227 +3,274 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
-// streamState holds the variables captured by the closures in streamMetadataParts.
-pub(super) struct StreamState {
-    pub(super) retries: i32,
-    pub(super) last_state_check: Option<std::time::Instant>,
-    pub(super) next_probe_disk: usize,
+// The metadata of one cache block as read from the set: the file info, its per-drive copies and the drives that answered.
+struct BlockFiles {
+    file_info: FileInfo,
+    meta_arr: Vec<FileInfo>,
+    online_disks: Vec<Option<Arc<dyn StorageAPI>>>,
+}
+
+// Where the stream stands inside the cache blocks of a listing: the files of the loaded block, the block to read next
+// and the block the files belong to (-1 when they have to be loaded again).
+struct BlockCursor {
+    files: BlockFiles,
+    part_number: i32,
+    loaded_part: i32,
+}
+
+// The final outcome of the stream: the error it ends with, none when it simply stops.
+struct Finished(Option<Error>);
+
+// A step of the stream either goes around the loop again (after waiting, when it has to retry) or finishes it.
+type Step = std::result::Result<(), Finished>;
+
+// streamState holds the variables captured by the closures in streamMetadataParts, and the entries it has read so far.
+struct MetadataPartStream<'a> {
+    set: &'a ErasureObjects,
+    ctx: &'a Ctx,
+    options: ListPathOptions,
+    peer: MetacachePeerRef,
+    entries: MetaCacheEntriesSorted,
+    retries: i32,
+    last_state_check: Option<std::time::Instant>,
+    next_probe_disk: usize,
+    retry_other_error: bool,
+    cursor: Option<BlockCursor>,
+}
+
+impl<'a> MetadataPartStream<'a> {
+    const RETRY_DELAY: Duration = Duration::from_millis(50);
+    const RETRY_DELAY_LONG: Duration = Duration::from_millis(250);
+
+    fn new(set: &'a ErasureObjects, ctx: &'a Ctx, options: ListPathOptions) -> Self {
+        let peer = metacache_peer(set.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&options.bucket, &options.prefix])), &set.deps.metacache);
+        Self {
+            set,
+            ctx,
+            options,
+            peer,
+            entries: MetaCacheEntriesSorted::default(),
+            retries: 0,
+            last_state_check: None,
+            next_probe_disk: 0,
+            retry_other_error: false,
+            cursor: None,
+        }
+    }
+
+    fn canceled_error(&self) -> Error {
+        anyhow::Error::from(self.ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
+    }
+
+    // Runs the stream to its end; the entries read are in `self.entries`.
+    async fn run(&mut self) -> Option<Error> {
+        loop {
+            if context_canceled(self.ctx) {
+                return self.ctx.err().map(Into::into);
+            }
+            let step = if self.cursor.is_none() { self.open_first_part().await } else { self.read_next_block().await };
+            if let Err(Finished(error)) = step {
+                return error;
+            }
+        }
+    }
+
+    // retryWait (closure in Go)
+    async fn retry_wait(&mut self) -> Step {
+        if context_canceled(self.ctx) {
+            return Err(Finished(Some(self.canceled_error())));
+        }
+        // A failed producer cannot publish another block. Check on the first
+        // failure, then at most once per retry interval while it is still running.
+        if self.last_state_check.is_none_or(|checked| checked.elapsed() >= Self::RETRY_DELAY_LONG) {
+            self.last_state_check = Some(std::time::Instant::now());
+            if let Err(err) = self.options.check_metacache_state(self.ctx, &self.peer).await {
+                return Err(Finished(Some(anyhow!("remote listing canceled: {err}"))));
+            }
+        }
+        self.retries += 1;
+        let delay = if self.retries == 1 { Self::RETRY_DELAY } else { Self::RETRY_DELAY_LONG };
+        tokio::select! {
+            _ = self.ctx.cancelled() => Err(Finished(Some(self.canceled_error()))),
+            _ = tokio::time::sleep(delay) => Ok(()),
+        }
+    }
+
+    // Probe one online disk per retry, rotating so a missing replica cannot
+    // pin the reader to one disk. A miss only delays the next probe: it never
+    // establishes absence or replaces the quorum read after a probe succeeds.
+    // This bounds missing-block I/O without sleeping once for every disk.
+    // probePart (closure in Go)
+    async fn probe_part(&mut self, part: i32) -> bool {
+        let disks = self.set.get_disks();
+        for _ in 0..disks.len() {
+            if context_canceled(self.ctx) {
+                return false;
+            }
+            let index = self.next_probe_disk % disks.len();
+            self.next_probe_disk = index + 1;
+            let Some(disk) = disks[index].as_ref().filter(|disk| disk.is_online()) else {
+                continue;
+            };
+            let location = VersionLoc { origvolume: String::new(), path: StoragePath::new(self.set.sys().meta().to_string(), self.options.object_path(part)), version_id: String::new() };
+            return disk.read_version(self.ctx, location, ReadOptions::default()).await.is_ok();
+        }
+        false
+    }
+
+    async fn read_block_files(&self, part: i32) -> Result<BlockFiles> {
+        let (file_info, meta_arr, online_disks) = self.set.get_object_file_info(self.set.sys().meta(), &self.options.object_path(part), &ObjectOptions::default(), true).await?;
+        Ok(BlockFiles { file_info, meta_arr, online_disks })
+    }
+
+    // Loads the metadata of the first block and starts the cursor there. All operations are performed without locks,
+    // so we must be careful and allow for failures.
+    async fn open_first_part(&mut self) -> Step {
+        if self.retries > 0 && !self.retry_other_error && !self.probe_part(0).await {
+            return self.retry_wait().await;
+        }
+        // Load first part metadata...
+        // Read metadata associated with the object from all disks.
+        self.retry_other_error = false;
+        let files = match self.read_block_files(0).await {
+            Ok(files) => files,
+            Err(err) => return self.first_part_unreadable(err).await,
+        };
+
+        let (part_number, find_error) = self.options.find_first_part(&files.file_info);
+        match find_error {
+            Some(error) if s3lite_errkit::is_unexpected_eof(&error) => return self.retry_wait().await,
+            Some(error) if s3lite_errkit::is_stream_end(&error) => return Err(Finished(Some(anyhow::Error::new(s3lite_errkit::StreamEnd)))),
+            _ => {}
+        }
+        // We got a stream to start at.
+        self.cursor = Some(BlockCursor { files, part_number, loaded_part: 0 });
+        Ok(())
+    }
+
+    async fn first_part_unreadable(&mut self, err: Error) -> Step {
+        let object_error = to_object_err(err, &[self.set.sys().meta(), &self.options.object_path(0)]);
+        if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
+            return self.retry_wait().await;
+        }
+        // Allow one fast retry for other errors.
+        if self.retries > 0 {
+            return Err(Finished(Some(anyhow!("reading first part metadata: {object_error}"))));
+        }
+        self.retry_other_error = true;
+        self.retry_wait().await
+    }
+
+    // Loads the metadata of the block the cursor has moved on to; false when the stream has to go around again first.
+    async fn load_block(&mut self, cursor: &mut BlockCursor) -> std::result::Result<bool, Finished> {
+        if self.retries > 0 && !self.probe_part(cursor.part_number).await {
+            self.retry_wait().await?;
+            return Ok(false);
+        }
+        // Load partN metadata...
+        let Ok(files) = self.read_block_files(cursor.part_number).await else {
+            self.retry_wait().await?;
+            return Ok(false);
+        };
+        cursor.files = files;
+        cursor.loaded_part = cursor.part_number;
+        let block_info = get_metacache_block_info(&cursor.files.file_info, cursor.part_number);
+        internal_log_if(self.ctx, block_info.as_ref().err(), &[]);
+        if block_info.is_ok_and(|info| info.past_prefix(&self.options.prefix)) {
+            return Err(Finished(Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
+        }
+        Ok(true)
+    }
+
+    // Streams one cache block through the filter into the entries.
+    async fn read_next_block(&mut self) -> Step {
+        let Some(mut cursor) = self.cursor.take() else {
+            return Ok(());
+        };
+        let step = self.advance(&mut cursor).await;
+        if step.is_ok() {
+            self.cursor = Some(cursor);
+        }
+        step
+    }
+
+    async fn advance(&mut self, cursor: &mut BlockCursor) -> Step {
+        if cursor.part_number != cursor.loaded_part && !self.load_block(cursor).await? {
+            return Ok(());
+        }
+        let (listed, error) = self.filter_block(cursor).await;
+        self.entries.entries.extend(listed.entries.0);
+        let limit = self.options.limit;
+        if limit > 0 && self.entries.len() as i32 > limit {
+            self.entries.truncate(limit as usize);
+            return Err(Finished(None));
+        }
+        let Some(error) = error else {
+            // We stopped within the listing, we are done for now...
+            return Err(Finished(None));
+        };
+        if s3lite_errkit::is_stream_end(&error) {
+            return self.finish_block(cursor);
+        }
+        self.block_failed(cursor, error).await
+    }
+
+    // The reader runs on a blocking thread, the writer on this task; the reader going away (done with
+    // the listing, or failed) closes the pipe and stops the writer.
+    async fn filter_block(&self, cursor: &BlockCursor) -> (MetaCacheEntriesSorted, Option<Error>) {
+        let (pipe_reader, mut pipe_writer) = s3lite_rt::io::pipe(16);
+        let reader_options = self.options.clone();
+        let handle = tokio::task::spawn_blocking(move || {
+            let mut temporary = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pipe_reader)));
+            let (listed, error) = temporary.filter(reader_options);
+            let _ = temporary.close(); // Go ignores the returned error
+            (listed, error)
+        });
+        let files = &cursor.files;
+        let write_result = self.set.get_object_with_file_info(self.set.sys().meta(), &self.options.object_path(cursor.part_number), 0, files.file_info.size, &mut pipe_writer, &files.file_info, files.meta_arr.clone(), files.online_disks.clone()).await;
+        pipe_writer.finish(write_result.err().map(s3lite_errkit::Shared::into_io)).await;
+        handle.await.unwrap()
+    }
+
+    // The filter failed on a block: wait and read it again, or give the error up.
+    async fn block_failed(&mut self, cursor: &mut BlockCursor, error: Error) -> Step {
+        let object_error = to_object_err(error, &[self.set.sys().meta(), &self.options.object_path(cursor.part_number)]);
+        if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() {
+            // Read the block again after the wait.
+        } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
+            cursor.loaded_part = -1;
+        } else {
+            internal_log_if(self.ctx, Some(&object_error), &[]);
+            return Err(Finished(Some(object_error)));
+        }
+        self.retry_wait().await
+    }
+
+    // We finished at the end of the block.
+    // And should not expect any more results.
+    fn finish_block(&mut self, cursor: &mut BlockCursor) -> Step {
+        let block_info = get_metacache_block_info(&cursor.files.file_info, cursor.part_number);
+        internal_log_if(self.ctx, block_info.as_ref().err(), &[]);
+        let more = match block_info {
+            Ok(info) if !info.eos => !info.ended_prefix(&self.options.prefix),
+            // We are done and there are no more parts.
+            _ => false,
+        };
+        if !more {
+            // Nothing more for prefix.
+            return Err(Finished(Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
+        }
+        cursor.part_number += 1;
+        self.retries = 0;
+        Ok(())
+    }
 }
 
 impl ErasureObjects {
-    pub async fn stream_metadata_parts(&self, ctx: &Ctx, o: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
-        let er = self;
-        let mut entries = MetaCacheEntriesSorted::default();
-        let rpc = metacache_peer(self.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix])), &er.deps.metacache);
-
-        const RETRY_DELAY: Duration = Duration::from_millis(50);
-        const RETRY_DELAY250: Duration = Duration::from_millis(250);
-        let mut state = StreamState { retries: 0, last_state_check: None, next_probe_disk: 0 };
-
-        // retryWait (closure in Go)
-        async fn retry_wait(state: &mut StreamState, ctx: &Ctx, o: &ListPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
-            if context_canceled(ctx) {
-                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-            }
-            // A failed producer cannot publish another block. Check on the first
-            // failure, then at most once per retry interval while it is still running.
-            if state.last_state_check.is_none_or(|t| t.elapsed() >= RETRY_DELAY250) {
-                state.last_state_check = Some(std::time::Instant::now());
-                if let Err(err) = o.check_metacache_state(ctx, rpc).await {
-                    return Err(anyhow!("remote listing canceled: {err}"));
-                }
-            }
-            state.retries += 1;
-            let mut delay = RETRY_DELAY250;
-            if state.retries == 1 {
-                delay = RETRY_DELAY;
-            }
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
-                }
-                _ = tokio::time::sleep(delay) => {
-                    return Ok(());
-                }
-            }
-        }
-        // Probe one online disk per retry, rotating so a missing replica cannot
-        // pin the reader to one disk. A miss only delays the next probe: it never
-        // establishes absence or replaces the quorum read after a probe succeeds.
-        // This bounds missing-block I/O without sleeping once for every disk.
-        // probePart (closure in Go)
-        async fn probe_part(state: &mut StreamState, erasure_objects: &ErasureObjects, ctx: &Ctx, o: &ListPathOptions, part: i32) -> bool {
-            let disks = erasure_objects.get_disks();
-            for _ in 0..disks.len() {
-                if context_canceled(ctx) {
-                    return false;
-                }
-                let i = state.next_probe_disk % disks.len();
-                state.next_probe_disk = i + 1;
-                let disk = &disks[i];
-                let disk = match disk {
-                    Some(d) if d.is_online() => d,
-                    _ => continue,
-                };
-                let r = disk.read_version(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(erasure_objects.sys().meta().to_string(), o.object_path(part)), version_id: String::new() }, ReadOptions::default()).await;
-                return r.is_ok();
-            }
-            false
-        }
-
-        let mut retry_other_error = false;
-        loop {
-            if context_canceled(ctx) {
-                return (entries, ctx.err().map(Into::into));
-            }
-
-            // All operations are performed without locks, so we must be careful and allow for failures.
-            if state.retries > 0 && !retry_other_error && !probe_part(&mut state, er, ctx, &o, 0).await {
-                if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                    return (entries, Some(err));
-                }
-                continue;
-            }
-            // Load first part metadata...
-            // Read metadata associated with the object from all disks.
-            retry_other_error = false;
-            let (mut file_info, mut meta_arr, mut online_disks) = match er.get_object_file_info(er.sys().meta(), &o.object_path(0), &ObjectOptions::default(), true).await {
-                Ok(v) => v,
-                Err(err) => {
-                    let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(0)]);
-                    if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
-                        if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                            return (entries, Some(err));
-                        }
-                        continue;
-                    }
-                    // Allow one fast retry for other errors.
-                    if state.retries > 0 {
-                        return (entries, Some(anyhow!("reading first part metadata: {oerr}")));
-                    }
-                    retry_other_error = true;
-                    if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                        return (entries, Some(err));
-                    }
-                    continue;
-                }
-            };
-
-            let (mut part_n, perr) = o.find_first_part(&file_info);
-            match perr {
-                None => {}
-                Some(e) if s3lite_errkit::is_unexpected_eof(&e) => {
-                    if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                        return (entries, Some(err));
-                    }
-                    continue;
-                }
-                Some(e) if s3lite_errkit::is_stream_end(&e) => {
-                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
-                }
-                Some(_) => {}
-            }
-
-            // We got a stream to start at.
-            let mut loaded_part: i32 = 0;
-            loop {
-                if context_canceled(ctx) {
-                    return (entries, ctx.err().map(Into::into));
-                }
-
-                if part_n != loaded_part {
-                    if state.retries > 0 && !probe_part(&mut state, er, ctx, &o, part_n).await {
-                        if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                            return (entries, Some(err));
-                        }
-                        continue;
-                    }
-
-                    // Load partN metadata...
-                    match er.get_object_file_info(er.sys().meta(), &o.object_path(part_n), &ObjectOptions::default(), true).await {
-                        Ok((f, m, d)) => {
-                            file_info = f;
-                            meta_arr = m;
-                            online_disks = d;
-                        }
-                        Err(_) => {
-                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                                return (entries, Some(err));
-                            }
-                            continue;
-                        }
-                    }
-                    loaded_part = part_n;
-                    let bi = get_metacache_block_info(&file_info, part_n);
-                    internal_log_if(ctx, bi.as_ref().err(), &[]);
-                    if let Ok(bi) = &bi
-                        && bi.past_prefix(&o.prefix) {
-                            return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
-                        }
-                }
-
-                let (pr, mut pw) = s3lite_rt::io::pipe(16);
-                // The reader runs on a blocking thread, the writer on this task; the reader going away (done with
-                // the listing, or failed) closes the pipe and stops the writer.
-                let o2 = o.clone();
-                let handle = tokio::task::spawn_blocking(move || {
-                    let mut temporary = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
-                    let (e, err) = temporary.filter(o2);
-                    let _ = temporary.close(); // Go ignores the returned error
-                    (e, err)
-                });
-                let werr = er.get_object_with_file_info(er.sys().meta(), &o.object_path(part_n), 0, file_info.size, &mut pw, &file_info, meta_arr.clone(), online_disks.clone()).await;
-                pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
-
-                let (e, err) = handle.await.unwrap();
-                entries.entries.extend(e.entries.0);
-                if o.limit > 0 && entries.len() as i32 > o.limit {
-                    entries.truncate(o.limit as usize);
-                    return (entries, None);
-                }
-                if err.is_none() {
-                    // We stopped within the listing, we are done for now...
-                    return (entries, None);
-                }
-                if let Some(err) = err
-                    && !s3lite_errkit::is_stream_end(&err) {
-                        let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(part_n)]);
-                        if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
-                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                                return (entries, Some(err));
-                            }
-                            continue;
-                        } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
-                            loaded_part = -1;
-                            if let Err(err) = retry_wait(&mut state, ctx, &o, &rpc).await {
-                                return (entries, Some(err));
-                            }
-                            continue;
-                        } else {
-                            internal_log_if(ctx, Some(&oerr), &[]);
-                            return (entries, Some(oerr));
-                        }
-                    }
-
-                // We finished at the end of the block.
-                // And should not expect any more results.
-                let bi = get_metacache_block_info(&file_info, part_n);
-                internal_log_if(ctx, bi.as_ref().err(), &[]);
-                let bi = match bi {
-                    Ok(bi) if !bi.eos => bi,
-                    _ => {
-                        // We are done and there are no more parts.
-                        return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
-                    }
-                };
-                if bi.ended_prefix(&o.prefix) {
-                    // Nothing more for prefix.
-                    return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
-                }
-                part_n += 1;
-                state.retries = 0;
-            }
-        }
+    pub async fn stream_metadata_parts(&self, ctx: &Ctx, options: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
+        let mut stream = MetadataPartStream::new(self, ctx, options);
+        let error = stream.run().await;
+        (stream.entries, error)
     }
 }
 
@@ -231,91 +278,65 @@ impl ErasureObjects {
 // acceptable quorum expected for list operations
 pub(crate) fn get_list_quorum(quorum: &str, drive_count: i32) -> i32 {
     match quorum {
-        "disk" => return 1,
-        "reduced" => return 2,
-        "optimal" => return (drive_count + 1) / 2,
-        "auto" => return -1,
-        _ => {}
+        "disk" => 1,
+        "reduced" => 2,
+        "optimal" => (drive_count + 1) / 2,
+        "auto" => -1,
+        // defaults to 'strict'
+        _ => drive_count,
     }
-    // defaults to 'strict'
-    drive_count
+}
+
+// The value reported by most of the drives (the larger one among equally many), 0 when fewer than `read_quorum` drives
+// agree on it.
+fn common_value(values: impl Iterator<Item = u64>, read_quorum: i32) -> u64 {
+    let mut occurrences: HashMap<u64, i32> = HashMap::new();
+    for value in values {
+        *occurrences.entry(value).or_insert(0) += 1;
+    }
+    let mut common_count: u64 = 0;
+    let mut max_count: i32 = 0;
+    for (ops, count) in occurrences {
+        if max_count < count && common_count < ops {
+            max_count = count;
+            common_count = ops;
+        }
+    }
+    if max_count < read_quorum {
+        return 0;
+    }
+    common_count
 }
 
 pub(crate) fn calc_common_writes_deletes(infos: &[DiskInfo], read_quorum: i32) -> (u64, u64) {
-    let mut deletes: Vec<u64> = vec![0; infos.len()];
-    let mut writes: Vec<u64> = vec![0; infos.len()];
-    for (index, di) in infos.iter().enumerate() {
-        deletes[index] = di.metrics.total_deletes;
-        writes[index] = di.metrics.total_writes;
-    }
-
-    let filter = |list: &Vec<u64>| -> u64 {
-        let mut common_count: u64 = 0;
-        let mut max_cnt: i32 = 0;
-        let mut signature_map: HashMap<u64, i32> = HashMap::new();
-        for v in list.iter() {
-            *signature_map.entry(*v).or_insert(0) += 1;
-        }
-        for (ops, count) in signature_map.iter() {
-            if max_cnt < *count && common_count < *ops {
-                max_cnt = *count;
-                common_count = *ops;
-            }
-        }
-        if max_cnt < read_quorum {
-            return 0;
-        }
-        common_count
-    };
-
-    let common_write = filter(&writes);
-    let common_delete = filter(&deletes);
+    let common_write = common_value(infos.iter().map(|info| info.metrics.total_writes), read_quorum);
+    let common_delete = common_value(infos.iter().map(|info| info.metrics.total_deletes), read_quorum);
     (common_write, common_delete)
 }
 
-pub(crate) fn calc_common_counter(infos: &[DiskInfo], read_quorum: i32) -> u64 {
-    let filter = || -> u64 {
-        let mut common_count: u64 = 0;
-        let mut max_cnt: i32 = 0;
-        let mut signature_map: HashMap<u64, i32> = HashMap::new();
-        for info in infos.iter() {
-            if !info.error.is_empty() {
-                continue;
-            }
-            let mutations = info.metrics.total_deletes + info.metrics.total_writes;
-            *signature_map.entry(mutations).or_insert(0) += 1;
-        }
-        for (ops, count) in signature_map.iter() {
-            if max_cnt < *count && common_count < *ops {
-                max_cnt = *count;
-                common_count = *ops;
-            }
-        }
-        if max_cnt < read_quorum {
-            return 0;
-        }
-        common_count
-    };
+fn total_mutations(info: &DiskInfo) -> u64 {
+    info.metrics.total_deletes + info.metrics.total_writes
+}
 
-    filter()
+pub(crate) fn calc_common_counter(infos: &[DiskInfo], read_quorum: i32) -> u64 {
+    common_value(infos.iter().filter(|info| info.error.is_empty()).map(total_mutations), read_quorum)
 }
 
 pub(crate) fn get_quorum_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>) {
-    let mut new_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
-    let mut new_infos: Vec<DiskInfo> = Vec::new();
     let common_mutations = calc_common_counter(infos, read_quorum);
-    for (i, info) in infos.iter().enumerate() {
-        let mutations = info.metrics.total_deletes + info.metrics.total_writes;
-        if mutations >= common_mutations {
-            new_disks.push(disks[i].clone());
-            new_infos.push(infos[i].clone());
+    let mut quorum_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
+    let mut quorum_infos: Vec<DiskInfo> = Vec::new();
+    for (info, disk) in infos.iter().zip(disks) {
+        if total_mutations(info) >= common_mutations {
+            quorum_disks.push(disk.clone());
+            quorum_infos.push(info.clone());
         }
     }
 
-    (new_disks, new_infos)
+    (quorum_disks, quorum_infos)
 }
 
 pub(crate) fn get_quorum_disks(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    let (new_disks, _) = get_quorum_disk_infos(disks, infos, read_quorum);
-    new_disks
+    let (quorum_disks, _) = get_quorum_disk_infos(disks, infos, read_quorum);
+    quorum_disks
 }

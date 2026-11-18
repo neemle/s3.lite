@@ -17,29 +17,32 @@ impl IAMSys {
     // doesPolicyAllow - checks if the given policy allows the passed action with given args. This is rarely needed.
     // Notice there is no account name involved, so this is a dangerous function.
     pub async fn does_policy_allow(&self, policy: &str, args: policy::Args) -> bool {
+        self.combined_policy_allows(&[policy.to_string()], &args).await
+    }
+
+    // Whether the combination of the named policies allows the request; a failure to combine them is logged and denies.
+    async fn combined_policy_allows(&self, policies: &[String], args: &policy::Args) -> bool {
         // Policies were found, evaluate all of them.
-        let combined = match self.get_combined_policy(&[policy.to_string()]).await {
-            Ok(c) => c,
+        match self.get_combined_policy(policies).await {
+            Ok(combined) => combined.is_allowed(args),
             Err(error) => {
                 iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                return false;
+                false
             }
-        };
-        combined.is_allowed(&args)
+        }
     }
 
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
     pub async fn is_allowed(&self, args: policy::Args) -> bool {
         // If opa is configured, use OPA always.
         if let Some(authz) = self.auth.iam.authz_plugin() {
-            let (ok, error) = match authz.is_allowed(args.clone()).await {
-                Ok(ok) => (ok, None),
-                Err(e) => (false, Some(e)),
+            return match authz.is_allowed(args.clone()).await {
+                Ok(allowed) => allowed,
+                Err(error) => {
+                    auth_z_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+                    false
+                }
             };
-            if let Some(error) = error {
-                auth_z_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-            }
-            return ok;
         }
         self.is_allowed_locally(args).await
     }
@@ -53,18 +56,18 @@ impl IAMSys {
         }
 
         // If the credential is temporary, perform STS related checks.
-        let Ok((ok, parent_user)) = self.is_temp_user(&args.account_name) else {
+        let Ok((is_temp, parent_user)) = self.is_temp_user(&args.account_name) else {
             return false;
         };
-        if ok {
+        if is_temp {
             return self.is_allowed_sts(args, &parent_user).await;
         }
 
         // If the credential is for a service account, perform related check
-        let Ok((ok, parent_user)) = self.is_service_account(&args.account_name) else {
+        let Ok((is_service_account, parent_user)) = self.is_service_account(&args.account_name) else {
             return false;
         };
-        if ok {
+        if is_service_account {
             return self.is_allowed_service_account(args, &parent_user).await;
         }
 
@@ -78,20 +81,12 @@ impl IAMSys {
             return false;
         }
 
-        // Policies were found, evaluate all of them.
-        let combined = match self.get_combined_policy(&policies).await {
-            Ok(c) => c,
-            Err(error) => {
-                iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                return false;
-            }
-        };
-        combined.is_allowed(&args)
+        self.combined_policy_allows(&policies, &args).await
     }
 
     // SetUsersSysType - sets the users system type, regular or LDAP.
-    pub(crate) fn set_users_sys_type(&self, t: UsersSysType) {
-        *self.users_sys_type.write() = t;
+    pub(crate) fn set_users_sys_type(&self, users_sys_type: UsersSysType) {
+        *self.users_sys_type.write() = users_sys_type;
     }
 
     // GetUsersSysType - returns the users system type for this IAM

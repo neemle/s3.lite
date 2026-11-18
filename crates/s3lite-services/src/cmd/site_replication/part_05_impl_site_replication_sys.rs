@@ -191,7 +191,7 @@ impl SiteReplicationSys {
             entity_name = self.ldap_entity_name(&ctx, &entity_name, mapping.is_group)?;
         }
 
-        let result = self.deps().iam.iam_sys.policy_db_set(&ctx, &entity_name, &mapping.policy, user_type, mapping.is_group).await.map(|_| ());
+        let result = self.deps().iam.iam_sys.policy_db_set(&ctx, MappedPolicyKey { name: &entity_name, user_type, is_group: mapping.is_group }, &mapping.policy).await.map(|_| ());
         result.or_else(iam_replication_result)
     }
 

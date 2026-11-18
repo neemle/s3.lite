@@ -46,7 +46,7 @@ pub fn bearer_token(value: &str) -> Option<String> {
 
 /// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
 pub(crate) fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
-    match claims.get("iss").and_then(|v| v.as_str()) {
+    match claims.get("iss").and_then(|value| value.as_str()) {
         Some(iss) if !iss.is_empty() => subtle::ConstantTimeEq::ct_eq(iss.as_bytes(), want.as_bytes()).into(),
         _ => false,
     }
@@ -70,12 +70,12 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
         }
         return Ok(auth.iam.active_cred.read().secret_key.clone().into_bytes());
     }
-    let (u, ok) = auth.iam.iam_sys.get_user(ctx, &access_key).await;
+    let (user, ok) = auth.iam.iam_sys.get_user(ctx, &access_key).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
-        return Err(if u.credentials.status == auth::ACCOUNT_OFF { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
+        return Err(if user.credentials.status == auth::ACCOUNT_OFF { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
     }
-    let cred = u.credentials;
+    let cred = user.credentials;
     if cred.is_temp() && cred.is_expired() {
         return Err(AuthTokenError::InvalidAccessKeyID.into()); // expired credentials
     }
@@ -99,42 +99,42 @@ pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &
     })) {
         return Err(AuthTokenError::Authentication.into());
     }
-    let mut owner = true;
-    let mut groups: Vec<String> = Vec::new();
-    if auth.iam.active_cred.read().access_key != claims.access_key {
-        // Check if the access key is part of users credentials.
-        let (u, ok) = auth.iam.iam_sys.get_user(ctx, &claims.access_key).await;
-        if !ok {
-            return Err(AuthTokenError::InvalidAccessKeyID.into());
-        }
-        let ucred = u.credentials;
-        // get embedded claims
-        let (eclaims, s3_err) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(request), &ucred);
-        if s3_err != ERR_NONE {
-            return Err(AuthTokenError::Authentication.into());
-        }
+    if auth.iam.active_cred.read().access_key == claims.access_key {
+        return Ok((Some(*claims), Vec::new(), true));
+    }
+    let (groups, owner) = session_identity(auth, ctx, request, &mut claims).await?;
+    Ok((Some(*claims), groups, owner))
+}
 
-        // maps.Copy(claims.MapClaims, eclaims)
-        for (k, v) in eclaims.clone().unwrap_or_default() {
-            claims.map_claims.insert(k, v);
-        }
-
-        // if root access is disabled, disable all its service accounts and temporary credentials.
-        if ucred.parent_user == auth.iam.active_cred.read().access_key && !auth.cfg.api_config.permit_root_access() {
-            return Err(AuthTokenError::AccessKeyDisabled.into());
-        }
-
-        // Now check if we have a sessionPolicy.
-        if eclaims.as_ref().is_some_and(|m| m.contains_key(policy::SESSION_POLICY_NAME)) {
-            owner = false;
-        } else {
-            owner = auth.iam.active_cred.read().access_key == ucred.parent_user;
-        }
-
-        groups = ucred.groups;
+// The groups and the ownership of a metrics token of a user other than the root: the user must exist, its embedded
+// claims join the token's, and a session policy takes the ownership away.
+async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, claims: &mut xjwt::MapClaims) -> Result<(Vec<String>, bool)> {
+    // Check if the access key is part of users credentials.
+    let (user, found) = auth.iam.iam_sys.get_user(ctx, &claims.access_key).await;
+    if !found {
+        return Err(AuthTokenError::InvalidAccessKeyID.into());
+    }
+    let user_credentials = user.credentials;
+    // get embedded claims
+    let (embedded_claims, s3_error) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(request), &user_credentials);
+    if s3_error != ERR_NONE {
+        return Err(AuthTokenError::Authentication.into());
     }
 
-    Ok((Some(*claims), groups, owner))
+    // maps.Copy(claims.MapClaims, eclaims)
+    for (key, value) in embedded_claims.clone().unwrap_or_default() {
+        claims.map_claims.insert(key, value);
+    }
+
+    // if root access is disabled, disable all its service accounts and temporary credentials.
+    if user_credentials.parent_user == auth.iam.active_cred.read().access_key && !auth.cfg.api_config.permit_root_access() {
+        return Err(AuthTokenError::AccessKeyDisabled.into());
+    }
+
+    // Now check if we have a sessionPolicy.
+    let has_session_policy = embedded_claims.as_ref().is_some_and(|embedded| embedded.contains_key(policy::SESSION_POLICY_NAME));
+    let owner = !has_session_policy && auth.iam.active_cred.read().access_key == user_credentials.parent_user;
+    Ok((user_credentials.groups, owner))
 }
 
 

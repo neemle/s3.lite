@@ -8,183 +8,154 @@ use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use super::*;
 
+/// How the mappings of users and groups are filtered and shown: which users and groups are listed, and how their
+/// names are decoded for the caller.
+#[derive(Clone, Copy)]
+pub(crate) struct MappingView<'a> {
+    user_predicate: NamePredicate<'a>,
+    group_predicate: NamePredicate<'a>,
+    decode_func: NameDecoder<'a>,
+}
+
+/// Collects, per policy, the decoded names of the users or groups mapped to it, restricted to the queried policies
+/// (all policies when none were queried).
+struct PolicyMembers<'a> {
+    queried_policies: &'a set::StringSet,
+    decode_func: NameDecoder<'a>,
+    members_by_policy: HashMap<String, set::StringSet>,
+}
+
+impl<'a> PolicyMembers<'a> {
+    fn new(queried_policies: &'a set::StringSet, decode_func: NameDecoder<'a>) -> Self {
+        Self { queried_policies, decode_func, members_by_policy: HashMap::new() }
+    }
+
+    fn add(&mut self, name: &str, mapped_policy: &MappedPolicy) {
+        let decoded = decoded_name(self.decode_func, name);
+
+        let mut common_policy_set = mapped_policy.policy_set();
+        if !self.queried_policies.is_blank() {
+            common_policy_set = common_policy_set.intersection(self.queried_policies.clone());
+        }
+        for policy in common_policy_set.to_slice() {
+            match self.members_by_policy.get_mut(&policy) {
+                None => {
+                    self.members_by_policy.insert(policy, set::create_string_set(vec![decoded.clone()]));
+                }
+                Some(members) => {
+                    members.add_entry(&decoded);
+                }
+            }
+        }
+    }
+}
+
+fn sorted_names(names: &set::StringSet) -> Vec<String> {
+    let mut sorted = names.to_slice();
+    sorted.sort();
+    sorted
+}
+
 impl IAMStoreSys {
 
     // Assumes store is locked by caller. If policies is empty, returns all policy mappings.
-    pub(crate) async fn list_cached_policy_mappings(&self, cache: &IamCache, query_pol_set: set::StringSet,
-        user_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, group_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decode_func: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
-    ) -> Vec<admin_types::PolicyEntities> {
-        let mut policy_to_users_map: HashMap<String, set::StringSet> = HashMap::new();
+    pub(crate) async fn list_cached_policy_mappings(&self, cache: &IamCache, query_policy_set: set::StringSet, view: MappingView<'_>) -> Vec<admin_types::PolicyEntities> {
+        let mut users = PolicyMembers::new(&query_policy_set, view.decode_func);
         for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map) {
-            if let Some(p) = user_predicate
-                && !p(&user) {
-                    continue;
-                }
-
-            let mut decode_user = user.clone();
-            if let Some(f) = decode_func {
-                decode_user = f(&user);
-            }
-
-            let mut common_policy_set = mapped_policy.policy_set();
-            if !query_pol_set.is_blank() {
-                common_policy_set = common_policy_set.intersection(query_pol_set.clone());
-            }
-            for policy in common_policy_set.to_slice() {
-                match policy_to_users_map.get_mut(&policy) {
-                    None => {
-                        policy_to_users_map.insert(policy, set::create_string_set(vec![decode_user.clone()]));
-                    }
-                    Some(s) => {
-                        s.add_entry(&decode_user);
-                    }
-                }
+            if passes(view.user_predicate, &user) {
+                users.add(&user, &mapped_policy);
             }
         }
+        self.add_object_store_sts_mappings(view, &mut users).await;
+        self.add_key_value_store_sts_mappings(view, &mut users).await;
 
-        if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
-            let mut ch = list_iam_config_items(&Ctx::background(), iam_os.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + SLASH_SEPARATOR + POLICY_DBSTS_USERS_LIST_KEY));
-            while let Some(item) = ch.recv().await {
-                let user = item.item.strip_suffix(".json").unwrap_or(&item.item).to_string();
-                if let Some(p) = user_predicate
-                    && !p(&user) {
-                        continue;
-                    }
-
-                let mut decode_user = user.clone();
-                if let Some(f) = decode_func {
-                    decode_user = f(&user);
-                }
-
-                let mut mapped_policy = MappedPolicy::default();
-                let _ = self.load_iam_config(&Ctx::background(), &mut mapped_policy, &get_mapped_policy_path(&user, STS_USER, false)).await;
-
-                let mut common_policy_set = mapped_policy.policy_set();
-                if !query_pol_set.is_blank() {
-                    common_policy_set = common_policy_set.intersection(query_pol_set.clone());
-                }
-                for policy in common_policy_set.to_slice() {
-                    match policy_to_users_map.get_mut(&policy) {
-                        None => {
-                            policy_to_users_map.insert(policy, set::create_string_set(vec![decode_user.clone()]));
-                        }
-                        Some(s) => {
-                            s.add_entry(&decode_user);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMEtcdStore>() {
-            let m = MappedPolicyMap::new();
-            let error = iam_os.load_mapped_policies(&Ctx::background(), STS_USER, false, &m).await;
-            if error.is_ok() {
-                for (user, mapped_policy) in snapshot(&m) {
-                    if let Some(p) = user_predicate
-                        && !p(&user) {
-                            continue;
-                        }
-
-                    let mut decode_user = user.clone();
-                    if let Some(f) = decode_func {
-                        decode_user = f(&user);
-                    }
-
-                    let mut common_policy_set = mapped_policy.policy_set();
-                    if !query_pol_set.is_blank() {
-                        common_policy_set = common_policy_set.intersection(query_pol_set.clone());
-                    }
-                    for policy in common_policy_set.to_slice() {
-                        match policy_to_users_map.get_mut(&policy) {
-                            None => {
-                                policy_to_users_map.insert(policy, set::create_string_set(vec![decode_user.clone()]));
-                            }
-                            Some(s) => {
-                                s.add_entry(&decode_user);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let mut policy_to_groups_map: HashMap<String, set::StringSet> = HashMap::new();
+        let mut groups = PolicyMembers::new(&query_policy_set, view.decode_func);
         for (group, mapped_policy) in snapshot(&cache.iam_group_policy_map) {
-            if let Some(p) = group_predicate
-                && !p(&group) {
-                    continue;
-                }
-
-            let mut decode_group = group.clone();
-            if let Some(f) = decode_func {
-                decode_group = f(&group);
-            }
-
-            let mut common_policy_set = mapped_policy.policy_set();
-            if !query_pol_set.is_blank() {
-                common_policy_set = common_policy_set.intersection(query_pol_set.clone());
-            }
-            for policy in common_policy_set.to_slice() {
-                match policy_to_groups_map.get_mut(&policy) {
-                    None => {
-                        policy_to_groups_map.insert(policy, set::create_string_set(vec![decode_group.clone()]));
-                    }
-                    Some(s) => {
-                        s.add_entry(&decode_group);
-                    }
-                }
+            if passes(view.group_predicate, &group) {
+                groups.add(&group, &mapped_policy);
             }
         }
 
-        let mut m: HashMap<String, admin_types::PolicyEntities> = HashMap::with_capacity(policy_to_groups_map.len());
-        for (policy, groups) in &policy_to_groups_map {
-            let mut s = groups.to_slice();
-            s.sort();
-            m.insert(policy.clone(), admin_types::PolicyEntities {
+        Self::policy_entities(&users.members_by_policy, &groups.members_by_policy)
+    }
+
+    // The STS user mappings of the object store backend, read one record at a time.
+    async fn add_object_store_sts_mappings(&self, view: MappingView<'_>, users: &mut PolicyMembers<'_>) {
+        let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() else {
+            return;
+        };
+        let mut items = list_iam_config_items(&Ctx::background(), iam_os.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + SLASH_SEPARATOR + POLICY_DBSTS_USERS_LIST_KEY));
+        while let Some(item) = items.recv().await {
+            let user = item.item.strip_suffix(".json").unwrap_or(&item.item).to_string();
+            if !passes(view.user_predicate, &user) {
+                continue;
+            }
+
+            let mut mapped_policy = MappedPolicy::default();
+            let _ = self.load_iam_config(&Ctx::background(), &mut mapped_policy, &get_mapped_policy_path(&user, STS_USER, false)).await;
+            users.add(&user, &mapped_policy);
+        }
+    }
+
+    // The STS user mappings of the etcd backend.
+    async fn add_key_value_store_sts_mappings(&self, view: MappingView<'_>, users: &mut PolicyMembers<'_>) {
+        let Some(etcd_store) = self.iam_storage_api.as_any().downcast_ref::<IAMEtcdStore>() else {
+            return;
+        };
+        let sts_map = MappedPolicyMap::new();
+        if etcd_store.load_mapped_policies(&Ctx::background(), STS_USER, false, &sts_map).await.is_err() {
+            return;
+        }
+        for (user, mapped_policy) in snapshot(&sts_map) {
+            if passes(view.user_predicate, &user) {
+                users.add(&user, &mapped_policy);
+            }
+        }
+    }
+
+    // One entry per policy: the groups and the users mapped to it, ordered by policy name.
+    fn policy_entities(users_by_policy: &HashMap<String, set::StringSet>, groups_by_policy: &HashMap<String, set::StringSet>) -> Vec<admin_types::PolicyEntities> {
+        let mut entities_by_policy: HashMap<String, admin_types::PolicyEntities> = HashMap::with_capacity(groups_by_policy.len());
+        for (policy, groups) in groups_by_policy {
+            entities_by_policy.insert(policy.clone(), admin_types::PolicyEntities {
                 policy: policy.clone(),
-                groups: s,
+                groups: sorted_names(groups),
                 ..Default::default()
             });
         }
-        for (policy, users) in &policy_to_users_map {
-            let mut s = users.to_slice();
-            s.sort();
-
+        for (policy, users) in users_by_policy {
             // Update existing value in map
-            let mut pe = m.get(policy).cloned().unwrap_or_default();
-            pe.policy = policy.clone();
-            pe.users = s;
-            m.insert(policy.clone(), pe);
+            let entities = entities_by_policy.entry(policy.clone()).or_default();
+            entities.policy = policy.clone();
+            entities.users = sorted_names(users);
         }
 
-        let mut policy_entities: Vec<admin_types::PolicyEntities> = Vec::with_capacity(m.len());
-        for (_, v) in &m {
-            policy_entities.push(v.clone());
-        }
+        let mut policy_entities: Vec<admin_types::PolicyEntities> = entities_by_policy.into_values().collect();
 
-        policy_entities.sort_by(|a, b| a.policy.cmp(&b.policy));
+        policy_entities.sort_by(|left, right| left.policy.cmp(&right.policy));
 
         policy_entities
     }
 
     // ListPolicyMappings - return users/groups mapped to policies.
-    pub(crate) async fn list_policy_mappings(&self, q: CleanEntitiesQuery,
-        user_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, group_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decode_func: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
+    pub(crate) async fn list_policy_mappings(&self, query: CleanEntitiesQuery,
+        user_predicate: NamePredicate<'_>, group_predicate: NamePredicate<'_>, decode_func: NameDecoder<'_>,
     ) -> admin_types::PolicyEntitiesResult {
         let cache = self.rlock();
 
         let mut result = admin_types::PolicyEntitiesResult::default();
 
-        let is_all_policies_query = q.users.is_empty() && q.groups.is_empty() && q.policies.is_empty();
+        let is_all_policies_query = query.users.is_empty() && query.groups.is_empty() && query.policies.is_empty();
 
-        if !q.users.is_empty() {
-            result.user_mappings = self.list_user_policy_mappings(&cache, &q.users.iter().map(|(k, v)| (k.clone(), v.clone().unwrap_or_default())).collect::<HashMap<String, set::StringSet>>(), user_predicate, decode_func).await;
+        if !query.users.is_empty() {
+            let user_groups: HashMap<String, set::StringSet> = query.users.iter().map(|(user, groups)| (user.clone(), groups.clone().unwrap_or_default())).collect();
+            result.user_mappings = self.list_user_policy_mappings(&cache, &user_groups, user_predicate, decode_func).await;
         }
-        if !q.groups.is_empty() {
-            result.group_mappings = self.list_group_policy_mappings(&cache, q.groups.clone(), group_predicate, decode_func);
+        if !query.groups.is_empty() {
+            result.group_mappings = self.list_group_policy_mappings(&cache, query.groups.clone(), group_predicate, decode_func);
         }
-        if !q.policies.is_empty() || is_all_policies_query {
-            result.policy_mappings = self.list_cached_policy_mappings(&cache, q.policies.clone(), user_predicate, group_predicate, decode_func).await;
+        if !query.policies.is_empty() || is_all_policies_query {
+            result.policy_mappings = self.list_cached_policy_mappings(&cache, query.policies.clone(), MappingView { user_predicate, group_predicate, decode_func }).await;
         }
         result
     }
@@ -197,11 +168,11 @@ impl IAMStoreSys {
 
         let mut cache = self.lock().await;
 
-        if let Some(ui) = cache.iam_users_map.get(access_key)
-            && (ui.credentials.is_temp() || ui.credentials.is_service_account()) {
+        if let Some(identity) = cache.iam_users_map.get(access_key)
+            && (identity.credentials.is_temp() || identity.credentials.is_service_account()) {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
-        let r = self.edit_stored_identity(ctx, &mut cache, access_key, REG_USER, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let edited = self.edit_stored_identity(ctx, &mut cache, StoredIdentityKey::new(access_key, REG_USER), Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if stored.credentials.is_temp() || stored.credentials.is_service_account() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
@@ -211,53 +182,32 @@ impl IAMStoreSys {
             }
             Ok(())
         })).await;
-        match r {
-            Err(err) => {
-                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
-                    return Err(anyhow::Error::new(IamError::NoSuchUser));
-                }
-                Err(err)
-            }
-            Ok((u, _)) => Ok(u.updated_at.clone()),
+        match edited {
+            Err(error) if s3lite_errkit::has(&error, &IamRevisionError::IdentityGone) => Err(anyhow::Error::new(IamError::NoSuchUser)),
+            Err(error) => Err(error),
+            Ok((identity, _)) => Ok(identity.updated_at.clone()),
         }
     }
 
     // AddServiceAccount - add a new service account
-    pub async fn add_service_account(&self, ctx: &Ctx, cred: auth::Credentials) -> Result<Timestamp> {
+    pub async fn add_service_account(&self, ctx: &Ctx, credentials: auth::Credentials) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
-        let access_key = cred.access_key.clone();
-        let parent_user = cred.parent_user.clone();
+        let access_key = credentials.access_key.clone();
+        let parent_user = credentials.parent_user.clone();
 
         // Local creates cannot replace an existing key. Replication also sends
         // full snapshots after deletion/recreation, possibly with a new owner;
         // their source revision is compared atomically by saveUserIdentity.
         let (_, replicated) = iam_replication_time(ctx);
-        if let Some(su) = cache.iam_users_map.get(&access_key) {
-            let scred = &su.credentials;
-            if !replicated || !scred.is_service_account() {
-                if scred.parent_user != parent_user {
-                    return Err(anyhow!("{}: the service account access key is taken by another user", IamError::IAMServiceAccountNotAllowed.to_string()));
-                }
-                return Err(anyhow!("{}: the service account access key already taken", IamError::IAMServiceAccountNotAllowed.to_string()));
-            }
-        }
-        if cache.iam_sts_accounts_map.contains_key(&access_key) {
-            return Err(anyhow!("{}: the service account access key is taken by a temporary credential", IamError::IAMServiceAccountNotAllowed.to_string()));
-        }
+        Self::ensure_service_account_key_free(&cache, &access_key, &parent_user, replicated)?;
 
-        // Parent user must not be a service account.
-        if let Some(u) = cache.iam_users_map.get(&parent_user)
-            && u.credentials.is_service_account() {
-                return Err(anyhow!("{}: unable to create a service account for another service account", IamError::IAMServiceAccountNotAllowed.to_string()));
-            }
+        let mut identity = new_user_identity(credentials);
+        let mut create = IamIdentityCreate { user_identity: identity.clone() };
+        self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &get_user_identity_path(&identity.credentials.access_key, SVC_USER), opts: vec![] }, &mut create).await?;
+        identity = create.user_identity.clone();
 
-        let mut u = new_user_identity(cred);
-        let mut create = IamIdentityCreate { user_identity: u.clone() };
-        self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &get_user_identity_path(&u.credentials.access_key, SVC_USER), opts: vec![] }, &mut create).await?;
-        u = create.user_identity.clone();
-
-        if let Err(error) = cache.update_user_with_claims(&u.credentials.access_key, u.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
+        if let Err(error) = cache.update_user_with_claims(&identity.credentials.access_key, identity.clone(), &|saved| extract_jwt_claims(&self.auth, saved)) {
             // Persistence already replaced the credential. A failed refresh must
             // not leave its superseded secret usable through this node's cache.
             cache.iam_users_map.remove(&access_key);
@@ -265,17 +215,36 @@ impl IAMStoreSys {
             return Err(error);
         }
 
-        Ok(u.updated_at.clone())
+        Ok(identity.updated_at.clone())
+    }
+
+    // The access key must be free, and the parent must not be a service account itself.
+    fn ensure_service_account_key_free(cache: &IamCache, access_key: &str, parent_user: &str, replicated: bool) -> Result<()> {
+        let taken = cache.iam_users_map.get(access_key).filter(|existing| !replicated || !existing.credentials.is_service_account());
+        if let Some(existing) = taken {
+            let reason = if existing.credentials.parent_user == parent_user { "already taken" } else { "is taken by another user" };
+            return Err(anyhow!("{}: the service account access key {reason}", IamError::IAMServiceAccountNotAllowed.to_string()));
+        }
+        if cache.iam_sts_accounts_map.contains_key(access_key) {
+            return Err(anyhow!("{}: the service account access key is taken by a temporary credential", IamError::IAMServiceAccountNotAllowed.to_string()));
+        }
+
+        // Parent user must not be a service account.
+        if let Some(parent) = cache.iam_users_map.get(parent_user)
+            && parent.credentials.is_service_account() {
+                return Err(anyhow!("{}: unable to create a service account for another service account", IamError::IAMServiceAccountNotAllowed.to_string()));
+            }
+        Ok(())
     }
 
     // UpdateServiceAccount - updates a service account on storage.
     pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, options: UpdateServiceAccountOpts) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
-        let ctx2 = ctx.clone();
-        let access_key2 = access_key.to_string();
+        let request_ctx = ctx.clone();
+        let access_key_owned = access_key.to_string();
         let auth = self.auth;
-        let r = self.edit_stored_identity(ctx, &mut cache, access_key, SVC_USER, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+        let edited = self.edit_stored_identity(ctx, &mut cache, StoredIdentityKey::new(access_key, SVC_USER), Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if !stored.credentials.is_service_account() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
@@ -284,18 +253,13 @@ impl IAMStoreSys {
                 // deleted and created again for another parent meanwhile.
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            let cr = updated_service_account_credentials(&auth, &ctx2, &access_key2, stored.credentials.clone(), &options)?;
-            stored.credentials = cr;
+            stored.credentials = updated_service_account_credentials(&auth, &request_ctx, &access_key_owned, stored.credentials.clone(), &options)?;
             Ok(())
         })).await;
-        match r {
-            Err(err) => {
-                if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
-                    return Err(anyhow::Error::new(IamError::NoSuchServiceAccount));
-                }
-                Err(err)
-            }
-            Ok((u, _)) => Ok(u.updated_at.clone()),
+        match edited {
+            Err(error) if s3lite_errkit::has(&error, &IamRevisionError::IdentityGone) => Err(anyhow::Error::new(IamError::NoSuchServiceAccount)),
+            Err(error) => Err(error),
+            Ok((identity, _)) => Ok(identity.updated_at.clone()),
         }
     }
 }

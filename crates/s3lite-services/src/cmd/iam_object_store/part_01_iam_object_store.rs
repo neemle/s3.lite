@@ -42,7 +42,6 @@ pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_typ
 
 // decryptData
 pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_path: &str) -> Result<Vec<u8>> {
-    let sys = auth.rt.sys_dirs();
     if let Some(error) = ctx.err() {
         return Err(error.into());
     }
@@ -50,30 +49,23 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
         return Ok(data.to_vec());
     }
 
-    let mut error = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
-        Ok(pdata) => return Ok(pdata),
-        Err(e) => e,
+    let legacy_error = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
+        Ok(plain) => return Ok(plain),
+        Err(error) => error,
     };
-    let gkms = auth.cfg.kms.read().clone();
-    if let Some(gkms) = gkms {
-        match config::decrypt_bytes(&gkms, data, &kms::Context::from([
-            (sys.meta().to_string(), pathx::join(&[sys.meta(), obj_path])),
-        ])).await {
-            Ok(pdata) => return Ok(pdata),
-            Err(_) => {}
-        }
-        // Cancellation must not trigger the legacy associated-data fallback.
-        if let Some(error) = ctx.err() {
-            return Err(error.into());
-        }
-        match config::decrypt_bytes(&gkms, data, &kms::Context::from([
-            (sys.meta().to_string(), obj_path.to_string()),
-        ])).await {
-            Ok(pdata) => return Ok(pdata),
-            Err(e) => error = e,
-        }
+    let Some(gkms) = auth.cfg.kms.read().clone() else {
+        return Err(legacy_error);
+    };
+    let sys = auth.rt.sys_dirs();
+    let context = kms::Context::from([(sys.meta().to_string(), pathx::join(&[sys.meta(), obj_path]))]);
+    if let Ok(plain) = config::decrypt_bytes(&gkms, data, &context).await {
+        return Ok(plain);
     }
-    Err(error)
+    // Cancellation must not trigger the legacy associated-data fallback.
+    if let Some(error) = ctx.err() {
+        return Err(error.into());
+    }
+    config::decrypt_bytes(&gkms, data, &kms::Context::from([(sys.meta().to_string(), obj_path.to_string())])).await
 }
 
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that
@@ -94,4 +86,44 @@ pub(crate) fn iam_config_name_unstorable(obj_path: &str, sys_dirs: &SysDirs) -> 
         }
     }
     false
+}
+
+// A config record that is not there reads as the absence of the identity or policy it would hold; any other error stays.
+pub(crate) fn absent_as(err: Error, absent: IamError) -> Error {
+    if s3lite_errkit::has(&err, &ConfigError::NotFound) {
+        return anyhow::Error::new(absent);
+    }
+    err
+}
+
+// An identity whose parent was revoked or deleted meanwhile is not there for the readers; any other error stays.
+pub(crate) fn absent_when_stale(err: Error) -> Error {
+    if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
+        return anyhow::Error::new(IamError::NoSuchUser);
+    }
+    err
+}
+
+// The config prefix below which the users of a type are stored.
+pub(crate) fn iam_users_prefix(user_type: IAMUserType) -> &'static str {
+    if user_type == SVC_USER {
+        IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX
+    } else if user_type == STS_USER {
+        IAM_CONFIG_STS_PREFIX
+    } else {
+        IAM_CONFIG_USERS_PREFIX
+    }
+}
+
+// The config prefix below which the policy mappings of a user type, or of the groups, are stored.
+pub(crate) fn policy_db_prefix(user_type: IAMUserType, is_group: bool) -> &'static str {
+    if is_group {
+        IAM_CONFIG_POLICY_DB_GROUPS_PREFIX
+    } else if user_type == SVC_USER {
+        IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX
+    } else if user_type == STS_USER {
+        IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX
+    } else {
+        IAM_CONFIG_POLICY_DB_USERS_PREFIX
+    }
 }

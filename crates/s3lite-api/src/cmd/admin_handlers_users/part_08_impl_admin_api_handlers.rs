@@ -89,7 +89,7 @@ impl AdminAPIHandlers {
             entity_name = self.validated_ldap_entity(&call, &entity_name, is_group)?;
         }
 
-        let updated_at = self.app.iam.iam_sys.policy_db_set(&call.ctx, &entity_name, &policy_name, user_type, is_group).await.map_err(|error| call.fail_err(&error))?;
+        let updated_at = self.app.iam.iam_sys.policy_db_set(&call.ctx, MappedPolicyKey { name: &entity_name, user_type, is_group }, &policy_name).await.map_err(|error| call.fail_err(&error))?;
 
         let item = policy_mapping_item((&entity_name, is_group), (&policy_name, user_type), updated_at);
         repl_log_if(&call.ctx, self.app.repl.site_replication_sys.iam_change_hook(item).await, &[]);

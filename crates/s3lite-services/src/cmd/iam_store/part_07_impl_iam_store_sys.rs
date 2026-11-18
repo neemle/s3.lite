@@ -7,12 +7,42 @@ use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use super::*;
 
-/// The identity map a cleanup pass works on: regular users and service accounts (0) or STS accounts (1).
-fn identity_map(cache: &mut IamCache, which: i32) -> &mut HashMap<String, UserIdentity> {
-    if which == 0 {
-        &mut cache.iam_users_map
-    } else {
-        &mut cache.iam_sts_accounts_map
+/// The identity table a cleanup pass works on: regular users and service accounts, or STS accounts.
+#[derive(Clone, Copy)]
+enum IdentityTable {
+    UsersAndServiceAccounts,
+    StsAccounts,
+}
+
+impl IdentityTable {
+    fn of(self, cache: &mut IamCache) -> &mut HashMap<String, UserIdentity> {
+        match self {
+            Self::UsersAndServiceAccounts => &mut cache.iam_users_map,
+            Self::StsAccounts => &mut cache.iam_sts_accounts_map,
+        }
+    }
+}
+
+/// What deleting one user leaves to clean up: the replication context carrying the revocation boundary of the user,
+/// and the cleanup failures collected so far (a failed cleanup never undoes the committed deletion).
+struct DeletionCleanup<'a> {
+    ctx: Ctx,
+    access_key: &'a str,
+    boundary: Timestamp,
+    failures: Vec<Option<Error>>,
+}
+
+impl<'a> DeletionCleanup<'a> {
+    fn new(ctx: &Ctx, access_key: &'a str, boundary: Timestamp) -> Self {
+        Self { ctx: with_iam_replication_time(ctx, boundary.clone()), access_key, boundary, failures: Vec::new() }
+    }
+
+    // A stale update means a newer revision already took over: not a failure.
+    fn record(&mut self, outcome: Result<()>) {
+        if let Err(error) = outcome
+            && !s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) {
+                self.failures.push(Some(error));
+            }
     }
 }
 
@@ -27,66 +57,73 @@ impl IAMStoreSys {
 
         let mut cache = self.lock().await;
 
-        // TODO(port): Go aliases the map (m = cache.iamSTSAccountsMap); borrowck pass may need restructuring
-        let m: &mut HashMap<String, UserIdentity> = match user_type {
+        let identities: &mut HashMap<String, UserIdentity> = match user_type {
             STS_USER => &mut cache.iam_sts_accounts_map,
             _ => &mut cache.iam_users_map,
         };
-        let err = self.load_user(ctx, access_key, user_type, m).await;
-
-        if let Err(e) = &err
-            && s3lite_errkit::has(e, &IamError::NoSuchUser) {
+        match self.load_user(ctx, access_key, user_type, identities).await {
+            Ok(()) => {}
+            Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchUser) => {
                 // User was deleted - we update the cache.
-                m.remove(access_key);
+                identities.remove(access_key);
 
-                // Since cache was updated, we update the timestamp (Go's deferred update: the guard owns the
-                // cache from here on and stamps it when the branch ends, on every return).
-                let mut cache = scopeguard::guard(&mut cache, |c| c.updated_at = Timestamp::now());
-
-                // 1. Start with updating user-group memberships
-                if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
-                    let member_of = cache.iam_user_group_memberships.get(access_key).cloned().unwrap_or_default().to_slice();
-                    for group in &member_of {
-                        let mut remove_err = remove_members_from_group(ctx, self, &mut cache, group, &[access_key.to_string()], true).await.err();
-                        if let Some(e) = &remove_err
-                            && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
-                                remove_err = None;
-                            }
-                        if let Some(e) = remove_err {
-                            return Err(e);
-                        }
-                    }
-                }
-
-                // 2. Remove any derived credentials from memory
-                if user_type == REG_USER {
-                    let keys: Vec<String> = cache.iam_users_map.iter().filter(|(_, u)| u.credentials.is_service_account() && u.credentials.parent_user == access_key).map(|(k, _)| k.clone()).collect();
-                    for k in keys {
-                        cache.iam_users_map.remove(&k);
-                    }
-                    let keys: Vec<String> = cache.iam_sts_accounts_map.iter().filter(|(_, u)| u.credentials.parent_user == access_key).map(|(k, _)| k.clone()).collect();
-                    for k in keys {
-                        cache.iam_sts_accounts_map.remove(&k);
-                    }
-                }
-
-                // 3. Delete any mapped policy
-                cache.iam_user_policy_map.remove(access_key);
-
-                return Ok(());
+                let forgotten = self.forget_deleted_user(ctx, &mut cache, access_key, user_type).await;
+                // Since cache was updated, we update the timestamp.
+                cache.updated_at = Timestamp::now();
+                return forgotten;
             }
+            Err(error) => return Err(error),
+        }
 
-        err?;
+        let credentials = identities.get(access_key).cloned().unwrap_or_default().credentials;
+        let loaded = self.load_policy_mapping_of_user(ctx, &cache, StoredIdentityKey::new(access_key, user_type), &credentials).await;
+        // Since cache was updated, we update the timestamp.
+        cache.updated_at = Timestamp::now();
+        // Ignore policy not mapped error
+        match loaded {
+            Err(error) if !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => Err(error),
+            _ => Ok(()),
+        }
+    }
 
-        let cred = m.get(access_key).cloned().unwrap_or_default().credentials;
-        // Since cache was updated, we update the timestamp (stamped when the guard, which now owns the cache, drops).
-        let cache = scopeguard::guard(&mut cache, |c| c.updated_at = Timestamp::now());
-        let err: Result<()>;
+    // Drops what a deleted user left in the cache: group memberships, derived credentials and the policy mapping.
+    async fn forget_deleted_user(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType) -> Result<()> {
+        // 1. Start with updating user-group memberships
+        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
+            self.remove_from_member_groups(ctx, cache, access_key).await?;
+        }
+
+        // 2. Remove any derived credentials from memory
+        if user_type == REG_USER {
+            cache.iam_users_map.retain(|_, identity| !(identity.credentials.is_service_account() && identity.credentials.parent_user == access_key));
+            cache.iam_sts_accounts_map.retain(|_, identity| identity.credentials.parent_user != access_key);
+        }
+
+        // 3. Delete any mapped policy
+        cache.iam_user_policy_map.remove(access_key);
+
+        Ok(())
+    }
+
+    // Takes the user out of every group it was a member of (in the cache only).
+    async fn remove_from_member_groups(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str) -> Result<()> {
+        let member_of = cache.iam_user_group_memberships.get(access_key).cloned().unwrap_or_default().to_slice();
+        let removed_member = [access_key.to_string()];
+        for group in &member_of {
+            match self.remove_members_from_group(ctx, cache, GroupMemberRemoval::new(group, &removed_member, true)).await {
+                Err(error) if !s3lite_errkit::has(&error, &IamError::NoSuchGroup) => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    // Loads the policy mapping that governs a user of the given type from storage into the cache.
+    async fn load_policy_mapping_of_user(&self, ctx: &Ctx, cache: &IamCache, user: StoredIdentityKey<'_>, credentials: &auth::Credentials) -> Result<()> {
+        let StoredIdentityKey { access_key, user_type } = user;
         match user_type {
-            STS_USER => {
-                // For STS accounts a policy is mapped to the parent user (if a mapping exists).
-                err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type, is_group: false }, &cache.iam_sts_policy_map).await;
-            }
+            // For STS accounts a policy is mapped to the parent user (if a mapping exists).
+            STS_USER => self.load_mapped_policy(ctx, MappedPolicyKey { name: &credentials.parent_user, user_type, is_group: false }, &cache.iam_sts_policy_map).await,
             SVC_USER => {
                 // For service accounts, the parent may be a regular (internal) IDP
                 // user or a "virtual" user (parent of an STS account).
@@ -97,30 +134,18 @@ impl IAMStoreSys {
                 // parent and that virtual parent is an stsUser.
                 //
                 // To load the appropriate mapping, we check the parent user type.
-                let parent_is_regular_user = cache.iam_users_map.contains_key(&cred.parent_user);
-                if parent_is_regular_user {
-                    err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type: REG_USER, is_group: false }, &cache.iam_user_policy_map).await;
+                if cache.iam_users_map.contains_key(&credentials.parent_user) {
+                    self.load_mapped_policy(ctx, MappedPolicyKey { name: &credentials.parent_user, user_type: REG_USER, is_group: false }, &cache.iam_user_policy_map).await
                 } else {
-                    err = self.load_mapped_policy(ctx, MappedPolicyKey { name: &cred.parent_user, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await;
+                    self.load_mapped_policy(ctx, MappedPolicyKey { name: &credentials.parent_user, user_type: STS_USER, is_group: false }, &cache.iam_sts_policy_map).await
                 }
             }
-            REG_USER => {
-                // For regular users, we load the mapped policy.
-                err = self.load_mapped_policy(ctx, MappedPolicyKey { name: access_key, user_type, is_group: false }, &cache.iam_user_policy_map).await;
-            }
-            _ => {
-                // This is just to ensure that we have covered all cases for new
-                // code in future.
-                panic!("unknown user type");
-            }
+            // For regular users, we load the mapped policy.
+            REG_USER => self.load_mapped_policy(ctx, MappedPolicyKey { name: access_key, user_type, is_group: false }, &cache.iam_user_policy_map).await,
+            // This is just to ensure that we have covered all cases for new
+            // code in future.
+            _ => panic!("unknown user type"),
         }
-        // Ignore policy not mapped error
-        if let Err(e) = err
-            && !s3lite_errkit::has(&e, &IamError::NoSuchPolicy) {
-                return Err(e);
-            }
-
-        Ok(())
     }
 
     // DeleteUser - deletes a user from storage and cache. This only used with
@@ -131,26 +156,7 @@ impl IAMStoreSys {
         }
         let mut cache = self.lock().await;
 
-        // The identity record is the commit point. A failure in later cleanup
-        // cannot undo its durable revocation or resurrect old dependent grants.
-        let mut identity: UserIdentity;
-        let err: Result<()>;
-        let mut retained = false;
-        if user_type == REG_USER {
-            let mut op = IamUserRevocation::default();
-            err = self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut op).await;
-            retained = match &err {
-                Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
-                Ok(_) => false,
-            };
-            identity = op.user_identity.clone();
-        } else {
-            identity = UserIdentity { version: 1, deleted: true, ..Default::default() };
-            err = self.save_user_identity(ctx, &mut cache, access_key, user_type, &mut identity, vec![]).await;
-        }
-        if err.is_err() && !retained {
-            return err;
-        }
+        let (identity, retained) = self.commit_user_deletion(ctx, &mut cache, access_key, user_type).await?;
         if retained {
             cache.iam_users_map.insert(access_key.to_string(), identity.clone());
         } else {
@@ -158,62 +164,21 @@ impl IAMStoreSys {
             cache.iam_sts_accounts_map.remove(access_key);
         }
         cache.updated_at = Timestamp::now();
-        if let Some(g) = &self.group {
-            g.forget(access_key);
-        }
-        let mut boundary = identity.revoked_before.clone();
-        if boundary.is_zero() {
-            boundary = identity.updated_at.clone();
-        }
-        let cleanup_ctx = with_iam_replication_time(ctx, boundary.clone());
+        self.forget_in_flight(access_key);
+        let boundary = if identity.revoked_before.is_zero() { identity.updated_at.clone() } else { identity.revoked_before.clone() };
 
         // Membership is derived from the grant and parent revocation versions.
         // Do not rewrite a whole group as a side effect of deleting one member.
-        let groups_snapshot: Vec<(String, GroupInfo)> = cache.iam_groups_map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        for (group, gi) in &groups_snapshot {
+        let groups_snapshot: Vec<(String, GroupInfo)> = cache.iam_groups_map.iter().map(|(group, group_info)| (group.clone(), group_info.clone())).collect();
+        for (group, group_info) in &groups_snapshot {
             cache.remove_group_from_memberships_map(group);
-            cache.update_group_memberships_map(group, Some(gi));
+            cache.update_group_memberships_map(group, Some(group_info));
         }
-        let mut cleanup_errors: Vec<Option<Error>> = Vec::new();
-        if user_type == REG_USER {
-            for which in 0..2 {
-                let snapshot: Vec<(String, UserIdentity)> = identity_map(&mut cache, which).iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                for (key, child) in snapshot {
-                    if child.credentials.parent_user != access_key || iam_credential_survives_revocation(&child.credentials, boundary.clone()) {
-                        continue;
-                    }
-                    identity_map(&mut cache, which).remove(&key);
-                    if let Some(g) = &self.group {
-                        g.forget(&key);
-                    }
-                    // The durable parent boundary suffices for STS. Avoid one
-                    // permanent tombstone per short-lived random access key.
-                    if child.credentials.is_temp() {
-                        continue;
-                    }
-                    if child.credentials.is_service_account() {
-                        let (child_ctx, _) = iam_child_deletion_context(cleanup_ctx.clone(), &child);
-                        if let Err(err) = self.delete_user_identity(&child_ctx, &mut cache, &key, SVC_USER).await
-                            && !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
-                                cleanup_errors.push(Some(err));
-                            }
-                    }
-                }
-            }
-        }
-        // A mapping newer than the revocation is an explicit new grant. Keep it.
-        if user_type != STS_USER {
-            // STS policies belong to the parent, not each random token key.
-            if let Err(err) = self.delete_mapped_policy(&cleanup_ctx, &mut cache, MappedPolicyKey { name: access_key, user_type, is_group: false }).await
-                && !s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
-                    cleanup_errors.push(Some(err));
-                }
-        }
-        if cache.iam_user_policy_map.get(access_key).is_some_and(|mp| !mp.updated_at.is_after(&boundary)) {
-            cache.iam_user_policy_map.remove(access_key);
-        }
-        if let Some(err) = s3lite_errkit::ErrorSet::join(cleanup_errors) {
-            return Err(IamCommittedCleanupError { err: err, retained: retained }.into());
+
+        let mut cleanup = DeletionCleanup::new(ctx, access_key, boundary);
+        self.clean_up_after_user_deletion(&mut cache, user_type, &mut cleanup).await;
+        if let Some(error) = s3lite_errkit::ErrorSet::join(cleanup.failures) {
+            return Err(IamCommittedCleanupError { err: error, retained }.into());
         }
         if retained {
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
@@ -221,43 +186,108 @@ impl IAMStoreSys {
         Ok(())
     }
 
+    // The identity record is the commit point. A failure in later cleanup
+    // cannot undo its durable revocation or resurrect old dependent grants.
+    // Returns the committed identity and whether the revocation was retained instead of deleting the record.
+    async fn commit_user_deletion(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType) -> Result<(UserIdentity, bool)> {
+        if user_type != REG_USER {
+            let mut identity = UserIdentity { version: 1, deleted: true, ..Default::default() };
+            self.save_user_identity(ctx, cache, StoredIdentityKey::new(access_key, user_type), &mut identity).await?;
+            return Ok((identity, false));
+        }
+        let mut revocation = IamUserRevocation::default();
+        let saved = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut revocation).await;
+        let retained = matches!(&saved, Err(error) if s3lite_errkit::has(error, &IamRevisionError::RevocationRetained));
+        if let Err(error) = saved
+            && !retained {
+                return Err(error);
+            }
+        Ok((revocation.user_identity.clone(), retained))
+    }
+
+    // Stops the in-flight lookups of the key (they would resurrect a deleted identity).
+    pub(super) fn forget_in_flight(&self, key: &str) {
+        if let Some(group) = &self.group {
+            group.forget(key);
+        }
+    }
+
+    // The cleanup after a committed deletion: derived credentials and the policy mapping of the user.
+    async fn clean_up_after_user_deletion(&self, cache: &mut IamWriteGuard<'_>, user_type: IAMUserType, cleanup: &mut DeletionCleanup<'_>) {
+        if user_type == REG_USER {
+            for table in [IdentityTable::UsersAndServiceAccounts, IdentityTable::StsAccounts] {
+                self.delete_derived_credentials(cache, table, cleanup).await;
+            }
+        }
+        // A mapping newer than the revocation is an explicit new grant. Keep it.
+        if user_type != STS_USER {
+            // STS policies belong to the parent, not each random token key.
+            let deleted = self.delete_mapped_policy(&cleanup.ctx, cache, MappedPolicyKey { name: cleanup.access_key, user_type, is_group: false }).await;
+            cleanup.record(deleted);
+        }
+        if cache.iam_user_policy_map.get(cleanup.access_key).is_some_and(|mapped_policy| !mapped_policy.updated_at.is_after(&cleanup.boundary)) {
+            cache.iam_user_policy_map.remove(cleanup.access_key);
+        }
+    }
+
+    // Deletes the credentials of the table that derive from the deleted user and were not granted after its revocation.
+    async fn delete_derived_credentials(&self, cache: &mut IamWriteGuard<'_>, table: IdentityTable, cleanup: &mut DeletionCleanup<'_>) {
+        let snapshot: Vec<(String, UserIdentity)> = table.of(cache).iter().map(|(key, identity)| (key.clone(), identity.clone())).collect();
+        for (key, child) in snapshot {
+            if child.credentials.parent_user != cleanup.access_key || iam_credential_survives_revocation(&child.credentials, cleanup.boundary.clone()) {
+                continue;
+            }
+            table.of(cache).remove(&key);
+            self.forget_in_flight(&key);
+            // The durable parent boundary suffices for STS. Avoid one
+            // permanent tombstone per short-lived random access key.
+            if child.credentials.is_service_account() && !child.credentials.is_temp() {
+                let (child_ctx, _) = iam_child_deletion_context(cleanup.ctx.clone(), &child);
+                let deleted = self.delete_user_identity(&child_ctx, cache, &key, SVC_USER).await;
+                cleanup.record(deleted);
+            }
+        }
+    }
+
     // SetTempUser - saves temporary (STS) credential to storage and cache. If a
     // policy name is given, it is associated with the parent user specified in the
     // credential.
-    pub async fn set_temp_user(&self, ctx: &Ctx, access_key: &str, cred: auth::Credentials, policy_name: &str) -> Result<Timestamp> {
-        if access_key.is_empty() || !cred.is_temp() || cred.is_expired() || cred.parent_user.is_empty() {
+    pub async fn set_temp_user(&self, ctx: &Ctx, access_key: &str, credentials: auth::Credentials, policy_name: &str) -> Result<Timestamp> {
+        if access_key.is_empty() || !credentials.is_temp() || credentials.is_expired() || credentials.parent_user.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let ttl = cred.expiration.saturating_duration_since(&utc_now()).as_secs_f64() as i64;
+        let ttl = credentials.expiration.saturating_duration_since(&utc_now()).as_secs_f64() as i64;
 
         let mut cache = self.lock().await;
 
         self.check_iam_revision(ctx, &mut cache, &get_user_identity_path(access_key, STS_USER), false).await?;
-        let mut u = new_user_identity(cred.clone());
-        let claims = extract_jwt_claims(&self.auth, &u)?;
-        u.credentials.claims = claims.map().into_iter().collect();
-        self.check_iam_parent_revision(ctx, &mut cache, &u.credentials).await?;
+        let mut identity = new_user_identity(credentials.clone());
+        let claims = extract_jwt_claims(&self.auth, &identity)?;
+        identity.credentials.claims = claims.map().into_iter().collect();
+        self.check_iam_parent_revision(ctx, &mut cache, &identity.credentials).await?;
 
         if !policy_name.is_empty() {
-            let mut mp = new_mapped_policy(policy_name);
-            let (_, combined_policy_stmt) = filter_policies(&cache, &mp.policies, "");
+            let mut mapped_policy = new_mapped_policy(policy_name);
+            let (_, combined_policy_stmt) = filter_policies(&cache, &mapped_policy.policies, "");
 
             if combined_policy_stmt.is_blank() {
                 return Err(anyhow!("specified policy {}, not found {}", policy_name, IamError::NoSuchPolicy.to_string()));
             }
 
-            self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name: &cred.parent_user, user_type: STS_USER, is_group: false }, &mut mp, vec![Options { ttl: ttl }]).await?;
+            let mapping_path = get_mapped_policy_path(&credentials.parent_user, STS_USER, false);
+            self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &mapping_path, opts: vec![Options { ttl }] }, &mut mapped_policy).await?;
 
-            cache.iam_sts_policy_map.insert(cred.parent_user.clone(), mp);
+            cache.iam_sts_policy_map.insert(credentials.parent_user.clone(), mapped_policy);
         }
 
-        self.save_user_identity(ctx, &mut cache, access_key, STS_USER, &mut u, vec![Options { ttl: ttl }]).await?;
+        let identity_path = get_user_identity_path(access_key, STS_USER);
+        self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &identity_path, opts: vec![Options { ttl }] }, &mut identity).await?;
 
-        cache.iam_sts_accounts_map.insert(access_key.to_string(), u.clone());
+        cache.iam_sts_accounts_map.insert(access_key.to_string(), identity.clone());
         cache.updated_at = Timestamp::now();
 
-        Ok(u.updated_at.clone())
+        Ok(identity.updated_at.clone())
     }
 
     // RevokeTokens - revokes all temporary credentials, or those with matching type,
@@ -272,29 +302,18 @@ impl IAMStoreSys {
         // Another node may have issued a token whose notification was lost.
         // Enumerate durable identities, retaining cached entries for retrying a
         // partially propagated revocation. Do not hold up cached authentication.
-        let mut accounts = cache.iam_sts_accounts_map.clone();
-        let accounts_ref = &mut accounts;
-        self.with_iam_storage(ctx, &mut cache, |ctx| async move {
-            self.load_users(&ctx, STS_USER, accounts_ref).await
-        }).await?;
+        let accounts = self.load_durable_sts_accounts(ctx, &mut cache).await?;
         let mut revoked: Vec<String> = Vec::new();
         let mut failures: Vec<Option<Error>> = Vec::new();
-        for (key, ui) in &accounts {
-            if ui.credentials.parent_user != parent_user || ui.updated_at.is_after(&before) || ui.credentials.is_expired() {
+        for (key, identity) in &accounts {
+            if identity.credentials.parent_user != parent_user || identity.updated_at.is_after(&before) || identity.credentials.is_expired() {
                 continue;
             }
-            if !token_revoke_type.is_empty() {
-                let claims = match get_claims_from_token_with_secret_with(&self.auth, &ui.credentials.session_token, &secret) {
-                    Err(_) => continue,
-                    Ok(c) => c,
-                };
-                let (v, _) = claims.lookup(TOKEN_REVOKE_TYPE_CLAIM);
-                if v != token_revoke_type {
-                    continue;
-                }
+            if !token_revoke_type.is_empty() && !self.has_token_revoke_type(&identity.credentials, &secret, token_revoke_type) {
+                continue;
             }
-            if let Err(err) = self.delete_user_identity(ctx, &mut cache, key, STS_USER).await {
-                failures.push(Some(err));
+            if let Err(error) = self.delete_user_identity(ctx, &mut cache, key, STS_USER).await {
+                failures.push(Some(error));
                 continue;
             }
             cache.iam_sts_accounts_map.remove(key);
@@ -306,17 +325,33 @@ impl IAMStoreSys {
         s3lite_errkit::ErrorSet::join(failures).map_or(Ok(revoked), Err)
     }
 
+    // The cached STS accounts completed with the ones in storage.
+    async fn load_durable_sts_accounts(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>) -> Result<HashMap<String, UserIdentity>> {
+        let mut accounts = cache.iam_sts_accounts_map.clone();
+        let accounts_ref = &mut accounts;
+        self.with_iam_storage(ctx, cache, |ctx| async move {
+            self.load_users(&ctx, STS_USER, accounts_ref).await
+        }).await?;
+        Ok(accounts)
+    }
+
+    // Whether the session token of the credentials carries the given revoke type claim (a token that does not parse does not).
+    fn has_token_revoke_type(&self, credentials: &auth::Credentials, secret: &str, token_revoke_type: &str) -> bool {
+        let Ok(claims) = get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, secret) else {
+            return false;
+        };
+        claims.lookup(TOKEN_REVOKE_TYPE_CLAIM).0 == token_revoke_type
+    }
+
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
     pub(crate) async fn revoke_temp_user(&self, ctx: &Ctx, key: &str, expires_at: Timestamp) -> Result<()> {
         let mut cache = self.lock().await;
-        let mut u = UserIdentity { version: 1, deleted: true, expires_at: expires_at, ..Default::default() };
-        self.save_user_identity(ctx, &mut cache, key, STS_USER, &mut u, vec![]).await?;
+        let mut identity = UserIdentity { version: 1, deleted: true, expires_at, ..Default::default() };
+        self.save_user_identity(ctx, &mut cache, StoredIdentityKey::new(key, STS_USER), &mut identity).await?;
         cache.iam_sts_accounts_map.remove(key);
         cache.updated_at = Timestamp::now();
-        if let Some(g) = &self.group {
-            g.forget(key);
-        }
+        self.forget_in_flight(key);
         Ok(())
     }
 
@@ -324,35 +359,37 @@ impl IAMStoreSys {
     // any derived credentials (STS or service accounts) and any associated policy
     // mappings.
     pub(crate) async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
-        let cache = self.rlock();
-        let users_to_delete = set::create_string_set(users);
-        let mut targets: HashMap<String, IAMUserType> = HashMap::new();
-        for identities in [&cache.iam_users_map, &cache.iam_sts_accounts_map] {
-            for (key, ui) in identities {
-                let cred = &ui.credentials;
-                if !users_to_delete.includes(key) && !users_to_delete.includes(&cred.parent_user) {
-                    continue;
-                }
-                let mut typ = REG_USER;
-                if cred.is_service_account() {
-                    typ = SVC_USER;
-                } else if cred.is_temp() {
-                    typ = STS_USER;
-                }
-                targets.insert(key.clone(), typ);
-            }
-        }
-        drop(cache);
+        let targets = Self::deletion_targets(&self.rlock(), &set::create_string_set(users));
         let mut failures: Vec<Option<Error>> = Vec::new();
-        for (key, typ) in &targets {
+        for (key, user_type) in &targets {
             // External-IDP disablement is an early revocation, not natural token
             // expiration. Preserve the credential's durable ordering boundary.
-            if let Err(err) = self.delete_user(ctx, key, *typ).await
-                && !s3lite_errkit::has(&err, &IamRevisionError::RevocationRetained) {
-                    failures.push(Some(err));
+            if let Err(error) = self.delete_user(ctx, key, *user_type).await
+                && !s3lite_errkit::has(&error, &IamRevisionError::RevocationRetained) {
+                    failures.push(Some(error));
                 }
         }
         s3lite_errkit::ErrorSet::join(failures).map_or(Ok(()), Err)
+    }
+
+    // The accounts named by (or derived from a user named by) the set, with their kind.
+    fn deletion_targets(cache: &IamCache, users_to_delete: &set::StringSet) -> HashMap<String, IAMUserType> {
+        [&cache.iam_users_map, &cache.iam_sts_accounts_map]
+            .into_iter()
+            .flatten()
+            .filter(|(key, identity)| users_to_delete.includes(key) || users_to_delete.includes(&identity.credentials.parent_user))
+            .map(|(key, identity)| (key.clone(), Self::user_type_of(&identity.credentials)))
+            .collect()
+    }
+
+    fn user_type_of(credentials: &auth::Credentials) -> IAMUserType {
+        if credentials.is_service_account() {
+            SVC_USER
+        } else if credentials.is_temp() {
+            STS_USER
+        } else {
+            REG_USER
+        }
     }
 }
 

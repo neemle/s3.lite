@@ -42,14 +42,13 @@ impl PeerRESTServer {
         if obj_api.is_none() {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let obj_api = obj_api.unwrap();
 
         let policy_name = mss.get_value(PEER_REST_POLICY);
         if policy_name == "" {
             return (np, grid::new_remote_err(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = self.app.iam.iam_sys.load_policy(&Ctx::background(), &*obj_api, &policy_name).await {
+        if let Err(err) = self.app.iam.iam_sys.load_policy(&Ctx::background(), &policy_name).await {
             return (np, grid::new_remote_err(Some(&err)));
         }
 
@@ -64,7 +63,6 @@ impl PeerRESTServer {
         if obj_api.is_none() {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let obj_api = obj_api.unwrap();
         let user_or_group = mss.get_value(PEER_REST_USER_OR_GROUP);
         if user_or_group == "" {
             return (np, grid::new_remote_err(Some(&anyhow!("user-or-group is missing"))));
@@ -78,7 +76,7 @@ impl PeerRESTServer {
         };
 
         let is_group = mss.get_value(PEER_REST_IS_GROUP) == "true";
-        if let Err(err) = self.app.iam.iam_sys.load_policy_mapping(&Ctx::background(), &*obj_api, &user_or_group, user_type as IAMUserType, is_group).await {
+        if let Err(err) = self.app.iam.iam_sys.load_policy_mapping(&Ctx::background(), &user_or_group, user_type as IAMUserType, is_group).await {
             return (np, grid::new_remote_err(Some(&err)));
         }
 
@@ -161,7 +159,6 @@ impl PeerRESTServer {
         if obj_api.is_none() {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let obj_api = obj_api.unwrap();
 
         let access_key = mss.get_value(PEER_REST_USER);
         if access_key == "" {
@@ -182,7 +179,7 @@ impl PeerRESTServer {
 
         let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.load_user_by_access_key(&ctx, &*obj_api, &access_key, user_type).await {
+        if let Err(err) = self.app.iam.iam_sys.load_user_by_access_key(&ctx, &access_key, user_type).await {
             return (np, grid::new_remote_err(Some(&err)));
         }
 
@@ -197,14 +194,13 @@ impl PeerRESTServer {
         if obj_api.is_none() {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let obj_api = obj_api.unwrap();
 
         let group = mss.get_value(PEER_REST_GROUP);
         if group == "" {
             return (np, grid::new_remote_err(Some(&anyhow!("group is missing"))));
         }
 
-        let err = self.app.iam.iam_sys.load_group(&Ctx::background(), &*obj_api, &group).await;
+        let err = self.app.iam.iam_sys.load_group(&Ctx::background(), &group).await;
         if let Err(err) = err {
             return (np, grid::new_remote_err(Some(&err)));
         }

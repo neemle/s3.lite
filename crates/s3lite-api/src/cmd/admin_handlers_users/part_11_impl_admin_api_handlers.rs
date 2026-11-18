@@ -289,7 +289,7 @@ impl AdminAPIHandlers {
                 self.check_not_temp_user(call, file, name)?;
             }
             let names = mapped_policy_names(&pm.policies);
-            match self.app.iam.iam_sys.policy_db_set(&call.ctx, name, &pm.policies, kind.user_type(), kind.is_group()).await {
+            match self.app.iam.iam_sys.policy_db_set(&call.ctx, MappedPolicyKey { name, user_type: kind.user_type(), is_group: kind.is_group() }, &pm.policies).await {
                 Err(err) => res.failed_mappings(kind).push(admin_types::IAMErrPolicyEntity { name: name.clone(), policies: names, error: err.into(), ..Default::default() }),
                 Ok(_) => res.added_mappings(kind).push(HashMap::from([(name.clone(), names)])),
             }

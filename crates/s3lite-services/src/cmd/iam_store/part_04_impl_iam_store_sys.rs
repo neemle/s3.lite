@@ -11,7 +11,6 @@ use super::*;
 impl IAMStoreSys {
     // RemoveUsersFromGroup - removes users from group, deleting it if it is empty.
     pub async fn remove_users_from_group(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
-        let mut updated_at = Timestamp::default();
         if group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -23,62 +22,71 @@ impl IAMStoreSys {
             self.check_iam_revision(ctx, &mut cache, &get_group_info_path(group), false).await?;
         }
 
+        Self::validate_group_removal(&cache, group, &members, replicated)?;
+
+        if members.is_empty() {
+            return self.delete_group(ctx, &mut cache, group, replicated).await;
+        }
+
+        self.remove_members_from_group(ctx, &mut cache, GroupMemberRemoval::new(group, &members, false)).await
+    }
+
+    // The members must be regular users, the group must exist (a replicated empty deletion may find it gone), and a
+    // local deletion needs an empty group.
+    fn validate_group_removal(cache: &IamCache, group: &str, members: &[String], replicated: bool) -> Result<()> {
         // Validate that all members exist.
-        for member in &members {
-            let Some(u) = cache.iam_users_map.get(member) else {
+        for member in members {
+            let Some(user) = cache.iam_users_map.get(member) else {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             };
-            let cr = &u.credentials;
-            if cr.is_temp() || cr.is_service_account() {
+            let credentials = &user.credentials;
+            if credentials.is_temp() || credentials.is_service_account() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
         }
 
-        let gi = cache.iam_groups_map.get(group).cloned();
-        let ok = gi.is_some();
-        let gi = gi.unwrap_or_default();
-        if !ok && (!replicated || !members.is_empty()) {
+        let group_info = cache.iam_groups_map.get(group);
+        if group_info.is_none() && (!replicated || !members.is_empty()) {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
 
         // Check if attempting to delete a non-empty group.
-        if !replicated && members.is_empty() && !cache.effective_group_members(&gi).is_empty() {
+        let group_info = group_info.cloned().unwrap_or_default();
+        if !replicated && members.is_empty() && !cache.effective_group_members(&group_info).is_empty() {
             return Err(anyhow::Error::new(IamError::GroupNotEmpty));
         }
+        Ok(())
+    }
 
-        if members.is_empty() {
-            // Commit the group revision before attempting dependent cleanup. A
-            // newer mapping cannot veto a deletion or conceal an older boundary.
-            let mut op = IamGroupRevocation { require_empty: !replicated, ..Default::default() };
-            let err = self.save_iam_revision(ctx, &mut cache, IamRevisionTarget { path: &get_group_info_path(group), opts: vec![] }, &mut op).await;
-            let retained = match &err {
-                Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
-                Ok(_) => false,
-            };
-            if err.is_err() && !retained {
-                return err.map(|_| updated_at);
+    // Deletes the group record and its policy mapping (the members were removed before).
+    async fn delete_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, group: &str, replicated: bool) -> Result<Timestamp> {
+        // Commit the group revision before attempting dependent cleanup. A
+        // newer mapping cannot veto a deletion or conceal an older boundary.
+        let mut revocation = IamGroupRevocation { require_empty: !replicated, ..Default::default() };
+        let saved = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_group_info_path(group), opts: vec![] }, &mut revocation).await;
+        let retained = matches!(&saved, Err(error) if s3lite_errkit::has(error, &IamRevisionError::RevocationRetained));
+        if let Err(error) = saved
+            && !retained {
+                return Err(error);
             }
-            updated_at = op.group_info.revoked_before.clone();
-            cache.remove_group_from_memberships_map(group);
-            if retained {
-                cache.iam_groups_map.insert(group.to_string(), op.group_info.clone());
-                cache.update_group_memberships_map(group, Some(&op.group_info));
-            } else {
-                cache.iam_groups_map.remove(group);
-            }
-            cache.updated_at = Timestamp::now();
-            let cleanup_err = self.delete_mapped_policy(&with_iam_replication_time(ctx, updated_at.clone()), &mut cache, MappedPolicyKey { name: group, user_type: REG_USER, is_group: true }).await;
-            if cache.iam_group_policy_map.get(group).is_some_and(|mp| !mp.updated_at.is_after(&updated_at)) {
-                cache.iam_group_policy_map.remove(group);
-            }
-            if let Err(cleanup_err) = cleanup_err
-                && !s3lite_errkit::has(&cleanup_err, &IamRevisionError::StaleUpdate) {
-                    return Err(IamCommittedCleanupError { err: cleanup_err, retained: retained }.into());
-                }
-            return Ok(updated_at);
+        let updated_at = revocation.group_info.revoked_before.clone();
+        cache.remove_group_from_memberships_map(group);
+        if retained {
+            cache.iam_groups_map.insert(group.to_string(), revocation.group_info.clone());
+            cache.update_group_memberships_map(group, Some(&revocation.group_info));
+        } else {
+            cache.iam_groups_map.remove(group);
         }
-
-        remove_members_from_group(ctx, self, &mut cache, group, &members, false).await
+        cache.updated_at = Timestamp::now();
+        let cleanup = self.delete_mapped_policy(&with_iam_replication_time(ctx, updated_at.clone()), cache, MappedPolicyKey { name: group, user_type: REG_USER, is_group: true }).await;
+        if cache.iam_group_policy_map.get(group).is_some_and(|mapped_policy| !mapped_policy.updated_at.is_after(&updated_at)) {
+            cache.iam_group_policy_map.remove(group);
+        }
+        if let Err(cleanup_error) = cleanup
+            && !s3lite_errkit::has(&cleanup_error, &IamRevisionError::StaleUpdate) {
+                return Err(IamCommittedCleanupError { err: cleanup_error, retained }.into());
+            }
+        Ok(updated_at)
     }
 
     // SetGroupStatus - updates group status
@@ -89,61 +97,54 @@ impl IAMStoreSys {
 
         let mut cache = self.lock().await;
 
-        let mut gi = match cache.iam_groups_map.get(group) {
-            None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
-            Some(gi) => gi.clone(),
+        let Some(existing) = cache.iam_groups_map.get(group) else {
+            return Err(anyhow::Error::new(IamError::NoSuchGroup));
         };
+        let mut group_info = existing.clone();
 
-        if enabled {
-            gi.status = STATUS_ENABLED.to_string();
-        } else {
-            gi.status = STATUS_DISABLED.to_string();
-        }
-        gi.updated_at = utc_now();
-        self.save_group_info(&ctx.with_value(IamGroupMutation { status_only: true, ..Default::default() }), &mut cache, group, &mut gi).await?;
+        group_info.status = if enabled { STATUS_ENABLED } else { STATUS_DISABLED }.to_string();
+        group_info.updated_at = utc_now();
+        self.save_group_info(&ctx.with_value(IamGroupMutation { status_only: true, ..Default::default() }), &mut cache, group, &mut group_info).await?;
 
-        cache.iam_groups_map.insert(group.to_string(), gi.clone());
+        cache.iam_groups_map.insert(group.to_string(), group_info.clone());
         cache.updated_at = Timestamp::now();
 
-        Ok(gi.updated_at.clone())
+        Ok(group_info.updated_at.clone())
     }
 
     // GetGroupDescription - builds up group description
     pub async fn get_group_description(&self, group: &str) -> Result<admin_types::GroupDesc> {
         let cache = self.rlock();
 
-        let (ps, updated_at) = cache.policy_db_get(self, group, true, false).await?;
+        let (policies, updated_at) = cache.policy_db_get(self, group, true, false).await?;
 
-        let policy = ps.join(",");
+        let policy = policies.join(",");
 
         if self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
             return Ok(admin_types::GroupDesc {
                 name: group.to_string(),
-                policy: policy,
-                updated_at: updated_at,
+                policy,
+                updated_at,
                 ..Default::default()
             });
         }
 
-        let gi = match cache.iam_groups_map.get(group) {
-            Some(gi) => gi.clone(),
+        let group_info = match cache.iam_groups_map.get(group) {
+            Some(group_info) => group_info.clone(),
             None => {
                 // policyDBGet found the group in the store but could not memoize it into the (shared) cache.
                 let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
                 self.load_group(&Ctx::background(), group, &mut loaded).await?;
-                match loaded.get(group) {
-                    None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
-                    Some(gi) => gi.clone(),
-                }
+                loaded.get(group).cloned().ok_or_else(|| anyhow::Error::new(IamError::NoSuchGroup))?
             }
         };
 
         Ok(admin_types::GroupDesc {
             name: group.to_string(),
-            status: gi.status.clone(),
-            members: cache.effective_group_members(&gi),
-            policy: policy,
-            updated_at: gi.updated_at.clone(),
+            status: group_info.status.clone(),
+            members: cache.effective_group_members(&group_info),
+            policy,
+            updated_at: group_info.updated_at.clone(),
         })
     }
 
@@ -154,51 +155,55 @@ impl IAMStoreSys {
             let listed_config_items = iam_os.list_all_iam_config_items(ctx).await?;
             if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
                 let groups_list = listed_config_items.get(GROUPS_LIST_KEY).cloned().unwrap_or_default();
-                for item in &groups_list {
-                    let group = pathx::dir(item);
-                    let error = iam_os.load_group(ctx, &group, &mut cache.iam_groups_map).await;
-                    if let Err(e) = &error
-                        && !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
-                            return Err(anyhow!("unable to load the group: {e}"));
-                        }
-                    if let Err(e) = &error
-                        && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
-                            cache.iam_groups_map.remove(&group);
-                            continue;
-                        }
-                    group_set.add_entry(&group);
-                }
+                Self::reload_listed_groups(iam_os, ctx, cache, &groups_list, &mut group_set).await?;
             }
 
             let group_policy_mappings_list = listed_config_items.get(POLICY_DB_GROUPS_LIST_KEY).cloned().unwrap_or_default();
-            for item in &group_policy_mappings_list {
-                let group = item.strip_suffix(".json").unwrap_or(item);
-                let error = iam_os.load_mapped_policy(ctx, group, REG_USER, true, &cache.iam_group_policy_map).await;
-                if let Err(e) = &error
-                    && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                        return Err(anyhow!("unable to load the policy mapping for the group: {e}"));
-                    }
-                if let Err(e) = &error
-                    && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                        cache.iam_group_policy_map.remove(group);
-                        continue;
-                    }
-                group_set.add_entry(group);
-            }
+            Self::reload_listed_group_policy_mappings(iam_os, ctx, cache, &group_policy_mappings_list, &mut group_set).await?;
 
             return Ok(group_set.to_slice());
         }
 
         // For etcd just return from cache.
-        for k in cache.iam_groups_map.keys() {
-            group_set.add_entry(k);
+        for group in cache.iam_groups_map.keys() {
+            group_set.add_entry(group);
         }
 
-        for (k, _v) in snapshot(&cache.iam_group_policy_map) {
-            group_set.add_entry(&k);
+        for (group, _) in snapshot(&cache.iam_group_policy_map) {
+            group_set.add_entry(&group);
         }
 
         Ok(group_set.to_slice())
+    }
+
+    // Reloads each listed group record; a group that vanished is dropped from the cache.
+    async fn reload_listed_groups(iam_os: &IAMObjectStore, ctx: &Ctx, cache: &mut IamCache, listed: &[String], group_set: &mut set::StringSet) -> Result<()> {
+        for item in listed {
+            let group = pathx::dir(item);
+            match iam_os.load_group(ctx, &group, &mut cache.iam_groups_map).await {
+                Ok(()) => group_set.add_entry(&group),
+                Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchGroup) => {
+                    cache.iam_groups_map.remove(&group);
+                }
+                Err(error) => return Err(anyhow!("unable to load the group: {error}")),
+            }
+        }
+        Ok(())
+    }
+
+    // Reloads each listed group policy mapping; a mapping that vanished is dropped from the cache.
+    async fn reload_listed_group_policy_mappings(iam_os: &IAMObjectStore, ctx: &Ctx, cache: &mut IamCache, listed: &[String], group_set: &mut set::StringSet) -> Result<()> {
+        for item in listed {
+            let group = item.strip_suffix(".json").unwrap_or(item);
+            match iam_os.load_mapped_policy(ctx, MappedPolicyKey { name: group, user_type: REG_USER, is_group: true }, &cache.iam_group_policy_map).await {
+                Ok(()) => group_set.add_entry(group),
+                Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => {
+                    cache.iam_group_policy_map.remove(group);
+                }
+                Err(error) => return Err(anyhow!("unable to load the policy mapping for the group: {error}")),
+            }
+        }
+        Ok(())
     }
 
     // ListGroups - lists groups. Since this is not going to be a frequent
@@ -213,82 +218,31 @@ impl IAMStoreSys {
     pub(crate) async fn list_cached_groups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
         let cache = self.rlock();
 
-        let mut res: Vec<String> = Vec::new();
+        let mut groups: Vec<String> = Vec::new();
         if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
-            for k in cache.iam_groups_map.keys() {
-                res.push(k.clone());
-            }
+            groups.extend(cache.iam_groups_map.keys().cloned());
         }
 
         if self.get_users_sys_type() == LDAP_USERS_SYS_TYPE {
-            for (k, _) in snapshot(&cache.iam_group_policy_map) {
-                res.push(k);
-            }
+            groups.extend(snapshot(&cache.iam_group_policy_map).into_iter().map(|(group, _)| group));
         }
-        Ok(res)
+        Ok(groups)
     }
 
     // PolicyDBUpdate - adds or removes given policies to/from the user or group's
     // policy associations.
-    pub(crate) async fn policy_db_update(&self, ctx: &Ctx, name: &str, is_group: bool,
-        user_type: IAMUserType, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
-        if name.is_empty() {
+    pub(crate) async fn policy_db_update(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
+        if key.name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock().await;
 
         // Load existing policy mapping
-        let mp: MappedPolicy;
-        if !is_group {
-            if user_type == STS_USER {
-                let sts_map = MappedPolicyMap::new();
-
-                // Attempt to load parent user mapping for STS accounts
-                let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name, user_type: STS_USER, is_group: false }, &sts_map).await;
-
-                mp = sts_map.get(name).map_or_default(|r| r.value().clone());
-            } else {
-                mp = cache.iam_user_policy_map.get(name).map_or_default(|r| r.value().clone());
-            }
-        } else {
-            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
-                let g = match cache.iam_groups_map.get(name) {
-                    None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
-                    Some(g) => g,
-                };
-
-                if g.status == STATUS_DISABLED {
-                    return Err(anyhow::Error::new(IamError::GroupDisabled));
-                }
-            }
-            mp = cache.iam_group_policy_map.get(name).map_or_default(|r| r.value().clone());
-        }
+        let mut new_policy_mapping = self.current_policy_mapping(&cache, key).await?;
 
         // Compute net policy change effect and updated policy mapping
-        let existing_policy_set = mp.policy_set();
-        let mut policies_to_update = set::create_string_set(policies);
-        let new_policy_set: set::StringSet;
-        let mut new_policy_mapping = mp.clone();
-        if is_attach {
-            // new policies to attach => inputPolicies - existing (set difference)
-            policies_to_update = policies_to_update.difference(existing_policy_set.clone());
-            // validate that new policies to add are defined.
-            for p in policies_to_update.to_slice() {
-                if !cache.iam_policy_docs_map.contains_key(&p) {
-                    return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-                }
-            }
-            new_policy_set = existing_policy_set.union(policies_to_update.clone());
-        } else {
-            // policies to detach => inputPolicies ∩ existing (intersection)
-            policies_to_update = policies_to_update.intersection(existing_policy_set.clone());
-            new_policy_set = existing_policy_set.difference(policies_to_update.clone());
-        }
-        // We return an error if the requested policy update will have no effect.
-        if policies_to_update.is_blank() {
-            return Err(anyhow::Error::new(IamError::NoPolicyToAttachOrDetach));
-        }
+        let (new_policy_set, policies_to_update) = Self::net_policy_change(&cache, new_policy_mapping.policy_set(), policies, is_attach)?;
 
         let new_policies = new_policy_set.to_slice();
         new_policy_mapping.policies = new_policies.join(",");
@@ -299,33 +253,72 @@ impl IAMStoreSys {
         // in this case, we delete the mapping from the store.
         if new_policies.is_empty() {
             new_policy_mapping.deleted = true;
-            if let Err(err) = self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name, user_type, is_group }, &mut new_policy_mapping, vec![]).await
-                && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return Err(err);
+            if let Err(error) = self.save_mapped_policy(ctx, &mut cache, key, &mut new_policy_mapping).await
+                && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {
+                    return Err(error);
                 }
-            if !is_group {
-                if user_type == STS_USER {
-                    cache.iam_sts_policy_map.remove(name);
-                } else {
-                    cache.iam_user_policy_map.remove(name);
-                }
-            } else {
-                cache.iam_group_policy_map.remove(name);
-            }
+            Self::policy_map_of(&cache, key).remove(key.name);
         } else {
-            self.save_mapped_policy(ctx, &mut cache, MappedPolicyKey { name, user_type, is_group }, &mut new_policy_mapping, vec![]).await?;
-            if !is_group {
-                if user_type == STS_USER {
-                    cache.iam_sts_policy_map.insert(name.to_string(), new_policy_mapping.clone());
-                } else {
-                    cache.iam_user_policy_map.insert(name.to_string(), new_policy_mapping.clone());
-                }
-            } else {
-                cache.iam_group_policy_map.insert(name.to_string(), new_policy_mapping.clone());
-            }
+            self.save_mapped_policy(ctx, &mut cache, key, &mut new_policy_mapping).await?;
+            Self::policy_map_of(&cache, key).insert(key.name.to_string(), new_policy_mapping.clone());
         }
 
         cache.updated_at = utc_now();
         Ok((new_policy_mapping.updated_at.clone(), added_or_removed, new_policies))
+    }
+
+    // The in-memory policy map a mapping of this kind lives in.
+    pub(super) fn policy_map_of<'cache>(cache: &'cache IamCache, key: MappedPolicyKey<'_>) -> &'cache MappedPolicyMap {
+        if key.is_group {
+            &cache.iam_group_policy_map
+        } else if key.user_type == STS_USER {
+            &cache.iam_sts_policy_map
+        } else {
+            &cache.iam_user_policy_map
+        }
+    }
+
+    // The policy mapping an update starts from (empty when none is stored).
+    async fn current_policy_mapping(&self, cache: &IamCache, key: MappedPolicyKey<'_>) -> Result<MappedPolicy> {
+        if key.is_group && self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
+            let Some(group_info) = cache.iam_groups_map.get(key.name) else {
+                return Err(anyhow::Error::new(IamError::NoSuchGroup));
+            };
+            if group_info.status == STATUS_DISABLED {
+                return Err(anyhow::Error::new(IamError::GroupDisabled));
+            }
+        }
+        if !key.is_group && key.user_type == STS_USER {
+            let sts_map = MappedPolicyMap::new();
+
+            // Attempt to load parent user mapping for STS accounts
+            let _ = self.load_mapped_policy(&Ctx::background(), MappedPolicyKey { name: key.name, user_type: STS_USER, is_group: false }, &sts_map).await;
+
+            return Ok(sts_map.get(key.name).map_or_default(|entry| entry.value().clone()));
+        }
+        Ok(Self::policy_map_of(cache, key).get(key.name).map_or_default(|entry| entry.value().clone()))
+    }
+
+    // The policy set after the change, and the policies the change attaches or detaches; a change without effect is an error.
+    fn net_policy_change(cache: &IamCache, existing_policy_set: set::StringSet, policies: Vec<String>, is_attach: bool) -> Result<(set::StringSet, set::StringSet)> {
+        let requested = set::create_string_set(policies);
+        let (new_policy_set, policies_to_update) = if is_attach {
+            // new policies to attach => inputPolicies - existing (set difference)
+            let to_attach = requested.difference(existing_policy_set.clone());
+            // validate that new policies to add are defined.
+            if to_attach.to_slice().iter().any(|policy| !cache.iam_policy_docs_map.contains_key(policy)) {
+                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
+            }
+            (existing_policy_set.union(to_attach.clone()), to_attach)
+        } else {
+            // policies to detach => inputPolicies intersect existing
+            let to_detach = requested.intersection(existing_policy_set.clone());
+            (existing_policy_set.difference(to_detach.clone()), to_detach)
+        };
+        // We return an error if the requested policy update will have no effect.
+        if policies_to_update.is_blank() {
+            return Err(anyhow::Error::new(IamError::NoPolicyToAttachOrDetach));
+        }
+        Ok((new_policy_set, policies_to_update))
     }
 }

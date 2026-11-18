@@ -8,171 +8,205 @@ use crate::pkg::env;
 use s3lite_ctx::Ctx;
 use super::*;
 
+// A user or config record that is not there yet is not a failure of a lookup.
+fn is_absent(error: &Error) -> bool {
+    s3lite_errkit::has(error, &IamError::NoSuchUser) || s3lite_errkit::has(error, &ConfigError::NotFound)
+}
+
+// Passes an absence on and turns any other failure into an error that aborts the load.
+fn reject_unless_absent(error: Option<Error>) -> std::result::Result<Option<Error>, Error> {
+    match error {
+        Some(error) if !is_absent(&error) => Err(error),
+        other => Ok(other),
+    }
+}
+
+/// The load of everything one access key needs (its identity, its parent, the policy mappings and policy documents)
+/// into a fresh cache that is then merged into the live one.
+struct AccessKeyLoad<'a> {
+    store: &'a IAMStoreSys,
+    access_key: &'a str,
+    group_load: bool,
+}
+
+impl AccessKeyLoad<'_> {
+    // Loads the user (service account first, then regular, then STS account) with its parent and the mapped policies
+    // into `cache`. Gives the failure of the last lookup (an absence is still reported) and the access key of the STS
+    // account found (empty when none), or the error that aborts the load.
+    async fn load_identity(&self, ctx: &Ctx, cache: &mut IamCache) -> std::result::Result<(Option<Error>, String), Error> {
+        let (mut error, mut found) = self.load_service_account(ctx, cache).await?;
+
+        if !found {
+            error = reject_unless_absent(self.store.load_user(ctx, self.access_key, REG_USER, &mut cache.iam_users_map).await.err())?;
+            found = cache.iam_users_map.contains_key(self.access_key);
+            if found {
+                self.load_mapping(ctx, cache, self.access_key, REG_USER).await;
+            }
+        }
+
+        // Check for STS account
+        let mut sts_access_key = String::new();
+        if !found {
+            error = self.store.load_user(ctx, self.access_key, STS_USER, &mut cache.iam_sts_accounts_map).await.err();
+            if let Some(sts_account) = cache.iam_sts_accounts_map.get(self.access_key).cloned() {
+                sts_access_key = sts_account.credentials.access_key.clone();
+                // Load mapped policy
+                self.load_mapping(ctx, cache, &sts_account.credentials.parent_user, STS_USER).await;
+            }
+        }
+        Ok((error, sts_access_key))
+    }
+
+    // Looks for a service account first; when there is one, its parent user and mapped policies are loaded too.
+    // Gives the failure of the last lookup and whether the access key is a service account.
+    async fn load_service_account(&self, ctx: &Ctx, cache: &mut IamCache) -> std::result::Result<(Option<Error>, bool), Error> {
+        let error = reject_unless_absent(self.store.load_user(ctx, self.access_key, SVC_USER, &mut cache.iam_users_map).await.err())?;
+
+        let Some(service_account) = cache.iam_users_map.get(self.access_key).cloned() else {
+            return Ok((error, false));
+        };
+        // Load parent user and mapped policies.
+        let parent_user = &service_account.credentials.parent_user;
+        if self.store.get_users_sys_type() != SRV_USERS_SYS_TYPE {
+            // In case of LDAP the parent user's policy mapping needs to be loaded into sts map
+            self.load_mapping(ctx, cache, parent_user, STS_USER).await;
+            return Ok((error, true));
+        }
+        let parent_error = self.store.load_user(ctx, parent_user, REG_USER, &mut cache.iam_users_map).await.err();
+        self.load_mapping(ctx, cache, parent_user, REG_USER).await;
+        Ok((parent_error, true))
+    }
+
+    // NOTE: we are not worried about loading errors from policies.
+    async fn load_mapping(&self, ctx: &Ctx, cache: &IamCache, name: &str, user_type: IAMUserType) {
+        let policy_map = if user_type == STS_USER { &cache.iam_sts_policy_map } else { &cache.iam_user_policy_map };
+        let _ = self.store.load_mapped_policy_with_retry(ctx, MappedPolicyKey { name, user_type, is_group: false }, policy_map, 3).await;
+    }
+
+    // Load any associated policy definitions
+    // NOTE: we are not worried about loading errors from policies.
+    async fn load_policy_docs(&self, ctx: &Ctx, cache: &mut IamCache, mapped_policy: &MappedPolicy) {
+        for policy in mapped_policy.to_slice() {
+            if !cache.iam_policy_docs_map.contains_key(&policy) {
+                let _ = self.store.load_policy_doc_with_retry(ctx, &policy, &mut cache.iam_policy_docs_map, 3).await;
+            }
+        }
+    }
+
+    // The fresh cache of the access key, with the failure of the identity lookups (None for the cache when the load
+    // has to abort).
+    async fn populate(&self, ctx: &Ctx) -> (Option<IamCache>, Option<Error>) {
+        let mut new_cache = new_iam_cache();
+        new_cache.revisions = Some(self.store.revision_index());
+
+        let (error, sts_access_key) = match self.load_identity(ctx, &mut new_cache).await {
+            Ok(loaded) => loaded,
+            Err(error) => return (None, Some(error)),
+        };
+
+        let user_policies = new_cache.iam_user_policy_map.get(self.access_key).map_or_default(|entry| entry.value().clone());
+        self.load_policy_docs(ctx, &mut new_cache, &user_policies).await;
+
+        let sts_policies = new_cache.iam_sts_policy_map.get(&sts_access_key).map_or_default(|entry| entry.value().clone());
+        self.load_policy_docs(ctx, &mut new_cache, &sts_policies).await;
+
+        if self.group_load {
+            // NOTE: we are not worried about loading errors from groups.
+            let _ = self.store.update_groups(ctx, &mut new_cache).await;
+            new_cache.build_user_group_memberships();
+        }
+
+        (Some(new_cache), error)
+    }
+
+    async fn load(&self, ctx: &Ctx) -> Result<()> {
+        let loaded_at = Timestamp::now();
+        let (new_cache, error) = self.populate(ctx).await;
+        if let Some(error) = error {
+            return Err(error);
+        }
+        let mut new_cache = new_cache.unwrap();
+
+        let mut cache = self.store.lock().await;
+
+        if cache.updated_at.is_after(&loaded_at) {
+            let mut repopulated: Option<IamCache> = None;
+            let repopulated_slot = &mut repopulated;
+            self.store.with_iam_storage(ctx, &mut cache, |ctx| async move {
+                let (fresh_cache, error) = self.populate(&ctx).await;
+                *repopulated_slot = fresh_cache;
+                error.map_or(Ok(()), Err)
+            }).await?;
+            if let Some(fresh_cache) = repopulated {
+                new_cache = fresh_cache;
+            }
+        }
+
+        Self::merge_into(&mut cache, &new_cache);
+        Ok(())
+    }
+
+    // We need to merge the new cache with the existing cache because the
+    // periodic IAM reload is partial. The periodic load here is to account.
+    fn merge_into(cache: &mut IamCache, new_cache: &IamCache) {
+        for (group, mapped_policy) in snapshot(&new_cache.iam_group_policy_map) {
+            cache.iam_group_policy_map.insert(group, mapped_policy);
+        }
+
+        cache.iam_groups_map.extend(new_cache.iam_groups_map.clone());
+
+        cache.iam_policy_docs_map.extend(new_cache.iam_policy_docs_map.clone());
+
+        cache.iam_user_group_memberships.extend(new_cache.iam_user_group_memberships.clone());
+
+        for (user, mapped_policy) in snapshot(&new_cache.iam_user_policy_map) {
+            cache.iam_user_policy_map.insert(user, mapped_policy);
+        }
+
+        cache.iam_users_map.extend(new_cache.iam_users_map.clone());
+
+        cache.iam_sts_accounts_map.extend(new_cache.iam_sts_accounts_map.clone());
+
+        for (name, mapped_policy) in snapshot(&new_cache.iam_sts_policy_map) {
+            cache.iam_sts_policy_map.insert(name, mapped_policy);
+        }
+
+        cache.updated_at = Timestamp::now();
+    }
+}
+
 impl IAMStoreSys {
 
     // LoadUser - attempts to load user info from storage and updates cache.
     pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str) -> Result<()> {
         let group_load = env::get_value("_S3LITE_IAM_GROUP_REFRESH", config::ENABLE_OFF) == config::ENABLE_ON;
+        let loader = AccessKeyLoad { store: self, access_key, group_load };
 
-        async fn new_cache_populate(store: &IAMStoreSys, access_key: &str, group_load: bool, ctx: &Ctx) -> (Option<IamCache>, Option<Error>) {
-            let mut new_cache = new_iam_cache();
-            new_cache.revisions = Some(store.revision_index());
-
-            // Check for service account first
-            let mut err = store.load_user(ctx, access_key, SVC_USER, &mut new_cache.iam_users_map).await.err();
-            if let Some(e) = &err
-                && !s3lite_errkit::has(e, &IamError::NoSuchUser) && !s3lite_errkit::has(e, &ConfigError::NotFound) {
-                    return (None, err);
-                }
-
-            let svc = new_cache.iam_users_map.get(access_key).cloned();
-            let mut found = svc.is_some();
-            if let Some(svc) = svc {
-                // Load parent user and mapped policies.
-                if store.get_users_sys_type() == SRV_USERS_SYS_TYPE {
-                    err = store.load_user(ctx, &svc.credentials.parent_user, REG_USER, &mut new_cache.iam_users_map).await.err();
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_mapped_policy_with_retry(ctx, MappedPolicyKey { name: &svc.credentials.parent_user, user_type: REG_USER, is_group: false }, &new_cache.iam_user_policy_map, 3).await;
-                } else {
-                    // In case of LDAP the parent user's policy mapping needs to be loaded into sts map
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_mapped_policy_with_retry(ctx, MappedPolicyKey { name: &svc.credentials.parent_user, user_type: STS_USER, is_group: false }, &new_cache.iam_sts_policy_map, 3).await;
-                }
+        let loaded = match &self.group {
+            Some(singleflight) => {
+                let (result, _) = singleflight.work(access_key, || async { loader.load(ctx).await.map_err(s3lite_errkit::Shared::new) }).await;
+                result.map_err(|shared| shared.error())
             }
-
-            if !found {
-                err = store.load_user(ctx, access_key, REG_USER, &mut new_cache.iam_users_map).await.err();
-                if let Some(e) = &err
-                    && !s3lite_errkit::has(e, &IamError::NoSuchUser) && !s3lite_errkit::has(e, &ConfigError::NotFound) {
-                        return (None, err);
-                    }
-                found = new_cache.iam_users_map.contains_key(access_key);
-                if found {
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_mapped_policy_with_retry(ctx, MappedPolicyKey { name: access_key, user_type: REG_USER, is_group: false }, &new_cache.iam_user_policy_map, 3).await;
-                }
-            }
-
-            // Check for STS account
-            let mut sts_user_cred = UserIdentity::default();
-            if !found {
-                err = store.load_user(ctx, access_key, STS_USER, &mut new_cache.iam_sts_accounts_map).await.err();
-                if let Some(c) = new_cache.iam_sts_accounts_map.get(access_key).cloned() {
-                    sts_user_cred = c;
-                    // Load mapped policy
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_mapped_policy_with_retry(ctx, MappedPolicyKey { name: &sts_user_cred.credentials.parent_user, user_type: STS_USER, is_group: false }, &new_cache.iam_sts_policy_map, 3).await;
-                }
-            }
-
-            // Load any associated policy definitions
-            let pols = new_cache.iam_user_policy_map.get(access_key).map_or_default(|r| r.value().clone());
-            for policy in pols.to_slice() {
-                found = new_cache.iam_policy_docs_map.contains_key(&policy);
-                if !found {
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_policy_doc_with_retry(ctx, &policy, &mut new_cache.iam_policy_docs_map, 3).await;
-                }
-            }
-
-            let pols = new_cache.iam_sts_policy_map.get(&sts_user_cred.credentials.access_key).map_or_default(|r| r.value().clone());
-            for policy in pols.to_slice() {
-                found = new_cache.iam_policy_docs_map.contains_key(&policy);
-                if !found {
-                    // NOTE: we are not worried about loading errors from policies.
-                    let _ = store.load_policy_doc_with_retry(ctx, &policy, &mut new_cache.iam_policy_docs_map, 3).await;
-                }
-            }
-
-            if group_load {
-                // NOTE: we are not worried about loading errors from groups.
-                let _ = store.update_groups(ctx, &mut new_cache).await;
-                new_cache.build_user_group_memberships();
-            }
-
-            (Some(new_cache), err)
+            None => loader.load(ctx).await,
+        };
+        match loaded {
+            Err(error) if is_absent(&error) => Ok(()),
+            other => other,
         }
-
-        async fn load(store: &IAMStoreSys, access_key: &str, group_load: bool, ctx: &Ctx) -> Result<()> {
-            let loaded_at = Timestamp::now();
-            let (new_cache, err) = new_cache_populate(store, access_key, group_load, ctx).await;
-            if let Some(err) = err {
-                return Err(err);
-            }
-            let mut new_cache = new_cache.unwrap();
-
-            let mut cache = store.lock().await;
-
-            if cache.updated_at.is_after(&loaded_at) {
-                let mut repopulated: Option<IamCache> = None;
-                let mut perr: Option<Error> = None;
-                let rep_ref = &mut repopulated;
-                let perr_ref = &mut perr;
-                store.with_iam_storage(ctx, &mut cache, |ctx| async move {
-                    let (nc, e) = new_cache_populate(store, access_key, group_load, &ctx).await;
-                    *rep_ref = nc;
-                    *perr_ref = e;
-                    perr_ref.take().map_or(Ok(()), Err)
-                }).await?;
-                if let Some(nc) = repopulated {
-                    new_cache = nc;
-                }
-            }
-
-            // We need to merge the new cache with the existing cache because the
-            // periodic IAM reload is partial. The periodic load here is to account.
-            for (k, v) in snapshot(&new_cache.iam_group_policy_map) {
-                cache.iam_group_policy_map.insert(k, v);
-            }
-
-            cache.iam_groups_map.extend(new_cache.iam_groups_map.clone());
-
-            cache.iam_policy_docs_map.extend(new_cache.iam_policy_docs_map.clone());
-
-            cache.iam_user_group_memberships.extend(new_cache.iam_user_group_memberships.clone());
-
-            for (k, v) in snapshot(&new_cache.iam_user_policy_map) {
-                cache.iam_user_policy_map.insert(k, v);
-            }
-
-            cache.iam_users_map.extend(new_cache.iam_users_map.clone());
-
-            cache.iam_sts_accounts_map.extend(new_cache.iam_sts_accounts_map.clone());
-
-            for (k, v) in snapshot(&new_cache.iam_sts_policy_map) {
-                cache.iam_sts_policy_map.insert(k, v);
-            }
-
-            cache.updated_at = Timestamp::now();
-            Ok(())
-        }
-
-        let err: Result<()>;
-        if let Some(g) = &self.group {
-            let (res, _) = g.work(access_key, || async { load(self, access_key, group_load, ctx).await.map(|_| ()).map_err(s3lite_errkit::Shared::new) }).await;
-            err = res.map_err(|e| e.error());
-        } else {
-            err = load(self, access_key, group_load, ctx).await;
-        }
-        if let Err(e) = &err
-            && (s3lite_errkit::has(e, &IamError::NoSuchUser) || s3lite_errkit::has(e, &ConfigError::NotFound)) {
-                return Ok(());
-            }
-        err
     }
 }
 
-pub fn extract_jwt_claims(auth: &AuthCtx, u: &UserIdentity) -> Result<jwt::MapClaims> {
+pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
     let mut keys: Vec<String> = Vec::with_capacity(3);
 
     // Append credentials secret key itself
-    keys.push(u.credentials.secret_key.clone());
+    keys.push(identity.credentials.secret_key.clone());
 
     // Use site-replication credentials if found
     if auth.repl.site_replication_sys.is_enabled() {
         let secret_key = match get_token_signing_key(auth) {
             Err(error) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), error)),
-            Ok(s) => s,
+            Ok(secret_key) => secret_key,
         };
         keys.push(secret_key);
     }
@@ -180,7 +214,7 @@ pub fn extract_jwt_claims(auth: &AuthCtx, u: &UserIdentity) -> Result<jwt::MapCl
     // Iterate over all keys and return with the first successful claim extraction
     let mut jwt_claims: Result<jwt::MapClaims> = Err(anyhow!("no signing key"));
     for key in &keys {
-        jwt_claims = get_claims_from_token_with_secret_with(auth, &u.credentials.session_token, key);
+        jwt_claims = get_claims_from_token_with_secret_with(auth, &identity.credentials.session_token, key);
         if jwt_claims.is_ok() {
             break;
         }

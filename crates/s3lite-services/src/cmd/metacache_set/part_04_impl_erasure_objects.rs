@@ -10,12 +10,30 @@ use rand::seq::SliceRandom;
 use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
+// The drives a set listing asks, in order, and the ones it falls back to when those disagree.
+struct ListingDisks {
+    disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    fallback_disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    listing_quorum: i32,
+}
+
+// Sends an entry to the listing results unless the listing is canceled first.
+fn deliver_entry(results: &Sender<MetaCacheEntry>, ctx: &Ctx, entry: MetaCacheEntry) -> BoxFuture<'static, ()> {
+    let results = results.clone();
+    let ctx_done = ctx.clone();
+    Box::pin(async move {
+        tokio::select! {
+            _ = ctx_done.cancelled() => {}
+            _ = results.send(entry) => {}
+        }
+    })
+}
+
 impl ErasureObjects {
     // resolveListEntry keeps the existing walk resolution and fallback eligibility.
     // Eligible latest-only disagreements are resolved at the pool merger, where a
     // current absence can replace the entire same-name group, including stale walks.
     pub(crate) fn resolve_list_entry(self: &Arc<Self>, entries: &mut MetaCacheEntries, errs: &[Option<Error>], resolver: &mut MetadataResolutionParams) -> Option<MetaCacheEntry> {
-        let er = self;
         let (entry, ok) = entries.resolve(resolver);
         if ok {
             return entry;
@@ -23,130 +41,111 @@ impl ErasureObjects {
         if resolver.requested_versions != 1 {
             return None;
         }
-        let mut valid: i32 = 0;
-        let mut entry_idx: Option<usize> = None;
-        for i in 0..entries.len() {
-            if !entries[i].is_object() {
-                continue;
-            }
-            if entries[i].xlmeta().is_err() {
-                continue;
-            }
-            valid += 1;
-            if entry_idx.is_none() {
-                entry_idx = Some(i);
-            }
-        }
-        for err in errs.iter() {
-            if err.is_some() {
-                valid += 1;
-            }
-        }
-        if entry_idx.is_none() || valid < resolver.obj_quorum {
+        let valid_indices: Vec<usize> = (0..entries.len()).filter(|&index| entries[index].is_object() && entries[index].xlmeta().is_ok()).collect();
+        let first_valid = *valid_indices.first()?;
+        let valid = (valid_indices.len() + errs.iter().filter(|err| err.is_some()).count()) as i32;
+        if valid < resolver.obj_quorum {
             return None;
         }
         // This entry exists only in the internal set-to-pool stream. Do not retain
         // an arbitrary walk snapshot or encode the pending state as metadata.
-        Some(MetaCacheEntry { name: entries[entry_idx.unwrap()].name.clone(), listing_set: Some(er.clone()), ..Default::default() })
+        Some(MetaCacheEntry { name: entries[first_valid].name.clone(), listing_set: Some(self.clone()), ..Default::default() })
     }
 
-    // Will return io.EOF if continuing would not yield more results.
-    // The caller records the terminal error before closing results.
-    // TODO(port): results is borrowed (Go chan<-); the caller drops the Sender after recording the error.
-    pub async fn list_path(self: &Arc<Self>, ctx: &Ctx, o: ListPathOptions, results: &Sender<MetaCacheEntry>) -> Result<()> {
-        let er = self;
-        o.debugf(&(color::green("listPath:") + " with options: %#v"), &[&o]);
-
-        // get prioritized non-healing disks for listing
-        let (mut disks, infos, _) = er.get_online_disks_with_healing_and_info(true).await;
-        let mut ask_disks = get_list_quorum(&o.ask_disks, er.set_drive_count as i32);
+    // Picks the prioritized non-healing drives a listing asks, and the shuffled-off remainder it falls back to.
+    async fn select_listing_disks(&self, ask_disks_setting: &str) -> ListingDisks {
+        let (mut disks, infos, _) = self.get_online_disks_with_healing_and_info(true).await;
+        let mut ask_disks = get_list_quorum(ask_disks_setting, self.set_drive_count as i32);
         if ask_disks == -1 {
-            let new_disks = get_quorum_disks(&disks, &infos, (disks.len() as i32 + 1) / 2);
-            if !new_disks.is_empty() {
-                // If we found disks signature in quorum, we proceed to list
-                // from a single drive, shuffling of the drives is subsequently.
-                disks = new_disks;
-                ask_disks = 1;
-            } else {
+            let quorum_disks = get_quorum_disks(&disks, &infos, (disks.len() as i32 + 1) / 2);
+            if quorum_disks.is_empty() {
                 // If we did not find suitable disks, perform strict quorum listing
                 // as no disk agrees on quorum anymore.
-                ask_disks = get_list_quorum("strict", er.set_drive_count as i32);
+                ask_disks = get_list_quorum("strict", self.set_drive_count as i32);
+            } else {
+                // If we found disks signature in quorum, we proceed to list
+                // from a single drive, shuffling of the drives is subsequently.
+                disks = quorum_disks;
+                ask_disks = 1;
             }
         }
 
-        let mut fallback_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
-
         // Special case: ask all disks if the drive count is 4
-        if er.set_drive_count == 4 || ask_disks > disks.len() as i32 {
+        if self.set_drive_count == 4 || ask_disks > disks.len() as i32 {
             ask_disks = disks.len() as i32; // use all available drives
         }
 
         // However many we ask, versions must exist on ~50%
         let listing_quorum = (ask_disks + 1) / 2;
 
+        let mut fallback_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
         if ask_disks > 0 && disks.len() as i32 > ask_disks {
             disks.shuffle(&mut rand::rng());
             fallback_disks = disks.split_off(ask_disks as usize);
         }
+        ListingDisks { disks, fallback_disks, listing_quorum }
+    }
 
-        // How to resolve results.
+    // How to resolve results.
+    fn listing_resolver(options: &ListPathOptions, listing_quorum: i32) -> MetadataResolutionParams {
         let mut resolver = MetadataResolutionParams {
             dir_quorum: listing_quorum,
             obj_quorum: listing_quorum,
-            bucket: o.bucket.clone(),
+            bucket: options.bucket.clone(),
             ..Default::default()
         };
 
         // Maximum versions requested for "latest" object
         // resolution on versioned buckets, this is to be only
         // used when o.Versioned is false
-        if !o.versioned {
+        if !options.versioned {
             resolver.requested_versions = 1;
         }
-        let mut limit: i32 = 0;
-        if o.limit > 0 && o.stop_disk_at_limit {
+        resolver
+    }
+
+    // How many entries each drive lists at most (0: no limit).
+    fn per_disk_limit(options: &ListPathOptions) -> i32 {
+        if options.limit > 0 && options.stop_disk_at_limit {
             // Over-read by 4 + 1 for every 16 in limit to give some space for resolver,
             // allow for truncating the list and know if we have more results.
-            limit = o.limit + 4 + (o.limit / 16);
+            return options.limit + 4 + (options.limit / 16);
         }
-        let agreed_results = results.clone();
-        let agreed_ctx = ctx.clone();
-        let partial_results = results.clone();
-        let partial_ctx = ctx.clone();
-        let er_partial = er.clone();
+        0
+    }
+
+    // Will return io.EOF if continuing would not yield more results.
+    // The caller records the terminal error before closing results.
+    // TODO(port): results is borrowed (Go chan<-); the caller drops the Sender after recording the error.
+    pub async fn list_path(self: &Arc<Self>, ctx: &Ctx, options: ListPathOptions, results: &Sender<MetaCacheEntry>) -> Result<()> {
+        options.debugf(&(color::green("listPath:") + " with options: %#v"), &[&options]);
+
+        let ListingDisks { disks, fallback_disks, listing_quorum } = self.select_listing_disks(&options.ask_disks).await;
+
+        let mut resolver = Self::listing_resolver(&options, listing_quorum);
+        let per_disk_limit = Self::per_disk_limit(&options);
+        let (agreed_results, agreed_ctx) = (results.clone(), ctx.clone());
+        let (partial_results, partial_ctx) = (results.clone(), ctx.clone());
+        let partial_set = self.clone();
         list_path_raw(ctx, ListPathRawOptions {
             disks,
             fallback_disks,
-            bucket: o.bucket.clone(),
-            path: o.base_dir.clone(),
-            recursive: o.recursive,
-            filter_prefix: o.filter_prefix.clone(),
+            bucket: options.bucket.clone(),
+            path: options.base_dir.clone(),
+            recursive: options.recursive,
+            filter_prefix: options.filter_prefix.clone(),
             min_disks: listing_quorum,
-            forward_to: o.marker.clone(),
-            per_disk_limit: limit,
+            forward_to: options.marker.clone(),
+            per_disk_limit,
             agreed: Some(Box::new(move |entry: MetaCacheEntry| -> BoxFuture<'static, ()> {
-                let results = agreed_results.clone();
-                let ctx_done = agreed_ctx.clone();
-                Box::pin(async move {
-                    tokio::select! {
-                        _ = ctx_done.cancelled() => {}
-                        _ = results.send(entry) => {}
-                    }
-                })
+                deliver_entry(&agreed_results, &agreed_ctx, entry)
             })),
             partial: Some(Box::new(move |entries: &mut MetaCacheEntries, errs: &[Option<Error>]| -> BoxFuture<'static, ()> {
                 // Results Disagree :-(
-                let entry = er_partial.resolve_list_entry(entries, errs, &mut resolver);
-                let results = partial_results.clone();
-                let ctx_done = partial_ctx.clone();
-                Box::pin(async move {
-                    if let Some(entry) = entry {
-                        tokio::select! {
-                            _ = ctx_done.cancelled() => {}
-                            _ = results.send(entry) => {}
-                        }
-                    }
-                })
+                match partial_set.resolve_list_entry(entries, errs, &mut resolver) {
+                    Some(entry) => deliver_entry(&partial_results, &partial_ctx, entry),
+                    None => Box::pin(async {}),
+                }
             })),
             ..Default::default()
         }).await
@@ -154,216 +153,210 @@ impl ErasureObjects {
 }
 
 //msgp:ignore metaCacheRPC
+// The listing record of a running listing (the metacache entry kept in step with the peer that owns it).
 // TODO(port): Go keeps `mu sync.Mutex` next to `meta *metacache`; here the mutex owns the metacache.
 pub(crate) struct MetaCacheRPC {
-    pub o: ListPathOptions,
-    pub mu: tokio::sync::Mutex<Metacache>,
-    pub rpc: MetacachePeerRef,
-    pub cancel: Ctx,
+    options: ListPathOptions,
+    metacache: tokio::sync::Mutex<Metacache>,
+    peer: MetacachePeerRef,
+    cancel: Ctx,
 }
 
 impl MetaCacheRPC {
+    pub(crate) fn new(options: ListPathOptions, metacache: Metacache, peer: MetacachePeerRef, cancel: Ctx) -> Self {
+        Self { options, metacache: tokio::sync::Mutex::new(metacache), peer, cancel }
+    }
+
     pub async fn set_err(&self, err: &str) {
-        let m = self;
-        let mut g = m.mu.lock().await;
-        let mut metadata = g.clone();
-        if metadata.status != SCAN_STATE_ERROR {
-            metadata.error = err.to_string();
-            metadata.status = SCAN_STATE_ERROR;
-        } else {
+        let mut guard = self.metacache.lock().await;
+        if guard.status == SCAN_STATE_ERROR {
             // An error is already set.
             return;
         }
-        if let Ok(updated) = m.o.update_metacache_listing(metadata.clone(), &m.rpc).await {
+        let mut metadata = guard.clone();
+        metadata.error = err.to_string();
+        metadata.status = SCAN_STATE_ERROR;
+        if let Ok(updated) = self.options.update_metacache_listing(metadata.clone(), &self.peer).await {
             metadata = updated;
         }
-        *g = metadata;
+        *guard = metadata;
     }
 
     // getErr will return an error if the listing failed.
     // The error is not type safe.
     pub(crate) async fn get_err(&self) -> Option<Error> {
-        let m = self;
-        let g = m.mu.lock().await;
-        if g.status == SCAN_STATE_ERROR {
-            return Some(anyhow!("{}", g.error));
+        let guard = self.metacache.lock().await;
+        (guard.status == SCAN_STATE_ERROR).then(|| anyhow!("{}", guard.error))
+    }
+
+    // Saves continuous updates until the context is done or the listing is over.
+    fn spawn_listing_updates(self: &Arc<Self>, ctx: Ctx) {
+        let listing = self.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
+            let mut exit = false;
+            while !exit {
+                tokio::select! {
+                    _ = ticker.tick() => {}
+                    _ = ctx.cancelled() => {
+                        exit = true;
+                    }
+                }
+                exit |= listing.push_listing_update().await;
+            }
+        });
+    }
+
+    // One round of the periodic update; true when the updates have to stop.
+    async fn push_listing_update(&self) -> bool {
+        let mut guard = self.metacache.lock().await;
+        let mut stop = false;
+        let first = self.options.update_metacache_listing(guard.clone(), &self.peer).await;
+        let updated = match first {
+            Ok(meta) if meta.last_handout.elapsed() > METACACHE_MAX_CLIENT_WAIT => {
+                stop = true;
+                self.expire_listing(meta).await
+            }
+            other => other,
+        };
+        if let Ok(meta) = updated {
+            if meta.status == SCAN_STATE_ERROR {
+                self.cancel.cancel();
+                stop = true;
+            }
+            *guard = meta;
         }
-        None
+        stop
+    }
+
+    // The client has not asked for entries for too long: records the listing as failed and stops it.
+    async fn expire_listing(&self, mut meta: Metacache) -> Result<Metacache> {
+        self.cancel.cancel();
+        meta.status = SCAN_STATE_ERROR;
+        meta.error = format!("listing canceled since time since last handout was {}s ago", meta.last_handout.elapsed().as_secs());
+        self.options.debugln(&[&(color::green("saveMetaCacheStream: ") + &meta.error)]);
+        self.options.update_metacache_listing(meta, &self.peer).await
+    }
+
+    // The writer of the blocks has finished with `written`: records a failure, or the success of the whole listing.
+    async fn conclude(&self, written: Result<()>) -> Result<()> {
+        if let Err(error) = &written {
+            self.set_err(&error.to_string()).await;
+        }
+        let mut guard = self.metacache.lock().await;
+        if !guard.error.is_empty() {
+            return written;
+        }
+        // Save success
+        guard.status = SCAN_STATE_SUCCESS;
+        if let Ok(meta) = self.options.update_metacache_listing(guard.clone(), &self.peer).await {
+            *guard = meta;
+        }
+        Ok(())
+    }
+}
+
+// Writes the blocks of a listing as objects of the set, and keeps the first block's metadata up to date.
+struct BlockSaver {
+    set: Arc<ErasureObjects>,
+    listing: Arc<MetaCacheRPC>,
+    ctx: Ctx,
+}
+
+impl BlockSaver {
+    const RETRY_DELAY: Duration = Duration::from_millis(200);
+    const MAX_TRIES: i32 = 5;
+
+    async fn save_block(&self, block: &mut MetacacheBlock) -> Result<()> {
+        let options = &self.listing.options;
+        // if the block is 0 bytes and its a first block skip it.
+        // skip only this for Transient caches.
+        if block.data.is_empty() && block.n == 0 && options.transient {
+            return Ok(());
+        }
+        options.debugln(&[&(color::green("saveMetaCacheStream:") + " saving block"), &block.n, &"to", &options.object_path(block.n)]);
+        self.put_block(block).await?;
+        if block.n == 0 {
+            return Ok(());
+        }
+        self.update_first_block_metadata(block).await
+    }
+
+    async fn put_block(&self, block: &MetacacheBlock) -> Result<()> {
+        let size = block.data.len() as i64;
+        let reader = hash::new_reader(&self.ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(block.data.clone())))), hash::Options { size, actual_size: size, ..Default::default() });
+        bug_log_if(&self.ctx, reader.as_ref().err(), &[]);
+        let mut put_reader = new_put_obj_reader(Arc::new(reader?));
+        let object_options = ObjectOptions { user_defined: block.header_kv().unwrap_or_default(), ..Default::default() };
+        let put = self.set.put_metacache_object(&self.listing.options.object_path(block.n), &mut put_reader, object_options).await;
+        if let Err(err) = put {
+            self.listing.set_err(&err.to_string()).await;
+            self.listing.cancel.cancel();
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    // Update block 0 metadata.
+    async fn update_first_block_metadata(&self, block: &MetacacheBlock) -> Result<()> {
+        let set = &self.set;
+        let mut retries: i32 = 0;
+        loop {
+            let file_info = FileInfo { metadata: block.header_kv().unwrap_or_default().into_iter().collect(), ..Default::default() };
+            let updated = set.update_object_meta_with_opts(set.sys().meta(), &self.listing.options.object_path(0), &file_info, &set.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
+            let Err(err) = updated else {
+                return Ok(());
+            };
+            if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
+                return Err(err);
+            }
+            if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_none() {
+                internal_log_if(&self.ctx, Some(&err), &[]);
+            }
+            if retries >= Self::MAX_TRIES {
+                return Err(err);
+            }
+            retries += 1;
+            tokio::time::sleep(Self::RETRY_DELAY).await;
+        }
     }
 }
 
 impl ErasureObjects {
-    pub(crate) async fn save_meta_cache_stream(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>) -> Result<()> {
-        let er = self;
-        let o = mc.o.clone();
-        o.debugf(&(color::green("saveMetaCacheStream:") + " with options: %#v"), &[&o]);
+    pub(crate) async fn save_meta_cache_stream(self: &Arc<Self>, ctx: &Ctx, listing: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>) -> Result<()> {
+        let options = &listing.options;
+        options.debugf(&(color::green("saveMetaCacheStream:") + " with options: %#v"), &[options]);
 
-        let rpc = mc.rpc.clone();
-        let cancel = mc.cancel.clone();
-        let res = er.save_meta_cache_stream_inner(ctx, mc, entries, &o, &rpc, &cancel).await;
+        let result = self.write_cache_blocks(ctx, listing, entries).await;
         // defer cancel()
-        cancel.cancel();
+        listing.cancel.cancel();
         // defer func() { ... }()
-        o.debugln(&[&(color::green("saveMetaCacheStream:") + "err:"), &format!("{:?}", res.as_ref().err())]);
-        if let Err(error) = &res
+        options.debugln(&[&(color::green("saveMetaCacheStream:") + "err:"), &format!("{:?}", result.as_ref().err())]);
+        if let Err(error) = &result
             && !s3lite_errkit::is_stream_end(error) {
-                let mc2 = mc.clone();
-                let es = error.to_string();
+                let failed_listing = listing.clone();
+                let error_text = error.to_string();
                 tokio::spawn(async move {
-                    mc2.set_err(&es).await;
+                    failed_listing.set_err(&error_text).await;
                 });
-                cancel.cancel();
+                listing.cancel.cancel();
             }
-        res
+        result
     }
 
-    pub(super) async fn save_meta_cache_stream_inner(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>, o: &ListPathOptions, rpc: &MetacachePeerRef, cancel: &Ctx) -> Result<()> {
-        let er = self;
-        // Save continuous updates
-        {
-            let mc = mc.clone();
-            let o = o.clone();
-            let rpc = rpc.clone();
-            let cancel = cancel.clone();
-            let ctx = ctx.clone();
-            tokio::spawn(async move {
-                let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
-                let mut exit = false;
-                while !exit {
-                    tokio::select! {
-                        _ = ticker.tick() => {}
-                        _ = ctx.cancelled() => {
-                            exit = true;
-                        }
-                    }
-                    let mut g = mc.mu.lock().await;
-                    let mut meta = g.clone();
-                    let mut err: Option<Error> = None;
-                    match o.update_metacache_listing(meta.clone(), &rpc).await {
-                        Ok(m) => {
-                            meta = m;
-                        }
-                        Err(e) => {
-                            meta = Metacache::default();
-                            err = Some(e);
-                        }
-                    }
-                    if err.is_none() && meta.last_handout.elapsed() > METACACHE_MAX_CLIENT_WAIT {
-                        cancel.cancel();
-                        exit = true;
-                        meta.status = SCAN_STATE_ERROR;
-                        meta.error = format!("listing canceled since time since last handout was {}s ago", meta.last_handout.elapsed().as_secs());
-                        o.debugln(&[&(color::green("saveMetaCacheStream: ") + &meta.error)]);
-                        match o.update_metacache_listing(meta.clone(), &rpc).await {
-                            Ok(m) => {
-                                meta = m;
-                                err = None;
-                            }
-                            Err(e) => {
-                                meta = Metacache::default();
-                                err = Some(e);
-                            }
-                        }
-                    }
-                    if err.is_none() {
-                        *g = meta.clone();
-                        if meta.status == SCAN_STATE_ERROR {
-                            cancel.cancel();
-                            exit = true;
-                        }
-                    }
-                }
-            });
-        }
-
-        const RETRY_DELAY: Duration = Duration::from_millis(200);
-        const MAX_TRIES: i32 = 5;
+    async fn write_cache_blocks(self: &Arc<Self>, ctx: &Ctx, listing: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>) -> Result<()> {
+        listing.spawn_listing_updates(ctx.clone());
 
         // Keep destination...
         // Write results to disk.
-        let er2 = er.clone();
-        let o2 = o.clone();
-        let mc2 = mc.clone();
-        let cancel2 = cancel.clone();
-        let ctx2 = ctx.clone();
-        let mut bw = new_metacache_block_writer(entries, Box::new(move |b: &mut MetacacheBlock| -> BoxFuture<'_, Result<()>> {
-            let er = er2.clone();
-            let o = o2.clone();
-            let mc = mc2.clone();
-            let cancel = cancel2.clone();
-            let ctx = ctx2.clone();
-            Box::pin(async move {
-                // if the block is 0 bytes and its a first block skip it.
-                // skip only this for Transient caches.
-                if b.data.is_empty() && b.n == 0 && o.transient {
-                    return Ok(());
-                }
-                o.debugln(&[&(color::green("saveMetaCacheStream:") + " saving block"), &b.n, &"to", &o.object_path(b.n)]);
-                let r = hash::new_reader(&ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(b.data.clone())))), hash::Options { size: b.data.len() as i64, actual_size: b.data.len() as i64, ..Default::default() });
-                bug_log_if(&ctx, r.as_ref().err(), &[]);
-                let r = r?;
-                let custom = b.header_kv();
-                let mut pobj = new_put_obj_reader(Arc::new(r));
-                let res = er.put_metacache_object(&o.object_path(b.n), &mut pobj, ObjectOptions {
-                    user_defined: custom.unwrap_or_default(),
-                    ..Default::default()
-                }).await;
-                if let Err(err) = res {
-                    mc.set_err(&err.to_string()).await;
-                    cancel.cancel();
-                    return Err(err);
-                }
-                if b.n == 0 {
-                    return Ok(());
-                }
-                // Update block 0 metadata.
-                let mut retries: i32 = 0;
-                loop {
-                    let meta = b.header_kv().unwrap_or_default();
-                    let mut file_info = FileInfo {
-                        metadata: HashMap::with_capacity(meta.len()),
-                        ..Default::default()
-                    };
-                    for (k, v) in meta.iter() {
-                        file_info.metadata.insert(k.clone(), v.clone());
-                    }
-                    let r = er.update_object_meta_with_opts(er.sys().meta(), &o.object_path(0), &file_info, &er.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
-                    let err = match r {
-                        Ok(()) => break,
-                        Err(e) => e,
-                    };
-                    if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() {
-                        return Err(err);
-                    } else if s3lite_errkit::find::<_, StorageError>(&err).is_some() {
-                        return Err(err);
-                    } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() {
-                    } else {
-                        internal_log_if(&ctx, Some(&err), &[]);
-                    }
-                    if retries >= MAX_TRIES {
-                        return Err(err);
-                    }
-                    retries += 1;
-                    tokio::time::sleep(RETRY_DELAY).await;
-                }
-                Ok(())
-            })
+        let saver = Arc::new(BlockSaver { set: self.clone(), listing: listing.clone(), ctx: ctx.clone() });
+        let mut block_writer = new_metacache_block_writer(entries, Box::new(move |block: &mut MetacacheBlock| -> BoxFuture<'_, Result<()>> {
+            let saver = saver.clone();
+            Box::pin(async move { saver.save_block(block).await })
         }));
 
         // Blocks while consuming entries or an error occurs.
-        let err = bw.close().await;
-        if let Err(e) = &err {
-            mc.set_err(&e.to_string()).await;
-        }
-        let mut g = mc.mu.lock().await;
-        if !g.error.is_empty() {
-            return err;
-        }
-        // Save success
-        g.status = SCAN_STATE_SUCCESS;
-        if let Ok(meta) = o.update_metacache_listing(g.clone(), rpc).await {
-            *g = meta;
-        }
-        Ok(())
+        let written = block_writer.close().await;
+        listing.conclude(written).await
     }
 }

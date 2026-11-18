@@ -13,35 +13,48 @@ pub(crate) struct IamGroupMutation {
     pub status_only: bool,
 }
 
+impl IamGroupMutation {
+    // The mutation removes its members from the previous membership.
+    fn remove_from(&self, members: &mut set::StringSet, grants: &mut HashMap<String, Timestamp>) {
+        for member in &self.members {
+            members.remove_entries(member);
+            grants.remove(member);
+        }
+    }
+
+    // The mutation adds the members the request still names, unless the previous record granted them later.
+    fn add_requested(&self, requested_group: &GroupInfo, members: &mut set::StringSet, grants: &mut HashMap<String, Timestamp>) {
+        let requested = set::create_string_set(&requested_group.members);
+        for member in &self.members {
+            if !requested.includes(member) {
+                continue;
+            }
+            let granted_at = requested_group.member_grants.get(member).cloned().unwrap_or_default();
+            if granted_at.is_before(&grants.get(member).cloned().unwrap_or_default()) {
+                continue;
+            }
+            members.add_entry(member);
+            grants.insert(member.clone(), granted_at);
+        }
+    }
+}
+
 // Merge the intended mutation with the record read under the distributed
 // revision lock, not the older cache used to prepare the request.
 pub(crate) fn merge_iam_group_mutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupInfo) {
-    let op = match ctx.value::<IamGroupMutation>() {
-        Some(op) if !(previous.deleted || previous.version == 0) => op,
+    let mutation = match ctx.value::<IamGroupMutation>() {
+        Some(mutation) if !(previous.deleted || previous.version == 0) => mutation,
         _ => return,
     };
     let mut members = set::create_string_set(&previous.members);
     let mut grants: HashMap<String, Timestamp> = previous.member_grants.clone(); // maps.Clone (nil stays empty)
-    if op.status_only {
+    if mutation.status_only {
         // Only the status changes.
-    } else if op.remove {
-        for member in op.members.iter() {
-            members.remove_entries(member);
-            grants.remove(member);
-        }
-        next.status = previous.status.clone();
     } else {
-        let requested = set::create_string_set(&next.members);
-        for member in op.members.iter() {
-            if !requested.includes(member) {
-                continue;
-            }
-            let at = next.member_grants.get(member).cloned().unwrap_or_default();
-            if at.is_before(&grants.get(member).cloned().unwrap_or_default()) {
-                continue;
-            }
-            members.add_entry(member);
-            grants.insert(member.clone(), at);
+        if mutation.remove {
+            mutation.remove_from(&mut members, &mut grants);
+        } else {
+            mutation.add_requested(next, &mut members, &mut grants);
         }
         next.status = previous.status.clone();
     }

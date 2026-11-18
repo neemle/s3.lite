@@ -65,7 +65,7 @@ pub use s3lite_types::reloc::iam::IamWatchEvent;
 /// marshalIamAny encodes a persisted IAM record (the types the stores save).
 pub fn marshal_iam_any(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
     macro_rules! enc {
-        ($($t:ty),+) => { $( if let Some(v) = item.downcast_ref::<$t>() { return Ok(gojson::to_vec(v)?); } )+ };
+        ($($t:ty),+) => { $( if let Some(record) = item.downcast_ref::<$t>() { return Ok(gojson::to_vec(record)?); } )+ };
     }
     enc!(UserIdentity, GroupInfo, MappedPolicy, PolicyDoc, IamFormat, IamRevision, serde_json::Value, String, Vec<u8>,
         HashMap<String, String>, HashMap<String, serde_json::Value>);
@@ -75,7 +75,7 @@ pub fn marshal_iam_any(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
 /// unmarshalIamAny decodes a persisted IAM record into `item` (the types the stores load).
 pub fn unmarshal_iam_any(data: &[u8], item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     macro_rules! dec {
-        ($($t:ty),+) => { $( if let Some(v) = item.downcast_mut::<$t>() { *v = serde_json::from_slice(data)?; return Ok(()); } )+ };
+        ($($t:ty),+) => { $( if let Some(record) = item.downcast_mut::<$t>() { *record = serde_json::from_slice(data)?; return Ok(()); } )+ };
     }
     dec!(UserIdentity, GroupInfo, MappedPolicy, PolicyDoc, IamFormat, IamRevision, serde_json::Value, String, Vec<u8>,
         HashMap<String, String>, HashMap<String, serde_json::Value>);
