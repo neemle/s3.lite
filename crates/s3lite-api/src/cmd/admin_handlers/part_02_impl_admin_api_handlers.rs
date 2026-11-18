@@ -38,12 +38,11 @@ impl AdminAPIHandlers {
     /// Does what the signal asks of this node: freezes or unfreezes the S3 calls, or restarts/stops the process once the
     /// reply is on its way.
     fn apply_service(&self, signal: ServiceSignal, dry_run: bool) {
-        if signal == ServiceFreeze {
-            self.app.life.freeze_services();
-        } else if signal == ServiceUnFreeze {
-            self.app.life.unfreeze_services();
-        } else if (signal == ServiceRestart || signal == ServiceStop) && !dry_run {
-            signal_after_reply(self.app, signal);
+        match signal {
+            ServiceFreeze => self.app.life.freeze_services(),
+            ServiceUnFreeze => self.app.life.unfreeze_services(),
+            ServiceRestart | ServiceStop if !dry_run => signal_after_reply(self.app, signal),
+            _ => {}
         }
     }
 }

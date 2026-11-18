@@ -5,11 +5,8 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use super::*;
 
-pub(crate) async fn get_pools_info(object_api: &Arc<dyn ObjectLayer>, ctx: &Ctx, all_disks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
-    // TODO(port): type assertion objectAPI.(*erasureServerPools)
-    let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
-        return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-    };
+pub(crate) async fn get_pools_info(object_api: &Arc<dyn ObjectLayer>, ctx: &Ctx, all_disks: &[admin_types::Disk]) -> HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> {
+    let pools = erasure_server_pools(object_api.as_ref());
     let mut pools_info: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
     for disk in all_disks.iter() {
         let sets = pools_info.entry(disk.pool_index as i64).or_default();
@@ -24,7 +21,7 @@ pub(crate) async fn get_pools_info(object_api: &Arc<dyn ObjectLayer>, ctx: &Ctx,
         }
         sets.insert(disk.set_index as i64, erasure_set);
     }
-    Ok(pools_info)
+    pools_info
 }
 
 /// The erasure set of a drive, with the object counts and the usage of its data usage cache.
@@ -32,13 +29,13 @@ async fn erasure_set_with_usage(pools: &ErasureServerPools, ctx: &Ctx, disk: &ad
     let mut erasure_set = admin_types::ErasureSetInfo { id: disk.set_index, ..Default::default() };
     let mut cache = DataUsageCache::default();
     let set = pools.server_pools[disk.pool_index as usize].sets[disk.set_index as usize].clone();
-    if let Ok(()) = cache.load(&ctx.to_token(), set, DATA_USAGE_CACHE_NAME).await {
-        let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
-        erasure_set.objects_count = data_usage_info.objects_total_count;
-        erasure_set.versions_count = data_usage_info.versions_total_count;
-        erasure_set.delete_markers_count = data_usage_info.delete_markers_total_count;
-        erasure_set.usage = data_usage_info.objects_total_size;
-    }
+    // A set that has no data usage cache yet reports no usage.
+    let _ = cache.load(&ctx.to_token(), set, DATA_USAGE_CACHE_NAME).await;
+    let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
+    erasure_set.objects_count = data_usage_info.objects_total_count;
+    erasure_set.versions_count = data_usage_info.versions_total_count;
+    erasure_set.delete_markers_count = data_usage_info.delete_markers_total_count;
+    erasure_set.usage = data_usage_info.objects_total_size;
     erasure_set
 }
 
@@ -53,7 +50,6 @@ fn ldap_status(app: &'static AppState) -> admin_types::LDAP {
         return ldap;
     }
     ldap.status = match ldap_cfg.ldap.open_connection() {
-        Err(_err) if ldap_cfg.ldap.server_addr.is_empty() => "Not Configured".to_string(),
         Err(_err) => admin_types::ITEM_OFFLINE.to_string(),
         Ok(mut ldap_conn) => {
             // Close ldap connection to avoid leaks.
@@ -132,7 +128,7 @@ impl ObjectLayerInfo {
         let mut pools = HashMap::new();
         if with_pools {
             let pools_ctx = ctx.with_timeout(OPERATION_TIMEOUT);
-            pools = get_pools_info(object_api, &pools_ctx, &all_disks).await.unwrap_or_default();
+            pools = get_pools_info(object_api, &pools_ctx, &all_disks).await;
             pools_ctx.cancel();
         }
         ObjectLayerInfo { mode: admin_types::ITEM_ONLINE, data, backend, pools }
@@ -190,22 +186,17 @@ pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bo
     }
 }
 
-pub(crate) async fn get_kubernetes_info(dctx: &Ctx) -> admin_types::KubernetesInfo {
+/// The Kubernetes version the endpoint answers (the error text when it does not answer).
+pub(crate) async fn get_kubernetes_info(dctx: &Ctx, endpoint: &str) -> admin_types::KubernetesInfo {
     let ctx = dctx.clone().child();
     let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 
     let mut ki = admin_types::KubernetesInfo::default();
 
     // TODO(port): http.NewRequestWithContext / http.Client with globalRemoteTargetTransport
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
-        Ok(client) => client,
-        Err(err) => {
-            ki.error = err.to_string();
-            return ki;
-        }
-    };
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("a client with a timeout");
 
-    let response = match client.get(KUBERNETES_VERSION_ENDPOINT).send().await {
+    let response = match client.get(endpoint).send().await {
         Ok(response) => response,
         Err(err) => {
             ki.error = err.to_string();

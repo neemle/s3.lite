@@ -65,13 +65,19 @@ impl AdminAPIHandlers {
     // SitePerfHandler -  measures network throughput between site replicated setups
     pub(crate) async fn site_perf_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        self.site_net_perf(&call, &object_api).await
+    }
+
+    /// The network test between the sites, for a caller that is allowed it.
+    pub(crate) async fn site_net_perf(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> AdminResult {
         if !self.app.repl.site_replication_sys.is_enabled() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        let _lock = self.perf_lock(&call, &object_api, "site-net-perf").await?;
+        let _lock = self.perf_lock(call, object_api, "site-net-perf").await?;
         let duration = net_perf_duration(&call.form(PEER_REST_DURATION));
-        let results = self.app.repl.site_replication_sys.netperf(duration).await.map_err(|error| call.fail(to_api_error_code(&call.ctx, error)))?;
-        ok_json_line(&call, &results)
+        // The cluster info of the site replication is always there: it is the state of this node.
+        let results = self.app.repl.site_replication_sys.netperf(duration).await.expect("the cluster info of the site replication");
+        ok_json_line(call, &results)
     }
 
     // NetperfHandler - perform mesh style network throughput test
@@ -93,19 +99,20 @@ impl AdminAPIHandlers {
 
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
 pub(crate) async fn is_allowed_rw_access(app: &'static AppState, call: &AdminCall, cred: &auth::Credentials, bucket_name: &str) -> (bool, bool) {
-    let owner = cred.access_key == app.iam.active_cred.read().access_key;
-    let allowed = async |action: policy::Action| {
-        app.iam.iam_sys.is_allowed(policy::Args {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
-            action: action,
-            bucket_name: bucket_name.to_string(),
-            condition_values: get_condition_values(&app.iam, &call.head, "", cred),
-            is_owner: owner,
-            object_name: "".to_string(),
-            claims: cred.claims.clone(),
-            ..Default::default()
-        }).await
-    };
-    (allowed(policy::GET_OBJECT_ACTION).await, allowed(policy::PUT_OBJECT_ACTION).await)
+    (is_allowed_on_bucket(app, call, cred, policy::GET_OBJECT_ACTION, bucket_name).await, is_allowed_on_bucket(app, call, cred, policy::PUT_OBJECT_ACTION, bucket_name).await)
+}
+
+/// Whether the policy allows the caller the action on the bucket.
+async fn is_allowed_on_bucket(app: &'static AppState, call: &AdminCall, cred: &auth::Credentials, action: policy::Action, bucket_name: &str) -> bool {
+    app.iam.iam_sys.is_allowed(policy::Args {
+        account_name: cred.access_key.clone(),
+        groups: cred.groups.clone(),
+        action,
+        bucket_name: bucket_name.to_string(),
+        condition_values: get_condition_values(&app.iam, &call.head, "", cred),
+        is_owner: cred.access_key == app.iam.active_cred.read().access_key,
+        object_name: "".to_string(),
+        claims: cred.claims.clone(),
+        ..Default::default()
+    }).await
 }

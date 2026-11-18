@@ -25,7 +25,7 @@ impl AdminAPIHandlers {
         if let Some(proxied) = self.proxy_to_rebalance_node(&call).await {
             return Ok(proxied);
         }
-        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().filter(|pools| pools.server_pools.len() > 1).ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
+        let pools = Some(erasure_server_pools(object_api.as_ref())).filter(|pools| pools.server_pools.len() > 1).ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
         if pools.is_decommission_running() {
             return Err(call.fail_err(&anyhow::Error::new(PoolOpError::RebalanceDecommissionAlreadyRunning)));
         }
@@ -52,10 +52,10 @@ impl AdminAPIHandlers {
         if let Some(proxied) = self.proxy_to_rebalance_node(&call).await {
             return Ok(proxied);
         }
-        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
+        let pools = erasure_server_pools(object_api.as_ref());
         match rebalance_status(&call.ctx, pools).await {
             Ok(rs) => call.ok_json(&rs),
-            Err(error) if s3lite_errkit::has(&error, &PoolOpError::RebalanceNotStarted) || s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
             Err(error) => {
                 admin_log_if(&call.ctx, &anyhow!("failed to fetch rebalance status: {}", error), &[]);
                 Err(call.fail_err(&error))
@@ -66,7 +66,7 @@ impl AdminAPIHandlers {
     // RebalanceStop - DELETE /api/v1/rebalance
     pub(crate) async fn rebalance_stop(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::REBALANCE_ADMIN_ACTION).await?;
-        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
+        let pools = erasure_server_pools(object_api.as_ref());
         // Cancel any ongoing rebalance operation
         self.app.notify.notification_sys.stop_rebalance(&call.ctx).await;
         if let Err(error) = pools.save_rebalance_stats(&GLOBAL_CONTEXT, 0, REBAL_SAVE_STOPPED_AT).await

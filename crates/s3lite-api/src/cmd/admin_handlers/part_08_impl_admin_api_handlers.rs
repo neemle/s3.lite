@@ -12,14 +12,11 @@ use super::*;
 
 /// The log kinds a client asks for with the `logType` parameter; all of them when it names none.
 pub fn console_log_kind(log_type: &str) -> admin_types::LogMask {
-    match admin_types::LogKind::from(log_type.to_uppercase()).log_mask() {
-        mask if mask.0 == 0 => admin_types::LOG_MASK_ALL,
-        mask => mask,
-    }
+    admin_types::LogKind::from(log_type.to_uppercase()).log_mask()
 }
 
 /// Converts the console log entries of this node into the lines of the stream until the context ends.
-fn spawn_console_encoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut entries: mpsc::Receiver<log::Info>, encoded_tx: mpsc::Sender<Vec<u8>>) {
+pub(crate) fn spawn_console_encoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut entries: mpsc::Receiver<log::Info>, encoded_tx: mpsc::Sender<Vec<u8>>) {
     tokio::spawn(async move {
         loop {
             let entry = tokio::select! {
@@ -32,7 +29,7 @@ fn spawn_console_encoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut
             if !entry.send_log(&node, kind) {
                 continue;
             }
-            let Some(line) = json_line(&entry) else { continue };
+            let line = json_line(&entry).expect("a log entry is plain data");
             tokio::select! {
                 () = ctx.cancelled() => return,
                 _ = encoded_tx.send(line) => {}

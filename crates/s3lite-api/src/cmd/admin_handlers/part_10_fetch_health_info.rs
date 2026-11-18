@@ -27,15 +27,15 @@ static POOL_ARGUMENT: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"([^\s^{]*)(\{\d+...\d+\})?([^\s^{^/]*)(/[^\s^{]*)(\{\d+...\d+\})?([^\s]*)").unwrap());
 
 /// What the health report shows instead of the hosts, when the request asks for the `strict` anonymization.
-struct ReportAnonymizer {
-    strict: bool,
-    hosts: HostAnonymizer,
-    distributed: bool,
-    local_node_name: String,
+pub(crate) struct ReportAnonymizer {
+    pub strict: bool,
+    pub hosts: HostAnonymizer,
+    pub distributed: bool,
+    pub local_node_name: String,
 }
 
 impl ReportAnonymizer {
-    fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
+    pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
         ReportAnonymizer {
             strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
             hosts: HostAnonymizer::of_deployment(app),
@@ -46,7 +46,7 @@ impl ReportAnonymizer {
 
     // anonAddr - Anonymizes hosts in given input string
     // (only if the anonymize param is set to strict).
-    fn address(&self, address: &str) -> String {
+    pub(crate) fn address(&self, address: &str) -> String {
         if !self.strict {
             return address.to_string();
         }
@@ -73,7 +73,7 @@ impl ReportAnonymizer {
         self.node(info);
     }
 
-    fn cmd_line(&self, cmd_line: &str) -> String {
+    pub(crate) fn cmd_line(&self, cmd_line: &str) -> String {
         if !self.strict {
             return cmd_line.to_string();
         }
@@ -121,7 +121,7 @@ impl ReportAnonymizer {
         drives.iter().map(|drive| admin_types::Disk { endpoint: self.address(&drive.endpoint), ..drive.clone() }).collect()
     }
 
-    fn server(&self, server: &admin_types::ServerProperties) -> admin_types::ServerInfo {
+    pub(crate) fn server(&self, server: &admin_types::ServerProperties) -> admin_types::ServerInfo {
         admin_types::ServerInfo {
             state: server.state.clone(),
             endpoint: self.address(&server.endpoint),
@@ -155,21 +155,23 @@ impl ReportAnonymizer {
 
 /// The gathering of the health report: a section at a time, this node and its peers, and the report written to the
 /// stream every time it has grown.
-struct HealthCollector {
-    app: &'static AppState,
-    ctx: Ctx,
-    object_api: Arc<dyn ObjectLayer>,
-    query: url::Values,
-    anonymizer: ReportAnonymizer,
+pub(crate) struct HealthCollector {
+    pub app: &'static AppState,
+    pub ctx: Ctx,
+    pub object_api: Arc<dyn ObjectLayer>,
+    pub query: url::Values,
+    pub anonymizer: ReportAnonymizer,
     // Snapshot of the node name so no (non-Send) lock guard is held across await points.
-    local_node_name: String,
-    info: admin_types::HealthInfo,
-    stream: mpsc::Sender<admin_types::HealthInfo>,
+    pub local_node_name: String,
+    pub info: admin_types::HealthInfo,
+    pub stream: mpsc::Sender<admin_types::HealthInfo>,
+    /// Where the Kubernetes version is asked, when the server runs in a pod.
+    pub kubernetes: Option<String>,
 }
 
 impl HealthCollector {
     /// Gathers what the query asks for and writes the report to the stream; the stream closes when this ends.
-    async fn run(mut self) {
+    pub(crate) async fn run(mut self) {
         // Write first message with only version and deployment id populated
         self.publish().await;
         self.hardware_sections().await;
@@ -208,8 +210,8 @@ impl HealthCollector {
 
     // getAndWritePlatformInfo
     async fn platform_info(&mut self) {
-        if is_kubernetes() {
-            self.info.sys.kubernetes_info = get_kubernetes_info(&self.ctx).await;
+        if let Some(endpoint) = self.kubernetes.clone() {
+            self.info.sys.kubernetes_info = get_kubernetes_info(&self.ctx, &endpoint).await;
             self.publish().await;
         }
     }
@@ -391,6 +393,7 @@ pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_
         local_node_name: app.rt.local_node_name.read().clone(),
         info,
         stream,
+        kubernetes: is_kubernetes().then_some(KUBERNETES_VERSION_ENDPOINT.to_string()),
     };
     tokio::spawn(collector.run());
 }

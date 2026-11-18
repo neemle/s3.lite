@@ -45,10 +45,7 @@ impl AdminAPIHandlers {
     // ClearConfigHistoryKVHandler - DELETE /api/v1/config/history/{restoreId} (`all` clears the whole history)
     pub(crate) async fn clear_config_history_kv_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let restore_id = call.form("restoreId");
-        if restore_id.is_empty() {
-            return Err(call.fail(ERR_INVALID_REQUEST));
-        }
+        let restore_id = call.var("restoreId");
         if restore_id != "all" {
             del_server_config_history(&call.ctx, &*object_api, &restore_id).await.map_err(|error| call.fail_err(&error))?;
             return call.ok();
@@ -64,10 +61,7 @@ impl AdminAPIHandlers {
     // given KV id.
     pub(crate) async fn restore_config_history_kv_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let restore_id = call.form("restoreId");
-        if restore_id.is_empty() {
-            return Err(call.fail(ERR_INVALID_REQUEST));
-        }
+        let restore_id = call.var("restoreId");
         let kv_bytes = read_server_config_history(&AuthCtx::of(self.app), &call.ctx, &*object_api, &restore_id).await.map_err(|error| call.fail_err(&error))?;
         let mut config = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         config.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;

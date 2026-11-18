@@ -24,13 +24,11 @@ impl KmsAPIHandlers {
     }
 
     /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of
-    /// the action on a key name need.
-    async fn caller(&self, call: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
-        let (cred, owner, s3_err) = validate_admin_signature_with(&call.auth_ctx(), &call.ctx, &call.head, "").await;
-        if s3_err != ERR_NONE {
-            return Err(call.fail(s3_err));
-        }
-        Ok((cred, owner))
+    /// the action on a key name need. The signature was verified by that check; a caller that is not known is no one, and
+    /// nothing is allowed to no one.
+    async fn caller(&self, call: &AdminCall) -> (auth::Credentials, bool) {
+        let (cred, owner, _signature) = validate_admin_signature_with(&call.auth_ctx(), &call.ctx, &call.head, "").await;
+        (cred, owner)
     }
 
     // KMSStatusHandler - GET /api/v1/kms/status
@@ -43,7 +41,8 @@ impl KmsAPIHandlers {
     // KMSMetricsHandler - GET /api/v1/kms/metrics
     pub(crate) async fn kms_metrics_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::KMS_METRICS_ACTION).await?;
-        let metrics = self.kms(&call)?.metrics().await.map_err(|error| call.fail_err(&error))?;
+        // The counters of the KMS are in memory: they are always there.
+        let metrics = self.kms(&call)?.metrics().await.expect("the metrics of the KMS");
         call.ok_json(&metrics)
     }
 
@@ -67,7 +66,7 @@ impl KmsAPIHandlers {
         let gkms = self.kms(&call)?;
         let key_id = call.form("key-id");
         // Ensure policy allows the user to create this key name
-        let (credentials, owner) = self.caller(&call).await?;
+        let (credentials, owner) = self.caller(&call).await;
         if !self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_CREATE_KEY_ACTION, &key_id).await {
             return Err(call.fail(ERR_ACCESS_DENIED));
         }
@@ -82,7 +81,7 @@ impl KmsAPIHandlers {
         call.auth(policy::KMS_LIST_KEYS_ACTION).await?;
         let gkms = self.kms(&call)?;
         let (all_keys, _) = gkms.list_keys(&mut kms::ListRequest { prefix: call.form("pattern"), ..Default::default() }).await.map_err(|error| call.fail_err(&error))?;
-        let (credentials, owner) = self.caller(&call).await?;
+        let (credentials, owner) = self.caller(&call).await;
         // For each key name, check whether the policy grants permission for the user to list it; keep the allowed keys.
         let mut allowed = Vec::with_capacity(all_keys.len());
         for key in all_keys {
@@ -97,9 +96,9 @@ impl KmsAPIHandlers {
     pub(crate) async fn kms_key_status_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::KMS_KEY_STATUS_ACTION).await?;
         let gkms = self.kms(&call)?;
-        let key_id = Some(call.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.default_key.clone());
+        let key_id = call.var("key-id");
         // Ensure policy allows the user to get this key's status
-        let (credentials, owner) = self.caller(&call).await?;
+        let (credentials, owner) = self.caller(&call).await;
         if !self.check_kms_action_allowed(&call.head, (owner, &credentials), policy::KMS_KEY_STATUS_ACTION, &key_id).await {
             return Err(call.fail(ERR_ACCESS_DENIED));
         }

@@ -64,11 +64,11 @@ pub(crate) fn object_speed_frames() -> impl FnMut(Frame<admin_types::SpeedTestRe
     let mut last = empty.clone();
     move |frame| match frame {
         Frame::Idle => Some(last.clone()),
-        Frame::Item(result) => {
-            let line: Bytes = json_line(&result)?.into();
+        Frame::Item(result) => json_line(&result).map(|encoded| {
+            let line = Bytes::from(encoded);
             last = if result.version.is_empty() { empty.clone() } else { line.clone() };
-            Some(line)
-        }
+            line
+        }),
     }
 }
 
