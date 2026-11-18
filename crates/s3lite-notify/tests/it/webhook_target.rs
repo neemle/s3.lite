@@ -1,7 +1,9 @@
 //! The webhook target against an in-process HTTP server: request shape, authorization header forms, status handling,
 //! offline detection, address defaults and the persistent queue (save while offline, replay, send from store).
 use crate::common::{clean, dead_addr, ev, is_not_connected, server, wait_for, Server, TempDir};
+use s3lite_bucket_rules::internal::event::{Event, StoreExtension, TargetID};
 use s3lite_kernel::domain::kernel::net as xnet;
+use s3lite_logger::internal::store::{self, Store};
 use s3lite_notify::internal::event::target::{self, WebhookArgs, WebhookTarget};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -137,12 +139,32 @@ async fn with_a_queue_directory_save_only_stores_and_the_replay_delivers() {
     t.Close().unwrap();
 }
 
+/// A target with a queue store but without the background replay task that `NewWebhookTarget` starts: the test drives
+/// `SendFromStore` by hand, and a replay racing it for the same event file deletes it between the test's read and delete.
+fn target_with_store_and_no_replay(url: &str, queue_dir: &str) -> Arc<WebhookTarget> {
+    let store = store::NewQueueStore::<Event>(queue_dir, 0, StoreExtension);
+    store.Open().unwrap();
+    let cancel = CancellationToken::new();
+    Arc::new(WebhookTarget {
+        initOnce: Default::default(),
+        id: TargetID { ID: "1".to_string(), Name: "webhook".to_string() },
+        args: args(url),
+        transport: None,
+        httpClient: Default::default(),
+        store: Some(Arc::new(store)),
+        loggerOnce: quiet(),
+        cancel: cancel.clone(),
+        cancelCh: cancel,
+        addr: xnet::ParseHTTPURL(url).unwrap().Host,
+    })
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stored_event_survives_a_failing_endpoint_and_goes_out_when_it_recovers() {
     let _e = clean();
     let dir = TempDir::new("webhook-recover");
     let srv = server(500);
-    let t = target_for(&srv.url, |a| a.QueueDir = dir.path());
+    let t = target_with_store_and_no_replay(&srv.url, &dir.path());
     t.Save(ev("b", "late")).unwrap();
     let key = t.Store().unwrap().List().pop().unwrap();
     let err = t.SendFromStore(key.clone()).unwrap_err().to_string();
