@@ -1,0 +1,79 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-s2",
+ "gate": 100,
+ "lines": {
+  "covered": 939,
+  "total": 939,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 120,
+  "total": 120,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 1375,
+  "total": 1375,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 284,
+  "total": 284,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-s2/src/block.rs": {
+   "lines": [87, 87],
+   "functions": [9, 9],
+   "regions": [153, 153],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-s2/src/decoder.rs": {
+   "lines": [114, 114],
+   "functions": [11, 11],
+   "regions": [146, 146],
+   "branches": [42, 42]
+  },
+  "crates/s3lite-s2/src/encoder.rs": {
+   "lines": [181, 181],
+   "functions": [20, 20],
+   "regions": [350, 350],
+   "branches": [70, 70]
+  },
+  "crates/s3lite-s2/src/format.rs": {
+   "lines": [60, 60],
+   "functions": [13, 13],
+   "regions": [77, 77],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-s2/src/index.rs": {
+   "lines": [222, 222],
+   "functions": [24, 24],
+   "regions": [291, 291],
+   "branches": [78, 78]
+  },
+  "crates/s3lite-s2/src/reader.rs": {
+   "lines": [96, 96],
+   "functions": [15, 15],
+   "regions": [126, 126],
+   "branches": [16, 16]
+  },
+  "crates/s3lite-s2/src/writer.rs": {
+   "lines": [179, 179],
+   "functions": [28, 28],
+   "regions": [232, 232],
+   "branches": [40, 40]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP=1 --branch)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}
