@@ -1,0 +1,228 @@
+//! What the identity calls answer when the IAM cannot do its part: a node whose IAM did not finish its start, a node that lost
+//! the drives that hold the IAM documents, and documents that cannot be read.
+use super::identity_world::*;
+use super::server::TestServer;
+use crate::cmd::rest_kit::ZipBuf;
+use crate::cmd::*;
+use s3lite_time::Timestamp;
+use serde_json::json;
+use std::sync::Arc;
+
+/// A zip of IAM documents (file name and content).
+fn zip_of(files: &[(&str, String)]) -> Vec<u8> {
+    let mut zip = ZipBuf::new();
+    for (file, document) in files {
+        zip.add(&path_join(&[IAM_ASSETS_DIR, file]), 0o600, Timestamp::now(), document.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap()
+}
+
+/// The IAM of the server starts over and is not loaded: it refuses everything that needs its documents.
+fn iam_not_ready(server: &TestServer) {
+    *server.app.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(server.app))));
+}
+
+/// Three of the four drives go away: nothing can be written, nor read from the drives.
+async fn lose_drives(server: &TestServer) {
+    let drives: Vec<String> = server.app.infra.drives.snapshot().into_iter().flatten().map(|drive| drive.endpoint().path.clone()).collect();
+    for drive in drives.iter().take(3) {
+        std::fs::remove_dir_all(drive).unwrap();
+    }
+    // the node notices the loss when it lists its buckets
+    for _ in 0..100 {
+        if server.get("/api/v1/account").await.status != 200 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the node did not notice that it lost its drives");
+}
+
+/// The files of the IAM documents on the drives that match the path below `config/iam`, made unreadable.
+fn corrupt_documents(server: &TestServer, document: &str) {
+    for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
+        let file = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config/iam").join(document).join("xl.meta");
+        assert!(file.exists(), "no document {}", file.display());
+        std::fs::write(file, b"garbage").unwrap();
+    }
+}
+
+struct Call {
+    method: &'static str,
+    path: &'static str,
+    body: &'static str,
+}
+
+const fn call(method: &'static str, path: &'static str, body: &'static str) -> Call {
+    Call { method, path, body }
+}
+
+/// Calls of the identity handlers, each with a request that is valid on a server that is up.
+fn iam_calls() -> Vec<Call> {
+    vec![
+        call("GET", "/api/v1/users?bucket=photos", ""),
+        call("GET", "/api/v1/users", ""),
+        call("GET", "/api/v1/users/alice", ""),
+        call("PUT", "/api/v1/users/zed", r#"{"secretKey":"zed-secret-123","status":"enabled"}"#),
+        call("DELETE", "/api/v1/users/alice", ""),
+        call("PUT", "/api/v1/users/alice/status?status=disabled", ""),
+        call("GET", "/api/v1/groups", ""),
+        call("GET", "/api/v1/groups/devs", ""),
+        call("PUT", "/api/v1/groups/devs/members", r#"{"members":["alice"]}"#),
+        call("PUT", "/api/v1/groups/devs/members", r#"{"members":["alice"],"isRemove":true}"#),
+        call("PUT", "/api/v1/groups/devs/status?status=disabled", ""),
+        call("GET", "/api/v1/policies", ""),
+        call("GET", "/api/v1/policies?bucket=photos", ""),
+        call("GET", "/api/v1/policies/readonly", ""),
+        call("PUT", "/api/v1/policies/zzz", READ_POLICY),
+        call("DELETE", "/api/v1/policies/readonly", ""),
+        call("GET", "/api/v1/policy-mappings", ""),
+        call("PUT", "/api/v1/policy-mappings?policyName=readonly&userOrGroup=bob&isGroup=false", ""),
+        call("PUT", "/api/v1/policy-mappings?policyName=readonly&userOrGroup=devs&isGroup=true", ""),
+        call("POST", "/api/v1/policy-mappings/attach", r#"{"policies":["readonly"],"user":"bob"}"#),
+        call("POST", "/api/v1/policy-mappings/detach", r#"{"policies":["readwrite"],"user":"alice"}"#),
+        call("PUT", "/api/v1/service-accounts", "{}"),
+        call("PUT", "/api/v1/service-accounts", r#"{"targetUser":"alice"}"#),
+        call("GET", "/api/v1/service-accounts", ""),
+        call("GET", "/api/v1/service-accounts?user=alice", ""),
+        call("GET", "/api/v1/temporary-accounts/nokey", ""),
+        call("GET", "/api/v1/access-keys?listType=all", ""),
+        call("GET", "/api/v1/access-keys?listType=all&all=true", ""),
+        call("GET", "/api/v1/access-keys?listType=all&users=alice", ""),
+        call("DELETE", "/api/v1/tokens/builtin?user=alice&fullRevoke=true", ""),
+        call("GET", "/api/v1/ldap/policy-mappings", ""),
+        call("GET", "/api/v1/ldap/access-keys?userDN=alice", ""),
+        call("GET", "/api/v1/ldap/access-keys?listType=all", ""),
+        call("GET", "/api/v1/iam/export", ""),
+    ]
+}
+
+/// The status of a call on a node whose IAM is not loaded: it asks to try again, but for the calls that the documents of the
+/// IAM do not decide (an unknown user, an empty list, the LDAP configuration, the export that names its file).
+fn not_ready_status(call: &Call) -> u16 {
+    match (call.method, call.path, call.body) {
+        ("PUT", "/api/v1/service-accounts", r#"{"targetUser":"alice"}"#) => 404,
+        ("GET", "/api/v1/access-keys?listType=all" | "/api/v1/access-keys?listType=all&users=alice", _) => 200,
+        ("GET", "/api/v1/ldap/access-keys?userDN=alice" | "/api/v1/ldap/access-keys?listType=all" | "/api/v1/iam/export", _) => 500,
+        _ => 503,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_whose_iam_is_not_loaded_asks_to_try_again() {
+    let server = start_with_users("failures-not-ready").await;
+    server.make_bucket("photos").await;
+    iam_not_ready(&server);
+    let mut calls = iam_calls();
+    calls.push(call("DELETE", "/api/v1/service-accounts/nokey", ""));
+    let mut wrong = Vec::new();
+    for call in calls {
+        let reply = server.send(server.call(call.method, call.path).body(call.body)).await;
+        let expected = not_ready_status(&call);
+        let asks_to_retry = reply.text().contains("Server not initialized");
+        let names_the_file = expected == 500 && reply.text().contains("error exporting iam-assets/policies.json");
+        if reply.status != expected || (expected == 503 || names_the_file) != asks_to_retry {
+            wrong.push(format!("{} {} {}: {} {:.150}", call.method, call.path, call.body, reply.status, reply.text()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Calls that change the IAM documents, each with a request that is valid on a server that is up (a service account is made
+/// for the key `{account}`).
+const IAM_WRITES: [(&str, &str, &str); 12] = [
+    ("PUT", "/api/v1/users/zed", r#"{"secretKey":"zed-secret-123","status":"enabled"}"#),
+    ("DELETE", "/api/v1/users/bob", ""),
+    ("PUT", "/api/v1/users/bob/status?status=disabled", ""),
+    ("PUT", "/api/v1/groups/devs/members", r#"{"members":["bob"]}"#),
+    ("PUT", "/api/v1/groups/devs/members", r#"{"members":["alice"],"isRemove":true}"#),
+    ("PUT", "/api/v1/groups/devs/status?status=disabled", ""),
+    ("PUT", "/api/v1/service-accounts", "{}"),
+    ("POST", "/api/v1/service-accounts/{account}", r#"{"newName":"x"}"#),
+    ("DELETE", "/api/v1/service-accounts/{account}", ""),
+    ("DELETE", "/api/v1/policies/adminonly", ""),
+    ("PUT", "/api/v1/policy-mappings?policyName=readonly&userOrGroup=bob&isGroup=false", ""),
+    ("POST", "/api/v1/policy-mappings/attach", r#"{"policies":["readonly"],"user":"bob"}"#),
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_lost_its_drives_does_not_claim_a_change_of_the_identity_documents() {
+    let mut wrong = Vec::new();
+    for (method, path, body) in IAM_WRITES {
+        let server = start_with_users("failures-lost").await;
+        server.put("/api/v1/groups/devs/members", r#"{"members":["alice"]}"#).await;
+        let account = service_account(&server, &Who::user("alice"), json!({})).await;
+        lose_drives(&server).await;
+        let reply = server.send(server.call(method, &path.replace("{account}", &account.access_key)).body(body)).await;
+        if reply.status < 400 {
+            wrong.push(format!("{method} {path} {body}: {} {:.150}", reply.status, reply.text()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_lost_its_drives_cannot_list_the_buckets_of_an_account() {
+    let server = start_with_users("failures-lost-read").await;
+    lose_drives(&server).await;
+    assert_eq!(server.get("/api/v1/account").await.status, 503, "the buckets are listed from the drives");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_that_the_iam_cannot_store_reports_or_refuses_by_the_kind_of_document() {
+    let server = start_with_users("failures-import").await;
+    let account = service_account(&server, &Who::user("alice"), json!({})).await;
+    lose_drives(&server).await;
+    let service = |access_key: &str| format!(r#"{{"{access_key}":{{"parent":"alice","accessKey":"{access_key}","secretKey":"alice-key-secret-1"}}}}"#);
+    let refused = [
+        ("a policy", (ALL_POLICIES_FILE, json!({"zzz": serde_json::from_str::<serde_json::Value>(READ_POLICY).unwrap()}).to_string())),
+        ("the removal of a policy", (ALL_POLICIES_FILE, r#"{"readonly":{}}"#.to_string())),
+        ("a service account that exists", (ALL_SVC_ACCTS_FILE, service(&account.access_key))),
+    ];
+    for (what, file) in refused {
+        let imported = server.put("/api/v1/iam/import", zip_of(&[file])).await;
+        assert_eq!(imported.status, 500, "{what}: {}", imported.text());
+    }
+    let reported = [
+        ("users", (ALL_USERS_FILE, r#"{"zed":{"secretKey":"zed-secret-123","status":"enabled"}}"#.to_string()), "users"),
+        ("groups", (ALL_GROUPS_FILE, r#"{"ops":{"members":["alice"],"status":"enabled"}}"#.to_string()), "groups"),
+        ("service accounts", (ALL_SVC_ACCTS_FILE, service("newservice1")), "serviceAccounts"),
+        ("user policies", (USER_POLICY_MAPPINGS_FILE, r#"{"bob":{"version":0,"policy":"readonly"}}"#.to_string()), "userPolicies"),
+        ("group policies", (GROUP_POLICY_MAPPINGS_FILE, r#"{"devs":{"version":0,"policy":"readonly"}}"#.to_string()), "groupPolicies"),
+        ("sts policies", (STS_USER_POLICY_MAPPINGS_FILE, r#"{"someone":{"version":0,"policy":"readonly"}}"#.to_string()), "stsPolicies"),
+    ];
+    for (what, file, failed) in reported {
+        let imported = server.put("/api/v1/iam/import", zip_of(&[file])).await;
+        assert_eq!(imported.status, 200, "{what}: {}", imported.text());
+        assert_eq!(imported.json()["failed"][failed].as_array().map(Vec::len), Some(1), "{what}: {}", imported.text());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_cannot_replace_a_service_account_whose_document_cannot_be_read() {
+    let server = start_with_users("failures-import-service").await;
+    let account = service_account(&server, &Who::user("alice"), json!({})).await;
+    corrupt_documents(&server, &format!("service-accounts/{}/identity.json", account.access_key));
+    let files = [(ALL_SVC_ACCTS_FILE, format!(r#"{{"{0}":{{"parent":"alice","accessKey":"{0}","secretKey":"alice-key-secret-1"}}}}"#, account.access_key))];
+    let imported = server.put("/api/v1/iam/import", zip_of(&files)).await;
+    assert_eq!(imported.status, 500, "{}", imported.text());
+    assert!(imported.text().contains("svcaccts.json"), "{}", imported.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_of_mappings_refuses_a_temporary_user_and_a_state_of_the_iam_it_cannot_read() {
+    let server = start_with_users("failures-import-mappings").await;
+    let temp = assume_role(&server, &Who::user("alice"), None).await;
+    let mapping = |name: &str| format!(r#"{{"{name}":{{"version":0,"policy":"readonly"}}}}"#);
+    for file in [USER_POLICY_MAPPINGS_FILE, STS_USER_POLICY_MAPPINGS_FILE] {
+        let imported = server.put("/api/v1/iam/import", zip_of(&[(file, mapping(&temp.access_key))])).await;
+        assert_eq!(imported.status, 500, "{file}: {}", imported.text());
+    }
+    let group = server.put("/api/v1/iam/import", zip_of(&[(GROUP_POLICY_MAPPINGS_FILE, mapping("devs"))])).await;
+    assert_eq!(group.status, 200, "a group has no temporary credentials to refuse: {}", group.text());
+    let sts = server.put("/api/v1/iam/import", zip_of(&[(STS_USER_POLICY_MAPPINGS_FILE, mapping("someone"))])).await;
+    assert_eq!(sts.json()["added"]["stsPolicies"], json!([{"someone": ["readonly"]}]), "{}", sts.text());
+    iam_not_ready(&server);
+    let unready = server.put("/api/v1/iam/import", zip_of(&[(USER_POLICY_MAPPINGS_FILE, mapping("bob"))])).await;
+    assert_eq!(unready.status, 500, "{}", unready.text());
+}

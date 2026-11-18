@@ -1,5 +1,6 @@
 //! Handlers of the admin REST API and the internode servers driven through the router of a server that runs in the test
 //! process (`server::TestServer`): real object layer on temporary drives, signed requests, replies as a caller sees them.
+mod account_info_flows;
 mod admin_units;
 mod bootstrap_config;
 mod bootstrap_peers;
@@ -11,6 +12,7 @@ mod federation;
 mod grid_dial;
 mod guarded_storage;
 mod health_probes;
+mod iam_failures;
 mod iam_refusals;
 mod identity_details;
 mod identity_matrix;
