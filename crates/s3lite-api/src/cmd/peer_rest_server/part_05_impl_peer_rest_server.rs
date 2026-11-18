@@ -21,13 +21,6 @@ async fn send_log_line(entry: &log::Info, mask: isize, buffer: &mut Vec<u8>, out
     out.send(grid::new_bytes_with_copy_of(Some(buffer))).await.is_ok()
 }
 
-/// Reads the tier configuration again; a failure is logged, the old configuration stays.
-pub(crate) async fn reload_tier_config(app: &AppState, obj_api: &dyn ObjectLayer) {
-    if let Err(err) = app.tiers.tier_config_mgr.reload(&Ctx::background(), obj_api).await {
-        peers_log_if(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
-    }
-}
-
 impl PeerRESTServer {
 
     pub(crate) async fn load_transition_tier_config_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {

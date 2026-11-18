@@ -3,7 +3,6 @@
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
 use crate::cmd::*;
-use crate::prelude::*;
 use axum::body::Body;
 use bytes::Bytes;
 use s3lite_ctx::Ctx;

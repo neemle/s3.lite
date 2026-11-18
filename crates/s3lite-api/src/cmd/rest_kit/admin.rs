@@ -13,7 +13,7 @@ use crate::internal::auth;
 use crate::internal::logger;
 use crate::prelude::*;
 use axum::body::Body;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

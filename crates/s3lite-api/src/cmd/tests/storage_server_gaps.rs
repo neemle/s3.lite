@@ -2,7 +2,6 @@
 //! gone, a scan that is refused, a rename of data that succeeds, the reader of a request body and the flags of a request.
 use super::server::TestServer;
 use crate::cmd::*;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StoragePath;
 use s3lite_types::reloc::usage_cache::DataUsageCache;

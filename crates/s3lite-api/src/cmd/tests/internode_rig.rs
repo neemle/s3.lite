@@ -89,7 +89,7 @@ impl Rig {
         *app.iam.node_auth_token.write() = node.internode_token();
         let address = format!("127.0.0.1:{}", free_port());
         let grid_host = format!("http://{address}");
-        let peer_name = (1..).map(|number| format!("http://192.0.2.{number}:9000")).find(|name| dials(name, &grid_host)).expect("a name of a peer that dials");
+        let peer_name = (1..).map(|number| format!("http://192.0.2.{number}:9000")).filter(|name| name != UNREACHABLE_HOST).find(|name| dials(name, &grid_host)).expect("a name of a peer that dials");
         let ctx = Ctx::background();
         for (route_path, store) in [(grid::ROUTE_PATH, &app.infra.grid), (grid::ROUTE_LOCK_PATH, &app.infra.lock_grid)] {
             store.store(Some(grid::new_manager(ctx.clone(), options(app, (&grid_host, &peer_name), route_path)).expect("the grid of the node")));

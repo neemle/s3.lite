@@ -2,7 +2,6 @@
 //! writes volumes, files and object metadata, lists and walks directories and scans a drive.
 use super::internode_rig::Rig;
 use crate::cmd::*;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};
 use s3lite_types::reloc::erasure::WalkDirOptions;

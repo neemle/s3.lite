@@ -106,12 +106,8 @@ impl PeerRESTServer {
             self.app.buckets.bucket_metadata_sys.set(&bucket_name, metadata.clone());
 
             // A reloaded record always holds both configs (a bucket without them has the empty ones).
-            for notification_config in &metadata.notification_config {
-                self.app.notify.event_notifier.add_rules_map(&bucket_name, notification_config.to_rules_map());
-            }
-            for targets in &metadata.bucket_target_config {
-                self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, Some(targets));
-            }
+            metadata.notification_config.iter().for_each(|notification_config| self.app.notify.event_notifier.add_rules_map(&bucket_name, notification_config.to_rules_map()));
+            metadata.bucket_target_config.iter().for_each(|targets| self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, Some(targets)));
             Ok(())
         };
         no_payload(result.await)
@@ -132,6 +128,13 @@ impl PeerRESTServer {
         (cache, None)
     }
 
+}
+
+/// Reads the tier configuration again; a failure is logged, the old configuration stays.
+pub(crate) async fn reload_tier_config(app: &AppState, obj_api: &dyn ObjectLayer) {
+    if let Err(err) = app.tiers.tier_config_mgr.reload(&Ctx::background(), obj_api).await {
+        peers_log_if(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
+    }
 }
 
 // The faulty drives of this node that still have calls waiting, by endpoint. A faulty drive fails its disk info with

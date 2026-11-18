@@ -375,7 +375,7 @@ fn what_a_zip_sink_and_a_shared_buffer_take_is_what_the_archive_and_the_stream_h
     sink.write_all(b"ab").unwrap();
     sink.flush().unwrap();
     assert_eq!(shared.lock().unwrap().as_slice(), b"ab");
-    let mut buffer = crate::cmd::peer_rest_server::SharedBuf::default();
+    let mut buffer = crate::cmd::peer_rest_server::MrfBuffer::default();
     buffer.write_all(b"cd").unwrap();
     buffer.flush().unwrap();
     assert_eq!(buffer.take(), b"cd");

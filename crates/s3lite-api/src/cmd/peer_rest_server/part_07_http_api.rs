@@ -11,7 +11,6 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use futures::future::{BoxFuture, FutureExt};
 use http::StatusCode;
-use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use s3lite_time::Timestamp;
 use std::sync::atomic::Ordering;
@@ -28,9 +27,9 @@ type Handler = fn(Arc<PeerRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
 
 /// `std::io::Write` into a buffer that a task drains between two writes.
 #[derive(Clone, Default)]
-pub(crate) struct SharedBuf(Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) struct MrfBuffer(Arc<std::sync::Mutex<Vec<u8>>>);
 
-impl std::io::Write for SharedBuf {
+impl std::io::Write for MrfBuffer {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend_from_slice(bytes);
         Ok(bytes.len())
@@ -41,7 +40,7 @@ impl std::io::Write for SharedBuf {
     }
 }
 
-impl SharedBuf {
+impl MrfBuffer {
     pub(crate) fn take(&self) -> Vec<u8> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
@@ -190,7 +189,7 @@ const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
 /// Encodes the entries of the MRF backlog as gob and feeds the chunks to the body of the reply. One encoder serves the
 /// whole stream: it sends every type definition once.
 pub(crate) async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
-    let buffer = SharedBuf::default();
+    let buffer = MrfBuffer::default();
     let mut encoder = gob::new_encoder(buffer.clone());
     while let Some(entry) = mrf.recv().await {
         encoder.encode_value(&entry).expect("a replication MRF entry encodes as gob into a buffer");

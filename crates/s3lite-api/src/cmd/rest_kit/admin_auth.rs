@@ -24,9 +24,7 @@ impl AdminCall {
             return Err(self.fail(error));
         }
         // The context of a handler call always carries the request info.
-        for info in logger::get_req_info(&self.ctx) {
-            info.set_bucket_name(bucket.to_string());
-        }
+        logger::get_req_info(&self.ctx).iter().for_each(|info| info.set_bucket_name(bucket.to_string()));
         let error = authorize_head_with(&self.auth_ctx(), &self.ctx, &self.head, action).await;
         if error != ERR_NONE {
             return Err(self.fail(error));

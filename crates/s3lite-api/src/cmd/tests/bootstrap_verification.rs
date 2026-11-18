@@ -53,10 +53,12 @@ fn a_node_that_waits_says_how_many_peers_it_needs_and_what_it_found() {
 fn a_report_that_is_cut_short_is_refused_wherever_it_is_cut() {
     for (cut, what) in [
         (&b"\x81"[..], "a field without its name"),
+        (&b"\x81\xa8Cmd"[..], "a field name that is cut"),
         (&b"\x81\xa7Unknown"[..], "an unknown field without its value"),
         (&b"\x81\xa8CmdLines\x91\x01"[..], "a command line that is no string"),
         (&b"\x81\xa8MinioEnv\x01"[..], "an environment that is no map"),
-        (&b"\x81\xa8MinioEnv\x81\x01"[..], "an environment name that is no string"),
+        (&b"\x81\xa8MinioEnv\x81"[..], "an environment name that is missing"),
+        (&b"\x81\xa8MinioEnv\x81\xa3ab"[..], "an environment name that is cut"),
     ] {
         assert!(ServerSystemConfig::default().unmarshal_msg(cut).is_err(), "{what}");
     }
