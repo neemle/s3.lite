@@ -70,7 +70,7 @@ impl<'a> Signing<'a> {
     }
 
     /// No key pair (or an anonymous signer): the request is sent unsigned.
-    pub fn isAnonymous(&self) -> bool {
+    pub(crate) fn isAnonymous(&self) -> bool {
         let c = self.creds;
         c.AccessKeyID == "" || c.SecretAccessKey == "" || c.SignerType.IsAnonymous()
     }
@@ -136,7 +136,7 @@ impl ClientInner {
         self.endpointURL.Scheme == "https"
     }
 
-    pub fn maxRetries(&self) -> i32 {
+    pub(crate) fn maxRetries(&self) -> i32 {
         if self.opts.MaxRetries > 0 {
             self.opts.MaxRetries
         } else {
@@ -224,7 +224,7 @@ impl ClientInner {
         (self.makeURL(&host, &path, &meta.query), req.headers)
     }
 
-    pub fn makeURL(&self, host: &str, path: &str, query: &[(String, String)]) -> String {
+    pub(crate) fn makeURL(&self, host: &str, path: &str, query: &[(String, String)]) -> String {
         let mut u = format!("{}://{}{}", self.endpointURL.Scheme, host, path);
         if !query.is_empty() {
             u.push('?');
@@ -255,7 +255,7 @@ impl ClientInner {
     // ---- region -----------------------------------------------------------------------------
 
     /// Region used for signing a bucket level request (cached lookup, like S3 client getBucketLocation).
-    pub async fn bucketRegion(&self, bucket: &str) -> Result<String> {
+    pub(crate) async fn bucketRegion(&self, bucket: &str) -> Result<String> {
         if self.opts.Region != "" {
             return Ok(self.opts.Region.clone());
         }
@@ -286,7 +286,7 @@ impl ClientInner {
     }
 
     /// Cached / derived region without any network access.
-    pub fn bucketRegionCached(&self, bucket: &str) -> String {
+    pub(crate) fn bucketRegionCached(&self, bucket: &str) -> String {
         if self.opts.Region != "" {
             return self.opts.Region.clone();
         }
@@ -330,7 +330,7 @@ impl ClientInner {
         self.dispatch(rb).await
     }
 
-    pub fn requestBuilder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
+    pub(crate) fn requestBuilder(&self, method: &str, url: &str, headers: &[(String, String)]) -> Result<reqwest::RequestBuilder> {
         let m = reqwest::Method::from_bytes(method.as_bytes())?;
         if std::env::var_os("S3LITE_S3CLIENT_TRACE").is_some() {
             eprintln!("s3client> {method} {url}");
@@ -450,7 +450,7 @@ impl ClientInner {
     }
 
     /// Streaming PUT (single attempt, no retry): sends `size` bytes read from `reader`.
-    pub async fn executeStream<R: tokio::io::AsyncRead + Unpin + Send>(&self, meta: ReqMeta, reader: &mut R, size: i64) -> Result<reqwest::Response> {
+    pub(crate) async fn executeStream<R: tokio::io::AsyncRead + Unpin + Send>(&self, meta: ReqMeta, reader: &mut R, size: i64) -> Result<reqwest::Response> {
         let region = self.signingRegion(&meta).await?;
         let creds = self.opts.Creds.Get()?;
         let sg = Signing::new(&region, &creds);
@@ -738,7 +738,7 @@ impl ReqMeta {
     }
 
     /// `q` when `cond` holds.
-    pub fn qIf(self, cond: bool, k: &str, v: &str) -> ReqMeta {
+    pub(crate) fn qIf(self, cond: bool, k: &str, v: &str) -> ReqMeta {
         if cond { self.q(k, v) } else { self }
     }
 
@@ -751,17 +751,17 @@ impl ReqMeta {
     }
 
     /// `h` when `cond` holds.
-    pub fn hIf(self, cond: bool, k: &str, v: &str) -> ReqMeta {
+    pub(crate) fn hIf(self, cond: bool, k: &str, v: &str) -> ReqMeta {
         if cond { self.h(k, v) } else { self }
     }
 
     /// Sets a header to an RFC 3339 time unless the time is the zero time.
-    pub fn hTime(self, k: &str, t: &Timestamp) -> ReqMeta {
+    pub(crate) fn hTime(self, k: &str, t: &Timestamp) -> ReqMeta {
         self.hIf(!t.is_zero(), k, &formatRFC3339Nano(t))
     }
 
     /// Adds the encryption headers of a server side encryption descriptor (no replacement of earlier headers).
-    pub fn withSse(mut self, sse: &Option<super::pkg::encrypt::ServerSide>) -> ReqMeta {
+    pub(crate) fn withSse(mut self, sse: &Option<super::pkg::encrypt::ServerSide>) -> ReqMeta {
         if let Some(sse) = sse {
             sse.MarshalTo(|k, v| self.headers.push((k.to_string(), v.to_string())));
         }
@@ -769,14 +769,14 @@ impl ReqMeta {
     }
 
     /// Sets an XML (or other small) body with its MD5 and SHA256.
-    pub fn xmlBody(mut self, body: Vec<u8>) -> ReqMeta {
+    pub(crate) fn xmlBody(mut self, body: Vec<u8>) -> ReqMeta {
         self.md5 = s3utils::SumMD5Base64(&body);
         self.sha256 = s3utils::SumSHA256Hex(&body);
         self.body = Bytes::from(body);
         self
     }
 
-    pub fn headerMap(mut self, h: &HashMap<String, Vec<String>>) -> ReqMeta {
+    pub(crate) fn headerMap(mut self, h: &HashMap<String, Vec<String>>) -> ReqMeta {
         let mut keys: Vec<&String> = h.keys().collect();
         keys.sort();
         for k in keys {

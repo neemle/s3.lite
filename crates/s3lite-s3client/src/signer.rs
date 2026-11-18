@@ -8,12 +8,12 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
 pub const signV4Algorithm: &str = "AWS4-HMAC-SHA256";
-pub const iso8601DateFormat: &str = "%Y%m%dT%H%M%SZ";
-pub const yyyymmdd: &str = "%Y%m%d";
+pub(crate) const iso8601DateFormat: &str = "%Y%m%dT%H%M%SZ";
+pub(crate) const yyyymmdd: &str = "%Y%m%d";
 pub const unsignedPayload: &str = "UNSIGNED-PAYLOAD";
 pub const unsignedPayloadTrailer: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
-pub const streamingSignAlgorithm: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
-pub const streamingPayloadHdr: &str = "AWS4-HMAC-SHA256-PAYLOAD";
+pub(crate) const streamingSignAlgorithm: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
+pub(crate) const streamingPayloadHdr: &str = "AWS4-HMAC-SHA256-PAYLOAD";
 pub const streamingEncoding: &str = "aws-chunked";
 pub const emptySHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
@@ -174,7 +174,7 @@ pub fn signV4(req: &mut SignRequest, accessKeyID: &str, secretAccessKey: &str, s
 }
 
 /// SignV4 for any service (`s3`, `sts`, ...).
-pub fn signV4With(req: &mut SignRequest, p: &SignParams<'_>, serviceType: &str, payloadHash: &str, t: Timestamp) {
+pub(crate) fn signV4With(req: &mut SignRequest, p: &SignParams<'_>, serviceType: &str, payloadHash: &str, t: Timestamp) {
     if p.isAnonymous() {
         return;
     }

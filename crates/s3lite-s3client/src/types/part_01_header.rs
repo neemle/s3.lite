@@ -13,16 +13,15 @@ pub use crate::header::Header;
 /// DefaultMaxRetry is the maximum number of attempts of a client that sets no `MaxRetries` (Go: the package
 /// variable `MaxRetry`, which the server lowered to 1 for the whole process; here the server passes `NoRetries`
 /// in the options of every client it creates).
-pub const DefaultMaxRetry: i32 = 10;
+pub(crate) const DefaultMaxRetry: i32 = 10;
 
 /// NoRetries is the `MaxRetries` of a client whose operations shall be performed only once.
 pub const NoRetries: i32 = 1;
 
-pub const absMinPartSize: i64 = 1024 * 1024 * 5;
+pub(crate) const absMinPartSize: i64 = 1024 * 1024 * 5;
 pub const minPartSize: i64 = 1024 * 1024 * 16;
 pub const maxPartsCount: i64 = 10000;
 pub const maxPartSize: i64 = 1024 * 1024 * 1024 * 5;
-pub const maxSinglePutObjectSize: i64 = 1024 * 1024 * 1024 * 5;
 pub const maxMultipartPutObjectSize: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 
 // ---------------------------------------------------------------------------------------------
@@ -42,13 +41,13 @@ pub const BucketLookupPath: BucketLookupType = BucketLookupType(2);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub struct ChecksumType(pub u32);
 
-pub const checksumFullObject: u32 = 16;
-pub const checksumSHA256: u32 = 1;
-pub const checksumSHA1: u32 = 2;
-pub const checksumCRC32: u32 = 4;
-pub const checksumCRC32C: u32 = 8;
-pub const checksumCRC64NVME: u32 = 32;
-pub const checksumMask: u32 = 1 | 2 | 4 | 8 | 32;
+pub(crate) const checksumFullObject: u32 = 16;
+pub(crate) const checksumSHA256: u32 = 1;
+pub(crate) const checksumSHA1: u32 = 2;
+pub(crate) const checksumCRC32: u32 = 4;
+pub(crate) const checksumCRC32C: u32 = 8;
+pub(crate) const checksumCRC64NVME: u32 = 32;
+pub(crate) const checksumMask: u32 = 1 | 2 | 4 | 8 | 32;
 
 /// ChecksumNone indicates no checksum.
 pub const ChecksumNone: ChecksumType = ChecksumType(0);
@@ -165,8 +164,6 @@ impl From<&str> for RetentionMode {
 #[serde(transparent)]
 pub struct LegalHoldStatus(pub String);
 
-pub const LegalHoldEnabled: &str = "ON";
-pub const LegalHoldDisabled: &str = "OFF";
 
 impl LegalHoldStatus {
     pub fn IsValid(&self) -> bool {

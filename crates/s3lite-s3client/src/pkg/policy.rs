@@ -102,10 +102,10 @@ impl<'de> Deserialize<'de> for User {
 }
 
 // ConditionKeyMap - map of condition key and the set of its values.
-pub type ConditionKeyMap = HashMap<String, StringSet>;
+pub(crate) type ConditionKeyMap = HashMap<String, StringSet>;
 
 // ConditionMap - map of condition and its key map.
-pub type ConditionMap = HashMap<String, ConditionKeyMap>;
+pub(crate) type ConditionMap = HashMap<String, ConditionKeyMap>;
 
 // Statement - s3.lite policy statement
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

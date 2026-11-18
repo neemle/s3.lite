@@ -235,7 +235,7 @@ pub struct WebIdentityToken {
     pub Expiry: i64,
 }
 
-pub type WebIdentityTokenFn = Box<dyn Fn() -> Result<WebIdentityToken> + Send + Sync>;
+pub(crate) type WebIdentityTokenFn = Box<dyn Fn() -> Result<WebIdentityToken> + Send + Sync>;
 
 pub struct STSWebIdentity {
     pub Client: (),
@@ -319,7 +319,7 @@ pub struct ClientGrantsToken {
     pub Expiry: i64,
 }
 
-pub type ClientGrantsTokenFn = Box<dyn Fn() -> Result<ClientGrantsToken> + Send + Sync>;
+pub(crate) type ClientGrantsTokenFn = Box<dyn Fn() -> Result<ClientGrantsToken> + Send + Sync>;
 
 pub struct STSClientGrants {
     pub STSEndpoint: String,
