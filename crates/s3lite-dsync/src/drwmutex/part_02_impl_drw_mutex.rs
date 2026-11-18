@@ -35,7 +35,6 @@ struct BackgroundRelease {
     clnt: Arc<Dsync>,
     rest_clnts: Vec<Option<Arc<dyn NetLocker>>>,
     rel: ReleaseTarget,
-    rng: Arc<LockedRandSource>,
     retry_min: Duration,
     started: tokio::time::Instant,
 }
@@ -44,10 +43,7 @@ impl BackgroundRelease {
     // Releases `locks` until enough lockers let go or the unlock call timeout passed.
     async fn run(&self, ctx: &CancellationToken, mut locks: Vec<String>) {
         while !release_all(ctx, &self.clnt, &mut locks, &self.rest_clnts, &self.rel).await {
-            let f: f64 = {
-                let mut rng = &*self.rng;
-                rng.random::<f64>()
-            };
+            let f: f64 = rand::rng().random();
             tokio::time::sleep(Duration::from_nanos((f * self.retry_min.as_nanos() as f64) as u64)).await;
             // If we have been waiting for more than the force unlock timeout, return
             // Remotes will have canceled due to the missing refreshes anyway.
@@ -151,9 +147,8 @@ impl DRWMutex {
             return opts.retry_interval;
         }
         *attempt += 1;
-        let mut rng = &*self.rng;
-        let f = &*LOCK_RETRY_BACK_OFF;
-        f(&mut rng, *attempt)
+        let back_off = &*LOCK_RETRY_BACK_OFF;
+        back_off(&mut rand::rng(), *attempt)
     }
 
     // The lockers that granted the lock are recorded, and the lock is refreshed continuously from now on.
@@ -282,7 +277,6 @@ impl DRWMutex {
             clnt: self.clnt.clone(),
             rel: ReleaseTarget { owner, is_read_lock, names: self.names.clone(), tolerance },
             rest_clnts,
-            rng: self.rng.clone(),
             retry_min: self.lock_retry_min_interval,
             started: tokio::time::Instant::now(), // tokio clock: follows a paused test clock
         };

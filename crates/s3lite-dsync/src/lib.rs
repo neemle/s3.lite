@@ -27,7 +27,7 @@
 //!   always writes all keys (MessagePack maps, byte compatible with the Go build).
 //! * Helpers that the building blocks are made of and that stay public: [`lock`], [`refreshLock`],
 //!   [`forceUnlock`], [`releaseAll`], [`sendRelease`], [`checkQuorumLocked`], [`checkFailedUnlocks`],
-//!   [`WithTimeout`]/[`CancelFunc`] (Go `context.WithTimeout`), [`backoffWait`], [`lockedRandSource`], [`log`] /
+//!   [`WithTimeout`]/[`CancelFunc`] (Go `context.WithTimeout`), [`backoffWait`], [`log`] /
 //!   [`logTo`].
 //!
 //! # Semantics
@@ -68,8 +68,6 @@ pub use lock_args::*;
 mod lock_args_gen;
 #[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
 pub use lock_args_gen::*;
-mod locked_rand;
-pub use locked_rand::*;
 mod locker;
 pub use locker::*;
 mod utils;

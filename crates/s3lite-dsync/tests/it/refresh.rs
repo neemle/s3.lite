@@ -58,6 +58,18 @@ async fn losing_the_quorum_force_unlocks_everywhere_and_calls_back_once() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_lost_lock_is_cleaned_up_even_when_nobody_asked_to_be_told() {
+    let ls = lockers(3);
+    let a = mutex(&dsync_of(&ls), &["r"]);
+    assert!(a.get_lock(token(), None, LockOwner { id: "a", source: "s" }, within(300)).await);
+    ls[0].forget("a");
+    ls[1].forget("a");
+    advance(11).await;
+    assert!(ls.iter().all(|l| l.calls("ForceUnlock") == 1), "every locker got a force unlock");
+    assert_eq!(ls[2].holders("r"), 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn losing_a_minority_keeps_the_lock() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);

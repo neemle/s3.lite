@@ -3,65 +3,59 @@
  "crate": "s3lite-dsync",
  "gate": null,
  "lines": {
-  "covered": 738,
-  "total": 738,
+  "covered": 504,
+  "total": 504,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 59,
-  "total": 59,
+  "covered": 71,
+  "total": 71,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 310,
-  "total": 311,
-  "percent": 99.6785,
-  "uncovered": 1
+  "covered": 644,
+  "total": 644,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 96,
+  "total": 96,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-dsync/src/drwmutex/part_01_cancel_func.rs": {
-   "lines": [72, 72],
-   "functions": [15, 15],
-   "regions": [31, 31],
-   "branches": [0, 0]
+   "lines": [65, 65],
+   "functions": [14, 14],
+   "regions": [68, 68],
+   "branches": [4, 4]
   },
   "crates/s3lite-dsync/src/drwmutex/part_02_impl_drw_mutex.rs": {
-   "lines": [306, 306],
-   "functions": [21, 21],
-   "regions": [109, 110],
-   "branches": [0, 0]
+   "lines": [197, 197],
+   "functions": [31, 31],
+   "regions": [274, 274],
+   "branches": [36, 36]
   },
   "crates/s3lite-dsync/src/drwmutex/part_03_refresh_lock.rs": {
-   "lines": [310, 310],
-   "functions": [14, 14],
-   "regions": [155, 155],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-dsync/src/locked_rand.rs": {
-   "lines": [30, 30],
-   "functions": [7, 7],
-   "regions": [7, 7],
-   "branches": [0, 0]
+   "lines": [223, 223],
+   "functions": [24, 24],
+   "regions": [283, 283],
+   "branches": [52, 52]
   },
   "crates/s3lite-dsync/src/utils.rs": {
-   "lines": [20, 20],
+   "lines": [19, 19],
    "functions": [2, 2],
-   "regions": [8, 8],
-   "branches": [0, 0]
+   "regions": [19, 19],
+   "branches": [4, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "tool": "cargo-llvm-cov 0.9.1 (rustc 1.100, --branch)",
  "mode": "pkg",
- "measured": "2026-11-15"
+ "measured": "2026-11-18"
 }

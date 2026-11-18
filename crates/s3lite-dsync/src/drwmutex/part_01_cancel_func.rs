@@ -129,7 +129,6 @@ pub(crate) struct DRWMutexState {
 // A DRWMutex is a distributed mutual exclusion lock.
 pub struct DRWMutex {
     pub names: Vec<String>,
-    pub(super) rng: Arc<LockedRandSource>,
     pub(super) state: PMutex<DRWMutexState>, // Mutex to prevent multiple simultaneous locks from this node
     pub(super) clnt: Arc<Dsync>,
     pub(super) refresh_interval: Duration,
@@ -158,10 +157,6 @@ pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
     let mut names = names;
     let (rest_clnts, _) = (clnt.get_lockers)();
     names.sort();
-    let nanos = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos() as i64)
-        .unwrap_or(0);
     DRWMutex {
         state: PMutex::new(DRWMutexState {
             write_locks: vec![String::new(); rest_clnts.len()],
@@ -170,7 +165,6 @@ pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
         }),
         names: names,
         clnt,
-        rng: Arc::new(LockedRandSource::new(nanos)),
         refresh_interval: DRW_MUTEX_REFRESH_INTERVAL,
         lock_retry_min_interval: *LOCK_RETRY_MIN_INTERVAL,
     }
