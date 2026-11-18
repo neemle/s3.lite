@@ -89,6 +89,14 @@ async fn parts_that_cannot_be_sized_are_refused_before_a_check_or_a_verify() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_part_is_not_renamed_under_a_parent_outside_the_volume() {
+    let (_server, storage) = guarded("refuse-part-parent").await;
+    let rename = RenameMove { src: path("fine"), dst: path("fine2") };
+    let result = storage.rename_part(&Ctx::background(), rename, Vec::new(), BAD.to_string()).await;
+    assert!(refused_as(result, &StorageError::FileAccessDenied));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_walk_and_a_scan_of_a_path_outside_the_volume_are_refused() {
     let (_server, storage) = guarded("refuse-walk").await;
     let ctx = Ctx::background();

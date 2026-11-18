@@ -1,0 +1,41 @@
+//! The report of a node to its peers at start-up: what it leaves out, the checksum of its binary and what it says while it waits.
+use crate::cmd::*;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+
+#[test]
+fn a_variable_that_may_differ_between_the_nodes_is_left_out_of_the_report() {
+    // SAFETY: the names are only read by the reports of the tests of this module and of bootstrap_config, which set the same value.
+    unsafe { std::env::set_var("S3LITE_OPTS", "private") };
+    unsafe { std::env::set_var("S3LITE_KE_BOOT_PROBE", "probe") };
+    let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::standard(), MetaPrefix::Upstream);
+    assert!(!report.srv_env.keys().any(|name| name.ends_with("_OPTS")), "{:?}", report.srv_env.keys());
+    assert!(report.srv_env.keys().any(|name| name.ends_with("KE_BOOT_PROBE")), "a variable that is compared is reported");
+}
+
+#[test]
+fn the_checksum_of_a_file_is_its_md5_and_a_file_that_cannot_be_read_has_32_zeros() {
+    let directory = std::env::temp_dir().join(format!("s3lite-checksum-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("binary");
+    std::fs::write(&file, b"abc").unwrap();
+    assert_eq!(binary_checksum_of(&file), "900150983cd24fb0d6963f7d28e17f72");
+    let zeros = "0".repeat(32);
+    assert_eq!(binary_checksum_of(&directory.join("missing")), zeros, "a file that is not there");
+    assert_eq!(binary_checksum_of(&directory), zeros, "a directory is opened but cannot be read");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_node_that_waits_says_how_many_peers_it_needs_and_what_it_found() {
+    let mut findings = VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() };
+    assert_eq!(waiting_messages(2, &findings), ["Waiting for at least 2 remote servers with valid configuration to be online"]);
+    findings.offline_endpoints.push(anyhow::anyhow!("a:9000 is unreachable"));
+    findings.incorrect_configs.push(anyhow::anyhow!("b:9000 has incorrect configuration"));
+    let messages = waiting_messages(2, &findings);
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[1], "Following servers are currently offline or unreachable [a:9000 is unreachable]");
+    assert_eq!(messages[2], "Following servers have mismatching configuration [b:9000 has incorrect configuration]");
+    findings.offline_endpoints.clear();
+    assert_eq!(waiting_messages(2, &findings).len(), 2, "only the mismatch is added");
+}

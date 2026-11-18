@@ -4,19 +4,19 @@ use crate::cmd::*;
 use crate::internal::grid;
 use crate::internal::logger;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Once};
 use tokio::sync::mpsc;
 
-static EXITS: AtomicI32 = AtomicI32::new(0);
+thread_local! {
+    /// The fatal reports of the thread: a test counts the ones it made itself, whatever the other tests report meanwhile.
+    static EXITS: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
 
-/// A fatal report ends the process; here it is counted instead.
-fn count_exits() -> i32 {
+/// A fatal report ends the process; here it is counted instead (the count of the calling thread).
+pub(super) fn count_exits() -> i32 {
     static HOOK: Once = Once::new();
-    HOOK.call_once(|| *logger::EXIT_FUNC.write() = Arc::new(|_| {
-        EXITS.fetch_add(1, Ordering::SeqCst);
-    }));
-    EXITS.load(Ordering::SeqCst)
+    HOOK.call_once(|| *logger::EXIT_FUNC.write() = Arc::new(|_| EXITS.with(|exits| exits.set(exits.get() + 1))));
+    EXITS.with(std::cell::Cell::get)
 }
 
 fn drive_endpoint() -> Endpoint {
@@ -103,7 +103,11 @@ fn a_drive_error_ends_the_process_at_start_up_only() {
         log_fatal_errs(&anyhow::Error::new(kind), &endpoint, false);
     }
     log_fatal_errs(&anyhow!("something unexpected"), &endpoint, false);
-    assert_eq!(count_exits() - before, 3, "only a wrong backend, an unsupported drive and a drive that is no directory end the process after the start-up");
+    let host_only = Endpoint { url: s3lite_urlkit::URL { host: "node1:9000".to_string(), ..Default::default() }, is_local: true, ..Default::default() };
+    for kind in [StorageError::UnsupportedDisk, StorageError::DiskNotDir, StorageError::DiskAccessDenied] {
+        log_fatal_errs(&anyhow::Error::new(kind), &host_only, false);
+    }
+    assert_eq!(count_exits() - before, 3 + 2, "only a wrong backend, an unsupported drive and a drive that is no directory end the process after the start-up");
 
     let before = count_exits();
     for kind in kinds {

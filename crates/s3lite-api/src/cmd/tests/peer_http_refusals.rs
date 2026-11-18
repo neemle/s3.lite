@@ -59,6 +59,31 @@ impl Calls {
     }
 }
 
+/// Every call of the peer server with the keys of its query it cannot go without.
+const CALLS: [(&str, &[&str]); 10] = [
+    (PEER_REST_METHOD_HEALTH, &[]),
+    (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO]),
+    (PEER_REST_METHOD_COMMIT_BINARY, &[]),
+    (PEER_REST_METHOD_GET_REPLICATION_MRF, &[PEER_REST_BUCKET]),
+    (PEER_REST_METHOD_START_PROFILING, &[PEER_REST_PROFILER]),
+    (PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[]),
+    (PEER_REST_METHOD_SPEED_TEST, &[]),
+    (PEER_REST_METHOD_DRIVE_SPEED_TEST, &[]),
+    (PEER_REST_METHOD_NETPERF, &[]),
+    (PEER_REST_METHOD_DEV_NULL, &[]),
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_call_of_a_peer_is_served_without_a_valid_token() {
+    let calls = Calls::of_unstarted_node();
+    for (call, keys) in CALLS {
+        let query: Vec<String> = keys.iter().map(|key| format!("{key}=x")).collect();
+        let bare = http::Request::builder().method("POST").uri(format!("{PEER_REST_PATH}{call}?{}", query.join("&"))).body(Body::empty()).unwrap();
+        let response = calls.router.clone().oneshot(bare).await.unwrap();
+        assert_eq!(response.status(), 403, "{call}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_speed_tests_of_a_node_that_has_not_started_are_refused() {
     let calls = Calls::of_unstarted_node();

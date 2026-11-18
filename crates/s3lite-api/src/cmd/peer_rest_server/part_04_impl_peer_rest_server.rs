@@ -207,9 +207,7 @@ impl PeerRESTServer {
             Ok(start_rebalance) => start_rebalance,
             Err(err) => return grid::new_remote_err(Some(&anyhow::Error::from(err))),
         };
-        if let Err(err) = pools_of(&object_api).load_rebalance_meta(&Ctx::background()).await {
-            return grid::new_remote_err(Some(&err));
-        }
+        pools_of(&object_api).load_rebalance_meta(&Ctx::background()).await.expect("loading the rebalance record never fails: one that cannot be read is logged");
         if start_rebalance {
             Self::start_rebalance_in_background(object_api.clone());
         }

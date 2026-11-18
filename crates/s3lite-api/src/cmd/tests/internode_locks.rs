@@ -42,13 +42,15 @@ async fn a_lock_request_for_too_many_resources_is_answered_with_the_error() {
     assert!(answer.err.contains("more than"), "{}", answer.err);
 }
 
-/// Two drives of this node and one drive on each of the node the peer reaches and a host nobody serves.
+/// Two drives of this node, two on the node the peer reaches, one on a host nobody serves and one on a host the grid does not know.
 fn pools_with(rig: &Rig) -> EndpointServerPools {
     let arguments = vec![
         "http://127.0.0.1:9000/tmp/s3lite-boot-d1".to_string(),
         "http://127.0.0.1:9000/tmp/s3lite-boot-d2".to_string(),
-        format!("http://{}/data", rig.address()),
+        format!("http://{}/data1", rig.address()),
+        format!("http://{}/data2", rig.address()),
         format!("{UNREACHABLE_HOST}/data"),
+        "http://192.0.2.77:9000/data".to_string(),
     ];
     let layout = PoolDisksLayout { cmdline: arguments.join(" "), layout: vec![arguments] };
     create_server_endpoints("127.0.0.1:9000", &[layout], false, &EndpointCtx::default()).expect("endpoints").0
@@ -60,6 +62,8 @@ fn unstarted_node() -> &'static AppState {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_has_not_started_checks_its_configuration_against_a_peer() {
+    // SAFETY: the same value as the other tests of the reports of a node set, so that the compared environment does not move.
+    unsafe { std::env::set_var("S3LITE_KE_BOOT_PROBE", "probe") };
     let rig = Rig::start("internode-bootstrap").await;
     let pools = pools_with(&rig);
     *rig.node.app.rt.endpoints.write() = pools.clone();
