@@ -79,6 +79,10 @@ fn token_bridge_both_ways() {
     assert_eq!(ctx.err(), Some(CtxError::Canceled));
     let owned = Ctx::from(CancellationToken::new());
     assert!(!owned.is_cancelled());
+    let by_reference = CancellationToken::from(&owned);
+    let by_value: CancellationToken = owned.clone().into();
+    owned.cancel();
+    assert!(by_reference.is_cancelled() && by_value.is_cancelled());
 }
 
 #[test]

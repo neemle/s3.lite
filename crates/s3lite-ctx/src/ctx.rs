@@ -46,6 +46,18 @@ impl From<&CancellationToken> for Ctx {
     }
 }
 
+impl From<&Ctx> for CancellationToken {
+    fn from(ctx: &Ctx) -> CancellationToken {
+        ctx.to_token()
+    }
+}
+
+impl From<Ctx> for CancellationToken {
+    fn from(ctx: Ctx) -> CancellationToken {
+        ctx.to_token()
+    }
+}
+
 impl Ctx {
     /// A context that is never cancelled by anyone but its own holders.
     pub fn background() -> Ctx {

@@ -3,20 +3,20 @@
  "crate": "s3lite-ctx",
  "gate": 100,
  "lines": {
-  "covered": 193,
-  "total": 193,
+  "covered": 199,
+  "total": 199,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 46,
-  "total": 46,
+  "covered": 48,
+  "total": 48,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 213,
-  "total": 213,
+  "covered": 219,
+  "total": 219,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-ctx/src/ctx.rs": {
-   "lines": [141, 141],
-   "functions": [34, 34],
-   "regions": [153, 153],
+   "lines": [147, 147],
+   "functions": [36, 36],
+   "regions": [159, 159],
    "branches": [18, 18]
   },
   "crates/s3lite-ctx/src/error.rs": {
