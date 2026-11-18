@@ -48,12 +48,8 @@ impl XmlUnmarshaler for ExpirationDays {
 }
 
 impl XmlMarshaler for ExpirationDays {
-    /// MarshalXML encodes number of days to expire if it is non-zero and
-    /// encodes empty string otherwise
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
-        if self.0 == 0 {
-            return Ok(());
-        }
+    /// MarshalXML encodes the number of days; the caller leaves the element out when it is zero.
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         encoder.encode_element(&self.0, start_element)
     }
 }
@@ -81,9 +77,8 @@ impl ExpirationDate {
 
 impl XmlUnmarshaler for ExpirationDate {
     /// UnmarshalXML parses date from Expiration and validates date format
-    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
-        let mut date_str = String::new();
-        decoder.decode_element(&mut date_str, start_element)?;
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
+        let date_str = decoder.element_text();
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
@@ -107,9 +102,9 @@ impl XmlUnmarshaler for ExpirationDate {
 impl XmlMarshaler for ExpirationDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         if self.is_zero() {
-            return Ok(());
+            return;
         }
         encoder.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
@@ -129,14 +124,9 @@ impl std::ops::Deref for ExpireDeleteMarker {
         &self.boolean
     }
 }
-impl std::ops::DerefMut for ExpireDeleteMarker {
-    fn deref_mut(&mut self) -> &mut Boolean {
-        &mut self.boolean
-    }
-}
 
 impl XmlMarshaler for ExpireDeleteMarker {
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         self.boolean.marshal_xml(encoder, start_element)
     }
 }
@@ -178,9 +168,9 @@ pub struct Expiration {
 
 impl XmlMarshaler for Boolean {
     /// MarshalXML encodes delete marker boolean into an XML form.
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         if !self.set {
-            return Ok(());
+            return;
         }
         encoder.encode_element(&self.val, start_element)
     }
@@ -199,18 +189,18 @@ impl XmlUnmarshaler for Boolean {
 
 impl XmlMarshaler for Expiration {
     /// MarshalXML encodes expiration field into an XML form.
-    fn marshal_xml(&self, enc: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, enc: &mut XmlEncoder, start_element: XmlStartElement) {
         if !self.set {
-            return Ok(());
+            return;
         }
         // type expirationWrapper Expiration ; enc.EncodeElement(expirationWrapper(e), startElement)
-        enc.encode_start(&start_element)?;
+        enc.encode_start(&start_element);
         if self.days.0 != 0 {
-            enc.encode_element(&self.days, xml_start("Days"))?;
+            enc.encode_element(&self.days, xml_start("Days"));
         }
-        enc.encode_element(&self.date, xml_start("Date"))?;
-        enc.encode_element(&self.delete_marker, xml_start("ExpiredObjectDeleteMarker"))?;
-        enc.encode_element(&self.delete_all, xml_start("ExpiredObjectAllVersions"))?;
+        enc.encode_element(&self.date, xml_start("Date"));
+        enc.encode_element(&self.delete_marker, xml_start("ExpiredObjectDeleteMarker"));
+        enc.encode_element(&self.delete_all, xml_start("ExpiredObjectAllVersions"));
         enc.encode_end(&start_element.name)
     }
 }

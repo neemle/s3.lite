@@ -65,9 +65,12 @@ impl NtpClock {
         } else {
             format!("{}:123", self.server)
         };
-        let remote = address.to_socket_addrs()?.next().context(format!("ntp: cannot resolve {}", self.server))?;
-        let socket = UdpSocket::bind(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
-        socket.set_read_timeout(Some(self.timeout)).and(socket.set_write_timeout(Some(self.timeout)))?;
+        let remote = address
+            .to_socket_addrs()
+            .map_err(anyhow::Error::from)
+            .and_then(|mut addresses| addresses.next().context(format!("ntp: cannot resolve {}", self.server)))?;
+        let socket = UdpSocket::bind(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
+            .and_then(|socket| socket.set_read_timeout(Some(self.timeout)).and(socket.set_write_timeout(Some(self.timeout))).map(|()| socket))?;
         Ok((socket, remote))
     }
 

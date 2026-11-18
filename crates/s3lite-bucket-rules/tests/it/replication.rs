@@ -31,7 +31,6 @@ fn the_legacy_role_form_needs_the_role_and_an_aws_destination() {
     config.ensure_valid("src", false).unwrap();
     let d = &config.rules[0].destination;
     assert_eq!((d.bucket.as_str(), d.storage_class.as_str()), ("dest", "STANDARD"));
-    assert!(d.legacy_arn());
     let no_role = body.replace("<Role>arn:aws:iam::123456789012:role/replicate</Role>", "");
     assert!(parse(&no_role).unwrap().ensure_valid("src", false).is_err(), "legacy arn without Role");
 }

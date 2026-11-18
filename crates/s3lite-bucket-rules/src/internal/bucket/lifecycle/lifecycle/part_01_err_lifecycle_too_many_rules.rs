@@ -114,7 +114,7 @@ pub struct Lifecycle {
 impl Lifecycle {
     /// xml.Marshal(&lc): Go honours Lifecycle.MarshalXML (root `<LifecycleConfiguration>`); the serde derive does not.
     pub fn marshal_xml_bytes(&self) -> Result<Vec<u8>> {
-        Ok(xml_marshal(self, "LifecycleConfiguration")?.into_bytes())
+        Ok(xml_marshal(self, "LifecycleConfiguration").into_bytes())
     }
 
     /// xml.Unmarshal(data, &lc): Go honours Lifecycle.UnmarshalXML; the serde derive does not.
@@ -182,13 +182,13 @@ impl Lifecycle {
 
 impl XmlMarshaler for Lifecycle {
     /// default (reflection based) encoding of Lifecycle
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        encoder.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
+        encoder.encode_start(&start);
         for rule in &self.rules {
-            encoder.encode_element(rule, xml_start("Rule"))?;
+            encoder.encode_element(rule, xml_start("Rule"));
         }
         if let Some(updated_at) = &self.expiry_updated_at {
-            encoder.encode_element(&updated_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_start("ExpiryUpdatedAt"))?;
+            encoder.encode_element(&updated_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_start("ExpiryUpdatedAt"));
         }
         encoder.encode_end(&start.name)
     }

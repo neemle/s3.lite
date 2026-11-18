@@ -73,7 +73,7 @@ impl Evaluator {
         }
 
         let ret = objlock::get_object_retention_meta(&object.user_defined);
-        if ret.mode.valid() && (ret.mode == *objlock::RET_COMPLIANCE || ret.mode == *objlock::RET_GOVERNANCE) {
+        if ret.mode.valid() {
             let now = match objlock::utc_now_ntp() {
                 Ok(now) => now,
                 Err(_err) => {

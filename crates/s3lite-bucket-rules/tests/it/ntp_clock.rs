@@ -106,6 +106,8 @@ fn unusable_server_names_are_errors() {
     assert!(NtpClock::new("127.0.0.1").with_timeout(short).now().is_err());
     // a bracketed IPv6 address with a port is taken as it is
     assert!(NtpClock::new("[::1]:9").with_timeout(short).now().is_err());
+    // port 0 cannot be written to
+    assert!(NtpClock::new("127.0.0.1:0").with_timeout(short).now().is_err());
     // an invalid port never reaches the network
     assert!(NtpClock::new("localhost:notaport").with_timeout(short).now().is_err());
 }

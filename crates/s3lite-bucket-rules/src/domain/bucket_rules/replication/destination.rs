@@ -49,12 +49,6 @@ impl Destination {
         self.arn.clone()
     }
 
-    /// LegacyArn returns true if arn format has prefix "arn:aws:s3:::" which was
-    /// used prior to multi-destination
-    pub fn legacy_arn(&self) -> bool {
-        self.arn.starts_with(DESTINATION_ARN_PREFIX)
-    }
-
     /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
     /// used for multi-destination targets
     pub fn target_arn(&self) -> bool {
@@ -93,18 +87,20 @@ impl std::fmt::Display for Destination {
     }
 }
 
+/// The XML form of a destination: the ARN as the bucket, and the storage class when there is one.
+#[derive(Serialize)]
+#[serde(rename = "Destination")]
+struct DestinationXml {
+    #[serde(rename = "Bucket")]
+    bucket: String,
+    #[serde(rename = "StorageClass", skip_serializing_if = "String::is_empty")]
+    storage_class: String,
+}
+
 /// MarshalXML - encodes to XML data.
 impl Serialize for Destination {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
-        let destination = self;
-        let n = if destination.storage_class != "" { 2 } else { 1 };
-        let mut state = ser.serialize_struct("Destination", n)?;
-        state.serialize_field("Bucket", &destination.string())?;
-        if destination.storage_class != "" {
-            state.serialize_field("StorageClass", &destination.storage_class)?;
-        }
-        state.end()
+        DestinationXml { bucket: self.string(), storage_class: self.storage_class.clone() }.serialize(ser)
     }
 }
 

@@ -46,9 +46,8 @@ impl TransitionDate {
 
 impl XmlUnmarshaler for TransitionDate {
     /// UnmarshalXML parses date from Transition and validates date format
-    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
-        let mut date_str = String::new();
-        decoder.decode_element(&mut date_str, start_element)?;
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
+        let date_str = decoder.element_text();
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
@@ -72,9 +71,9 @@ impl XmlUnmarshaler for TransitionDate {
 impl XmlMarshaler for TransitionDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         if self.is_zero() {
-            return Ok(());
+            return;
         }
         encoder.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
@@ -103,7 +102,7 @@ impl XmlUnmarshaler for TransitionDays {
 impl XmlMarshaler for TransitionDays {
     /// MarshalXML encodes number of days to expire if it is non-zero and
     /// encodes empty string otherwise
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         encoder.encode_element(&self.0, start_element)
     }
 }
@@ -126,18 +125,18 @@ pub struct Transition {
 
 impl XmlMarshaler for Transition {
     /// MarshalXML encodes transition field into an XML form.
-    fn marshal_xml(&self, enc: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, enc: &mut XmlEncoder, start: XmlStartElement) {
         if !self.set {
-            return Ok(());
+            return;
         }
         // type transitionWrapper Transition ; enc.EncodeElement(transitionWrapper(t), start)
-        enc.encode_start(&start)?;
+        enc.encode_start(&start);
         if self.days.0 != 0 {
-            enc.encode_element(&self.days, xml_start("Days"))?;
+            enc.encode_element(&self.days, xml_start("Days"));
         }
-        enc.encode_element(&self.date, xml_start("Date"))?;
+        enc.encode_element(&self.date, xml_start("Date"));
         if self.storage_class != "" {
-            enc.encode_element(&self.storage_class, xml_start("StorageClass"))?;
+            enc.encode_element(&self.storage_class, xml_start("StorageClass"));
         }
         enc.encode_end(&start.name)
     }
@@ -153,7 +152,7 @@ impl XmlUnmarshaler for Transition {
             match se.name.local.as_str() {
                 "Days" => decoder.decode_element(&mut trw.days, &se)?,
                 "Date" => decoder.decode_element(&mut trw.date, &se)?,
-                "StorageClass" => decoder.decode_element(&mut trw.storage_class, &se)?,
+                "StorageClass" => trw.storage_class = decoder.element_text(),
                 _ => decoder.skip(),
             }
         }

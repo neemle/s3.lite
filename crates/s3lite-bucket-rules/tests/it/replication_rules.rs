@@ -364,3 +364,50 @@ fn the_error_type_keeps_its_message_when_copied() {
     assert_eq!(empty.to_string(), "replication: cause <nil>");
     assert_eq!(empty.clone().to_string(), "replication: cause <nil>");
 }
+
+#[test]
+fn valid_rules_may_use_every_legal_status() {
+    let with_statuses = |status: &str, delete: &str, existing: &str| Rule {
+        status: status.into(),
+        delete_replication: DeleteReplication { status: delete.into() },
+        existing_object_replication: ExistingObjectReplication { status: existing.into() },
+        ..valid_rule()
+    };
+    for (status, delete, existing) in [("Enabled", "Enabled", "Enabled"), ("Disabled", "Disabled", "Disabled")] {
+        with_statuses(status, delete, existing).ensure_valid("src", false).expect("legal statuses");
+    }
+    ExistingObjectReplication { status: "Enabled".into() }.ensure_valid().expect("enabled");
+    ExistingObjectReplication { status: "Disabled".into() }.ensure_valid().expect("disabled");
+}
+
+#[test]
+fn a_plain_configuration_is_valid_and_resyncs_select_by_type_only() {
+    let config = parse(&rule_xml("r", 1, "<Prefix>a/</Prefix>", "")).expect("parse");
+    config.ensure_valid("src", false).expect("no role needed for a server ARN");
+    let everything = ObjectOpts { op_type: ALL_REPLICATION_TYPE, ..opts("", "") };
+    assert_eq!(ids(&config, &everything), vec!["r"]);
+}
+
+#[test]
+fn tags_in_an_and_filter_need_a_key() {
+    let filter = Filter {
+        and: And { prefix: "p/".into(), tags: vec![Tag { key: String::new(), value: "v".into() }] },
+        ..Default::default()
+    };
+    let error = filter.ensure_valid().expect_err("a tag without a key");
+    assert!(error.to_string().contains("TagKey you have provided is invalid"), "{error}");
+}
+
+#[test]
+fn elements_that_repeat_a_field_are_refused() {
+    let repeated = [
+        "<DeleteReplication><Status>Enabled</Status><Status>Disabled</Status></DeleteReplication>",
+        "<ExistingObjectReplication><Status>Enabled</Status><Status>Disabled</Status></ExistingObjectReplication>",
+        "<SourceSelectionCriteria><ReplicaModifications><Status>Enabled</Status></ReplicaModifications>         <ReplicaModifications><Status>Disabled</Status></ReplicaModifications></SourceSelectionCriteria>",
+    ];
+    for extra in repeated {
+        assert!(parse(&rule_xml("r", 1, "<Prefix></Prefix>", extra)).is_err(), "{extra}");
+    }
+    let two_buckets = rule_xml("r", 1, "<Prefix></Prefix>", "").replace("</Bucket>", "</Bucket><Bucket>again</Bucket>");
+    assert!(parse(&two_buckets).is_err());
+}

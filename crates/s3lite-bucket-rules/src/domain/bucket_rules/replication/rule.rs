@@ -222,7 +222,7 @@ impl Rule {
         if !object.replica {
             return true;
         }
-        object.replica && rule.source_selection_criteria.replica_modifications.status == ENABLED
+        rule.source_selection_criteria.replica_modifications.status == ENABLED
     }
 }
 

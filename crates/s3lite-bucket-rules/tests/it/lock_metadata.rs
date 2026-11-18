@@ -229,3 +229,26 @@ fn lock_metadata_is_filtered_for_readers_without_the_permission() {
     assert_eq!(kept, vec!["x-amz-meta-a".to_string()], "values that are no lock state are dropped, whatever the key case");
     assert_eq!(stored.len(), 4, "the input is not modified");
 }
+
+#[test]
+fn legal_hold_documents_are_read_element_by_element() {
+    let document = |body: &str| parse_object_legal_hold(&mut s3_doc("LegalHold", body).as_bytes());
+    assert_eq!(document("<Status>ON</Status>").expect("on").status, *LEGAL_HOLD_ON);
+    assert_eq!(parse_object_legal_hold(&mut &b"<ObjectLockLegalHold><Status>OFF</Status></ObjectLockLegalHold>"[..]).expect("off").status, *LEGAL_HOLD_OFF);
+    for (reader, needle) in [
+        (s3_doc("LegalHold", "<Bogus>x</Bogus>"), "expected element type <Status> but have <Bogus>"),
+        (s3_doc("Other", "<Status>ON</Status>"), "expected element type <LegalHold>/<ObjectLockLegalHold> but have <Other>"),
+        (s3_doc("LegalHold", "<Status>MAYBE</Status>"), "not well-formed"),
+        ("<LegalHold><Status>ON".to_string(), "Status"),
+        ("<LegalHold></Other>".to_string(), "Other"),
+    ] {
+        let error = parse_object_legal_hold(&mut reader.as_bytes()).expect_err(&reader);
+        assert!(error.to_string().contains(needle), "{reader}: {error}");
+    }
+}
+
+#[test]
+fn a_retention_date_element_must_hold_text() {
+    let document = s3_doc("Retention", "<Mode>GOVERNANCE</Mode><RetainUntilDate><x/></RetainUntilDate>");
+    assert!(parse_object_retention(&mut document.as_bytes()).is_err());
+}

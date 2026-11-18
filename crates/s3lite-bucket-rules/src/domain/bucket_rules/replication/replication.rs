@@ -65,40 +65,31 @@ impl Config {
         }
 
         // Validate all the rules in the replication config
-        let (target_map, legacy_arn) = config.validate_rules(bucket, same_target)?;
+        let target_map = config.validate_rules(bucket, same_target)?;
         // disallow combining old replication configuration which used RoleArn as target ARN with multiple
         // destination replication
         if config.role_arn != "" && target_map.len() > 1 {
             return Err(err_clone(&ReplicationConfigError::RoleArnPresentForMultipleTargets));
         }
-        // validate RoleArn if destination used legacy ARN format.
-        if config.role_arn == "" && legacy_arn {
-            return Err(err_clone(&ReplicationConfigError::RoleArnMissingLegacy));
-        }
         Ok(())
     }
 
-    /// validate_rules - validates every rule; returns the distinct destination buckets and whether any
-    /// destination uses the legacy ARN format.
-    fn validate_rules(&self, bucket: &str, same_target: bool) -> Result<(HashSet<String>, bool)> {
+    /// validate_rules - validates every rule; returns the distinct destination buckets.
+    fn validate_rules(&self, bucket: &str, same_target: bool) -> Result<HashSet<String>> {
         let config = self;
         let mut target_map: HashSet<String> = HashSet::new();
         let mut priority_map: HashSet<String> = HashSet::new();
-        let mut legacy_arn = false;
         for rule in config.rules.iter() {
             target_map.insert(rule.destination.bucket.clone());
             rule.ensure_valid(bucket, same_target)?;
             if !priority_map.insert(rule.priority.to_string()) {
                 return Err(err_clone(&ReplicationConfigError::ReplicationUniquePriority));
             }
-            if rule.destination.legacy_arn() {
-                legacy_arn = true;
-            }
             if config.role_arn == "" && !rule.destination.target_arn() {
                 return Err(err_clone(&ReplicationConfigError::DestinationArnMissing));
             }
         }
-        Ok((target_map, legacy_arn))
+        Ok(target_map)
     }
 }
 
@@ -197,13 +188,11 @@ impl Config {
     pub fn replicate(&self, object: &ObjectOpts) -> bool {
         let config = self;
         let rules = config.filter_actionable_rules(object);
-        // The first enabled rule decides.
-        let Some(rule) = rules.iter().find(|rule| rule.status != DISABLED) else {
+        // The first actionable rule decides; disabled rules and, for existing objects, rules that leave them out never
+        // are actionable.
+        let Some(rule) = rules.first() else {
             return false;
         };
-        if object.existing_object && rule.existing_object_replication.status == DISABLED {
-            return false;
-        }
         if object.op_type == DELETE_REPLICATION_TYPE {
             // A delete marker, new or named by its version id (the purge that removes it, the heal or resync of a
             // marker that exists), follows the marker switch: the purge undoes the marker the same rule replicated.
@@ -237,9 +226,6 @@ impl Config {
         let mut tgts_map: HashSet<String> = HashSet::new();
         let rules = config.filter_actionable_rules(object);
         for rule in rules.iter() {
-            if rule.status == DISABLED {
-                continue;
-            }
             if config.role_arn != "" {
                 arns.push(config.role_arn.clone()); // use legacy RoleArn if present
                 return arns;
@@ -296,8 +282,6 @@ pub(crate) enum ReplicationConfigError {
     ReplicationNoRule,
     #[error("Replication configuration has duplicate priority")]
     ReplicationUniquePriority,
-    #[error("Missing required parameter `Role` in ReplicationConfiguration")]
-    RoleArnMissingLegacy,
     #[error("Missing required parameter `Destination` in Replication rule")]
     DestinationArnMissing,
     #[error("Invalid ReplicaModification status")]

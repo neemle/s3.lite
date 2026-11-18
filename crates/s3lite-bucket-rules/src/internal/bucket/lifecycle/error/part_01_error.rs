@@ -95,7 +95,7 @@ pub trait XmlUnmarshaler {
 
 /// encoding/xml.Marshaler (and, for plain types, the reflection based encoding)
 pub trait XmlMarshaler {
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()>;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement);
 }
 
 /// encoding/xml.Decoder input: the tokens of a whole document, and the syntax error that ended the tokenizing early.
@@ -238,6 +238,12 @@ impl XmlDecoder {
         target.unmarshal_xml(&mut child_decoder, start)
     }
 
+    /// The character data of the element whose start tag was just read (consumes the element).
+    pub(crate) fn element_text(&mut self) -> String {
+        let content = self.take_content();
+        XmlDecoder { tokens: content, pos: 0 }.chardata()
+    }
+
     /// concatenated character data directly inside the current element (consumes the element).
     pub(crate) fn chardata(&mut self) -> String {
         let mut depth = 0;
@@ -252,13 +258,6 @@ impl XmlDecoder {
         }
         self.pos = self.tokens.len();
         text
-    }
-}
-
-impl XmlUnmarshaler for String {
-    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
-        *self = decoder.chardata();
-        Ok(())
     }
 }
 
@@ -341,36 +340,34 @@ impl XmlEncoder {
     }
 
     /// EncodeToken(xml.StartElement)
-    pub(crate) fn encode_start(&mut self, start: &XmlStartElement) -> Result<()> {
+    pub(crate) fn encode_start(&mut self, start: &XmlStartElement) {
         self.buf.push('<');
         self.buf.push_str(&start.name.local);
         self.buf.push('>');
-        Ok(())
     }
 
     /// EncodeToken(xml.EndElement)
-    pub(crate) fn encode_end(&mut self, name: &XmlName) -> Result<()> {
+    pub(crate) fn encode_end(&mut self, name: &XmlName) {
         self.buf.push_str("</");
         self.buf.push_str(&name.local);
         self.buf.push('>');
-        Ok(())
     }
 
     /// EncodeElement(v, start) for a Marshaler
-    pub(crate) fn encode_element(&mut self, marshaler: &dyn XmlMarshaler, start: XmlStartElement) -> Result<()> {
+    pub(crate) fn encode_element(&mut self, marshaler: &dyn XmlMarshaler, start: XmlStartElement) {
         marshaler.marshal_xml(self, start)
     }
 
     /// EncodeElement(<scalar>, start) with the scalar already formatted
-    pub(crate) fn encode_element_text(&mut self, text: &str, start: &XmlStartElement) -> Result<()> {
-        self.encode_start(start)?;
+    pub(crate) fn encode_element_text(&mut self, text: &str, start: &XmlStartElement) {
+        self.encode_start(start);
         self.buf.push_str(&xml_escape(text));
         self.encode_end(&start.name)
     }
 }
 
 impl XmlMarshaler for String {
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
         encoder.encode_element_text(self, &start)
     }
 }

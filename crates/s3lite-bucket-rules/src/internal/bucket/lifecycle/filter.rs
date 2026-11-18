@@ -61,27 +61,27 @@ pub struct Filter {
 impl XmlMarshaler for Filter {
     /// MarshalXML - produces the xml representation of the Filter struct
     /// only one of Prefix, And and Tag should be present in the output.
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
         let f = self;
         if !f.set {
-            return Ok(());
+            return;
         }
 
-        encoder.encode_start(&start)?;
+        encoder.encode_start(&start);
 
         if !f.and.is_empty() {
-            encoder.encode_element(&f.and, xml_start("And"))?;
+            encoder.encode_element(&f.and, xml_start("And"));
         } else if !f.tag.is_blank() {
-            encoder.encode_element(&f.tag, xml_start("Tag"))?;
+            encoder.encode_element(&f.tag, xml_start("Tag"));
         } else {
             // Always print Prefix field when both And & Tag are empty
-            encoder.encode_element(&f.prefix, xml_start("Prefix"))?;
+            encoder.encode_element(&f.prefix, xml_start("Prefix"));
 
             if f.object_size_less_than > 0 {
-                encoder.encode_element(&f.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
+                encoder.encode_element(&f.object_size_less_than, xml_start("ObjectSizeLessThan"));
             }
             if f.object_size_greater_than > 0 {
-                encoder.encode_element(&f.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
+                encoder.encode_element(&f.object_size_greater_than, xml_start("ObjectSizeGreaterThan"));
             }
         }
 
@@ -105,9 +105,7 @@ impl Filter {
     fn decode_child(&mut self, decoder: &mut XmlDecoder, se: &XmlStartElement) -> Result<()> {
         match se.name.local.as_str() {
             "Prefix" => {
-                let mut prefix = Prefix::default();
-                decoder.decode_element(&mut prefix, se)?;
-                self.prefix = prefix;
+                self.prefix = Prefix::of(decoder.element_text());
             }
             "And" => {
                 let mut and = And::default();

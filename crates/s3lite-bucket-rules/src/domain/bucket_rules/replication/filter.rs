@@ -91,22 +91,31 @@ fn tag_map(and_tags: &[Tag], tag: &Tag) -> HashMap<String, String> {
         .collect()
 }
 
+/// The XML form of a filter: exactly one of And, Tag and Prefix.
+#[derive(Serialize)]
+#[serde(rename = "Filter")]
+struct FilterXml<'a> {
+    #[serde(rename = "And", skip_serializing_if = "Option::is_none")]
+    and: Option<&'a And>,
+    #[serde(rename = "Tag", skip_serializing_if = "Option::is_none")]
+    tag: Option<&'a Tag>,
+    #[serde(rename = "Prefix", skip_serializing_if = "Option::is_none")]
+    prefix: Option<&'a str>,
+}
+
 /// MarshalXML - produces the xml representation of the Filter struct
 /// only one of Prefix, And and Tag should be present in the output.
 impl Serialize for Filter {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
-        let f = self;
-        let mut state = ser.serialize_struct("Filter", 1)?;
-        if !f.and.is_empty() {
-            state.serialize_field("And", &f.and)?;
-        } else if !f.tag.is_blank() {
-            state.serialize_field("Tag", &f.tag)?;
-        } else {
-            // Always print Prefix field when both And & Tag are empty
-            state.serialize_field("Prefix", &f.prefix)?;
+        let has_and = !self.and.is_empty();
+        let has_tag = !has_and && !self.tag.is_blank();
+        // Always print Prefix field when both And & Tag are empty
+        FilterXml {
+            and: has_and.then_some(&self.and),
+            tag: has_tag.then_some(&self.tag),
+            prefix: (!has_and && !has_tag).then_some(self.prefix.as_str()),
         }
-        state.end()
+        .serialize(ser)
     }
 }
 

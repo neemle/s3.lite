@@ -188,3 +188,32 @@ fn an_empty_configuration_has_no_algorithm_and_no_key() {
     assert_eq!((empty.algo().string(), empty.key_id().as_str()), ("", ""));
     assert!(empty.algo() == "" && Algorithm("AES256".into()) == "AES256");
 }
+
+#[test]
+fn cors_text_fields_may_not_contain_elements() {
+    for field in ["ID", "AllowedHeader", "AllowedMethod", "AllowedOrigin", "ExposeHeader", "MaxAgeSeconds"] {
+        let body = format!("<CORSRule><{field}><x/></{field}></CORSRule>");
+        let error = cors_document(&body).expect_err(field);
+        assert!(error.to_string().contains(&format!("element <{field}> must not contain child element <x>")), "{field}: {error}");
+    }
+}
+
+#[test]
+fn cors_documents_with_broken_markup_are_refused_wherever_it_breaks() {
+    let rule = cors_rule("");
+    let cases = [
+        "</x>".to_string(),
+        format!("<CORSConfiguration>{rule}</CORSConfiguration></x>"),
+        format!("<CORSConfiguration>{rule}</Other>"),
+        "<CORSConfiguration><CORSRule></CORSConfiguration>".to_string(),
+    ];
+    for document in cases {
+        assert!(cors::parse_bucket_cors_config(document.as_bytes()).is_err(), "{document}");
+    }
+}
+
+#[test]
+fn an_algorithm_element_must_hold_text() {
+    let body = "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm><x/></SSEAlgorithm>                </ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>";
+    assert!(sse(body).is_err());
+}

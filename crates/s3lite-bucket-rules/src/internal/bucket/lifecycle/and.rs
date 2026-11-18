@@ -35,7 +35,7 @@ impl XmlUnmarshaler for And {
             match se.name.local.as_str() {
                 "ObjectSizeGreaterThan" => decoder.decode_element(&mut self.object_size_greater_than, &se)?,
                 "ObjectSizeLessThan" => decoder.decode_element(&mut self.object_size_less_than, &se)?,
-                "Prefix" => decoder.decode_element(&mut self.prefix, &se)?,
+                "Prefix" => self.prefix = Prefix::of(decoder.element_text()),
                 "Tag" => {
                     let mut tag = Tag::default();
                     decoder.decode_element(&mut tag, &se)?;
@@ -50,17 +50,17 @@ impl XmlUnmarshaler for And {
 
 impl XmlMarshaler for And {
     /// default (reflection based) encoding of And
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        encoder.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
+        encoder.encode_start(&start);
         if self.object_size_greater_than != 0 {
-            encoder.encode_element(&self.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
+            encoder.encode_element(&self.object_size_greater_than, xml_start("ObjectSizeGreaterThan"));
         }
         if self.object_size_less_than != 0 {
-            encoder.encode_element(&self.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
+            encoder.encode_element(&self.object_size_less_than, xml_start("ObjectSizeLessThan"));
         }
-        encoder.encode_element(&self.prefix, xml_start("Prefix"))?;
+        encoder.encode_element(&self.prefix, xml_start("Prefix"));
         for tag in &self.tags {
-            encoder.encode_element(tag, xml_start("Tag"))?;
+            encoder.encode_element(tag, xml_start("Tag"));
         }
         encoder.encode_end(&start.name)
     }

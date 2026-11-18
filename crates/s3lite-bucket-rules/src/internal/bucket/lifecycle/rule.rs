@@ -47,10 +47,10 @@ impl XmlUnmarshaler for Rule {
         self.xml_name = start.name.clone();
         while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
-                "ID" => decoder.decode_element(&mut self.id, &se)?,
-                "Status" => decoder.decode_element(&mut self.status, &se)?,
+                "ID" => self.id = decoder.element_text(),
+                "Status" => self.status = decoder.element_text(),
                 "Filter" => decoder.decode_element(&mut self.filter, &se)?,
-                "Prefix" => decoder.decode_element(&mut self.prefix, &se)?,
+                "Prefix" => self.prefix = Prefix::of(decoder.element_text()),
                 "Expiration" => decoder.decode_element(&mut self.expiration, &se)?,
                 "Transition" => decoder.decode_element(&mut self.transition, &se)?,
                 "DelMarkerExpiration" => decoder.decode_element(&mut self.del_marker_expiration, &se)?,
@@ -65,19 +65,19 @@ impl XmlUnmarshaler for Rule {
 
 impl XmlMarshaler for Rule {
     /// default (reflection based) encoding of Rule
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        encoder.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
+        encoder.encode_start(&start);
         if self.id != "" {
-            encoder.encode_element(&self.id, xml_start("ID"))?;
+            encoder.encode_element(&self.id, xml_start("ID"));
         }
-        encoder.encode_element(&self.status, xml_start("Status"))?;
-        encoder.encode_element(&self.filter, xml_start("Filter"))?;
-        encoder.encode_element(&self.prefix, xml_start("Prefix"))?;
-        encoder.encode_element(&self.expiration, xml_start("Expiration"))?;
-        encoder.encode_element(&self.transition, xml_start("Transition"))?;
-        encoder.encode_element(&self.del_marker_expiration, xml_start("DelMarkerExpiration"))?;
-        encoder.encode_element(&self.noncurrent_version_expiration, xml_start("NoncurrentVersionExpiration"))?;
-        encoder.encode_element(&self.noncurrent_version_transition, xml_start("NoncurrentVersionTransition"))?;
+        encoder.encode_element(&self.status, xml_start("Status"));
+        encoder.encode_element(&self.filter, xml_start("Filter"));
+        encoder.encode_element(&self.prefix, xml_start("Prefix"));
+        encoder.encode_element(&self.expiration, xml_start("Expiration"));
+        encoder.encode_element(&self.transition, xml_start("Transition"));
+        encoder.encode_element(&self.del_marker_expiration, xml_start("DelMarkerExpiration"));
+        encoder.encode_element(&self.noncurrent_version_expiration, xml_start("NoncurrentVersionExpiration"));
+        encoder.encode_element(&self.noncurrent_version_transition, xml_start("NoncurrentVersionTransition"));
         encoder.encode_end(&start.name)
     }
 }

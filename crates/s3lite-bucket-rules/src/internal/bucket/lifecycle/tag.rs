@@ -38,8 +38,7 @@ impl XmlUnmarshaler for Tag {
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
         let (mut key_already_parsed, mut value_already_parsed) = (false, false);
         while let Some(se) = decoder.next_start() {
-            let mut text = String::new();
-            decoder.decode_element(&mut text, &se)?;
+            let text = decoder.element_text();
             let (field, already_parsed) = match se.name.local.as_str() {
                 "Key" => (&mut self.key, &mut key_already_parsed),
                 "Value" => (&mut self.value, &mut value_already_parsed),
@@ -58,13 +57,13 @@ impl XmlUnmarshaler for Tag {
 
 impl XmlMarshaler for Tag {
     /// default (reflection based) encoding of Tag
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        encoder.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
+        encoder.encode_start(&start);
         if self.key != "" {
-            encoder.encode_element(&self.key, xml_start("Key"))?;
+            encoder.encode_element(&self.key, xml_start("Key"));
         }
         if self.value != "" {
-            encoder.encode_element(&self.value, xml_start("Value"))?;
+            encoder.encode_element(&self.value, xml_start("Value"));
         }
         encoder.encode_end(&start.name)
     }

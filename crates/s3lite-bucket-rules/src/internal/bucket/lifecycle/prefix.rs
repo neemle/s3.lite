@@ -17,27 +17,22 @@ pub struct Prefix {
     pub unused: (), // Needed for GOB compatibility
 }
 
-impl XmlUnmarshaler for Prefix {
-    /// UnmarshalXML - decodes XML data.
-    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
-        let mut text = String::new();
-        decoder.decode_element(&mut text, start)?;
-        *self = Prefix { string: text, set: true, unused: () };
-        Ok(())
-    }
-}
-
 impl XmlMarshaler for Prefix {
     /// MarshalXML - decodes XML data.
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) {
         if !self.set {
-            return Ok(());
+            return;
         }
         encoder.encode_element(&self.string, start_element)
     }
 }
 
 impl Prefix {
+    /// A prefix that was written in the document, with the given text.
+    pub(crate) fn of(text: String) -> Prefix {
+        Prefix { string: text, set: true, unused: () }
+    }
+
     /// String returns the prefix string
     pub fn string(&self) -> String {
         self.string.clone()

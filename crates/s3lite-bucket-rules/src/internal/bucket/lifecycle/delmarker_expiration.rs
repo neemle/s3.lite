@@ -54,16 +54,14 @@ impl XmlUnmarshaler for DelMarkerExpiration {
 
 impl XmlMarshaler for DelMarkerExpiration {
     /// MarshalXML encodes a DelMarkerExpiration value into an XML element
-    fn marshal_xml(&self, enc: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, enc: &mut XmlEncoder, start: XmlStartElement) {
         if self.empty() {
-            return Ok(());
+            return;
         }
 
         // type delMarkerExpiration DelMarkerExpiration ; EncodeElement(delMarkerExpiration(de), start)
-        enc.encode_start(&start)?;
-        if self.days != 0 {
-            enc.encode_element(&self.days, xml_start("Days"))?;
-        }
+        enc.encode_start(&start);
+        enc.encode_element(&self.days, xml_start("Days"));
         enc.encode_end(&start.name)
     }
 }

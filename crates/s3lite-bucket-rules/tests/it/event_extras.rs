@@ -120,3 +120,17 @@ fn two_queues_differing_only_in_the_region_are_duplicates_when_the_first_has_non
     assert!(error.to_string().contains("duplicate queue configuration"), "{error}");
     parse("arn:minio:sqs:us-east-1:1:webhook", "arn:minio:sqs::1:webhook").expect("a region on the first queue only keeps them apart");
 }
+
+#[test]
+fn topic_configurations_are_not_supported() {
+    let document = "<NotificationConfiguration><TopicConfiguration><Topic>arn:x</Topic></TopicConfiguration></NotificationConfiguration>";
+    let error = parse_config(document.as_bytes(), "", &Targets::of(&[])).expect_err("topics are unsupported");
+    assert!(error.to_string().contains("not supported"), "{error}");
+}
+
+#[test]
+fn arns_and_names_in_json_must_be_strings() {
+    assert!(serde_json::from_str::<ARN>("42").is_err());
+    assert!(serde_json::from_str::<TargetID>("42").is_err());
+    assert!(serde_json::from_str::<Name>("42").is_err());
+}

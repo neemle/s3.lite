@@ -54,16 +54,17 @@ impl<'de> Deserialize<'de> for SourceSelectionCriteria {
     }
 }
 
+/// The XML form of the criteria: the replica modification switch, when it is valid.
+#[derive(Serialize)]
+#[serde(rename = "SourceSelectionCriteria")]
+struct SourceSelectionCriteriaXml<'a> {
+    #[serde(rename = "ReplicaModifications", skip_serializing_if = "Option::is_none")]
+    replica_modifications: Option<&'a ReplicaModifications>,
+}
+
 /// MarshalXML - encodes to XML data.
 impl Serialize for SourceSelectionCriteria {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
-        let source_selection_criteria = self;
-        let n = usize::from(source_selection_criteria.is_valid());
-        let mut state = ser.serialize_struct("SourceSelectionCriteria", n)?;
-        if source_selection_criteria.is_valid() {
-            state.serialize_field("ReplicaModifications", &source_selection_criteria.replica_modifications)?;
-        }
-        state.end()
+        SourceSelectionCriteriaXml { replica_modifications: self.is_valid().then_some(&self.replica_modifications) }.serialize(ser)
     }
 }

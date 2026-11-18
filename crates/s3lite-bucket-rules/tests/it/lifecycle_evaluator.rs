@@ -300,3 +300,11 @@ fn a_rule_id_that_is_no_header_value_sets_no_header() {
     let policy = lifecycle(&rule("bad&#10;id", "<Expiration><Days>5</Days></Expiration>"));
     assert!(headers_for(&policy, &object).is_empty());
 }
+
+#[test]
+fn an_earlier_due_event_wins_over_the_restore_expiry_that_is_due_now() {
+    let policy = lifecycle(&rule("drop", "<Expiration><Days>1</Days></Expiration>"));
+    let restored = ObjectOpts { mod_time: at(2024, 1, 1, 0, 0), restore_expires: at(2024, 5, 1, 0, 0), ..latest() };
+    let event = policy.eval(&restored, NOW(), 0);
+    assert_eq!((event.action, event.rule_id.as_str()), (DELETE_ACTION, "drop"));
+}

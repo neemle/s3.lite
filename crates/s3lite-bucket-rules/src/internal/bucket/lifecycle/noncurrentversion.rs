@@ -23,17 +23,17 @@ pub struct NoncurrentVersionExpiration {
 
 impl XmlMarshaler for NoncurrentVersionExpiration {
     /// MarshalXML if non-current days not set to non zero value
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
         if self.is_null() {
-            return Ok(());
+            return;
         }
         // type noncurrentVersionExpirationWrapper NoncurrentVersionExpiration
-        encoder.encode_start(&start)?;
+        encoder.encode_start(&start);
         if self.noncurrent_days.0 != 0 {
-            encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
+            encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"));
         }
         if self.newer_noncurrent_versions != 0 {
-            encoder.encode_element(&self.newer_noncurrent_versions, xml_start("NewerNoncurrentVersions"))?;
+            encoder.encode_element(&self.newer_noncurrent_versions, xml_start("NewerNoncurrentVersions"));
         }
         encoder.encode_end(&start.name)
     }
@@ -119,14 +119,14 @@ pub struct NoncurrentVersionTransition {
 impl XmlMarshaler for NoncurrentVersionTransition {
     /// MarshalXML is extended to leave out
     /// <NoncurrentVersionTransition></NoncurrentVersionTransition> tags
-    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) {
         if self.is_null() {
-            return Ok(());
+            return;
         }
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
-        encoder.encode_start(&start)?;
-        encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
-        encoder.encode_element(&self.storage_class, xml_start("StorageClass"))?;
+        encoder.encode_start(&start);
+        encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"));
+        encoder.encode_element(&self.storage_class, xml_start("StorageClass"));
         encoder.encode_end(&start.name)
     }
 }
@@ -139,7 +139,7 @@ impl XmlUnmarshaler for NoncurrentVersionTransition {
         while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "NoncurrentDays" => decoder.decode_element(&mut value.noncurrent_days, &se)?,
-                "StorageClass" => decoder.decode_element(&mut value.storage_class, &se)?,
+                "StorageClass" => value.storage_class = decoder.element_text(),
                 _ => decoder.skip(),
             }
         }
