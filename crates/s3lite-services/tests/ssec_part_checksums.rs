@@ -22,7 +22,7 @@ struct Sealed {
 fn ssec_object() -> Sealed {
     let customer_key = vec![0x42u8; 32];
     let object_key = crypto::generate_key(&customer_key, None);
-    let sealed = object_key.seal(&customer_key, [9u8; 32], &crypto::SSEC.string(), BUCKET, OBJECT);
+    let sealed = object_key.seal(&customer_key, [9u8; 32], &crypto::SSEC.string(), crypto::ObjectPath { bucket: BUCKET, object: OBJECT });
     let metadata: HashMap<String, String> = crypto::SSEC.create_metadata(None, &sealed);
     let raw = vec![vec![1u8, 2, 3, 4], vec![5u8, 6, 7, 8]];
     let combined: Vec<u8> = raw.concat();

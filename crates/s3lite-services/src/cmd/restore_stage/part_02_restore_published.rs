@@ -310,7 +310,7 @@ impl ErasureObjects {
             }
             files[s] = pubn.conv[s].clone();
         }
-        let (_, werr) = write_unique_file_info(ctx, &slots, "", &pubn.bucket, &pubn.object, &files, pubn.quorum as i64).await;
+        let (_, werr) = write_unique_file_info(ctx, &slots, MetaTarget { origbucket: "", bucket: &pubn.bucket, prefix: &pubn.object, quorum: pubn.quorum as i64 }, &files).await;
 
         let (held, published, converged) = match pubn.classify(ctx, &disks).await {
             Err(err) => return (RestoreStopped, Some(err)),

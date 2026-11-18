@@ -147,14 +147,20 @@ pub fn pick_valid_file_info(ctx: &Ctx, meta_arr: &[FileInfo], mod_time: Timestam
     find_file_info_in_quorum(ctx, meta_arr, &mod_time, etag, quorum)
 }
 
-// Where and how the `xl.meta` of an object is written to the disks of a set.
+// Where the `xl.meta` of an object is written to the disks of a set and how many writes must succeed.
+#[derive(Clone, Copy)]
+pub struct MetaTarget<'a> {
+    pub origbucket: &'a str,
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub quorum: i64,
+}
+
+// Writes the `xl.meta` of an object to the disks of a set.
 struct MetaWriter<'a> {
     ctx: &'a Ctx,
     disks: &'a [Option<Arc<dyn StorageAPI>>],
-    origbucket: &'a str,
-    bucket: &'a str,
-    prefix: &'a str,
-    quorum: i64,
+    target: MetaTarget<'a>,
 }
 
 impl MetaWriter<'_> {
@@ -170,7 +176,7 @@ impl MetaWriter<'_> {
         // Wait for all the routines.
         let mut m_errs: Vec<Option<Error>> = futures::future::join_all(futs).await;
 
-        let err = reduce_write_quorum_errs(self.ctx, &mut m_errs, &OBJECT_OP_IGNORED_ERRS, self.quorum);
+        let err = reduce_write_quorum_errs(self.ctx, &mut m_errs, &OBJECT_OP_IGNORED_ERRS, self.target.quorum);
         if err.is_some() && revert {
             let ng: Vec<_> = (0..self.disks.len()).filter(|&index| m_errs[index].is_none()).map(|index| self.revert_one(index)).collect();
             let _: Vec<Option<Error>> = futures::future::join_all(ng).await; // ng.Wait()
@@ -187,7 +193,7 @@ impl MetaWriter<'_> {
         let mut file_info = files[index].clone();
         file_info.erasure.index = index + 1;
         if file_info.is_valid() {
-            return disk.write_metadata(self.ctx, self.origbucket.to_string(), StoragePath::new(self.bucket.to_string(), self.prefix.to_string()), file_info).await.err();
+            return disk.write_metadata(self.ctx, self.target.origbucket.to_string(), StoragePath::new(self.target.bucket.to_string(), self.target.prefix.to_string()), file_info).await.err();
         }
         Some(StorageError::FileCorrupt.into())
     }
@@ -196,20 +202,20 @@ impl MetaWriter<'_> {
         let Some(disk) = self.disks[index].as_ref() else {
             return Some(StorageError::DiskNotFound.into());
         };
-        disk.delete(self.ctx, self.bucket.to_string(), (path_join(&[self.prefix, XL_STORAGE_FORMAT_FILE])).to_string(), DeleteOptions {
+        disk.delete(self.ctx, self.target.bucket.to_string(), (path_join(&[self.target.prefix, XL_STORAGE_FORMAT_FILE])).to_string(), DeleteOptions {
             recursive: true,
             ..Default::default()
         }).await.err()
     }
 }
 
-pub async fn write_all_metadata(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-    MetaWriter { ctx, disks, origbucket, bucket, prefix, quorum }.write(files, true).await
+pub async fn write_all_metadata(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], target: MetaTarget<'_>, files: &[FileInfo]) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+    MetaWriter { ctx, disks, target }.write(files, true).await
 }
 
 // writeUniqueFileInfo - writes unique `xl.meta` content for each disk concurrently.
-pub async fn write_unique_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-    MetaWriter { ctx, disks, origbucket, bucket, prefix, quorum }.write(files, false).await
+pub async fn write_unique_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], target: MetaTarget<'_>, files: &[FileInfo]) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+    MetaWriter { ctx, disks, target }.write(files, false).await
 }
 
 pub fn common_parity(parities: &[i64], default_parity_count: i64) -> i64 {

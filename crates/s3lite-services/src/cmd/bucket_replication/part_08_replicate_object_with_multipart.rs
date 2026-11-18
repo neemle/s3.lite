@@ -50,9 +50,9 @@ pub(crate) async fn replicate_object_with_multipart(config: &'static ConfigState
         for part_info in obj_info.parts.iter() {
             let mut hr: hash::Reader;
             if is_ssec {
-                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.size)), part_info.size, "", "", part_info.actual_size)?;
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.size)), hash::Options { size: part_info.size, actual_size: part_info.actual_size, ..Default::default() })?;
             } else {
-                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.actual_size)), part_info.actual_size, "", "", part_info.actual_size)?;
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.actual_size)), hash::Options { size: part_info.actual_size, actual_size: part_info.actual_size, ..Default::default() })?;
             }
 
             let mut c_header = s3c::Header::default();

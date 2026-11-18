@@ -37,7 +37,7 @@ fn get_object_reader_reads_through_to_the_inner_reader() {
 #[test]
 fn put_obj_reader_size_and_unsealed_md5_of_a_plain_stream() {
     let data = b"abc".to_vec();
-    let hr = hash::new_reader(&Ctx::background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data)))), 3, "", "", 3).unwrap();
+    let hr = hash::new_reader(&Ctx::background(), Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data)))), hash::Options { size: 3, actual_size: 3, ..Default::default() }).unwrap();
     let p = new_put_obj_reader(Arc::new(hr));
     assert_eq!(p.size(), 3);
     assert!(p.content_checksum().is_none(), "no checksum requested, none reported");

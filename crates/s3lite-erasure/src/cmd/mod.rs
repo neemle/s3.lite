@@ -37,6 +37,7 @@ pub use bitrot_whole::*;
 pub use erasure_coding::*;
 pub use erasure_decode::*;
 pub(crate) use erasure_encode::*;
+pub use erasure_encode::EncodeSink;
 pub use erasure_healing_common::*;
 pub use erasure_metadata::*;
 pub use erasure_metadata_utils::*;

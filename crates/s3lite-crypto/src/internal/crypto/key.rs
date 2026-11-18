@@ -120,11 +120,18 @@ impl Default for SealedKey {
     }
 }
 
+// The bucket and object a sealed key is bound to: it can only be unsealed again for the same path.
+#[derive(Clone, Copy, Debug)]
+pub struct ObjectPath<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+}
+
 impl ObjectKey {
     // Seal encrypts the ObjectKey using the 256 bit external key and IV. The sealed
     // key is also cryptographically bound to the object's path (bucket/object) and the
     // domain (SSE-C or SSE-S3).
-    pub fn seal(&self, ext_key: &[u8], iv: [u8; 32], domain: &str, bucket: &str, object: &str) -> SealedKey {
+    pub fn seal(&self, ext_key: &[u8], iv: [u8; 32], domain: &str, path: ObjectPath<'_>) -> SealedKey {
         if ext_key.len() != 32 {
             logger::critical_if(&GLOBAL_CONTEXT, anyhow!("crypto: invalid key length"), &[]);
         }
@@ -134,7 +141,7 @@ impl ObjectKey {
         mac.update(&iv);
         mac.update(domain.as_bytes());
         mac.update(SEAL_ALGORITHM.as_bytes());
-        mac.update(path_join(&[bucket, object]).as_bytes()); // use path.Join for canonical 'bucket/object'
+        mac.update(path_join(&[path.bucket, path.object]).as_bytes()); // use path.Join for canonical 'bucket/object'
         sealing_key.copy_from_slice(&mac.finalize().into_bytes());
         let mut source = std::io::Cursor::new(self.0.to_vec());
         match sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() }) {
@@ -156,15 +163,14 @@ impl ObjectKey {
     // Unseal decrypts a sealed key using the 256 bit external key. Since the sealed key
     // may be cryptographically bound to the object's path the same bucket/object as during sealing
     // must be provided. On success the ObjectKey contains the decrypted sealed key.
-    pub fn unseal(&mut self, ext_key: &[u8], sealed_key: &SealedKey, domain: &str, bucket: &str, object: &str) -> Result<()> {
-        
+    pub fn unseal(&mut self, ext_key: &[u8], sealed_key: &SealedKey, domain: &str, path: ObjectPath<'_>) -> Result<()> {
         let unseal_config: sio::Config = match sealed_key.algorithm.as_str() {
             SEAL_ALGORITHM => {
                 let mut mac = HmacSha256::new_from_slice(ext_key).unwrap();
                 mac.update(&sealed_key.iv);
                 mac.update(domain.as_bytes());
                 mac.update(SEAL_ALGORITHM.as_bytes());
-                mac.update(path_join(&[bucket, object]).as_bytes()); // use path.Join for canonical 'bucket/object'
+                mac.update(path_join(&[path.bucket, path.object]).as_bytes()); // use path.Join for canonical 'bucket/object'
                 sio::Config { min_version: sio::VERSION20, key: mac.finalize().into_bytes().to_vec(), ..Default::default() }
             }
             INSECURE_SEAL_ALGORITHM => {

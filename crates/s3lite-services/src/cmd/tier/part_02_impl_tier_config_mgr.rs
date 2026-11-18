@@ -238,7 +238,7 @@ impl TierConfigMgr {
 
         let payload_size = b.len() as i64;
         let br = std::io::Cursor::new(b);
-        let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payload_size, "", "", payload_size)?);
+        let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() })?);
         if self.app.cfg.kms.read().is_none() {
             return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
         }
@@ -256,7 +256,7 @@ impl TierConfigMgr {
             ..Default::default()
         };
         let enc_size = info.encrypted_size();
-        let enc_hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(enc_br)), enc_size, "", "", enc_size)?);
+        let enc_hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(enc_br)), hash::Options { size: enc_size, actual_size: enc_size, ..Default::default() })?);
 
         let mut p_reader = new_put_obj_reader(hr);
         p_reader.with_encryption(enc_hr, &oek)?;

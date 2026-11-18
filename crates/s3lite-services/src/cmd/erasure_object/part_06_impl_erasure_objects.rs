@@ -219,7 +219,7 @@ impl ErasureObjects {
                     continue;
                 }
 
-                writers[i] = Some(new_bitrot_writer(disk.clone(), bucket, self.sys().tmp(), &temp_erasure_obj, shard_file_size, DEFAULT_BITROT_ALGORITHM, erasure.shard_size(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
+                writers[i] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &temp_erasure_obj, length: shard_file_size, algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout())));
             }
 
             let mut to_encode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
@@ -227,7 +227,7 @@ impl ErasureObjects {
                 // We use 2 buffers, so we always have a full buffer of input.
                 to_encode = Box::new(s3lite_rt::io::ReadAhead::spawn_async(data.clone_reader(), 2, file_info.erasure.block_size as usize));
             }
-            let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, &mut writers, &mut buffer, write_quorum as i64).await;
+            let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
             let mut close_errs = close_bitrot_writers(&mut writers).await;
             let n = match enc {
                 Ok(n) => n,

@@ -40,7 +40,7 @@ impl ErasureObjects {
             }
         };
         let disks = (self.get_disks)();
-        let (metadata, mut errs) = read_all_file_info(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
+        let (metadata, mut errs) = read_all_file_info(&s.ctx, &disks, &VersionSource { origbucket: bucket, bucket: self.sys().multipart(), object: candidate, version_id: "", read_data: false, healing: false }).await;
         if s.preflight {
             // The diagnostic counts even a single readable legacy copy. It does not
             // gate listing; unreadable copies still prevent a complete diagnosis.

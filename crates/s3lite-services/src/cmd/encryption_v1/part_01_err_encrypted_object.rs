@@ -114,7 +114,7 @@ pub async fn decrypt_e_tags(ctx: &CancellationToken, k: Option<&kms::KMS>, objec
         // For all SSE-S3 single-part objects we have to
         // fetch their decryption keys. We do this using
         // a Bulk-Decryption API call, if available.
-        let mut keys = crypto::S3.unseal_object_keys(ctx.clone(), k, &metadata, &buckets, &names).await?;
+        let mut keys = crypto::S3.unseal_object_keys(ctx.clone(), k, crypto::SealedBatch { metadata: &metadata, buckets: &buckets, objects: &names }).await?;
 
         // Now, we have to decrypt the ETags of SSE-S3 single-part
         // objects and adjust the size and ETags of all encrypted
@@ -215,7 +215,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx,
                 },
             )
             .await?;
-        object_key.unseal(&unseal_key, &sealed_key, &crypto::S3.string(), bucket, object)?;
+        object_key.unseal(&unseal_key, &sealed_key, &crypto::S3.string(), crypto::ObjectPath { bucket, object })?;
     } else if kind_is(kind, &crypto::S3KMS) {
         if config.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
@@ -228,7 +228,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx,
     } else if kind_is(kind, &crypto::SSEC) {
         let mut sealed_key = crypto::SSEC.parse_metadata(metadata)?;
 
-        if object_key.unseal(old_key, &sealed_key, &crypto::SSEC.string(), bucket, object).is_err() {
+        if object_key.unseal(old_key, &sealed_key, &crypto::SSEC.string(), crypto::ObjectPath { bucket, object }).is_err() {
             if constant_time_eq(old_key, new_key) {
                 return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
             }
@@ -238,7 +238,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx,
         if constant_time_eq(old_key, new_key) && sealed_key.algorithm == crypto::SEAL_ALGORITHM {
             return Ok(()); // don't rotate on equal keys if seal algorithm is latest
         }
-        sealed_key = object_key.seal(new_key, sealed_key.iv, &crypto::SSEC.string(), bucket, object);
+        sealed_key = object_key.seal(new_key, sealed_key.iv, &crypto::SSEC.string(), crypto::ObjectPath { bucket, object });
         *metadata = crypto::SSEC.create_metadata(Some(std::mem::take(metadata)), &sealed_key);
         return Ok(());
     } else {
@@ -261,7 +261,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx,
         metadata.remove(crypto::META_KEY_ID);
         metadata.remove(crypto::META_DATA_ENCRYPTION_KEY);
         metadata.remove(crypto::META_CONTEXT);
-        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, object);
+        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object });
         *metadata = crypto::S3.create_metadata(Some(std::mem::take(metadata)), &gen_key.key_id, &gen_key.ciphertext, &sealed_key);
         Ok(())
     } else if kind_is(target_kind, &crypto::S3KMS) {
@@ -300,8 +300,8 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, ctx: &Ctx,
         metadata.remove(crypto::META_KEY_ID);
         metadata.remove(crypto::META_DATA_ENCRYPTION_KEY);
         metadata.remove(crypto::META_CONTEXT);
-        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), bucket, object);
-        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), &gen_key.key_id, &gen_key.ciphertext, &sealed_key, &crypto_ctx);
+        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), crypto::ObjectPath { bucket, object });
+        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), crypto::KmsDataKey { key_id: &gen_key.key_id, ciphertext: &gen_key.ciphertext }, &sealed_key, &crypto_ctx);
         Ok(())
     } else {
         Err(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters))

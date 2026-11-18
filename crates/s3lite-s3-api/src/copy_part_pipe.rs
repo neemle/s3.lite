@@ -34,7 +34,7 @@ impl Stage {
     pub(crate) fn build(writer: &Write, source: &SourceReader, span: &Span, mi: &MultipartInfo) -> S3Result<Stage> {
         let ud = &mi.user_defined;
         let md5 = etag::new_reader(writer.cx.ctx.to_token(), Box::new(source.clone()), etag::ETag::default(), &[]);
-        let first = hash::new_reader(&writer.cx.ctx, Box::new(hash::EtagReader(md5)), span.length, "", "", span.length);
+        let first = hash::new_reader(&writer.cx.ctx, Box::new(hash::EtagReader(md5)), hash::Options { size: span.length, actual_size: span.length, ..Default::default() });
         let first = Arc::new(first.map_err(|e| writer.fail(&e))?);
         let checksum = multipart_checksum_type(ud).1;
         if checksum {
@@ -60,7 +60,7 @@ impl Stage {
         self.key = object_key(writer, ud).await?;
         let stream = self.encryptor(writer, ids)?;
         let size = if self.compressed { -1 } else { ObjectInfo { size: self.length(), ..Default::default() }.encrypted_size() };
-        let sealed = hash::new_reader(&writer.cx.ctx, stream, size, "", "", self.length()).map_err(|e| writer.fail(&e))?;
+        let sealed = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size, actual_size: self.length(), ..Default::default() }).map_err(|e| writer.fail(&e))?;
         self.reader = Arc::new(sealed);
         self.preader.with_encryption(self.reader.clone(), &self.key).map_err(|e| writer.fail(&e))?;
         if let Some(cb) = destination.index_cb.take() {
@@ -91,6 +91,6 @@ fn compress(writer: &Write, first: &Arc<hash::Reader>, span: &Span, encrypted: b
     let (s2c, cb) = new_s2_compress_reader(Box::new(hash::ArcReaderIo(first.clone())), span.length, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(CloserRead(s2c.clone())), first.clone()).boxed();
-    let stored = hash::new_reader(&writer.cx.ctx, stream, -1, "", "", span.length).map_err(|e| writer.fail(&e))?;
+    let stored = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size: -1, actual_size: span.length, ..Default::default() }).map_err(|e| writer.fail(&e))?;
     Ok((Arc::new(stored), Some(index_fn(cb)), CloseGuard(Some(s2c))))
 }

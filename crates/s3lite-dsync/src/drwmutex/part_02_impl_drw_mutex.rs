@@ -120,15 +120,8 @@ impl DRWMutex {
     // If the lock is already in use, the calling go routine
     // blocks until either the mutex becomes available and return success or
     // more time has passed than the timeout value and return false.
-    pub async fn get_lock(
-        &self,
-        ctx: CancellationToken,
-        cancel: Option<Arc<dyn Fn() + Send + Sync>>,
-        id: &str,
-        source: &str,
-        opts: Options,
-    ) -> bool {
-        self.lock_blocking(ctx, cancel, LockRequest { id, source, is_read_lock: false }, opts).await
+    pub async fn get_lock(&self, ctx: CancellationToken, cancel: Option<Arc<dyn Fn() + Send + Sync>>, owner: LockOwner<'_>, opts: Options) -> bool {
+        self.lock_blocking(ctx, cancel, owner.request(false), opts).await
     }
 
     // RLock holds a read lock on dm.
@@ -147,15 +140,8 @@ impl DRWMutex {
     // Otherwise the calling go routine blocks until either the mutex becomes
     // available and return success or more time has passed than the timeout
     // value and return false.
-    pub async fn get_r_lock(
-        &self,
-        ctx: CancellationToken,
-        cancel: Option<Arc<dyn Fn() + Send + Sync>>,
-        id: &str,
-        source: &str,
-        opts: Options,
-    ) -> bool {
-        self.lock_blocking(ctx, cancel, LockRequest { id, source, is_read_lock: true }, opts).await
+    pub async fn get_r_lock(&self, ctx: CancellationToken, cancel: Option<Arc<dyn Fn() + Send + Sync>>, owner: LockOwner<'_>, opts: Options) -> bool {
+        self.lock_blocking(ctx, cancel, owner.request(true), opts).await
     }
 
     // The wait before the next attempt: the configured retry interval, else the randomized back-off.

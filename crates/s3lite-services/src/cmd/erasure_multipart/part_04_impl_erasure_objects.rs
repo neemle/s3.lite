@@ -101,7 +101,7 @@ impl ErasureObjects {
                         continue;
                     }
                     Some(disk) => {
-                        writers.push(Some(new_bitrot_writer(disk.clone(), bucket, self.sys().tmp(), &tmp_part_path, erasure.shard_file_size(data.size()), DEFAULT_BITROT_ALGORITHM, erasure.shard_size(), erasure.shard_io(self.deps.engine.drive_max_timeout()))));
+                        writers.push(Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &tmp_part_path, length: erasure.shard_file_size(data.size()), algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout()))));
                     }
                 }
             }
@@ -113,7 +113,7 @@ impl ErasureObjects {
                 to_encode = Box::new(s3lite_rt::io::ReadAhead::spawn_blocking(HashReaderSrc(data.clone().unwrap()), 2, file_info.erasure.block_size as usize));
             }
 
-            let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, &mut writers, &mut buffer, write_quorum as i64).await;
+            let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
             let mut close_errs = close_bitrot_writers(&mut writers).await;
             let n = match enc {
                 Ok(n) => n,

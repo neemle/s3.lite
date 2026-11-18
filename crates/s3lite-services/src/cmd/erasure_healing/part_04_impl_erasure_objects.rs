@@ -44,7 +44,7 @@ impl ErasureObjects {
 
         // Perform quick read without lock.
         // This allows to quickly check if all is ok or all are missing.
-        let (_, errs) = read_all_file_info(&heal_ctx, &storage_disks, "", bucket, object, &version_id, false, false).await;
+        let (_, errs) = read_all_file_info(&heal_ctx, &storage_disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: &version_id, read_data: false, healing: false }).await;
         if is_all_not_found(&errs) {
             let mut err: Error = StorageError::FileNotFound.into();
             if !version_id.is_empty() {

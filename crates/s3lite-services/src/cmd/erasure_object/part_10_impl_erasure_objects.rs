@@ -39,7 +39,7 @@ impl ErasureObjects {
         let (online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &file_info);
         parts_metadata = pm;
 
-        let (_, werr) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", bucket, object, &parts_metadata, write_quorum as i64).await;
+        let (_, werr) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, MetaTarget { origbucket: "", bucket: bucket, prefix: object, quorum: write_quorum as i64 }, &parts_metadata).await;
         if let Some(error) = werr {
             return Err(to_object_err(error, &[bucket, object]));
         }

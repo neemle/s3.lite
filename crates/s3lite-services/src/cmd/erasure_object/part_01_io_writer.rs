@@ -82,7 +82,7 @@ impl ErasureObjects {
 
             // Read metadata associated with the object from all disks.
             if !src_opts.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, "", src_bucket, src_object, &src_opts.version_id, true, false).await;
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: "", bucket: src_bucket, object: src_object, version_id: &src_opts.version_id, read_data: true, healing: false }).await;
                 meta_arr = m;
                 errs = e;
             } else {
@@ -224,7 +224,7 @@ impl ErasureObjects {
             }
 
             // Write unique `xl.meta` for each disk.
-            if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", src_bucket, src_object, &meta_arr, write_quorum).await {
+            if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, MetaTarget { origbucket: "", bucket: src_bucket, prefix: src_object, quorum: write_quorum }, &meta_arr).await {
                 return Err(to_object_err(err, &[src_bucket, src_object]));
             }
 

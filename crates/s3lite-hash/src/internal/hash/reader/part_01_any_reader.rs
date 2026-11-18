@@ -168,11 +168,12 @@ pub(crate) struct ReaderState {
     pub sha256: Option<Box<dyn DynDigest + Send>>,
 }
 
-// Options are optional arguments to NewReaderWithOpts, Options
-// simply converts positional arguments to NewReader() into a
-// more flexible way to provide optional inputs. This is currently
-// used by the FanOut API call mostly to disable expensive md5sum
-// calculation repeatedly under hash.Reader.
+// Options are the arguments of NewReader: the sizes, the reference MD5 and SHA256 digests and the checksum switches.
+//
+// If size resp. actualSize is unknown at the time of calling NewReader then it should be set to -1.
+// When size is >=0 it *must* match the amount of data provided by the source.
+// `disable_md5` is used by the FanOut API call mostly to disable the expensive md5sum calculation repeatedly under
+// hash.Reader.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub md5_hex: String,
@@ -183,38 +184,20 @@ pub struct Options {
     pub force_md5: Vec<u8>,
 }
 
-// NewReaderWithOpts is like NewReader but takes `Options` as argument, allowing
-// callers to indicate if they want to disable md5sum checksum.
-pub fn new_reader_with_opts(ctx: &Ctx, source: Box<dyn AnyReader>, opts: Options) -> Result<Reader> {
-    let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    // return hard limited reader
-    create_reader(ctx, source, &opts)
-}
-
 // NewReader returns a new Reader that wraps src and computes
 // MD5 checksum of everything it reads as ETag.
 //
 // It also computes the SHA256 checksum of everything it reads
 // if sha256Hex is not the empty string.
 //
-// If size resp. actualSize is unknown at the time of calling
-// NewReader then it should be set to -1.
-// When size is >=0 it *must* match the amount of data provided by r.
-//
 // NewReader may try merge the given size, MD5 and SHA256 values
 // into src - if src is a Reader - to avoid computing the same
 // checksums multiple times.
 // NewReader enforces S3 compatibility strictly by ensuring caller
 // does not send more content than specified size.
-pub fn new_reader(ctx: &Ctx, source: Box<dyn AnyReader>, size: i64, md5_hex: &str, sha256_hex: &str, actual_size: i64) -> Result<Reader> {
+pub fn new_reader(ctx: &Ctx, source: Box<dyn AnyReader>, opts: Options) -> Result<Reader> {
     let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let opts = Options {
-        md5_hex: md5_hex.to_string(),
-        sha256_hex: sha256_hex.to_string(),
-        size: size,
-        actual_size: actual_size,
-        ..Default::default()
-    };
+    // return hard limited reader
     create_reader(ctx, source, &opts)
 }
 

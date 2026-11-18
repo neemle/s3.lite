@@ -39,7 +39,7 @@ pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: Sea
             .await?;
 
         let object_key = crypto::generate_key(&key.plaintext, None);
-        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, object);
+        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object });
         *metadata = crypto::S3.create_metadata(Some(std::mem::take(metadata)), &key.key_id, &key.ciphertext, &sealed_key);
         Ok(object_key)
     } else if kind_is(kind, &crypto::S3KMS) {
@@ -80,12 +80,12 @@ pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: Sea
         };
 
         let object_key = crypto::generate_key(&key.plaintext, None);
-        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), bucket, object);
-        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), &key.key_id, &key.ciphertext, &sealed_key, &crypto_ctx);
+        sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), crypto::ObjectPath { bucket, object });
+        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), crypto::KmsDataKey { key_id: &key.key_id, ciphertext: &key.ciphertext }, &sealed_key, &crypto_ctx);
         Ok(object_key)
     } else if kind_is(kind, &crypto::SSEC) {
         let object_key = crypto::generate_key(key, None);
-        sealed_key = object_key.seal(key, crypto::generate_iv(None), &crypto::SSEC.string(), bucket, object);
+        sealed_key = object_key.seal(key, crypto::generate_iv(None), &crypto::SSEC.string(), crypto::ObjectPath { bucket, object });
         *metadata = crypto::SSEC.create_metadata(Some(std::mem::take(metadata)), &sealed_key);
         Ok(object_key)
     } else {
@@ -171,7 +171,7 @@ pub async fn decrypt_object_meta_with(config: &ConfigState, key: &[u8], bucket: 
     } else if kind_is(kind, &crypto::SSEC) {
         let sealed_key = crypto::SSEC.parse_metadata(metadata)?;
         let mut object_key = crypto::ObjectKey([0u8; 32]);
-        object_key.unseal(key, &sealed_key, &crypto::SSEC.string(), bucket, object)?;
+        object_key.unseal(key, &sealed_key, &crypto::SSEC.string(), crypto::ObjectPath { bucket, object })?;
         Ok(object_key.0[..].to_vec())
     } else {
         Err(anyhow::Error::new(TamperError::ObjectTampered))

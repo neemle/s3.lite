@@ -21,7 +21,7 @@ fn sealed(algorithm: &str) -> SealedKey {
 fn a_wrong_sized_external_key_is_fatal_for_the_request() {
     assert_critical("GenerateKey", || generate_key(&[1u8; 31], None));
     let key = generate_key(&EXT_KEY, None);
-    assert_critical("Seal", move || key.seal(&[1u8; 5], [0u8; 32], "SSE-C", "b", "o"));
+    assert_critical("Seal", move || key.seal(&[1u8; 5], [0u8; 32], "SSE-C", ObjectPath { bucket: "b", object: "o" }));
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn an_exhausted_randomness_source_is_fatal() {
 fn metadata_for_a_foreign_seal_algorithm_is_refused_by_panic() {
     assert_critical("SSE-C", || SSEC.create_metadata(None, &sealed(INSECURE_SEAL_ALGORITHM)));
     assert_critical("SSE-S3", || S3.create_metadata(None, "", &[], &sealed("x")));
-    assert_critical("SSE-KMS", || S3KMS.create_metadata(None, "", &[], &sealed("x"), &Context::default()));
+    assert_critical("SSE-KMS", || S3KMS.create_metadata(None, KmsDataKey { key_id: "", ciphertext: &[] }, &sealed("x"), &Context::default()));
 }
 
 #[test]
@@ -42,17 +42,17 @@ fn a_key_id_without_a_data_key_or_the_reverse_is_refused_by_panic() {
     let ok = sealed(SEAL_ALGORITHM);
     assert_critical("S3 id only", || S3.create_metadata(None, "k", &[], &ok));
     assert_critical("S3 key only", || S3.create_metadata(None, "", b"dek", &ok));
-    assert_critical("KMS id only", || S3KMS.create_metadata(None, "k", &[], &ok, &Context::default()));
-    assert_critical("KMS key only", || S3KMS.create_metadata(None, "", b"dek", &ok, &Context::default()));
+    assert_critical("KMS id only", || S3KMS.create_metadata(None, KmsDataKey { key_id: "k", ciphertext: &[] }, &ok, &Context::default()));
+    assert_critical("KMS key only", || S3KMS.create_metadata(None, KmsDataKey { key_id: "", ciphertext: b"dek" }, &ok, &Context::default()));
 }
 
 #[test]
 fn the_panic_does_not_leave_global_state_behind() {
     catch_panic(|| generate_key(&[1u8; 3], None)).err().expect("fatal");
     let key = generate_key(&EXT_KEY, None);
-    let sealed = key.seal(&EXT_KEY, generate_iv(None), "SSE-S3", "b", "o");
+    let sealed = key.seal(&EXT_KEY, generate_iv(None), "SSE-S3", ObjectPath { bucket: "b", object: "o" });
     let mut out = ObjectKey::default();
-    out.unseal(&EXT_KEY, &sealed, "SSE-S3", "b", "o").expect("the next request works");
+    out.unseal(&EXT_KEY, &sealed, "SSE-S3", ObjectPath { bucket: "b", object: "o" }).expect("the next request works");
     assert!(out == key);
 }
 

@@ -12,7 +12,7 @@ impl ErasureObjects {
     pub(crate) async fn confirm_version_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> (bool, Option<Error>) {
         let er = self;
         let disks = er.get_disks();
-        let (_, errs) = read_all_file_info(ctx, &disks, "", bucket, object, version_id, false, false).await;
+        let (_, errs) = read_all_file_info(ctx, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: version_id, read_data: false, healing: false }).await;
         let mut absent = 0;
         for err in errs.iter().flatten() {
             if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {

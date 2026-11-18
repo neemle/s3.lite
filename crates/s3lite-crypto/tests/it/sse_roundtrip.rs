@@ -18,7 +18,7 @@ fn assoc(bucket: &str, object: &str, extra: &[(&str, &str)]) -> Context {
 async fn seal_s3(k: &KMS, bucket: &str, object: &str) -> (ObjectKey, std::collections::HashMap<String, String>) {
     let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: assoc(bucket, object, &[]), ..Default::default() }).await.unwrap();
     let key = generate_key(&dek.plaintext, None);
-    let sealed = key.seal(&dek.plaintext, generate_iv(None), &S3.string(), bucket, object);
+    let sealed = key.seal(&dek.plaintext, generate_iv(None), &S3.string(), ObjectPath { bucket, object });
     (key, S3.create_metadata(None, &dek.key_id, &dek.ciphertext, &sealed))
 }
 
@@ -58,15 +58,15 @@ async fn sse_s3_batch_unseal_checks_counts_and_cancellation() {
     let k = builtin();
     let (key, md) = seal_s3(&k, "b", "o").await;
     let (buckets, objects) = (vec!["b".to_string()], vec!["o".to_string()]);
-    let keys = S3.unseal_object_keys(CancellationToken::new(), Some(&k), &[md.clone()], &buckets, &objects).await.unwrap();
+    let keys = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &[md.clone()], buckets: &buckets, objects: &objects }).await.unwrap();
     assert!(keys.len() == 1 && keys[0] == key);
-    let error = S3.unseal_object_keys(CancellationToken::new(), Some(&k), &[md.clone()], &buckets, &[]).await.err_of();
+    let error = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &[md.clone()], buckets: &buckets, objects: &[] }).await.err_of();
     assert!(text(&error).contains("invalid metadata/object count"));
     let cancelled = CancellationToken::new();
     cancelled.cancel();
-    let error = S3.unseal_object_keys(cancelled, Some(&k), &[md], &buckets, &objects).await.err_of();
+    let error = S3.unseal_object_keys(cancelled, Some(&k), SealedBatch { metadata: &[md], buckets: &buckets, objects: &objects }).await.err_of();
     assert!(text(&error).contains("context canceled"));
-    assert!(S3.unseal_object_keys(CancellationToken::new(), None, &[], &[], &[]).await.is_err());
+    assert!(S3.unseal_object_keys(CancellationToken::new(), None, SealedBatch { metadata: &[], buckets: &[], objects: &[] }).await.is_err());
 }
 
 #[tokio::test]
@@ -75,8 +75,8 @@ async fn sse_kms_round_trip_binds_the_user_context() {
     let user = assoc("bucket", "object", &[("project", "x")]);
     let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: user.clone(), ..Default::default() }).await.unwrap();
     let key = generate_key(&dek.plaintext, None);
-    let sealed = key.seal(&dek.plaintext, generate_iv(None), &S3KMS.string(), "bucket", "object");
-    let md = S3KMS.create_metadata(None, &dek.key_id, &dek.ciphertext, &sealed, &user);
+    let sealed = key.seal(&dek.plaintext, generate_iv(None), &S3KMS.string(), ObjectPath { bucket: "bucket", object: "object" });
+    let md = S3KMS.create_metadata(None, KmsDataKey { key_id: &dek.key_id, ciphertext: &dek.ciphertext }, &sealed, &user);
     let got = S3KMS.unseal_object_key(Some(&k), &md, "bucket", "object").await.unwrap();
     assert!(got == key);
     let mut tampered = md.clone();
@@ -95,7 +95,7 @@ fn sse_c_round_trip_from_request_headers() {
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &b64(&Md5::digest(client))),
     ]);
     let key = generate_key(&client, None);
-    let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), "b", "o"));
+    let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), ObjectPath { bucket: "b", object: "o" }));
     assert!(SSEC.unseal_object_key(&h, &md, "b", "o").unwrap() == key);
     assert!(SSEC.unseal_object_key(&h, &md, "b", "x").is_err());
     let mut no_seal = md;
@@ -113,6 +113,6 @@ fn sse_c_copy_source_unseals_with_the_copy_headers() {
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5, &b64(&Md5::digest(client))),
     ]);
     let key = generate_key(&client, None);
-    let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), "src", "obj"));
+    let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), ObjectPath { bucket: "src", object: "obj" }));
     assert!(SSE_COPY.unseal_object_key(&h, &md, "src", "obj").unwrap() == key);
 }

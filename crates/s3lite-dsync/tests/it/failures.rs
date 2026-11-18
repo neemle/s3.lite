@@ -22,13 +22,13 @@ async fn lockers_that_error_count_as_refusals() {
     ls[1].fail("RLock");
     let ds = dsync_of(&ls);
     let w = mutex(&ds, &["r"]);
-    assert!(w.get_lock(token(), None, "w", "s", within(300)).await, "one erroring locker is tolerated");
+    assert!(w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "one erroring locker is tolerated");
     w.unlock_exclusive(token());
     settle().await;
     ls[1].fail("Lock");
-    assert!(!w.get_lock(token(), None, "w", "s", within(300)).await, "two erroring lockers are not");
+    assert!(!w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "two erroring lockers are not");
     let r = mutex(&ds, &["r"]);
-    assert!(r.get_r_lock(token(), None, "r", "s", within(300)).await, "read path: one erroring locker is tolerated");
+    assert!(r.get_r_lock(token(), None, LockOwner { id: "r", source: "s" }, within(300)).await, "read path: one erroring locker is tolerated");
 }
 
 #[test]

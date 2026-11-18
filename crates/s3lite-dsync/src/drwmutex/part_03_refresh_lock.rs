@@ -99,6 +99,19 @@ pub async fn refresh_lock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, _s
     Ok(no_quorum)
 }
 
+/// Who asks for a lock: the request id and where from.
+#[derive(Debug, Clone, Copy)]
+pub struct LockOwner<'a> {
+    pub id: &'a str,
+    pub source: &'a str,
+}
+
+impl<'a> LockOwner<'a> {
+    pub fn request(self, is_read_lock: bool) -> LockRequest<'a> {
+        LockRequest { id: self.id, source: self.source, is_read_lock }
+    }
+}
+
 /// Who asks for a lock: the request id, where from, and whether it is a read lock.
 #[derive(Debug, Clone, Copy)]
 pub struct LockRequest<'a> {

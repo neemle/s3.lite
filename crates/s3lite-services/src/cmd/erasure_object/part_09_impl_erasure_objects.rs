@@ -40,7 +40,7 @@ impl ErasureObjects {
 
             // Read metadata associated with the object from all disks.
             if !options.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &options.version_id, false, false).await;
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: &options.version_id, read_data: false, healing: false }).await;
                 meta_arr = m;
                 errs = e;
             } else {
@@ -128,7 +128,7 @@ impl ErasureObjects {
 
             // Read metadata associated with the object from all disks.
             if !options.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, "", bucket, object, &options.version_id, false, false).await;
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: &options.version_id, read_data: false, healing: false }).await;
                 meta_arr = m;
                 errs = e;
             } else {

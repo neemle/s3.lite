@@ -279,7 +279,7 @@ impl ErasureObjects {
             let upload_id_path = self.get_upload_id_dir(bucket, object, &upload_uuid);
 
             // Write updated `xl.meta` to all disks.
-            if let (_, Some(err)) = write_all_metadata(&GLOBAL_CONTEXT, &online_disks, bucket, self.sys().multipart(), &upload_id_path, &parts_metadata, write_quorum as i64).await {
+            if let (_, Some(err)) = write_all_metadata(&GLOBAL_CONTEXT, &online_disks, MetaTarget { origbucket: bucket, bucket: self.sys().multipart(), prefix: &upload_id_path, quorum: write_quorum as i64 }, &parts_metadata).await {
                 return Err(to_object_err(err, &[bucket, object]));
             }
 

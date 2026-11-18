@@ -134,7 +134,7 @@ fn stream_total_size(length: i64, shard_size: i64, hsize: usize) -> i64 {
 
 // Where a streaming bitrot writer puts its shard file and how it is protected: `length` is the data size (-1 when unknown).
 #[derive(Clone, Copy)]
-pub(crate) struct ShardFileSpec<'a> {
+pub struct ShardFileSpec<'a> {
     pub origvolume: &'a str,
     pub volume: &'a str,
     pub file_path: &'a str,
@@ -241,7 +241,7 @@ impl ReadAt for StreamingBitrotReader {
 
 // The shard file a bitrot reader reads: `tillOffset` is the end of the data wanted, without the bitrot checksums.
 #[derive(Clone, Copy)]
-pub(crate) struct ShardReadSpec<'a> {
+pub struct ShardReadSpec<'a> {
     pub volume: &'a str,
     pub file_path: &'a str,
     pub till_offset: i64,

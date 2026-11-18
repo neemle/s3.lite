@@ -299,7 +299,7 @@ impl ErasureObjects {
                     return Ok(());
                 }
                 o.debugln(&[&(color::green("saveMetaCacheStream:") + " saving block"), &b.n, &"to", &o.object_path(b.n)]);
-                let r = hash::new_reader(&ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(b.data.clone())))), b.data.len() as i64, "", "", b.data.len() as i64);
+                let r = hash::new_reader(&ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(b.data.clone())))), hash::Options { size: b.data.len() as i64, actual_size: b.data.len() as i64, ..Default::default() });
                 bug_log_if(&ctx, r.as_ref().err(), &[]);
                 let r = r?;
                 let custom = b.header_kv();

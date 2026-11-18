@@ -291,7 +291,7 @@ impl ErasureServerPools {
                         z.resolve_listing_group(&ctx, &bucket, group).await
                     })
                 };
-                let r = merge_entry_channels_with_resolver(&*mhost, &ctx, &mut entries, merged_tx, 1, Some(&terminal_err), Some(&mut resolver)).await;
+                let r = merge_entry_channels_with_resolver(&*mhost, &ctx, MergeStreams { inputs: &mut entries, output: merged_tx, read_quorum: 1 }, MergeHooks { terminal_err: Some(&terminal_err), resolve: Some(&mut resolver) }).await;
                 let _ = err_tx.send(r.err());
             });
         }

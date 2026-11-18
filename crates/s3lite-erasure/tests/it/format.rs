@@ -2,7 +2,7 @@
 //! cross-checks between drives, migration of the old versions and hostile files.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    check_format_erasure_value, check_format_erasure_values, count_errs, ec_drives_no_config, format_erasure_migrate,
+    check_format_erasure_value, check_format_erasure_values, FormatLayout, count_errs, ec_drives_no_config, format_erasure_migrate,
     format_erasure_v3_check, format_erasure_v3_this_empty, format_get_backend_erasure_version, get_format_erasure_in_quorum,
     init_format_erasure, load_format_erasure, load_format_erasure_all, new_format_erasure_v3, quorum_unformatted_disks,
     save_format_erasure, should_init_erasure_disks,
@@ -70,8 +70,8 @@ fn the_backend_version_is_read_from_the_file() {
 async fn init_writes_one_distinct_format_per_drive_and_loads_back_in_quorum() {
     let ds = open_drives("fmt", 4);
     let disks = apis(&ds);
-    let errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
-    let reference = init_format_erasure(&ctx(), &disks, 1, 4, "deploy-1", &errs, &sys())
+    let layout = FormatLayout { set_count: 1, set_drive_count: 4, deployment_id: "deploy-1" };
+    let reference = init_format_erasure(&ctx(), &disks, &layout, &sys())
         .await
         .unwrap();
     assert_eq!(reference.erasure.this, "", "the quorum format does not name a drive");

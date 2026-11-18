@@ -91,7 +91,7 @@ impl PartJob {
 
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
-        let plain = hash::new_reader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
+        let plain = hash::new_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|e| w.fail(&e))?;
         plain.add_checksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
@@ -140,7 +140,7 @@ impl PartJob {
         let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).map_err(|e| self.w.fail(&e))?;
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-        let encrypted = hash::new_reader(&self.w.cx.ctx, stream, sealed, "", "", pipe.actual).map_err(|e| self.w.fail(&e))?;
+        let encrypted = hash::new_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
         encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         pipe.hash = Arc::new(encrypted);
         pipe.preader.with_encryption(pipe.hash.clone(), key).map_err(|e| self.w.fail(&e))?;

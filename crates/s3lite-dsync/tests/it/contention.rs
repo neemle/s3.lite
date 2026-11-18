@@ -43,11 +43,11 @@ async fn get_lock_gives_up_when_its_timeout_elapses_and_leaves_no_partial_grants
     let ls = lockers(3);
     let ds = dsync_of(&ls);
     let holder = mutex(&ds, &["k"]);
-    assert!(holder.get_lock(token(), None, "holder", "s", within(300)).await);
+    assert!(holder.get_lock(token(), None, LockOwner { id: "holder", source: "s" }, within(300)).await);
     let started = Instant::now();
     let waiter = mutex(&ds, &["k"]);
     let opts = Options { timeout: Duration::from_millis(500), retry_interval: Duration::from_millis(100) };
-    assert!(!waiter.get_lock(token(), None, "waiter", "s", opts).await);
+    assert!(!waiter.get_lock(token(), None, LockOwner { id: "waiter", source: "s" }, opts).await);
     let took = started.elapsed();
     assert!(took >= Duration::from_millis(500) && took < Duration::from_secs(2), "took {took:?}");
     settle().await;
@@ -59,10 +59,10 @@ async fn the_default_retry_interval_uses_the_randomised_backoff() {
     let ls = lockers(3);
     let ds = dsync_of(&ls);
     let holder = mutex(&ds, &["k"]);
-    assert!(holder.get_lock(token(), None, "holder", "s", within(300)).await);
+    assert!(holder.get_lock(token(), None, LockOwner { id: "holder", source: "s" }, within(300)).await);
     let waiter = mutex(&ds, &["k"]);
     let opts = Options { timeout: Duration::from_secs(2), retry_interval: Duration::ZERO };
-    assert!(!waiter.get_lock(token(), None, "waiter", "s", opts).await);
+    assert!(!waiter.get_lock(token(), None, LockOwner { id: "waiter", source: "s" }, opts).await);
     let attempts = ls[0].calls("Lock") - 1;
     assert!((3..=60).contains(&attempts), "backed off between attempts, saw {attempts}");
 }
@@ -72,7 +72,7 @@ async fn cancelling_the_context_aborts_the_wait() {
     let ls = lockers(3);
     let ds = dsync_of(&ls);
     let holder = mutex(&ds, &["k"]);
-    assert!(holder.get_lock(token(), None, "holder", "s", within(300)).await);
+    assert!(holder.get_lock(token(), None, LockOwner { id: "holder", source: "s" }, within(300)).await);
     let ctx = token();
     let c2 = ctx.clone();
     tokio::spawn(async move {
@@ -82,7 +82,7 @@ async fn cancelling_the_context_aborts_the_wait() {
     let started = Instant::now();
     let waiter = mutex(&ds, &["k"]);
     let opts = Options { timeout: Duration::from_hours(1), retry_interval: Duration::from_millis(100) };
-    assert!(!waiter.get_lock(ctx, None, "waiter", "s", opts).await);
+    assert!(!waiter.get_lock(ctx, None, LockOwner { id: "waiter", source: "s" }, opts).await);
     assert!(started.elapsed() < Duration::from_secs(5), "returned right after the cancel");
 }
 
@@ -92,7 +92,7 @@ async fn an_already_cancelled_context_never_calls_a_locker() {
     let ctx = token();
     ctx.cancel();
     let dm = mutex(&dsync_of(&ls), &["k"]);
-    assert!(!dm.get_lock(ctx, None, "u", "s", within(300)).await);
+    assert!(!dm.get_lock(ctx, None, LockOwner { id: "u", source: "s" }, within(300)).await);
     assert!(ls.iter().all(|l| l.calls("Lock") == 0));
 }
 
@@ -102,7 +102,7 @@ async fn a_slow_locker_is_outvoted_and_its_late_grant_is_released() {
     ls[0].set_delay(Duration::from_secs(3)); // slower than the 1 s acquire timeout
     let dm = mutex(&dsync_of(&ls), &["k"]);
     let started = Instant::now();
-    assert!(dm.get_lock(token(), None, "u", "s", within(5000)).await, "two prompt grants are a quorum");
+    assert!(dm.get_lock(token(), None, LockOwner { id: "u", source: "s" }, within(5000)).await, "two prompt grants are a quorum");
     assert!(started.elapsed() < Duration::from_secs(2), "decided at the acquire timeout, not after 3 s");
     assert_eq!(ls[0].holders("k"), 0, "the slow locker has not answered yet");
     ls[0].set_delay(Duration::ZERO); // the call in flight keeps its 3 s, the release does not wait
@@ -118,7 +118,7 @@ async fn lockers_that_answer_after_the_acquire_timeout_do_not_leave_grants_behin
     ls.iter().for_each(|l| l.set_delay(Duration::from_secs(3)));
     let dm = mutex(&dsync_of(&ls), &["k"]);
     let opts = Options { timeout: Duration::from_millis(1500), retry_interval: Duration::from_secs(10) };
-    assert!(!dm.get_lock(token(), None, "u", "s", opts).await, "no locker answered within the acquire timeout");
+    assert!(!dm.get_lock(token(), None, LockOwner { id: "u", source: "s" }, opts).await, "no locker answered within the acquire timeout");
     advance(20).await; // the drain releases the late grants one after the other, 3 s per call
     assert!(ls.iter().all(|l| l.holders("k") == 0), "every late grant was released");
     assert!(ls.iter().all(|l| l.calls("Unlock") == 1));

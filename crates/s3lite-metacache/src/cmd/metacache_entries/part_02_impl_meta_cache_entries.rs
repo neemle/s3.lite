@@ -323,5 +323,5 @@ impl<'a> ObjectListing<'a> {
 // If the context is canceled the function will return the error,
 // otherwise the function will return nil.
 pub async fn merge_entry_channels(host: &dyn MetacacheHost, ctx: &Ctx, in_: &mut Vec<Receiver<MetaCacheEntry>>, out: Sender<MetaCacheEntry>, read_quorum: i32) -> Result<()> {
-    merge_entry_channels_with_resolver(host, ctx, in_, out, read_quorum, None, None).await
+    merge_entry_channels_with_resolver(host, ctx, MergeStreams { inputs: in_, output: out, read_quorum }, MergeHooks::default()).await
 }

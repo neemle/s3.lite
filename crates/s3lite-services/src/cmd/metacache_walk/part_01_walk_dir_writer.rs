@@ -103,7 +103,7 @@ impl<'a> WalkDirState<'a> {
                 Some(mu) => Some(mu.lock().await),
                 None => None,
             };
-            let res = s.list_dir(ctx, "", &options.bucket, &current, -1).await;
+            let res = s.list_dir(ctx, "", &StoragePath::new(options.bucket.as_str(), current.as_str()), -1).await;
             drop(guard);
             let mut entries: Vec<String> = match res {
                 Err(err) => {

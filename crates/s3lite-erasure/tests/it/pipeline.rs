@@ -2,7 +2,7 @@
 //! lost and corrupted shards) and `Heal` of a lost shard.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    close_bitrot_writers, new_bitrot_reader, new_bitrot_writer, new_streaming_bitrot_writer_buffer, Erasure, new_erasure, ReaderAtShared, ShardWriter,
+    close_bitrot_writers, new_bitrot_reader, new_bitrot_writer, new_streaming_bitrot_writer_buffer, DecodeRequest, EncodeSink, Erasure, new_erasure, ReadPlan, DecodeRange, ReaderAtShared, ShardFileSpec, ShardReadSpec, ShardWriter,
 };
 use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 use std::sync::Arc;
@@ -38,16 +38,7 @@ fn writers(ds: &[Drive], e: &Erasure, total: i64, skip: &[usize]) -> Writers {
             if skip.contains(&i) {
                 return None;
             }
-            Some(new_bitrot_writer(
-                d.api(),
-                BUCKET,
-                BUCKET,
-                FILE,
-                e.shard_file_size(total),
-                HIGHWAY_HASH256_S,
-                e.shard_size(),
-                shard_io(),
-            ))
+            Some(new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(total), algo: HIGHWAY_HASH256_S, shard_size: e.shard_size() }, shard_io()))
         })
         .collect()
 }
@@ -57,7 +48,7 @@ async fn encode(ds: &[Drive], e: &Erasure, data: &[u8], skip: &[usize], quorum: 
     let mut ws = writers(ds, e, total, skip);
     let mut source = std::io::Cursor::new(data.to_vec());
     let mut buffer = vec![0u8; BLOCK as usize];
-    let res = e.encode_value(&ctx(), &mut source, &mut ws, &mut buffer, quorum).await;
+    let res = e.encode_value(&ctx(), &mut source, EncodeSink { writers: &mut ws, quorum }, &mut buffer).await;
     close_bitrot_writers(&mut ws).await;
     res
 }
@@ -70,16 +61,7 @@ fn readers(ds: &[Drive], e: &Erasure, off: i64, len: i64, total: i64, skip: &[us
             if skip.contains(&i) {
                 return None;
             }
-            let r = new_bitrot_reader(
-                d.api(),
-                Vec::new(),
-                BUCKET,
-                FILE,
-                till,
-                HIGHWAY_HASH256_S,
-                Vec::new(),
-                e.shard_size(),
-            );
+            let r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: till, algo: HIGHWAY_HASH256_S, shard_size: e.shard_size() }, Vec::new());
             Some(Arc::new(tokio::sync::Mutex::new(r)))
         })
         .collect()
@@ -96,7 +78,7 @@ async fn decode(
     let rs = readers(ds, e, off, len, total, skip);
     let mut out: Vec<u8> = Vec::new();
     let prefer = vec![false; ds.len()];
-    let (n, err) = e.decode_value(&ctx(), &mut out, rs.clone(), off, len, total, &prefer).await;
+    let (n, err) = e.decode_value(&ctx(), &mut out, rs.clone(), &DecodeRequest { range: DecodeRange { offset: off, length: len }, plan: ReadPlan { total_length: total, prefer: &prefer } }).await;
     assert!(
         err.is_some() || n as usize == out.len(),
         "the count matches what was written"
@@ -209,18 +191,9 @@ async fn heal_rewrites_a_lost_shard_identically() {
 
     let rs = readers(&ds, &e, 0, 900, 900, &[2]);
     let mut ws: Writers = (0..ds.len()).map(|_| None).collect();
-    ws[2] = Some(new_bitrot_writer(
-        ds[2].api(),
-        BUCKET,
-        BUCKET,
-        FILE,
-        e.shard_file_size(900),
-        HIGHWAY_HASH256_S,
-        e.shard_size(),
-        shard_io(),
-    ));
+    ws[2] = Some(new_bitrot_writer(ds[2].api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: e.shard_file_size(900), algo: HIGHWAY_HASH256_S, shard_size: e.shard_size() }, shard_io()));
     let prefer = vec![false; ds.len()];
-    e.heal(&ctx(), &mut ws, rs, 900, &prefer).await.unwrap();
+    e.heal(&ctx(), &mut ws, rs, &ReadPlan { total_length: 900, prefer: &prefer }).await.unwrap();
     close_bitrot_writers(&mut ws).await;
     assert_eq!(
         std::fs::read(&path).unwrap(),
@@ -245,7 +218,7 @@ async fn encode_to_memory(e: &Erasure, data: &[u8], n: usize) -> (Vec<Arc<std::s
         bufs.iter().map(|b| Some(new_streaming_bitrot_writer_buffer(b.clone(), HIGHWAY_HASH256_S, e.shard_size()))).collect();
     let mut source = std::io::Cursor::new(data.to_vec());
     let mut buffer = vec![0u8; BLOCK as usize];
-    let res = e.encode_value(&ctx(), &mut source, &mut ws, &mut buffer, 5).await;
+    let res = e.encode_value(&ctx(), &mut source, EncodeSink { writers: &mut ws, quorum: 5 }, &mut buffer).await;
     close_bitrot_writers(&mut ws).await;
     (bufs, res)
 }
@@ -273,7 +246,7 @@ async fn decode_into_a_blocking_std_sink_returns_the_payload() {
     let rs = readers(&ds, &e, 100, 500, 777, &[1]);
     let mut sink = s3lite_rt::io::BlockingWrite(Vec::<u8>::new());
     let prefer = vec![false; ds.len()];
-    let (n, error) = e.decode_value(&ctx(), &mut sink, rs, 100, 500, 777, &prefer).await;
+    let (n, error) = e.decode_value(&ctx(), &mut sink, rs, &DecodeRequest { range: DecodeRange { offset: 100, length: 500 }, plan: ReadPlan { total_length: 777, prefer: &prefer } }).await;
     assert!(error.is_none(), "{error:?}");
     assert_eq!(n, 500);
     assert_eq!(sink.0, &data[100..600]);
@@ -290,7 +263,7 @@ async fn decode_into_a_pipe_streams_while_the_reader_consumes() {
     let (mut pr, mut pw) = s3lite_rt::io::pipe(2);
     let prefer = vec![false; ds.len()];
     let writer = tokio::spawn(async move {
-        let res = e.decode_value(&ctx(), &mut pw, rs, 0, 3000, 3000, &prefer).await;
+        let res = e.decode_value(&ctx(), &mut pw, rs, &DecodeRequest { range: DecodeRange { offset: 0, length: 3000 }, plan: ReadPlan { total_length: 3000, prefer: &prefer } }).await;
         pw.finish(res.1.as_ref().map(|e| std::io::Error::other(e.to_string()))).await;
         res.0
     });
@@ -312,7 +285,7 @@ async fn decode_failure_reaches_the_pipe_reader_after_the_good_blocks() {
     let (mut pr, mut pw) = s3lite_rt::io::pipe(2);
     let prefer = vec![false; ds.len()];
     let writer = tokio::spawn(async move {
-        let res = e.decode_value(&ctx(), &mut pw, rs, 0, 1000, 1000, &prefer).await;
+        let res = e.decode_value(&ctx(), &mut pw, rs, &DecodeRequest { range: DecodeRange { offset: 0, length: 1000 }, plan: ReadPlan { total_length: 1000, prefer: &prefer } }).await;
         pw.finish(res.1.as_ref().map(|e| std::io::Error::other(e.to_string()))).await;
     });
     let mut got = Vec::new();

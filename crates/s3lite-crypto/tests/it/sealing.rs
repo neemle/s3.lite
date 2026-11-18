@@ -35,16 +35,16 @@ fn generate_iv_reads_exactly_32_bytes_from_the_source() {
 #[test]
 fn seal_then_unseal_returns_the_object_key() {
     let key = fixed_key();
-    let sealed = key.seal(&EXT_KEY, [3u8; 32], "SSE-C", "bucket", "dir/object");
+    let sealed = key.seal(&EXT_KEY, [3u8; 32], "SSE-C", ObjectPath { bucket: "bucket", object: "dir/object" });
     assert_eq!((sealed.algorithm.as_str(), sealed.iv), (SEAL_ALGORITHM, [3u8; 32]));
     let mut out = ObjectKey::default();
-    out.unseal(&EXT_KEY, &sealed, "SSE-C", "bucket", "dir/object").unwrap();
+    out.unseal(&EXT_KEY, &sealed, "SSE-C", ObjectPath { bucket: "bucket", object: "dir/object" }).unwrap();
     assert!(out == key);
 }
 
 #[test]
 fn sealing_is_bound_to_key_domain_and_path() {
-    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", "bucket", "object");
+    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", ObjectPath { bucket: "bucket", object: "object" });
     let cases: [(&[u8], &str, &str, &str); 4] = [
         (&[8u8; 32], "SSE-C", "bucket", "object"),
         (&EXT_KEY, "SSE-S3", "bucket", "object"),
@@ -52,38 +52,38 @@ fn sealing_is_bound_to_key_domain_and_path() {
         (&EXT_KEY, "SSE-C", "bucket", "other"),
     ];
     for (key, domain, bucket, object) in cases {
-        let error = ObjectKey::default().unseal(key, &sealed, domain, bucket, object).err_of();
+        let error = ObjectKey::default().unseal(key, &sealed, domain, ObjectPath { bucket, object }).err_of();
         assert!(text(&error).contains("secret key does not match"), "{domain}/{bucket}/{object}: {}", text(&error));
     }
 }
 
 #[test]
 fn the_sealed_path_is_canonicalised_like_go_path_join() {
-    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-S3", "b", "a/./c/../d");
+    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-S3", ObjectPath { bucket: "b", object: "a/./c/../d" });
     let mut out = ObjectKey::default();
-    out.unseal(&EXT_KEY, &sealed, "SSE-S3", "b", "a/d").expect("same canonical path");
+    out.unseal(&EXT_KEY, &sealed, "SSE-S3", ObjectPath { bucket: "b", object: "a/d" }).expect("same canonical path");
     assert_eq!(path_join(&["b", "", "x//y"]), "b/x/y");
     assert_eq!((path_clean(""), path_clean("/../a"), path_clean("../a/..")), (".".to_string(), "/a".to_string(), "..".to_string()));
 }
 
 #[test]
 fn flipping_any_sealed_byte_is_detected() {
-    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", "b", "o");
+    let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", ObjectPath { bucket: "b", object: "o" });
     for i in 0..sealed.key.len() {
         let mut bad = sealed.clone();
         bad.key[i] ^= 0x01;
-        assert!(ObjectKey::default().unseal(&EXT_KEY, &bad, "SSE-C", "b", "o").is_err(), "key byte {i}");
+        assert!(ObjectKey::default().unseal(&EXT_KEY, &bad, "SSE-C", ObjectPath { bucket: "b", object: "o" }).is_err(), "key byte {i}");
     }
     let mut bad = sealed;
     bad.iv[0] ^= 0x80;
-    assert!(ObjectKey::default().unseal(&EXT_KEY, &bad, "SSE-C", "b", "o").is_err());
+    assert!(ObjectKey::default().unseal(&EXT_KEY, &bad, "SSE-C", ObjectPath { bucket: "b", object: "o" }).is_err());
 }
 
 #[test]
 fn an_unknown_seal_algorithm_is_refused() {
-    let mut sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", "b", "o");
+    let mut sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-C", ObjectPath { bucket: "b", object: "o" });
     sealed.algorithm = "ROT13".into();
-    let error = ObjectKey::default().unseal(&EXT_KEY, &sealed, "SSE-C", "b", "o").err_of();
+    let error = ObjectKey::default().unseal(&EXT_KEY, &sealed, "SSE-C", ObjectPath { bucket: "b", object: "o" }).err_of();
     assert!(text(&error).contains("'ROT13' is not supported"), "{}", text(&error));
 }
 
@@ -99,7 +99,7 @@ fn legacy_dare_v1_sealed_keys_still_unseal() {
     let mut legacy = SealedKey { iv: iv, algorithm: INSECURE_SEAL_ALGORITHM.into(), ..Default::default() };
     legacy.key.copy_from_slice(&sealed_bytes);
     let mut out = ObjectKey::default();
-    out.unseal(&EXT_KEY, &legacy, "SSE-C", "any", "path").expect("legacy algorithm ignores the path");
+    out.unseal(&EXT_KEY, &legacy, "SSE-C", ObjectPath { bucket: "any", object: "path" }).expect("legacy algorithm ignores the path");
     assert!(out == key);
 }
 

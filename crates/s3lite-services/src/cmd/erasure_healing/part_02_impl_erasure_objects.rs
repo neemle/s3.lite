@@ -60,7 +60,7 @@ impl ErasureObjects {
             let mut result = result;
             async {
                 // Re-read when we have lock...
-                let (mut parts_metadata, mut errs) = read_all_file_info(ctx, &storage_disks, "", bucket, object, version_id, true, true).await;
+                let (mut parts_metadata, mut errs) = read_all_file_info(ctx, &storage_disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: version_id, read_data: true, healing: true }).await;
                 if is_all_not_found(&errs) {
                     let mut err: Error = StorageError::FileNotFound.into();
                     if !version_id.is_empty() {
@@ -126,8 +126,7 @@ impl ErasureObjects {
                 // No modtime quorum
                 let filter_disks_by_e_tag = !quorum_e_tag.is_empty();
 
-                let (data_errs_by_disk, data_errs_by_part) = check_object_with_all_parts(ctx, &mut online_disks, &mut parts_metadata,
-                    &errs, &latest_meta, filter_disks_by_e_tag, bucket, object, scan_mode).await;
+                let (data_errs_by_disk, data_errs_by_part) = check_object_with_all_parts(ctx, &mut online_disks, &mut parts_metadata, &errs, &PartsAudit { latest_meta: &latest_meta, filter_by_e_tag: filter_disks_by_e_tag, bucket: bucket, object: object, scan_mode: scan_mode }).await;
 
                 let mut erasure = Erasure::default();
                 if !latest_meta.deleted && !latest_meta.is_remote() {
@@ -337,8 +336,7 @@ impl ErasureObjects {
                             }
                             let checksum_info = copy_parts_metadata[i].erasure.get_checksum_info(part_number as i64);
                             let part_path = path_join(&[object, &src_data_dir, &format!("part.{part_number}")]);
-                            readers[i] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), copy_parts_metadata[i].data.clone().unwrap_or_default(), bucket, &part_path, till_offset, checksum_algo,
-                                checksum_info.hash, erasure.shard_size()))));
+                            readers[i] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), copy_parts_metadata[i].data.clone().unwrap_or_default(), &ShardReadSpec { volume: bucket, file_path: &part_path, till_offset: till_offset, algo: checksum_algo, shard_size: erasure.shard_size() }, checksum_info.hash))));
                             prefer[i] = disk.hostname() == "";
                         }
                         let mut writers: Vec<Option<ShardWriter>> = (0..out_dated_disks.len()).map(|_| None).collect();
@@ -356,15 +354,14 @@ impl ErasureObjects {
 
                                 writers[i] = Some(new_streaming_bitrot_writer_buffer(inline_buffers[i].clone().unwrap(), DEFAULT_BITROT_ALGORITHM, erasure.shard_size()));
                             } else {
-                                writers[i] = Some(new_bitrot_writer(disk.clone(), bucket, self.sys().tmp(), &part_path,
-                                    till_offset, DEFAULT_BITROT_ALGORITHM, erasure.shard_size(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
+                                writers[i] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &part_path, length: till_offset, algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
 
                         // Heal each part. erasure.Heal() will write the healed
                         // part to .minio.sys/tmp/uuid/ which needs to be renamed
                         // later to the final location.
-                        let herr = erasure.heal(ctx, &mut writers, readers.clone(), part_size, &prefer).await;
+                        let herr = erasure.heal(ctx, &mut writers, readers.clone(), &ReadPlan { total_length: part_size, prefer: &prefer }).await;
                         let mut rs: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(tokio::sync::Mutex::into_inner)).collect();
                         close_bitrot_readers(&mut rs).await;
                         let close_errs = close_bitrot_writers(&mut writers).await;

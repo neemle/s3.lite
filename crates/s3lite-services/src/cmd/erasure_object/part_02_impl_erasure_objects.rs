@@ -88,14 +88,13 @@ impl ErasureObjects {
                 }
                 let checksum_info = meta_arr[index].erasure.get_checksum_info(part_number as i64);
                 let part_path = path_join(&[object, &meta_arr[index].data_dir, &format!("part.{part_number}")]);
-                readers[index] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), meta_arr[index].data.clone().unwrap_or_default(), bucket, &part_path, till_offset,
-                    checksum_info.algorithm, checksum_info.hash, erasure.shard_size()))));
+                readers[index] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), meta_arr[index].data.clone().unwrap_or_default(), &ShardReadSpec { volume: bucket, file_path: &part_path, till_offset: till_offset, algo: checksum_info.algorithm, shard_size: erasure.shard_size() }, checksum_info.hash))));
 
                 // Prefer local disks
                 prefer[index] = disk.hostname() == "";
             }
 
-            let (written, derr) = erasure.decode_value(&GLOBAL_CONTEXT, writer, readers.clone(), part_offset, part_length, part_size, &prefer).await;
+            let (written, derr) = erasure.decode_value(&GLOBAL_CONTEXT, writer, readers.clone(), &DecodeRequest { range: DecodeRange { offset: part_offset, length: part_length }, plan: ReadPlan { total_length: part_size, prefer: &prefer } }).await;
             // Note: we should not be defer'ing the following closeBitrotReaders() call as
             // we are inside a for loop i.e if we use defer, we would accumulate a lot of open files by the time
             // we return from this function.

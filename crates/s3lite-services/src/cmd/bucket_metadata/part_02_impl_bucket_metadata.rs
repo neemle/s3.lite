@@ -318,7 +318,7 @@ pub(crate) async fn encrypt_bucket_metadata(state: &AppState, _ctx: &Ctx, bucket
 
     let mut outbuf: Vec<u8> = Vec::new();
     let object_key = crypto::generate_key(&key.plaintext, None);
-    let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, "");
+    let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object: "" });
     let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
     rekey_metadata(&mut metadata, state.rt.meta_prefix());
@@ -343,7 +343,7 @@ pub async fn decrypt_bucket_metadata(cfg: &ConfigState, input: &[u8], bucket: &s
         ..Default::default()
     }).await?;
     let mut object_key = crypto::ObjectKey::default();
-    object_key.unseal(&ext_key, &sealed_key, &crypto::S3.string(), bucket, "")?;
+    object_key.unseal(&ext_key, &sealed_key, &crypto::S3.string(), crypto::ObjectPath { bucket, object: "" })?;
 
     let mut outbuf: Vec<u8> = Vec::new();
     sio::decrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;

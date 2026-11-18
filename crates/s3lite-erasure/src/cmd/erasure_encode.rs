@@ -85,9 +85,16 @@ impl std::error::Error for WrappedErr {
     }
 }
 
+// The shard writers an Encode writes to and how many of them must succeed.
+pub struct EncodeSink<'a> {
+    pub writers: &'a mut Vec<Option<ShardWriter>>,
+    pub quorum: i64,
+}
+
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn encode_value(&self, ctx: &Ctx, source: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buffer: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn encode_value(&self, ctx: &Ctx, source: &mut (dyn AsyncRead + Send + Unpin), sink: EncodeSink<'_>, buffer: &mut [u8]) -> Result<i64> {
+        let EncodeSink { writers, quorum } = sink;
         let nw = writers.len();
         let mut writer = MultiWriter {
             writers: std::mem::take(writers),

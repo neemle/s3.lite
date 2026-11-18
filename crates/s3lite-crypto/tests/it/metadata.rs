@@ -49,7 +49,7 @@ fn sse_s3_without_a_kms_has_no_key_id_entries() {
 #[test]
 fn sse_kms_metadata_carries_the_context_as_base64_json() {
     let ctx = kms::Context::from([("k".to_string(), "v".to_string())]);
-    let md = S3KMS.create_metadata(None, "key-1", b"dek", &sealed(), &ctx);
+    let md = S3KMS.create_metadata(None, KmsDataKey { key_id: "key-1", ciphertext: b"dek" }, &sealed(), &ctx);
     assert_eq!(md.get(META_CONTEXT), Some(&b64(br#"{"k":"v"}"#)));
     let (id, dek, _, parsed) = S3KMS.parse_metadata(&md).unwrap();
     assert_eq!((id.as_str(), dek.as_slice(), parsed), ("key-1", &b"dek"[..], Some(ctx)));
@@ -102,7 +102,7 @@ fn sse_s3_parse_reports_every_missing_or_malformed_entry() {
 #[test]
 fn sse_kms_parse_rejects_a_broken_context_entry() {
     let ctx = kms::Context::default();
-    let mut md = S3KMS.create_metadata(None, "key-1", b"dek", &sealed(), &ctx);
+    let mut md = S3KMS.create_metadata(None, KmsDataKey { key_id: "key-1", ciphertext: b"dek" }, &sealed(), &ctx);
     md.insert(META_CONTEXT.into(), "%%%".into());
     assert!(text(&S3KMS.parse_metadata(&md).err_of()).contains("not base64-encoded"));
     md.insert(META_CONTEXT.into(), b64(b"[1]"));
@@ -115,7 +115,7 @@ fn encrypted_type_is_detected_from_the_metadata() {
     assert_eq!(kind(&HashMap::new()), (None, false));
     assert_eq!(name(&base_s3()), Some("SSE-S3".to_string()));
     assert_eq!(name(&SSEC.create_metadata(None, &sealed())), Some("SSE-C".to_string()));
-    let kms_md = S3KMS.create_metadata(None, "k", b"d", &sealed(), &kms::Context::default());
+    let kms_md = S3KMS.create_metadata(None, KmsDataKey { key_id: "k", ciphertext: b"d" }, &sealed(), &kms::Context::default());
     assert_eq!(name(&kms_md), Some("SSE-KMS".to_string()));
     for key in [META_IV, META_ALGORITHM, META_KEY_ID, META_DATA_ENCRYPTION_KEY, META_CONTEXT, META_MULTIPART] {
         assert_eq!(kind(&meta(&[(key, "x")])), (None, true), "{key} alone marks an encrypted object");

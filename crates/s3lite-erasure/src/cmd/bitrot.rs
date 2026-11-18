@@ -63,20 +63,20 @@ impl ShardIo {
     }
 }
 
-pub fn new_bitrot_writer(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, file_path: &str, length: i64, algo: BitrotAlgorithm, shard_size: i64, io: ShardIo) -> ShardWriter {
-    if algo == HIGHWAY_HASH256_S {
-        let file = ShardFileSpec { origvolume, volume, file_path, length, algo, shard_size };
-        return ShardWriter::Streaming(new_streaming_bitrot_writer(disk, &file, io));
+pub fn new_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: ShardIo) -> ShardWriter {
+    if file.algo == HIGHWAY_HASH256_S {
+        return ShardWriter::Streaming(new_streaming_bitrot_writer(disk, file, io));
     }
-    ShardWriter::Whole(new_whole_bitrot_writer(disk, volume, file_path, algo, shard_size))
+    ShardWriter::Whole(new_whole_bitrot_writer(disk, file.volume, file.file_path, file.algo, file.shard_size))
 }
 
-pub fn new_bitrot_reader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, bucket: &str, file_path: &str, till_offset: i64, algo: BitrotAlgorithm, sum: Vec<u8>, shard_size: i64) -> Box<dyn ReadAt> {
-    if algo == HIGHWAY_HASH256_S {
-        let file = ShardReadSpec { volume: bucket, file_path, till_offset, algo, shard_size };
-        return Box::new(new_streaming_bitrot_reader(disk, data, &file));
+/// `data` is the inline content of the shard file when the drive holds none; `sum` the expected hash of the whole file
+/// for whole-file bitrot (unused by streaming bitrot).
+pub fn new_bitrot_reader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardReadSpec, sum: Vec<u8>) -> Box<dyn ReadAt> {
+    if file.algo == HIGHWAY_HASH256_S {
+        return Box::new(new_streaming_bitrot_reader(disk, data, file));
     }
-    Box::new(new_whole_bitrot_reader(disk, bucket, file_path, BitrotVerifier { algorithm: algo, sum }, till_offset))
+    Box::new(new_whole_bitrot_reader(disk, file.volume, file.file_path, BitrotVerifier { algorithm: file.algo, sum }, file.till_offset))
 }
 
 // Close all the readers.

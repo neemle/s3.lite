@@ -3,7 +3,7 @@ use super::common::*;
 use s3lite_hash::internal::hash::*;
 
 fn reader(data: &[u8]) -> Reader {
-    new_reader(&ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
+    new_reader(&ctx(), src(data), Options { size: data.len() as i64, actual_size: data.len() as i64, ..Default::default() }).unwrap()
 }
 
 fn header(name: &str, value: &str) -> http::HeaderMap {
@@ -38,7 +38,7 @@ fn a_wrong_checksum_fails_the_read_with_a_typed_mismatch() {
 
 #[test]
 fn a_truncated_stream_fails_a_content_checksum() {
-    let r = new_reader(&ctx(), src(&DIGITS[..5]), 9, "", "", 9).unwrap();
+    let r = new_reader(&ctx(), src(&DIGITS[..5]), Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
     r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
     assert!(cause::<ChecksumMismatch>(&read_all(&mut &r).unwrap_err()).is_some());
 }

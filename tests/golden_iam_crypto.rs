@@ -230,18 +230,18 @@ fn object_key_sealing_matches_go() {
     sealed.iv = iv;
     sealed.algorithm = crypto::SEAL_ALGORITHM.to_string();
     let mut key = crypto::ObjectKey::default();
-    key.unseal(&v.ext_key, &sealed, &v.seal_domain, &v.seal_bucket, &v.seal_object).expect("unseal go sealed key");
+    key.unseal(&v.ext_key, &sealed, &v.seal_domain, crypto::ObjectPath { bucket: &v.seal_bucket, object: &v.seal_object }).expect("unseal go sealed key");
     assert_eq!(key.0.to_vec(), v.object_key);
-    assert!(key.unseal(&v.ext_key, &sealed, "SSE-C", &v.seal_bucket, &v.seal_object).is_err(), "domain bound");
-    assert!(key.unseal(&v.ext_key, &sealed, &v.seal_domain, &v.seal_bucket, "other").is_err(), "path bound");
+    assert!(key.unseal(&v.ext_key, &sealed, "SSE-C", crypto::ObjectPath { bucket: &v.seal_bucket, object: &v.seal_object }).is_err(), "domain bound");
+    assert!(key.unseal(&v.ext_key, &sealed, &v.seal_domain, crypto::ObjectPath { bucket: &v.seal_bucket, object: "other" }).is_err(), "path bound");
     assert_eq!(key.derive_part_key(1).to_vec(), v.part_key1);
     assert_eq!(key.unseal_e_tag(&v.sealed_e_tag).expect("unseal etag"), v.plain_e_tag);
     // sealing is deterministic for a fixed IV: Rust must produce exactly the Go bytes
-    let again = crypto::ObjectKey(key.0).seal(&v.ext_key, iv, &v.seal_domain, &v.seal_bucket, &v.seal_object);
+    let again = crypto::ObjectKey(key.0).seal(&v.ext_key, iv, &v.seal_domain, crypto::ObjectPath { bucket: &v.seal_bucket, object: &v.seal_object });
     // (sio.Encrypt uses a random nonce, so only the length and decryptability are fixed)
     assert_eq!(again.key.len(), 64);
     let mut key2 = crypto::ObjectKey::default();
-    key2.unseal(&v.ext_key, &again, &v.seal_domain, &v.seal_bucket, &v.seal_object).unwrap();
+    key2.unseal(&v.ext_key, &again, &v.seal_domain, crypto::ObjectPath { bucket: &v.seal_bucket, object: &v.seal_object }).unwrap();
     assert_eq!(key2.0, key.0);
 }
 
@@ -281,7 +281,7 @@ fn write_rust_ciphertexts_for_go() {
         .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/dir/object.bin") }))
         .expect("generate key 2");
     let obj_key = crypto::generate_key(&dek.plaintext, None);
-    let sealed = obj_key.seal(&dek.plaintext, crypto::generate_iv(None), "SSE-S3", "bucket", "dir/object.bin");
+    let sealed = obj_key.seal(&dek.plaintext, crypto::generate_iv(None), "SSE-S3", crypto::ObjectPath { bucket: "bucket", object: "dir/object.bin" });
     out.s3_metadata = crypto::S3.create_metadata(Some(HashMap::new()), &dek.key_id, &dek.ciphertext, &sealed);
     out.s3_metadata_object_key = obj_key.0.to_vec();
 
@@ -290,7 +290,7 @@ fn write_rust_ciphertexts_for_go() {
     iv.copy_from_slice(&v.seal_iv);
     let mut ok = crypto::ObjectKey::default();
     ok.0.copy_from_slice(&v.object_key);
-    out.sealed_key = ok.seal(&v.ext_key, iv, &v.seal_domain, &v.seal_bucket, &v.seal_object).key.to_vec();
+    out.sealed_key = ok.seal(&v.ext_key, iv, &v.seal_domain, crypto::ObjectPath { bucket: &v.seal_bucket, object: &v.seal_object }).key.to_vec();
     out.sealed_e_tag = ok.seal_e_tag(&v.plain_e_tag);
 
     let directory = std::env::var("GOLDEN_RUST_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".check/iam/rust_out"));

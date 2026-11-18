@@ -247,7 +247,7 @@ impl XlStorageDiskIDCheck {
         let p = self;
         let (ctx, done) = p.track_disk_health(ctx, STORAGE_METRIC_LIST_DIR, &[&directory.volume, &directory.path]).await?;
 
-        let r = p.storage.list_dir(&ctx, origvolume, &directory.volume, &directory.path, count).await;
+        let r = p.storage.list_dir(&ctx, origvolume, directory, count).await;
         let error = err_of(&r);
         done(0, error);
         r

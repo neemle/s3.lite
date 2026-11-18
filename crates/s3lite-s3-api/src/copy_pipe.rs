@@ -75,7 +75,7 @@ impl Job {
         } else {
             Box::new(hash::PlainReader(Box::new(hash::SyncAdapter(source.clone()))))
         };
-        let reader = hash::new_reader(&lock.ctx, stream, self.actual, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
+        let reader = hash::new_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
         Ok(Arc::new(reader))
     }
 
@@ -210,7 +210,7 @@ impl Job {
         }
         let (input, comp) = crate::put::compressed(&self.w, first.clone(), self.actual);
         self.dst_opts.index_cb = comp.index;
-        let stored = hash::new_reader(&lock.ctx, input.reader, -1, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
+        let stored = hash::new_reader(&lock.ctx, input.reader, hash::Options { size: -1, actual_size: self.actual, ..Default::default() }).map_err(|e| self.w.fail(&e))?;
         let stored = Arc::new(stored);
         let mut preader = new_put_obj_reader(stored.clone());
         preader.set_checksum_reader(Some(first));
@@ -234,7 +234,7 @@ impl Job {
                 .await
                 .map_err(|e| w.fail(&e))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();
-        let sealed = hash::new_reader(&lock.ctx, stream, size, "", "", self.actual).map_err(|e| w.fail(&e))?;
+        let sealed = hash::new_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() }).map_err(|e| w.fail(&e))?;
         let sealed = Arc::new(sealed);
         preader.with_encryption(sealed.clone(), &object_key).map_err(|e| w.fail(&e))?;
         seal_options_index(&mut self.dst_opts, &object_key);

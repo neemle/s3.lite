@@ -234,7 +234,7 @@ pub(super) async fn restore_write_generation(ctx: &Ctx, erasure_objects: &Erasur
     // The write assigns each drive its slot as erasure index: order the
     // drives by the version's distribution first.
     let (disks, meta_arr) = shuffle_disks_and_parts_metadata(&r#gen.disks, &meta_arr, file_info);
-    let (_, err) = write_unique_file_info(ctx, &disks, "", bucket, object, &meta_arr, file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as i64).await;
+    let (_, err) = write_unique_file_info(ctx, &disks, MetaTarget { origbucket: "", bucket: bucket, prefix: object, quorum: file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as i64 }, &meta_arr).await;
     err
 }
 

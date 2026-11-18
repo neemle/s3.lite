@@ -94,7 +94,7 @@ pub(crate) async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config
 }
 
 pub(crate) async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8], options: ObjectOptions) -> Result<()> {
-    let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &get_sha256_hash(data), data.len() as i64)?;
+    let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), hash::Options { size: data.len() as i64, sha256_hex: get_sha256_hash(data).to_string(), actual_size: data.len() as i64, ..Default::default() })?;
 
     let mut put_reader = new_put_obj_reader(Arc::new(hash_reader));
     store.put_object(&ctx.to_token(), store.store_sys_dirs().meta(), config_file, &mut put_reader, options).await?;

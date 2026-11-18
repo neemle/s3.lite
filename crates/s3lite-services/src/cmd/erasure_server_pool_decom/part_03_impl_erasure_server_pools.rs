@@ -50,7 +50,7 @@ impl ErasureServerPools {
                 let inner: Result<()> = async {
                     let mut parts: Vec<CompletePart> = vec![CompletePart::default(); obj_info.parts.len()];
                     for (i, part) in obj_info.parts.iter().enumerate() {
-                        let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), part.size, "", "", part.actual_size) {
+                        let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), hash::Options { size: part.size, actual_size: part.actual_size, ..Default::default() }) {
                             Ok(hr) => Arc::new(hr),
                             Err(error) => {
                                 return Err(anyhow!("decommissionObject: hash.NewReader() {error}"));
@@ -100,7 +100,7 @@ impl ErasureServerPools {
                 return inner;
             }
 
-            let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), obj_info.size, "", "", actual_size) {
+            let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), hash::Options { size: obj_info.size, actual_size, ..Default::default() }) {
                 Ok(hr) => Arc::new(hr),
                 Err(error) => {
                     return Err(anyhow!("decommissionObject: hash.NewReader() {error}"));

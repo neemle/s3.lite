@@ -136,7 +136,7 @@ impl SsecCopy {
 pub(crate) fn unseal_stored_object_key(client_key: &[u8], metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
     let mut key = ObjectKey::default();
     let sealed_key = SSEC.parse_metadata(metadata)?;
-    key.unseal(client_key, &sealed_key, &SSEC.string(), bucket, object)?;
+    key.unseal(client_key, &sealed_key, &SSEC.string(), ObjectPath { bucket, object })?;
     Ok(key)
 }
 

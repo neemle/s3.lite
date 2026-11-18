@@ -20,6 +20,22 @@ fn merge_cancelled<T>(ctx: &Ctx) -> Result<T> {
     Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into())
 }
 
+// The channels of a merge: the sorted `inputs` are merged into `output` and an entry is kept when `read_quorum` inputs
+// carry it.
+pub struct MergeStreams<'a> {
+    pub inputs: &'a mut Vec<Receiver<MetaCacheEntry>>,
+    pub output: Sender<MetaCacheEntry>,
+    pub read_quorum: i32,
+}
+
+// What a merge may call back: the terminal error of an input once it is exhausted and the resolver of a group of
+// entries with the same name.
+#[derive(Default)]
+pub struct MergeHooks<'a, 'r> {
+    pub terminal_err: Option<TerminalErr<'a>>,
+    pub resolve: Option<Resolver<'a, 'r>>,
+}
+
 // MergePlan is the selection of one merge round: the best entry, the entries of the same object that are merged into
 // it and the directories that collide with the object.
 #[derive(Default)]
@@ -54,15 +70,9 @@ struct Merger<'a, 'r> {
 // selected inputs are advanced (and their terminal errors checked) before it is
 // called, so recovery never holds an object lock while waiting for input.
 // TODO(port): resolve gets cloned entries rather than pointers into top; resolve is async (BoxFuture) since it does I/O.
-pub async fn merge_entry_channels_with_resolver<'r>(
-    host: &dyn MetacacheHost,
-    ctx: &Ctx,
-    in_: &mut Vec<Receiver<MetaCacheEntry>>,
-    out: Sender<MetaCacheEntry>,
-    read_quorum: i32,
-    terminal_err: Option<&(dyn Fn(usize) -> Result<()> + Send + Sync)>,
-    resolve: Option<&mut (dyn FnMut(Vec<MetaCacheEntry>) -> BoxFuture<'r, Result<Option<MetaCacheEntry>>> + Send + 'r)>,
-) -> Result<()> {
+pub async fn merge_entry_channels_with_resolver<'r>(host: &dyn MetacacheHost, ctx: &Ctx, streams: MergeStreams<'_>, hooks: MergeHooks<'_, 'r>) -> Result<()> {
+    let MergeStreams { inputs: in_, output: out, read_quorum } = streams;
+    let MergeHooks { terminal_err, resolve } = hooks;
     // defer xioutil.SafeClose(out) -- out is dropped (closed) on return.
     let top: Vec<Option<MetaCacheEntry>> = vec![None; in_.len()];
     let mut merger = Merger { host, ctx, in_, out, read_quorum, terminal_err, resolve, top, n_done: 0 };

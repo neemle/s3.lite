@@ -53,8 +53,7 @@ impl ErasureObjects {
             let storage_disks = self.get_disks();
 
             // Read metadata associated with the object from all disks.
-            let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, bucket, self.sys().multipart(),
-                &upload_id_path, "", false, false).await;
+            let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: bucket, bucket: self.sys().multipart(), object: &upload_id_path, version_id: "", read_data: false, healing: false }).await;
 
             let (read_quorum, write_quorum) = object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
 

@@ -105,7 +105,7 @@ impl BatchJobReplicateV1 {
         };
 
         let res: Result<()> = async {
-            let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(reader.clone()))), obj_info.size, "", "", obj_info.size)?;
+            let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(reader.clone()))), hash::Options { size: obj_info.size, actual_size: obj_info.size, ..Default::default() })?;
             let p_reader = new_put_obj_reader(Arc::new(hr));
             api.put_object(ctx, ObjectRef::new(&tgt_bucket, &tgt_object), p_reader, options).await?;
             Ok(())
@@ -146,7 +146,7 @@ impl BatchJobReplicateV1 {
                 };
                 let limited = std::io::Read::take(reader.clone(), obj_info.size as u64);
 
-                let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), obj_info.size, "", "", obj_info.size)?;
+                let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), hash::Options { size: obj_info.size, actual_size: obj_info.size, ..Default::default() })?;
                 let p_reader = new_put_obj_reader(Arc::new(hr));
                 options.preserve_e_tag = String::new();
                 p_info = api.put_object_part(ctx, PartRef { upload: UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), part_id: (i + 1) as i32 }, p_reader, options.clone()).await?;

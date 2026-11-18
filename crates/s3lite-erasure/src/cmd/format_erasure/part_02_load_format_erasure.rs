@@ -260,8 +260,17 @@ async fn fix_format_this(storage_disks: &[Option<Arc<dyn StorageAPI>>], endpoint
     save_format_erasure(storage_disks[i].as_ref(), formats[i].as_ref(), &must_get_uuid(), host).await.err()
 }
 
+// The shape of a new erasure deployment: `set_count` sets of `set_drive_count` drives, tagged with `deployment_id`.
+#[derive(Clone, Copy)]
+pub struct FormatLayout<'a> {
+    pub set_count: usize,
+    pub set_drive_count: usize,
+    pub deployment_id: &'a str,
+}
+
 // initFormatErasure - save Erasure format configuration on all disks.
-pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], set_count: usize, set_drive_count: usize, deployment_id: &str, _s_errs: &[Option<Error>], sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
+pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], layout: &FormatLayout<'_>, sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
+    let FormatLayout { set_count, set_drive_count, deployment_id } = *layout;
     let format = new_format_erasure_v3(set_count, set_drive_count);
     let mut formats: Vec<Option<FormatErasureV3>> = vec![None; storage_disks.len()];
     let want_at_most = ec_drives_no_config(set_drive_count)?;

@@ -3,7 +3,7 @@
 use crate::common::*;
 use s3lite_erasure::cmd::{
     bitrot_self_test, bitrot_writer_sum, close_bitrot_readers, close_bitrot_writers, erasure_self_test, new_bitrot_reader,
-    new_bitrot_writer, ShardWriter,
+    new_bitrot_writer, ShardFileSpec, ShardReadSpec, ShardWriter,
 };
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_types::reloc::erasure::{bitrot_shard_file_size, HIGHWAY_HASH256_S, SHA256};
@@ -25,7 +25,7 @@ fn payload(n: usize) -> Vec<u8> {
 /// Writes `data` as consecutive shard-sized chunks through a streaming bitrot writer and closes it.
 async fn write_streaming(d: &Drive, data: &[u8]) {
     let len = data.len() as i64;
-    let mut w = new_bitrot_writer(d.api(), BUCKET, BUCKET, FILE, len, HIGHWAY_HASH256_S, SHARD, shard_io());
+    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: len, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, shard_io());
     for chunk in data.chunks(SHARD as usize) {
         w.write(chunk).await.unwrap();
     }
@@ -51,16 +51,7 @@ async fn streaming_files_carry_one_hash_per_shard_block_and_read_back() {
         "3 blocks, one 32-byte HighwayHash256 each"
     );
 
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut got = Vec::new();
     for (i, chunk) in data.chunks(SHARD as usize).enumerate() {
         let mut buffer = vec![0u8; chunk.len()];
@@ -84,16 +75,7 @@ async fn a_flipped_byte_is_reported_as_file_corrupt_in_its_block_only() {
     raw[second_block_data] ^= 0x40;
     std::fs::write(&path, raw).unwrap();
 
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut buffer = vec![0u8; SHARD as usize];
     r.read_at(&mut buffer, 0).await.expect("block 0 is intact");
     let error = r.read_at(&mut buffer, SHARD).await.expect_err("block 1 is corrupt");
@@ -109,16 +91,7 @@ async fn a_flipped_hash_byte_is_detected_too() {
     let mut raw = std::fs::read(&path).unwrap();
     raw[3] ^= 1; // inside the stored hash
     std::fs::write(&path, raw).unwrap();
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut buffer = vec![0u8; SHARD as usize];
     assert!(s3lite_errkit::has(
         &r.read_at(&mut buffer, 0).await.unwrap_err(),
@@ -131,16 +104,7 @@ async fn unaligned_or_out_of_order_reads_are_refused() {
     let d = drive().await;
     let data = payload(SHARD as usize * 2);
     write_streaming(&d, &data).await;
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut buffer = vec![0u8; SHARD as usize];
     assert!(
         s3lite_errkit::has(&r.read_at(&mut buffer, 7).await.unwrap_err(), &SE::Unexpected),
@@ -156,16 +120,7 @@ async fn unaligned_or_out_of_order_reads_are_refused() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_missing_file_is_an_error_not_a_panic() {
     let d = drive().await;
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        "obj/none",
-        128,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: "obj/none", till_offset: 128, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut buffer = vec![0u8; SHARD as usize];
     assert!(r.read_at(&mut buffer, 0).await.is_err());
 }
@@ -177,16 +132,7 @@ async fn inline_data_is_read_without_touching_the_drive() {
     write_streaming(&d, &data).await;
     let inline = std::fs::read(d.path("bucket/obj/part.1")).unwrap();
     std::fs::remove_file(d.path("bucket/obj/part.1")).unwrap();
-    let mut r = new_bitrot_reader(
-        d.api(),
-        inline,
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        HIGHWAY_HASH256_S,
-        Vec::new(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), inline, &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, Vec::new());
     let mut buffer = vec![0u8; SHARD as usize];
     r.read_at(&mut buffer, 0).await.unwrap();
     assert_eq!(buffer, &data[..SHARD as usize]);
@@ -195,7 +141,7 @@ async fn inline_data_is_read_without_touching_the_drive() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short_tail() {
     let d = drive().await;
-    let mut w = new_bitrot_writer(d.api(), BUCKET, BUCKET, FILE, SHARD + 4, HIGHWAY_HASH256_S, SHARD, shard_io());
+    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: SHARD + 4, algo: HIGHWAY_HASH256_S, shard_size: SHARD }, shard_io());
     assert!(
         w.write(&payload(SHARD as usize + 1)).await.is_err(),
         "larger than the shard size"
@@ -212,7 +158,7 @@ async fn the_streaming_writer_refuses_oversize_chunks_and_writes_after_the_short
 async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
     let d = drive().await;
     let data = payload(200);
-    let mut w = new_bitrot_writer(d.api(), BUCKET, BUCKET, FILE, data.len() as i64, SHA256, SHARD, shard_io());
+    let mut w = new_bitrot_writer(d.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: data.len() as i64, algo: SHA256, shard_size: SHARD }, shard_io());
     w.write(&data).await.unwrap();
     let sum = bitrot_writer_sum(&mut w).expect("whole-file writers know their sum");
     assert_eq!(sum.len(), 32);
@@ -224,32 +170,14 @@ async fn whole_file_bitrot_verifies_against_the_recorded_sum() {
         "whole bitrot stores the plain file"
     );
 
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        SHA256,
-        sum.clone(),
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: SHA256, shard_size: SHARD }, sum.clone());
     let mut buffer = vec![0u8; data.len()];
     assert_eq!(r.read_at(&mut buffer, 0).await.unwrap(), data.len());
     assert_eq!(buffer, data);
 
     let mut wrong = sum;
     wrong[0] ^= 0xff;
-    let mut r = new_bitrot_reader(
-        d.api(),
-        Vec::new(),
-        BUCKET,
-        FILE,
-        data.len() as i64,
-        SHA256,
-        wrong,
-        SHARD,
-    );
+    let mut r = new_bitrot_reader(d.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: data.len() as i64, algo: SHA256, shard_size: SHARD }, wrong);
     assert!(s3lite_errkit::has(
         &r.read_at(&mut buffer, 0).await.unwrap_err(),
         &SE::FileCorrupt

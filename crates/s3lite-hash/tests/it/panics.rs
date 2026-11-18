@@ -43,7 +43,7 @@ impl AnyReader for PanicsOnce {}
 fn a_panicking_source_unwinds_to_the_caller_and_leaves_the_reader_usable() {
     let armed = Arc::new(AtomicBool::new(true));
     let source = PanicsOnce { armed: armed.clone(), data: std::io::Cursor::new(DIGITS.to_vec()) };
-    let r = new_reader(&ctx(), Box::new(source), 9, "", "", 9).unwrap();
+    let r = new_reader(&ctx(), Box::new(source), Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
     let message = catch_panic(|| read_all(&mut &r)).expect_err("the source panicked");
     assert!(message.contains("source exploded"), "{message}");
     assert!(!armed.load(Ordering::SeqCst));

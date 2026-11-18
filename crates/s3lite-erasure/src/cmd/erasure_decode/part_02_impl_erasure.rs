@@ -7,7 +7,8 @@ use super::*;
 impl Erasure {
     // Decode reads from readers, reconstructs data if needed and writes the data to the writer.
     // A set of preferred drives can be supplied. In that case they will be used and the data reconstructed.
-    pub async fn decode_value(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, total_length: i64, prefer: &[bool]) -> (i64, Option<Error>) {
+    pub async fn decode_value(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, request: &DecodeRequest<'_>) -> (i64, Option<Error>) {
+        let DecodeRequest { range: DecodeRange { offset, length }, plan: ReadPlan { total_length, prefer } } = *request;
         if offset < 0 || length < 0 {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }
@@ -25,7 +26,7 @@ impl Erasure {
             reader.prefer_readers(prefer);
         }
         // defer reader.Done() -- see do_decode wrapper below
-        let r = self.decode_inner(writer, &mut reader, ReadRange { offset, length }).await;
+        let r = self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await;
         reader.done();
         match r {
             Err(e) => e,
@@ -41,7 +42,7 @@ impl Erasure {
 
     // body of Decode between newParallelReader and the final length check: the bytes written and the first error that
     // the reconstruction made good (a missing or corrupt shard, to heal)
-    pub(super) async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: ReadRange) -> std::result::Result<(i64, Option<Error>), (i64, Option<Error>)> {
+    pub(super) async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: DecodeRange) -> std::result::Result<(i64, Option<Error>), (i64, Option<Error>)> {
         let mut derr: Option<Error> = None;
         let mut bytes_written: i64 = 0;
         let mut bufs: Vec<Vec<u8>> = Vec::new();
@@ -77,7 +78,8 @@ impl Erasure {
     }
 
     // Heal reads from readers, reconstruct shards and writes the data to the writers.
-    pub async fn heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, total_length: i64, prefer: &[bool]) -> Result<()> {
+    pub async fn heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, plan: &ReadPlan<'_>) -> Result<()> {
+        let ReadPlan { total_length, prefer } = *plan;
         if writers.len() != self.parity_blocks + self.data_blocks {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -125,12 +127,27 @@ impl Erasure {
 
 // The byte range [offset, offset+length) of an object that a Decode serves.
 #[derive(Clone, Copy)]
-pub(super) struct ReadRange {
-    pub(super) offset: i64,
-    pub(super) length: i64,
+pub struct DecodeRange {
+    pub offset: i64,
+    pub length: i64,
 }
 
-impl ReadRange {
+// What a read of the shards needs to know besides the readers: the size of the whole object and which readers to try
+// first (`prefer` is empty or has one entry per reader).
+#[derive(Clone, Copy)]
+pub struct ReadPlan<'a> {
+    pub total_length: i64,
+    pub prefer: &'a [bool],
+}
+
+// One Decode call: the byte range to serve and the plan of the shard reads.
+#[derive(Clone, Copy)]
+pub struct DecodeRequest<'a> {
+    pub range: DecodeRange,
+    pub plan: ReadPlan<'a>,
+}
+
+impl DecodeRange {
     // The blocks the range touches.
     fn blocks(&self, block_size: i64) -> std::ops::RangeInclusive<i64> {
         self.offset / block_size..=(self.offset + self.length) / block_size

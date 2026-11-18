@@ -209,12 +209,11 @@ impl ErasureObjects {
                         let mut writers: Vec<Option<ShardWriter>> = default_vec(slots.len());
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
-                                writers[s] = Some(new_bitrot_writer(disk.clone(), bucket, self.sys().tmp(), &part_path,
-                                    erasure.shard_file_size(part.size), DEFAULT_BITROT_ALGORITHM, erasure.shard_size(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
+                                writers[s] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &part_path, length: erasure.shard_file_size(part.size), algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
                         let mut lr = tokio::io::AsyncReadExt::take(&mut gr.reader, part.size.max(0) as u64);
-                        let enc_res = erasure.encode_value(ctx, &mut lr, &mut writers, &mut buffer, write_quorum as i64).await;
+                        let enc_res = erasure.encode_value(ctx, &mut lr, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
                         let close_errs = close_bitrot_writers(&mut writers).await;
                         let n = match enc_res {
                             Err(err) => return Err(to_object_err(err, &[bucket, object])),

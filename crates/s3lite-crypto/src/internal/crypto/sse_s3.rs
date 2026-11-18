@@ -10,6 +10,15 @@ use tokio_util::sync::CancellationToken;
 
 pub struct Sses3 {}
 
+// The sealed keys to unseal in one call: the object metadata and the bucket and name of every object, three slices
+// of one length.
+#[derive(Clone, Copy)]
+pub struct SealedBatch<'a> {
+    pub metadata: &'a [HashMap<String, String>],
+    pub buckets: &'a [String],
+    pub objects: &'a [String],
+}
+
 // S3 represents AWS SSE-S3. It provides functionality to handle
 // SSE-S3 requests.
 pub static S3: Sses3 = Sses3 {};
@@ -69,7 +78,7 @@ impl Sses3 {
             ciphertext: kms_key,
             associated_data: assoc, ..Default::default()
         }).await?;
-        key.unseal(&unseal_key, &sealed_key, &self.string(), bucket, object)?;
+        key.unseal(&unseal_key, &sealed_key, &self.string(), ObjectPath { bucket, object })?;
         Ok(key)
     }
 
@@ -78,7 +87,8 @@ impl Sses3 {
     // keys.
     //
     // The metadata, buckets and objects slices must have the same length.
-    pub async fn unseal_object_keys(&self, ctx: CancellationToken, k: Option<&kms::KMS>, metadata: &[HashMap<String, String>], buckets: &[String], objects: &[String]) -> Result<Vec<ObjectKey>> {
+    pub async fn unseal_object_keys(&self, ctx: CancellationToken, k: Option<&kms::KMS>, batch: SealedBatch<'_>) -> Result<Vec<ObjectKey>> {
+        let SealedBatch { metadata, buckets, objects } = batch;
         if k.is_none() {
             return Err(errorf("KMS not configured".to_string()).into());
         }

@@ -12,9 +12,9 @@ async fn attempt(n: usize, online: usize, read: bool) -> (bool, Vec<Arc<MemLocke
     }
     let dm = mutex(&dsync_of(&ls), &["bucket/object"]);
     let got = if read {
-        dm.get_r_lock(token(), None, "uid-1", "quorum", within(300)).await
+        dm.get_r_lock(token(), None, LockOwner { id: "uid-1", source: "quorum" }, within(300)).await
     } else {
-        dm.get_lock(token(), None, "uid-1", "quorum", within(300)).await
+        dm.get_lock(token(), None, LockOwner { id: "uid-1", source: "quorum" }, within(300)).await
     };
     settle().await;
     (got, ls)
@@ -56,12 +56,12 @@ async fn missing_lockers_count_as_failures() {
     let mut s = slots(&ls);
     s[2] = None;
     let dm = mutex(&dsync_slots(s.clone(), DEFAULT_TIMEOUTS), &["r"]);
-    assert!(dm.get_lock(token(), None, "u1", "src", within(300)).await, "two of three lockers are enough");
+    assert!(dm.get_lock(token(), None, LockOwner { id: "u1", source: "src" }, within(300)).await, "two of three lockers are enough");
     dm.unlock_exclusive(token());
     settle().await;
     s[1] = None;
     let dm = mutex(&dsync_slots(s, DEFAULT_TIMEOUTS), &["r"]);
-    assert!(!dm.get_lock(token(), None, "u2", "src", within(300)).await, "one of three lockers is not");
+    assert!(!dm.get_lock(token(), None, LockOwner { id: "u2", source: "src" }, within(300)).await, "one of three lockers is not");
     settle().await;
     assert_eq!(ls[0].holders("r"), 0, "the lone grant was released");
 }
@@ -69,8 +69,8 @@ async fn missing_lockers_count_as_failures() {
 #[tokio::test(start_paused = true)]
 async fn an_empty_cluster_grants_nothing_for_writes() {
     let dm = mutex(&dsync_slots(vec![], DEFAULT_TIMEOUTS), &["r"]);
-    assert!(!dm.get_lock(token(), None, "u", "src", within(200)).await);
-    assert!(dm.get_r_lock(token(), None, "u", "src", within(200)).await, "read quorum of zero lockers is zero");
+    assert!(!dm.get_lock(token(), None, LockOwner { id: "u", source: "src" }, within(200)).await);
+    assert!(dm.get_r_lock(token(), None, LockOwner { id: "u", source: "src" }, within(200)).await, "read quorum of zero lockers is zero");
     let unlock = catch_panic(|| dm.r_unlock(token()));
     assert!(unlock.is_err(), "no locker recorded a grant, so RUnlock is a run-time error");
 }
@@ -80,7 +80,7 @@ async fn the_request_carries_owner_source_uid_resources_and_quorum() {
     let ls = lockers(4);
     let dm = mutex(&dsync_of(&ls), &["zeta", "alpha"]);
     assert_eq!(dm.names, vec!["alpha".to_string(), "zeta".to_string()], "names are sorted");
-    assert!(dm.get_lock(token(), None, "uid-7", "caller.rs:12", within(300)).await);
+    assert!(dm.get_lock(token(), None, LockOwner { id: "uid-7", source: "caller.rs:12" }, within(300)).await);
     let a = ls[0].last_args("Lock").expect("the locker saw a Lock call");
     assert_eq!(a.uid, "uid-7");
     assert_eq!(a.owner, "owner-1");
@@ -90,7 +90,7 @@ async fn the_request_carries_owner_source_uid_resources_and_quorum() {
     dm.unlock_exclusive(token());
     settle().await;
     let r = mutex(&dsync_of(&ls), &["alpha"]);
-    assert!(r.get_r_lock(token(), None, "uid-8", "src", within(300)).await);
+    assert!(r.get_r_lock(token(), None, LockOwner { id: "uid-8", source: "src" }, within(300)).await);
     assert_eq!(ls[0].last_args("RLock").unwrap().quorum, Some(2), "4 lockers: read quorum is half");
 }
 
@@ -99,16 +99,16 @@ async fn readers_share_and_exclude_writers() {
     let ls = lockers(3);
     let ds = dsync_of(&ls);
     let (r1, r2, w) = (mutex(&ds, &["x"]), mutex(&ds, &["x"]), mutex(&ds, &["x"]));
-    assert!(r1.get_r_lock(token(), None, "r1", "s", within(300)).await);
-    assert!(r2.get_r_lock(token(), None, "r2", "s", within(300)).await, "a second reader is admitted");
-    assert!(!w.get_lock(token(), None, "w", "s", within(300)).await, "a writer waits for the readers");
+    assert!(r1.get_r_lock(token(), None, LockOwner { id: "r1", source: "s" }, within(300)).await);
+    assert!(r2.get_r_lock(token(), None, LockOwner { id: "r2", source: "s" }, within(300)).await, "a second reader is admitted");
+    assert!(!w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "a writer waits for the readers");
     r1.r_unlock(token());
     settle().await;
-    assert!(!w.get_lock(token(), None, "w", "s", within(300)).await, "one reader is still in");
+    assert!(!w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "one reader is still in");
     r2.r_unlock(token());
     settle().await;
-    assert!(w.get_lock(token(), None, "w", "s", within(300)).await, "no readers left");
-    assert!(!r1.get_r_lock(token(), None, "r1", "s", within(300)).await, "a writer excludes readers");
+    assert!(w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "no readers left");
+    assert!(!r1.get_r_lock(token(), None, LockOwner { id: "r1", source: "s" }, within(300)).await, "a writer excludes readers");
     w.unlock_exclusive(token());
 }
 
@@ -117,9 +117,9 @@ async fn overlapping_resource_sets_conflict_disjoint_ones_do_not() {
     let ls = lockers(3);
     let ds = dsync_of(&ls);
     let (ab, bc, de) = (mutex(&ds, &["a", "b"]), mutex(&ds, &["b", "c"]), mutex(&ds, &["d", "e"]));
-    assert!(ab.get_lock(token(), None, "ab", "s", within(300)).await);
-    assert!(!bc.get_lock(token(), None, "bc", "s", within(300)).await, "b is shared");
-    assert!(de.get_lock(token(), None, "de", "s", within(300)).await, "disjoint names are independent");
+    assert!(ab.get_lock(token(), None, LockOwner { id: "ab", source: "s" }, within(300)).await);
+    assert!(!bc.get_lock(token(), None, LockOwner { id: "bc", source: "s" }, within(300)).await, "b is shared");
+    assert!(de.get_lock(token(), None, LockOwner { id: "de", source: "s" }, within(300)).await, "disjoint names are independent");
     settle().await;
     assert_eq!(ls[0].holders("c"), 0, "the failed attempt did not keep a partial grant on c");
 }

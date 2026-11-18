@@ -13,6 +13,13 @@ pub struct Ssekms {}
 // handle SSE-KMS requests.
 pub static S3KMS: Ssekms = Ssekms {};
 
+// The KMS data key an object key is sealed with: the id of the KMS master key and the data key encrypted by it.
+#[derive(Clone, Copy, Debug)]
+pub struct KmsDataKey<'a> {
+    pub key_id: &'a str,
+    pub ciphertext: &'a [u8],
+}
+
 impl Type for Ssekms {
     // String returns the SSE domain as string. For SSE-KMS the
     // domain is "SSE-KMS".
@@ -145,7 +152,7 @@ impl Ssekms {
             ciphertext: kms_key,
             associated_data: ctx, ..Default::default()
         }).await?;
-        key.unseal(&unseal_key, &sealed_key, &self.string(), bucket, object)?;
+        key.unseal(&unseal_key, &sealed_key, &self.string(), ObjectPath { bucket, object })?;
         Ok(key)
     }
 
@@ -153,7 +160,8 @@ impl Ssekms {
     // the modified metadata. If the keyID and the kmsKey is not empty it encodes
     // both into the metadata as well. It allocates a new metadata map if metadata
     // is nil.
-    pub fn create_metadata(&self, metadata: Option<HashMap<String, String>>, key_id: &str, kms_key: &[u8], sealed_key: &SealedKey, ctx: &kms::Context) -> HashMap<String, String> {
+    pub fn create_metadata(&self, metadata: Option<HashMap<String, String>>, data_key: KmsDataKey<'_>, sealed_key: &SealedKey, ctx: &kms::Context) -> HashMap<String, String> {
+        let KmsDataKey { key_id, ciphertext: kms_key } = data_key;
         if sealed_key.algorithm != SEAL_ALGORITHM {
             logger::critical_if(&GLOBAL_CONTEXT, anyhow::Error::from(errorf(format!("The seal algorithm '{}' is invalid for SSE-S3", sealed_key.algorithm))), &[]);
         }

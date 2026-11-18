@@ -137,7 +137,7 @@ impl BatchJobKeyRotateV1 {
                 };
                 // gr is closed when the reader that owns it is dropped (defer gr.Close()).
                 let actual_size = gr.obj_info.get_actual_size()?;
-                let raw_reader = Arc::new(hash::new_reader(ctx, Box::new(BatchRotateSrcReader(gr)), actual_size, "", "", actual_size)?);
+                let raw_reader = Arc::new(hash::new_reader(ctx, Box::new(BatchRotateSrcReader(gr)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
                 let mut p_reader = new_put_obj_reader(raw_reader.clone());
                 let mut enc_metadata: HashMap<String, String> = HashMap::new();
                 let (enc_reader, obj_enc_key) = new_encrypt_reader(&app.cfg, &ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), target_kind, &new_key_id, &[], &r.bucket, &oi.name, &mut enc_metadata, new_key_context.clone()).await?;
@@ -149,7 +149,7 @@ impl BatchJobKeyRotateV1 {
 
                 let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
                 let wrapped = BatchRotateTagged { inner: enc_reader, tag: raw_reader.clone() };
-                let h_reader = Arc::new(hash::new_reader(ctx, Box::new(wrapped), target_size, "", "", actual_size)?);
+                let h_reader = Arc::new(hash::new_reader(ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() })?);
                 p_reader.with_encryption(h_reader, &obj_enc_key)?;
                 oi.put_obj_reader = Some(Arc::new(p_reader));
                 oi.metadata_only = false;

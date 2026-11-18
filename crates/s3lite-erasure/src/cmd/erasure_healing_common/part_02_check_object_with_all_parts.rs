@@ -4,12 +4,23 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 
+// The object `bucket`/`object` whose copies on the drives are audited, the newest metadata of it (`latest_meta`) and how
+// the copies are compared and scanned.
+#[derive(Clone, Copy)]
+pub struct PartsAudit<'a> {
+    pub latest_meta: &'a FileInfo,
+    pub filter_by_e_tag: bool,
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub scan_mode: admin_types::HealScanMode,
+}
+
 // checkObjectWithAllParts sets partsMetadata and onlineDisks when xl.meta is inexistant/corrupted or outdated
 // it also checks if the status of each part (corrupted, missing, ok) in each drive
 pub async fn check_object_with_all_parts(ctx: &Ctx, online_disks: &mut Vec<Option<Arc<dyn StorageAPI>>>, parts_metadata: &mut Vec<FileInfo>,
-    errs: &[Option<Error>], latest_meta: &FileInfo, filter_by_e_tag: bool, bucket: &str, object: &str,
-    scan_mode: admin_types::HealScanMode,
+    errs: &[Option<Error>], audit: &PartsAudit<'_>,
 ) -> (HashMap<usize, Vec<i32>>, HashMap<usize, Vec<i32>>) {
+    let PartsAudit { latest_meta, filter_by_e_tag, bucket, object, scan_mode } = *audit;
     let nparts = latest_meta.parts.len();
     let mut data_errs_by_disk = zeroed_errs(online_disks.len(), nparts);
     let mut data_errs_by_part = zeroed_errs(nparts, online_disks.len());

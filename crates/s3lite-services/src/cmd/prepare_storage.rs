@@ -182,7 +182,7 @@ pub(crate) async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_lo
             &[&units::ordinal(pool_count as i64), &set_count, &set_drive_count]);
 
         // Initialize erasure code format on disks
-        let format = init_format_erasure(&GLOBAL_CONTEXT, storage_disks, set_count, set_drive_count, deployment_id, &s_errs, &deps.sys).await?;
+        let format = init_format_erasure(&GLOBAL_CONTEXT, storage_disks, &FormatLayout { set_count: set_count, set_drive_count: set_drive_count, deployment_id: deployment_id }, &deps.sys).await?;
 
         return Ok(format);
     }

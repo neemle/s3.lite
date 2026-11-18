@@ -184,9 +184,22 @@ pub fn disk_count(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
 
 pub use s3lite_types::reloc::erasure::hash_order;
 
+// The object version `xl.meta` is read of: `origbucket` is the bucket the request came for when `bucket` is an
+// internal one (empty otherwise), `read_data` also reads the inline data and `healing` marks a read of a heal.
+#[derive(Clone, Copy)]
+pub struct VersionSource<'a> {
+    pub origbucket: &'a str,
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub version_id: &'a str,
+    pub read_data: bool,
+    pub healing: bool,
+}
+
 // Reads all `xl.meta` metadata as a FileInfo slice.
 // Returns error slice indicating the failed metadata reads.
-pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, version_id: &str, read_data: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], source: &VersionSource<'_>) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+    let VersionSource { origbucket, bucket, object, version_id, read_data, healing } = *source;
     let mut metadata_array: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
 
     let options = ReadOptions {

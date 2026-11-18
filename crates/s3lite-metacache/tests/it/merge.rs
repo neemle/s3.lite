@@ -135,7 +135,7 @@ async fn a_resolver_replaces_the_pending_group_by_its_answer() {
             calls2.lock().unwrap().push(group.iter().map(|e| e.name.clone()).collect());
             Box::pin(async move { Ok(Some(obj("p", &[(7, 700, false)]))) })
         };
-        let r = merge_entry_channels_with_resolver(env(), &ctx(), &mut rxs, otx, 1, None, Some(&mut resolver)).await;
+        let r = merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: None, resolve: Some(&mut resolver) }).await;
         r.unwrap();
         let out = drain(orx).await;
         assert_eq!(out[0].name, "p");
@@ -151,7 +151,7 @@ async fn a_resolver_that_finds_nothing_drops_the_name() {
     let mut rxs = inputs(vec![vec![MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() }, live("q")]]).await;
     let (otx, orx) = channel(16);
     let mut resolver = |_g: Vec<MetaCacheEntry>| -> BoxFuture<'static, anyhow::Result<Option<MetaCacheEntry>>> { Box::pin(async { Ok(None) }) };
-    merge_entry_channels_with_resolver(env(), &ctx(), &mut rxs, otx, 1, None, Some(&mut resolver)).await.unwrap();
+    merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: None, resolve: Some(&mut resolver) }).await.unwrap();
     assert_eq!(names(&drain(orx).await), ["q"]);
 }
 
@@ -161,7 +161,7 @@ async fn a_resolver_error_ends_the_merge() {
     let mut rxs = inputs(vec![vec![MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() }]]).await;
     let (otx, _orx) = channel(16);
     let mut resolver = |_g: Vec<MetaCacheEntry>| -> BoxFuture<'static, anyhow::Result<Option<MetaCacheEntry>>> { Box::pin(async { Err(anyhow::anyhow!("quorum lost")) }) };
-    let r = merge_entry_channels_with_resolver(env(), &ctx(), &mut rxs, otx, 1, None, Some(&mut resolver)).await;
+    let r = merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: None, resolve: Some(&mut resolver) }).await;
     assert!(format!("{:#}", r.unwrap_err()).contains("quorum lost"));
 }
 
@@ -179,7 +179,7 @@ async fn a_terminal_error_of_an_input_is_returned_when_that_input_ends() {
                 Ok(())
             }
         };
-        let r = merge_entry_channels_with_resolver(env(), &ctx(), &mut rxs, otx, 1, Some(&terminal), None).await;
+        let r = merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: Some(&terminal), resolve: None }).await;
         assert!(format!("{:#}", r.unwrap_err()).contains(&format!("drive {} failed", n - 1)), "inputs: {n}");
     }
 }
@@ -208,7 +208,7 @@ fn a_panicking_resolver_unwinds_to_the_caller_of_the_merge() {
             let mut rxs = inputs(vec![vec![MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() }]]).await;
             let (otx, _orx) = channel(4);
             let mut resolver = |_g: Vec<MetaCacheEntry>| -> BoxFuture<'static, anyhow::Result<Option<MetaCacheEntry>>> { panic!("resolver panicked") };
-            let _ = merge_entry_channels_with_resolver(env(), &ctx(), &mut rxs, otx, 1, None, Some(&mut resolver)).await;
+            let _ = merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: None, resolve: Some(&mut resolver) }).await;
         })
     });
     assert!(r.unwrap_err().contains("resolver panicked"));

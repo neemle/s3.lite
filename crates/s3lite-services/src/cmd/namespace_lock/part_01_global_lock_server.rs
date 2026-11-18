@@ -135,16 +135,10 @@ impl RWLocker for DistLockInstance {
         let cancel2 = cancel.clone();
         if !di
             .rw_mutex
-            .get_lock(
-                new_ctx.clone().into(),
-                Some(Arc::new(move || cancel2.cancel())),
-                &di.ops_id,
-                &lock_source,
-                dsync::Options {
+            .get_lock(new_ctx.clone().into(), Some(Arc::new(move || cancel2.cancel())), dsync::LockOwner { id: &di.ops_id, source: &lock_source }, dsync::Options {
                     timeout: timeout.timeout(),
                     retry_interval: timeout.retry_interval(),
-                },
-            )
+                })
             .await
         {
             timeout.log_failure();
@@ -178,16 +172,10 @@ impl RWLocker for DistLockInstance {
         let cancel2 = cancel.clone();
         if !di
             .rw_mutex
-            .get_r_lock(
-                ctx.clone().into(),
-                Some(Arc::new(move || cancel2.cancel())),
-                &di.ops_id,
-                &lock_source,
-                dsync::Options {
+            .get_r_lock(ctx.clone().into(), Some(Arc::new(move || cancel2.cancel())), dsync::LockOwner { id: &di.ops_id, source: &lock_source }, dsync::Options {
                     timeout: timeout.timeout(),
                     retry_interval: timeout.retry_interval(),
-                },
-            )
+                })
             .await
         {
             timeout.log_failure();

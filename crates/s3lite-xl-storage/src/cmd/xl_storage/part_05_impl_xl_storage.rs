@@ -70,7 +70,8 @@ impl XlStorage {
 
     // ListDir - return all the entries at the given directory path.
     // If an entry is a directory it will be returned with a trailing SlashSeparator.
-    pub async fn list_dir(&self, ctx: &Ctx, origvolume: &str, volume: &str, dir_path: &str, count: isize) -> Result<Vec<String>> {
+    pub async fn list_dir(&self, ctx: &Ctx, origvolume: &str, directory: &StoragePath, count: isize) -> Result<Vec<String>> {
+        let StoragePath { volume, path: dir_path } = directory;
         let s = self;
         if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());

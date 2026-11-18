@@ -4,7 +4,7 @@ use s3lite_hash::internal::hash::{self, BadDigest, Options, SHA256Mismatch, Size
 use std::io::Read;
 
 fn reader(data: &[u8], size: i64, md5: &str, sha: &str) -> anyhow::Result<hash::Reader> {
-    hash::new_reader(&ctx(), src(data), size, md5, sha, size)
+    hash::new_reader(&ctx(), src(data), hash::Options { size, md5_hex: md5.to_string(), sha256_hex: sha.to_string(), actual_size: size, ..Default::default() })
 }
 
 #[test]
@@ -18,7 +18,7 @@ fn computes_etag_and_passes_the_content_through() {
 
 #[test]
 fn unknown_size_is_minus_one_and_still_hashes() {
-    let mut r = hash::new_reader(&ctx(), src(DIGITS), -1, "", "", -1).unwrap();
+    let mut r = hash::new_reader(&ctx(), src(DIGITS), hash::Options { size: -1, actual_size: -1, ..Default::default() }).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS);
     assert_eq!(r.e_tag().string(), DIGITS_MD5);
     assert_eq!((r.size(), r.actual_size()), (-1, -1));
@@ -108,7 +108,7 @@ fn expected_limits_inside_the_range_pass() {
 #[test]
 fn disabling_md5_keeps_the_declared_digest_and_computes_none() {
     let opts = Options { md5_hex: HELLO_MD5.to_string(), size: 9, actual_size: 9, disable_md5: true, ..Default::default() };
-    let mut r = hash::new_reader_with_opts(&ctx(), src(DIGITS), opts).unwrap();
+    let mut r = hash::new_reader(&ctx(), src(DIGITS), opts).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS, "no verification, the content passes");
     assert!(r.e_tag().0.is_empty(), "no md5 was computed");
     assert_eq!(r.md5_current(), hex::decode(HELLO_MD5).unwrap(), "the declared value is reported");
@@ -117,7 +117,7 @@ fn disabling_md5_keeps_the_declared_digest_and_computes_none() {
 #[test]
 fn forced_md5_is_reported_as_the_etag() {
     let opts = Options { size: 9, actual_size: 9, force_md5: hex::decode(HELLO_MD5).unwrap(), ..Default::default() };
-    let mut r = hash::new_reader_with_opts(&ctx(), src(DIGITS), opts).unwrap();
+    let mut r = hash::new_reader(&ctx(), src(DIGITS), opts).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS);
     assert_eq!(r.e_tag().string(), HELLO_MD5);
 }

@@ -10,9 +10,9 @@ fn short_unlock() -> Timeouts {
 
 async fn acquire(dm: &DRWMutex, read: bool) {
     let ok = if read {
-        dm.get_r_lock(token(), None, "u", "s", within(300)).await
+        dm.get_r_lock(token(), None, LockOwner { id: "u", source: "s" }, within(300)).await
     } else {
-        dm.get_lock(token(), None, "u", "s", within(300)).await
+        dm.get_lock(token(), None, LockOwner { id: "u", source: "s" }, within(300)).await
     };
     assert!(ok);
 }

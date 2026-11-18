@@ -188,7 +188,7 @@ impl ErasureObjects {
         }
 
         let mut to_encode = data.clone_reader();
-        let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut to_encode, &mut writers, &mut buffer, write_quorum as i64).await;
+        let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut to_encode, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
         let mut close_errs = close_bitrot_writers(&mut writers).await;
         let n = match enc {
             Ok(n) => n,
@@ -245,7 +245,7 @@ impl ErasureObjects {
                 }
         }
 
-        if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", self.sys().meta(), key, &parts_metadata, write_quorum as i64).await {
+        if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, MetaTarget { origbucket: "", bucket: self.sys().meta(), prefix: key, quorum: write_quorum as i64 }, &parts_metadata).await {
             return Err(to_object_err(err, &[self.sys().meta(), key]));
         }
 
