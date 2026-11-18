@@ -241,3 +241,8 @@ paths = []
 # What stays in the root package (meta.fallback) is the binary-only composition root: src/main.rs, the process entry
 # stems of src/cmd (main, server_main, common_main, signals, ...), src/bootstrap/ (installers) and src/adapters/ (the
 # implementations of the console and gateway ports over the process-wide state).  It has no crate entry of its own.
+
+[crates.s3lite-app]
+wave = "W7"
+status = "extracted"
+paths = []

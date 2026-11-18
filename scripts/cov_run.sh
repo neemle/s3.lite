@@ -10,10 +10,12 @@
 #   --keep            keep the llvm-cov target dir (default: removed after every run, also on failure)
 #   --unit            pkg mode: unit tests only (`--lib`); default: unit + integration tests
 #   --html            also write an HTML report to .check/cov/<crate>/html
+#   --lcov            also write .check/cov/<crate>.lcov (per-line, per-function and per-branch hits) from the same test run
 #   --min-free-gb N   refuse to start when host C: has less free space (default 6; lib mode 14)
 # Environment: CARGO_BUILD_JOBS (default 3), SILO_TARGET_VOL (default silo-target; the llvm-cov target dir is
-# /cargo-target/llvm-cov-<crate> INSIDE that volume, never a new volume), COV_BRANCH=1 (needs `cargo +nightly`, not in the
-# image: stable has lines/functions/regions only), PYTHON.
+# /cargo-target/llvm-cov-<crate> INSIDE that volume, never a new volume; COV_TARGET=<dir> shares one target between runs, then
+# pass --keep and remove it yourself), COV_BRANCH=1 (branch coverage: stable rustc has it behind -Zcoverage-options=branch, which
+# RUSTC_BOOTSTRAP=1 unlocks, so no nightly toolchain is needed), PYTHON.
 # Outputs: .check/cov/<crate>.summary.json (cargo llvm-cov --json --summary-only), slice sources in
 # .check/cov/slice/<crate>/.  Exit code: build/test failure or ratchet failure.
 set -euo pipefail
@@ -24,7 +26,7 @@ PY="${PYTHON:-python}"; command -v "$PY" >/dev/null 2>&1 || PY=python3
 MODE="${1:-}"; NAME="${2:-}"
 if [[ -z "$MODE" || -z "$NAME" || "$MODE" == -* ]]; then sed -n '2,22p' "$0"; exit 2; fi
 shift 2
-UPDATE=0; RATCHET=1; KEEP=0; UNIT=0; HTML=0; WHOLE=0; MINFREE=""; TESTARGS=()
+UPDATE=0; RATCHET=1; KEEP=0; UNIT=0; HTML=0; LCOV=0; WHOLE=0; MINFREE=""; TESTARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --update) UPDATE=1 ;;
@@ -32,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --keep) KEEP=1 ;;
     --unit) UNIT=1 ;;
     --html) HTML=1 ;;
+    --lcov) LCOV=1 ;;
     --whole-crate) WHOLE=1 ;;
     --min-free-gb) MINFREE="$2"; shift ;;
     --) shift; TESTARGS=("$@"); break ;;
@@ -40,7 +43,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-COV_TARGET=/cargo-target/llvm-cov-${NAME}
+COV_TARGET="${COV_TARGET:-/cargo-target/llvm-cov-${NAME}}"
 OUT=.check/cov
 mkdir -p "$OUT"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
@@ -57,7 +60,8 @@ IGNORE='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$'
 JSON="$OUT/$NAME.summary.json"
 COVFLAGS=(--json --summary-only --output-path "/work/$JSON" --ignore-filename-regex "$IGNORE")
 CARGO=(cargo llvm-cov)
-if [[ "${COV_BRANCH:-0}" == 1 ]]; then CARGO=(cargo +nightly llvm-cov --branch); fi
+BOOTSTRAP=()
+if [[ "${COV_BRANCH:-0}" == 1 ]]; then CARGO=(cargo llvm-cov --branch); BOOTSTRAP=(RUSTC_BOOTSTRAP=1); fi
 
 case "$MODE" in
   slice)
@@ -78,6 +82,8 @@ EOF
     [[ -n "$FILTER" && ${#TESTARGS[@]} -eq 0 ]] && TESTARGS=("$FILTER") ;;
   *) echo "cov_run: mode must be slice|pkg|lib" >&2; exit 2 ;;
 esac
+LCOV_CMD=""
+if [[ $LCOV == 1 ]]; then LCOV_CMD="${CARGO[*]} report --lcov --output-path /work/$OUT/$NAME.lcov --ignore-filename-regex '$IGNORE'"; fi
 if [[ $HTML == 1 ]]; then COVFLAGS=(--html --output-dir "/work/$OUT/$NAME/html" --ignore-filename-regex "$IGNORE"); fi
 
 cleanup() {
@@ -87,9 +93,9 @@ cleanup() {
 trap cleanup EXIT
 
 # Inside the container: print the peak target size, then remove the dir (also when cargo fails).
-INNER='wd=$1; shift; trap "du -sh $CARGO_TARGET_DIR 2>/dev/null | sed s/^/cov_run:\ peak\ llvm-cov\ target\ /; rm -rf $CARGO_TARGET_DIR" EXIT INT TERM; cd "$wd"; "$@"'
+INNER='wd=$1; shift; trap "du -sh $CARGO_TARGET_DIR 2>/dev/null | sed s/^/cov_run:\ peak\ llvm-cov\ target\ /; [ -n \"$KEEP_TARGET\" ] || rm -rf $CARGO_TARGET_DIR" EXIT INT TERM; cd "$wd"; "$@"; code=$?; if [ $code = 0 ] && [ -n "$LCOV_CMD" ]; then eval "$LCOV_CMD"; code=$?; fi; exit $code'
 set +e
-scripts/dk.sh env CARGO_TARGET_DIR="$COV_TARGET" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 \
+scripts/dk.sh env LCOV_CMD="$LCOV_CMD" KEEP_TARGET="$([[ $KEEP == 1 ]] && echo 1)" ${BOOTSTRAP[@]+"${BOOTSTRAP[@]}"} CARGO_TARGET_DIR="$COV_TARGET" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 \
   CARGO_TERM_COLOR=never sh -c "$INNER" sh "$WORKDIR" "${CARGO[@]}" "${SEL[@]}" "${COVFLAGS[@]}" ${TESTARGS[@]+-- "${TESTARGS[@]}"}
 rc=$?
 set -e
