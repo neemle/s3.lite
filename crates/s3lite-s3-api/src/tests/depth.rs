@@ -1,7 +1,20 @@
 //! Less common paths of the object operations: storage classes, checksums of multipart uploads, conditional copies,
 //! the attributes of a multipart object and the answers for versions that are delete markers.
 use super::{gateway, run, Gateway, Req};
+use base64::Engine as _;
 use http::StatusCode;
+
+/// The base64 CRC-32 of `data`, the way a client states the checksum of a part.
+fn crc32_of(data: &[u8]) -> String {
+    let mut crc = 0xffff_ffffu32;
+    for byte in data {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    base64::engine::general_purpose::STANDARD.encode((!crc).to_be_bytes())
+}
 
 async fn bucket(gw: &Gateway, stem: &str) -> String {
     let name = gw.bucket_name(stem);
@@ -43,11 +56,12 @@ fn a_multipart_upload_with_a_checksum_algorithm_reports_it_everywhere() {
         assert_eq!(created.status, StatusCode::OK, "{}", created.shown());
         let upload = created.element("UploadId").unwrap();
         let first = vec![b'a'; 5 * 1024 * 1024];
-        let one = Req::put(&target).query("partNumber", "1").query("uploadId", &upload).body(first).send(gw).await;
+        let crc_one = crc32_of(&first);
+        let one = Req::put(&target).query("partNumber", "1").query("uploadId", &upload).header("x-amz-checksum-crc32", &crc_one).body(first).send(gw).await;
         assert_eq!(one.status, StatusCode::OK, "{}", one.shown());
-        let crc_one = one.header("x-amz-checksum-crc32").to_string();
-        let two = Req::put(&target).query("partNumber", "2").query("uploadId", &upload).body("tail").send(gw).await;
-        let crc_two = two.header("x-amz-checksum-crc32").to_string();
+        let crc_two = crc32_of(b"tail");
+        let two = Req::put(&target).query("partNumber", "2").query("uploadId", &upload).header("x-amz-checksum-crc32", &crc_two).body("tail").send(gw).await;
+        assert_eq!(two.status, StatusCode::OK, "{}", two.shown());
         let parts = Req::get(&target).query("uploadId", &upload).send(gw).await;
         assert!(parts.text().contains("<ChecksumCRC32>"), "{}", parts.shown());
         let document = format!(
@@ -59,7 +73,7 @@ fn a_multipart_upload_with_a_checksum_algorithm_reports_it_everywhere() {
         assert_eq!(done.status, StatusCode::OK, "{}", done.shown());
         let attributes = Req::get(&target).query("attributes", "").header("x-amz-object-attributes", "Checksum,ObjectParts,ETag").send(gw).await;
         assert_eq!(attributes.status, StatusCode::OK, "{}", attributes.shown());
-        assert_eq!(attributes.element("TotalPartsCount").as_deref(), Some("2"), "{}", attributes.shown());
+        assert_eq!(attributes.element("PartsCount").as_deref(), Some("2"), "{}", attributes.shown());
         let paged = Req::get(&target).query("attributes", "").header("x-amz-max-parts", "1").header("x-amz-object-attributes", "ObjectParts").send(gw).await;
         assert_eq!(paged.status, StatusCode::OK, "{}", paged.shown());
         let bad_max = Req::get(&target).query("attributes", "").header("x-amz-max-parts", "-1").header("x-amz-object-attributes", "ObjectParts").send(gw).await;

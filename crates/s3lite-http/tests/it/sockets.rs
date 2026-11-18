@@ -66,7 +66,7 @@ async fn listener() -> (tokio::net::TcpListener, String) {
     (listener, address)
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_out() {
     let (listener, address) = listener().await;
     let plain = x::NetDialer::default();
@@ -77,12 +77,15 @@ async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_
     accepted.read_exact(&mut buffer).await.unwrap();
     assert_eq!(&buffer, b"hi");
 
-    // the socket is prepared slowly: by the time the connection could be made the limit is over
-    let slow: Option<_> = Some(std::sync::Arc::new(|_network: &str, _address: &str, _socket: i64| -> anyhow::Result<()> {
-        std::thread::sleep(Duration::from_millis(100));
-        Ok(())
-    }));
-    let hurried = x::NetDialer { timeout: Duration::from_millis(20), keep_alive: Duration::from_secs(30), control: slow };
+    // the socket is prepared slowly: by the time the connection could be made the limit is over (a second worker runs the timers while this one sleeps)
+    let hurried = x::NetDialer {
+        timeout: Duration::from_millis(20),
+        keep_alive: Duration::from_secs(30),
+        control: Some(std::sync::Arc::new(|_network: &str, _address: &str, _socket: i64| -> anyhow::Result<()> {
+            std::thread::sleep(Duration::from_millis(100));
+            Ok(())
+        })),
+    };
     let error = hurried.dial_context(CancellationToken::new(), "tcp", &address).await.err().expect("times out");
     assert!(error.to_string().contains("i/o timeout"), "{error}");
 }
@@ -149,7 +152,7 @@ async fn a_peer_that_never_reads_times_a_write_out_and_a_reset_ends_a_read_with_
     let abrupt = tokio::net::TcpStream::connect(address).await.unwrap();
     let mut second = listener.accept_conn().await.unwrap();
     second.idle.set_read_deadline_strict(true);
-    abrupt.set_linger(Some(Duration::ZERO)).unwrap();
+    socket2::SockRef::from(&abrupt).set_linger(Some(Duration::ZERO)).unwrap();
     drop(abrupt);
     let mut buffer = [0u8; 8];
     let reset = second.conn.read(&mut buffer).await;
