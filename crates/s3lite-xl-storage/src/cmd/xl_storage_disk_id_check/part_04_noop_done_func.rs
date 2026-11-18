@@ -9,10 +9,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use super::*;
 
-/// noopDoneFunc is a no-op done func.
-/// Can be reused.
-pub fn noopDoneFunc(_: i64, _: Option<&Error>) {}
-
 impl xlStorageDiskIDCheck {
     /// TrackDiskHealth for this request.
     /// When a non-nil error is returned 'done' MUST be called
@@ -21,7 +17,7 @@ impl xlStorageDiskIDCheck {
     /// is either nil or io.EOF the disk is considered good.
     /// So if unsure if the disk status is ok, return nil as a parameter to done.
     /// Shadowing will work as long as return error is named: https://go.dev/play/p/sauq86SsTN2
-    pub async fn TrackDiskHealth(&self, ctx: &Ctx, s: storageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
+    pub(crate) async fn TrackDiskHealth(&self, ctx: &Ctx, s: storageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
         let p = self;
         // done = noopDoneFunc (returned alongside errors in Go; callers drop it on error)
         if contextCanceled(ctx) {
@@ -74,7 +70,7 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub static toWrite: LazyLock<Vec<u8>> = LazyLock::new(|| {
+pub(crate) static toWrite: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let mut b = vec![0u8; 2049];
     b[2048] = 42;
     b
@@ -104,7 +100,7 @@ fn offlineIfFaulty(goOffline: &(dyn Fn(Error, Duration) + Send + Sync), what: &s
 impl xlStorageDiskIDCheck {
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
-    pub async fn monitorDiskStatus(self: Arc<Self>, _spent: Duration, fn_: String) {
+    pub(crate) async fn monitorDiskStatus(self: Arc<Self>, _spent: Duration, fn_: String) {
         let p = self;
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(5), Duration::from_secs(5));
 
@@ -283,7 +279,7 @@ pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
 /// diskHealthWrapper provides either a io.Reader or io.Writer
 /// that updates status of the provided tracker.
 /// Use through diskHealthReader or diskHealthWriter.
-pub struct diskHealthWrapper {
+pub(crate) struct diskHealthWrapper {
     pub tracker: Arc<healthDiskCtxValue>,
     pub r: Option<Box<dyn std::io::Read + Send>>,
     pub w: Option<Box<dyn std::io::Write + Send>>,
@@ -331,7 +327,7 @@ impl std::io::Write for diskHealthWrapper {
 /// ctx, on every successful read.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
+pub(crate) fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
     // Check if context has a disk health check.
     let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
         // No need to wrap
@@ -344,7 +340,7 @@ pub fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn 
 /// ctx, on every successful write.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub fn diskHealthWriter(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
+pub(crate) fn diskHealthWriter(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
     // Check if context has a disk health check.
     let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
         // No need to wrap

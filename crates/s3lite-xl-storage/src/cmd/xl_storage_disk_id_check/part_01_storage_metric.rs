@@ -13,45 +13,45 @@ use super::*;
 //go:generate stringer -type=storageMetric -trimprefix=storageMetric $GOFILE
 
 // NOTE(port): String() lives in storagemetric_string.rs as `storageMetric_String(i64)`.
-pub type storageMetric = u8;
+pub(crate) type storageMetric = u8;
 
-pub const storageMetricMakeVolBulk: storageMetric = 0;
-pub const storageMetricMakeVol: storageMetric = 1;
-pub const storageMetricListVols: storageMetric = 2;
-pub const storageMetricStatVol: storageMetric = 3;
-pub const storageMetricDeleteVol: storageMetric = 4;
-pub const storageMetricWalkDir: storageMetric = 5;
-pub const storageMetricListDir: storageMetric = 6;
-pub const storageMetricReadFile: storageMetric = 7;
-pub const storageMetricAppendFile: storageMetric = 8;
-pub const storageMetricCreateFile: storageMetric = 9;
-pub const storageMetricReadFileStream: storageMetric = 10;
-pub const storageMetricRenameFile: storageMetric = 11;
-pub const storageMetricRenameData: storageMetric = 12;
-pub const storageMetricCheckParts: storageMetric = 13;
-pub const storageMetricDelete: storageMetric = 14;
-pub const storageMetricDeleteVersions: storageMetric = 15;
-pub const storageMetricVerifyFile: storageMetric = 16;
-pub const storageMetricWriteAll: storageMetric = 17;
-pub const storageMetricDeleteVersion: storageMetric = 18;
-pub const storageMetricWriteMetadata: storageMetric = 19;
-pub const storageMetricUpdateMetadata: storageMetric = 20;
-pub const storageMetricReadVersion: storageMetric = 21;
-pub const storageMetricReadXL: storageMetric = 22;
-pub const storageMetricReadAll: storageMetric = 23;
-pub const storageMetricStatInfoFile: storageMetric = 24;
-pub const storageMetricDeleteAbandonedParts: storageMetric = 25;
-pub const storageMetricDiskInfo: storageMetric = 26;
-pub const storageMetricDeleteBulk: storageMetric = 27;
-pub const storageMetricRenamePart: storageMetric = 28;
-pub const storageMetricReadParts: storageMetric = 29;
+pub(crate) const storageMetricMakeVolBulk: storageMetric = 0;
+pub(crate) const storageMetricMakeVol: storageMetric = 1;
+pub(crate) const storageMetricListVols: storageMetric = 2;
+pub(crate) const storageMetricStatVol: storageMetric = 3;
+pub(crate) const storageMetricDeleteVol: storageMetric = 4;
+pub(crate) const storageMetricWalkDir: storageMetric = 5;
+pub(crate) const storageMetricListDir: storageMetric = 6;
+pub(crate) const storageMetricReadFile: storageMetric = 7;
+pub(crate) const storageMetricAppendFile: storageMetric = 8;
+pub(crate) const storageMetricCreateFile: storageMetric = 9;
+pub(crate) const storageMetricReadFileStream: storageMetric = 10;
+pub(crate) const storageMetricRenameFile: storageMetric = 11;
+pub(crate) const storageMetricRenameData: storageMetric = 12;
+pub(crate) const storageMetricCheckParts: storageMetric = 13;
+pub(crate) const storageMetricDelete: storageMetric = 14;
+pub(crate) const storageMetricDeleteVersions: storageMetric = 15;
+pub(crate) const storageMetricVerifyFile: storageMetric = 16;
+pub(crate) const storageMetricWriteAll: storageMetric = 17;
+pub(crate) const storageMetricDeleteVersion: storageMetric = 18;
+pub(crate) const storageMetricWriteMetadata: storageMetric = 19;
+pub(crate) const storageMetricUpdateMetadata: storageMetric = 20;
+pub(crate) const storageMetricReadVersion: storageMetric = 21;
+pub(crate) const storageMetricReadXL: storageMetric = 22;
+pub(crate) const storageMetricReadAll: storageMetric = 23;
+pub(crate) const storageMetricStatInfoFile: storageMetric = 24;
+pub(crate) const storageMetricDeleteAbandonedParts: storageMetric = 25;
+pub(crate) const storageMetricDiskInfo: storageMetric = 26;
+pub(crate) const storageMetricDeleteBulk: storageMetric = 27;
+pub(crate) const storageMetricRenamePart: storageMetric = 28;
+pub(crate) const storageMetricReadParts: storageMetric = 29;
 
 // .... add more
 
-pub const storageMetricLast: storageMetric = 30;
+pub(crate) const storageMetricLast: storageMetric = 30;
 
 // Go `(done func(int64, *error))`; the error pointer becomes `&mut Option<Error>`.
-pub type DoneFunc<'a> = Box<dyn Fn(i64, Option<&Error>) + Send + Sync + 'a>;
+pub(crate) type DoneFunc<'a> = Box<dyn Fn(i64, Option<&Error>) + Send + Sync + 'a>;
 
 // the error carried by a Result, borrowed for `done` (which only reads the `*error`).
 pub(super) fn errOf<T>(r: &Result<T>) -> Option<&Error> {
@@ -88,7 +88,7 @@ pub struct xlStorageDiskIDCheck {
     pub apiLatencies: Arc<[Arc<lockedLastMinuteLatency>; storageMetricLast as usize]>,
     pub diskID: ArcSwap<String>,
     pub storage: Arc<xlStorage>,
-    pub health: Arc<diskHealthTracker>,
+    pub(crate) health: Arc<diskHealthTracker>,
     pub healthCheck: bool,
 
     pub metricsCache: Arc<cachevalue::Cache<DiskMetrics>>,
@@ -130,7 +130,7 @@ impl xlStorageDiskIDCheck {
 
 /// atomically updated AccElem (Go uses atomic.*Int64 on AccElem's fields).
 #[derive(Default)]
-pub struct atomicAccElem {
+pub(crate) struct atomicAccElem {
     pub Total: AtomicI64,
     pub Size: AtomicI64,
     pub N: AtomicI64,
@@ -140,7 +140,7 @@ pub struct atomicAccElem {
 #[derive(Default)]
 pub struct lockedLastMinuteLatency {
     pub cachedSec: AtomicI64,
-    pub cached: ArcSwapOption<atomicAccElem>,
+    pub(crate) cached: ArcSwapOption<atomicAccElem>,
     // mu guards the embedded lastMinuteLatency (embedded struct is kept inside the mutex).
     pub mu: parking_lot::Mutex<lastMinuteLatency>,
     pub init: parking_lot::Once,

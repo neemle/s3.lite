@@ -261,7 +261,7 @@ impl xlStorageDiskIDCheck {
 }
 
 // StorageTrace is one finished storage call as reported to the trace subscribers.
-pub struct StorageTrace<'a> {
+pub(crate) struct StorageTrace<'a> {
     pub nodeName: String,
     pub s: storageMetric,
     pub startTime: std::time::SystemTime,
@@ -272,7 +272,7 @@ pub struct StorageTrace<'a> {
     pub custom: HashMap<String, String>,
 }
 
-pub fn storageTrace(t: StorageTrace<'_>) -> admin_types::TraceInfo {
+pub(crate) fn storageTrace(t: StorageTrace<'_>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         TraceType: admin_types::TraceStorage,
         Time: t.startTime.into(),
@@ -289,7 +289,7 @@ pub fn storageTrace(t: StorageTrace<'_>) -> admin_types::TraceInfo {
 
 impl xlStorageDiskIDCheck {
     /// Update storage metrics
-    pub fn updateStorageMetrics(&self, s: storageMetric, paths: &[&str]) -> DoneFunc<'_> {
+    pub(crate) fn updateStorageMetrics(&self, s: storageMetric, paths: &[&str]) -> DoneFunc<'_> {
         let p = self;
         let startTime = std::time::SystemTime::now();
         let startInstant = std::time::Instant::now();
@@ -343,10 +343,10 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub const diskHealthOK: i32 = 0;
-pub const diskHealthFaulty: i32 = 1;
+pub(crate) const diskHealthOK: i32 = 0;
+pub(crate) const diskHealthFaulty: i32 = 1;
 
-pub struct diskHealthTracker {
+pub(crate) struct diskHealthTracker {
     // atomic time of last success
     pub lastSuccess: Arc<AtomicI64>,
 
@@ -361,7 +361,7 @@ pub struct diskHealthTracker {
 }
 
 /// newDiskHealthTracker creates a new disk health tracker.
-pub fn newDiskHealthTracker() -> diskHealthTracker {
+pub(crate) fn newDiskHealthTracker() -> diskHealthTracker {
     let d = diskHealthTracker {
         lastSuccess: Arc::new(AtomicI64::new(nowNano())),
         lastStarted: AtomicI64::new(nowNano()),
@@ -379,13 +379,13 @@ impl diskHealthTracker {
         d.lastSuccess.store(nowNano(), Ordering::SeqCst);
     }
 
-    pub fn isFaulty(&self) -> bool {
+    pub(crate) fn isFaulty(&self) -> bool {
         let d = self;
         d.status.load(Ordering::SeqCst) == diskHealthFaulty
     }
 }
 
-pub struct healthDiskCtxValue {
+pub(crate) struct healthDiskCtxValue {
     pub lastSuccess: Arc<AtomicI64>,
 }
 

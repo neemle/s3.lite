@@ -6,7 +6,7 @@ use crate::host::XlStorageHost;
 
 // Options for readDir function call
 #[derive(Clone, Default, Debug)]
-pub struct readDirOpts {
+pub(crate) struct readDirOpts {
     // The maximum number of entries to return
     pub count: isize,
     // Follow directory symlink

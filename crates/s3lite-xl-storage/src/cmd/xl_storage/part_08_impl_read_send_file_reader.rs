@@ -14,24 +14,16 @@ impl std::io::Read for sendFileReader {
     }
 }
 
-impl sendFileReader {
-    pub fn Close(&mut self) -> Result<()> {
-        match self.Closer.take() {
-            Some(c) => c(),
-            None => Ok(()),
-        }
-    }
-}
 
 /// ByteRange is the window of a file read as a stream: `length` bytes from `offset` (negative length reads to the end).
 #[derive(Clone, Copy, Debug)]
-pub struct ByteRange {
+pub(crate) struct ByteRange {
     pub offset: i64,
     pub length: i64,
 }
 
 /// SyncFileSource is the content of the blocking CreateFile: `size` bytes read from `reader`.
-pub struct SyncFileSource<'a> {
+pub(crate) struct SyncFileSource<'a> {
     pub size: i64,
     pub reader: &'a mut (dyn std::io::Read + Send),
 }
@@ -39,7 +31,7 @@ pub struct SyncFileSource<'a> {
 /// DirectWrite describes where and how writeAllDirect writes: the file, its expected size, the open flags, the
 /// topmost parent directory that is not created ("" is the drive root) and whether a size mismatch truncates the file.
 #[derive(Clone, Copy, Debug)]
-pub struct DirectWrite<'a> {
+pub(crate) struct DirectWrite<'a> {
     pub filePath: &'a str,
     pub fileSize: i64,
     pub flags: i32,
@@ -50,7 +42,7 @@ pub struct DirectWrite<'a> {
 /// WriteSpec is the content of writeAll and friends: the bytes, whether to fdatasync them and the topmost parent
 /// directory that is not created ("" is the drive root; writeAllMeta stages in the tmp volume and ignores it).
 #[derive(Clone, Copy, Debug)]
-pub struct WriteSpec<'a> {
+pub(crate) struct WriteSpec<'a> {
     pub b: &'a [u8],
     pub sync: bool,
     pub skipParent: &'a str,
@@ -59,7 +51,7 @@ pub struct WriteSpec<'a> {
 /// PartCheck names the part file checkPart looks at: part `partNum` below `path`/`dataDir` of `volumeDir`, expected
 /// to hold `expectedSize` bytes.
 #[derive(Clone, Copy, Debug)]
-pub struct PartCheck<'a> {
+pub(crate) struct PartCheck<'a> {
     pub volumeDir: &'a str,
     pub path: &'a str,
     pub dataDir: &'a str,
@@ -70,7 +62,7 @@ pub struct PartCheck<'a> {
 
 impl xlStorage {
     // ReadFileStream - Returns the read stream of the file.
-    pub async fn ReadFileStream(&self, _ctx: &Ctx, volume: &str, path: &str, range: ByteRange) -> Result<Box<dyn std::io::Read + Send>> {
+    pub(crate) async fn ReadFileStream(&self, _ctx: &Ctx, volume: &str, path: &str, range: ByteRange) -> Result<Box<dyn std::io::Read + Send>> {
         let s = self;
         let ByteRange { offset, length } = range;
         if offset < 0 {
@@ -107,7 +99,7 @@ impl xlStorage {
         if offset > 0 {
             std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
         }
-        Ok(Box::new(sendFileReader { Reader: Box::new(std::io::Read::take(file, length.max(0) as u64)), Closer: None }))
+        Ok(Box::new(sendFileReader { Reader: Box::new(std::io::Read::take(file, length.max(0) as u64)) }))
     }
 
     /// streamOpenError maps the error of opening the file of ReadFileStream.
@@ -124,7 +116,7 @@ impl xlStorage {
     }
 
     // CreateFile - creates the file.
-    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, p: &StoragePath, src: SyncFileSource<'_>) -> Result<()> {
+    pub(crate) async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, p: &StoragePath, src: SyncFileSource<'_>) -> Result<()> {
         let s = self;
         s.checkOrigVolume(origvolume)?;
 
@@ -147,7 +139,7 @@ impl xlStorage {
         err
     }
 
-    pub fn writeAllDirect(&self, ctx: &Ctx, target: DirectWrite<'_>, r: &mut dyn std::io::Read) -> Result<()> {
+    pub(crate) fn writeAllDirect(&self, ctx: &Ctx, target: DirectWrite<'_>, r: &mut dyn std::io::Read) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -202,7 +194,7 @@ impl xlStorage {
     }
 
     // writeAllMeta - writes all metadata to a temp file and then links it to the final destination.
-    pub async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -229,7 +221,7 @@ impl xlStorage {
     }
 
     // Create or truncate an existing file before writing
-    pub fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
         let WriteSpec { b, sync, skipParent } = w;
         let flags = oflag::CREATE | oflag::WRONLY | oflag::TRUNC;
@@ -267,7 +259,7 @@ impl xlStorage {
         fsops::close(w).map_err(Into::into)
     }
 
-    pub async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -319,7 +311,7 @@ impl xlStorage {
 
     // checkPart is a light check of an existing and size of a part, without doing a bitrot operation
     // For any unexpected error, return checkPartUnknown (zero)
-    pub fn checkPart(&self, c: &PartCheck<'_>) -> i32 {
+    pub(crate) fn checkPart(&self, c: &PartCheck<'_>) -> i32 {
         let s = self;
         let partPath = pathJoin(&[c.path, c.dataDir, &format!("part.{}", c.partNum)]);
         let filePath = pathJoin(&[c.volumeDir, &partPath]);

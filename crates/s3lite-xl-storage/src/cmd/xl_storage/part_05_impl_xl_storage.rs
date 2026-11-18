@@ -173,7 +173,7 @@ impl xlStorage {
         }
     }
 
-    pub async fn deleteVersions(&self, ctx: &Ctx, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
+    pub(crate) async fn deleteVersions(&self, ctx: &Ctx, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
@@ -234,7 +234,7 @@ impl xlStorage {
         errs
     }
 
-    pub async fn cleanupTrashImmediateCallers(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanupTrashImmediateCallers(&self, ctx: &Ctx) {
         let s = self;
         let Some(mut rx) = s.immediatePurgeRx.lock().take() else { return };
         loop {
@@ -256,7 +256,7 @@ impl xlStorage {
         }
     }
 
-    pub fn diskAlmostFilled(&self) -> bool {
+    pub(crate) fn diskAlmostFilled(&self) -> bool {
         let s = self;
         let Ok(info) = s.diskInfoCache.Get() else { return false };
         if info.Used == 0 || info.UsedInodes == 0 {
@@ -265,7 +265,7 @@ impl xlStorage {
         ((info.Free as f64) / (info.Used as f64)) < almostFilledPercent || ((info.FreeInodes as f64) / (info.UsedInodes as f64)) < almostFilledPercent
     }
 
-    pub fn moveToTrashNoDeadline(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
+    pub(crate) fn moveToTrashNoDeadline(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
         let s = self;
         let pathUUID = mustGetUUID();
         let targetPath = pathx::join(&[s.drivePath.as_str(), s.sys.trash(), &pathUUID]);
@@ -316,7 +316,7 @@ impl xlStorage {
         }
     }
 
-    pub async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
+    pub(crate) async fn readAllData(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<Vec<u8>> {
         let s = self;
         let maxTimeout = s.host.drive_max_timeout();
         withDeadlineBorrowed(ctx, maxTimeout, |ctx| async move {
@@ -325,7 +325,7 @@ impl xlStorage {
         }).await
     }
 
-    pub async fn moveToTrash(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
+    pub(crate) async fn moveToTrash(&self, filePath: &str, recursive: bool, immediatePurge: bool) -> Result<()> {
         let s = self;
         let w = xioutil::NewDeadlineWorker(s.host.drive_max_timeout());
         // TODO(port): DeadlineWorker.Run needs a 'static closure; s/filePath are passed by raw pointer (they outlive the awaited call).

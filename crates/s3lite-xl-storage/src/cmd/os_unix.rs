@@ -38,7 +38,7 @@ pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {
 }
 
 // openFileWithFD return 'fd' based file descriptor
-pub fn openFileWithFD(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode) -> Result<i32> {
+pub(crate) fn openFileWithFD(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode) -> Result<i32> {
     // NOTE: Go's `defer updateOSMetrics(..)(err)` evaluates err at the defer statement (nil).
     let metric = if flag & writeMode == writeMode { osMetricOpenFileWFd } else { osMetricOpenFileRFd };
     let _defer = scopeguard::guard(updateOSMetrics(host, metric, &[name]), |f: OsCallDone| f(None));
@@ -101,14 +101,14 @@ pub fn osMkdirAll(host: &dyn XlStorageHost, dirPath: &str, perm: FileMode, baseD
 const blockSize: usize = 8 << 10; // 8192
 
 // By default at least 128 entries in single getdents call (1MiB buffer)
-pub static direntPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static direntPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         New: Some(Box::new(|| vec![0u8; blockSize * 128])),
         p: Default::default(),
     }
 });
 
-pub static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         New: Some(Box::new(|| vec![0u8; blockSize])),
         p: Default::default(),
@@ -117,7 +117,7 @@ pub static direntNamePool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
 
 // unexpectedFileMode is a sentinel (and bogus) os.FileMode
 // value used to represent a syscall.DT_UNKNOWN Dirent.Type.
-pub const unexpectedFileMode: FileMode = FileMode(FileMode::NAMED_PIPE.0 | FileMode::SOCKET.0 | FileMode::DEVICE.0);
+pub(crate) const unexpectedFileMode: FileMode = FileMode(FileMode::NAMED_PIPE.0 | FileMode::SOCKET.0 | FileMode::DEVICE.0);
 
 // d_type of a directory entry as a file mode; unexpectedFileMode for the types that are not handled here.
 fn direntFileMode(d_type: u8) -> FileMode {
@@ -132,7 +132,7 @@ fn direntFileMode(d_type: u8) -> FileMode {
     }
 }
 
-pub fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
+pub(crate) fn parseDirEnt(buf: &[u8]) -> Result<(usize, Vec<u8>, FileMode)> {
     // golang.org/issue/15653
     let dirent: &libc::dirent = unsafe { &*(buf.as_ptr() as *const libc::dirent) };
     let v = std::mem::offset_of!(libc::dirent, d_reclen) + std::mem::size_of::<u16>();
@@ -306,7 +306,7 @@ fn readDirOptsReadErr(err: Error) -> Error {
 
 // Return count entries at the directory dirPath and all entries
 // if count is set to -1
-pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
+pub(crate) fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpts) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
     let fd = openDirFd(host, dirPath)?;
     let _closeFd = scopeguard::guard(fd, |fd| unsafe {
@@ -342,7 +342,7 @@ pub fn readDirWithOpts(host: &dyn XlStorageHost, dirPath: &str, opts: readDirOpt
     Ok(entries)
 }
 
-pub fn globalSync(host: &dyn XlStorageHost) {
+pub(crate) fn globalSync(host: &dyn XlStorageHost) {
     let _defer = scopeguard::guard(host.os_metrics().time(osMetricSync), |f| f());
     unsafe {
         libc::sync();

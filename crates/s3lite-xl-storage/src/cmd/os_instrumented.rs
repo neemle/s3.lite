@@ -14,28 +14,28 @@ use crate::host::XlStorageHost;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct osMetric(pub u8);
 
-pub const osMetricRemoveAll: osMetric = osMetric(0);
+pub(crate) const osMetricRemoveAll: osMetric = osMetric(0);
 pub const osMetricMkdirAll: osMetric = osMetric(1);
-pub const osMetricMkdir: osMetric = osMetric(2);
-pub const osMetricRename: osMetric = osMetric(3);
-pub const osMetricOpenFileW: osMetric = osMetric(4);
-pub const osMetricOpenFileR: osMetric = osMetric(5);
-pub const osMetricOpenFileWFd: osMetric = osMetric(6);
-pub const osMetricOpenFileRFd: osMetric = osMetric(7);
-pub const osMetricOpen: osMetric = osMetric(8);
-pub const osMetricOpenFileDirectIO: osMetric = osMetric(9);
-pub const osMetricLstat: osMetric = osMetric(10);
-pub const osMetricRemove: osMetric = osMetric(11);
-pub const osMetricStat: osMetric = osMetric(12);
+pub(crate) const osMetricMkdir: osMetric = osMetric(2);
+pub(crate) const osMetricRename: osMetric = osMetric(3);
+pub(crate) const osMetricOpenFileW: osMetric = osMetric(4);
+pub(crate) const osMetricOpenFileR: osMetric = osMetric(5);
+pub(crate) const osMetricOpenFileWFd: osMetric = osMetric(6);
+pub(crate) const osMetricOpenFileRFd: osMetric = osMetric(7);
+pub(crate) const osMetricOpen: osMetric = osMetric(8);
+pub(crate) const osMetricOpenFileDirectIO: osMetric = osMetric(9);
+pub(crate) const osMetricLstat: osMetric = osMetric(10);
+pub(crate) const osMetricRemove: osMetric = osMetric(11);
+pub(crate) const osMetricStat: osMetric = osMetric(12);
 pub const osMetricAccess: osMetric = osMetric(13);
-pub const osMetricCreate: osMetric = osMetric(14);
-pub const osMetricReadDirent: osMetric = osMetric(15);
-pub const osMetricFdatasync: osMetric = osMetric(16);
-pub const osMetricSync: osMetric = osMetric(17);
+pub(crate) const osMetricCreate: osMetric = osMetric(14);
+pub(crate) const osMetricReadDirent: osMetric = osMetric(15);
+pub(crate) const osMetricFdatasync: osMetric = osMetric(16);
+pub(crate) const osMetricSync: osMetric = osMetric(17);
 
 // .... add more
 
-pub const osMetricLast: osMetric = osMetric(18);
+pub(crate) const osMetricLast: osMetric = osMetric(18);
 
 pub fn init() {
     // Inject metrics.
@@ -82,7 +82,7 @@ impl osMetrics {
     }
 }
 
-pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> admin_types::TraceInfo {
+pub(crate) fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -100,11 +100,11 @@ pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str
 }
 
 /// What a finished OS call reports: the closure returned by [`updateOSMetrics`], called with the call's error.
-pub type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
+pub(crate) type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
 
 /// Starts timing an OS call of the drive of `host`; call the result when the call is done. With nobody listening on the
 /// OS trace only the counters are updated, otherwise a trace event is published as well.
-pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&str]) -> OsCallDone<'a> {
+pub(crate) fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&str]) -> OsCallDone<'a> {
     if host.trace().NumSubscribers(admin_types::TraceOS) == 0 {
         let osAction = host.os_metrics().time(s);
         return Box::new(move |_err: Option<&Error>| osAction());

@@ -46,7 +46,7 @@ impl xlStorage {
     // move up the tree, deleting empty parent directories until it finds one
     // with files in it. Returns nil for a non-empty directory even when
     // recursive is set to false.
-    pub async fn deleteFile(&self, basePath: &str, deletePath: &str, recursive: bool, immediate: bool) -> Result<()> {
+    pub(crate) async fn deleteFile(&self, basePath: &str, deletePath: &str, recursive: bool, immediate: bool) -> Result<()> {
         let s = self;
         if basePath == "" || deletePath == "" {
             return Ok(());

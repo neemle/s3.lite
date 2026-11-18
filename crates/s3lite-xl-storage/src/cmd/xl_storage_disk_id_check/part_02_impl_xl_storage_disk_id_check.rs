@@ -98,7 +98,7 @@ impl xlStorageDiskIDCheck {
         p.diskID.store(Arc::new(id));
     }
 
-    pub fn checkDiskStale(&self) -> Result<()> {
+    pub(crate) fn checkDiskStale(&self) -> Result<()> {
         let p = self;
         if **p.diskID.load() == emptyDiskID {
             // For empty disk-id we allow the call as the server might be
@@ -393,7 +393,7 @@ impl RenameMovePaths for RenameMove {
 }
 
 // AsyncReadToRead adapts a borrowed async reader to a blocking std::io::Read (xlStorage's sync CreateFile).
-pub struct AsyncReadToRead<'a>(pub &'a mut (dyn tokio::io::AsyncRead + Unpin + Send));
+pub(crate) struct AsyncReadToRead<'a>(pub &'a mut (dyn tokio::io::AsyncRead + Unpin + Send));
 
 impl<'a> std::io::Read for AsyncReadToRead<'a> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -402,7 +402,7 @@ impl<'a> std::io::Read for AsyncReadToRead<'a> {
 }
 
 // ReadToAsyncRead adapts a std::io::Read (xlStorage's ReadFileStream) to tokio's AsyncRead; reads block inline.
-pub struct ReadToAsyncRead(pub Box<dyn std::io::Read + Send>);
+pub(crate) struct ReadToAsyncRead(pub Box<dyn std::io::Read + Send>);
 
 impl tokio::io::AsyncRead for ReadToAsyncRead {
     fn poll_read(mut self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {

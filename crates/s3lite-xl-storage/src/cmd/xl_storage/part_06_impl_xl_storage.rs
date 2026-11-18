@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 // The target of DeleteVersion: the version `fi` of the object `path` in `volume`.
-pub struct DeleteVersionReq<'a> {
+pub(crate) struct DeleteVersionReq<'a> {
     pub volume: &'a str,
     pub path: &'a str,
     pub fi: FileInfo,
@@ -16,20 +16,20 @@ pub struct DeleteVersionReq<'a> {
 }
 
 // A path of a volume.
-pub struct VolumePath<'a> {
+pub(crate) struct VolumePath<'a> {
     pub volume: &'a str,
     pub path: &'a str,
 }
 
 // The target of WriteMetadata: `origvolume` is the optional volume to check for existence first.
-pub struct MetaTarget<'a> {
+pub(crate) struct MetaTarget<'a> {
     pub origvolume: &'a str,
     pub volume: &'a str,
     pub path: &'a str,
 }
 
 // A file of a volume: the volume, its directory on the drive and the path of the file on the drive.
-pub struct VolumeFile<'a> {
+pub(crate) struct VolumeFile<'a> {
     pub volume: &'a str,
     pub volumeDir: &'a str,
     pub filePath: &'a str,
@@ -101,7 +101,7 @@ impl xlStorage {
 
     // DeleteVersion - deletes FileInfo metadata for path at `xl.meta`. forceDelMarker
     // will force creating a new `xl.meta` to create a new delete marker
-    pub async fn DeleteVersion(&self, ctx: &Ctx, req: DeleteVersionReq<'_>) -> Result<()> {
+    pub(crate) async fn DeleteVersion(&self, ctx: &Ctx, req: DeleteVersionReq<'_>) -> Result<()> {
         let s = self;
         let (volume, path) = (req.volume, req.path);
         if HasSuffix(path, SlashSeparator) {
@@ -167,7 +167,7 @@ impl xlStorage {
     }
 
     // Updates only metadata for a given version.
-    pub async fn UpdateMetadata(
+    pub(crate) async fn UpdateMetadata(
         &self, ctx: &Ctx, at: VolumePath<'_>, fi: FileInfo, opts: UpdateMetadataOpts,
     ) -> Result<()> {
         let s = self;
@@ -256,7 +256,7 @@ impl xlStorage {
     }
 
     // WriteMetadata - writes FileInfo metadata for path at `xl.meta`
-    pub async fn WriteMetadata(&self, ctx: &Ctx, target: MetaTarget<'_>, fi: FileInfo) -> Result<()> {
+    pub(crate) async fn WriteMetadata(&self, ctx: &Ctx, target: MetaTarget<'_>, fi: FileInfo) -> Result<()> {
         let s = self;
         if fi.Fresh {
             return s.writeFreshMetadata(ctx, target, fi).await;
@@ -277,7 +277,7 @@ impl xlStorage {
         r
     }
 
-    pub fn renameLegacyMetadata(&self, volumeDir: &str, path: &str) -> Result<()> {
+    pub(crate) fn renameLegacyMetadata(&self, volumeDir: &str, path: &str) -> Result<()> {
         let s = self;
         let legacy = {
             let g = s.RLock();
@@ -320,7 +320,7 @@ impl xlStorage {
         osErrToFileErr(err).unwrap()
     }
 
-    pub fn readRaw(&self, ctx: &Ctx, file: &VolumeFile<'_>, readData: bool) -> Result<(Vec<u8>, Timestamp)> {
+    pub(crate) fn readRaw(&self, ctx: &Ctx, file: &VolumeFile<'_>, readData: bool) -> Result<(Vec<u8>, Timestamp)> {
         let s = self;
         let VolumeFile { volume, volumeDir, filePath } = *file;
         if filePath == "" {

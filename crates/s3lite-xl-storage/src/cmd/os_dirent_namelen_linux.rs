@@ -3,7 +3,7 @@
 use crate::prelude::*;
 
 //go:build linux && !appengine
-pub fn direntNamlen(dirent: &libc::dirent) -> Result<u64> {
+pub(crate) fn direntNamlen(dirent: &libc::dirent) -> Result<u64> {
     let fixedHdr: u16 = std::mem::offset_of!(libc::dirent, d_name) as u16;
     // nameBuf := (*[unsafe.Sizeof(dirent.Name)]byte)(unsafe.Pointer(&dirent.Name[0]))
     let nameBuf: &[u8] = unsafe {

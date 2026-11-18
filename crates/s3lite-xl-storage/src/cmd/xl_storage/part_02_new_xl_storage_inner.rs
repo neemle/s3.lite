@@ -219,7 +219,7 @@ fn diskInfoErr(e: Error) -> Error {
 }
 
 // getDiskInfo returns given disk information.
-pub fn getDiskInfo(host: &dyn XlStorageHost, drivePath: &str) -> Result<(disk::Info, bool)> {
+pub(crate) fn getDiskInfo(host: &dyn XlStorageHost, drivePath: &str) -> Result<(disk::Info, bool)> {
     let mut di = disk::Info::default();
     let mut rootDrive = false;
     let mut err: Option<Error> = checkPathLength(drivePath).err();
@@ -308,7 +308,7 @@ impl xlStorage {
     // checkODirectDiskSupport asks the disk to write some data
     // with O_DIRECT support, return an error if any and return
     // StorageError::UnsupportedDisk if there is no O_DIRECT support
-    pub fn checkODirectDiskSupport(&self, fsType: &str) -> Result<()> {
+    pub(crate) fn checkODirectDiskSupport(&self, fsType: &str) -> Result<()> {
         let s = self;
         // We know XFS already supports O_DIRECT no need to check.
         if fsType == "XFS" {
@@ -336,7 +336,7 @@ impl xlStorage {
     }
 
     // readsMetadata and returns disk mTime information for xl.meta
-    pub fn readMetadataWithDMTime(&self, ctx: &Ctx, itemPath: &str) -> Result<(Vec<u8>, Timestamp)> {
+    pub(crate) fn readMetadataWithDMTime(&self, ctx: &Ctx, itemPath: &str) -> Result<(Vec<u8>, Timestamp)> {
         let s = self;
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
@@ -372,7 +372,7 @@ impl xlStorage {
 
 // withDeadlineBorrowed is xioutil.WithDeadline for work that borrows from the caller (so it cannot be 'static):
 // the work future is raced against the timeout instead of being spawned.
-pub async fn withDeadlineBorrowed<V, Fut, F>(ctx: &Ctx, timeout: Duration, work: F) -> Result<V>
+pub(crate) async fn withDeadlineBorrowed<V, Fut, F>(ctx: &Ctx, timeout: Duration, work: F) -> Result<V>
 where
     F: FnOnce(Ctx) -> Fut,
     Fut: std::future::Future<Output = Result<V>>,

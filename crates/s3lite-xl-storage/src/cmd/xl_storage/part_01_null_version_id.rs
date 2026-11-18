@@ -16,9 +16,6 @@ use super::*;
 // nullVersionID / ReadOptions (moved down into s3lite-types, W3 relocation R6).
 pub use s3lite_types::reloc::xl_consts::{ReadOptions, nullVersionID};
 
-// Small file threshold below which data accompanies metadata from storage layer.
-pub const smallFileThreshold: i64 = 128 * units::KIB; // Optimized for NVMe/SSDs
-
 // For hardrives it is possible to set this to a lower value to avoid any
 // spike in latency. But currently we are simply keeping it optimal for SSDs.
 
@@ -29,9 +26,9 @@ pub const bigFileThreshold: i64 = 128 * units::MIB;
 pub use s3lite_types::reloc::xl_consts::xlStorageFormatFile;
 
 // XL metadata file backup file carries previous per object metadata.
-pub const xlStorageFormatFileBackup: &str = "xl.meta.bkp";
+pub(crate) const xlStorageFormatFileBackup: &str = "xl.meta.bkp";
 
-pub const almostFilledPercent: f64 = 0.05;
+pub(crate) const almostFilledPercent: f64 = 0.05;
 
 pub static alignedBuf: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
     // func init()
@@ -43,7 +40,7 @@ pub static alignedBuf: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
 
 // isValidVolname verifies a volname name in accordance with object
 // layer requirements.
-pub fn isValidVolname(volname: &str) -> bool {
+pub(crate) fn isValidVolname(volname: &str) -> bool {
     if volname.len() < 3 {
         return false;
     }
@@ -112,7 +109,7 @@ impl xlStorage {
 }
 
 // checkPathLength - returns error if given path name length more than 255
-pub fn checkPathLength(pathName: &str) -> Result<()> {
+pub(crate) fn checkPathLength(pathName: &str) -> Result<()> {
     // We reject paths if they are just '.', '..' or '/'
     if pathName == "." || pathName == ".." || pathName == slashSeparator {
         return Err(StorageError::FileAccessDenied.into());
@@ -137,7 +134,7 @@ pub fn checkPathLength(pathName: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
+pub(crate) fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
     if path == "" {
         return Err(RequestError::InvalidArgument.into());
     }
@@ -163,7 +160,7 @@ pub fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
 }
 
 // Make Erasure backend meta volumes.
-pub async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()> {
+pub(crate) async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()> {
     // TODO(port): Go takes the StorageAPI interface; only xlStorage is passed here.
     let Some(disk) = disk else { return Err(StorageError::DiskNotFound.into()) };
     let sys = &disk.sys;

@@ -126,7 +126,7 @@ impl xlStorage {
         let _ = self.deleteFile(srcVolumeDir, &parentDir, false, false).await;
     }
 
-    pub async fn bitrotVerify(&self, ctx: &Ctx, partPath: &str, spec: BitrotSpec<'_>) -> Result<()> {
+    pub(crate) async fn bitrotVerify(&self, ctx: &Ctx, partPath: &str, spec: BitrotSpec<'_>) -> Result<()> {
         let s = self;
         // Open the file for reading.
         let file = match OpenFile(&*s.host, partPath, readMode, FileMode(0o666)) {
@@ -273,7 +273,7 @@ impl xlStorage {
 
 /// BitrotSpec is what bitrotVerify checks a part file against: its logical size, the hash algorithm and expected
 /// sum and the size of one hashed shard.
-pub struct BitrotSpec<'a> {
+pub(crate) struct BitrotSpec<'a> {
     pub partSize: i64,
     pub algo: BitrotAlgorithm,
     pub sum: &'a [u8],

@@ -33,7 +33,7 @@ impl xlStorage {
         StorageError::CorruptedBackend.into()
     }
 
-    pub fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
+    pub(crate) fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
         let s = self;
         Lstat(&*s.host, &s.formatFile).map_err(|err| s.formatFileErr(err))
     }
@@ -175,7 +175,7 @@ fn makeVolErr(err: Error) -> Error {
 }
 
 // List all the volumes from drivePath.
-pub fn listVols(host: &dyn XlStorageHost, _ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
+pub(crate) fn listVols(host: &dyn XlStorageHost, _ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
     checkPathLength(dirPath)?;
     let entries = readDir(host, dirPath).map_err(listVolsErr)?;
     let mut volsInfo: Vec<VolInfo> = Vec::with_capacity(entries.len());

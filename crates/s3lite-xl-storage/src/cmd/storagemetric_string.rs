@@ -6,16 +6,16 @@
 // fn _() { ... } -- compile-time constant checks; constants asserted:
 // storageMetricMakeVolBulk=0 .. storageMetricReadParts=29, storageMetricLast=30
 
-pub const _storageMetric_name: &str = "MakeVolBulkMakeVolListVolsStatVolDeleteVolWalkDirListDirReadFileAppendFileCreateFileReadFileStreamRenameFileRenameDataCheckPartsDeleteDeleteVersionsVerifyFileWriteAllDeleteVersionWriteMetadataUpdateMetadataReadVersionReadXLReadAllStatInfoFileDeleteAbandonedPartsDiskInfoDeleteBulkRenamePartReadPartsLast";
+pub(crate) const _storageMetric_name: &str = "MakeVolBulkMakeVolListVolsStatVolDeleteVolWalkDirListDirReadFileAppendFileCreateFileReadFileStreamRenameFileRenameDataCheckPartsDeleteDeleteVersionsVerifyFileWriteAllDeleteVersionWriteMetadataUpdateMetadataReadVersionReadXLReadAllStatInfoFileDeleteAbandonedPartsDiskInfoDeleteBulkRenamePartReadPartsLast";
 
-pub const _storageMetric_index: [u16; 32] = [
+pub(crate) const _storageMetric_index: [u16; 32] = [
     0, 11, 18, 26, 33, 42, 49, 56, 64, 74, 84, 98, 108, 118, 128, 134, 148, 158, 166, 179, 192, 206, 217, 223, 230, 242, 262, 270, 280, 290, 299, 303,
 ];
 
 // func (i storageMetric) String() string
 // NOTE(port): storageMetric is assumed to be an integer alias (u8) defined in xl_storage_disk_id_check.rs,
 // so the method is a free function taking the value.
-pub fn storageMetric_String(i: i64) -> String {
+pub(crate) fn storageMetric_String(i: i64) -> String {
     let idx = (i - 0) as isize;
     if i < 0 || idx as usize >= _storageMetric_index.len() - 1 {
         return format!("storageMetric({i})");

@@ -24,14 +24,14 @@ impl xlStorage {
         self.host.ns_scanner(self, ctx, req).await
     }
 
-    pub fn getDeleteAttribute(&self) -> u64 {
+    pub(crate) fn getDeleteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_deletes";
         let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }
 
-    pub fn getWriteAttribute(&self) -> u64 {
+    pub(crate) fn getWriteAttribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_writes";
         let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
@@ -46,7 +46,7 @@ impl xlStorage {
         Ok(xattr::set(&s.formatFile, attr, &deleteCount.to_le_bytes())?)
     }
 
-    pub fn setWriteAttribute(&self, writeCount: u64) -> Result<()> {
+    pub(crate) fn setWriteAttribute(&self, writeCount: u64) -> Result<()> {
         let s = self;
         let attr = "user.total_writes";
 

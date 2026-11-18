@@ -6,4 +6,4 @@
 pub static readMode: i32 = 0 /* os.O_RDONLY */ | 0x40000 | libc::O_NONBLOCK; // O_NOATIME
 
 // Write with data sync only used only for `xl.meta` writes
-pub static writeMode: i32 = 0x1000 | libc::O_NONBLOCK; // O_DSYNC
+pub(crate) static writeMode: i32 = 0x1000 | libc::O_NONBLOCK; // O_DSYNC

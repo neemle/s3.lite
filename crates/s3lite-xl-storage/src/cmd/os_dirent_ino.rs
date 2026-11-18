@@ -2,6 +2,6 @@
 #![warn(unused_must_use)]
 
 //go:build linux && !appengine
-pub fn direntInode(dirent: &libc::dirent) -> u64 {
+pub(crate) fn direntInode(dirent: &libc::dirent) -> u64 {
     dirent.d_ino as u64
 }

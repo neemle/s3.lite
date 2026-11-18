@@ -54,7 +54,7 @@ impl xlStorage {
     }
 
     /// checkOrigVolume verifies the optional original volume of a request exists (empty means none was given).
-    pub fn checkOrigVolume(&self, origvolume: &str) -> Result<()> {
+    pub(crate) fn checkOrigVolume(&self, origvolume: &str) -> Result<()> {
         if origvolume == "" {
             return Ok(());
         }
@@ -64,7 +64,7 @@ impl xlStorage {
 
     /// checkVolumeAccess stats a volume entry unless the volume skips access checks; an access error maps through
     /// convertAccessError with permErr as the permission-denied error.
-    pub fn checkVolumeAccess(&self, volume: &str, volumeDir: &str, permErr: StorageError) -> Result<()> {
+    pub(crate) fn checkVolumeAccess(&self, volume: &str, volumeDir: &str, permErr: StorageError) -> Result<()> {
         if self.skipAccessChecks(volume) {
             return Ok(());
         }
@@ -119,7 +119,7 @@ impl xlStorage {
         Some(pathJoin(&[volumeDir, path, &fi.DataDir, &format!("part.{}", fi.Parts[0].Number)]))
     }
 
-    pub fn readAllDataWithDMTime(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, Timestamp)> {
+    pub(crate) fn readAllDataWithDMTime(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, Timestamp)> {
         let s = self;
         if filePath == "" {
             return Err(StorageError::FileNotFound.into());
@@ -182,7 +182,7 @@ impl xlStorage {
 
     /// notFoundOrVolumeMissing is the error for a file missing below `volumeDir`: VolumeNotFound when the volume itself
     /// is gone, FileNotFound otherwise.
-    pub fn notFoundOrVolumeMissing(&self, volume: &str, volumeDir: &str) -> Error {
+    pub(crate) fn notFoundOrVolumeMissing(&self, volume: &str, volumeDir: &str) -> Error {
         if !self.skipAccessChecks(volume) && Access(&*self.host, volumeDir).is_err_and(|err| osIsNotExist(&err)) {
             return StorageError::VolumeNotFound.into();
         }
@@ -263,7 +263,7 @@ impl xlStorage {
         readVerified(file, buffer, offset, verifier)
     }
 
-    pub fn openFileDirect(&self, path: &str, mode: i32) -> Result<std::fs::File> {
+    pub(crate) fn openFileDirect(&self, path: &str, mode: i32) -> Result<std::fs::File> {
         let s = self;
         match OpenFileDirectIO(&*s.host, path, mode, FileMode(0o666)) {
             Err(err) => {
@@ -285,12 +285,12 @@ impl xlStorage {
         }
     }
 
-    pub fn openFileSync(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
+    pub(crate) fn openFileSync(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
         let s = self;
         s.openFile(filePath, mode | writeMode, skipParent)
     }
 
-    pub fn openFile(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
+    pub(crate) fn openFile(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
         let s = self;
         let mut skipParent = skipParent.to_string();
         if skipParent == "" {
@@ -320,7 +320,7 @@ impl xlStorage {
 }
 
 /// commonOpenError maps the open errors every read-side open handles alike; any other error passes through.
-pub fn commonOpenError(err: Error) -> Error {
+pub(crate) fn commonOpenError(err: Error) -> Error {
     if osIsPermission(&err) {
         StorageError::FileAccessDenied.into()
     } else if isSysErrIO(&err) {
@@ -367,9 +367,8 @@ fn readVerified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifie
     Ok(buffer.len() as i64)
 }
 
-pub struct sendFileReader {
+pub(crate) struct sendFileReader {
     // embedded io.Reader
     pub Reader: Box<dyn std::io::Read + Send>,
-    // embedded io.Closer -- TODO(port): the file is owned by Reader and closed when dropped
-    pub Closer: Option<Box<dyn FnOnce() -> Result<()> + Send>>,
+    // embedded io.Closer: the file is owned by Reader and closed when dropped
 }
