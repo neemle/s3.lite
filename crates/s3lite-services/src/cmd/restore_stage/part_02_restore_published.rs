@@ -63,10 +63,10 @@ pub(crate) fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
 
 /// A staged copy that a commit publishes: where, what it was staged for and under which options.
 pub(crate) struct RestoreCommit<'a> {
-    pub obj: ObjRef<'a>,
-    pub state: &'a RestoreStage,
-    pub options: &'a ObjectOptions,
-    pub placed: &'a Option<RestorePlacedFn>,
+    pub(crate) obj: ObjRef<'a>,
+    pub(crate) state: &'a RestoreStage,
+    pub(crate) options: &'a ObjectOptions,
+    pub(crate) placed: &'a Option<RestorePlacedFn>,
 }
 
 /// What a commit writes where: the publication it may have to converge, the drive and the entry of every slot.
@@ -305,7 +305,7 @@ impl RestorePublication {
     // publication knows, published and converged count the drives that hold
     // what the commit and the convergence write. A drive that cannot be read is
     // left out. An entry the publication does not know stops it.
-    pub async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
+    pub(crate) async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let (raws, errs) = read_all_raw_file_info(disks, &self.bucket, &self.object, false).await;
         let mut held = vec![false; disks.len()];
         let mut published = 0usize;

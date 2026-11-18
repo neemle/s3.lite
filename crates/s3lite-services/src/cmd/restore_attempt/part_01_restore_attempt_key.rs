@@ -10,7 +10,7 @@ use crate::internal::http as xhttp;
 
 pub use s3lite_types::cmd::restore_attempt::*;
 
-pub trait RestoreAttemptGeneration {
+pub(crate) trait RestoreAttemptGeneration {
     fn owns_generation(&self, r#gen: &RestoreGeneration, bucket: &str, object: &str) -> bool;
 }
 
@@ -47,12 +47,12 @@ impl RestoreAttemptGeneration for RestoreAttempt {
 // drive does not hold the version or cannot be read. A native restore's
 // commit compares the drives against it later, see restorePublication.
 #[derive(Clone, Default)]
-pub struct RestoreGeneration {
-    pub fi: FileInfo,
-    pub drives: Vec<FileInfo>,
-    pub disks: Vec<Option<Arc<dyn StorageAPI>>>,
-    pub split: bool,
-    pub ongoing: HashMap<String, bool>,
+pub(crate) struct RestoreGeneration {
+    pub(crate) fi: FileInfo,
+    pub(crate) drives: Vec<FileInfo>,
+    pub(crate) disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    pub(crate) split: bool,
+    pub(crate) ongoing: HashMap<String, bool>,
     pub(crate) revs: Vec<Option<RevisionKey>>,
 }
 

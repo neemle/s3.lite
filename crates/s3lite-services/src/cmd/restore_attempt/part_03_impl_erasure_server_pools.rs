@@ -69,7 +69,7 @@ impl ErasureServerPools {
     // show the version ongoing, and a retryable timeout otherwise, such as while
     // another POST of the version registers. ctx must outlive the request: a new
     // attempt keeps R in the returned status.
-    pub async fn restore_request(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
+    pub(crate) async fn restore_request(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
         let object = encode_dir_object(obj.object);
         let version_id = restore_version_id(&target.version_id);
         let version = VersionRef { bucket: obj.bucket, object: &object, version_id: &version_id };
@@ -197,7 +197,7 @@ impl ErasureServerPools {
     // ongoing marker that a failed restore left behind, so a later POST is not
     // refused. Each try takes the object lock afresh and clears the marker only
     // while it still belongs to this attempt.
-    pub fn recover_restore_status(&self, bucket: &str, object: &str, options: ObjectOptions) {
+    pub(crate) fn recover_restore_status(&self, bucket: &str, object: &str, options: ObjectOptions) {
         let pools = self.arc();
         let (bucket, object) = (bucket.to_string(), object.to_string());
         tokio::spawn(async move { pools.reset_restore_status_with_retries(&bucket, &object, &options).await });

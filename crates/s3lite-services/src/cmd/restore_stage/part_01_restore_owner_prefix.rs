@@ -68,22 +68,22 @@ impl ErasureServerPools {
 // the object lock.
 #[derive(Clone, Default)]
 pub(crate) struct RestoreStage {
-    pub version_id: String,
+    pub(crate) version_id: String,
     // fi is the version as the download read it: the commit only publishes
     // the copy for a version that still has this content, see
     // restoreSameContent.
-    pub fi: FileInfo,
-    pub tmp_id: String,
-    pub data_dir: String,
+    pub(crate) fi: FileInfo,
+    pub(crate) tmp_id: String,
+    pub(crate) data_dir: String,
     // staged tells, in the order of the version's erasure distribution,
     // which drives hold every part of the copy.
-    pub staged: Vec<bool>,
-    pub expiry: Timestamp,
+    pub(crate) staged: Vec<bool>,
+    pub(crate) expiry: Timestamp,
     // request is set for an attempt that POST registered: days and date
     // are what it recorded. A direct caller keeps the version's own.
-    pub request: bool,
-    pub days: i64,
-    pub date: String,
+    pub(crate) request: bool,
+    pub(crate) days: i64,
+    pub(crate) date: String,
 }
 
 // restoreSameContent reports whether two reads of a version name the same
@@ -354,18 +354,18 @@ pub(crate) fn file_info_revisions(file_info: &FileInfo) -> Result<Vec<RevisionKe
 // while every drive holds one of them.
 #[derive(Clone, Default)]
 pub(crate) struct RestorePublication {
-    pub bucket: String,
-    pub object: String,
-    pub version_id: String,
-    pub uv: [u8; 16],
-    pub data_dir: String,
-    pub attempt: Option<RestoreAttempt>,
-    pub quorum: usize,
-    pub dist: Vec<usize>,
-    pub before: Vec<Option<RevisionKey>>,
-    pub any_before: HashSet<RevisionKey>,
-    pub published: HashSet<RevisionKey>,
-    pub conv: Vec<FileInfo>,
-    pub conv_keys: HashSet<RevisionKey>,
+    pub(crate) bucket: String,
+    pub(crate) object: String,
+    pub(crate) version_id: String,
+    pub(crate) uv: [u8; 16],
+    pub(crate) data_dir: String,
+    pub(crate) attempt: Option<RestoreAttempt>,
+    pub(crate) quorum: usize,
+    pub(crate) dist: Vec<usize>,
+    pub(crate) before: Vec<Option<RevisionKey>>,
+    pub(crate) any_before: HashSet<RevisionKey>,
+    pub(crate) published: HashSet<RevisionKey>,
+    pub(crate) conv: Vec<FileInfo>,
+    pub(crate) conv_keys: HashSet<RevisionKey>,
 }
 pub use s3lite_ports::cmd::engine_vocab::RestoreOwner;

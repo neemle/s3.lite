@@ -27,7 +27,7 @@ pub(super) fn invalid_argument(bucket: &str, object: &str, error: Error) -> Erro
     InvalidArgument { bucket: bucket.to_string(), object: object.to_string(), err: Some(error.into()), ..Default::default() }.into()
 }
 
-pub(crate) fn get_default_opts(header: &::http::HeaderMap, copy_source: bool, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+pub(crate) fn get_default_opts(header: &::http::HeaderMap, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     let mut options = ObjectOptions { user_defined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
     let proxy_values = xhttp::hdr::values(header, xhttp::SRV_SOURCE_PROXY_REQUEST);
@@ -36,14 +36,6 @@ pub(crate) fn get_default_opts(header: &::http::HeaderMap, copy_source: bool, me
         options.proxy_request = proxy_values.join("") == "true";
     }
     options.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA).is_empty();
-
-    if copy_source {
-        if crypto::SSE_COPY.is_requested(header) {
-            let client_key = crypto::SSE_COPY.parse_http(header)?;
-            options.server_side_encryption = Some(encrypt::sse_copy(encrypt::new_ssec(&client_key[..])?));
-        }
-        return Ok(options);
-    }
 
     if crypto::SSEC.is_requested(header) {
         let client_key = crypto::SSEC.parse_http(header)?;
@@ -87,7 +79,7 @@ pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
     let headers = &request_head.headers;
 
     // default case of passing encryption headers to backend
-    let mut options = get_default_opts(headers, false, None)?;
+    let mut options = get_default_opts(headers, None)?;
     options.part_number = part_number;
     options.version_id = version_id;
     options.replication_request = is_trusted_replication(ctx);
@@ -166,7 +158,7 @@ pub async fn put_opts_from_req(buckets: &BucketsState, ctx: &Ctx, request_head: 
         return Err(anyhow::Error::new(AuthTokenError::Authentication));
     }
     check_put_version_id(&version_id, bucket, object, versioned)?;
-    let mut options = put_opts_from_headers(ctx, &request_head.headers, metadata, trusted_replication).map_err(|error| invalid_argument(bucket, object, error))?;
+    let mut options = put_opts_from_headers(&request_head.headers, metadata, trusted_replication).map_err(|error| invalid_argument(bucket, object, error))?;
 
     // For directory objects skip creating new versions.
     options.version_id = if is_dir_object(object) && version_id.is_empty() { NULL_VERSION_ID.to_string() } else { version_id };
