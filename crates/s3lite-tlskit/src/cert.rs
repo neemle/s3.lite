@@ -24,10 +24,6 @@ impl TlsCertificate {
         Ok(TlsCertificate { Certificate: chain, PrivateKey: Some(key) })
     }
 
-    /// Reads and parses a certificate chain file and a private key file.
-    pub fn from_pem_files(cert_file: &str, key_file: &str) -> Result<TlsCertificate> {
-        Self::from_pem(&std::fs::read(cert_file)?, &std::fs::read(key_file)?)
-    }
 }
 
 /// A root store of the parsable certificates of a DER list (unparsable entries are skipped).
