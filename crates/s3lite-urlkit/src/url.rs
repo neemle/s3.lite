@@ -177,15 +177,6 @@ impl URL {
         buf
     }
 
-    /// Redacted is like String but replaces any password with "xxxxx".
-    pub fn Redacted(&self) -> String {
-        let mut u = self.clone();
-        if let Some(ui) = u.User.as_mut().filter(|ui| ui.password.is_some()) {
-            ui.password = Some("xxxxx".to_string());
-        }
-        u.String()
-    }
-
     pub fn IsAbs(&self) -> bool {
         !self.Scheme.is_empty()
     }
@@ -344,7 +335,6 @@ mod tests {
         assert_eq!((u.Hostname(), u.Port()), ("example.com".to_string(), "9000".to_string()));
         assert_eq!(u.String(), "https://user:pw@example.com:9000/a%20b/c?x=1&y=2#frag");
         assert_eq!(u.Query().Get("y"), "2");
-        assert_eq!(u.Redacted(), "https://user:xxxxx@example.com:9000/a%20b/c?x=1&y=2#frag");
     }
 
     #[test]
