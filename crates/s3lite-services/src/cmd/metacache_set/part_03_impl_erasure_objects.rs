@@ -227,7 +227,7 @@ impl<'a> MetadataPartStream<'a> {
             (listed, error)
         });
         let files = &cursor.files;
-        let write_result = self.set.get_object_with_file_info(self.set.sys().meta(), &self.options.object_path(cursor.part_number), 0, files.file_info.size, &mut pipe_writer, &files.file_info, files.meta_arr.clone(), files.online_disks.clone()).await;
+        let write_result = self.set.get_object_with_file_info(ObjectRef::new(self.set.sys().meta(), &self.options.object_path(cursor.part_number)), ReadWindow { start_offset: 0, length: files.file_info.size }, &mut pipe_writer, ObjectSnapshot { file_info: &files.file_info, meta_arr: files.meta_arr.clone(), online_disks: files.online_disks.clone() }).await;
         pipe_writer.finish(write_result.err().map(s3lite_errkit::Shared::into_io)).await;
         handle.await.unwrap()
     }

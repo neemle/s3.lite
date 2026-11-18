@@ -3,109 +3,89 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-// NOTE(port): Go mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice is returned.
-pub(crate) fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, bucket: &str, object: &str, read_data: bool, incl_free_vers: bool) -> Vec<FileInfo> {
-    let mut metadata_array: Vec<Option<XlMetaV2>> = (0..raw_file_infos.len()).map(|_| None).collect();
-    let mut meta_file_infos: Vec<FileInfo> = vec![FileInfo::default(); raw_file_infos.len()];
-    let mut metadata_shallow_versions: Vec<Vec<XlMetaV2ShallowVersion>> = vec![Vec::new(); raw_file_infos.len()];
-    let mut v2bufs: Vec<Vec<u8>> = Vec::new();
-    if !read_data {
-        v2bufs = vec![Vec::new(); raw_file_infos.len()];
-    }
-
-    // Read `xl.meta` in parallel across disks.
-    for index in 0..raw_file_infos.len() {
-        let rf = &raw_file_infos[index];
-        let Some(rbuf) = &rf.buf else {
-            continue;
-        };
-        if rbuf.is_empty() {
-            continue;
-        }
-        if !read_data {
-            // Save the buffer so we can reuse it.
-            v2bufs[index] = rbuf.clone();
-        }
-
-        let mut xl = XlMetaV2::default();
-        if let Err(err) = xl.load_or_convert(rbuf) {
-            errs[index] = Some(err);
-            continue;
-        }
-        metadata_array[index] = Some(xl);
-        meta_file_infos[index] = FileInfo::default();
-    }
-
-    for index in 0..metadata_array.len() {
-        if let Some(m) = &metadata_array[index] {
-            metadata_shallow_versions[index] = m.versions.clone();
-        }
-    }
-
-    let read_quorum = raw_file_infos.len().div_ceil(2);
-    let metadata = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &metadata_shallow_versions), ..Default::default() };
-    let lfi = match metadata.to_file_info(bucket, object, "", incl_free_vers, true) {
-        Ok(lfi) => lfi,
-        Err(err) => {
-            // No version in quorum proves absence only when every drive answered.
-            // Otherwise a drive holding a version keeps the read retryable.
-            let partial = s3lite_errkit::has(&err, &StorageError::FileNotFound) && !all_drives_answered(errs);
-            let shared = s3lite_errkit::Shared::new(err);
-            for i in 0..errs.len() {
-                if errs[i].is_none() {
-                    errs[i] = Some(shared.error());
-                    if partial && has_version(metadata_array[i].as_ref(), incl_free_vers) {
-                        errs[i] = Some(anyhow::Error::new(ErasureError::ReadQuorum));
-                    }
+// Parses the `xl.meta` of every disk; a disk whose `xl.meta` cannot be loaded gets its error recorded.
+fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> Vec<Option<XlMetaV2>> {
+    raw_file_infos
+        .iter()
+        .zip(errs.iter_mut())
+        .map(|(raw_file_info, slot)| {
+            let buffer = raw_file_info.buf.as_ref().filter(|buffer| !buffer.is_empty())?;
+            let mut xl = XlMetaV2::default();
+            match xl.load_or_convert(buffer) {
+                Ok(_) => Some(xl),
+                Err(error) => {
+                    *slot = Some(error);
+                    None
                 }
             }
-            return meta_file_infos;
-        }
-    };
-    if !lfi.is_valid() {
-        for i in 0..errs.len() {
-            if errs[i].is_none() {
-                errs[i] = Some(anyhow::Error::new(StorageError::FileCorrupt));
+        })
+        .collect()
+}
+
+// Records the error of a lookup on every disk that has no error yet. A drive that holds a version
+// keeps a missing latest version retryable, unless every drive answered.
+fn fail_unanswered(errs: &mut Vec<Option<Error>>, metadata_array: &[Option<XlMetaV2>], error: Error, incl_free_versions: bool) {
+    // No version in quorum proves absence only when every drive answered.
+    let partial = s3lite_errkit::has(&error, &StorageError::FileNotFound) && !all_drives_answered(errs);
+    let shared = s3lite_errkit::Shared::new(error);
+    for (index, slot) in errs.iter_mut().enumerate().filter(|(_, slot)| slot.is_none()) {
+        let failure = shared.error();
+        let retryable = partial && has_version(metadata_array[index].as_ref(), incl_free_versions);
+        *slot = Some(if retryable { anyhow::Error::new(ErasureError::ReadQuorum) } else { failure });
+    }
+}
+
+// The id of the latest version that is in quorum; on failure the errors of the disks are recorded and None is returned.
+fn latest_version_id(metadata_array: &[Option<XlMetaV2>], errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, incl_free_versions: bool) -> Option<String> {
+    let shallow_versions: Vec<Vec<XlMetaV2ShallowVersion>> = metadata_array.iter().map(|xl| xl.as_ref().map(|xl| xl.versions.clone()).unwrap_or_default()).collect();
+    let read_quorum = metadata_array.len().div_ceil(2);
+    let metadata = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &shallow_versions), ..Default::default() };
+    match metadata.to_file_info(object.bucket, object.object, "", incl_free_versions, true) {
+        Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
+        Ok(_) => {
+            for slot in errs.iter_mut().filter(|slot| slot.is_none()) {
+                *slot = Some(anyhow::Error::new(StorageError::FileCorrupt));
             }
+            None
         }
-        return meta_file_infos;
+        Err(error) => {
+            fail_unanswered(errs, metadata_array, error, incl_free_versions);
+            None
+        }
     }
+}
 
-    let mut version_id = lfi.version_id;
-    if version_id.is_empty() {
-        version_id = NULL_VERSION_ID.to_string();
+// The file info of one disk for the given version.
+fn version_file_info(xl: &XlMetaV2, object: ObjectRef<'_>, version_id: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
+    // make sure to preserve this for diskmtime based healing bugfix.
+    let mut file_info = xl.to_file_info(object.bucket, object.object, version_id, incl_free_versions, true)?;
+    if read_data {
+        file_info.data = xl.data.find(version_id).map(<[u8]>::to_vec);
     }
+    Ok(file_info)
+}
 
-    for index in 0..metadata_array.len() {
-        let Some(m) = &metadata_array[index] else {
+// NOTE(port): Go mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice is returned.
+pub(crate) fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, read_data: bool, incl_free_versions: bool) -> Vec<FileInfo> {
+    let metadata_array = load_xl_metas(raw_file_infos, errs);
+    let mut file_infos = vec![FileInfo::default(); raw_file_infos.len()];
+    let Some(version_id) = latest_version_id(&metadata_array, errs, object, incl_free_versions) else {
+        return file_infos;
+    };
+    for (index, xl) in metadata_array.iter().enumerate() {
+        let Some(xl) = xl else {
             continue;
         };
-
-        // make sure to preserve this for diskmtime based healing bugfix.
-        match m.to_file_info(bucket, object, &version_id, incl_free_vers, true) {
-            Ok(f) => {
-                meta_file_infos[index] = f;
+        match version_file_info(xl, object, &version_id, read_data, incl_free_versions) {
+            Ok(file_info) => {
+                file_infos[index] = file_info;
                 errs[index] = None;
             }
-            Err(e) => {
-                meta_file_infos[index] = FileInfo::default();
-                errs[index] = Some(e);
-                continue;
-            }
-        }
-
-        if read_data {
-            meta_file_infos[index].data = m.data.find(&version_id).map(<[u8]>::to_vec);
+            Err(error) => errs[index] = Some(error),
         }
     }
-    if !read_data {
-        for i in 0..v2bufs.len() {
-            meta_data_pool_put(std::mem::take(&mut v2bufs[i]));
-        }
-    }
-
     // Return all the metadata.
-    meta_file_infos
+    file_infos
 }
 
 // g14_ignoredTargets views objectOpIgnoredErrs as `&dyn ErrMatch` entries.
@@ -118,26 +98,14 @@ pub(crate) fn g14_ignored_targets() -> Vec<&'static dyn s3lite_errkit::ErrMatch>
 // in getObjectFileInfo; unreachable ones return StorageError::DiskNotFound or a
 // transport error.
 pub(crate) fn all_drives_answered(errs: &Vec<Option<Error>>) -> bool {
-    for err in errs.iter().flatten() {
-        if !is_err(err, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound]) {
-            return false;
-        }
-    }
-    true
+    let definitive: [&dyn s3lite_errkit::ErrMatch; 4] = [&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound];
+    errs.iter().flatten().all(|error| is_err(error, &definitive))
 }
 
 // hasVersion reports whether a drive's xl.meta holds a version a read can
 // return.
-pub(crate) fn has_version(xl: Option<&XlMetaV2>, incl_free_vers: bool) -> bool {
-    let Some(xl) = xl else {
-        return false;
-    };
-    for ver in xl.versions.iter() {
-        if incl_free_vers || !ver.header.free_version() {
-            return true;
-        }
-    }
-    false
+pub(crate) fn has_version(xl: Option<&XlMetaV2>, incl_free_versions: bool) -> bool {
+    xl.is_some_and(|xl| xl.versions.iter().any(|version| incl_free_versions || !version.header.free_version()))
 }
 
 // Checking if an object is dangling costs some IOPS; hence implementing this function
@@ -147,7 +115,7 @@ pub(crate) fn has_version(xl: Option<&XlMetaV2>, incl_free_vers: bool) -> bool {
 //	   err: reduced errs
 //	bucket: the object name in question
 pub(crate) fn should_check_for_dangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys_dirs: &SysDirs) -> bool {
-    // Avoid data in .minio.sys for now
+    // Avoid data in the system volume for now
     if bucket == sys_dirs.meta() {
         return false;
     }
@@ -156,69 +124,57 @@ pub(crate) fn should_check_for_dangling(err: &Error, errs: &Vec<Option<Error>>, 
         return true;
     }
     // Check if the object is non-existent on most disks but not all of them
-    if (s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound)) && (count_errs(errs, None) > 0) {
-        return true;
-    }
-    false
+    let not_found = s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound);
+    not_found && count_errs(errs, None) > 0
 }
 
-pub(crate) async fn read_all_xl(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, read_data: bool, incl_free_vers: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+pub(crate) async fn read_all_xl(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, read_data: bool, incl_free_versions: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
     let (raw_file_infos, mut errs) = read_all_raw_file_info(disks, bucket, object, read_data).await;
-    let meta_arr = pick_latest_quorum_files_info(&raw_file_infos, &mut errs, bucket, object, read_data, incl_free_vers);
+    let meta_arr = pick_latest_quorum_files_info(&raw_file_infos, &mut errs, ObjectRef::new(bucket, object), read_data, incl_free_versions);
     (meta_arr, errs)
 }
 
+// Whether the error is the plain not-found answer of a drive, with no other cause attached.
+fn is_plain_not_found(error: &Option<Error>) -> bool {
+    error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &StorageError::FileNotFound) && error.to_string() == StorageError::FileNotFound.to_string())
+}
+
 impl ErasureObjects {
+    // The read quorum of the object, when the errors of the disks allow a read at all.
+    fn listing_read_quorum(&self, metadata: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>) -> Option<i64> {
+        let (quorum, _) = object_quorum_from_meta(&GLOBAL_CONTEXT, metadata, errs, self.default_parity_count as i64).ok()?;
+        reduce_read_quorum_errs(&GLOBAL_CONTEXT, errs, &g14_ignored_targets(), quorum).is_none().then_some(quorum)
+    }
+
     // readListingFileInfo is the read-only, latest-version metadata path for listing
     // recovery. Ordinary GET keeps its fast-read, healing and dangling semantics.
     // Absence is proved before decoding can replace a native storage error: every
     // configured slot must have returned FileNotFound in this read.
     pub(crate) async fn read_listing_file_info(&self, bucket: &str, object: &str) -> Result<(FileInfo, bool)> {
+        let quorum_error = || listing_read_quorum_error(bucket, object);
         let disks = self.get_disks();
-        if disks.is_empty() || disks.len() != self.set_drive_count as usize {
-            return Err(listing_read_quorum_error(bucket, object));
+        if disks.is_empty() || disks.len() != self.set_drive_count {
+            return Err(quorum_error());
         }
         // An offline slot is not evidence of absence, even if a test or transport
         // implementation could return a cached not-found response for it.
-        let mut online = disks.clone();
-        for i in 0..online.len() {
-            if let Some(disk) = &online[i]
-                && !disk.is_online() {
-                    online[i] = None;
-                }
-        }
+        let online: Vec<Option<Arc<dyn StorageAPI>>> = disks.iter().map(|disk| disk.clone().filter(|disk| disk.is_online())).collect();
         let (raw, mut errs) = read_all_raw_file_info(&online, bucket, object, false).await;
         // TODO(port): ctx.Err() check dropped (no context)
-        let mut absent = true;
-        for error in errs.iter() {
-            absent = absent && error.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileNotFound) && e.to_string() == StorageError::FileNotFound.to_string());
-        }
-        if absent {
+        if errs.iter().all(is_plain_not_found) {
             return Ok((FileInfo::default(), true));
         }
 
         // Keep the same latest-version and actual object parity quorum as GET,
         // without its opportunistic dangling deletion or generic NotFound mapping.
-        let metadata = pick_latest_quorum_files_info(&raw, &mut errs, bucket, object, false, false);
-        let qres = object_quorum_from_meta(&GLOBAL_CONTEXT, &metadata, &mut errs, self.default_parity_count as i64);
-        let (quorum, qerr) = match qres {
-            Ok((q, _)) => (q, reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &g14_ignored_targets(), q)),
-            Err(e) => (0, Some(e)),
-        };
-        if qerr.is_some() {
-            return Err(listing_read_quorum_error(bucket, object));
-        }
+        let metadata = pick_latest_quorum_files_info(&raw, &mut errs, ObjectRef::new(bucket, object), false, false);
+        let quorum = self.listing_read_quorum(&metadata, &mut errs).ok_or_else(quorum_error)?;
         let (_, mod_time, etag) = list_online_disks(&disks, &metadata, &errs, quorum);
-        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &metadata, mod_time, &etag, quorum);
-        match file_info {
-            Err(_) => Err(listing_read_quorum_error(bucket, object)),
-            Ok(file_info) => {
-                if !file_info.deleted && file_info.erasure.distribution.len() != disks.len() {
-                    return Err(listing_read_quorum_error(bucket, object));
-                }
-                Ok((file_info, false))
-            }
+        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &metadata, mod_time, &etag, quorum).map_err(|_| quorum_error())?;
+        if !file_info.deleted && file_info.erasure.distribution.len() != disks.len() {
+            return Err(quorum_error());
         }
+        Ok((file_info, false))
     }
 }
 

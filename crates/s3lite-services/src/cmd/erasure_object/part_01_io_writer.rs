@@ -7,18 +7,15 @@ use futures::FutureExt;
 use crate::internal::crypto;
 use super::*;
 
-// Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
-// `errFoo()`; `errors.Is(a, b)` -> `errors::Is(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
-// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
-// (zero value == s3lite_time::Timestamp::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
-// Go func values `er.getObjectInfo` are modelled as `getObjectInfoFn` closures.
+// Sentinel errors are called as `errFoo()`; `[]error` is `Vec<Option<Error>>`; the Go zero time is
+// `s3lite_time::Timestamp::default()`.
 pub(crate) type ObjectInfoGetFn = GetObjectInfoFn;
 
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
-// er.getObjectInfo as a func value (method value in Go).
+// The object info reader of an erasure set as a func value.
 pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
     let erasure_objects = erasure_objects.clone();
     Arc::new(move |_ctx: Ctx, bucket: String, object: String, options: ObjectOptions| {
@@ -27,324 +24,395 @@ pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectI
     })
 }
 
-// Go shares `*hash.Reader` by pointer (PutObjReader.Reader / rawReader / checksumReader alias one object);
-// this is the sync `Read` view of that shared reader.
+// The sync `Read` view of a hash reader that is shared between the request body, the raw reader and the checksum reader.
 pub(crate) struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
 
 impl std::io::Read for HashReaderSrc {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
+        // hash::Reader serializes reads on its own mutex.
         self.0.read_shared(buffer)
     }
 }
 
-
-// objectOpIgnoredErrs (the list of errors object operations ignore) lives in s3lite-erasure (cmd::erasure_metadata_utils).
-
 // Object Operations
 
 pub(crate) fn count_online_disks(online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
-    let mut online = 0;
-    for d in online_disks.iter().flatten() {
-        if d.is_online() {
-            online += 1;
+    online_disks.iter().flatten().filter(|disk| disk.is_online()).count()
+}
+
+// The error of a read that found nothing: the version is what is missing when one was asked for.
+pub(crate) fn missing_version_error(version_id: &str) -> Error {
+    if version_id.is_empty() {
+        anyhow::Error::new(StorageError::FileNotFound)
+    } else {
+        anyhow::Error::new(StorageError::FileVersionNotFound)
+    }
+}
+
+// The error of a read that hit a delete marker: not found, or method not allowed when the marker was addressed by version.
+pub(crate) fn delete_marker_error(bucket: &str, object: &str, not_found: bool) -> Error {
+    let cause = if not_found {
+        anyhow::Error::new(StorageError::FileNotFound)
+    } else {
+        anyhow::Error::new(RequestError::MethodNotAllowed)
+    };
+    to_object_err(cause, &[bucket, object])
+}
+
+// Whether the object data travels inside xl.meta, so that it is already in memory once the metadata is read.
+pub(crate) fn holds_inline_data(file_info: &FileInfo) -> bool {
+    file_info.inline_data() || file_info.data.as_ref().map_or(0, std::vec::Vec::len) > 0
+}
+
+// What every valid per-disk xl.meta of a copied object is stamped with.
+struct MetadataStamp {
+    mod_time: Timestamp,
+    version_id: String,
+    metadata: HashMap<String, String>,
+    inline_data: bool,
+    free_version_id: String,
+    free_version_marker: bool,
+}
+
+impl MetadataStamp {
+    // Stamps the template file info and records what the per-disk copies have to preserve.
+    fn new(file_info: &mut FileInfo, mod_time: Timestamp, version_id: &str, metadata: &HashMap<String, String>) -> Self {
+        file_info.version_id = version_id.to_string(); // set any new versionID we might have created
+        file_info.mod_time = mod_time; // set modTime for the new versionID
+        // check inline before overwriting metadata.
+        let inline_data = file_info.inline_data();
+        file_info.metadata = metadata.clone();
+        MetadataStamp {
+            mod_time,
+            version_id: version_id.to_string(),
+            metadata: metadata.clone(),
+            inline_data,
+            free_version_id: file_info.tier_free_version_id(),
+            free_version_marker: file_info.tier_free_version(),
         }
     }
-    online
+
+    fn apply(&self, file_info: &mut FileInfo) {
+        file_info.mod_time = self.mod_time;
+        file_info.version_id = self.version_id.clone();
+        if !file_info.inline_data() {
+            // If the data is not inlined, we may end up incorrectly
+            // inlining the data here, that leads to an inconsistent
+            // situation where some objects are were not inlined
+            // were now inlined, make sure to `nil` the Data such
+            // that xl.meta is written as expected.
+            file_info.data = None;
+        }
+        file_info.metadata = self.metadata.clone();
+        // Preserve existing values
+        if self.inline_data {
+            file_info.set_inline_data();
+        }
+        if !self.free_version_id.is_empty() {
+            file_info.set_tier_free_version_id(&self.free_version_id);
+        }
+        if self.free_version_marker {
+            file_info.set_tier_free_version();
+        }
+    }
+}
+
+// What the quorum read of the source object of a copy produced.
+struct SourceMetadata {
+    meta_arr: Vec<FileInfo>,
+    online_disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    file_info: FileInfo,
+    write_quorum: i64,
+}
+
+// A metadata only copy of one object version, holding the request while the steps run.
+struct MetadataCopy<'a> {
+    objects: &'a ErasureObjects,
+    spec: CopySpec<'a>,
+}
+
+impl MetadataCopy<'_> {
+    async fn run(mut self) -> Result<ObjectInfo> {
+        let mut source = self.read_source().await?;
+        self.reconcile_replica_lock(&source.file_info).await?;
+        filter_online_disks_inplace(&source.file_info, &source.meta_arr, &mut source.online_disks);
+        let version_id = self.destination_version_id(&mut source.file_info);
+        self.verify_replica_content(&source, &version_id).await?;
+        self.verify_overwrite_allowed(&version_id).await?;
+        self.write_metadata(source, &version_id).await
+    }
+
+    fn source_error(&self, error: Error) -> Error {
+        to_object_err(error, &[self.spec.src_bucket, self.spec.src_object])
+    }
+
+    // Read metadata associated with the object from all disks.
+    async fn read_source_metadata(&self, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+        let spec = &self.spec;
+        if spec.src_opts.version_id.is_empty() {
+            return read_all_xl(disks, spec.src_bucket, spec.src_object, true, false).await;
+        }
+        read_all_file_info(&GLOBAL_CONTEXT, disks, &VersionSource { origbucket: "", bucket: spec.src_bucket, object: spec.src_object, version_id: &spec.src_opts.version_id, read_data: true, healing: false }).await
+    }
+
+    async fn read_source(&self) -> Result<SourceMetadata> {
+        let spec = &self.spec;
+        let storage_disks = self.objects.get_disks();
+        let (meta_arr, mut errs) = self.read_source_metadata(&storage_disks).await;
+        let (read_quorum, write_quorum) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.objects.default_parity_count as i64) {
+            Ok(quorums) => quorums,
+            Err(error) => {
+                let evidence = DanglingEvidence { meta_arr: &meta_arr, errs: &errs, data_errs_by_part: None };
+                let error = self.objects.resolve_dangling(error, ObjectRef::new(spec.src_bucket, spec.src_object), evidence, &spec.src_opts).await;
+                return Err(self.source_error(error));
+            }
+        };
+        // List all online disks and pick the latest valid metadata.
+        let (online_disks, mod_time, etag) = list_online_disks(&storage_disks, &meta_arr, &errs, read_quorum);
+        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum).map_err(|error| self.source_error(error))?;
+        if file_info.deleted {
+            return Err(delete_marker_error(spec.src_bucket, spec.src_object, spec.src_opts.version_id.is_empty()));
+        }
+        Ok(SourceMetadata { meta_arr, online_disks, file_info, write_quorum })
+    }
+
+    // The stored object info that the replicated lock state is reconciled with.
+    async fn stored_replica_info(&self) -> Result<ObjectInfo> {
+        let dst_opts = &self.spec.dst_opts;
+        // The info describes the source of the new reference, not the version being replaced.
+        // A pooled lookup also preserves protection merged from another copy, even when this
+        // set holds a newer weak revision.
+        let get_info = dst_opts.replica_object_info.clone().unwrap_or_else(|| er_get_object_info_fn(self.objects));
+        let unlocked: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, mut options: ObjectOptions| {
+            options.no_lock = true;
+            get_info(ctx, bucket, object, options)
+        });
+        replica_stored_object_info(&GLOBAL_CONTEXT, &unlocked, self.spec.dst_bucket, self.spec.dst_object, &dst_opts.version_id).await
+    }
+
+    async fn reconcile_replica_lock(&mut self, file_info: &FileInfo) -> Result<()> {
+        let spec = &self.spec;
+        if !spec.dst_opts.replica_lock_reconcile {
+            return Ok(());
+        }
+        let stored = if spec.src_info.version_only || spec.dst_opts.replica_object_info.is_some() {
+            self.stored_replica_info().await?
+        } else {
+            file_info.to_object_info(self.objects.deps.cfg, spec.dst_bucket, spec.dst_object, spec.dst_opts.versioned || spec.dst_opts.version_suspended)
+        };
+        let tagging_timestamp = stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default();
+        let user_defined = &mut self.spec.src_info.user_defined;
+        reconcile_stored_object_lock(user_defined, stored_object_lock_state(&stored.user_defined));
+        reconcile_stored_object_tags(user_defined, &stored.user_tags, tagging_timestamp);
+        Ok(())
+    }
+
+    fn destination_version_id(&self, file_info: &mut FileInfo) -> String {
+        let spec = &self.spec;
+        if !spec.src_info.version_only {
+            return spec.src_info.version_id.clone();
+        }
+        // preserve destination versionId if specified.
+        if !spec.dst_opts.version_id.is_empty() {
+            return spec.dst_opts.version_id.clone();
+        }
+        file_info.is_latest = true; // we are creating a new version so this is latest.
+        must_get_uuid()
+    }
+
+    async fn verify_replica_content(&self, source: &SourceMetadata, version_id: &str) -> Result<()> {
+        let spec = &self.spec;
+        let dst_opts = &spec.dst_opts;
+        if !(spec.src_info.version_only && (dst_opts.replica_lock_reconcile || dst_opts.replication_request) && !dst_opts.data_movement) {
+            return Ok(());
+        }
+        let mut candidate = source.meta_arr.clone();
+        for file_info in &mut candidate {
+            file_info.version_id = version_id.to_string();
+            file_info.metadata = spec.src_info.user_defined.clone();
+        }
+        let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&source.online_disks, &candidate, &source.file_info);
+        self.objects.check_replica_content(spec.dst_bucket, spec.dst_object, spec.src_bucket, spec.src_object, &read_meta, &read_disks, dst_opts).await?;
+        Ok(())
+    }
+
+    async fn verify_overwrite_allowed(&self, version_id: &str) -> Result<()> {
+        let spec = &self.spec;
+        let dst_opts = &spec.dst_opts;
+        let overwrites_null_version = version_id.is_empty() || version_id == NULL_VERSION_ID;
+        if dst_opts.replication_request || dst_opts.replica_lock_reconcile || dst_opts.data_movement || !overwrites_null_version {
+            return Ok(());
+        }
+        let get_object_info = dst_opts.replica_object_info.clone().unwrap_or_else(|| er_get_object_info_fn(self.objects));
+        check_object_locked_for_overwrite(self.objects.deps.buckets, &GLOBAL_CONTEXT, (self.objects.sys(), spec.dst_bucket, spec.dst_object), &get_object_info)
+            .await
+            .map_err(|error| to_object_err(error, &[spec.dst_bucket, spec.dst_object]))?;
+        Ok(())
+    }
+
+    // Update `xl.meta` content on each disk, with a unique `xl.meta` for each disk.
+    async fn write_metadata(&mut self, mut source: SourceMetadata, version_id: &str) -> Result<ObjectInfo> {
+        let spec = &mut self.spec;
+        // We only preserve modTime if dstOpts.MTime is true; in all other cases mtime is latest.
+        let mod_time = if timestamp_is_zero(&spec.dst_opts.m_time) { utc_now() } else { spec.dst_opts.m_time };
+        // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
+        let etag = spec.src_info.e_tag.clone();
+        spec.src_info.user_defined.insert("etag".to_string(), etag);
+        let stamp = MetadataStamp::new(&mut source.file_info, mod_time, version_id, &spec.src_info.user_defined);
+        for file_info in source.meta_arr.iter_mut().filter(|file_info| file_info.is_valid()) {
+            stamp.apply(file_info);
+        }
+        let (_, error) = write_unique_file_info(&GLOBAL_CONTEXT, &source.online_disks, MetaTarget { origbucket: "", bucket: spec.src_bucket, prefix: spec.src_object, quorum: source.write_quorum }, &source.meta_arr).await;
+        if let Some(error) = error {
+            return Err(to_object_err(error, &[spec.src_bucket, spec.src_object]));
+        }
+        Ok(source.file_info.to_object_info(self.objects.deps.cfg, spec.src_bucket, spec.src_object, spec.src_opts.versioned || spec.src_opts.version_suspended))
+    }
+}
+
+// The namespace read lock of an object read. It is released as soon as the metadata is verified
+// when the data is already in memory, otherwise it is handed over to the reader and released on close.
+struct ReadLockHold {
+    unlock: Option<Box<dyn FnOnce() + Send + Sync>>,
+}
+
+impl ReadLockHold {
+    async fn acquire(objects: &ErasureObjects, object: ObjectRef<'_>, options: &ObjectOptions) -> Result<Self> {
+        if options.no_lock {
+            return Ok(ReadLockHold { unlock: None });
+        }
+        let lock = objects.new_ns_lock(object.bucket, object.object);
+        let lock_context = lock.get_r_lock(&GLOBAL_CONTEXT, &objects.deps.operation_timeout).await?;
+        Ok(ReadLockHold { unlock: Some(Box::new(move || lock.r_unlock(lock_context))) })
+    }
+
+    // The cleanup that releases the lock, for the reader to run when it is closed.
+    fn hand_over(&mut self) -> Vec<Box<dyn FnOnce() + Send>> {
+        self.unlock.take().into_iter().map(|unlock| -> Box<dyn FnOnce() + Send> { unlock }).collect()
+    }
+
+    fn release(&mut self) {
+        if let Some(unlock) = self.unlock.take() {
+            unlock();
+        }
+    }
+}
+
+// One GetObjectNInfo call: what is read and how, and the lock held while the metadata is verified.
+struct ObjectReadSession<'a> {
+    objects: &'a ErasureObjects,
+    object: ObjectRef<'a>,
+    range: Option<&'a HTTPRangeSpec>,
+    headers: &'a ::http::HeaderMap,
+    options: ObjectOptions,
+    lock: ReadLockHold,
+}
+
+impl ObjectReadSession<'_> {
+    async fn open(&mut self) -> Result<GetObjectReader> {
+        let ObjectRef { bucket, object } = self.object;
+        let (file_info, meta_arr, online_disks) = self.objects.get_object_file_info(bucket, object, &self.options, true).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
+        let obj_info = file_info.to_object_info(self.objects.deps.cfg, bucket, object, self.options.versioned || self.options.version_suspended);
+        if obj_info.delete_marker {
+            // Make sure to return object info to provide extra information.
+            return Err(with_object_info(obj_info.clone(), delete_marker_error(bucket, object, self.options.version_id.is_empty())));
+        }
+        // Set NoDecryption for SSE-C objects and if replication request
+        if crypto::SSEC.is_encrypted(&obj_info.user_defined) && self.options.replication_request {
+            self.options.no_decryption = true;
+        }
+        if obj_info.size == 0 {
+            return self.open_empty(obj_info).await;
+        }
+        if obj_info.is_remote() {
+            return self.open_remote(&obj_info).await;
+        }
+        self.open_streaming(obj_info, ObjectSnapshot { file_info: &file_info, meta_arr, online_disks }).await
+    }
+
+    // Zero byte objects don't even need to further initialize pipes etc.
+    async fn open_empty(&self, obj_info: ObjectInfo) -> Result<GetObjectReader> {
+        self.range.cloned().get_offset_length(obj_info.size)?;
+        let mut reader = new_get_object_reader_from_reader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), obj_info.clone(), &self.options, Vec::new()).await?;
+        // With no data, the reader above cannot authenticate an SSE-C key the
+        // way NewGetObjectReader does. Check it after the preconditions so zero
+        // and non-zero reads preserve the same error ordering.
+        if let Err(error) = check_ssec_read_key(self.headers, &obj_info, &self.options) {
+            let _ = reader.close(); // Go ignores the returned error
+            return Err(error);
+        }
+        Ok(reader)
+    }
+
+    async fn open_remote(&mut self, obj_info: &ObjectInfo) -> Result<GetObjectReader> {
+        let deps = &self.objects.deps;
+        let mut reader = get_transitioned_object_reader(deps.cfg, deps.tiers, &GLOBAL_CONTEXT, self.object.bucket, self.object.object, self.range, self.headers, obj_info, self.options.clone()).await?;
+        reader.with_cleanup_funcs(self.lock.hand_over());
+        Ok(reader)
+    }
+
+    async fn open_streaming(&mut self, obj_info: ObjectInfo, snapshot: ObjectSnapshot<'_>) -> Result<GetObjectReader> {
+        let (mut reader_builder, start_offset, length) = new_get_object_reader(self.objects.deps.cfg, self.range.cloned(), obj_info, &self.options, self.headers).await?;
+        let in_memory = holds_inline_data(snapshot.file_info);
+        let objects = self.objects.clone();
+        let (bucket, object) = (self.object.bucket.to_string(), self.object.object.to_string());
+        let file_info = snapshot.file_info.clone();
+        let (meta_arr, online_disks) = (snapshot.meta_arr, snapshot.online_disks);
+        let window = ReadWindow { start_offset, length };
+        let (pipe_reader, pipe) = s3lite_rt::io::spawn_pipe(4, move |writer| {
+            Box::pin(async move {
+                let snapshot = ObjectSnapshot { file_info: &file_info, meta_arr, online_disks };
+                objects.get_object_with_file_info(ObjectRef::new(&bucket, &object), window, writer, snapshot).await.map_err(s3lite_errkit::Shared::into_io)
+            })
+        });
+        // Cleanup function to cause the task above to exit, in
+        // case of incomplete read; it returns once the task is gone.
+        let mut cleanup: Vec<Box<dyn FnOnce() + Send>> = vec![Box::new(move || pipe.close_and_wait())];
+        if !in_memory {
+            cleanup.extend(self.lock.hand_over());
+        }
+        reader_builder(Box::new(pipe_reader), self.headers, cleanup).await
+    }
 }
 
 impl ErasureObjects {
     // CopyObject - copy object source object to destination object.
     // if source object and destination object are same we only
     // update metadata.
-    pub async fn copy_object(&self, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, mut src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<ObjectInfo> {
-        if !dst_opts.no_audit_log {
-            audit_object_erasure_set(&GLOBAL_CONTEXT, "CopyObject", dst_object, self);
+    pub async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+        if !spec.dst_opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "CopyObject", spec.dst_object, self);
         }
 
         // This call shouldn't be used for anything other than metadata updates or adding self referential versions.
-        if !src_info.metadata_only {
+        if !spec.src_info.metadata_only {
             return Err(NotImplemented::default().into());
         }
 
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !dst_opts.no_lock {
-            let lk = self.new_ns_lock(dst_bucket, dst_object);
-            let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-            held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
+        if !spec.dst_opts.no_lock {
+            let lock = self.new_ns_lock(spec.dst_bucket, spec.dst_object);
+            let lock_context = lock.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
+            held = Some((lock, lock_context));
         }
-        let res: Result<ObjectInfo> = async {
-            // Read metadata associated with the object from all disks.
-            let storage_disks = self.get_disks();
-
-            let meta_arr: Vec<FileInfo>;
-            let mut errs: Vec<Option<Error>>;
-
-            // Read metadata associated with the object from all disks.
-            if !src_opts.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: "", bucket: src_bucket, object: src_object, version_id: &src_opts.version_id, read_data: true, healing: false }).await;
-                meta_arr = m;
-                errs = e;
-            } else {
-                let (m, e) = read_all_xl(&storage_disks, src_bucket, src_object, true, false).await;
-                meta_arr = m;
-                errs = e;
-            }
-            let mut meta_arr = meta_arr;
-
-            let (read_quorum, write_quorum) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
-                Ok(v) => v,
-                Err(mut err) => {
-                    if should_check_for_dangling(&err, &errs, src_bucket, self.sys()) {
-                        let derr = self.delete_if_dangling(src_bucket, src_object, &meta_arr, &errs, None, &src_opts).await;
-                        if derr.is_ok() {
-                            if !src_opts.version_id.is_empty() {
-                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
-                            } else {
-                                err = anyhow::Error::new(StorageError::FileNotFound);
-                            }
-                        }
-                    }
-                    return Err(to_object_err(err, &[src_bucket, src_object]));
-                }
-            };
-
-            // List all online disks.
-            let (mut online_disks, mut mod_time, etag) = list_online_disks(&storage_disks, &meta_arr, &errs, read_quorum);
-
-            // Pick latest valid metadata.
-            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(file_info) => file_info,
-                Err(err) => return Err(to_object_err(err, &[src_bucket, src_object])),
-            };
-            if file_info.deleted {
-                if src_opts.version_id.is_empty() {
-                    return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[src_bucket, src_object]));
-                }
-                // TODO(port): Go returns both the ObjectInfo and the error here
-                return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[src_bucket, src_object]));
-            }
-
-            if dst_opts.replica_lock_reconcile {
-                let mut stored = file_info.to_object_info(self.deps.cfg, dst_bucket, dst_object, dst_opts.versioned || dst_opts.version_suspended);
-                if src_info.version_only || dst_opts.replica_object_info.is_some() {
-                    // fi describes the source of the new reference, not the version
-                    // being replaced. A pooled lookup also preserves protection merged
-                    // from another copy, even when this set holds a newer weak revision.
-                    let mut get_info = er_get_object_info_fn(self);
-                    if let Some(f) = &dst_opts.replica_object_info {
-                        get_info = f.clone();
-                    }
-                    let wrapped: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, mut options: ObjectOptions| {
-                        options.no_lock = true;
-                        get_info(ctx, bucket, object, options)
-                    });
-                    stored = replica_stored_object_info(&GLOBAL_CONTEXT, &wrapped, dst_bucket, dst_object, &dst_opts.version_id).await?;
-                }
-                reconcile_stored_object_lock(&mut src_info.user_defined, stored_object_lock_state(&stored.user_defined));
-                reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
-            }
-
-            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
-
-            let mut version_id = src_info.version_id.clone();
-            if src_info.version_only {
-                version_id = dst_opts.version_id.clone();
-                // preserve destination versionId if specified.
-                if version_id.is_empty() {
-                    version_id = must_get_uuid();
-                    file_info.is_latest = true; // we are creating a new version so this is latest.
-                }
-            }
-            if src_info.version_only && (dst_opts.replica_lock_reconcile || dst_opts.replication_request) && !dst_opts.data_movement {
-                let mut candidate = meta_arr.clone();
-                for i in 0..candidate.len() {
-                    candidate[i].version_id = version_id.clone();
-                    candidate[i].metadata = src_info.user_defined.clone();
-                }
-                let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &candidate, &file_info);
-                self.check_replica_content(dst_bucket, dst_object, src_bucket, src_object, &read_meta, &read_disks, &dst_opts).await?;
-            }
-
-            if !dst_opts.replication_request && !dst_opts.replica_lock_reconcile && !dst_opts.data_movement &&
-                (version_id.is_empty() || version_id == NULL_VERSION_ID) {
-                let mut get_object_info = er_get_object_info_fn(self);
-                if let Some(f) = &dst_opts.replica_object_info {
-                    get_object_info = f.clone();
-                }
-                if let Err(err) = check_object_locked_for_overwrite(self.deps.buckets, &GLOBAL_CONTEXT, (self.sys(), dst_bucket, dst_object), &get_object_info).await {
-                    return Err(to_object_err(err, &[dst_bucket, dst_object]));
-                }
-            }
-
-            mod_time = utc_now(); // We only preserve modTime if dstOpts.MTime is true.
-            // in all other cases mtime is latest.
-
-            file_info.version_id = version_id.clone(); // set any new versionID we might have created
-            file_info.mod_time = mod_time; // set modTime for the new versionID
-            if !timestamp_is_zero(&dst_opts.m_time) {
-                mod_time = dst_opts.m_time;
-                file_info.mod_time = dst_opts.m_time;
-            }
-            // check inline before overwriting metadata.
-            let inline_data = file_info.inline_data();
-
-            // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
-            src_info.user_defined.insert("etag".to_string(), src_info.e_tag.clone());
-            file_info.metadata = src_info.user_defined.clone();
-
-            let free_version_id = file_info.tier_free_version_id();
-            let free_version_marker = file_info.tier_free_version();
-
-            // Update `xl.meta` content on each disks.
-            for index in 0..meta_arr.len() {
-                if meta_arr[index].is_valid() {
-                    meta_arr[index].mod_time = mod_time;
-                    meta_arr[index].version_id = version_id.clone();
-                    if !meta_arr[index].inline_data() {
-                        // If the data is not inlined, we may end up incorrectly
-                        // inlining the data here, that leads to an inconsistent
-                        // situation where some objects are were not inlined
-                        // were now inlined, make sure to `nil` the Data such
-                        // that xl.meta is written as expected.
-                        meta_arr[index].data = None;
-                    }
-                    meta_arr[index].metadata = src_info.user_defined.clone();
-                    // Preserve existing values
-                    if inline_data {
-                        meta_arr[index].set_inline_data();
-                    }
-                    if !free_version_id.is_empty() {
-                        meta_arr[index].set_tier_free_version_id(&free_version_id);
-                    }
-                    if free_version_marker {
-                        meta_arr[index].set_tier_free_version();
-                    }
-                }
-            }
-
-            // Write unique `xl.meta` for each disk.
-            if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, MetaTarget { origbucket: "", bucket: src_bucket, prefix: src_object, quorum: write_quorum }, &meta_arr).await {
-                return Err(to_object_err(err, &[src_bucket, src_object]));
-            }
-
-            Ok(file_info.to_object_info(self.deps.cfg, src_bucket, src_object, src_opts.versioned || src_opts.version_suspended))
-        }.await;
-        if let Some((lk, lkctx)) = held {
-            lk.unlock_exclusive(lkctx);
+        let result = MetadataCopy { objects: self, spec }.run().await;
+        if let Some((lock, lock_context)) = held {
+            lock.unlock_exclusive(lock_context);
         }
-        res
+        result
     }
 
     // GetObjectNInfo - returns object info and an object
     // Read(Closer). When err != nil, the returned reader is always nil.
     // TODO(port): Go sometimes returns a non-nil *GetObjectReader (with ObjInfo only) together with an error.
-    pub async fn get_object_n_info(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, mut options: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn get_object_n_info(&self, object: ObjectRef<'_>, range: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
         if !options.no_audit_log {
-            audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObject", object, self);
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObject", object.object, self);
         }
-
-        let mut unlock_on_defer = false;
-        let mut ns_unlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
-
-        // Acquire lock
-        if !options.no_lock {
-            let lock = self.new_ns_lock(bucket, object);
-            let lkctx = lock.get_r_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-
-            // Release lock when the metadata is verified, and reader
-            // is ready to be read.
-            //
-            // This is possible to be lock free because
-            // - xl.meta for inlined objects has already read the data
-            //   into memory, any mutation on xl.meta subsequently is
-            //   inconsequential to the overall read operation.
-            // - xl.meta metadata is still verified for quorum under lock()
-            //   however writing the response doesn't need to serialize
-            //   concurrent writers
-            unlock_on_defer = true;
-            ns_unlocker = Box::new(move || { lock.r_unlock(lkctx) });
-        }
-
-        // the deferred `if unlockOnDefer { nsUnlocker() }` is emulated after the body block.
-        let unlock_flag = std::sync::atomic::AtomicBool::new(unlock_on_defer);
-        let ns_unlocker_cell: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(Some(ns_unlocker)));
-        let res: Result<GetObjectReader> = async {
-            let (file_info, meta_arr, online_disks) = match self.get_object_file_info(bucket, object, &options, true).await {
-                Ok(v) => v,
-                Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            };
-
-            let obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
-            if obj_info.delete_marker {
-                if options.version_id.is_empty() {
-                    // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error
-                    return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
-                }
-                // Make sure to return object info to provide extra information.
-                return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
-            }
-
-            // Set NoDecryption for SSE-C objects and if replication request
-            if crypto::SSEC.is_encrypted(&obj_info.user_defined) && options.replication_request {
-                options.no_decryption = true;
-            }
-
-            let rs_owned: Option<HTTPRangeSpec> = rs.cloned();
-            if obj_info.size == 0 {
-                rs_owned.get_offset_length(obj_info.size)?;
-                // Zero byte objects don't even need to further initialize pipes etc.
-                let mut gr = new_get_object_reader_from_reader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), obj_info.clone(), &options, Vec::new()).await?;
-                // With no data, the reader above cannot authenticate an SSE-C key the
-                // way NewGetObjectReader does. Check it after the preconditions so zero
-                // and non-zero reads preserve the same error ordering.
-                if let Err(err) = check_ssec_read_key(headers, &obj_info, &options) {
-                    let _ = gr.close(); // Go ignores the returned error
-                    return Err(err);
-                }
-                return Ok(gr);
-            }
-
-            if obj_info.is_remote() {
-                let mut gr = get_transitioned_object_reader(self.deps.cfg, self.deps.tiers, &GLOBAL_CONTEXT, bucket, object, rs, headers, &obj_info, options.clone()).await?;
-                unlock_flag.store(false, std::sync::atomic::Ordering::SeqCst);
-                let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
-                gr.with_cleanup_funcs(vec![ns_unlocker]);
-                return Ok(gr);
-            }
-
-            let (mut fn_, off, length) = new_get_object_reader(self.deps.cfg, rs_owned, obj_info.clone(), &options, headers).await?;
-
-            if unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
-                unlock_flag.store(file_info.inline_data() || file_info.data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);
-            }
-
-            let (pr, pipe) = {
-                let er = self.clone();
-                let (bucket, object) = (bucket.to_string(), object.to_string());
-                let (file_info, meta_arr, online_disks) = (file_info.clone(), meta_arr.clone(), online_disks.clone());
-                s3lite_rt::io::spawn_pipe(4, move |pw| {
-                    Box::pin(async move {
-                        er.get_object_with_file_info(&bucket, &object, off, length, pw, &file_info, meta_arr, online_disks).await.map_err(s3lite_errkit::Shared::into_io)
-                    })
-                })
-            };
-
-            // Cleanup function to cause the task above to exit, in
-            // case of incomplete read; it returns once the task is gone.
-            let pipe_closer: Box<dyn FnOnce() + Send> = Box::new(move || pipe.close_and_wait());
-
-            if !unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
-                let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
-                return fn_(Box::new(pr), headers, vec![pipe_closer, ns_unlocker]).await;
-            }
-
-            fn_(Box::new(pr), headers, vec![pipe_closer]).await
-        }.await;
-        if unlock_flag.load(std::sync::atomic::Ordering::SeqCst)
-            && let Some(f) = ns_unlocker_cell.lock().unwrap().take() {
-                f();
-            }
-        res
+        let lock = ReadLockHold::acquire(self, object, &options).await?;
+        let mut session = ObjectReadSession { objects: self, object, range, headers, options, lock };
+        let result = session.open().await;
+        session.lock.release();
+        result
     }
 }

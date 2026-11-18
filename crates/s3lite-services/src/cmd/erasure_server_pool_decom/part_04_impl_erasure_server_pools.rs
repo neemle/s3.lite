@@ -397,7 +397,7 @@ impl EntryMove<'_> {
             no_audit_log: true,
             ..Default::default()
         };
-        let opened = self.set.get_object_n_info(&walk.bucket.name, &encode_dir_object(&version.name), None, &::http::HeaderMap::new(), options).await;
+        let opened = self.set.get_object_n_info(ObjectRef::new(&walk.bucket.name, &encode_dir_object(&version.name)), None, &::http::HeaderMap::new(), options).await;
         let mut reader = match opened {
             Ok(reader) => reader,
             Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => {

@@ -43,7 +43,7 @@ impl ErasureSets {
     // GetObjectNInfo - returns object info and locked object ReadCloser
     pub async fn get_object_n_info(&self, object: ObjectRef<'_>, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
         let set = self.get_hashed_set(object.object);
-        set.get_object_n_info(object.bucket, object.object, rs, headers, options).await
+        set.get_object_n_info(object, rs, headers, options).await
     }
 
     // PutObject - writes an object to hashedSet based on the object name.
@@ -137,7 +137,7 @@ impl ErasureSets {
             && let Some(version_only) = in_place_copy(&src_info, &src_opts, &dst_opts) {
             src_info.version_only |= version_only;
             if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
-            return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
+            return src_set.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
         }
 
         let put_opts = copy_put_options(&src_info, &dst_opts);

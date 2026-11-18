@@ -127,7 +127,7 @@ impl Transition<'_> {
             let erasure_objects = self.erasure_objects.clone();
             let (bucket, object, file_info) = (self.bucket.to_string(), self.object.to_string(), file_info.clone());
             tokio::spawn(async move {
-                let result = erasure_objects.get_object_with_file_info(&bucket, &object, 0, file_info.size, &mut pipe_writer, &file_info, meta_arr, online_disks).await;
+                let result = erasure_objects.get_object_with_file_info(ObjectRef::new(&bucket, &object), ReadWindow { start_offset: 0, length: file_info.size }, &mut pipe_writer, ObjectSnapshot { file_info: &file_info, meta_arr, online_disks }).await;
                 drop(pipe_writer);
                 result
             })
@@ -184,7 +184,7 @@ impl ErasureObjects {
         let read_quorum = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
             Ok((read_quorum, _)) => read_quorum,
             Err(error) => {
-                let dangling = should_check_for_dangling(&error, &errs, bucket, self.sys()) && self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, options).await.is_ok();
+                let dangling = should_check_for_dangling(&error, &errs, bucket, self.sys()) && self.delete_if_dangling(bucket, object, DanglingEvidence { meta_arr: &meta_arr, errs: &errs, data_errs_by_part: None }, options).await.is_ok();
                 return Err(to_object_err(if dangling { absent_error(&options.version_id) } else { error }, &[bucket, object]));
             }
         };

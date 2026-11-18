@@ -121,7 +121,7 @@ impl ErasureObjects {
                 let bucket = bucket.clone();
                 let object = object.clone();
                 let options = options.clone();
-                Box::pin(async move { er.get_object_n_info(&bucket, &object, None, &::http::HeaderMap::default(), options).await })
+                Box::pin(async move { er.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
             })
         };
         verify_locked_replica(ctx, &incoming, &stored, open_incoming, open_stored).await
@@ -259,7 +259,7 @@ impl ErasureObjects {
                         let file_info = file_info.clone();
                         s3lite_rt::io::spawn_pipe(4, move |pw| {
                             Box::pin(async move {
-                                er.get_object_with_file_info(&stage_bucket, &stage_object, off, length, pw, &file_info, read_meta, read_disks).await.map_err(s3lite_errkit::Shared::into_io)
+                                er.get_object_with_file_info(ObjectRef::new(&stage_bucket, &stage_object), ReadWindow { start_offset: off, length }, pw, ObjectSnapshot { file_info: &file_info, meta_arr: read_meta, online_disks: read_disks }).await.map_err(s3lite_errkit::Shared::into_io)
                             })
                         })
                     };

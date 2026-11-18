@@ -515,7 +515,7 @@ impl<'a> CompleteUpload<'a> {
         self.set.cleanup_multipart_path(stale_paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().
 
         // Rename the multipart object to final location.
-        let renamed = rename_data(&stored.online_disks, self.set.sys().multipart(), &stored.upload_id_path, &stored.parts_metadata, bucket, object, stored.write_quorum).await;
+        let renamed = rename_data(&stored.online_disks, &RenameMove { src: StoragePath::new(self.set.sys().multipart(), &stored.upload_id_path), dst: StoragePath::new(bucket, object) }, &stored.parts_metadata, stored.write_quorum).await;
         let (online_disks, versions, old_data_dir) = renamed.map_err(|err| to_object_err(err, &[bucket, object, upload_id]))?;
         stored.online_disks = online_disks;
 

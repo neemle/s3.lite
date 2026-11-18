@@ -250,7 +250,7 @@ impl<'a> ObjectHeal<'a> {
         let subject = &self.subject;
         let deleted = self
             .set
-            .delete_if_dangling(subject.object.bucket, subject.object.object, parts_metadata, errs, data_errs_by_part, &ObjectOptions { version_id: subject.version_id.to_string(), ..Default::default() })
+            .delete_if_dangling(subject.object.bucket, subject.object.object, DanglingEvidence { meta_arr: parts_metadata, errs, data_errs_by_part }, &ObjectOptions { version_id: subject.version_id.to_string(), ..Default::default() })
             .await;
         let no_errs: Vec<Option<Error>> = errs.iter().map(|_| None).collect();
         match deleted {

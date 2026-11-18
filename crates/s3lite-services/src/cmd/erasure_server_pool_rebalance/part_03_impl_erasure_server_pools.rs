@@ -306,7 +306,7 @@ impl EntryMove<'_> {
             no_audit_log: true,
             ..Default::default()
         };
-        self.set.get_object_n_info(&self.walk.bucket, &encode_dir_object(&version.name), None, &::http::HeaderMap::new(), options).await
+        self.set.get_object_n_info(ObjectRef::new(&self.walk.bucket, &encode_dir_object(&version.name)), None, &::http::HeaderMap::new(), options).await
     }
 
     fn open_failed(&self, err: Error, stop_fn: &StopFn) -> Attempt {
