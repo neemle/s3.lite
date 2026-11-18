@@ -93,13 +93,6 @@ impl XlMetaV2VersionHeader {
         x.flags & XL_FLAG_USES_DATA_DIR != XlFlags(0)
     }
 
-    /// InlineData returns whether inline data has been set.
-    /// Note that false does not mean there is no inline data,
-    /// only that it is unlikely.
-    pub fn inline_data(&self) -> bool {
-        let x = self;
-        x.flags & XL_FLAG_INLINE_DATA != XlFlags(0)
-    }
 }
 
 impl std::fmt::Display for XlMetaV2VersionHeader {

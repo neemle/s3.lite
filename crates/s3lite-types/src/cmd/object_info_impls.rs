@@ -209,10 +209,6 @@ impl ObjectInfo {
 }
 
 impl MultipartInfo {
-    // KMSKeyID returns in AWS compatible KMS KeyID() format.
-    pub fn kms_key_id(&self) -> String {
-        kms_key_id_from_metadata(&self.user_defined)
-    }
 }
 
 impl ObjectInfo {

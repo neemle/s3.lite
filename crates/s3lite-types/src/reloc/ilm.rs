@@ -374,34 +374,23 @@ pub fn new_lifecycle_audit_event(src: LcEventSrc, event: lifecycle::Event) -> Lc
     }
 }
 
-fn __() {
-    // An "invalid array index" compiler error signifies that the constant values have changed.
-    // Re-run the stringer command to generate them again.
-    let x: [(); 1] = [()];
-    let _ = x[LC_EVENT_SRC_NONE.0 as usize - 0];
-    let _ = x[LC_EVENT_SRC_HEAL.0 as usize - 1];
-    let _ = x[LC_EVENT_SRC_SCANNER.0 as usize - 2];
-    let _ = x[LC_EVENT_SRC_DECOM.0 as usize - 3];
-    let _ = x[LC_EVENT_SRC_REBAL.0 as usize - 4];
-    let _ = x[LC_EVENT_SRC_S3_HEAD_OBJECT.0 as usize - 5];
-    let _ = x[LC_EVENT_SRC_S3_GET_OBJECT.0 as usize - 6];
-    let _ = x[LC_EVENT_SRC_S3_LIST_OBJECTS.0 as usize - 7];
-    let _ = x[LC_EVENT_SRC_S3_PUT_OBJECT.0 as usize - 8];
-    let _ = x[LC_EVENT_SRC_S3_COPY_OBJECT.0 as usize - 9];
-    let _ = x[LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD.0 as usize - 10];
-}
-
-pub const _LC_EVENT_SRC_NAME: &str = "NoneHealScannerDecomRebals3HeadObjects3GetObjects3ListObjectss3PutObjects3CopyObjects3CompleteMultipartUpload";
-
-pub static _LC_EVENT_SRC_INDEX: [u8; 12] = [0, 4, 8, 15, 20, 25, 37, 48, 61, 72, 84, 109];
-
 impl LcEventSrc {
+    /// The name of the source (the stringer table of the Go type); an unknown number is spelled `lcEventSrc(n)`.
     pub fn string(&self) -> String {
-        let i = self.0 as i64;
-        let index = (i - 0) as i64;
-        if i < 0 || index as usize >= _LC_EVENT_SRC_INDEX.len() - 1 {
-            return format!("{}{}{}", "lcEventSrc(", i, ")");
-        }
-        _LC_EVENT_SRC_NAME[_LC_EVENT_SRC_INDEX[index as usize] as usize.._LC_EVENT_SRC_INDEX[index as usize + 1] as usize].to_string()
+        let name = match self.0 {
+            0 => "None",
+            1 => "Heal",
+            2 => "Scanner",
+            3 => "Decom",
+            4 => "Rebal",
+            5 => "s3HeadObject",
+            6 => "s3GetObject",
+            7 => "s3ListObjects",
+            8 => "s3PutObject",
+            9 => "s3CopyObject",
+            10 => "s3CompleteMultipartUpload",
+            other => return format!("lcEventSrc({other})"),
+        };
+        name.to_string()
     }
 }

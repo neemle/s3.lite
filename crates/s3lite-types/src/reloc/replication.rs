@@ -212,12 +212,6 @@ pub struct ReplicationState {
 }
 
 impl ReplicationState {
-    /// Equal returns true if replication state is identical for version purge statuses and (replica)tion statuses.
-    pub fn equal(&self, other: &ReplicationState) -> bool {
-        self.replica_status == other.replica_status &&
-            self.replication_status_internal == other.replication_status_internal &&
-            self.version_purge_status_internal == other.version_purge_status_internal
-    }
 
     /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
     pub fn composite_replication_status(&self) -> replication::StatusType {
@@ -266,9 +260,6 @@ impl ReplicationState {
 pub fn replication_statuses_map(text: &str) -> HashMap<String, replication::StatusType> {
     let mut targets: HashMap<String, replication::StatusType> = HashMap::new();
     for rep_stat_match in REPL_STATUS_REGEX.captures_iter(text) {
-        if rep_stat_match.len() != 3 {
-            continue;
-        }
         let status = replication::StatusType(rep_stat_match[2].to_string());
         targets.insert(rep_stat_match[1].to_string(), status);
     }
@@ -279,9 +270,6 @@ pub fn replication_statuses_map(text: &str) -> HashMap<String, replication::Stat
 pub fn version_purge_statuses_map(text: &str) -> HashMap<String, VersionPurgeStatusType> {
     let mut targets: HashMap<String, VersionPurgeStatusType> = HashMap::new();
     for purge_status_match in REPL_STATUS_REGEX.captures_iter(text) {
-        if purge_status_match.len() != 3 {
-            continue;
-        }
         targets.insert(purge_status_match[1].to_string(), replication::VersionPurgeStatusType(purge_status_match[2].to_string()));
     }
     targets

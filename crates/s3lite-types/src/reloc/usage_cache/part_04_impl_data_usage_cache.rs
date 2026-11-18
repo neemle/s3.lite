@@ -200,13 +200,6 @@ pub struct CurrentScannerCycle {
 }
 
 impl CurrentScannerCycle {
-    // clone returns a clone.
-    pub fn clone_(&self) -> CurrentScannerCycle {
-        let mut z = self.clone();
-        z.cycle_completed = Vec::with_capacity(self.cycle_completed.len());
-        z.cycle_completed.extend(self.cycle_completed.iter().copied());
-        z
-    }
 
     pub fn msgsize(&self) -> usize {
         // upper bound estimate

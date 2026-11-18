@@ -1,9 +1,7 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
 use crate::reloc::replication::{ReplicationState, VersionPurgeStatusType};
-use chrono::SecondsFormat;
 use s3lite_bucket_rules::internal::bucket::replication;
 use crate::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
 use serde::{Deserialize, Serialize};
@@ -93,24 +91,7 @@ pub struct DeleteMarkerMTime {
 }
 
 impl DeleteMarkerMTime {
-    pub fn is_zero(&self) -> bool {
-        self.time.is_none()
-    }
 
-    // MarshalXML encodes expiration date if it is non-zero and encodes
-    // empty string otherwise
-    // TODO(port): xml.Encoder / xml.StartElement have no direct counterpart; returns the encoded text
-    pub fn marshal_xml(&self, start_element: &str) -> Result<Option<String>> {
-        if self.is_zero() {
-            return Ok(None);
-        }
-        let time = self.time.unwrap();
-        Ok(Some(format!(
-            "<{0}>{1}</{0}>",
-            start_element,
-            time.to_rfc3339_opts(SecondsFormat::Secs, true)
-        )))
-    }
 }
 
 // ObjectV object version key/versionId
