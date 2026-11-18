@@ -226,24 +226,30 @@ impl EntryHealer {
             return;
         };
 
-        let mut version_not_found = 0;
-        for version in &file_infos.versions {
-            match self.heal_version(bucket, &encoded_name, version).await {
-                VersionOutcome::Reported => {}
-                VersionOutcome::NotFound => version_not_found += 1,
-                VersionOutcome::Canceled => return,
-            }
-        }
-
         // All versions resulted in 'ObjectNotFound/VersionNotFound'
-        if version_not_found == file_infos.versions.len() {
-            return;
+        match self.heal_versions(bucket, &encoded_name, &file_infos.versions).await {
+            Some(version_not_found) if version_not_found == file_infos.versions.len() => return,
+            Some(_) => {}
+            None => return,
         }
 
         self.sink.send(HealEntryResult::done(entry.name.clone())).await;
 
         // Wait and proceed if there are active requests
         wait_for_low_http_req(self.deps.app).await;
+    }
+
+    // Heals the versions of an entry; how many of them were not found, or None once the healing is canceled.
+    async fn heal_versions(&self, bucket: &str, encoded_name: &str, versions: &[FileInfo]) -> Option<usize> {
+        let mut version_not_found = 0;
+        for version in versions {
+            match self.heal_version(bucket, encoded_name, version).await {
+                VersionOutcome::Reported => {}
+                VersionOutcome::NotFound => version_not_found += 1,
+                VersionOutcome::Canceled => return None,
+            }
+        }
+        Some(version_not_found)
     }
 
     // An entry whose versions cannot be read is healed as a whole, without a version id.

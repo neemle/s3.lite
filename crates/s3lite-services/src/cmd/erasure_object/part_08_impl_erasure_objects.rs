@@ -354,15 +354,9 @@ impl<'a> ObjectDeletion<'a> {
         mode
     }
 
-    async fn delete_version(&self, target: &DeleteTarget, mut mode: DeleteMode) -> Result<ObjectInfo> {
+    // The file info that describes the removal of the version.
+    fn removal_file_info(&self, mode: &DeleteMode, creates_marker: bool) -> FileInfo {
         let options = &self.options;
-        let purge = options.is_version_purge();
-        let creates_marker = mode.mark_delete && self.versioning();
-        if creates_marker && !mode.delete_marker {
-            // versioning suspended means we add `null` version as
-            // delete marker, if its not decided already.
-            mode.delete_marker = options.version_suspended && options.version_id.is_empty();
-        }
         let mut file_info = FileInfo {
             name: self.object.to_string(),
             version_id: options.version_id.clone(),
@@ -381,6 +375,19 @@ impl<'a> ObjectDeletion<'a> {
         if creates_marker && options.versioned && file_info.version_id.is_empty() {
             file_info.version_id = must_get_uuid();
         }
+        file_info
+    }
+
+    async fn delete_version(&self, target: &DeleteTarget, mut mode: DeleteMode) -> Result<ObjectInfo> {
+        let options = &self.options;
+        let purge = options.is_version_purge();
+        let creates_marker = mode.mark_delete && self.versioning();
+        if creates_marker && !mode.delete_marker {
+            // versioning suspended means we add `null` version as
+            // delete marker, if its not decided already.
+            mode.delete_marker = options.version_suspended && options.version_id.is_empty();
+        }
+        let file_info = self.removal_file_info(&mode, creates_marker);
         // Add a delete marker, or delete the object version on all disks.
         self.erasure_objects.delete_object_version(ObjectRef::new(self.bucket, self.object), &file_info, options.delete_marker, purge).await.map_err(|error| self.object_error(error))?;
         let mut info = file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.versioning());
