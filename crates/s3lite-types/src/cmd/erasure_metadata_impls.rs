@@ -11,17 +11,6 @@ use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::amztime;
 
-// ObjectInfoTarget - what `FileInfo::ToObjectInfoFor` needs to know about the object it converts to.
-pub struct ObjectInfoTarget<'a> {
-    // opens the sealed part checksums of an encrypted object
-    pub dec: &'a dyn MetaDecrypter,
-    pub bucket: &'a str,
-    pub object: &'a str,
-    pub versioned: bool,
-    // the SSE-C customer key, empty when the caller does not hold it
-    pub ssec_key: &'a [u8],
-}
-
 impl FileInfo {
     // AddObjectPartInfo - add a new object part in order, a part with the same number is replaced.
     pub fn add_object_part_info(&mut self, part_info: ObjectPartInfo) {
@@ -99,18 +88,12 @@ impl FileInfo {
     }
 
     // ToObjectInfo - Converts metadata to object info; `dec` opens the sealed part checksums of an encrypted object. An
-    // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoFor` when
-    // the caller has it, or `decryptPartsChecksums(headers)`.
+    // SSE-C object keeps its part checksums sealed (the customer key is not known here): the request path fills them
+    // with `decryptPartsChecksums(headers)`.
     pub fn to_object_info(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
-        self.to_object_info_for(&ObjectInfoTarget { dec, bucket, object, versioned, ssec_key: &[] })
-    }
-
-    // ToObjectInfoFor is ToObjectInfo for a caller that holds the SSE-C customer key (`target.ssecKey`): the part
-    // checksums of an SSE-C object are decrypted with it instead of being dropped.
-    pub fn to_object_info_for(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
         let file_info = self;
-        let object = decode_dir_object(target.object);
-        let mut obj_info = file_info.base_object_info(target.bucket, &object, target.versioned);
+        let object = decode_dir_object(object);
+        let mut obj_info = file_info.base_object_info(bucket, &object, versioned);
 
         if let Some(exp) = file_info.metadata.get("expires")
             && let Ok(expiry) = amztime::parse_header(exp) {
@@ -149,7 +132,7 @@ impl FileInfo {
 
         file_info.fill_restore_status(&mut obj_info);
         obj_info.checksum = file_info.checksum.clone().unwrap_or_default();
-        obj_info.decrypt_stored_parts_checksums_with(target.dec, target.ssec_key);
+        obj_info.decrypt_stored_parts_checksums_with(dec);
         obj_info.inlined = file_info.inline_data();
         // Success.
         obj_info

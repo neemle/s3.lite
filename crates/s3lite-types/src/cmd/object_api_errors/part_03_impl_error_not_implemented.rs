@@ -111,7 +111,7 @@ pub fn is_replication_permission_check(err: &Error) -> bool {
 // DataMovementOverwriteErr - captures the error when a data movement activity
 // like rebalance incorrectly tries to overwrite an object.
 // type DataMovementOverwriteErr GenericError
-generic_error_type!(DataMovementOverwriteErr, "DataMovementOverwriteErr", |de| {
+generic_error_type!(DataMovementOverwriteErr, |de| {
     let mut obj_info_str = format!("bucket={} object={}", de.bucket, de.object);
     if de.version_id != "" {
         obj_info_str = format!("{} version-id={}", obj_info_str, de.version_id);

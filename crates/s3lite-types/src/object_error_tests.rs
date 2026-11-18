@@ -200,7 +200,6 @@ fn an_invalid_argument_tells_its_cause_when_it_has_one() {
 fn only_the_write_quorum_error_exposes_its_cause_and_identity_ignores_the_cause() {
     let quorum = InsufficientWriteQuorum { err: Some(Shared::new(anyhow::anyhow!(DISK))), ..Default::default() };
     assert_eq!(std::error::Error::source(&quorum).unwrap().to_string(), DISK);
-    assert_eq!(quorum.unwrap().unwrap().to_string(), DISK);
     let exists = BucketExists { bucket: "b".into(), err: Some(Shared::new(anyhow::anyhow!(DISK))), ..Default::default() };
     assert!(std::error::Error::source(&exists).is_none());
     assert_eq!(exists, BucketExists { bucket: "b".into(), ..Default::default() });

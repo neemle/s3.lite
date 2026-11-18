@@ -4,10 +4,12 @@ use s3lite_errkit::Shared;
 use super::*;
 
 // Go `type X GenericError` + `func (e X) Error() string`: every such type gets
-// the same four fields as GenericError (the cause is a `Shared`, so the error stays Clone),
-// Display, std::error::Error (source == Go Unwrap() of the embedded GenericError).
-macro_rules! generic_error_type {
-    ($name:ident, $name_label:literal, |$e:ident| $msg:expr_2021) => {
+// the same four fields as GenericError (the cause is a `Shared`, so the error stays Clone) and Display. Go defines
+// `type X GenericError` without the Unwrap method of GenericError, so errors.Unwrap / unwrapAll stop at these types:
+// the std::error::Error impl has no source. `generic_error_type!` adds that impl; `generic_error_fields!` leaves it
+// to the type (InsufficientWriteQuorum unwraps to its cause).
+macro_rules! generic_error_fields {
+    ($name:ident, |$e:ident| $msg:expr_2021) => {
         #[derive(Debug, Default, Clone)]
         pub struct $name {
             pub bucket: String,
@@ -21,10 +23,6 @@ macro_rules! generic_error_type {
                 let _ = &$e;
                 $msg
             }
-            // Unwrap the error to its underlying error.
-            pub fn unwrap(&self) -> Option<&Error> {
-                self.err.as_deref()
-            }
         }
         impl std::fmt::Display for $name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -37,17 +35,12 @@ macro_rules! generic_error_type {
                 self.bucket == other.bucket && self.object == other.object && self.version_id == other.version_id
             }
         }
-        impl std::error::Error for $name {
-            // Go: only GenericError and InsufficientRead/WriteQuorum have an Unwrap method; the other types are
-            // defined as `type X GenericError` and do not inherit it, so errors.Unwrap / unwrapAll stop at them.
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                if $name_label == "InsufficientWriteQuorum" {
-                    self.err.as_deref().map(anyhow_source)
-                } else {
-                    None
-                }
-            }
-        }
+    };
+}
+macro_rules! generic_error_type {
+    ($name:ident, |$e:ident| $msg:expr_2021) => {
+        generic_error_fields!($name, |$e| $msg);
+        impl std::error::Error for $name {}
     };
 }
 
@@ -334,10 +327,15 @@ impl std::error::Error for InsufficientReadQuorum {
 
 // InsufficientWriteQuorum storage cannot satisfy quorum for write operation.
 // type InsufficientWriteQuorum GenericError
-generic_error_type!(InsufficientWriteQuorum, "InsufficientWriteQuorum", |error| "Storage resources are insufficient for the write operation ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_fields!(InsufficientWriteQuorum, |error| "Storage resources are insufficient for the write operation ".to_string() + &error.bucket + "/" + &error.object);
 
 // TODO(port): Go's InsufficientWriteQuorum.Unwrap() returns ErasureError::WriteQuorum (not GenericError.Err);
-// std::error::Error::source above is generated from GenericError.Err, errors::Is must special-case it.
+// the source is GenericError.Err, errors::Is must special-case it.
+impl std::error::Error for InsufficientWriteQuorum {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.err.as_deref().map(anyhow_source)
+    }
+}
 
 // GenericError - generic object layer error.
 #[derive(Debug, Default, Clone)]
@@ -352,7 +350,7 @@ impl GenericError {
 }
 
 // InvalidArgument incorrect input argument
-generic_error_type!(InvalidArgument, "InvalidArgument", |invalid_argument| {
+generic_error_type!(InvalidArgument, |invalid_argument| {
     if let Some(error) = &invalid_argument.err {
         "Invalid arguments provided for ".to_string() + &invalid_argument.bucket + "/" + &invalid_argument.object + ": (" + &error.to_string() + ")"
     } else {
@@ -361,22 +359,22 @@ generic_error_type!(InvalidArgument, "InvalidArgument", |invalid_argument| {
 });
 
 // BucketNotFound bucket does not exist.
-generic_error_type!(BucketNotFound, "BucketNotFound", |error| "Bucket not found: ".to_string() + &error.bucket);
+generic_error_type!(BucketNotFound, |error| "Bucket not found: ".to_string() + &error.bucket);
 
 // BucketAlreadyExists the requested bucket name is not available.
-generic_error_type!(BucketAlreadyExists, "BucketAlreadyExists", |error| "The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.".to_string());
+generic_error_type!(BucketAlreadyExists, |error| "The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.".to_string());
 
 // BucketAlreadyOwnedByYou already owned by you.
-generic_error_type!(BucketAlreadyOwnedByYou, "BucketAlreadyOwnedByYou", |error| "Bucket already owned by you: ".to_string() + &error.bucket);
+generic_error_type!(BucketAlreadyOwnedByYou, |error| "Bucket already owned by you: ".to_string() + &error.bucket);
 
 // BucketNotEmpty bucket is not empty.
-generic_error_type!(BucketNotEmpty, "BucketNotEmpty", |error| "Bucket not empty: ".to_string() + &error.bucket);
+generic_error_type!(BucketNotEmpty, |error| "Bucket not empty: ".to_string() + &error.bucket);
 
 // InvalidVersionID invalid version id
-generic_error_type!(InvalidVersionID, "InvalidVersionID", |error| "Invalid version id: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
+generic_error_type!(InvalidVersionID, |error| "Invalid version id: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
 
 // VersionNotFound version does not exist.
-generic_error_type!(VersionNotFound, "VersionNotFound", |error| "Version not found: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
+generic_error_type!(VersionNotFound, |error| "Version not found: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
 
 // ObjectNotFound object does not exist.
-generic_error_type!(ObjectNotFound, "ObjectNotFound", |error| "Object not found: ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_type!(ObjectNotFound, |error| "Object not found: ".to_string() + &error.bucket + "/" + &error.object);

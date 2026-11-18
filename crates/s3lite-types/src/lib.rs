@@ -41,6 +41,10 @@ mod logic_tests;
 #[cfg(test)]
 mod object_error_tests;
 #[cfg(test)]
+mod object_info_tests;
+#[cfg(test)]
+mod file_info_tests;
+#[cfg(test)]
 mod latency_tests;
 #[cfg(test)]
 mod usage_tests;
