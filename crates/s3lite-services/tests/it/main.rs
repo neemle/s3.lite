@@ -2,6 +2,7 @@
 //! pools of temporary drives under the real object layer and the service shells of the boot) and a single erasure set whose
 //! drives can fail ([`drive_set::DriveSet`]).
 mod config;
+mod config_store;
 mod console_logger;
 mod drive_set;
 mod erasure_set;
@@ -13,4 +14,5 @@ mod prelude;
 mod remote_s3;
 mod replication;
 mod scanner;
+mod scanner_support;
 mod support;

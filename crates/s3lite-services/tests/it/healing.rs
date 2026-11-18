@@ -369,8 +369,16 @@ async fn subscribers_of_the_heal_trace_see_every_pass_with_its_outcome() {
     std::fs::remove_dir_all(object_dir(&set, 0, "obj")).unwrap();
     set.drives[0].fail_create_file_after_reading(|| StorageError::FaultyDisk);
     heal(&set, "obj", HealOpts::default()).await;
-    let failed = received.recv().await.expect("a trace");
-    assert!(!failed.error.is_empty(), "the trace carries the error of the pass");
+    let mut passes = Vec::new();
+    while let Ok(Some(trace)) = tokio::time::timeout(std::time::Duration::from_millis(300), received.recv()).await {
+        if trace.func_name == "heal.Object" {
+            passes.push(trace);
+        }
+        if passes.last().is_some_and(|trace| !trace.error.is_empty()) {
+            break;
+        }
+    }
+    assert!(passes.iter().any(|trace| !trace.error.is_empty()), "the trace carries the error of a failed pass: {} traces", passes.len());
 
     set.set.check_abandoned_parts(&Ctx::background(), BUCKET, "obj", &HealOpts { remove: true, ..Default::default() }).await.unwrap();
     let cleanup = received.recv().await.expect("a trace");

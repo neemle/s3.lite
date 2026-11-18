@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub(crate) async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, options: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
+pub async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, options: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
     let mut reader = match store.get_object_n_info(&ctx.to_token(), ObjectRef::new(store.store_sys_dirs().meta(), config_file), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, options).await {
         Ok(reader) => reader,
         Err(err) => {
@@ -57,7 +57,7 @@ impl<T: ObjectLayer + ?Sized> ObjectIO for T {
     }
 }
 
-pub(crate) async fn read_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str) -> Result<Vec<u8>> {
+pub async fn read_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str) -> Result<Vec<u8>> {
     let (buffer, _) = read_config_with_metadata(ctx, store, config_file, ObjectOptions::default()).await?;
     Ok(buffer)
 }
@@ -78,7 +78,7 @@ impl<T: ObjectLayer + ?Sized> ObjectDeleter for T {
     }
 }
 
-pub(crate) async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config_file: &str) -> Result<()> {
+pub async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config_file: &str) -> Result<()> {
     let result = obj_api.delete_object(ctx, obj_api.store_sys_dirs().meta(), config_file, ObjectOptions {
         delete_prefix: true,
         delete_prefix_object: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
@@ -93,7 +93,7 @@ pub(crate) async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config
     Ok(())
 }
 
-pub(crate) async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8], options: ObjectOptions) -> Result<()> {
+pub async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8], options: ObjectOptions) -> Result<()> {
     let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), hash::Options { size: data.len() as i64, sha256_hex: get_sha256_hash(data).to_string(), actual_size: data.len() as i64, ..Default::default() })?;
 
     let mut put_reader = new_put_obj_reader(Arc::new(hash_reader));
@@ -101,11 +101,11 @@ pub(crate) async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, confi
     Ok(())
 }
 
-pub(crate) async fn save_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8]) -> Result<()> {
+pub async fn save_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8]) -> Result<()> {
     save_config_with_opts(ctx, store, config_file, data, ObjectOptions { max_parity: true, ..Default::default() }).await
 }
 
-pub(crate) async fn check_config(ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str) -> Result<()> {
+pub async fn check_config(ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str) -> Result<()> {
     if let Err(err) = obj_api.get_object_info(ctx, obj_api.sys_dirs().meta(), config_file, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if is_err_object_not_found(&err) {

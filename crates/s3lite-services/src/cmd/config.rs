@@ -36,7 +36,8 @@ pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: 
                 break;
             }
         }
-        if !res.is_truncated {
+        // The count stops the listing, not only the page it is reached in.
+        if count == 0 || !res.is_truncated {
             // We are done here
             break;
         }

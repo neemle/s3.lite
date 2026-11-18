@@ -348,3 +348,6 @@ impl ScannerMetrics {
         actions
     }
 }
+
+#[cfg(test)]
+mod tests;
