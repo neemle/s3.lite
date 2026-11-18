@@ -75,16 +75,8 @@ impl PeerRESTServer {
         self.valid(&rest_request)?;
         let profiler_names = rest_request.form(PEER_REST_PROFILER);
         let profiles: Vec<&str> = profiler_names.split(',').collect();
-        let _guard = self.app.tele.profiler_mu.lock();
-        let mut running = self.app.tele.profiler.lock();
-        // Stop profiler of all types if already running
-        for profiler in &profiles {
-            if let Some(profile) = running.remove(*profiler) {
-                let _ = profile.stop();
-            }
-        }
         for profiler in profiles {
-            running.insert(profiler.to_string(), start_profiler(profiler)?);
+            start_profiler(profiler)?;
         }
         Ok(empty_reply())
     }

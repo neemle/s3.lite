@@ -138,6 +138,21 @@ impl TestServer {
         Reply { status: parts.status.as_u16(), body }
     }
 
+    /// Sends an unsigned form to the STS router, the way the web identity, LDAP and certificate logins call it.
+    pub async fn send_unsigned_sts(&self, form: &str) -> Reply {
+        let (router, _) = sts_routes(self.app);
+        let request = http::Request::builder().method("POST").uri("/").header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::from(form.to_string())).unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
+        Reply { status: parts.status.as_u16(), body }
+    }
+
+    /// Sends the call and hands back the reply before its body ends: the body of a stream is read frame by frame.
+    pub async fn open(&self, call: Call<'_>) -> axum::response::Response {
+        admin_routes(self.app).oneshot(signed_request(call)).await.unwrap()
+    }
+
     pub async fn get(&self, path: &str) -> Reply {
         self.send(self.call("GET", path)).await
     }
@@ -217,6 +232,7 @@ fn wire(app: &'static AppState) {
     *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.rt)));
     init_metrics_resource(app);
     init_metrics_v2(app);
+    *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));
     app.repl.site_replication_sys.set_deps(SrDeps::of(app));
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));

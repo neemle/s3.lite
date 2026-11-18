@@ -68,9 +68,7 @@ impl PeerRESTServer {
         let Ok(bucket_name) = required_value(vars, PEER_REST_BUCKET, "Bucket name is missing") else {
             return (BucketStats::default(), grid::new_remote_err_string("Bucket name is missing"));
         };
-        let Some(state) = self.app.repl.replication_stats.load_full() else {
-            return (BucketStats::default(), None);
-        };
+        let state = current_replication_stats(&self.app.repl);
         let bs = BucketStats {
             replication_stats: state.get_value(&bucket_name),
             queue_stats: ReplicationQueueStats { nodes: vec![state.get_node_queue_stats(&bucket_name)], ..Default::default() },
@@ -84,8 +82,7 @@ impl PeerRESTServer {
         if let Err(error) = self.object_layer() {
             return (SRMetricsSummary::default(), grid::new_remote_err(Some(&error)));
         }
-        let summary = self.app.repl.replication_stats.load_full().map(|state| state.get_sr_metrics_for_node());
-        (summary.unwrap_or_default(), None)
+        (current_replication_stats(&self.app.repl).get_sr_metrics_for_node(), None)
     }
 
     // LoadBucketMetadataHandler - reloads in memory bucket metadata

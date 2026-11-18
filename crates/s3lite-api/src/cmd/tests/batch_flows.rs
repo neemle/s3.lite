@@ -42,3 +42,37 @@ keyrotate:
     let started = server.post("/api/v1/batch/jobs", EXPIRE_JOB).await;
     assert_eq!(started.status, 200, "{}", started.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_job_is_listed_described_reported_and_canceled() {
+    let server = TestServer::start("batch-flow").await;
+    server.make_bucket("docs").await;
+    let started = server.post("/api/v1/batch/jobs", EXPIRE_JOB).await;
+    assert_eq!(started.status, 200, "{}", started.text());
+    let id = started.json()["id"].as_str().expect("the id of the job").to_string();
+    let path_id = id.replace(':', "%3A");
+    assert!(id.starts_with("expire-"), "{id}");
+    let listed = server.get("/api/v1/batch/jobs").await.json();
+    assert!(listed["jobs"].as_array().is_some_and(|jobs| jobs.iter().any(|job| job["id"] == id.as_str())), "{listed}");
+    let only_replicate = server.get("/api/v1/batch/jobs?jobType=replicate").await.json();
+    assert!(only_replicate["jobs"].is_null(), "{only_replicate}");
+    let described = server.get(&format!("/api/v1/batch/jobs/{path_id}")).await;
+    assert_eq!(described.status, 200, "{}", described.text());
+    assert!(described.text().contains("expire"), "{}", described.text());
+    let status = server.get(&format!("/api/v1/batch/jobs/{path_id}/status")).await;
+    assert_eq!(status.status, 200, "{}", status.text());
+    let canceled = server.delete(&format!("/api/v1/batch/jobs/{path_id}")).await;
+    assert!(canceled.status == 200 || canceled.status == 400, "{} {}", canceled.status, canceled.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_has_no_job_pool_yet_refuses_to_queue_or_cancel_a_job() {
+    let server = TestServer::start("batch-nopool").await;
+    server.make_bucket("docs").await;
+    server.app.batch.batch_job_pool.store(None);
+    let started = server.post("/api/v1/batch/jobs", EXPIRE_JOB).await;
+    assert_eq!(started.status / 100, 4, "{}", started.text());
+    assert!(server.get("/api/v1/batch/jobs").await.json()["jobs"].is_null(), "a job that was not queued leaves no manifest");
+    let canceled = server.delete("/api/v1/batch/jobs/expire-abc").await;
+    assert_eq!(canceled.status, 400, "{}", canceled.text());
+}

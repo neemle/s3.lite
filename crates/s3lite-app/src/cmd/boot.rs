@@ -631,8 +631,7 @@ async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {
         // Background this operation.
         bootstrap_trace(app, "go initFederatorBackend", async {
             let buckets = buckets.to_vec();
-            let new_object = new_object.clone();
-            tokio::spawn(async move { init_federator_backend(app, buckets, new_object).await });
+            tokio::spawn(async move { init_federator_backend(app, buckets).await });
         }).await;
     }
 }

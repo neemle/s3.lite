@@ -22,7 +22,7 @@ use crate::prelude::*;
 // -- If IP of the entry doesn't match, this means entry is
 //
 //	for another instance. Log an error to console.
-pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>, _obj_layer: Arc<dyn ObjectLayer>) {
+pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>) {
     if buckets.is_empty() {
         return;
     }
@@ -56,9 +56,10 @@ struct BucketFederation {
 impl BucketFederation {
     async fn register(&self) {
         // Get buckets in the DNS
+        // A store that has nothing to list (or cannot list at all) has no entries: every local bucket is new to it.
         let (dns_buckets, error) = match self.app.cfg.dns_config.list_all().await {
-            Ok(listed) => (Some(listed), None),
-            Err(error) => (None, Some(error)),
+            Ok(listed) => (listed, None),
+            Err(error) => (HashMap::new(), Some(error)),
         };
         // This means that domain is updated, we should update
         // all bucket entries with new domain name.
@@ -69,16 +70,14 @@ impl BucketFederation {
             dns_log_if(&GLOBAL_CONTEXT, error, &[]);
             return;
         }
-        let plan = dns_buckets.as_ref().map(|records| self.plan(records, domain_missing)).unwrap_or_default();
+        let plan = self.plan(&dns_buckets, domain_missing);
         // Add/update buckets that are not registered with the DNS
         if !self.put_entries(&plan.to_update).await {
             return;
         }
         self.log_conflicts(&plan.in_conflict);
         // Remove buckets that are in DNS for this server, but aren't local
-        if let Some(dns_buckets) = &dns_buckets {
-            self.remove_stale_entries(dns_buckets).await;
-        }
+        self.remove_stale_entries(&dns_buckets).await;
     }
 
     fn registration_of(&self, records: Option<&Vec<dns::SrvRecord>>, domain_missing: bool) -> DnsRegistration {

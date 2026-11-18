@@ -63,7 +63,10 @@ fn reset_before_date(call: &AdminCall, bucket: &str) -> Step<Timestamp> {
         };
         call.fail_api(to_api_error(&call.ctx, anyhow::Error::from(err)))
     })?;
-    Ok(utc_now().add_date(0, 0, -(duration.as_nanos() / 24)))
+    // Like the original (which wraps around) a count of days that no date has is the earliest date.
+    let days_ago = i64::try_from(duration.as_nanos() / 24).ok().and_then(chrono::Duration::try_days);
+    let date = days_ago.and_then(|ago| utc_now().0.checked_sub_signed(ago)).unwrap_or(chrono::DateTime::<chrono::Utc>::MIN_UTC);
+    Ok(Timestamp(date))
 }
 
 /// The ARN of the one remote target the reset applies to.

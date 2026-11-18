@@ -87,26 +87,6 @@ pub fn parse_profile_duration(dstr: &str) -> Option<Duration> {
     s3lite_time::parse_signed_duration(dstr).ok().map(|duration| duration.to_std())
 }
 
-/// Stops the local profilers of the given types (all when `types` is `None`).
-fn stop_profilers(app: &AppState, types: Option<&[String]>) {
-    let _guard = app.tele.profiler_mu.lock();
-    let mut running = app.tele.profiler.lock();
-    let keys: Vec<String> = running.keys().filter(|k| types.is_none_or(|wanted| wanted.contains(k))).cloned().collect();
-    for k in keys {
-        if let Some(running_profile) = running.remove(&k) {
-            let _ = running_profile.stop(); // Go ignores the returned error
-        }
-    }
-}
-
-/// Starts a profiler on this node.
-fn start_local_profiler(app: &AppState, profiler: &str) -> Result<()> {
-    let prof = start_profiler(profiler)?;
-    let _guard = app.tele.profiler_mu.lock();
-    app.tele.profiler.lock().insert(profiler.to_string(), prof);
-    Ok(())
-}
-
 /// A zip in memory: what the writer handed to the notification system fills.
 #[derive(Clone, Default)]
 pub struct SharedBuf(Arc<parking_lot::Mutex<Vec<u8>>>);
@@ -129,7 +109,7 @@ impl std::io::Write for SharedBuf {
 }
 
 /// The profiling a request started: when the request ends without the download (the client went away), the profilers of
-/// all nodes are stopped.
+/// the other nodes are stopped (this node runs none: it has no profiler).
 struct ProfilingRun {
     app: &'static AppState,
     done: bool,
@@ -141,12 +121,7 @@ impl Drop for ProfilingRun {
             return;
         }
         let app = self.app;
-        // Stop remote profiles
-        if let Ok(rt) = tokio::runtime::Handle::try_current() {
-            rt.spawn(async move { app.notify.notification_sys.download_profiling_data(&GLOBAL_CONTEXT, Box::new(std::io::sink())).await });
-        }
-        // Stop local
-        stop_profilers(app, None);
+        tokio::spawn(async move { app.notify.notification_sys.download_profiling_data(&GLOBAL_CONTEXT, Box::new(std::io::sink())).await });
     }
 }
 
@@ -178,14 +153,12 @@ impl AdminAPIHandlers {
         self.auth_profiling(&call).await?;
         let profiles = split_profilers(&call.form("profilerType"));
         let this_addr = xnet::parse_host(&self.app.rt.local_node_name.read()).map_err(|err| call.fail_err(&err))?;
-        // Stop profiler of all types if already running
-        stop_profilers(self.app, Some(&profiles));
         // Start profiling on remote servers.
         let mut host_errs: Vec<NotificationPeerErr> = Vec::new();
         for profiler in profiles.iter() {
             host_errs.extend(self.app.notify.notification_sys.start_profiling(&call.ctx, profiler).await);
-            // Start profiling locally as well.
-            host_errs.push(NotificationPeerErr { host: this_addr.clone(), err: start_local_profiler(self.app, profiler).err() });
+            // This node has no profiler to start: the reply says why.
+            host_errs.push(NotificationPeerErr { host: this_addr.clone(), err: start_profiler(profiler).err() });
         }
         let results: Vec<StartProfilingResult> = host_errs.iter().map(|nerr| StartProfilingResult {
             node_name: nerr.host.string(),
@@ -202,16 +175,12 @@ impl AdminAPIHandlers {
         self.auth_profiling(&call).await?;
         let profiles = split_profilers(&call.form("profilerType"));
         let duration = parse_profile_duration(&call.form("duration")).ok_or_else(|| call.fail(ERR_INVALID_REQUEST))?;
-        // Stop profiler of all types if already running
-        stop_profilers(self.app, None);
         for profiler in profiles.iter() {
             // Start profiling on remote servers; limit start time to max 10s.
             let ctx = call.ctx.with_timeout(Duration::from_secs(10));
             self.app.notify.notification_sys.start_profiling(&ctx, profiler).await;
             // StartProfiling blocks, so we can cancel now.
             ctx.cancel();
-            // Start profiling locally as well.
-            let _ = start_local_profiler(self.app, profiler);
         }
         let mut run = ProfilingRun { app: self.app, done: false };
         tokio::select! {

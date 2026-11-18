@@ -21,7 +21,7 @@ pub fn site_rpc_routes(app: &'static AppState) -> axum::Router {
 
 /// The backend of the service: the site replication system of the process.
 pub struct SiteRpc {
-    app: &'static AppState,
+    pub(crate) app: &'static AppState,
 }
 
 /// The admin action a call needs, the action the admin API checked for the same operation before.

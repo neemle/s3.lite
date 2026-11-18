@@ -102,3 +102,30 @@ async fn the_verify_handler_answers_the_report_of_its_node() {
     assert!(error.is_none());
     assert_eq!(reply.n_endpoints, 0);
 }
+
+#[test]
+fn the_report_of_a_node_travels_as_a_msgp_map_in_the_field_order_of_the_original() {
+    use crate::cmd::ServerSystemConfig;
+    let report = ServerSystemConfig { n_endpoints: 4, cmd_lines: vec!["http://n{1...4}/d".to_string(), "second".to_string()], srv_env: std::collections::HashMap::from([("S3LITE_X".to_string(), "1".to_string())]), checksum: "abc".to_string() };
+    let bytes = report.marshal_msg(Vec::new()).unwrap();
+    assert_eq!(bytes[0], 0x84, "a map of four fields");
+    assert_eq!(&bytes[1..12], b"\xaaNEndpoints", "the first field is the count of endpoints");
+    let mut back = ServerSystemConfig::default();
+    let rest = back.unmarshal_msg(&bytes).unwrap();
+    assert!(rest.is_empty());
+    assert_eq!((back.n_endpoints, back.cmd_lines, back.srv_env, back.checksum), (4, report.cmd_lines, report.srv_env, report.checksum));
+}
+
+#[test]
+fn a_report_with_an_unknown_field_is_read_and_a_cut_report_is_refused() {
+    use crate::cmd::ServerSystemConfig;
+    let mut bytes = vec![0x82];
+    bytes.extend_from_slice(b"\xa7Unknown\x01");
+    bytes.extend_from_slice(b"\xa8Checksum\xa3abc");
+    let mut report = ServerSystemConfig::default();
+    assert!(report.unmarshal_msg(&bytes).unwrap().is_empty());
+    assert_eq!(report.checksum, "abc");
+    for cut in [&b""[..], &b"\x81\xaaNEndpoints"[..], &b"\x81\xa8CmdLines\x91"[..], &b"\x81\xa8MinioEnv\x81\xa1a"[..], &b"\x81\xa8Checksum"[..]] {
+        assert!(ServerSystemConfig::default().unmarshal_msg(cut).is_err(), "{cut:?}");
+    }
+}
