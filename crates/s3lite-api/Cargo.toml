@@ -69,7 +69,6 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 zstd = { workspace = true }
 scopeguard = { workspace = true }
 subtle = { workspace = true }
-terminal_size = { workspace = true }
 
 [dev-dependencies]
 blake2 = { workspace = true }

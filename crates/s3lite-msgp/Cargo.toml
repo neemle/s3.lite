@@ -11,7 +11,6 @@ publish = false
 anyhow = { workspace = true }
 chrono = { workspace = true }
 indexmap = { workspace = true }
-rmpv = { workspace = true }
 s3lite-time = { path = "../s3lite-time" }
 
 [lints]
