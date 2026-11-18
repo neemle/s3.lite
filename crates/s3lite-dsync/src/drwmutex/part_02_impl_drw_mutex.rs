@@ -191,7 +191,7 @@ impl DRWMutex {
     // The function will loop using a built-in timing randomized back-off
     // algorithm until either the lock is acquired successfully or more
     // time has elapsed than the timeout value.
-    pub async fn lockBlocking(
+    pub(crate) async fn lockBlocking(
         &self,
         ctx: CancellationToken,
         lockLossCallback: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -233,7 +233,7 @@ impl DRWMutex {
         }
     }
 
-    pub fn startContinuousLockRefresh(
+    pub(crate) fn startContinuousLockRefresh(
         &self,
         lockLossCallback: Option<Arc<dyn Fn() + Send + Sync>>,
         id: &str,
@@ -353,7 +353,7 @@ pub async fn forceUnlock(ctx: &CancellationToken, ds: &Dsync, id: &str) {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub struct refreshResult {
+pub(crate) struct refreshResult {
     pub offline: bool,
     pub refreshed: bool,
 }

@@ -30,7 +30,7 @@ pub struct LockArgs {
 }
 
 // ResponseCode is the response code for a locking request.
-pub type ResponseCode = u8;
+pub(crate) type ResponseCode = u8;
 
 // Response codes for a locking request.
 pub const RespOK: ResponseCode = 0;

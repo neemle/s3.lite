@@ -120,7 +120,7 @@ pub const DefaultTimeouts: Timeouts = Timeouts {
 };
 
 // State protected by DRWMutex.m (Go: fields writeLocks, readLocks, cancelRefresh guarded by `m sync.Mutex`).
-pub struct DRWMutexState {
+pub(crate) struct DRWMutexState {
     pub writeLocks: Vec<String>, // Array of nodes that granted a write lock
     pub readLocks: Vec<String>,  // Array of array of nodes that granted reader locks
     pub cancelRefresh: Option<CancellationToken>, // context.CancelFunc
