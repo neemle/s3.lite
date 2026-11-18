@@ -11,17 +11,9 @@ use crate::internal::grid;
 use crate::internal::logger;
 
 // context.WithTimeout(context.Background(), d): returns the ctx and a guard that cancels it when dropped (defer cancel()).
-fn context_with_timeout(timeout: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
-    let ctx = CancellationToken::new();
-    let token = ctx.clone();
-    tokio::spawn(async move {
-        tokio::select! {
-            _ = tokio::time::sleep(timeout) => { token.cancel(); }
-            _ = token.cancelled() => {}
-        }
-    });
-    let guard = ctx.clone().drop_guard();
-    (ctx, guard)
+fn context_with_timeout(timeout: Duration) -> (CancellationToken, impl Drop) {
+    let ctx = s3lite_ctx::Ctx::background().with_timeout(timeout);
+    (ctx.to_token(), scopeguard::guard(ctx, |ctx| ctx.cancel()))
 }
 
 // To abstract a node over network.
