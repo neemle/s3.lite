@@ -7,9 +7,6 @@ use indexmap::IndexMap;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-/// Seconds between the unix epoch and Go's zero time (0001-01-01T00:00:00Z).
-pub const GoZeroTimeUnix: i64 = s3lite_time::ZERO_TIME_UNIX;
-
 /// goZeroTime returns Go's `time.Time{}` (year 1), the value msgp writes for an unset time.Time.
 pub fn goZeroTime() -> Timestamp {
     Timestamp::zero()
@@ -42,7 +39,7 @@ pub fn IsNil(b: &[u8]) -> bool {
 /// GoByteEscape; GoStringToBytes reverses it. The marker is a Unicode noncharacter (U+FDD0), which does not
 /// occur in interchanged text, so ordinary strings (valid UTF-8) pass through untouched and the round trip
 /// is exact for every byte sequence.
-pub const GoByteEscape: char = '\u{FDD0}';
+pub(crate) const GoByteEscape: char = '\u{FDD0}';
 
 fn goPushEscaped(out: &mut String, s: &str) {
     if !s.contains(GoByteEscape) {
@@ -215,10 +212,6 @@ impl<T: PartialEq> PartialEq for Nilable<T> {
 // ---- element defaults for the generated decoders ----
 // The decoders build a fresh element/key/value of the destination's element type without naming it,
 // so generated code needs no imports of the Rust types it touches.
-
-pub fn box_default<T: Default>(_: &Box<T>) -> T {
-    T::default()
-}
 
 pub fn opt_default<T: Default>(_: &Option<T>) -> T {
     T::default()

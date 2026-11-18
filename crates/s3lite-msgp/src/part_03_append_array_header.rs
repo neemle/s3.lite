@@ -64,12 +64,6 @@ pub fn AppendInt(b: Vec<u8>, i: i64) -> Vec<u8> {
 pub fn AppendInt32(b: Vec<u8>, i: i32) -> Vec<u8> {
     AppendInt64(b, i as i64)
 }
-pub fn AppendInt16(b: Vec<u8>, i: i16) -> Vec<u8> {
-    AppendInt64(b, i as i64)
-}
-pub fn AppendInt8(b: Vec<u8>, i: i8) -> Vec<u8> {
-    AppendInt64(b, i as i64)
-}
 
 pub fn AppendUint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
     if u <= i8::MAX as u64 {
@@ -96,13 +90,7 @@ pub fn AppendUint(b: Vec<u8>, u: u64) -> Vec<u8> {
 pub fn AppendUint32(b: Vec<u8>, u: u32) -> Vec<u8> {
     AppendUint64(b, u as u64)
 }
-pub fn AppendUint16(b: Vec<u8>, u: u16) -> Vec<u8> {
-    AppendUint64(b, u as u64)
-}
 pub fn AppendUint8(b: Vec<u8>, u: u8) -> Vec<u8> {
-    AppendUint64(b, u as u64)
-}
-pub fn AppendByte(b: Vec<u8>, u: u8) -> Vec<u8> {
     AppendUint64(b, u as u64)
 }
 
@@ -242,9 +230,4 @@ pub fn NewReaderSize<R: Read + Send + 'static>(r: R, sz: usize) -> Reader {
     let mut rd = NewReader(r);
     rd.buf.reserve(sz);
     rd
-}
-
-/// NewReaderBuf returns a *Reader that reads from an in-memory buffer.
-pub fn NewReaderBuf(data: Vec<u8>) -> Reader {
-    Reader { r: Box::new(std::io::empty()), buf: data, pos: 0, eof: true }
 }

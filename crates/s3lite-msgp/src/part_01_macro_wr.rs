@@ -9,33 +9,17 @@ macro_rules! wr {
     }};
 }
 
-// ---------------------------------------------------------------------------
-// Sizes
-// ---------------------------------------------------------------------------
-pub const Int64Size: usize = 9;
-pub const IntSize: usize = Int64Size;
-pub const UintSize: usize = Int64Size;
 pub const Uint8Size: usize = 2;
-pub const Uint16Size: usize = 3;
 pub const Uint32Size: usize = 5;
 pub const Uint64Size: usize = 9;
-pub const Int8Size: usize = 2;
-pub const Int16Size: usize = 3;
-pub const Int32Size: usize = 5;
-pub const Float32Size: usize = 5;
-pub const Float64Size: usize = 9;
 pub const BoolSize: usize = 1;
 pub const NilSize: usize = 1;
 pub const TimeSize: usize = 15;
-pub const DurationSize: usize = Int64Size;
 pub const ByteSize: usize = Uint8Size;
-pub const Complex64Size: usize = 10;
-pub const Complex128Size: usize = 18;
 pub const ArrayHeaderSize: usize = 5;
 pub const MapHeaderSize: usize = 5;
 pub const BytesPrefixSize: usize = 5;
 pub const StringPrefixSize: usize = 5;
-pub const ExtensionPrefixSize: usize = 6;
 
 // ---------------------------------------------------------------------------
 // Type tags
@@ -95,7 +79,7 @@ impl std::fmt::Display for Type {
 
 /// ErrShortBytes is returned when the slice being decoded is too short to contain the contents of the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ShortBytes;
+pub(crate) struct ShortBytes;
 
 impl std::fmt::Display for ShortBytes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -124,7 +108,7 @@ impl std::error::Error for ArrayError {}
 
 /// TypeError is returned when a decode method is used on an object of a different type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TypeError {
+pub(crate) struct TypeError {
     pub Method: Type,
     pub Encoded: Type,
 }
@@ -138,7 +122,7 @@ impl std::error::Error for TypeError {}
 
 /// IntOverflow is returned when a decoded integer does not fit in the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IntOverflow {
+pub(crate) struct IntOverflow {
     pub Value: i64,
     pub FailedBitsize: i32,
 }
@@ -152,7 +136,7 @@ impl std::error::Error for IntOverflow {}
 
 /// UintOverflow is returned when a decoded unsigned integer does not fit in the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UintOverflow {
+pub(crate) struct UintOverflow {
     pub Value: u64,
     pub FailedBitsize: i32,
 }
@@ -166,7 +150,7 @@ impl std::error::Error for UintOverflow {}
 
 /// UintBelowZero is returned when a negative integer is decoded into an unsigned type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UintBelowZero {
+pub(crate) struct UintBelowZero {
     pub Value: i64,
 }
 
@@ -179,7 +163,7 @@ impl std::error::Error for UintBelowZero {}
 
 /// ErrRecursion is returned when the maximum recursion depth is exceeded.
 #[derive(Debug, Clone, Copy)]
-pub struct RecursionError;
+pub(crate) struct RecursionError;
 impl std::fmt::Display for RecursionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "msgp: recursion limit reached")
@@ -234,12 +218,6 @@ pub fn Cause(err: &Error) -> &(dyn std::error::Error + 'static) {
     }
 }
 
-/// Resumable reports whether decoding can continue after the error.
-pub fn Resumable(err: &Error) -> bool {
-    let c = Cause(err);
-    c.is::<TypeError>() || c.is::<ArrayError>() || c.is::<IntOverflow>() || c.is::<UintOverflow>() || c.is::<UintBelowZero>()
-}
-
 pub(super) fn typeErr(method: Type, got: u8) -> Error {
     Error::new(TypeError { Method: method, Encoded: getType(got) })
 }
@@ -271,7 +249,7 @@ pub(super) fn getType(b: u8) -> Type {
 }
 
 /// NextType returns the type of the next object in the slice.
-pub fn NextType(b: &[u8]) -> Type {
+pub(crate) fn NextType(b: &[u8]) -> Type {
     if b.is_empty() {
         return Type::InvalidType;
     }

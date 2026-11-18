@@ -42,7 +42,7 @@ pub fn ReadMapKeyZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
 }
 
 /// ReadStringZC reads a messagepack string field without copying.
-pub fn ReadStringZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(crate) fn ReadStringZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
     ReadMapKeyZC(b)
 }
 
@@ -51,15 +51,6 @@ pub fn ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
     let (v, rest) = ReadStringZC(b)?;
     // Go strings are arbitrary bytes: keep them all (see GoStringFromBytes)
     Ok((GoStringFromBytes(v), rest))
-}
-
-/// ReadStringAsBytes reads a 'str' object into a slice of bytes.
-pub fn ReadStringAsBytes<'a>(b: &'a [u8], scratch: Vec<u8>) -> Result<(Vec<u8>, &'a [u8])> {
-    let (v, rest) = ReadStringZC(b)?;
-    let mut out = scratch;
-    out.clear();
-    out.extend_from_slice(v);
-    Ok((out, rest))
 }
 
 /// ReadBytesZC extracts the messagepack-encoded byte array from the front of 'b' without copying.
@@ -176,14 +167,6 @@ pub fn ReadInt32Bytes(b: &[u8]) -> Result<(i32, &[u8])> {
     Ok((i as i32, rest))
 }
 
-pub fn ReadInt16Bytes(b: &[u8]) -> Result<(i16, &[u8])> {
-    let (i, rest) = ReadInt64Bytes(b)?;
-    if i > i16::MAX as i64 || i < i16::MIN as i64 {
-        return Err(Error::new(IntOverflow { Value: i, FailedBitsize: 16 }));
-    }
-    Ok((i as i16, rest))
-}
-
 pub fn ReadInt8Bytes(b: &[u8]) -> Result<(i8, &[u8])> {
     let (i, rest) = ReadInt64Bytes(b)?;
     if i > i8::MAX as i64 || i < i8::MIN as i64 {
@@ -225,24 +208,12 @@ pub fn ReadUint32Bytes(b: &[u8]) -> Result<(u32, &[u8])> {
     Ok((u as u32, rest))
 }
 
-pub fn ReadUint16Bytes(b: &[u8]) -> Result<(u16, &[u8])> {
-    let (u, rest) = ReadUint64Bytes(b)?;
-    if u > u16::MAX as u64 {
-        return Err(Error::new(UintOverflow { Value: u, FailedBitsize: 16 }));
-    }
-    Ok((u as u16, rest))
-}
-
 pub fn ReadUint8Bytes(b: &[u8]) -> Result<(u8, &[u8])> {
     let (u, rest) = ReadUint64Bytes(b)?;
     if u > u8::MAX as u64 {
         return Err(Error::new(UintOverflow { Value: u, FailedBitsize: 8 }));
     }
     Ok((u as u8, rest))
-}
-
-pub fn ReadByteBytes(b: &[u8]) -> Result<(u8, &[u8])> {
-    ReadUint8Bytes(b)
 }
 
 /// ReadFloat64Bytes reads a float64 (a float32 is widened) off of 'b'.
@@ -301,7 +272,7 @@ pub fn Skip(b: &[u8]) -> Result<&[u8]> {
 }
 
 /// Maximum nesting `Skip` follows before it fails with `RecursionError` (a hostile peer must not be able to abort the node).
-pub const MAX_SKIP_DEPTH: usize = 1_000;
+pub(crate) const MAX_SKIP_DEPTH: usize = 1_000;
 
 pub(super) fn skip_depth(b: &[u8], depth: usize) -> Result<&[u8]> {
     // Legitimate messages nest a handful of levels; the Go limit (100k) overflows a Rust thread stack on hostile input.
@@ -381,20 +352,6 @@ fn skip_ext(b: &[u8], marker: u8) -> Result<&[u8]> {
 /// UnsafeString returns the byte slice as a string (invalid UTF-8 yields an empty string).
 pub fn UnsafeString(b: &[u8]) -> &str {
     std::str::from_utf8(b).unwrap_or("")
-}
-
-/// UnsafeBytes returns the string as a byte slice.
-pub fn UnsafeBytes(s: &str) -> &[u8] {
-    s.as_bytes()
-}
-
-/// ReadIntfBytes reads an arbitrary object off of 'b' as a generic msgpack value.
-pub fn ReadIntfBytes(b: &[u8]) -> Result<(rmpv::Value, &[u8])> {
-    let rest = Skip(b)?;
-    let used = b.len() - rest.len();
-    let mut cur = std::io::Cursor::new(&b[..used]);
-    let v = rmpv::decode::read_value(&mut cur).map_err(|e| anyhow!("msgp: {e}"))?;
-    Ok((v, rest))
 }
 
 // ---------------------------------------------------------------------------
