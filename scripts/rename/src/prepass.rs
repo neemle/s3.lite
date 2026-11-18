@@ -79,7 +79,7 @@ fn invocations(ts: TokenStream, name: &str, out: &mut Vec<proc_macro2::Group>) {
             TokenTree::Group(g) => invocations(g.stream(), name, out),
             TokenTree::Ident(id) if id == name => {
                 if let (Some(TokenTree::Punct(b)), Some(TokenTree::Group(g))) = (toks.get(i + 1), toks.get(i + 2)) {
-                    if b.as_char() == '!' && i > 0 && !matches!(&toks[i - 1], TokenTree::Ident(m) if m == "macro_rules") {
+                    if b.as_char() == '!' {
                         out.push(g.clone());
                     }
                 }
