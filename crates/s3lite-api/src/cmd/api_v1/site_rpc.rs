@@ -60,8 +60,9 @@ fn invalid(err: impl Into<Error>) -> Status {
     status_of(&err_sr_invalid_request(err))
 }
 
-fn document<T: serde::Serialize>(item: &T) -> Reply<pb::Document> {
-    Ok(pb::Document { json: serde_json::to_vec(item).map_err(|error| failed(error.into()))?.into() })
+/// The document of a JSON encoding: the failure of the encoding is the failure of the call.
+pub fn document(encoded: serde_json::Result<Vec<u8>>) -> Reply<pb::Document> {
+    encoded.map(|json| pb::Document { json: json.into() }).map_err(|error| failed(error.into()))
 }
 
 impl SiteRpc {
@@ -104,7 +105,7 @@ impl SiteBackend for SiteRpc {
 
     async fn meta_info(&self, request: pb::MetaInfoRequest) -> Reply<pb::Document> {
         let info = self.sys().site_replication_meta_info(&self.app.repl, &self.object_layer()?, status_opts_from_pb(request)).await.map_err(failed)?;
-        document(&info)
+        document(serde_json::to_vec(&info))
     }
 
     async fn replicate_iam_item(&self, doc: pb::Document) -> Reply<()> {
@@ -126,7 +127,7 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn idp_settings(&self, _: pb::Empty) -> Reply<pb::Document> {
-        document(&self.sys().get_idp_settings().await)
+        document(serde_json::to_vec(&self.sys().get_idp_settings().await))
     }
 
     async fn net_perf(&self, request: pb::NetPerfRequest) -> Reply<pb::NetPerfReply> {

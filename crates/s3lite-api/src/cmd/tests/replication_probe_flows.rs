@@ -12,7 +12,7 @@ use s3lite_ctx::Ctx;
 use s3lite_testkit::http_server::{HttpServer, Req, Resp};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const VERSIONING_ENABLED: &str = r#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#;
 const ACCESS_DENIED: &str = r#"<Error><Code>AccessDenied</Code><Message>Access Denied.</Message><RequestId>1</RequestId></Error>"#;
@@ -30,8 +30,8 @@ fn config_xml(role: &str, destination: &str, existing_objects: &str) -> String {
     )
 }
 
-/// A config of rules (status, destination, priority) that has no role.
-fn rules_xml(rules: &[(&str, &str, u32)]) -> String {
+/// A config of rules (status, destination, priority) with the role (none when it is empty).
+fn rules_xml(role: &str, rules: &[(&str, &str, u32)]) -> String {
     let rules: String = rules
         .iter()
         .enumerate()
@@ -41,7 +41,8 @@ fn rules_xml(rules: &[(&str, &str, u32)]) -> String {
             )
         })
         .collect();
-    format!(r#"<ReplicationConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{rules}</ReplicationConfiguration>"#)
+    let role = if role.is_empty() { String::new() } else { format!("<Role>{role}</Role>") };
+    format!(r#"<ReplicationConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{role}{rules}</ReplicationConfiguration>"#)
 }
 
 async fn versioned_bucket(server: &TestServer, name: &str, lock: bool) {
@@ -66,22 +67,27 @@ struct ScriptedTarget {
     server: HttpServer,
     denied: Arc<AtomicUsize>,
     calls: Arc<AtomicUsize>,
+    /// The versioning of the bucket is not readable any more.
+    versioning_denied: Arc<AtomicBool>,
 }
 
 fn scripted_target() -> ScriptedTarget {
-    let (denied, calls) = (Arc::new(AtomicUsize::new(usize::MAX)), Arc::new(AtomicUsize::new(0)));
-    let (denied_in_server, calls_in_server) = (denied.clone(), calls.clone());
-    let server = HttpServer::start(move |_, request| answer(request, &denied_in_server, &calls_in_server));
-    ScriptedTarget { server, denied, calls }
+    let (denied, calls, versioning_denied) = (Arc::new(AtomicUsize::new(usize::MAX)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (denied_in_server, calls_in_server, versioning_in_server) = (denied.clone(), calls.clone(), versioning_denied.clone());
+    let server = HttpServer::start(move |_, request| answer(request, (&denied_in_server, &calls_in_server), &versioning_in_server));
+    ScriptedTarget { server, denied, calls, versioning_denied }
 }
 
-fn answer(request: &Req, denied: &AtomicUsize, calls: &AtomicUsize) -> Resp {
+fn answer(request: &Req, (denied, calls): (&AtomicUsize, &AtomicUsize), versioning_denied: &AtomicBool) -> Resp {
     let segments = request.path().trim_matches('/').split('/').count();
     let xml = |body: &str| Resp { status: 200, headers: vec![("Content-Type".into(), "application/xml".into())], body: body.as_bytes().to_vec() };
     if request.path() == "/minio/health/live" || request.method == "HEAD" {
         return Resp::empty(200);
     }
     if segments == 1 {
+        if request.target.contains("versioning") && versioning_denied.load(Ordering::SeqCst) {
+            return Resp { status: 403, headers: vec![("Content-Type".into(), "application/xml".into())], body: ACCESS_DENIED.as_bytes().to_vec() };
+        }
         return if request.target.contains("versioning") { xml(VERSIONING_ENABLED) } else { xml("") };
     }
     // an object of the target: the probe
@@ -122,6 +128,24 @@ async fn a_target_that_accepts_the_probe_objects_passes_and_one_that_denies_a_st
         assert_eq!(denied.status, 400, "step {step}: {}", denied.text());
         assert!(denied.text().contains(message), "step {step}: {}", denied.text());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_check_refuses_a_config_that_is_not_valid_and_a_target_whose_versioning_cannot_be_read() {
+    let source = TestServer::start("repl-check-invalid").await;
+    versioned_bucket(&source, "docs", false).await;
+    let target = scripted_target();
+    let arn = set_target(&source, &endpoint_of(&target), ("docs", "copy")).await;
+    // two rules with the priority of one
+    set_config(&source, "docs", rules_xml(&arn, &[("Enabled", &arn, 1), ("Enabled", &arn, 1)])).await;
+    let same_priority = source.get("/api/v1/buckets/docs/replication/check").await;
+    assert_eq!(same_priority.status, 400, "{}", same_priority.text());
+    assert!(same_priority.text().contains("priority"), "{}", same_priority.text());
+    set_config(&source, "docs", config_xml(&arn, &arn, "Enabled")).await;
+    target.versioning_denied.store(true, Ordering::SeqCst);
+    let unreadable = source.get("/api/v1/buckets/docs/replication/check").await;
+    assert_eq!(unreadable.status, 400, "{}", unreadable.text());
+    assert!(unreadable.text().contains("Replication validation failed on target"), "{}", unreadable.text());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -178,8 +202,8 @@ async fn a_reset_needs_one_enabled_target_and_names_it_when_there_are_several() 
     versioned_bucket(&server, "multi", false).await;
     versioned_bucket(&server, "off", false).await;
     let (first, second) = ("arn:minio:replication::one:dest", "arn:minio:replication::two:dest");
-    set_config(&server, "multi", rules_xml(&[("Enabled", first, 1), ("Enabled", second, 2)])).await;
-    set_config(&server, "off", rules_xml(&[("Disabled", first, 1)])).await;
+    set_config(&server, "multi", rules_xml("", &[("Enabled", first, 1), ("Enabled", second, 2)])).await;
+    set_config(&server, "off", rules_xml("", &[("Disabled", first, 1)])).await;
     let several = server.put("/api/v1/buckets/multi/replication/reset", "").await;
     assert_eq!(several.status, 400, "{}", several.text());
     assert!(several.text().contains("ARN should be specified for replication reset"), "{}", several.text());

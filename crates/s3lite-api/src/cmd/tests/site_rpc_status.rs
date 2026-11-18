@@ -1,10 +1,10 @@
 //! The status a failed site RPC call answers with, by the class of the admin API error behind it, and the DevNull stream of the
 //! network test of the sites that ends the way a peer ends it: with its data, or by going away early or late.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::api_v1::status_of;
+use crate::cmd::api_v1::{SiteRpc, document, status_of};
 use crate::cmd::*;
 use futures::StreamExt;
-use s3lite_sitepb::pb;
+use s3lite_sitepb::{SiteBackend, pb};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tonic::Code;
@@ -56,5 +56,37 @@ async fn a_dev_null_stream_is_counted_and_ends_with_its_peer_early_or_late() {
         let abandoned = tokio::time::timeout(wait, rpc.dev_null(endless)).await;
         assert!(abandoned.is_err(), "the call of an endless stream does not end by itself");
         until_no_call_is_open(&server).await;
+    }
+}
+
+#[test]
+fn a_document_that_cannot_be_encoded_fails_the_call() {
+    let encoded = serde_json::to_vec(&Unencodable);
+    let status = document(encoded).expect_err("the value has no JSON form");
+    assert_eq!(status.code(), Code::Internal);
+    assert!(status.message().contains("no JSON form"), "{}", status.message());
+    assert_eq!(document(serde_json::to_vec(&serde_json::json!({"a": 1}))).expect("a document").json.as_ref(), br#"{"a":1}"#);
+}
+
+/// A value that cannot be encoded as JSON.
+struct Unencodable;
+
+impl serde::Serialize for Unencodable {
+    fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("this value has no JSON form"))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_that_has_no_object_layer_yet_answers_that_it_is_unavailable() {
+    let server = TestServer::start("site-rpc-no-layer").await;
+    let rpc = SiteRpc { app: server.app };
+    let saved = server.app.infra.objects.write().take();
+    let meta = rpc.meta_info(pb::MetaInfoRequest::default()).await.expect_err("no object layer");
+    let removal = rpc.remove_peer(pb::RemoveRequest::default()).await.expect_err("no object layer");
+    let bucket = rpc.bucket_op(pb::BucketOpRequest::default()).await.expect_err("no object layer");
+    *server.app.infra.objects.write() = saved;
+    for status in [meta, removal, bucket] {
+        assert_eq!((status.code(), status.message()), (Code::Unavailable, "the server is not initialized"));
     }
 }

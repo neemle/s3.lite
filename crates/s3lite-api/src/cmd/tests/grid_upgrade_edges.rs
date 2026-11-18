@@ -11,7 +11,11 @@ const PATH: &str = "/minio/grid/test";
 
 /// The reply of the route to a request that came through the server loop (it has the facts of the connection) or not.
 async fn upgrade_reply(handler: grid::HttpHandlerFunc, with_connection: bool) -> (u16, Vec<(String, String)>) {
-    let mut request = http::Request::builder().method("GET").uri(PATH).body(Body::empty()).unwrap();
+    let request = http::Request::builder().method("GET").uri(PATH).body(Body::empty()).unwrap();
+    upgrade_reply_to(handler, request, with_connection).await
+}
+
+async fn upgrade_reply_to(handler: grid::HttpHandlerFunc, mut request: http::Request<Body>, with_connection: bool) -> (u16, Vec<(String, String)>) {
     if with_connection {
         request.extensions_mut().insert(xhttp::ConnMeta::detached());
     }
@@ -52,4 +56,54 @@ async fn the_switch_of_the_protocol_is_answered_once_whatever_the_grid_says_afte
 async fn a_grid_that_fails_before_it_answers_is_an_internal_error() {
     let handler: grid::HttpHandlerFunc = std::sync::Arc::new(|_| Box::pin(async { panic!("the grid failed") }));
     assert_eq!(upgrade_reply(handler, true).await.0, 500);
+}
+
+/// Waits until the slot holds a value.
+async fn until_set<T: Clone>(slot: &std::sync::Arc<parking_lot::Mutex<Option<T>>>) -> T {
+    for _ in 0..200 {
+        if let Some(value) = slot.lock().clone() {
+            return value;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("the grid did not get to the end of its handshake");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_is_gone_before_the_switch_completes_ends_the_handshake_with_that_reason() {
+    let outcome = std::sync::Arc::new(parking_lot::Mutex::new(None));
+    let recorded = outcome.clone();
+    let handler: grid::HttpHandlerFunc = std::sync::Arc::new(move |request: grid::HttpRequest| {
+        let recorded = recorded.clone();
+        Box::pin(async move {
+            let switch = request.upgrade.lock().take().expect("the request can be switched");
+            // the request is answered by now: nobody hands the connection over any more
+            let connection = switch(Vec::new()).await;
+            *recorded.lock() = Some(connection.err().map(|error| error.to_string()));
+            grid::HttpResponse::status(500)
+        })
+    });
+    let (status, _) = upgrade_reply(handler, true).await;
+    assert_eq!(status, 101);
+    let reason = until_set(&outcome).await;
+    assert_eq!(reason.as_deref(), Some("http: connection closed before the upgrade completed"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_headers_of_a_request_reach_the_grid_in_the_spelling_of_go_with_repeated_ones_joined() {
+    let seen = std::sync::Arc::new(parking_lot::Mutex::new(None));
+    let recorded = seen.clone();
+    let handler: grid::HttpHandlerFunc = std::sync::Arc::new(move |request: grid::HttpRequest| {
+        let recorded = recorded.clone();
+        Box::pin(async move {
+            *recorded.lock() = Some(request.header);
+            grid::HttpResponse::status(403)
+        })
+    });
+    let request = http::Request::builder().method("GET").uri(PATH).header("sec-websocket-key", "key").header("x-repeated", "first").header("x-repeated", "second").body(Body::empty()).unwrap();
+    let (status, _) = upgrade_reply_to(handler, request, true).await;
+    assert_eq!(status, 403);
+    let header = until_set(&seen).await;
+    assert_eq!(header.get("Sec-Websocket-Key").map(String::as_str), Some("key"));
+    assert_eq!(header.get("X-Repeated").map(String::as_str), Some("first, second"));
 }

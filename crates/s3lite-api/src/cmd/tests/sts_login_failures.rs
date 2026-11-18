@@ -1,7 +1,7 @@
 //! What the logins of the STS API answer when their request, their role or the server fails them: forms that do not parse or whose
 //! version or action is not the route's, roles whose policy is not defined or denies the login, an authorization plugin that
 //! decides instead of the policies, and a server that cannot sign or store the credentials.
-use super::identity_world::{FORM, lose_two_drives};
+use super::identity_world::{FORM, Who, lose_two_drives, plant_unreadable_document, start_with_users};
 use super::server::{Reply, TestServer};
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
@@ -13,6 +13,7 @@ use serde_json::json;
 const CLIENT_ID: &str = "claim-client";
 const ROLE_CLIENT_ID: &str = "role-client";
 const GHOST_CLIENT_ID: &str = "ghost-client";
+const BROKEN_CLIENT_ID: &str = "broken-client";
 const DENY_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":["sts:AssumeRoleWithWebIdentity"],"Resource":["*"]}]}"#;
 
 fn error_code(reply: &Reply) -> String {
@@ -54,6 +55,7 @@ impl Identities {
             format!("identity_openid config_url={url} client_id={CLIENT_ID} client_secret=secret claim_name=policy user_id_claim=sub"),
             format!("identity_openid:corp config_url={url} client_id={ROLE_CLIENT_ID} client_secret=secret role_policy=readwrite"),
             format!("identity_openid:ghost config_url={url} client_id={GHOST_CLIENT_ID} client_secret=secret role_policy=nosuchpolicy"),
+            format!("identity_openid:broken config_url={url} client_id={BROKEN_CLIENT_ID} client_secret=secret role_policy=brokenpolicy"),
             ldap_line(&self.directory),
         ]
     }
@@ -248,4 +250,63 @@ async fn a_certificate_login_needs_the_iam_and_its_credentials_can_fail() {
     let not_started = login().await;
     assert_eq!((not_started.status, error_code(&not_started).as_str()), (503, "STSIAMNotInitialized"), "{}", not_started.text());
     *server.app.iam.iam_sys.store.write() = saved;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_whose_policy_documents_or_expiry_cannot_be_used_fails_with_an_internal_error() {
+    let identities = Identities::start();
+    let server = TestServer::start_configured("sts-unusable", &identities.lines()).await;
+    plant_unreadable_document(&server, "policies/ghostpolicy/policy.json");
+    plant_unreadable_document(&server, "policies/brokenpolicy/policy.json");
+    let unreadable_claim = web_identity(&server, &identities.claim_token("ghostpolicy"), "").await;
+    assert_eq!((unreadable_claim.status, error_code(&unreadable_claim).as_str()), (500, "InternalError"), "{}", unreadable_claim.text());
+    assert!(error_message(&unreadable_claim).contains("ghostpolicy"), "{}", unreadable_claim.text());
+    let broken_arn = role_arn(&server, "broken").await;
+    let broken_token = identities.idp.token(claims(&identities.idp, BROKEN_CLIENT_ID, json!({})));
+    let unreadable_role = web_identity(&server, &broken_token, &format!("&RoleArn={broken_arn}")).await;
+    assert_eq!((unreadable_role.status, error_code(&unreadable_role).as_str()), (500, "InternalError"), "{}", unreadable_role.text());
+    assert!(error_message(&unreadable_role).contains("brokenpolicy"), "{}", unreadable_role.text());
+    // a token that never expires in any calendar the server knows
+    let endless = identities.idp.token(claims(&identities.idp, CLIENT_ID, json!({"policy": "readwrite", "exp": 9_000_000_000_000_000_i64})));
+    let beyond_the_calendar = web_identity(&server, &endless, "").await;
+    assert_eq!((beyond_the_calendar.status, error_code(&beyond_the_calendar).as_str()), (500, "InternalError"), "{}", beyond_the_calendar.text());
+    assert!(error_message(&beyond_the_calendar).contains("invalid token expiry"), "{}", beyond_the_calendar.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ldap_login_is_refused_for_a_session_policy_a_duration_or_a_policy_mapping_that_cannot_be_used() {
+    let identities = Identities::start();
+    let plugin = allowing_plugin();
+    let mut lines = identities.lines();
+    lines.push(format!("policy_plugin url={}", plugin.base()));
+    let server = TestServer::start_configured("sts-ldap-unusable", &lines).await;
+    let form = "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=alice&LDAPPassword=alicepw";
+    let bad_policy = server.send_unsigned_sts(&format!("{form}&Policy=%7Bnot-json")).await;
+    assert_eq!((bad_policy.status, error_code(&bad_policy).as_str()), (400, "InvalidParameterValue"), "{}", bad_policy.text());
+    let bad_duration = server.send_unsigned_sts(&format!("{form}&DurationSeconds=5")).await;
+    assert_eq!((bad_duration.status, error_code(&bad_duration).as_str()), (400, "InvalidParameterValue"), "{}", bad_duration.text());
+    plant_unreadable_document(&server, "policydb/sts-users/uid=alice,ou=people,dc=example,dc=org.json");
+    let unreadable_mapping = server.send_unsigned_sts(form).await;
+    assert_eq!((unreadable_mapping.status, error_code(&unreadable_mapping).as_str()), (500, "InternalError"), "{}", unreadable_mapping.text());
+}
+
+async fn assume_role_as(server: &TestServer, who: &Who, form: String) -> Reply {
+    server.send_sts(server.call("POST", "/").body(form).with_session_token(&who.access_key, &who.secret_key, &who.session_token).for_service("sts", FORM)).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_assume_role_call_is_refused_for_a_body_a_form_or_a_user_that_cannot_be_read() {
+    let server = start_with_users("sts-assume-unusable").await;
+    let (root, alice, bob) = (Who::root(), Who::user("alice"), Who::user("bob"));
+    let too_large = assume_role_as(&server, &root, "x".repeat((10 << 20) + 1)).await;
+    assert_eq!((too_large.status, error_code(&too_large).as_str()), (400, "InvalidParameterValue"), "{}", error_message(&too_large));
+    let malformed = assume_role_as(&server, &root, "Action=AssumeRole&Version=2011-06-15&bad=%zz".to_string()).await;
+    assert_eq!((malformed.status, error_code(&malformed).as_str()), (400, "InvalidParameterValue"), "{}", malformed.text());
+    let form = "Action=AssumeRole&Version=2011-06-15".to_string();
+    plant_unreadable_document(&server, "policydb/users/bob.json");
+    let unreadable_mapping = assume_role_as(&server, &bob, form.clone()).await;
+    assert_eq!((unreadable_mapping.status, error_code(&unreadable_mapping).as_str()), (400, "InvalidParameterValue"), "{}", unreadable_mapping.text());
+    plant_unreadable_document(&server, "users/alice/identity.json");
+    let unreadable_revision = assume_role_as(&server, &alice, form).await;
+    assert_eq!((unreadable_revision.status, error_code(&unreadable_revision).as_str()), (500, "InternalError"), "{}", unreadable_revision.text());
 }

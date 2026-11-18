@@ -64,7 +64,8 @@ impl AdminAPIHandlers {
     // SiteReplicationInfo - GET /api/v1/site-replication
     pub async fn site_replication_info(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::SITE_REPLICATION_INFO_ACTION).await?;
-        let info = self.app.repl.site_replication_sys.get_cluster_info().await.map_err(|error| call.fail_err(&error))?;
+        // The call has no failing path: a site that is no member answers with the info of no sites.
+        let info = self.app.repl.site_replication_sys.get_cluster_info().await.unwrap_or_default();
         call.ok_json(&info)
     }
 

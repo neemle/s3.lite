@@ -28,3 +28,22 @@ async fn the_status_of_a_pair_that_replicates_the_ilm_expiry_rules_reports_their
     let without = first.put("/api/v1/site-replication/edit?disableILMExpiryReplication=true", "{}").await;
     assert_eq!(without.status, 200, "{}", without.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_that_is_no_member_refuses_to_remove_a_peer() {
+    let server = TestServer::start("site-remove-alone").await;
+    let removed = server.send(server.call("DELETE", "/api/v1/site-replication").body(serde_json::json!({"requestingDepID": "unknown", "sites": ["beta"]}).to_string())).await;
+    assert_eq!(removed.status, 400, "{}", removed.text());
+    assert!(removed.text().contains("not enabled"), "{}", removed.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_status_of_a_pair_whose_peer_is_gone_is_an_error() {
+    let first = TestServer::start_listening("site-status-gone-first").await;
+    let second = TestServer::start_listening("site-status-gone-second").await;
+    let joined = first.put("/api/v1/site-replication", serde_json::json!([site("alpha", &first), site("beta", &second)]).to_string()).await;
+    assert_eq!(joined.status, 200, "{}", joined.text());
+    drop(second);
+    let status = first.get("/api/v1/site-replication/status").await;
+    assert_eq!(status.status / 100, 5, "{}", status.text());
+}
