@@ -11,6 +11,7 @@ mod client_put;
 mod client_retry;
 mod client_transport;
 mod common;
+mod credentials_cache;
 mod credentials_iam;
 mod fake;
 mod memstore;
