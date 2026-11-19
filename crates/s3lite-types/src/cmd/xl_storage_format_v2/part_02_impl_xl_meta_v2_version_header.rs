@@ -187,9 +187,9 @@ impl XlMetaV2Version {
         let j = self;
         // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
         let mut file_info = if j.type_ == OBJECT_TYPE {
-            j.object_v2.as_ref().unwrap().to_file_info(volume, path, all_parts)?
+            j.object_v2.as_ref().unwrap().to_file_info(volume, path, all_parts)
         } else if j.type_ == DELETE_TYPE {
-            j.delete_marker.as_ref().unwrap().to_file_info(volume, path)?
+            j.delete_marker.as_ref().unwrap().to_file_info(volume, path)
         } else if j.type_ == LEGACY_TYPE {
             j.object_v1.as_ref().unwrap().to_file_info(volume, path)?
         } else {
@@ -204,7 +204,7 @@ pub(crate) const XL_HEADER_VERSION: u8 = 3;
 pub const XL_META_VERSION: u8 = 3;
 
 impl XlMetaV2DeleteMarker {
-    pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str) -> FileInfo {
         let j = self;
         let mut version_id = String::new();
         let uv = [0u8; 16];
@@ -236,7 +236,7 @@ impl XlMetaV2DeleteMarker {
             file_info.transition_version_id = sys_string(&j.meta_sys, META_TIER_VERSION_ID.as_str());
         }
 
-        Ok(file_info)
+        file_info
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.

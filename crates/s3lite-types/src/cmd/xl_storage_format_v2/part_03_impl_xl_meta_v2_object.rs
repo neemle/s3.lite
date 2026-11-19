@@ -64,7 +64,7 @@ impl XlMetaV2Object {
         temporary
     }
 
-    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> FileInfo {
         let j = self;
         let mut version_id = String::new();
         let uv = [0u8; 16];
@@ -99,7 +99,7 @@ impl XlMetaV2Object {
         j.fill_erasure(&mut file_info);
         file_info.data_dir = uuid_string(j.data_dir);
         j.fill_transition(&mut file_info);
-        Ok(file_info)
+        file_info
     }
 
     fn fill_parts(&self, file_info: &mut FileInfo) {

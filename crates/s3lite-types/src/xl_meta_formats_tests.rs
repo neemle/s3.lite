@@ -360,3 +360,17 @@ fn a_version_header_that_is_decoded_again_loses_the_state_of_the_first_decode_in
     reused.unmarshal_v(XL_META_VERSION, &second.encode_msg(Vec::new())).unwrap();
     assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty(), "nothing to clear");
 }
+
+#[test]
+fn a_checksum_of_json_that_is_not_one_is_refused() {
+    assert!(serde_json::from_str::<ChecksumInfo>("{}").is_err());
+    assert!(serde_json::from_str::<ChecksumInfo>("[1]").is_err());
+}
+
+#[test]
+fn a_marker_type_with_no_marker_is_left_alone_by_the_timestamp_repair() {
+    let hollow = XlMetaV2Version { type_: DELETE_TYPE, ..Default::default() };
+    let mut decoded = XlMetaV2Version::default();
+    decoded.unmarshal_v(1, &hollow.encode_msg(Vec::new())).unwrap();
+    assert!(decoded.delete_marker.is_none());
+}

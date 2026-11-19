@@ -201,3 +201,12 @@ fn counting_votes_chooses_the_most_frequent_header_of_a_version() {
         assert_eq!((latest.header, count), (winner, 1), "{first:?} against {second:?}");
     }
 }
+
+#[test]
+fn layouts_that_differ_in_the_data_blocks_alone_are_different_layouts() {
+    let (wide, wider) = (with_ec(header(0, 5, 1), 2, 2), with_ec(header(0, 5, 1), 2, 3));
+    let streams = [stream(&[wide]), stream(&[wider])];
+    assert!(!single_null_version_streams(&streams, false));
+    assert!(single_null_version_streams(&streams, true));
+    assert!(merged(2, false, 0, &streams).is_empty());
+}

@@ -216,8 +216,13 @@ impl ChecksumInfo {
 
     /// UnmarshalJSON - custom checksum info unmarshaller
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let checksum_info = self;
         let info: ChecksumInfoJSON = serde_json::from_slice(data)?;
+        self.set_from_json(info)
+    }
+
+    /// The checksum that its JSON form describes.
+    fn set_from_json(&mut self, info: ChecksumInfoJSON) -> Result<()> {
+        let checksum_info = self;
         let sum = hex::decode(&info.hash)?;
         checksum_info.algorithm = bitrot_algorithm_from_string(&info.algorithm);
         checksum_info.hash = sum;
@@ -254,8 +259,7 @@ impl<'de> Deserialize<'de> for ChecksumInfo {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let info = ChecksumInfoJSON::deserialize(deserializer)?;
         let mut checksum_info = ChecksumInfo::default();
-        let data = serde_json::to_vec(&info).map_err(serde::de::Error::custom)?;
-        checksum_info.unmarshal_json(&data).map_err(|error| serde::de::Error::custom(error.to_string()))?;
+        checksum_info.set_from_json(info).map_err(|error| serde::de::Error::custom(error.to_string()))?;
         Ok(checksum_info)
     }
 }

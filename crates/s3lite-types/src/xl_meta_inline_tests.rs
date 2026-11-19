@@ -218,3 +218,17 @@ fn many_keys_are_removed_from_few_entries() {
     assert!(data.remove(&["a", "c", "x", "y", "z", "w"]));
     assert_eq!(data.list().0, ["b"]);
 }
+
+#[test]
+fn a_cut_inside_a_key_is_found_by_every_reader_of_the_entries() {
+    let mut data = data_of(&[("the-first-key-of-the-data", &[1, 1, 1]), ("the-second-key-of-the-data", &[2, 2, 2])]);
+    let cut_at = data.len() - 3 - 5 - 8;
+    data.truncate(cut_at);
+    assert!(data.validate().is_err());
+    assert!(data.find("the-second-key-of-the-data").is_none());
+    let (keys, result) = data.list();
+    assert_eq!(keys, ["the-first-key-of-the-data"]);
+    assert!(result.is_err());
+    data.repair();
+    assert_eq!(data.list().0, ["the-first-key-of-the-data"]);
+}

@@ -464,21 +464,10 @@ fn a_free_version_is_skipped_by_the_latest_request_and_found_by_its_id_or_when_n
     assert!(is(&undecodable.to_file_info_for(&wanting_free).unwrap_err(), &StorageError::FileNotFound));
 }
 
-fn legacy_object_for_dirs() -> XlMetaV1Object {
-    XlMetaV1Object {
-        version: "1.0.1".into(),
-        format: "xl".into(),
-        stat: StatInfo { size: 1, mod_time: Timestamp::from_secs_nanos(500, 0), ..Default::default() },
-        erasure: ErasureInfo { algorithm: "ReedSolomon".into(), data_blocks: 2, parity_blocks: 2, block_size: 1 << 20, distribution: vec![1, 2, 3, 4], ..Default::default() },
-        data_dir: "legacy".into(),
-        ..Default::default()
-    }
-}
-
 #[test]
 fn the_data_directories_and_inline_keys_of_every_version_are_listed() {
     let mut legacy = XlMetaV2::default();
-    legacy.load_or_convert(&serde_json::to_vec(&legacy_object_for_dirs()).unwrap()).unwrap();
+    legacy.load_or_convert(&serde_json::to_vec(&legacy_object()).unwrap()).unwrap();
     assert_eq!(legacy.get_data_dirs().unwrap(), ["legacy"]);
 
     let mut broken_object = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
@@ -574,4 +563,25 @@ fn a_marker_that_carries_state_is_updated_and_a_completed_purge_removes_it() {
     let finished = FileInfo { mark_deleted: true, ..with_purge(delete_marker_request(MARKER_VERSION), &replication::VERSION_PURGE_COMPLETE) };
     completed.delete_version(finished).unwrap();
     assert!(completed.versions.is_empty());
+}
+
+#[test]
+fn the_latest_free_version_is_the_one_a_last_resort_read_returns() {
+    let mut meta = with_free_version();
+    let second_free = "77777777-7777-4777-8777-777777777777";
+    meta.add_version(transitioned(MARKER_VERSION, FIRST_DIR, 500)).unwrap();
+    let mut change = FileInfo { version_id: MARKER_VERSION.into(), ..Default::default() };
+    change.set_tier_free_version_id(second_free);
+    meta.add_free_version(change).unwrap();
+    meta.versions.retain(|version| version.header.free_version());
+    assert_eq!(meta.versions.len(), 2);
+    let wanting_free = FileInfoRequest { incl_free_vers: true, ..request("") };
+    assert_eq!(meta.to_file_info_for(&wanting_free).unwrap().version_id, FREE_VERSION_ID, "the newest of them");
+}
+
+#[test]
+fn a_version_of_an_unknown_type_adds_no_data_directory() {
+    let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    meta.versions[0].header.type_ = VersionType(9);
+    assert!(meta.get_data_dirs().unwrap().is_empty());
 }

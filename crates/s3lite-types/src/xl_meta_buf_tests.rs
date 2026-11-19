@@ -4,7 +4,6 @@ use crate::cmd::*;
 use crate::reloc::erasure::TIME_SENTINEL1970;
 use crate::xl_meta_fixtures_tests::*;
 use s3lite_time::Timestamp;
-use std::io::Read;
 
 const SECOND: i64 = 1_000_000_000;
 
@@ -231,25 +230,6 @@ fn the_hash_of_a_map_does_not_depend_on_its_order() {
     let hash_bytes = |entries: &[(String, Vec<u8>)]| hash_deterministic_bytes(entries.iter().map(|(name, value)| (name, value)));
     assert_eq!(hash_bytes(&bytes), hash_bytes(&swapped));
     assert_ne!(hash_bytes(&bytes), hash_bytes(&bytes[..1]));
-}
-
-struct Faulty<'a> {
-    data: &'a [u8],
-    fail_after: usize,
-    position: usize,
-}
-
-impl Read for Faulty<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        if self.position >= self.fail_after {
-            return Err(std::io::Error::other("the drive failed"));
-        }
-        let end = (self.position + buffer.len()).min(self.data.len()).min(self.fail_after);
-        let count = end - self.position;
-        buffer[..count].copy_from_slice(&self.data[self.position..end]);
-        self.position = end;
-        Ok(count)
-    }
 }
 
 fn metadata_only(meta: &XlMetaV2) -> Vec<u8> {

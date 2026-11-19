@@ -1,12 +1,58 @@
 //! The msgp codecs of the xl.meta types: every codec encodes, decodes to the same bytes, leaves what follows its value,
 //! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
 use crate::cmd::*;
-use crate::codec_check_tests::codec;
+use crate::codec_check_tests::{check_codec, Encoded};
 use crate::xl_meta_fixtures_tests::*;
 use indexmap::IndexMap;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
+
+/// For a map codec: every field of the encoding cut anywhere, a key that is not text and an unknown field with a cut value are
+/// refused, however deep the decoder is in the field when it fails.
+fn check_field_cuts<T: Default>(name: &str, bytes: &[u8], unmarshal: impl for<'a> Fn(&mut T, &'a [u8]) -> anyhow::Result<&'a [u8]>) {
+    let (count, mut rest) = msgp::read_map_header_bytes(bytes).unwrap();
+    for _ in 0..count {
+        let (field, after_key) = msgp::read_map_key_zc(rest).unwrap();
+        let key_bytes = &rest[..rest.len() - after_key.len()];
+        let after_value = msgp::skip(after_key).unwrap();
+        let value = &after_key[..after_key.len() - after_value.len()];
+        for cut in 0..value.len() {
+            let mut crafted = msgp::append_map_header(Vec::new(), 1);
+            crafted.extend_from_slice(key_bytes);
+            crafted.extend_from_slice(&value[..cut]);
+            assert!(unmarshal(&mut T::default(), &crafted).is_err(), "{name}: the field {} cut after {cut} bytes", String::from_utf8_lossy(field));
+        }
+        rest = after_value;
+    }
+    let mut number_as_key = msgp::append_map_header(Vec::new(), 1);
+    number_as_key.extend_from_slice(&[1, 1]);
+    assert!(unmarshal(&mut T::default(), &number_as_key).is_err(), "{name}: a key that is no text");
+    let mut cut_unknown = msgp::append_map_header(Vec::new(), 1);
+    cut_unknown = msgp::append_string(cut_unknown, "zz");
+    cut_unknown.push(0xde);
+    assert!(unmarshal(&mut T::default(), &cut_unknown).is_err(), "{name}: an unknown field with a cut value");
+}
+
+/// The codec test of a type that is a msgp map.
+macro_rules! codec {
+    ($test:ident, $type:ty, $sample:expr) => {
+        #[test]
+        fn $test() {
+            let sample: $type = $sample;
+            check_codec(
+                stringify!($type),
+                &sample,
+                |value: &$type, bytes| value.marshal_msg(bytes).into_result(),
+                |value: &mut $type, bytes| value.unmarshal_msg(bytes),
+            );
+            let bytes = sample.marshal_msg(Vec::new()).into_result().unwrap();
+            if bytes[0] & 0xf0 == 0x80 || bytes[0] == 0xde {
+                check_field_cuts::<$type>(stringify!($type), &bytes, |value, bytes| value.unmarshal_msg(bytes));
+            }
+        }
+    };
+}
 
 fn sys(entries: &[(&str, &[u8])]) -> msgp::Nilable<IndexMap<String, Vec<u8>>> {
     msgp::Nilable::new(entries.iter().map(|(name, value)| (name.to_string(), value.to_vec())).collect())
@@ -20,16 +66,16 @@ fn full_object() -> XlMetaV2Object {
         erasure_m: 2,
         erasure_n: 2,
         erasure_block_size: 1 << 20,
-        erasure_index: 3,
-        erasure_dist: vec![1, 2, 3, 4],
+        erasure_index: 300,
+        erasure_dist: vec![200, 201, 202, 203],
         bitrot_checksum_algo: HIGHWAY_HASH,
-        part_numbers: vec![1, 2],
-        part_e_tags: msgp::Nilable::new(vec!["etag-1".to_string(), "etag-2".to_string()]),
-        part_sizes: vec![6, 4],
-        part_actual_sizes: msgp::Nilable::new(vec![6, 4]),
-        part_indices: msgp::Nilable::new(vec![vec![7], Vec::new()]),
-        size: 10,
-        mod_time: 1_000,
+        part_numbers: vec![300, 301],
+        part_e_tags: msgp::Nilable::new(vec!["etag-of-the-first-part-with-some-length".to_string(), "etag-of-the-second-part".to_string()]),
+        part_sizes: vec![70_000, 70_001],
+        part_actual_sizes: msgp::Nilable::new(vec![70_000, 70_001]),
+        part_indices: msgp::Nilable::new(vec![vec![7, 8, 9], Vec::new()]),
+        size: 140_001,
+        mod_time: 1 << 40,
         meta_sys: sys(&[("k", b"v"), ("n", b"")]),
         meta_user: msgp::Nilable::new(IndexMap::from([("content-type".to_string(), "text/plain".to_string())])),
     }
@@ -52,16 +98,16 @@ fn marker_of(meta_sys: msgp::Nilable<IndexMap<String, Vec<u8>>>) -> XlMetaV2Dele
 
 fn legacy() -> XlMetaV1Object {
     XlMetaV1Object {
-        version: "1.0.1".into(),
+        version: "1.0.1-with-more-text".into(),
         format: "xl".into(),
-        stat: StatInfo { size: 10, mod_time: Timestamp::from_secs_nanos(500, 7), name: "object".into(), dir: true, mode: 0o644 },
+        stat: StatInfo { size: 70_000, mod_time: Timestamp::from_secs_nanos(500, 7), name: "object".into(), dir: true, mode: 0o644 },
         erasure: ErasureInfo {
             algorithm: "ReedSolomon".into(),
-            data_blocks: 2,
-            parity_blocks: 2,
+            data_blocks: 200,
+            parity_blocks: 100,
             block_size: 1 << 20,
             index: 1,
-            distribution: vec![1, 2, 3, 4],
+            distribution: vec![200, 201, 202, 203],
             checksums: vec![ChecksumInfo { part_number: 1, algorithm: HIGHWAY_HASH256_S, hash: vec![1, 2] }],
         },
         srv: XlMetaV1ObjectSrv { release: "release".into() },
@@ -74,10 +120,10 @@ fn legacy() -> XlMetaV1Object {
 
 fn part_with_everything() -> ObjectPartInfo {
     ObjectPartInfo {
-        e_tag: "etag".into(),
-        number: 1,
-        size: 9,
-        actual_size: 9,
+        e_tag: "etag-of-the-part-with-some-length".into(),
+        number: 300,
+        size: 70_000,
+        actual_size: 70_001,
         mod_time: Timestamp::from_secs_nanos(400, 3),
         index: vec![5],
         checksums: Some(HashMap::from([("CRC32".to_string(), "abc".to_string())])),

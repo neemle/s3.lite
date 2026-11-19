@@ -12,26 +12,6 @@ fn is(error: &anyhow::Error, wanted: &StorageError) -> bool {
     s3lite_errkit::has(error, wanted)
 }
 
-fn legacy_object_for_tests() -> XlMetaV1Object {
-    XlMetaV1Object {
-        version: "1.0.1".into(),
-        format: "xl".into(),
-        stat: StatInfo { size: 10, mod_time: Timestamp::from_secs_nanos(500, 0), ..Default::default() },
-        erasure: ErasureInfo {
-            algorithm: "ReedSolomon".into(),
-            data_blocks: 2,
-            parity_blocks: 2,
-            block_size: 1 << 20,
-            index: 1,
-            distribution: vec![1, 2, 3, 4],
-            checksums: Vec::new(),
-        },
-        parts: vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, ..Default::default() }],
-        data_dir: "legacy".into(),
-        ..Default::default()
-    }
-}
-
 #[test]
 fn versions_are_kept_newest_first_whatever_the_order_they_arrive_in() {
     let meta = meta_of([
@@ -79,7 +59,7 @@ fn a_version_that_cannot_be_stored_is_refused() {
 #[test]
 fn a_legacy_object_from_before_1970_is_added_at_the_end() {
     let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    let mut legacy = legacy_object_for_tests();
+    let mut legacy = legacy_object();
     legacy.stat.mod_time = Timestamp::from_secs_nanos(-100, 0);
     meta.add_legacy(legacy).unwrap();
     assert_eq!(ids(&meta), [FIRST_VERSION, "null"]);
@@ -88,11 +68,11 @@ fn a_legacy_object_from_before_1970_is_added_at_the_end() {
 #[test]
 fn a_legacy_object_is_added_once_as_the_null_version() {
     let mut meta = XlMetaV2::default();
-    meta.add_legacy(legacy_object_for_tests()).unwrap();
+    meta.add_legacy(legacy_object()).unwrap();
     let file_info = meta.to_file_info_for(&request("")).unwrap();
     assert!(file_info.xlv1);
     assert_eq!(file_info.version_id, "null");
-    let broken = XlMetaV1Object { format: String::new(), ..legacy_object_for_tests() };
+    let broken = XlMetaV1Object { format: String::new(), ..legacy_object() };
     let error = XlMetaV2::default().add_legacy(broken).unwrap_err();
     assert!(is(&error, &StorageError::FileCorrupt), "{error:#}");
 
@@ -217,13 +197,6 @@ fn corrupt_inline_data_is_not_written() {
     meta.data = XlMetaInlineData(vec![9, 9]);
     let error = meta.append_to(Vec::new()).unwrap_err();
     assert!(error.to_string().contains("unknown version"), "{error:#}");
-}
-
-fn file_around(payload: &[u8]) -> Vec<u8> {
-    let mut file = XL_HEADER.to_vec();
-    file.extend_from_slice(&XL_VERSION_CURRENT[..]);
-    file = msgp::append_bytes(file, payload);
-    msgp::append_uint32(file, xxhash_rust::xxh64::xxh64(payload, 0) as u32)
 }
 
 fn counts(header_version: u8, meta_version: u8, versions: i64) -> Vec<u8> {
@@ -375,7 +348,7 @@ fn a_version_without_what_its_type_needs_is_a_corrupt_file_and_not_a_panic() {
 
 #[test]
 fn an_xl_json_converts_to_a_single_legacy_version() {
-    let json = serde_json::to_vec(&legacy_object_for_tests()).unwrap();
+    let json = serde_json::to_vec(&legacy_object()).unwrap();
     let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
     meta.data.replace(FIRST_VERSION, &[1]);
     meta.load_or_convert(&json).unwrap();
@@ -386,7 +359,7 @@ fn an_xl_json_converts_to_a_single_legacy_version() {
 
     let error = XlMetaV2::default().load_or_convert(b"{ not json").unwrap_err();
     assert!(is(&error, &StorageError::FileCorrupt), "{error:#}");
-    let invalid = serde_json::to_vec(&XlMetaV1Object { format: String::new(), ..legacy_object_for_tests() }).unwrap();
+    let invalid = serde_json::to_vec(&XlMetaV1Object { format: String::new(), ..legacy_object() }).unwrap();
     assert!(is(&XlMetaV2::default().load_or_convert(&invalid).unwrap_err(), &StorageError::FileCorrupt));
     // An xl.meta is loaded as it is.
     let current = encoded(&meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]));

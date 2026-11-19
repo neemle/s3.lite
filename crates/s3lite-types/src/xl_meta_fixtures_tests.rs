@@ -158,3 +158,52 @@ pub(crate) fn indexed(meta: &XlMetaV2) -> (XlMetaBuf, XlMetaInlineData) {
     let (buffer, data) = is_indexed_meta_v2(&encoded(meta)).unwrap();
     (buffer.unwrap(), data)
 }
+
+/// A legacy (xl.json) object of 2 data and 2 parity blocks.
+pub(crate) fn legacy_object() -> XlMetaV1Object {
+    XlMetaV1Object {
+        version: "1.0.1".into(),
+        format: "xl".into(),
+        stat: StatInfo { size: 10, mod_time: Timestamp::from_secs_nanos(500, 0), ..Default::default() },
+        erasure: ErasureInfo {
+            algorithm: "ReedSolomon".into(),
+            data_blocks: 2,
+            parity_blocks: 2,
+            block_size: 1 << 20,
+            index: 1,
+            distribution: vec![1, 2, 3, 4],
+            checksums: Vec::new(),
+        },
+        parts: vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, ..Default::default() }],
+        data_dir: "legacy".into(),
+        ..Default::default()
+    }
+}
+
+/// The current layout around the metadata `payload`: header, file version, the metadata as a bin and its checksum.
+pub(crate) fn file_around(payload: &[u8]) -> Vec<u8> {
+    let mut file = XL_HEADER.to_vec();
+    file.extend_from_slice(&XL_VERSION_CURRENT[..]);
+    file = msgp::append_bytes(file, payload);
+    msgp::append_uint32(file, xxhash_rust::xxh64::xxh64(payload, 0) as u32)
+}
+
+/// A source that delivers `data` and then fails after `fail_after` bytes.
+pub(crate) struct Faulty<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) fail_after: usize,
+    pub(crate) position: usize,
+}
+
+impl std::io::Read for Faulty<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.position >= self.fail_after {
+            return Err(std::io::Error::other("the drive failed"));
+        }
+        let end = (self.position + buffer.len()).min(self.data.len()).min(self.fail_after);
+        let count = end - self.position;
+        buffer[..count].copy_from_slice(&self.data[self.position..end]);
+        self.position = end;
+        Ok(count)
+    }
+}
