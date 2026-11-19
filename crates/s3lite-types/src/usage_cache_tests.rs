@@ -825,3 +825,22 @@ codec!(data_usage_cache_busy, DataUsageCache, {
 });
 codec!(tier_stats_busy, TierStats, TierStats { total_size: 1 << 40, num_versions: -3, num_objects: 7 });
 codec!(all_tier_stats_busy, AllTierStats, AllTierStats { tiers: tiers("COLD", 1, 2, 3) });
+
+#[test]
+fn a_legacy_entry_whose_size_or_object_count_is_not_a_number_is_refused() {
+    let sizes = histogram(&[1], DATA_USAGE_BUCKET_LEN);
+    let none = string_array(&[]);
+    for version in [DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3] {
+        for broken in 0..2 {
+            let mut bytes = tuple_header(4);
+            for position in 0..2 {
+                bytes = if position == broken { msgp::append_nil(bytes) } else { msgp::append_int64(bytes, 5) };
+            }
+            bytes.extend(&sizes);
+            bytes.extend(&none);
+            let file = compressed(version, legacy_file("bucket", vec![("bucket", bytes)]));
+            let error = DataUsageCache::default().deserialize(&mut &file[..]).unwrap_err();
+            assert!(format!("{error:#}").contains(if broken == 0 { "Size" } else { "Objects" }), "version {version}: {error:#}");
+        }
+    }
+}

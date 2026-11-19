@@ -126,3 +126,13 @@ fn a_node_statistic_with_a_field_of_the_wrong_type_is_refused() {
     assert!(ReplQNodeStats::default().unmarshal_msg(&bytes).is_err());
     assert!(ReplicationQueueStats::default().unmarshal_msg(&bytes).is_err());
 }
+
+#[test]
+fn the_name_of_a_replication_metric_is_read_back_from_a_msgp_string() {
+    let bytes = r_metric_name_marshal_msg(&LARGE.to_string(), Vec::new()).unwrap();
+    let mut name = RMetricName::new();
+    assert!(r_metric_name_unmarshal_msg(&mut name, &bytes).unwrap().is_empty());
+    assert_eq!(name, LARGE);
+    let error = r_metric_name_unmarshal_msg(&mut name, &msgp::append_uint64(Vec::new(), 1)).unwrap_err();
+    assert!(format!("{error:#}").contains("RMetricName"), "{error:#}");
+}
