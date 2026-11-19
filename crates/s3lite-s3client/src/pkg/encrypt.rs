@@ -70,38 +70,14 @@ pub fn new_sse() -> ServerSide {
     ServerSide::S3
 }
 
-// KMS context accepted by NewSSEKMS (Go: interface{} marshalled to JSON).
-pub trait KMSContext {
-    fn into_context(self) -> Option<HashMap<String, String>>;
-}
-impl KMSContext for Option<HashMap<String, String>> {
-    fn into_context(self) -> Option<HashMap<String, String>> {
-        self
-    }
-}
-impl KMSContext for HashMap<String, String> {
-    fn into_context(self) -> Option<HashMap<String, String>> {
-        Some(self)
-    }
-}
-impl KMSContext for &HashMap<String, String> {
-    fn into_context(self) -> Option<HashMap<String, String>> {
-        Some(self.clone())
-    }
-}
-
 // NewSSEKMS returns a new server-side-encryption using SSE-KMS and the provided Key Id and context.
-pub fn new_ssekms<C: KMSContext>(key_id: &str, context: C) -> Result<ServerSide> {
-    let ctx = match context.into_context() {
-        None => None,
-        Some(context) => {
-            // Go marshals a map with sorted keys.
-            let sorted: std::collections::BTreeMap<String, String> = context.into_iter().collect();
-            let bytes = serde_json::to_vec(&sorted)?;
-            Some(base64::engine::general_purpose::STANDARD.encode(bytes))
-        }
-    };
-    Ok(ServerSide::Kms { key_id: key_id.to_string(), context: ctx })
+pub fn new_ssekms(key_id: &str, context: Option<HashMap<String, String>>) -> ServerSide {
+    // Go marshals a map with sorted keys.
+    let encoded = context.map(|context| {
+        let sorted: std::collections::BTreeMap<String, serde_json::Value> = context.into_iter().map(|(name, value)| (name, serde_json::Value::String(value))).collect();
+        base64::engine::general_purpose::STANDARD.encode(serde_json::Value::Object(sorted.into_iter().collect()).to_string())
+    });
+    ServerSide::Kms { key_id: key_id.to_string(), context: encoded }
 }
 
 // NewSSEC returns a new server-side-encryption using SSE-C and the provided key.

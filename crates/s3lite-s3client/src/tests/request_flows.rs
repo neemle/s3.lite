@@ -3,7 +3,8 @@ use super::common::*;
 use super::fake::{Fake, Resp};
 use crate::credentials::{self, Provider, Value};
 use crate::request::*;
-use crate::{ClientOptions, Options, URL};
+use crate::{ClientOptions, ObjectUpload, Options, PutObjectOptions, URL};
+use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 
@@ -112,4 +113,59 @@ async fn a_region_mismatch_moves_the_cached_region_and_retries_for_free() {
     let options = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() };
     let error = crate::new(&stubborn.host(), options).unwrap().get_object_tagging(&(), "bucket", "o", Default::default()).await.unwrap_err();
     assert_eq!(to_error_response(&error).code, "InvalidRegion");
+}
+
+/// Serves an `https` endpoint from the plain http fake: the scheme of every request is changed on its way out.
+struct Downgrade(Arc<dyn RoundTripper>);
+
+#[async_trait::async_trait]
+impl RoundTripper for Downgrade {
+    async fn round_trip_streaming(&self, mut request: http::Request<ReqBody>) -> anyhow::Result<http::Response<ReqBody>> {
+        let mut parts = request.uri().clone().into_parts();
+        parts.scheme = Some(http::uri::Scheme::HTTP);
+        *request.uri_mut() = http::Uri::from_parts(parts)?;
+        self.0.round_trip_streaming(request).await
+    }
+}
+
+fn secure_client(host: &str) -> crate::Client {
+    let transport: Arc<dyn RoundTripper> = Arc::new(Downgrade(Arc::new(reqwest::Client::new())));
+    let options = Options::<Option<Arc<dyn RoundTripper>>> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), secure: true, transport: Some(transport), ..Default::default() };
+    crate::new(host, options).unwrap()
+}
+
+#[tokio::test]
+async fn secure_clients_send_their_payloads_unsigned_and_unframed() {
+    let s3 = super::memstore::MemS3::start().await;
+    let c = secure_client(&s3.fake.host());
+    assert_eq!(c.endpoint_url().scheme, "https");
+    // a streamed upload is neither chunk signed nor hashed
+    c.put_object(&(), ObjectUpload::new("bucket", "streamed", rd(b"streamed".to_vec()), 8), PutObjectOptions::default()).await.unwrap();
+    let request = s3.fake.last();
+    assert_eq!((request.header("x-amz-content-sha256"), request.header("content-encoding")), (Some("UNSIGNED-PAYLOAD"), None));
+    assert_eq!(s3.get("bucket/streamed").unwrap(), b"streamed");
+    // a buffered body is unsigned too, an empty one is hashed
+    c.put_object(&(), ObjectUpload::new("bucket", "buffered", rd(b"buffered".to_vec()), 8), PutObjectOptions { send_content_md5: true, ..Default::default() }).await.unwrap();
+    assert_eq!(s3.fake.last().header("x-amz-content-sha256"), Some("UNSIGNED-PAYLOAD"));
+    assert!(c.stat_object(&(), "bucket", "buffered", Default::default()).await.is_ok());
+    assert_eq!(s3.fake.last().header("x-amz-content-sha256"), Some(crate::signer::EMPTY_SHA256));
+    let (info, error) = c.stat_object_partial(&(), "bucket", "buffered", Default::default()).await;
+    assert!(error.is_none() && info.size == 8);
+    assert_eq!(s3.fake.last().header("x-amz-content-sha256"), Some(crate::signer::EMPTY_SHA256));
+}
+
+#[tokio::test]
+async fn a_request_that_cannot_be_built_fails_through_the_transport_too() {
+    let c = secure_client("not a host");
+    assert!(c.bucket_exists(&(), "bucket").await.is_err());
+}
+
+#[tokio::test]
+async fn amazon_endpoints_without_a_region_in_their_name_look_the_region_up_once() {
+    // the name of the endpoint says no region (a load balancer name, or the general endpoint): the cache decides
+    for host in ["s3.amazonaws.com", "s3.elb.amazonaws.com"] {
+        let client = inner(host, |_| {});
+        client.bucket_loc.lock().insert("bucket".into(), "eu-north-1".into());
+        assert_eq!(client.bucket_region("bucket").await.unwrap(), "eu-north-1", "{host}");
+    }
 }

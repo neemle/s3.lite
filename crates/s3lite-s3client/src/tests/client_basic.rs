@@ -1,7 +1,7 @@
 //! Client construction, presigning, user agent, health check and process wide knobs.
 use super::common::*;
 use super::fake::{Fake, Resp};
-use crate::{Client, Options, to_error_response};
+use crate::{Options, to_error_response};
 
 #[test]
 fn endpoint_is_split_into_scheme_host_and_path_prefix() {
@@ -19,7 +19,6 @@ fn endpoint_is_split_into_scheme_host_and_path_prefix() {
     let opts = Options::<()> { region: "eu-west-1".into(), ..Default::default() };
     assert!(crate::new("example.com", &opts).is_ok());
     assert!(format!("{plain:?}").contains("example.com"));
-    assert!(Client::default().endpoint_url().host.is_empty());
 }
 
 #[test]

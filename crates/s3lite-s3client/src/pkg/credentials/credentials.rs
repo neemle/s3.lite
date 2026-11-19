@@ -36,7 +36,6 @@ pub struct Credentials {
 pub(super) struct CredInner {
     pub(super) provider: Box<dyn Provider>,
     pub(super) cached: Mutex<Option<Value>>,
-    pub(super) force_refresh: Mutex<bool>,
 }
 
 impl Default for Credentials {
@@ -57,7 +56,6 @@ pub fn new(provider: Box<dyn Provider>) -> Credentials {
         inner: Some(Arc::new(CredInner {
             provider,
             cached: Mutex::new(None),
-            force_refresh: Mutex::new(true),
         })),
     }
 }
@@ -72,11 +70,8 @@ impl Credentials {
     pub(crate) fn get_value(&self) -> Result<Value> {
         let Some(inner) = &self.inner else { return Ok(Value::default()) };
         let mut cached = inner.cached.lock();
-        let mut force = inner.force_refresh.lock();
-        if *force || cached.is_none() || inner.provider.is_expired() {
-            let value = inner.provider.retrieve()?;
-            *cached = Some(value);
-            *force = false;
+        if cached.is_none() || inner.provider.is_expired() {
+            *cached = Some(inner.provider.retrieve()?);
         }
         Ok(cached.clone().unwrap_or_default())
     }
@@ -85,7 +80,7 @@ impl Credentials {
     // next call to Get().
     pub(crate) fn expire(&self) {
         if let Some(inner) = &self.inner {
-            *inner.force_refresh.lock() = true;
+            *inner.cached.lock() = None;
         }
     }
 

@@ -4,7 +4,6 @@
 //! headers) instead of `*http.Request`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
 pub(crate) const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
@@ -46,10 +45,21 @@ pub(crate) fn sum256(data: &[u8]) -> Vec<u8> {
     hasher.finalize().to_vec()
 }
 
+/// HMAC-SHA256 (RFC 2104) of `data` under `key` of any length.
 pub(crate) fn sum_hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("hmac accepts any key length");
-    mac.update(data);
-    mac.finalize().into_bytes().to_vec()
+    const BLOCK: usize = 64;
+    let mut block = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        block[..32].copy_from_slice(&sum256(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let pad = |byte: u8| block.iter().map(|key_byte| key_byte ^ byte).collect::<Vec<u8>>();
+    let mut inner = pad(0x36);
+    inner.extend_from_slice(data);
+    let mut outer = pad(0x5c);
+    outer.extend_from_slice(&sum256(&inner));
+    sum256(&outer)
 }
 
 /// EncodePath (s3utils.EncodePath): percent-encode everything but unreserved characters and '/'.
@@ -167,11 +177,6 @@ impl<'a> SignParams<'a> {
     pub fn new(access_key_id: &'a str, secret_access_key: &'a str, session_token: &'a str, location: &'a str) -> SignParams<'a> {
         SignParams { access_key_id, secret_access_key, session_token, location }
     }
-
-    /// Anonymous requests (no key pair) are never signed.
-    fn is_anonymous(&self) -> bool {
-        self.access_key_id.is_empty() || self.secret_access_key.is_empty()
-    }
 }
 
 /// SignV4 signs the request (adds Authorization, X-Amz-Date, X-Amz-Security-Token headers).
@@ -183,9 +188,6 @@ pub fn sign_v4(request: &mut SignRequest, params: &SignParams<'_>, payload_hash:
 
 /// SignV4 for any service (`s3`, `sts`, ...).
 pub fn sign_v4_with(request: &mut SignRequest, params: &SignParams<'_>, service_type: &str, payload_hash: &str, time: Timestamp) {
-    if params.is_anonymous() {
-        return;
-    }
     request.set_header("X-Amz-Date", &time.format(ISO8601_DATE_FORMAT).to_string());
     if !params.session_token.is_empty() {
         request.set_header("X-Amz-Security-Token", params.session_token);

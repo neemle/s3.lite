@@ -5502,7 +5502,6 @@ dependencies = [
  "percent-encoding",
  "quick-xml 0.42.0",
  "rand 0.10.3",
- "regex",
  "reqwest",
  "s3lite-errkit",
  "s3lite-kernel",
@@ -5515,7 +5514,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tokio",
- "tokio-rustls",
  "url",
  "uuid",
 ]

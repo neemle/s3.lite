@@ -38,7 +38,7 @@ fn regions_are_read_from_amazon_endpoint_names() {
     ] {
         assert_eq!(get_region_from_url(host), region, "{host}");
     }
-    assert!(is_amazon_endpoint("s3.amazonaws.com:443") && is_amazon_endpoint("s3.eu-west-1.amazonaws.com") && is_amazon_endpoint("s3.cn-north-1.amazonaws.com.cn") && is_amazon_endpoint("s3.cn-northwest-1.amazonaws.com.cn"));
+    assert!(is_amazon_endpoint("s3.amazonaws.com:443") && is_amazon_endpoint("s3-external-1.amazonaws.com") && is_amazon_endpoint("s3.cn-north-1.amazonaws.com.cn:443") && is_amazon_endpoint("s3.eu-west-1.amazonaws.com") && is_amazon_endpoint("s3.cn-north-1.amazonaws.com.cn") && is_amazon_endpoint("s3.cn-northwest-1.amazonaws.com.cn"));
     assert!(!is_amazon_endpoint("play.example.com") && !is_amazon_endpoint("example.com:9000"));
     assert!(is_google_endpoint("storage.googleapis.com:443") && !is_google_endpoint("s3.amazonaws.com"));
     // virtual host style: Amazon and Google, and over TLS only for names without dots
@@ -118,6 +118,9 @@ fn replication_configurations_round_trip_through_xml() {
 
 #[test]
 fn replication_errors_and_metric_names_print_their_text() {
+    for name in [MetricName::from("Total".to_string()), MetricName::from("Total"), MetricName::from(&"Total".to_string())] {
+        assert_eq!((name.to_string(), name.0.as_str()), ("Total".to_string(), "Total"));
+    }
     let error = Error::new("broken");
     assert_eq!((error.to_string(), format!("{error:?}")), ("broken".to_string(), "Error(\"broken\")".to_string()));
 }

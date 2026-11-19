@@ -208,11 +208,6 @@ impl URL {
         text
     }
 
-    /// Converts to the `url` crate's Url (used by the bucket target health checker).
-    pub fn to_std_url(&self) -> ::url::Url {
-        ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
-    }
-
     /// Converts to the vendored net/url URL (Go: the same *url.URL type).
     pub fn to_net_url(&self) -> s3lite_urlkit::URL {
         s3lite_urlkit::URL {

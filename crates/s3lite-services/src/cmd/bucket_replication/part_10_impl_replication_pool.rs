@@ -219,7 +219,7 @@ impl ProxiedRead<'_> {
         let mut options = request.get_options(self.range)?;
         // Make sure to match ETag when proxying.
         options.set_match_e_tag(&object_info.e_tag)?;
-        let core = s3c::Core { client: self.client.client.clone(), ..Default::default() };
+        let core = s3c::Core { client: self.client.client.clone() };
         let (object, _, response_headers) = core.get_object(request.ctx, &self.client.bucket, request.object, options).await?;
         let mut headers = ::http::HeaderMap::new();
         for (name, values) in &response_headers.0 {

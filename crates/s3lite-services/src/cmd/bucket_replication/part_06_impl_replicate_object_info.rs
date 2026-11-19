@@ -146,7 +146,7 @@ impl<'a> TargetReplication<'a> {
             Err(error) => return self.options_failed(object, error),
         };
         // use core client to avoid doing multipart on PUT
-        let core = s3c::Core { client: self.target.client.clone(), ..Default::default() };
+        let core = s3c::Core { client: self.target.client.clone() };
         let mut reader = self.monitored_reader(source, object, &put_options);
         let failure = if multipart {
             let target = UploadTarget { config: &self.app.cfg, ctx: self.ctx, core: &core, bucket: &self.target.bucket, object: &self.info.name };

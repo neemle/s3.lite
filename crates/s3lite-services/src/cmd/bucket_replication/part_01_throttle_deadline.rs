@@ -324,7 +324,7 @@ impl AsStdUrl for ::url::Url {
     fn as_std_url(&self) -> ::url::Url { self.clone() }
 }
 impl AsStdUrl for s3c::URL {
-    fn as_std_url(&self) -> ::url::Url { self.to_std_url() }
+    fn as_std_url(&self) -> ::url::Url { self.to_net_url().as_std_url() }
 }
 impl AsStdUrl for url::URL {
     fn as_std_url(&self) -> ::url::Url {

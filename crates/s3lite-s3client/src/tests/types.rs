@@ -40,8 +40,6 @@ fn url_helpers_handle_ports_and_ipv6() {
     assert_eq!((ipv6_no_port.hostname().as_str(), ipv6_no_port.port().as_str()), ("::1", ""));
     let odd = URL { host: "host:abc".into(), ..Default::default() };
     assert_eq!((odd.hostname().as_str(), odd.port().as_str()), ("host:abc", ""));
-    // unparsable urls convert to a placeholder instead of panicking
-    assert_eq!(URL { host: "bad host".into(), scheme: "http".into(), ..Default::default() }.to_std_url().host_str(), Some("invalid.invalid"));
 }
 
 #[test]

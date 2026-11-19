@@ -63,3 +63,16 @@ async fn a_streaming_put_goes_through_the_transport_with_its_body() {
     assert_eq!(put.header("x-forwarded-for"), Some("203.0.113.7"));
     assert!(!put.body.is_empty(), "the streamed body arrived");
 }
+
+#[tokio::test]
+async fn a_buffered_body_goes_through_the_transport_with_its_length() {
+    let fake = constant(Resp::ok()).await;
+    let (transport, _) = tagging();
+    let options = Options::<Option<Arc<dyn RoundTripper>>> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), transport: Some(transport), ..Default::default() };
+    let client = crate::new(&fake.host(), options).unwrap();
+    let tags = crate::tags::map_to_object_tags(&[("a".to_string(), "b".to_string())].into()).unwrap();
+    client.put_object_tagging(&(), crate::ObjectRef::new("bucket", "o"), &tags, Default::default()).await.unwrap();
+    let put = fake.last();
+    assert!(put.body_str().contains("<Key>a</Key>"));
+    assert_eq!(put.header("content-length"), Some(put.body.len().to_string().as_str()));
+}

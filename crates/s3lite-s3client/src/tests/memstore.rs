@@ -111,14 +111,6 @@ impl MemS3 {
         MemS3 { fake, state }
     }
 
-    /// The same store behind a TLS listener.
-    pub async fn start_tls() -> MemS3 {
-        let state = Arc::new(Mutex::new(State { page_size: 1000, ..Default::default() }));
-        let st = state.clone();
-        let fake = super::fake::start_tls(move |request| handle(&st, request)).await;
-        MemS3 { fake, state }
-    }
-
     pub fn put(&self, bucket_key: &str, data: &[u8]) {
         self.state.lock().unwrap().objects.insert(bucket_key.to_string(), Stored { data: data.to_vec(), content_type: "application/octet-stream".into(), meta: vec![] });
     }

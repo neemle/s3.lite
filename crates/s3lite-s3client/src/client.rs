@@ -26,12 +26,6 @@ pub struct Client {
     pub(super) inner: Arc<ClientInner>,
 }
 
-impl Default for Client {
-    fn default() -> Self {
-        Client { inner: Arc::new(ClientInner::new(URL::default(), ClientOptions::default()).expect("default client")) }
-    }
-}
-
 impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Client").field("endpoint", &self.inner.endpoint_url.string()).finish()
@@ -211,8 +205,7 @@ impl Client {
     pub fn set_app_info(&self, app_name: &str, app_version: &str) {
         // if app name and version are not set, we do not set a new user agent.
         if app_name != "" && app_version != "" {
-            *self.inner.app_name.lock() = app_name.to_string();
-            *self.inner.app_version.lock() = app_version.to_string();
+            *self.inner.app_info.lock() = Some((app_name.to_string(), app_version.to_string()));
         }
     }
 
@@ -418,7 +411,7 @@ impl Client {
 // Core -- low level API: no automatic multipart, raw responses.
 
 /// Core - Inherits Client and adds new methods to expose the low level S3 APIs.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub struct Core {
     pub client: Client,
 }
@@ -435,7 +428,7 @@ impl std::ops::Deref for Core {
 /// and being able to use them to write your own wrappers.
 pub fn new_core<O: IntoOptions>(endpoint: &str, options: O) -> Result<Core> {
     let client = new(endpoint, options)?;
-    Ok(Core { client: client })
+    Ok(Core { client })
 }
 
 impl Core {
@@ -703,10 +696,7 @@ fn list_result_head(root: &xml::Node, decode: bool) -> ListBucketV2Result {
 impl ClientInner {
     async fn execute_raw(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         // Like execute() but hands back non-2xx responses (not retried) for the caller to inspect.
-        let region = if metadata.location != "" { metadata.location.clone() } else { self.bucket_region(&metadata.bucket).await? };
-        let creds = self.opts.creds.get_value()?;
-        let payload_hash = if metadata.sha256 != "" { metadata.sha256.clone() } else { hex::encode(signer::sum256(&metadata.body)) };
-        let (url, headers) = self.prepare(method, &metadata, &Signing::new(&region, &creds), &payload_hash);
+        let (url, headers) = self.sign_buffered(method, &metadata).await?;
         self.send(method, &url, &headers, metadata.body.clone()).await
     }
 

@@ -1,36 +1,43 @@
 //! s3client/pkg/s3utils
 #![warn(unused_must_use)]
 use crate::prelude::*;
-use std::sync::LazyLock;
-use regex::Regex;
 
-static AMAZON_S3_HOST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^s3[.-]?(.*?)\.amazonaws\.com$").unwrap());
-static AMAZON_S3_CHINA_HOST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^s3\.(cn.*?)\.amazonaws\.com\.cn$").unwrap());
-static ELB_AMAZON_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com$").unwrap());
-static ELB_AMAZON_CN_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"elb(.*?)\.amazonaws\.com\.cn$").unwrap());
+const AMAZON_SUFFIX: &str = ".amazonaws.com";
+const AMAZON_CHINA_SUFFIX: &str = ".amazonaws.com.cn";
+
+/// The part of an Amazon S3 endpoint name between `s3` and `.amazonaws.com` without the separator that follows `s3`
+/// (`s3.eu-west-1.amazonaws.com` and `s3-eu-west-1.amazonaws.com` name `eu-west-1`).
+fn amazon_s3_part(host: &str) -> Option<&str> {
+    let middle = host.strip_prefix("s3")?.strip_suffix(AMAZON_SUFFIX)?;
+    Some(middle.strip_prefix(['.', '-']).unwrap_or(middle))
+}
+
+/// The part of a China S3 endpoint name that starts with `cn` (`s3.cn-north-1.amazonaws.com.cn`).
+fn amazon_china_s3_part(host: &str) -> Option<&str> {
+    host.strip_prefix("s3.")?.strip_suffix(AMAZON_CHINA_SUFFIX).filter(|middle| middle.starts_with("cn"))
+}
+
+/// Elastic load balancer names carry no region of the endpoint.
+fn is_elb_host(host: &str) -> bool {
+    [AMAZON_SUFFIX, AMAZON_CHINA_SUFFIX].iter().any(|suffix| host.strip_suffix(suffix).is_some_and(|name| name.contains("elb")))
+}
 
 // Regions that are unreachable: the rest are inferred from the endpoint name.
 fn region_from_endpoint_host(host: &str) -> String {
-    if let Some(captures) = AMAZON_S3_CHINA_HOST.captures(host) {
-        return captures.get(1).map(|matched| matched.as_str().to_string()).unwrap_or_default();
+    if let Some(region) = amazon_china_s3_part(host) {
+        return region.to_string();
     }
-    if let Some(captures) = AMAZON_S3_HOST.captures(host) {
-        let region = captures.get(1).map(|matched| matched.as_str()).unwrap_or("");
-        return match region {
-            "" | "external-1" | "dualstack" => "us-east-1".to_string(),
-            other => other.trim_start_matches("dualstack.").trim_start_matches("dualstack").trim_matches('.').to_string(),
-        };
+    match amazon_s3_part(host) {
+        Some("" | "external-1" | "dualstack") => "us-east-1".to_string(),
+        Some(other) => other.trim_start_matches("dualstack.").trim_start_matches("dualstack").trim_matches('.').to_string(),
+        None => String::new(),
     }
-    String::new()
 }
 
 // GetRegionFromURL - returns a region from url host.
 pub(crate) fn get_region_from_url(host: &str) -> String {
     let host = host.split(':').next().unwrap_or("");
-    if host == "" {
-        return String::new();
-    }
-    if ELB_AMAZON_REGEX.is_match(host) || ELB_AMAZON_CN_REGEX.is_match(host) {
+    if host.is_empty() || is_elb_host(host) {
         return String::new();
     }
     region_from_endpoint_host(host)
@@ -39,10 +46,7 @@ pub(crate) fn get_region_from_url(host: &str) -> String {
 // IsAmazonEndpoint - Match if it is exactly Amazon S3 endpoint.
 pub(crate) fn is_amazon_endpoint(host: &str) -> bool {
     let host_name = host.split(':').next().unwrap_or("");
-    if host_name == "s3.amazonaws.com" || host_name == "s3-external-1.amazonaws.com" || host_name == "s3.cn-north-1.amazonaws.com.cn" {
-        return true;
-    }
-    AMAZON_S3_HOST.is_match(host_name) || AMAZON_S3_CHINA_HOST.is_match(host_name)
+    amazon_s3_part(host_name).is_some() || amazon_china_s3_part(host_name).is_some()
 }
 
 // IsGoogleEndpoint - Match if it is exactly Google cloud storage endpoint.

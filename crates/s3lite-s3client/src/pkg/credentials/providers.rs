@@ -69,7 +69,7 @@ pub(crate) fn on_helper_thread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>
 }
 
 /// Performs one HTTP request from a helper thread (blocking).
-pub(crate) fn blocking_http(method: reqwest::Method, url: &str, headers: Vec<(String, String)>, body: Vec<u8>, timeout: Duration) -> Result<HttpResp> {
+pub(crate) fn blocking_http(method: reqwest::Method, url: &str, headers: Vec<(String, String)>, timeout: Duration) -> Result<HttpResp> {
     let url = url.to_string();
     on_helper_thread(Box::new(move || -> Result<HttpResp> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
@@ -79,8 +79,8 @@ pub(crate) fn blocking_http(method: reqwest::Method, url: &str, headers: Vec<(St
             for (k, value) in headers.iter() {
                 rb = rb.header(k.as_str(), value.as_str());
             }
-            if !body.is_empty() || method == reqwest::Method::POST || method == reqwest::Method::PUT {
-                rb = rb.body(body);
+            if method == reqwest::Method::POST || method == reqwest::Method::PUT {
+                rb = rb.body(Vec::<u8>::new());
             }
             let response = rb.send().await?;
             let status = response.status().as_u16();
@@ -142,7 +142,7 @@ fn parse_sts_credentials(body: &[u8]) -> Result<(Value, Timestamp)> {
 /// The AssumeRoleWithWebIdentity call: the token travels in the query of a POST, the answer carries the credentials.
 fn sts_token_request(endpoint: &str, pairs: Vec<(&str, String)>) -> Result<(Value, Timestamp)> {
     let url = format!("{endpoint}?{}", url_encode(&pairs));
-    let response = blocking_http(reqwest::Method::POST, &url, Vec::new(), Vec::new(), Duration::from_secs(30))?;
+    let response = blocking_http(reqwest::Method::POST, &url, Vec::new(), Duration::from_secs(30))?;
     if response.status != 200 {
         return Err(sts_error(response.status, &response.body));
     }
@@ -174,6 +174,11 @@ pub(crate) struct IamEnvironment {
 }
 
 impl IamEnvironment {
+    /// Whether the environment names a container credentials endpoint.
+    pub(crate) fn has_container_endpoint(&self) -> bool {
+        self.container_relative_uri.is_some() || self.container_full_uri.is_some()
+    }
+
     pub(crate) fn from_process() -> IamEnvironment {
         let text = |name: &str| std::env::var(name).unwrap_or_default();
         IamEnvironment {
@@ -265,22 +270,27 @@ impl IAM {
         if token != "" {
             headers.push(("Authorization".to_string(), token));
         }
-        let response = blocking_http(reqwest::Method::GET, &url, headers, Vec::new(), Duration::from_secs(10))?;
+        let response = blocking_http(reqwest::Method::GET, &url, headers, Duration::from_secs(10))?;
         if response.status != 200 {
             return Err(sts_error(response.status, &response.body));
         }
         json_credentials(&response.body)
     }
 
+    /// The instance metadata service: the custom endpoint or the link-local address of AWS.
+    pub(crate) fn metadata_endpoint(&self) -> String {
+        if self.endpoint != "" { self.endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() }
+    }
+
     fn retrieve_ec2(&self) -> Result<(Value, Timestamp)> {
-        let endpoint = if self.endpoint != "" { self.endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
+        let endpoint = self.metadata_endpoint();
         // IMDSv2 token; fall back to IMDSv1 when unavailable.
         let mut hdrs: Vec<(String, String)> = Vec::new();
-        if let Ok(token_response) = blocking_http(reqwest::Method::PUT, &format!("{endpoint}/latest/api/token"), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
+        if let Ok(token_response) = blocking_http(reqwest::Method::PUT, &format!("{endpoint}/latest/api/token"), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Duration::from_secs(5))
             && token_response.status == 200 {
                 hdrs.push(("X-aws-ec2-metadata-token".to_string(), String::from_utf8_lossy(&token_response.body).trim().to_string()));
             }
-        let list = blocking_http(reqwest::Method::GET, &format!("{endpoint}/latest/meta-data/iam/security-credentials/"), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
+        let list = blocking_http(reqwest::Method::GET, &format!("{endpoint}/latest/meta-data/iam/security-credentials/"), hdrs.clone(), Duration::from_secs(10))?;
         if list.status != 200 {
             return Err(sts_error(list.status, &list.body));
         }
@@ -288,7 +298,7 @@ impl IAM {
         if role == "" {
             return Err(anyhow!("No IAM roles attached to this EC2 service"));
         }
-        let response = blocking_http(reqwest::Method::GET, &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
+        let response = blocking_http(reqwest::Method::GET, &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Duration::from_secs(10))?;
         if response.status != 200 {
             return Err(sts_error(response.status, &response.body));
         }
@@ -305,10 +315,9 @@ impl IAM {
         let token_file = pick(&identity.token_file, &environment.web_identity_token_file);
         let role_arn = pick(&identity.role_arn, &environment.role_arn);
         let session_name = pick(&identity.role_session_name, &environment.role_session_name);
-        let has_container = environment.container_relative_uri.is_some() || environment.container_full_uri.is_some();
         let (credentials, exp) = if token_file != "" && role_arn != "" {
             self.retrieve_eks(environment, (&token_file, &role_arn, &session_name))?
-        } else if has_container {
+        } else if environment.has_container_endpoint() {
             self.retrieve_container(environment)?
         } else {
             self.retrieve_ec2()?
