@@ -267,14 +267,19 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
 }
 
 /// readAll - reads the whole reader.
-pub(super) fn read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
+pub(super) fn read_all(reader: &mut dyn Read) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
     reader.read_to_end(&mut buffer).map_err(|error| perr!("{}", error))?;
     Ok(buffer)
 }
 
 /// ParseConfig - parses data in given reader to Policy.
-pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
+pub fn parse_config<R: Read>(mut reader: R) -> Result<Policy> {
+    parse_policy_reader(&mut reader)
+}
+
+/// parse_policy_reader - ParseConfig without the generic reader type.
+fn parse_policy_reader(reader: &mut dyn Read) -> Result<Policy> {
     let buffer = read_all(reader)?;
     let (node, _) = decode_first(&buffer).map_err(|error| perr!("{}", error))?;
     let policy = policy_from_node(&node, &buffer).map_err(|error| perr!("{}", error))?;
@@ -285,7 +290,12 @@ pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
 /// ParseConfigStrict parses and validates with strict rules. Use this when the server is creating or updating
 /// policies - it rejects constructs that Validate allows for backward compatibility, as well as non-object JSON
 /// values, trailing tokens, and unknown fields that Policy.UnmarshalJSON would otherwise ignore.
-pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
+pub fn parse_config_strict<R: Read>(mut reader: R) -> Result<Policy> {
+    parse_strict_policy_reader(&mut reader)
+}
+
+/// parse_strict_policy_reader - ParseConfigStrict without the generic reader type.
+fn parse_strict_policy_reader(reader: &mut dyn Read) -> Result<Policy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "policy")?;
     let mut errors = Dec::new("subPolicy", true);

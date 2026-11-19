@@ -200,7 +200,12 @@ impl BucketPolicy {
 }
 
 /// ParseBucketPolicyConfig - parses data in given reader to Policy.
-pub fn parse_bucket_policy_config<R: Read>(reader: R, bucket_name: &str) -> Result<BucketPolicy> {
+pub fn parse_bucket_policy_config<R: Read>(mut reader: R, bucket_name: &str) -> Result<BucketPolicy> {
+    parse_bucket_policy_reader(&mut reader, bucket_name)
+}
+
+/// parse_bucket_policy_reader - ParseBucketPolicyConfig without the generic reader type.
+fn parse_bucket_policy_reader(reader: &mut dyn Read, bucket_name: &str) -> Result<BucketPolicy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "bucket policy")?;
     let mut errors = Dec::new("subPolicy", true);
