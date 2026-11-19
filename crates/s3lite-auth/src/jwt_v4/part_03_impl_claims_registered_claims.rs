@@ -90,17 +90,6 @@ pub struct Parser {
 }
 
 impl Parser {
-    /// Parse parses, validates, verifies the signature and returns the parsed token (claims as MapClaims).
-    pub fn parse_text<K: Any, F: Fn(&Token) -> Result<K>>(
-        &self,
-        token_string: &str,
-        key_func: F,
-    ) -> Result<(Token, MapClaims)> {
-        let mut claims = MapClaims::new();
-        let token = self.parse_with_claims(token_string, &mut claims, key_func)?;
-        Ok((token, claims))
-    }
-
     /// ParseWithClaims parses, validates, and verifies like Parse, but supplies a default object
     /// implementing the Claims interface. The claims are decoded into `claims`.
     pub fn parse_with_claims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
@@ -258,23 +247,4 @@ fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
             text: String::new(),
         },
     }
-}
-
-/// Parse parses, validates, verifies the signature and returns the parsed token with MapClaims.
-pub fn parse_text<K: Any, F: Fn(&Token) -> Result<K>>(token_string: &str, key_func: F) -> Result<(Token, MapClaims)> {
-    Parser::default().parse_text(token_string, key_func)
-}
-
-/// ParseWithClaims is a shortcut for NewParser().ParseWithClaims().
-pub fn parse_with_claims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
-    token_string: &str,
-    claims: &mut C,
-    key_func: F,
-) -> Result<Token> {
-    Parser::default().parse_with_claims(token_string, claims, key_func)
-}
-
-/// ParseUnverified is a shortcut for NewParser().ParseUnverified().
-pub fn parse_unverified<C: Claims + ?Sized>(token_string: &str, claims: &mut C) -> Result<(Token, Vec<String>)> {
-    Parser::default().parse_unverified(token_string, claims)
 }

@@ -40,3 +40,13 @@ pub fn now() -> i64 {
         .unwrap()
         .as_secs() as i64
 }
+
+/// Parses, validates and verifies a token into `MapClaims` (the claims are returned beside the token).
+pub fn parse_text<K: std::any::Any, F: Fn(&s3lite_auth::jwt_v4::Token) -> anyhow::Result<K>>(
+    token: &str,
+    key_func: F,
+) -> anyhow::Result<(s3lite_auth::jwt_v4::Token, s3lite_auth::jwt_v4::MapClaims)> {
+    let mut claims = s3lite_auth::jwt_v4::MapClaims::new();
+    let parsed = s3lite_auth::jwt_v4::Parser::default().parse_with_claims(token, &mut claims, key_func)?;
+    Ok((parsed, claims))
+}

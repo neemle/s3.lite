@@ -1,5 +1,5 @@
 //! `jwt_v4`: hashes, the signing method registry, HMAC and the base64 segments.
-use crate::common::{b64, hs_sum};
+use crate::common::{b64, hs_sum, parse_text};
 use s3lite_auth::jwt_v4::{self as jwt, crypto, SigningMethod};
 use std::any::Any;
 use std::sync::Arc;
@@ -111,11 +111,11 @@ fn custom_methods_can_be_registered_and_used_by_the_parser() {
     jwt::register_signing_method("X-CONSTANT", Box::new(|| Arc::new(Constant) as Arc<dyn SigningMethod>));
     assert_eq!(method("X-CONSTANT").alg(), "X-CONSTANT");
     let token = jwt::new(&*method("X-CONSTANT")).signed_string(Vec::<u8>::new()).unwrap();
-    let (parsed, claims) = jwt::parse_text(&token, |_| Ok(Vec::<u8>::new())).unwrap();
+    let (parsed, claims) = parse_text(&token, |_| Ok(Vec::<u8>::new())).unwrap();
     assert!(parsed.valid && claims.is_empty());
     assert_eq!(parsed.method.alg(), "X-CONSTANT");
     let forged = format!("{}.tampered", token.rsplit_once('.').unwrap().0);
-    assert!(jwt::parse_text(&forged, |_| Ok(Vec::<u8>::new())).is_err());
+    assert!(parse_text(&forged, |_| Ok(Vec::<u8>::new())).is_err());
 }
 
 #[test]

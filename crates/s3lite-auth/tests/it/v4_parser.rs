@@ -1,5 +1,5 @@
 //! `jwt_v4`: `Token` and `Parser`.
-use crate::common::{b64, hs_token, now, token_with_header};
+use crate::common::{b64, hs_token, now, parse_text, token_with_header};
 use s3lite_auth::jwt_v4::{self as jwt, Claims, MapClaims, Parser, SigningMethod, Token};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -170,14 +170,14 @@ fn a_valid_token_is_parsed_verified_and_marked() {
 #[test]
 fn parse_returns_map_claims() {
     let tok = signed(r#"{"a":1,"b":["x"]}"#);
-    let (t, claims): (Token, MapClaims) = jwt::parse_text(&tok, |_| Ok(KEY.to_vec())).unwrap();
+    let (t, claims): (Token, MapClaims) = parse_text(&tok, |_| Ok(KEY.to_vec())).unwrap();
     assert!(t.valid);
     assert_eq!(Value::Object(claims), json!({"a": 1, "b": ["x"]}));
-    assert!(jwt::parse_text(&tok, |_| Ok(b"wrong".to_vec())).is_err());
+    assert!(parse_text(&tok, |_| Ok(b"wrong".to_vec())).is_err());
     let mut c = MapClaims::new();
-    assert!(jwt::parse_with_claims(&tok, &mut c, |_| Ok(KEY.to_vec())).unwrap().valid);
+    assert!(Parser::default().parse_with_claims(&tok, &mut c, |_| Ok(KEY.to_vec())).unwrap().valid);
     assert_eq!(c["a"], 1);
-    let (unverified, parts) = jwt::parse_unverified(&tok, &mut c).unwrap();
+    let (unverified, parts) = Parser::default().parse_unverified(&tok, &mut c).unwrap();
     assert!(!unverified.valid);
     assert_eq!(parts.len(), 3);
 }
@@ -192,7 +192,7 @@ fn signature_failures_carry_the_flag_and_the_inner_error() {
     assert_eq!(e.to_string(), "signature is invalid");
     let empty_key = parse_with(&Parser::default(), &token, Box::new(|_| Ok(Vec::new()))).0;
     assert_eq!(empty_key.unwrap_err().to_string(), "signature is invalid");
-    let e = jwt::parse_text(&token, |_| Ok(5u8)).unwrap_err();
+    let e = parse_text(&token, |_| Ok(5u8)).unwrap_err();
     assert_eq!(
         (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_SIGNATURE_INVALID, "key is of invalid type")
@@ -341,11 +341,11 @@ fn map_claims_parse_through_the_generic_entry_point() {
         KEY,
     );
     let mut c = MapClaims::new();
-    let t = jwt::parse_with_claims(&token, &mut c, |_| Ok(KEY.to_vec())).unwrap();
+    let t = Parser::default().parse_with_claims(&token, &mut c, |_| Ok(KEY.to_vec())).unwrap();
     assert!(t.valid);
     assert_eq!((c["iss"].as_str(), c["aud"].as_str()), (Some("me"), Some("you")));
     let expired = hs_token("HS256", &format!(r#"{{"exp":{}}}"#, now() - 60), KEY);
-    let e = jwt::parse_with_claims(&expired, &mut c, |_| Ok(KEY.to_vec())).unwrap_err();
+    let e = Parser::default().parse_with_claims(&expired, &mut c, |_| Ok(KEY.to_vec())).unwrap_err();
     assert_eq!(flags(&e), jwt::VALIDATION_ERROR_EXPIRED);
 }
 
@@ -356,17 +356,17 @@ fn asymmetric_tokens_round_trip_through_the_parser() {
         .signed_string(rsa.clone())
         .unwrap();
     let public = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(rsa));
-    let (t, _) = jwt::parse_text(&token, |_| Ok(public.clone())).unwrap();
+    let (t, _) = parse_text(&token, |_| Ok(public.clone())).unwrap();
     assert!(t.valid);
     let other = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(crate::keys::rsa_b()));
-    let e = jwt::parse_text(&token, |_| Ok(other.clone())).unwrap_err();
+    let e = parse_text(&token, |_| Ok(other.clone())).unwrap_err();
     assert_eq!(flags(&e), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
 }
 
 #[test]
 fn a_panicking_key_function_unwinds_without_poisoning_the_registry() {
     let token = signed("{}");
-    let r = s3lite_testkit::catch_panic(|| jwt::parse_text(&token, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
+    let r = s3lite_testkit::catch_panic(|| parse_text(&token, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
     assert_eq!(r.unwrap_err(), "kms down");
     assert!(parse(&token).is_ok());
     assert!(jwt::get_signing_method("HS256").is_some());

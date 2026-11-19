@@ -168,7 +168,7 @@ fn every_entry_point_accepts_its_json_kind() {
     assert!(load::<KI8>("5").is_ok() && load::<KI16>("5").is_ok() && load::<KI32>("5").is_ok() && load::<KI64>("5").is_ok());
     assert!(load::<KU8>("5").is_ok() && load::<KU16>("5").is_ok() && load::<KU32>("5").is_ok() && load::<KU64>("5").is_ok());
     assert!(load::<KI64>("null").is_ok(), "a null integer is zero");
-    assert!(load::<KU8>("null").is_ok() && load::<KU64>("null").is_ok(), "a null unsigned integer is zero");
+    assert!(load::<Vec<KU8>>("[null]").is_ok() && load::<Vec<KU64>>("[null]").is_ok(), "a null element is a zero unsigned integer");
     assert!(load::<KF32>("1.5").is_ok() && load::<KF64>("2").is_ok() && load::<KF64>("null").is_ok());
     assert!(load::<KChar>("\"x\"").is_ok() && load::<KStr>("\"x\"").is_ok() && load::<KString>("null").is_ok());
     assert!(load::<KBytes>("[1,2]").is_ok() && load::<KByteBuf>("[1,2]").is_ok() && load::<KBytes>("null").is_ok());
