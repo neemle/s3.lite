@@ -5,7 +5,7 @@ use axum::body::Body;
 use base64::Engine as _;
 use bytes::Bytes;
 use http::{HeaderMap, Method, StatusCode};
-use s3lite_s3client::signer::{
+use super::signer::{
     encode_path, encode_query_value, pre_sign_v2, pre_sign_v4, sign_v2, sign_v4_with, streaming_sign_v4, SignParams, SignRequest, StreamingChunker,
 };
 use s3lite_time::Timestamp;

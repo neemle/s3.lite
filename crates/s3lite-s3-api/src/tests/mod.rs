@@ -3,6 +3,7 @@
 //! Each area has a file of its own.
 mod gateway;
 mod request;
+mod signer;
 
 mod access;
 mod bucket_config;

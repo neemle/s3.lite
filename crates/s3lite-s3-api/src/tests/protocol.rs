@@ -4,7 +4,7 @@ use super::request::Signing;
 use super::{gateway, run, Gateway, Req, Setup};
 use base64::Engine as _;
 use http::StatusCode;
-use s3lite_s3client::signer::{sum_hmac, SigningScope};
+use super::signer::{sum_hmac, SigningScope};
 use s3lite_time::Timestamp;
 
 async fn bucket(gw: &Gateway, stem: &str) -> String {

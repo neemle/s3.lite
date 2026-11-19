@@ -47,8 +47,9 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
-s3lite-s3client = { path = "../s3lite-s3client" }
 hex = { workspace = true }
+hmac = { workspace = true }
+sha1 = { workspace = true }
 sha2 = { workspace = true }
 
 [lints]
