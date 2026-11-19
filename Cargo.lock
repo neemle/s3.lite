@@ -5700,19 +5700,36 @@ dependencies = [
 name = "s3lite-testkit"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "async-trait",
  "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "futures",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "p256",
+ "parking_lot 0.13.0",
  "rand 0.10.3",
  "rustls",
+ "s3lite-admin-types",
  "s3lite-ctx",
+ "s3lite-erasure",
  "s3lite-ports",
  "s3lite-s3-api",
+ "s3lite-s3client",
  "s3lite-services",
+ "s3lite-sitepb",
+ "s3lite-time",
  "s3lite-types",
  "serde_json",
  "sha2 0.11.1",
  "tokio",
  "tokio-rustls",
+ "tonic",
+ "tower",
 ]
 
 [[package]]
