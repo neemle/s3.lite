@@ -125,8 +125,9 @@ impl MarkerClearer {
         }
 
         let mut last_error: Option<Error> = None;
-        for delay in RESTORE_RECOVERY_DELAYS.iter() {
-            if !sleep_unless_cancelled(*delay).await {
+        let delays = self.erasure_objects.deps.ilm.restore_recovery_delays.read().clone();
+        for delay in delays {
+            if !sleep_unless_cancelled(delay).await {
                 return;
             }
             let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);

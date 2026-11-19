@@ -218,3 +218,6 @@ pub(crate) enum NativeRestoreError {
     #[error("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet")]
     NativeRestoreUnsupported,
 }
+
+#[cfg(test)]
+mod tests;

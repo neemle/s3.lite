@@ -156,3 +156,6 @@ pub(crate) fn check_put_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

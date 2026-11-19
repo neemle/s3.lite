@@ -399,8 +399,9 @@ impl ErasureObjects {
 
     async fn converge_with_retries(&self, publication: &RestorePublication, lock: &RestoreLockFn) {
         let mut last_error: Option<Error> = Some(anyhow::Error::new(RestoreError::RestoreNotConverged));
-        for delay in RESTORE_PUBLICATION_DELAYS.iter() {
-            if !sleep_unless_cancelled(*delay).await {
+        let delays = self.deps.ilm.restore_publication_delays.read().clone();
+        for delay in delays {
+            if !sleep_unless_cancelled(delay).await {
                 return;
             }
             let (outcome, error) = match self.converge_under_lock(publication, lock).await {
