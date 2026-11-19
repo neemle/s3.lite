@@ -7,11 +7,13 @@
 //! `use s3lite_msgp as msgp;` seam per module tree.
 #![warn(unused_must_use)]
 mod append;
+mod codec_helpers;
 mod error;
 mod go;
 mod read;
 
 pub use append::*;
+pub use codec_helpers::*;
 pub use error::{err_short_bytes, wrap_error, ArrayError};
 pub use go::*;
 pub use read::*;

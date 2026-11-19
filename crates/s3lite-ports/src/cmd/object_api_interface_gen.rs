@@ -1,5 +1,5 @@
-//! PORT OF go-src/cmd/object-api-interface_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/object-api-interface_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -7,161 +7,140 @@ use crate::prelude::*;
 impl ExpirationOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "Expire");
-        o = msgp::append_bool(o, *(&z.expire));
-        o = msgp::append_string(o, "CheckedAllPools");
-        o = msgp::append_bool(o, *(&z.checked_all_pools));
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "Expire");
+        output = msgp::append_bool(output, self.expire);
+        output = msgp::append_string(output, "CheckedAllPools");
+        output = msgp::append_bool(output, self.checked_all_pools);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Expire" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Expire"])?;
-                    z.expire = v;
-                    bytes = r;
-                }
-                "CheckedAllPools" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["CheckedAllPools"])?;
-                    z.checked_all_pools = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, EXPIRATION_OPTIONS_FIELDS)
+    }
+
+    fn decode_field_expire<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.expire, msgp::read_bool_bytes), &["Expire"])
+    }
+
+    fn decode_field_checked_all_pools<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.checked_all_pools, msgp::read_bool_bytes), &["CheckedAllPools"])
     }
 }
+
+const EXPIRATION_OPTIONS_FIELDS: &[msgp::FieldDecoder<ExpirationOptions>] = &[
+    msgp::FieldDecoder { name: "Expire", bit: 0, decode: ExpirationOptions::decode_field_expire },
+    msgp::FieldDecoder { name: "CheckedAllPools", bit: 0, decode: ExpirationOptions::decode_field_checked_all_pools },
+];
 
 impl MakeBucketOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 5);
-        o = msgp::append_string(o, "LockEnabled");
-        o = msgp::append_bool(o, *(&z.lock_enabled));
-        o = msgp::append_string(o, "VersioningEnabled");
-        o = msgp::append_bool(o, *(&z.versioning_enabled));
-        o = msgp::append_string(o, "ForceCreate");
-        o = msgp::append_bool(o, *(&z.force_create));
-        o = msgp::append_string(o, "CreatedAt");
-        o = msgp::append_go_time(o, (*(&z.created_at)).clone());
-        o = msgp::append_string(o, "NoLock");
-        o = msgp::append_bool(o, *(&z.no_lock));
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 5);
+        output = msgp::append_string(output, "LockEnabled");
+        output = msgp::append_bool(output, self.lock_enabled);
+        output = msgp::append_string(output, "VersioningEnabled");
+        output = msgp::append_bool(output, self.versioning_enabled);
+        output = msgp::append_string(output, "ForceCreate");
+        output = msgp::append_bool(output, self.force_create);
+        output = msgp::append_string(output, "CreatedAt");
+        output = msgp::append_go_time(output, self.created_at.clone());
+        output = msgp::append_string(output, "NoLock");
+        output = msgp::append_bool(output, self.no_lock);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "LockEnabled" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["LockEnabled"])?;
-                    z.lock_enabled = v;
-                    bytes = r;
-                }
-                "VersioningEnabled" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["VersioningEnabled"])?;
-                    z.versioning_enabled = v;
-                    bytes = r;
-                }
-                "ForceCreate" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["ForceCreate"])?;
-                    z.force_create = v;
-                    bytes = r;
-                }
-                "CreatedAt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["CreatedAt"])?;
-                    z.created_at = v;
-                    bytes = r;
-                }
-                "NoLock" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["NoLock"])?;
-                    z.no_lock = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, MAKE_BUCKET_OPTIONS_FIELDS)
+    }
+
+    fn decode_field_lock_enabled<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.lock_enabled, msgp::read_bool_bytes), &["LockEnabled"])
+    }
+
+    fn decode_field_versioning_enabled<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.versioning_enabled, msgp::read_bool_bytes), &["VersioningEnabled"])
+    }
+
+    fn decode_field_force_create<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.force_create, msgp::read_bool_bytes), &["ForceCreate"])
+    }
+
+    fn decode_field_created_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_at, msgp::read_go_time_bytes), &["CreatedAt"])
+    }
+
+    fn decode_field_no_lock<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.no_lock, msgp::read_bool_bytes), &["NoLock"])
     }
 }
 
-// MANUAL(msgp_gen): WalkOptions: cannot encode Go type func(info FileInfo) bool
-// MANUAL(msgp_gen): WalkVersionsSortOrder: Rust alias: fields are encoded inline
+const MAKE_BUCKET_OPTIONS_FIELDS: &[msgp::FieldDecoder<MakeBucketOptions>] = &[
+    msgp::FieldDecoder { name: "LockEnabled", bit: 0, decode: MakeBucketOptions::decode_field_lock_enabled },
+    msgp::FieldDecoder { name: "VersioningEnabled", bit: 0, decode: MakeBucketOptions::decode_field_versioning_enabled },
+    msgp::FieldDecoder { name: "ForceCreate", bit: 0, decode: MakeBucketOptions::decode_field_force_create },
+    msgp::FieldDecoder { name: "CreatedAt", bit: 0, decode: MakeBucketOptions::decode_field_created_at },
+    msgp::FieldDecoder { name: "NoLock", bit: 0, decode: MakeBucketOptions::decode_field_no_lock },
+];
 
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
-
-// PORTED(msgp): WalkVersionsSortOrder is a Go uint8 type, an alias of u8 here: free functions.
-pub fn walk_versions_sort_order_marshal_msg(walk_versions_sort_order: &WalkVersionsSortOrder, bytes: Vec<u8>) -> Result<Vec<u8>> {
-    Ok(msgp::append_uint8(bytes, *walk_versions_sort_order))
-}
-
-pub fn walk_versions_sort_order_unmarshal_msg<'a>(walk_versions_sort_order: &mut WalkVersionsSortOrder, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &[])?;
-    *walk_versions_sort_order = v;
-    Ok(r)
-}
-
-// PORTED(msgp): WalkOptions (Go: map of 5; the Filter func is `msg:"-"` and is not written; Limit is an `int`).
 impl WalkOptions {
+    /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 5);
-        o = msgp::append_string(o, "Marker");
-        o = msgp::append_string(o, &z.marker);
-        o = msgp::append_string(o, "LatestOnly");
-        o = msgp::append_bool(o, z.latest_only);
-        o = msgp::append_string(o, "AskDisks");
-        o = msgp::append_string(o, &z.ask_disks);
-        o = msgp::append_string(o, "VersionsSort");
-        o = msgp::append_uint8(o, z.versions_sort);
-        o = msgp::append_string(o, "Limit");
-        o = msgp::append_int(o, z.limit as i64);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 5);
+        output = msgp::append_string(output, "Marker");
+        output = msgp::append_string(output, &self.marker);
+        output = msgp::append_string(output, "LatestOnly");
+        output = msgp::append_bool(output, self.latest_only);
+        output = msgp::append_string(output, "AskDisks");
+        output = msgp::append_string(output, &self.ask_disks);
+        output = msgp::append_string(output, "VersionsSort");
+        output = msgp::append_uint8(output, self.versions_sort as u8);
+        output = msgp::append_string(output, "Limit");
+        output = msgp::append_int(output, self.limit as i64);
+        Ok(output)
     }
 
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Marker" => (z.marker, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["Marker"])?,
-                "LatestOnly" => (z.latest_only, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["LatestOnly"])?,
-                "AskDisks" => (z.ask_disks, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["AskDisks"])?,
-                "VersionsSort" => (z.versions_sort, bytes) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["VersionsSort"])?,
-                "Limit" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Limit"])?;
-                    z.limit = v as i32;
-                    bytes = r;
-                }
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, WALK_OPTIONS_FIELDS)
     }
+
+    fn decode_field_marker<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.marker, msgp::read_string_bytes), &["Marker"])
+    }
+
+    fn decode_field_latest_only<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.latest_only, msgp::read_bool_bytes), &["LatestOnly"])
+    }
+
+    fn decode_field_ask_disks<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.ask_disks, msgp::read_string_bytes), &["AskDisks"])
+    }
+
+    fn decode_field_versions_sort<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.versions_sort, msgp::read_uint8_bytes), &["VersionsSort"])
+    }
+
+    fn decode_field_limit<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.limit, msgp::read_int_bytes), &["Limit"])
+    }
+}
+
+const WALK_OPTIONS_FIELDS: &[msgp::FieldDecoder<WalkOptions>] = &[
+    msgp::FieldDecoder { name: "Marker", bit: 0, decode: WalkOptions::decode_field_marker },
+    msgp::FieldDecoder { name: "LatestOnly", bit: 0, decode: WalkOptions::decode_field_latest_only },
+    msgp::FieldDecoder { name: "AskDisks", bit: 0, decode: WalkOptions::decode_field_ask_disks },
+    msgp::FieldDecoder { name: "VersionsSort", bit: 0, decode: WalkOptions::decode_field_versions_sort },
+    msgp::FieldDecoder { name: "Limit", bit: 0, decode: WalkOptions::decode_field_limit },
+];
+
+pub fn walk_versions_sort_order_marshal_msg(value: &WalkVersionsSortOrder, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let output = bytes;
+    Ok(msgp::append_uint8(output, *value as u8))
+}
+
+pub fn walk_versions_sort_order_unmarshal_msg<'a>(value: &mut WalkVersionsSortOrder, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_uint8_bytes), &["WalkVersionsSortOrder"])
 }

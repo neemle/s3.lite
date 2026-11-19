@@ -81,8 +81,8 @@ def count(json_path, stats=None):
         if code in LINTS and spans and is_test_file(spans[0]["file_name"]):
             stats["excluded"] += 1
             continue
-        if code in LINTS and spans and not spans[0]["file_name"].endswith("_gen.rs"):
-            # *_gen.rs mirror the Go msgp generator output (long straight-line bodies by design).
+        if code in LINTS and spans:
+            # generated codecs (`*_gen.rs`, scripts/msgp_gen.py) are counted like any source: the generator emits code inside the limits.
             where = (code, spans[0]["file_name"], spans[0].get("line_start"), spans[0].get("column_start"))
             if where in seen:
                 continue

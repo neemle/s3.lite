@@ -1,272 +1,297 @@
-//! PORT OF go-src/cmd/site-replication-metrics_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/site-replication-metrics_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
-/// Reads an optional transfer statistic: nil clears it.
-fn unmarshal_optional_xfer_stats<'a>(bytes: &'a [u8], current: &Option<XferStats>, field: &str) -> Result<(Option<XferStats>, &'a [u8])> {
-    if msgp::is_nil(bytes) {
-        return Ok((None, msgp::read_nil_bytes(bytes)?));
-    }
-    let mut stats = msgp::opt_default(current);
-    let rest = msgp::wrap(stats.unmarshal_msg(bytes), &[field])?;
-    Ok((Some(stats), rest))
-}
-
-fn marshal_optional_xfer_stats(out: Vec<u8>, stats: Option<&XferStats>) -> Result<Vec<u8>> {
-    match stats {
-        None => Ok(msgp::append_nil(out)),
-        Some(stats) => msgp::wrap(stats.marshal_msg(out), &[]),
-    }
-}
-
-impl SRStatus {
+impl SRMetric {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 8);
-        out = msgp::append_string(out, "ReplicatedSize");
-        out = msgp::append_int64(out, (*(&z.replicated_size)) as i64);
-        out = msgp::append_string(out, "Failed");
-        out = msgp::wrap(z.failed.marshal_msg(out), &[])?;
-        out = msgp::append_string(out, "ReplicatedCount");
-        out = msgp::append_int64(out, (*(&z.replicated_count)) as i64);
-        out = msgp::append_string(out, "Latency");
-        out = msgp::wrap(z.latency.marshal_msg(out), &[])?;
-        out = msgp::append_string(out, "lt");
-        out = marshal_optional_xfer_stats(out, z.xfer_rate_lrg.as_ref())?;
-        out = msgp::append_string(out, "st");
-        out = marshal_optional_xfer_stats(out, z.xfer_rate_sml.as_ref())?;
-        out = msgp::append_string(out, "Endpoint");
-        out = msgp::append_string(out, &z.endpoint);
-        out = msgp::append_string(out, "Secure");
-        out = msgp::append_bool(out, *(&z.secure));
-        Ok(out)
+        let mut output = msgp::append_map_header(bytes, 9);
+        output = msgp::append_string(output, "DeploymentID");
+        output = msgp::append_string(output, &self.deployment_id);
+        output = msgp::append_string(output, "Endpoint");
+        output = msgp::append_string(output, &self.endpoint);
+        output = msgp::append_string(output, "TotalDowntime");
+        output = msgp::append_duration(output, self.total_downtime.as_nanos() as i64);
+        output = msgp::append_string(output, "LastOnline");
+        output = msgp::append_go_time(output, self.last_online.clone());
+        output = msgp::append_string(output, "Online");
+        output = msgp::append_bool(output, self.online);
+        output = msgp::append_string(output, "Latency");
+        output = self.latency.marshal_msg(output)?;
+        output = msgp::append_string(output, "ReplicatedSize");
+        output = msgp::append_int64(output, self.replicated_size as i64);
+        output = msgp::append_string(output, "ReplicatedCount");
+        output = msgp::append_int64(output, self.replicated_count as i64);
+        output = msgp::append_string(output, "Failed");
+        output = self.failed.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut field_count, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while field_count > 0 {
-            field_count -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ReplicatedSize" => (z.replicated_size, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?,
-                "Failed" => bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?,
-                "ReplicatedCount" => (z.replicated_count, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?,
-                "Latency" => bytes = msgp::wrap(z.latency.unmarshal_msg(bytes), &["Latency"])?,
-                "lt" => (z.xfer_rate_lrg, bytes) = unmarshal_optional_xfer_stats(bytes, &z.xfer_rate_lrg, "XferRateLrg")?,
-                "st" => (z.xfer_rate_sml, bytes) = unmarshal_optional_xfer_stats(bytes, &z.xfer_rate_sml, "XferRateSml")?,
-                "Endpoint" => {
-                    let (endpoint, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?;
-                    z.endpoint = endpoint.into();
-                    bytes = rest;
-                }
-                "Secure" => (z.secure, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Secure"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, SR_METRIC_FIELDS)
+    }
+
+    fn decode_field_deployment_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.deployment_id, msgp::read_string_bytes), &["DeploymentID"])
+    }
+
+    fn decode_field_endpoint<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.endpoint, msgp::read_string_bytes), &["Endpoint"])
+    }
+
+    fn decode_field_total_downtime<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.total_downtime, msgp::read_duration_bytes), &["TotalDowntime"])
+    }
+
+    fn decode_field_last_online<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_online, msgp::read_go_time_bytes), &["LastOnline"])
+    }
+
+    fn decode_field_online<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.online, msgp::read_bool_bytes), &["Online"])
+    }
+
+    fn decode_field_latency<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.latency.unmarshal_msg(bytes), &["Latency"])
+    }
+
+    fn decode_field_replicated_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_size, msgp::read_int64_bytes), &["ReplicatedSize"])
+    }
+
+    fn decode_field_replicated_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_count, msgp::read_int64_bytes), &["ReplicatedCount"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.failed.unmarshal_msg(bytes), &["Failed"])
     }
 }
 
-// MANUAL(msgp_gen): SRMetric: external type admin_types.LatencyStat (codec lives in a library not present in go-src)
-// MANUAL(msgp_gen): SRStats: map with Rust type Arc<PLRwLock<HashMap<String, SRStatus>>>
-// MANUAL(msgp_gen): SRMetricsSummary: embeds manual type SRMetric
+const SR_METRIC_FIELDS: &[msgp::FieldDecoder<SRMetric>] = &[
+    msgp::FieldDecoder { name: "DeploymentID", bit: 0, decode: SRMetric::decode_field_deployment_id },
+    msgp::FieldDecoder { name: "Endpoint", bit: 0, decode: SRMetric::decode_field_endpoint },
+    msgp::FieldDecoder { name: "TotalDowntime", bit: 0, decode: SRMetric::decode_field_total_downtime },
+    msgp::FieldDecoder { name: "LastOnline", bit: 0, decode: SRMetric::decode_field_last_online },
+    msgp::FieldDecoder { name: "Online", bit: 0, decode: SRMetric::decode_field_online },
+    msgp::FieldDecoder { name: "Latency", bit: 0, decode: SRMetric::decode_field_latency },
+    msgp::FieldDecoder { name: "ReplicatedSize", bit: 0, decode: SRMetric::decode_field_replicated_size },
+    msgp::FieldDecoder { name: "ReplicatedCount", bit: 0, decode: SRMetric::decode_field_replicated_count },
+    msgp::FieldDecoder { name: "Failed", bit: 0, decode: SRMetric::decode_field_failed },
+];
 
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
-
-// PORTED(msgp): SRMetric (Go: map of 9; the generator does not write XferStats). Latency and Failed are
-// admin_types types: see the UNVERIFIED note on admin_types::LatencyStat / admin_types::TimedErrStats in bucket_stats_gen.rs.
-impl SRMetric {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 9);
-        out = msgp::append_string(out, "DeploymentID");
-        out = msgp::append_string(out, &z.deployment_id);
-        out = msgp::append_string(out, "Endpoint");
-        out = msgp::append_string(out, &z.endpoint);
-        out = msgp::append_string(out, "TotalDowntime");
-        out = msgp::append_duration(out, z.total_downtime.as_nanos() as i64);
-        out = msgp::append_string(out, "LastOnline");
-        out = msgp::append_go_time(out, z.last_online);
-        out = msgp::append_string(out, "Online");
-        out = msgp::append_bool(out, z.online);
-        out = msgp::append_string(out, "Latency");
-        out = msgp::wrap(z.latency.marshal_msg(out), &["Latency"])?;
-        out = msgp::append_string(out, "ReplicatedSize");
-        out = msgp::append_int64(out, z.replicated_size);
-        out = msgp::append_string(out, "ReplicatedCount");
-        out = msgp::append_int64(out, z.replicated_count);
-        out = msgp::append_string(out, "Failed");
-        out = msgp::wrap(z.failed.marshal_msg(out), &["Failed"])?;
-        Ok(out)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "DeploymentID" => (z.deployment_id, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["DeploymentID"])?,
-                "Endpoint" => (z.endpoint, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?,
-                "TotalDowntime" => {
-                    let (nanos, rest) = msgp::wrap(msgp::read_duration_bytes(bytes), &["TotalDowntime"])?;
-                    z.total_downtime = std::time::Duration::from_nanos(nanos.max(0) as u64);
-                    bytes = rest;
-                }
-                "LastOnline" => (z.last_online, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastOnline"])?,
-                "Online" => (z.online, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Online"])?,
-                "Latency" => bytes = msgp::wrap(z.latency.unmarshal_msg(bytes), &["Latency"])?,
-                "ReplicatedSize" => (z.replicated_size, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?,
-                "ReplicatedCount" => (z.replicated_count, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?,
-                "Failed" => bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-// PORTED(msgp): SRMetricsSummary (Go: map of 7)
 impl SRMetricsSummary {
+    /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 7);
-        out = msgp::append_string(out, "ActiveWorkers");
-        out = msgp::wrap(z.active_workers.marshal_msg(out), &["ActiveWorkers"])?;
-        out = msgp::append_string(out, "ReplicaSize");
-        out = msgp::append_int64(out, z.replica_size);
-        out = msgp::append_string(out, "ReplicaCount");
-        out = msgp::append_int64(out, z.replica_count);
-        out = msgp::append_string(out, "Queued");
-        out = msgp::wrap(z.queued.marshal_msg(out), &["Queued"])?;
-        out = msgp::append_string(out, "Proxied");
-        out = msgp::wrap(z.proxied.marshal_msg(out), &["Proxied"])?;
-        out = msgp::append_string(out, "Metrics");
-        out = msgp::append_map_header(out, z.metrics.len() as u32);
-        for (k, metric) in z.metrics.iter() {
-            out = msgp::append_string(out, k);
-            out = msgp::wrap(metric.marshal_msg(out), &["Metrics", k])?;
-        }
-        out = msgp::append_string(out, "Uptime");
-        out = msgp::append_int64(out, z.uptime);
-        Ok(out)
+        let mut output = msgp::append_map_header(bytes, 7);
+        output = msgp::append_string(output, "ActiveWorkers");
+        output = self.active_workers.marshal_msg(output)?;
+        output = msgp::append_string(output, "ReplicaSize");
+        output = msgp::append_int64(output, self.replica_size as i64);
+        output = msgp::append_string(output, "ReplicaCount");
+        output = msgp::append_int64(output, self.replica_count as i64);
+        output = msgp::append_string(output, "Queued");
+        output = self.queued.marshal_msg(output)?;
+        output = msgp::append_string(output, "Proxied");
+        output = self.proxied.marshal_msg(output)?;
+        output = msgp::append_string(output, "Metrics");
+        output = msgp::append_map_of(output, self.metrics.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "Uptime");
+        output = msgp::append_int64(output, self.uptime as i64);
+        Ok(output)
     }
 
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ActiveWorkers" => bytes = msgp::wrap(z.active_workers.unmarshal_msg(bytes), &["ActiveWorkers"])?,
-                "ReplicaSize" => (z.replica_size, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?,
-                "ReplicaCount" => (z.replica_count, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?,
-                "Queued" => bytes = msgp::wrap(z.queued.unmarshal_msg(bytes), &["Queued"])?,
-                "Proxied" => bytes = msgp::wrap(z.proxied.unmarshal_msg(bytes), &["Proxied"])?,
-                "Metrics" => bytes = unmarshal_metrics_into(&mut z.metrics, bytes)?,
-                "Uptime" => (z.uptime, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Uptime"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, SR_METRICS_SUMMARY_FIELDS)
+    }
+
+    fn decode_field_active_workers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.active_workers.unmarshal_msg(bytes), &["ActiveWorkers"])
+    }
+
+    fn decode_field_replica_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_size, msgp::read_int64_bytes), &["ReplicaSize"])
+    }
+
+    fn decode_field_replica_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_count, msgp::read_int64_bytes), &["ReplicaCount"])
+    }
+
+    fn decode_field_queued<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.queued.unmarshal_msg(bytes), &["Queued"])
+    }
+
+    fn decode_field_proxied<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.proxied.unmarshal_msg(bytes), &["Proxied"])
+    }
+
+    fn decode_field_metrics<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_map_into(bytes, &mut self.metrics, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| slot.unmarshal_msg(bytes)), &["Metrics"])
+    }
+
+    fn decode_field_uptime<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.uptime, msgp::read_int64_bytes), &["Uptime"])
     }
 }
 
-/// Reads the map of the metrics by deployment id into `metrics`.
-fn unmarshal_metrics_into<'a>(metrics: &mut HashMap<String, SRMetric>, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (mut entry_count, mut rest) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Metrics"])?;
-    metrics.clear();
-    while entry_count > 0 {
-        entry_count -= 1;
-        let (key, after_key) = msgp::wrap(msgp::read_string_bytes(rest), &["Metrics"])?;
-        let mut metric = SRMetric::default();
-        rest = msgp::wrap(metric.unmarshal_msg(after_key), &["Metrics", &key])?;
-        metrics.insert(key, metric);
+const SR_METRICS_SUMMARY_FIELDS: &[msgp::FieldDecoder<SRMetricsSummary>] = &[
+    msgp::FieldDecoder { name: "ActiveWorkers", bit: 0, decode: SRMetricsSummary::decode_field_active_workers },
+    msgp::FieldDecoder { name: "ReplicaSize", bit: 0, decode: SRMetricsSummary::decode_field_replica_size },
+    msgp::FieldDecoder { name: "ReplicaCount", bit: 0, decode: SRMetricsSummary::decode_field_replica_count },
+    msgp::FieldDecoder { name: "Queued", bit: 0, decode: SRMetricsSummary::decode_field_queued },
+    msgp::FieldDecoder { name: "Proxied", bit: 0, decode: SRMetricsSummary::decode_field_proxied },
+    msgp::FieldDecoder { name: "Metrics", bit: 0, decode: SRMetricsSummary::decode_field_metrics },
+    msgp::FieldDecoder { name: "Uptime", bit: 0, decode: SRMetricsSummary::decode_field_uptime },
+];
+
+impl SRStatus {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 8);
+        output = msgp::append_string(output, "ReplicatedSize");
+        output = msgp::append_int64(output, self.replicated_size as i64);
+        output = msgp::append_string(output, "Failed");
+        output = self.failed.marshal_msg(output)?;
+        output = msgp::append_string(output, "ReplicatedCount");
+        output = msgp::append_int64(output, self.replicated_count as i64);
+        output = msgp::append_string(output, "Latency");
+        output = self.latency.marshal_msg(output)?;
+        output = msgp::append_string(output, "lt");
+        output = msgp::append_option_of(output, self.xfer_rate_lrg.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "st");
+        output = msgp::append_option_of(output, self.xfer_rate_sml.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "Endpoint");
+        output = msgp::append_string(output, &self.endpoint);
+        output = msgp::append_string(output, "Secure");
+        output = msgp::append_bool(output, self.secure);
+        Ok(output)
     }
-    Ok(rest)
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, SR_STATUS_FIELDS)
+    }
+
+    fn decode_field_replicated_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_size, msgp::read_int64_bytes), &["ReplicatedSize"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.failed.unmarshal_msg(bytes), &["Failed"])
+    }
+
+    fn decode_field_replicated_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_count, msgp::read_int64_bytes), &["ReplicatedCount"])
+    }
+
+    fn decode_field_latency<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.latency.unmarshal_msg(bytes), &["Latency"])
+    }
+
+    fn decode_field_xfer_rate_lrg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.xfer_rate_lrg, |bytes, slot| slot.unmarshal_msg(bytes)), &["XferRateLrg"])
+    }
+
+    fn decode_field_xfer_rate_sml<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.xfer_rate_sml, |bytes, slot| slot.unmarshal_msg(bytes)), &["XferRateSml"])
+    }
+
+    fn decode_field_endpoint<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.endpoint, msgp::read_string_bytes), &["Endpoint"])
+    }
+
+    fn decode_field_secure<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.secure, msgp::read_bool_bytes), &["Secure"])
+    }
 }
 
-/// Reads the map of the statuses by deployment id; a nil entry is dropped.
-fn unmarshal_statuses<'a>(bytes: &'a [u8]) -> Result<(HashMap<String, SRStatus>, &'a [u8])> {
-    let (mut entry_count, mut rest) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["M"])?;
-    let mut statuses: HashMap<String, SRStatus> = HashMap::new();
-    while entry_count > 0 {
-        entry_count -= 1;
-        let (key, after_key) = msgp::wrap(msgp::read_string_bytes(rest), &["M"])?;
-        rest = after_key;
-        if msgp::is_nil(rest) {
-            rest = msgp::wrap(msgp::read_nil_bytes(rest), &["M", &key])?;
-            continue;
-        }
-        let mut status = SRStatus::default();
-        rest = msgp::wrap(status.unmarshal_msg(rest), &["M", &key])?;
-        statuses.insert(key, status);
-    }
-    Ok((statuses, rest))
-}
+const SR_STATUS_FIELDS: &[msgp::FieldDecoder<SRStatus>] = &[
+    msgp::FieldDecoder { name: "ReplicatedSize", bit: 0, decode: SRStatus::decode_field_replicated_size },
+    msgp::FieldDecoder { name: "Failed", bit: 0, decode: SRStatus::decode_field_failed },
+    msgp::FieldDecoder { name: "ReplicatedCount", bit: 0, decode: SRStatus::decode_field_replicated_count },
+    msgp::FieldDecoder { name: "Latency", bit: 0, decode: SRStatus::decode_field_latency },
+    msgp::FieldDecoder { name: "lt", bit: 0, decode: SRStatus::decode_field_xfer_rate_lrg },
+    msgp::FieldDecoder { name: "st", bit: 0, decode: SRStatus::decode_field_xfer_rate_sml },
+    msgp::FieldDecoder { name: "Endpoint", bit: 0, decode: SRStatus::decode_field_endpoint },
+    msgp::FieldDecoder { name: "Secure", bit: 0, decode: SRStatus::decode_field_secure },
+];
+
+// MANUAL(msgp_gen): SRStats: integer int64 with Rust type Arc<AtomicI64>
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
 
 // PORTED(msgp): SRStats (Go: map of 3; M is map[string]*SRStatus: a nil entry is dropped on decode). The Rust
 // struct keeps the shared fields behind Arc handles, so both directions go through them; the unexported
 // ticker and lock are not part of the wire form.
 impl SRStats {
+    /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 3);
-        out = msgp::append_string(out, "ReplicaSize");
-        out = msgp::append_int64(out, self.replica_size.load(std::sync::atomic::Ordering::SeqCst));
-        out = msgp::append_string(out, "ReplicaCount");
-        out = msgp::append_int64(out, self.replica_count.load(std::sync::atomic::Ordering::SeqCst));
-        out = msgp::append_string(out, "M");
+        let mut output = msgp::append_map_header(bytes, 3);
+        output = msgp::append_string(output, "ReplicaSize");
+        output = msgp::append_int64(output, self.replica_size.load(std::sync::atomic::Ordering::SeqCst));
+        output = msgp::append_string(output, "ReplicaCount");
+        output = msgp::append_int64(output, self.replica_count.load(std::sync::atomic::Ordering::SeqCst));
+        output = msgp::append_string(output, "M");
         let statuses = self.status_by_deployment.read();
-        out = msgp::append_map_header(out, statuses.len() as u32);
-        for (k, status) in statuses.iter() {
-            out = msgp::append_string(out, k);
-            out = msgp::wrap(status.marshal_msg(out), &["M", k])?;
-        }
-        Ok(out)
+        msgp::append_map_of(output, statuses.iter(), |output, deployment| Ok(msgp::append_string(output, deployment)), |output, status| status.marshal_msg(output))
     }
 
+    /// UnmarshalMsg implements msgp.Unmarshaler: a field the message does not carry keeps its value.
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ReplicaSize" => {
-                    let (size, rest) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?;
-                    self.replica_size.store(size, std::sync::atomic::Ordering::SeqCst);
-                    bytes = rest;
-                }
-                "ReplicaCount" => {
-                    let (count, rest) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?;
-                    self.replica_count.store(count, std::sync::atomic::Ordering::SeqCst);
-                    bytes = rest;
-                }
-                "M" => {
-                    let (statuses, rest) = unmarshal_statuses(bytes)?;
-                    *self.status_by_deployment.write() = statuses;
-                    bytes = rest;
-                }
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
+        let mut wire = SrStatsOnWire::default();
+        let rest = msgp::read_map_fields(&mut wire, bytes, SR_STATS_FIELDS)?;
+        if let Some(size) = wire.replica_size {
+            self.replica_size.store(size, std::sync::atomic::Ordering::SeqCst);
         }
-        Ok(bytes)
+        if let Some(count) = wire.replica_count {
+            self.replica_count.store(count, std::sync::atomic::Ordering::SeqCst);
+        }
+        if let Some(statuses) = wire.statuses {
+            *self.status_by_deployment.write() = statuses;
+        }
+        Ok(rest)
     }
 }
+
+/// The message of the statistics: every field is present only when the message carries it.
+#[derive(Default)]
+struct SrStatsOnWire {
+    replica_size: Option<i64>,
+    replica_count: Option<i64>,
+    statuses: Option<HashMap<String, SRStatus>>,
+}
+
+impl SrStatsOnWire {
+    fn decode_replica_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_some_into(bytes, &mut self.replica_size, |bytes, size| msgp::read_value_into(bytes, size, msgp::read_int64_bytes)), &["ReplicaSize"])
+    }
+
+    fn decode_replica_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_some_into(bytes, &mut self.replica_count, |bytes, count| msgp::read_value_into(bytes, count, msgp::read_int64_bytes)), &["ReplicaCount"])
+    }
+
+    fn decode_statuses<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let read_statuses = msgp::read_some_into(bytes, &mut self.statuses, |bytes, statuses| {
+            msgp::read_present_map_into(
+                bytes,
+                statuses,
+                |bytes, deployment| msgp::read_value_into(bytes, deployment, msgp::read_string_bytes),
+                |bytes, status| status.unmarshal_msg(bytes),
+            )
+        });
+        msgp::wrap(read_statuses, &["M"])
+    }
+}
+
+const SR_STATS_FIELDS: &[msgp::FieldDecoder<SrStatsOnWire>] = &[
+    msgp::FieldDecoder { name: "ReplicaSize", bit: 0, decode: SrStatsOnWire::decode_replica_size },
+    msgp::FieldDecoder { name: "ReplicaCount", bit: 0, decode: SrStatsOnWire::decode_replica_count },
+    msgp::FieldDecoder { name: "M", bit: 0, decode: SrStatsOnWire::decode_statuses },
+];
 
 #[cfg(test)]
 mod tests;

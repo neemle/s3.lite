@@ -1,79 +1,131 @@
-//! PORT OF go-src/cmd/metacache_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/metacache_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
-// MANUAL(msgp_gen): metacache: Rust type name collides with the metacache module (hand port needed)
-// MANUAL(msgp_gen): scanStatus: Rust alias: fields are encoded inline
+impl crate::cmd::metacache::Metacache {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 13);
+        output = self.encode_fields_1(output)?;
+        output = self.encode_fields_2(output)?;
+        Ok(output)
+    }
 
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "end");
+        output = msgp::append_go_time(output, self.ended.clone());
+        output = msgp::append_string(output, "st");
+        output = msgp::append_go_time(output, self.started.clone());
+        output = msgp::append_string(output, "lh");
+        output = msgp::append_go_time(output, self.last_handout.clone());
+        output = msgp::append_string(output, "u");
+        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_string(output, "b");
+        output = msgp::append_string(output, &self.bucket);
+        output = msgp::append_string(output, "flt");
+        output = msgp::append_string(output, &self.filter);
+        output = msgp::append_string(output, "id");
+        output = msgp::append_string(output, &self.id);
+        output = msgp::append_string(output, "err");
+        output = msgp::append_string(output, &self.error);
+        output = msgp::append_string(output, "root");
+        output = msgp::append_string(output, &self.root);
+        output = msgp::append_string(output, "fnf");
+        output = msgp::append_bool(output, self.file_not_found);
+        output = msgp::append_string(output, "stat");
+        output = msgp::append_uint8(output, self.status as u8);
+        Ok(output)
+    }
 
-// PORTED(msgp): scanStatus is a Go uint8 type, an alias of u8 here: a free function.
-pub fn scan_status_marshal_msg(scan_status: &ScanStatus, bytes: Vec<u8>) -> Result<Vec<u8>> {
-    Ok(msgp::append_uint8(bytes, *scan_status))
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "rec");
+        output = msgp::append_bool(output, self.recursive);
+        output = msgp::append_string(output, "v");
+        output = msgp::append_uint8(output, self.data_version as u8);
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, METACACHE_FIELDS)
+    }
+
+    fn decode_field_ended<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.ended, msgp::read_go_time_bytes), &["ended"])
+    }
+
+    fn decode_field_started<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_go_time_bytes), &["started"])
+    }
+
+    fn decode_field_last_handout<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_handout, msgp::read_go_time_bytes), &["lastHandout"])
+    }
+
+    fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["lastUpdate"])
+    }
+
+    fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["bucket"])
+    }
+
+    fn decode_field_filter<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.filter, msgp::read_string_bytes), &["filter"])
+    }
+
+    fn decode_field_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.id, msgp::read_string_bytes), &["id"])
+    }
+
+    fn decode_field_error<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.error, msgp::read_string_bytes), &["error"])
+    }
+
+    fn decode_field_root<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.root, msgp::read_string_bytes), &["root"])
+    }
+
+    fn decode_field_file_not_found<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.file_not_found, msgp::read_bool_bytes), &["fileNotFound"])
+    }
+
+    fn decode_field_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.status, msgp::read_uint8_bytes), &["status"])
+    }
+
+    fn decode_field_recursive<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.recursive, msgp::read_bool_bytes), &["recursive"])
+    }
+
+    fn decode_field_data_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.data_version, msgp::read_uint8_bytes), &["dataVersion"])
+    }
 }
 
-// PORTED(msgp): metacache (Go: map of 13, -unexported; short keys). The Rust type lives in the module of the same
-// name, so the impl is addressed by its full path.
-impl crate::cmd::metacache::Metacache {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 13);
-        out = msgp::append_string(out, "end");
-        out = msgp::append_go_time(out, z.ended);
-        out = msgp::append_string(out, "st");
-        out = msgp::append_go_time(out, z.started);
-        out = msgp::append_string(out, "lh");
-        out = msgp::append_go_time(out, z.last_handout);
-        out = msgp::append_string(out, "u");
-        out = msgp::append_go_time(out, z.last_update);
-        out = msgp::append_string(out, "b");
-        out = msgp::append_string(out, &z.bucket);
-        out = msgp::append_string(out, "flt");
-        out = msgp::append_string(out, &z.filter);
-        out = msgp::append_string(out, "id");
-        out = msgp::append_string(out, &z.id);
-        out = msgp::append_string(out, "err");
-        out = msgp::append_string(out, &z.error);
-        out = msgp::append_string(out, "root");
-        out = msgp::append_string(out, &z.root);
-        out = msgp::append_string(out, "fnf");
-        out = msgp::append_bool(out, z.file_not_found);
-        out = msgp::append_string(out, "stat");
-        out = msgp::append_uint8(out, z.status);
-        out = msgp::append_string(out, "rec");
-        out = msgp::append_bool(out, z.recursive);
-        out = msgp::append_string(out, "v");
-        out = msgp::append_uint8(out, z.data_version);
-        Ok(out)
-    }
+const METACACHE_FIELDS: &[msgp::FieldDecoder<crate::cmd::metacache::Metacache>] = &[
+    msgp::FieldDecoder { name: "end", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_ended },
+    msgp::FieldDecoder { name: "st", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_started },
+    msgp::FieldDecoder { name: "lh", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_last_handout },
+    msgp::FieldDecoder { name: "u", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_last_update },
+    msgp::FieldDecoder { name: "b", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_bucket },
+    msgp::FieldDecoder { name: "flt", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_filter },
+    msgp::FieldDecoder { name: "id", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_id },
+    msgp::FieldDecoder { name: "err", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_error },
+    msgp::FieldDecoder { name: "root", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_root },
+    msgp::FieldDecoder { name: "fnf", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_file_not_found },
+    msgp::FieldDecoder { name: "stat", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_status },
+    msgp::FieldDecoder { name: "rec", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_recursive },
+    msgp::FieldDecoder { name: "v", bit: 0, decode: crate::cmd::metacache::Metacache::decode_field_data_version },
+];
 
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "end" => (z.ended, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ended"])?,
-                "st" => (z.started, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["started"])?,
-                "lh" => (z.last_handout, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["lastHandout"])?,
-                "u" => (z.last_update, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["lastUpdate"])?,
-                "b" => (z.bucket, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["bucket"])?,
-                "flt" => (z.filter, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["filter"])?,
-                "id" => (z.id, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["id"])?,
-                "err" => (z.error, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["error"])?,
-                "root" => (z.root, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["root"])?,
-                "fnf" => (z.file_not_found, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["fileNotFound"])?,
-                "stat" => (z.status, bytes) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["status"])?,
-                "rec" => (z.recursive, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["recursive"])?,
-                "v" => (z.data_version, bytes) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["dataVersion"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
+pub fn scan_status_marshal_msg(value: &ScanStatus, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let output = bytes;
+    Ok(msgp::append_uint8(output, *value as u8))
+}
+
+pub fn scan_status_unmarshal_msg<'a>(value: &mut ScanStatus, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_uint8_bytes), &["scanStatus"])
 }

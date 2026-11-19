@@ -55,10 +55,10 @@ class CountTest(unittest.TestCase):
                            diag("clippy::many_single_char_names", "src/cmd/iam/a.rs")])
         self.assertEqual(dict(C.count(path)), {"crates/s3lite-x/src/a/b|clippy::min_ident_chars": 2, "src/cmd/iam|clippy::many_single_char_names": 1})
 
-    def test_generated_files_and_duplicates_are_skipped(self):
+    def test_generated_files_are_counted_and_duplicates_are_skipped(self):
         d = diag("clippy::too_many_lines", "src/cmd/x/a.rs", 7, 3)
         path = self.write([d, d, diag("clippy::too_many_lines", "src/cmd/x_gen.rs")])
-        self.assertEqual(dict(C.count(path)), {"src/cmd/x|clippy::too_many_lines": 1})
+        self.assertEqual(dict(C.count(path)), {"src/cmd/x|clippy::too_many_lines": 1, "src/cmd/x_gen.rs|clippy::too_many_lines": 1})
 
     def test_integration_test_files_are_excluded_and_reported(self):
         path = self.write([diag("clippy::too_many_lines", "tests/golden_xml.rs"), diag("clippy::too_many_lines", "crates/s3lite-x/tests/it/a.rs"),

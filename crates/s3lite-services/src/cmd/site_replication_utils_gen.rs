@@ -1,80 +1,66 @@
-//! PORT OF go-src/cmd/site-replication-utils_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/site-replication-utils_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
-/// Reads the map of the resync status of the buckets into `statuses`.
-fn unmarshal_bucket_statuses<'a>(statuses: &mut HashMap<String, ResyncStatusType>, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (entry_count, mut rest) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["BucketStatuses"])?;
-    statuses.clear();
-    for _ in 0..entry_count {
-        let (bucket, after_key) = msgp::wrap(msgp::read_string_bytes(rest), &["BucketStatuses"])?;
-        let mut status = msgp::ValDefault::val_default(&*statuses);
-        rest = msgp::wrap(status.unmarshal_msg(after_key), &["BucketStatuses"])?;
-        statuses.insert(bucket.into(), status);
-    }
-    Ok(rest)
-}
-
 impl SiteResyncStatus {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 6);
-        out = msgp::append_string(out, "v");
-        out = msgp::append_int(out, (*(&z.version)) as i64);
-        out = msgp::append_string(out, "ss");
-        out = msgp::wrap(z.status.marshal_msg(out), &[])?;
-        out = msgp::append_string(out, "did");
-        out = msgp::append_string(out, &z.depl_id);
-        out = msgp::append_string(out, "bkts");
-        out = msgp::append_map_header(out, z.bucket_statuses.len() as u32);
-        for (bucket, status) in z.bucket_statuses.iter() {
-            out = msgp::append_string(out, bucket);
-            out = msgp::wrap(status.marshal_msg(out), &[])?;
-        }
-        out = msgp::append_string(out, "tb");
-        out = msgp::append_int(out, (*(&z.tot_buckets)) as i64);
-        out = msgp::append_string(out, "cst");
-        out = msgp::wrap(z.target_replication_resync_status.marshal_msg(out), &[])?;
-        Ok(out)
+        let mut output = msgp::append_map_header(bytes, 6);
+        output = msgp::append_string(output, "v");
+        output = msgp::append_int(output, self.version as i64);
+        output = msgp::append_string(output, "ss");
+        output = self.status.marshal_msg(output)?;
+        output = msgp::append_string(output, "did");
+        output = msgp::append_string(output, &self.depl_id);
+        output = msgp::append_string(output, "bkts");
+        output = msgp::append_map_of(output, self.bucket_statuses.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "tb");
+        output = msgp::append_int(output, self.tot_buckets as i64);
+        output = msgp::append_string(output, "cst");
+        output = self.target_replication_resync_status.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut field_count, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while field_count > 0 {
-            field_count -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "v" => {
-                    let (version, rest) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
-                    z.version = version as _;
-                    bytes = rest;
-                }
-                "ss" => bytes = msgp::wrap(z.status.unmarshal_msg(bytes), &["Status"])?,
-                "did" => {
-                    let (deployment_id, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["DeplID"])?;
-                    z.depl_id = deployment_id.into();
-                    bytes = rest;
-                }
-                "bkts" => bytes = unmarshal_bucket_statuses(&mut z.bucket_statuses, bytes)?,
-                "tb" => {
-                    let (total, rest) = msgp::wrap(msgp::read_int_bytes(bytes), &["TotBuckets"])?;
-                    z.tot_buckets = total as _;
-                    bytes = rest;
-                }
-                "cst" => bytes = msgp::wrap(z.target_replication_resync_status.unmarshal_msg(bytes), &["TargetReplicationResyncStatus"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, SITE_RESYNC_STATUS_FIELDS)
+    }
+
+    fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version, msgp::read_int_bytes), &["Version"])
+    }
+
+    fn decode_field_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.status.unmarshal_msg(bytes), &["Status"])
+    }
+
+    fn decode_field_depl_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depl_id, msgp::read_string_bytes), &["DeplID"])
+    }
+
+    fn decode_field_bucket_statuses<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_map_into(bytes, &mut self.bucket_statuses, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| slot.unmarshal_msg(bytes)), &["BucketStatuses"])
+    }
+
+    fn decode_field_tot_buckets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.tot_buckets, msgp::read_int_bytes), &["TotBuckets"])
+    }
+
+    fn decode_field_target_replication_resync_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.target_replication_resync_status.unmarshal_msg(bytes), &["TargetReplicationResyncStatus"])
     }
 }
+
+const SITE_RESYNC_STATUS_FIELDS: &[msgp::FieldDecoder<SiteResyncStatus>] = &[
+    msgp::FieldDecoder { name: "v", bit: 0, decode: SiteResyncStatus::decode_field_version },
+    msgp::FieldDecoder { name: "ss", bit: 0, decode: SiteResyncStatus::decode_field_status },
+    msgp::FieldDecoder { name: "did", bit: 0, decode: SiteResyncStatus::decode_field_depl_id },
+    msgp::FieldDecoder { name: "bkts", bit: 0, decode: SiteResyncStatus::decode_field_bucket_statuses },
+    msgp::FieldDecoder { name: "tb", bit: 0, decode: SiteResyncStatus::decode_field_tot_buckets },
+    msgp::FieldDecoder { name: "cst", bit: 0, decode: SiteResyncStatus::decode_field_target_replication_resync_status },
+];
 
 #[cfg(test)]
 mod tests;

@@ -1,565 +1,408 @@
-//! PORT OF go-src/cmd/bucket-stats_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)] #![allow(unused_assignments)]
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bucket-stats_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+#![warn(unused_must_use)]
 use super::*;
+
+impl BucketReplicationStat {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 14);
+        output = self.encode_fields_1(output)?;
+        output = self.encode_fields_2(output)?;
+        Ok(output)
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "ReplicatedSize");
+        output = msgp::append_int64(output, self.replicated_size as i64);
+        output = msgp::append_string(output, "ReplicaSize");
+        output = msgp::append_int64(output, self.replica_size as i64);
+        output = msgp::append_string(output, "FailStats");
+        output = self.fail_stats.marshal_msg(output)?;
+        output = msgp::append_string(output, "Failed");
+        output = self.failed.marshal_msg(output)?;
+        output = msgp::append_string(output, "ReplicatedCount");
+        output = msgp::append_int64(output, self.replicated_count as i64);
+        output = msgp::append_string(output, "Latency");
+        output = self.latency.marshal_msg(output)?;
+        output = msgp::append_string(output, "BandWidthLimitInBytesPerSecond");
+        output = msgp::append_int64(output, self.band_width_limit_in_bytes_per_second as i64);
+        output = msgp::append_string(output, "CurrentBandwidthInBytesPerSecond");
+        output = msgp::append_float64(output, self.current_bandwidth_in_bytes_per_second as f64);
+        output = msgp::append_string(output, "lt");
+        output = self.xfer_rate_lrg.marshal_msg(output)?;
+        output = msgp::append_string(output, "st");
+        output = self.xfer_rate_sml.marshal_msg(output)?;
+        output = msgp::append_string(output, "PendingSize");
+        output = msgp::append_int64(output, self.pending_size as i64);
+        Ok(output)
+    }
+
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "FailedSize");
+        output = msgp::append_int64(output, self.failed_size as i64);
+        output = msgp::append_string(output, "PendingCount");
+        output = msgp::append_int64(output, self.pending_count as i64);
+        output = msgp::append_string(output, "FailedCount");
+        output = msgp::append_int64(output, self.failed_count as i64);
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, BUCKET_REPLICATION_STAT_FIELDS)
+    }
+
+    fn decode_field_replicated_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_size, msgp::read_int64_bytes), &["ReplicatedSize"])
+    }
+
+    fn decode_field_replica_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_size, msgp::read_int64_bytes), &["ReplicaSize"])
+    }
+
+    fn decode_field_fail_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.fail_stats.unmarshal_msg(bytes), &["FailStats"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.failed.unmarshal_msg(bytes), &["Failed"])
+    }
+
+    fn decode_field_replicated_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_count, msgp::read_int64_bytes), &["ReplicatedCount"])
+    }
+
+    fn decode_field_latency<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.latency.unmarshal_msg(bytes), &["Latency"])
+    }
+
+    fn decode_field_band_width_limit_in_bytes_per_second<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.band_width_limit_in_bytes_per_second, msgp::read_int64_bytes), &["BandWidthLimitInBytesPerSecond"])
+    }
+
+    fn decode_field_current_bandwidth_in_bytes_per_second<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.current_bandwidth_in_bytes_per_second, msgp::read_float64_bytes), &["CurrentBandwidthInBytesPerSecond"])
+    }
+
+    fn decode_field_xfer_rate_lrg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_box_into(bytes, &mut self.xfer_rate_lrg, |bytes, slot| slot.unmarshal_msg(bytes)), &["XferRateLrg"])
+    }
+
+    fn decode_field_xfer_rate_sml<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_box_into(bytes, &mut self.xfer_rate_sml, |bytes, slot| slot.unmarshal_msg(bytes)), &["XferRateSml"])
+    }
+
+    fn decode_field_pending_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.pending_size, msgp::read_int64_bytes), &["PendingSize"])
+    }
+
+    fn decode_field_failed_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed_size, msgp::read_int64_bytes), &["FailedSize"])
+    }
+
+    fn decode_field_pending_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.pending_count, msgp::read_int64_bytes), &["PendingCount"])
+    }
+
+    fn decode_field_failed_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed_count, msgp::read_int64_bytes), &["FailedCount"])
+    }
+}
+
+const BUCKET_REPLICATION_STAT_FIELDS: &[msgp::FieldDecoder<BucketReplicationStat>] = &[
+    msgp::FieldDecoder { name: "ReplicatedSize", bit: 0, decode: BucketReplicationStat::decode_field_replicated_size },
+    msgp::FieldDecoder { name: "ReplicaSize", bit: 0, decode: BucketReplicationStat::decode_field_replica_size },
+    msgp::FieldDecoder { name: "FailStats", bit: 0, decode: BucketReplicationStat::decode_field_fail_stats },
+    msgp::FieldDecoder { name: "Failed", bit: 0, decode: BucketReplicationStat::decode_field_failed },
+    msgp::FieldDecoder { name: "ReplicatedCount", bit: 0, decode: BucketReplicationStat::decode_field_replicated_count },
+    msgp::FieldDecoder { name: "Latency", bit: 0, decode: BucketReplicationStat::decode_field_latency },
+    msgp::FieldDecoder { name: "BandWidthLimitInBytesPerSecond", bit: 0, decode: BucketReplicationStat::decode_field_band_width_limit_in_bytes_per_second },
+    msgp::FieldDecoder { name: "CurrentBandwidthInBytesPerSecond", bit: 0, decode: BucketReplicationStat::decode_field_current_bandwidth_in_bytes_per_second },
+    msgp::FieldDecoder { name: "lt", bit: 0, decode: BucketReplicationStat::decode_field_xfer_rate_lrg },
+    msgp::FieldDecoder { name: "st", bit: 0, decode: BucketReplicationStat::decode_field_xfer_rate_sml },
+    msgp::FieldDecoder { name: "PendingSize", bit: 0, decode: BucketReplicationStat::decode_field_pending_size },
+    msgp::FieldDecoder { name: "FailedSize", bit: 0, decode: BucketReplicationStat::decode_field_failed_size },
+    msgp::FieldDecoder { name: "PendingCount", bit: 0, decode: BucketReplicationStat::decode_field_pending_count },
+    msgp::FieldDecoder { name: "FailedCount", bit: 0, decode: BucketReplicationStat::decode_field_failed_count },
+];
+
+impl BucketReplicationStats {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 11);
+        output = msgp::append_string(output, "Stats");
+        output = msgp::append_map_of(output, self.stats.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "ReplicatedSize");
+        output = msgp::append_int64(output, self.replicated_size as i64);
+        output = msgp::append_string(output, "ReplicaSize");
+        output = msgp::append_int64(output, self.replica_size as i64);
+        output = msgp::append_string(output, "Failed");
+        output = self.failed.marshal_msg(output)?;
+        output = msgp::append_string(output, "ReplicatedCount");
+        output = msgp::append_int64(output, self.replicated_count as i64);
+        output = msgp::append_string(output, "ReplicaCount");
+        output = msgp::append_int64(output, self.replica_count as i64);
+        output = msgp::append_string(output, "QStat");
+        output = self.q_stat.marshal_msg(output)?;
+        output = msgp::append_string(output, "PendingSize");
+        output = msgp::append_int64(output, self.pending_size as i64);
+        output = msgp::append_string(output, "FailedSize");
+        output = msgp::append_int64(output, self.failed_size as i64);
+        output = msgp::append_string(output, "PendingCount");
+        output = msgp::append_int64(output, self.pending_count as i64);
+        output = msgp::append_string(output, "FailedCount");
+        output = msgp::append_int64(output, self.failed_count as i64);
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, BUCKET_REPLICATION_STATS_FIELDS)
+    }
+
+    fn decode_field_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_present_map_into(bytes, &mut self.stats, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| slot.unmarshal_msg(bytes)), &["Stats"])
+    }
+
+    fn decode_field_replicated_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_size, msgp::read_int64_bytes), &["ReplicatedSize"])
+    }
+
+    fn decode_field_replica_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_size, msgp::read_int64_bytes), &["ReplicaSize"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.failed.unmarshal_msg(bytes), &["Failed"])
+    }
+
+    fn decode_field_replicated_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replicated_count, msgp::read_int64_bytes), &["ReplicatedCount"])
+    }
+
+    fn decode_field_replica_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_count, msgp::read_int64_bytes), &["ReplicaCount"])
+    }
+
+    fn decode_field_q_stat<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.q_stat.unmarshal_msg(bytes), &["QStat"])
+    }
+
+    fn decode_field_pending_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.pending_size, msgp::read_int64_bytes), &["PendingSize"])
+    }
+
+    fn decode_field_failed_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed_size, msgp::read_int64_bytes), &["FailedSize"])
+    }
+
+    fn decode_field_pending_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.pending_count, msgp::read_int64_bytes), &["PendingCount"])
+    }
+
+    fn decode_field_failed_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed_count, msgp::read_int64_bytes), &["FailedCount"])
+    }
+}
+
+const BUCKET_REPLICATION_STATS_FIELDS: &[msgp::FieldDecoder<BucketReplicationStats>] = &[
+    msgp::FieldDecoder { name: "Stats", bit: 0, decode: BucketReplicationStats::decode_field_stats },
+    msgp::FieldDecoder { name: "ReplicatedSize", bit: 0, decode: BucketReplicationStats::decode_field_replicated_size },
+    msgp::FieldDecoder { name: "ReplicaSize", bit: 0, decode: BucketReplicationStats::decode_field_replica_size },
+    msgp::FieldDecoder { name: "Failed", bit: 0, decode: BucketReplicationStats::decode_field_failed },
+    msgp::FieldDecoder { name: "ReplicatedCount", bit: 0, decode: BucketReplicationStats::decode_field_replicated_count },
+    msgp::FieldDecoder { name: "ReplicaCount", bit: 0, decode: BucketReplicationStats::decode_field_replica_count },
+    msgp::FieldDecoder { name: "QStat", bit: 0, decode: BucketReplicationStats::decode_field_q_stat },
+    msgp::FieldDecoder { name: "PendingSize", bit: 0, decode: BucketReplicationStats::decode_field_pending_size },
+    msgp::FieldDecoder { name: "FailedSize", bit: 0, decode: BucketReplicationStats::decode_field_failed_size },
+    msgp::FieldDecoder { name: "PendingCount", bit: 0, decode: BucketReplicationStats::decode_field_pending_count },
+    msgp::FieldDecoder { name: "FailedCount", bit: 0, decode: BucketReplicationStats::decode_field_failed_count },
+];
+
+impl BucketStats {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 4);
+        output = msgp::append_string(output, "Uptime");
+        output = msgp::append_int64(output, self.uptime as i64);
+        output = msgp::append_string(output, "ReplicationStats");
+        output = self.replication_stats.marshal_msg(output)?;
+        output = msgp::append_string(output, "QueueStats");
+        output = self.queue_stats.marshal_msg(output)?;
+        output = msgp::append_string(output, "ProxyStats");
+        output = self.proxy_stats.marshal_msg(output)?;
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, BUCKET_STATS_FIELDS)
+    }
+
+    fn decode_field_uptime<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.uptime, msgp::read_int64_bytes), &["Uptime"])
+    }
+
+    fn decode_field_replication_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.replication_stats.unmarshal_msg(bytes), &["ReplicationStats"])
+    }
+
+    fn decode_field_queue_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.queue_stats.unmarshal_msg(bytes), &["QueueStats"])
+    }
+
+    fn decode_field_proxy_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.proxy_stats.unmarshal_msg(bytes), &["ProxyStats"])
+    }
+}
+
+const BUCKET_STATS_FIELDS: &[msgp::FieldDecoder<BucketStats>] = &[
+    msgp::FieldDecoder { name: "Uptime", bit: 0, decode: BucketStats::decode_field_uptime },
+    msgp::FieldDecoder { name: "ReplicationStats", bit: 0, decode: BucketStats::decode_field_replication_stats },
+    msgp::FieldDecoder { name: "QueueStats", bit: 0, decode: BucketStats::decode_field_queue_stats },
+    msgp::FieldDecoder { name: "ProxyStats", bit: 0, decode: BucketStats::decode_field_proxy_stats },
+];
+
+impl BucketStatsMap {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "Stats");
+        output = msgp::append_map_of(output, self.stats.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "Timestamp");
+        output = msgp::append_go_time(output, self.timestamp.clone());
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, BUCKET_STATS_MAP_FIELDS)
+    }
+
+    fn decode_field_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_map_into(bytes, &mut self.stats, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| slot.unmarshal_msg(bytes)), &["Stats"])
+    }
+
+    fn decode_field_timestamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.timestamp, msgp::read_go_time_bytes), &["Timestamp"])
+    }
+}
+
+const BUCKET_STATS_MAP_FIELDS: &[msgp::FieldDecoder<BucketStatsMap>] = &[
+    msgp::FieldDecoder { name: "Stats", bit: 0, decode: BucketStatsMap::decode_field_stats },
+    msgp::FieldDecoder { name: "Timestamp", bit: 0, decode: BucketStatsMap::decode_field_timestamp },
+];
+
+pub fn r_metric_name_marshal_msg(value: &RMetricName, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let output = bytes;
+    Ok(msgp::append_string(output, value))
+}
+
+pub fn r_metric_name_unmarshal_msg<'a>(value: &mut RMetricName, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["RMetricName"])
+}
 
 impl ReplQNodeStats {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 7);
-        o = msgp::append_string(o, "NodeName");
-        o = msgp::append_string(o, &z.node_name);
-        o = msgp::append_string(o, "Uptime");
-        o = msgp::append_int64(o, (*(&z.uptime)) as i64);
-        o = msgp::append_string(o, "ActiveWorkers");
-        o = msgp::wrap(z.active_workers.marshal_msg(o), &[])?;
-        o = msgp::append_string(o, "XferStats");
-        o = msgp::append_map_header(o, z.xfer_stats.len() as u32);
-        for (zv1, zv2) in z.xfer_stats.iter() {
-            o = msgp::append_string(o, zv1);
-            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
-        }
-        o = msgp::append_string(o, "TgtXferStats");
-        o = msgp::append_map_header(o, z.tgt_xfer_stats.len() as u32);
-        for (zv3, zv4) in z.tgt_xfer_stats.iter() {
-            o = msgp::append_string(o, zv3);
-            o = msgp::append_map_header(o, zv4.len() as u32);
-            for (zv5, zv6) in zv4.iter() {
-                o = msgp::append_string(o, zv5);
-                o = msgp::wrap(zv6.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "QStats");
-        o = msgp::wrap(z.q_stats.marshal_msg(o), &[])?;
-        o = msgp::append_string(o, "MRFStats");
-        o = msgp::wrap(z.mrf_stats.marshal_msg(o), &[])?;
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 5);
+        output = msgp::append_string(output, "NodeName");
+        output = msgp::append_string(output, &self.node_name);
+        output = msgp::append_string(output, "Uptime");
+        output = msgp::append_int64(output, self.uptime as i64);
+        output = msgp::append_string(output, "ActiveWorkers");
+        output = self.active_workers.marshal_msg(output)?;
+        output = msgp::append_string(output, "QStats");
+        output = self.q_stats.marshal_msg(output)?;
+        output = msgp::append_string(output, "MRFStats");
+        output = self.mrf_stats.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "NodeName" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["NodeName"])?;
-                    z.node_name = v.into();
-                    bytes = r;
-                }
-                "Uptime" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Uptime"])?;
-                    z.uptime = v as _;
-                    bytes = r;
-                }
-                "ActiveWorkers" => {
-                    bytes = msgp::wrap(z.active_workers.unmarshal_msg(bytes), &["ActiveWorkers"])?;
-                }
-                "XferStats" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["XferStats"])?;
-                        bytes = r;
-                        let mut zv9 = std::mem::take(&mut z.xfer_stats);
-                        zv9.clear();
-                        for _ in 0..n {
-                            let mut zv7 = msgp::KeyDefault::key_default(&zv9);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["XferStats"])?;
-                            zv7 = v.into();
-                            bytes = r;
-                            let mut zv8 = msgp::ValDefault::val_default(&zv9);
-                            bytes = msgp::wrap(zv8.unmarshal_msg(bytes), &["XferStats"])?;
-                            zv9.insert(zv7, zv8);
-                        }
-                        z.xfer_stats = zv9;
-                    }
-                }
-                "TgtXferStats" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["TgtXferStats"])?;
-                        bytes = r;
-                        let mut zv12 = std::mem::take(&mut z.tgt_xfer_stats);
-                        zv12.clear();
-                        for _ in 0..n {
-                            let mut zv10 = msgp::KeyDefault::key_default(&zv12);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["TgtXferStats"])?;
-                            zv10 = v.into();
-                            bytes = r;
-                            let mut zv11 = msgp::ValDefault::val_default(&zv12);
-                            {
-                                let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["TgtXferStats"])?;
-                                bytes = r;
-                                let mut zv15 = std::mem::take(&mut zv11);
-                                zv15.clear();
-                                for _ in 0..n {
-                                    let mut zv13 = msgp::KeyDefault::key_default(&zv15);
-                                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["TgtXferStats"])?;
-                                    zv13 = v.into();
-                                    bytes = r;
-                                    let mut zv14 = msgp::ValDefault::val_default(&zv15);
-                                    bytes = msgp::wrap(zv14.unmarshal_msg(bytes), &["TgtXferStats"])?;
-                                    zv15.insert(zv13, zv14);
-                                }
-                                zv11 = zv15;
-                            }
-                            zv12.insert(zv10, zv11);
-                        }
-                        z.tgt_xfer_stats = zv12;
-                    }
-                }
-                "QStats" => {
-                    bytes = msgp::wrap(z.q_stats.unmarshal_msg(bytes), &["QStats"])?;
-                }
-                "MRFStats" => {
-                    bytes = msgp::wrap(z.mrf_stats.unmarshal_msg(bytes), &["MRFStats"])?;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REPL_Q_NODE_STATS_FIELDS)
+    }
+
+    fn decode_field_node_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.node_name, msgp::read_string_bytes), &["NodeName"])
+    }
+
+    fn decode_field_uptime<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.uptime, msgp::read_int64_bytes), &["Uptime"])
+    }
+
+    fn decode_field_active_workers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.active_workers.unmarshal_msg(bytes), &["ActiveWorkers"])
+    }
+
+    fn decode_field_q_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.q_stats.unmarshal_msg(bytes), &["QStats"])
+    }
+
+    fn decode_field_mrf_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.mrf_stats.unmarshal_msg(bytes), &["MRFStats"])
     }
 }
+
+const REPL_Q_NODE_STATS_FIELDS: &[msgp::FieldDecoder<ReplQNodeStats>] = &[
+    msgp::FieldDecoder { name: "NodeName", bit: 0, decode: ReplQNodeStats::decode_field_node_name },
+    msgp::FieldDecoder { name: "Uptime", bit: 0, decode: ReplQNodeStats::decode_field_uptime },
+    msgp::FieldDecoder { name: "ActiveWorkers", bit: 0, decode: ReplQNodeStats::decode_field_active_workers },
+    msgp::FieldDecoder { name: "QStats", bit: 0, decode: ReplQNodeStats::decode_field_q_stats },
+    msgp::FieldDecoder { name: "MRFStats", bit: 0, decode: ReplQNodeStats::decode_field_mrf_stats },
+];
 
 impl ReplicationLatency {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 1);
-        o = msgp::append_string(o, "UploadHistogram");
-        o = msgp::wrap(z.upload_histogram.marshal_msg(o), &[])?;
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 1);
+        output = msgp::append_string(output, "UploadHistogram");
+        output = self.upload_histogram.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "UploadHistogram" => {
-                    bytes = msgp::wrap(z.upload_histogram.unmarshal_msg(bytes), &["UploadHistogram"])?;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REPLICATION_LATENCY_FIELDS)
+    }
+
+    fn decode_field_upload_histogram<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.upload_histogram.unmarshal_msg(bytes), &["UploadHistogram"])
     }
 }
+
+const REPLICATION_LATENCY_FIELDS: &[msgp::FieldDecoder<ReplicationLatency>] = &[
+    msgp::FieldDecoder { name: "UploadHistogram", bit: 0, decode: ReplicationLatency::decode_field_upload_histogram },
+];
 
 impl ReplicationQueueStats {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "Nodes");
-        o = msgp::append_array_header(o, z.nodes.len() as u32);
-        for zv1 in z.nodes.iter() {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-        }
-        o = msgp::append_string(o, "Uptime");
-        o = msgp::append_int64(o, (*(&z.uptime)) as i64);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "Nodes");
+        output = msgp::append_array_of(output, self.nodes.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_string(output, "Uptime");
+        output = msgp::append_int64(output, self.uptime as i64);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Nodes" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Nodes"])?;
-                        bytes = r;
-                        let mut zv3 = std::mem::take(&mut z.nodes);
-                        zv3.clear();
-                        for zv4 in 0..n {
-                            let mut zv2 = msgp::vec_default(&zv3);
-                            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Nodes", &zv4.to_string()])?;
-                            zv3.push(zv2);
-                        }
-                        z.nodes = zv3;
-                    }
-                }
-                "Uptime" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Uptime"])?;
-                    z.uptime = v as _;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REPLICATION_QUEUE_STATS_FIELDS)
+    }
+
+    fn decode_field_nodes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.nodes, |bytes, slot| slot.unmarshal_msg(bytes)), &["Nodes"])
+    }
+
+    fn decode_field_uptime<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.uptime, msgp::read_int64_bytes), &["Uptime"])
     }
 }
 
-// MANUAL(msgp_gen): BucketReplicationStat: external type admin_types.TimedErrStats (codec lives in a library not present in go-src)
-// MANUAL(msgp_gen): BucketReplicationStats: pointer field with non-Option Rust type BucketReplicationStat
-// MANUAL(msgp_gen): RMetricName: Rust alias of String: fields are encoded inline
-// MANUAL(msgp_gen): BucketStats: embeds manual type BucketReplicationStats
-// MANUAL(msgp_gen): BucketStatsMap: embeds manual type BucketStats
-
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
-
-
-// PORTED(msgp): BucketReplicationStat (Go: map of 14; `Latency` is inlined by the generator as a map of 1
-// (`UploadHistogram`); `lt`/`st` are pointers written as nil when absent).
-impl BucketReplicationStat {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 14);
-        o = msgp::append_string(o, "ReplicatedSize");
-        o = msgp::append_int64(o, z.replicated_size);
-        o = msgp::append_string(o, "ReplicaSize");
-        o = msgp::append_int64(o, z.replica_size);
-        o = msgp::append_string(o, "FailStats");
-        o = msgp::wrap(z.fail_stats.marshal_msg(o), &["FailStats"])?;
-        o = msgp::append_string(o, "Failed");
-        o = msgp::wrap(z.failed.marshal_msg(o), &["Failed"])?;
-        o = msgp::append_string(o, "ReplicatedCount");
-        o = msgp::append_int64(o, z.replicated_count);
-        o = msgp::append_string(o, "Latency");
-        o = msgp::append_map_header(o, 1);
-        o = msgp::append_string(o, "UploadHistogram");
-        o = msgp::wrap(z.latency.upload_histogram.marshal_msg(o), &["Latency", "UploadHistogram"])?;
-        o = msgp::append_string(o, "BandWidthLimitInBytesPerSecond");
-        o = msgp::append_int64(o, z.band_width_limit_in_bytes_per_second);
-        o = msgp::append_string(o, "CurrentBandwidthInBytesPerSecond");
-        o = msgp::append_float64(o, z.current_bandwidth_in_bytes_per_second);
-        o = msgp::append_string(o, "lt");
-        o = msgp::wrap(z.xfer_rate_lrg.marshal_msg(o), &["XferRateLrg"])?;
-        o = msgp::append_string(o, "st");
-        o = msgp::wrap(z.xfer_rate_sml.marshal_msg(o), &["XferRateSml"])?;
-        o = msgp::append_string(o, "PendingSize");
-        o = msgp::append_int64(o, z.pending_size);
-        o = msgp::append_string(o, "FailedSize");
-        o = msgp::append_int64(o, z.failed_size);
-        o = msgp::append_string(o, "PendingCount");
-        o = msgp::append_int64(o, z.pending_count);
-        o = msgp::append_string(o, "FailedCount");
-        o = msgp::append_int64(o, z.failed_count);
-        Ok(o)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ReplicatedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?;
-                    z.replicated_size = v;
-                    bytes = r;
-                }
-                "ReplicaSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?;
-                    z.replica_size = v;
-                    bytes = r;
-                }
-                "FailStats" => bytes = msgp::wrap(z.fail_stats.unmarshal_msg(bytes), &["FailStats"])?,
-                "Failed" => bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?,
-                "ReplicatedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?;
-                    z.replicated_count = v;
-                    bytes = r;
-                }
-                "Latency" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Latency"])?;
-                    while m > 0 {
-                        m -= 1;
-                        let (f2, r2) = msgp::wrap(msgp::read_map_key_zc(r), &["Latency"])?;
-                        r = r2;
-                        match msgp::unsafe_string(f2) {
-                            "UploadHistogram" => r = msgp::wrap(z.latency.upload_histogram.unmarshal_msg(r), &["Latency", "UploadHistogram"])?,
-                            _ => r = msgp::wrap(msgp::skip(r), &["Latency"])?,
-                        }
-                    }
-                    bytes = r;
-                }
-                "BandWidthLimitInBytesPerSecond" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BandWidthLimitInBytesPerSecond"])?;
-                    z.band_width_limit_in_bytes_per_second = v;
-                    bytes = r;
-                }
-                "CurrentBandwidthInBytesPerSecond" => {
-                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bytes), &["CurrentBandwidthInBytesPerSecond"])?;
-                    z.current_bandwidth_in_bytes_per_second = v;
-                    bytes = r;
-                }
-                "lt" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::wrap(msgp::read_nil_bytes(bytes), &[])?;
-                        *z.xfer_rate_lrg = XferStats::default();
-                    } else {
-                        bytes = msgp::wrap(z.xfer_rate_lrg.unmarshal_msg(bytes), &["XferRateLrg"])?;
-                    }
-                }
-                "st" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::wrap(msgp::read_nil_bytes(bytes), &[])?;
-                        *z.xfer_rate_sml = XferStats::default();
-                    } else {
-                        bytes = msgp::wrap(z.xfer_rate_sml.unmarshal_msg(bytes), &["XferRateSml"])?;
-                    }
-                }
-                "PendingSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PendingSize"])?;
-                    z.pending_size = v;
-                    bytes = r;
-                }
-                "FailedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedSize"])?;
-                    z.failed_size = v;
-                    bytes = r;
-                }
-                "PendingCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PendingCount"])?;
-                    z.pending_count = v;
-                    bytes = r;
-                }
-                "FailedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedCount"])?;
-                    z.failed_count = v;
-                    bytes = r;
-                }
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-// PORTED(msgp): BucketReplicationStats (Go: map of 11; `Stats` is map[string]*BucketReplicationStat, a nil
-// entry is dropped on decode because the Rust map holds values).
-impl BucketReplicationStats {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 11);
-        o = msgp::append_string(o, "Stats");
-        o = msgp::append_map_header(o, z.stats.len() as u32);
-        for (k, v) in z.stats.iter() {
-            o = msgp::append_string(o, k);
-            o = msgp::wrap(v.marshal_msg(o), &["Stats", k])?;
-        }
-        o = msgp::append_string(o, "ReplicatedSize");
-        o = msgp::append_int64(o, z.replicated_size);
-        o = msgp::append_string(o, "ReplicaSize");
-        o = msgp::append_int64(o, z.replica_size);
-        o = msgp::append_string(o, "Failed");
-        o = msgp::wrap(z.failed.marshal_msg(o), &["Failed"])?;
-        o = msgp::append_string(o, "ReplicatedCount");
-        o = msgp::append_int64(o, z.replicated_count);
-        o = msgp::append_string(o, "ReplicaCount");
-        o = msgp::append_int64(o, z.replica_count);
-        o = msgp::append_string(o, "QStat");
-        o = msgp::wrap(z.q_stat.marshal_msg(o), &["QStat"])?;
-        o = msgp::append_string(o, "PendingSize");
-        o = msgp::append_int64(o, z.pending_size);
-        o = msgp::append_string(o, "FailedSize");
-        o = msgp::append_int64(o, z.failed_size);
-        o = msgp::append_string(o, "PendingCount");
-        o = msgp::append_int64(o, z.pending_count);
-        o = msgp::append_string(o, "FailedCount");
-        o = msgp::append_int64(o, z.failed_count);
-        Ok(o)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Stats" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Stats"])?;
-                    z.stats.clear();
-                    while m > 0 {
-                        m -= 1;
-                        let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["Stats"])?;
-                        r = r2;
-                        if msgp::is_nil(r) {
-                            r = msgp::wrap(msgp::read_nil_bytes(r), &["Stats", &k])?;
-                            continue;
-                        }
-                        let mut v = BucketReplicationStat::default();
-                        r = msgp::wrap(v.unmarshal_msg(r), &["Stats", &k])?;
-                        z.stats.insert(k, v);
-                    }
-                    bytes = r;
-                }
-                "ReplicatedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?;
-                    z.replicated_size = v;
-                    bytes = r;
-                }
-                "ReplicaSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?;
-                    z.replica_size = v;
-                    bytes = r;
-                }
-                "Failed" => bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?,
-                "ReplicatedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?;
-                    z.replicated_count = v;
-                    bytes = r;
-                }
-                "ReplicaCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?;
-                    z.replica_count = v;
-                    bytes = r;
-                }
-                "QStat" => bytes = msgp::wrap(z.q_stat.unmarshal_msg(bytes), &["QStat"])?,
-                "PendingSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PendingSize"])?;
-                    z.pending_size = v;
-                    bytes = r;
-                }
-                "FailedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedSize"])?;
-                    z.failed_size = v;
-                    bytes = r;
-                }
-                "PendingCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PendingCount"])?;
-                    z.pending_count = v;
-                    bytes = r;
-                }
-                "FailedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["FailedCount"])?;
-                    z.failed_count = v;
-                    bytes = r;
-                }
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-// PORTED(msgp): BucketStats (Go: map of 4; `QueueStats` is inlined by the generator as the map of 2
-// {Nodes, Uptime} that ReplicationQueueStats itself writes).
-impl BucketStats {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 4);
-        o = msgp::append_string(o, "Uptime");
-        o = msgp::append_int64(o, z.uptime);
-        o = msgp::append_string(o, "ReplicationStats");
-        o = msgp::wrap(z.replication_stats.marshal_msg(o), &["ReplicationStats"])?;
-        o = msgp::append_string(o, "QueueStats");
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "Nodes");
-        o = msgp::append_array_header(o, z.queue_stats.nodes.len() as u32);
-        for (i, nd) in z.queue_stats.nodes.iter().enumerate() {
-            o = msgp::wrap(nd.marshal_msg(o), &["QueueStats", "Nodes", &i.to_string()])?;
-        }
-        o = msgp::append_string(o, "Uptime");
-        o = msgp::append_int64(o, z.queue_stats.uptime);
-        o = msgp::append_string(o, "ProxyStats");
-        o = msgp::wrap(z.proxy_stats.marshal_msg(o), &["ProxyStats"])?;
-        Ok(o)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Uptime" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Uptime"])?;
-                    z.uptime = v;
-                    bytes = r;
-                }
-                "ReplicationStats" => bytes = msgp::wrap(z.replication_stats.unmarshal_msg(bytes), &["ReplicationStats"])?,
-                "QueueStats" => bytes = msgp::wrap(z.queue_stats.unmarshal_msg(bytes), &["QueueStats"])?,
-                "ProxyStats" => bytes = msgp::wrap(z.proxy_stats.unmarshal_msg(bytes), &["ProxyStats"])?,
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-// PORTED(msgp): BucketStatsMap (Go: map of 2, Stats map[string]BucketStats, Timestamp time.Time)
-impl BucketStatsMap {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "Stats");
-        o = msgp::append_map_header(o, z.stats.len() as u32);
-        for (k, v) in z.stats.iter() {
-            o = msgp::append_string(o, k);
-            o = msgp::wrap(v.marshal_msg(o), &["Stats", k])?;
-        }
-        o = msgp::append_string(o, "Timestamp");
-        o = msgp::append_go_time(o, z.timestamp);
-        Ok(o)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut n, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while n > 0 {
-            n -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Stats" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Stats"])?;
-                    z.stats.clear();
-                    while m > 0 {
-                        m -= 1;
-                        let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["Stats"])?;
-                        let mut v = BucketStats::default();
-                        r = msgp::wrap(v.unmarshal_msg(r2), &["Stats", &k])?;
-                        z.stats.insert(k, v);
-                    }
-                    bytes = r;
-                }
-                "Timestamp" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Timestamp"])?;
-                    z.timestamp = v;
-                    bytes = r;
-                }
-                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-// PORTED(msgp): RMetricName is a Go string type; the Rust alias of String cannot carry methods, so the codec
-// is a pair of free functions.
-pub fn r_metric_name_marshal_msg(r_metric_name: &RMetricName, bytes: Vec<u8>) -> Result<Vec<u8>> {
-    Ok(msgp::append_string(bytes, r_metric_name))
-}
+const REPLICATION_QUEUE_STATS_FIELDS: &[msgp::FieldDecoder<ReplicationQueueStats>] = &[
+    msgp::FieldDecoder { name: "Nodes", bit: 0, decode: ReplicationQueueStats::decode_field_nodes },
+    msgp::FieldDecoder { name: "Uptime", bit: 0, decode: ReplicationQueueStats::decode_field_uptime },
+];

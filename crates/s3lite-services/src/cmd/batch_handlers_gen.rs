@@ -1,326 +1,254 @@
-//! PORT OF go-src/cmd/batch-handlers_gen.go, go-src/cmd/batch-job-common-types_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)] #![allow(unused_assignments)]
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/batch-handlers_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
 impl BatchJobPrefix {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = bytes;
-        o = msgp::append_array_header(o, self.0.len() as u32);
-        for zv1 in self.0.iter() {
-            o = msgp::append_string(o, zv1);
-        }
-        Ok(o)
+        let output = bytes;
+        msgp::append_array_of(output, self.0.iter(), |output, item| Ok(msgp::append_string(output, item)))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bytes = bytes;
-        {
-            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["BatchJobPrefix"])?;
-            bytes = r;
-            let mut zv3 = std::mem::take(&mut self.0);
-            zv3.clear();
-            for zv4 in 0..n {
-                let mut zv2 = msgp::vec_default(&zv3);
-                let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["BatchJobPrefix", &zv4.to_string()])?;
-                zv2 = v.into();
-                bytes = r;
-                zv3.push(zv2);
-            }
-            self.0 = zv3;
-        }
-        Ok(bytes)
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.0, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["BatchJobPrefix"])
     }
 }
 
 impl BatchJobRequest {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 7);
-        o = msgp::append_string(o, "ID");
-        o = msgp::append_string(o, &z.id);
-        o = msgp::append_string(o, "User");
-        o = msgp::append_string(o, &z.user);
-        o = msgp::append_string(o, "Started");
-        o = msgp::append_go_time(o, (*(&z.started)).clone());
-        o = msgp::append_string(o, "Replicate");
-        match z.replicate.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv1) => {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "KeyRotate");
-        match z.key_rotate.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv2) => {
-            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "Expire");
-        match z.expire.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv3) => {
-            o = msgp::wrap(zv3.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "Submitter");
-        match z.submitter.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv4) => {
-            o = msgp::wrap(zv4.marshal_msg(o), &[])?;
-            }
-        }
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 7);
+        output = msgp::append_string(output, "ID");
+        output = msgp::append_string(output, &self.id);
+        output = msgp::append_string(output, "User");
+        output = msgp::append_string(output, &self.user);
+        output = msgp::append_string(output, "Started");
+        output = msgp::append_go_time(output, self.started.clone());
+        output = msgp::append_string(output, "Replicate");
+        output = msgp::append_option_of(output, self.replicate.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "KeyRotate");
+        output = msgp::append_option_of(output, self.key_rotate.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "Expire");
+        output = msgp::append_option_of(output, self.expire.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_string(output, "Submitter");
+        output = msgp::append_option_of(output, self.submitter.as_deref(), |output, value| value.marshal_msg(output))?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ID"])?;
-                    z.id = v.into();
-                    bytes = r;
-                }
-                "User" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["User"])?;
-                    z.user = v.into();
-                    bytes = r;
-                }
-                "Started" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Started"])?;
-                    z.started = v;
-                    bytes = r;
-                }
-                "Replicate" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.replicate = None;
-                    } else {
-                        let mut zv5 = msgp::opt_default(&z.replicate);
-                        bytes = msgp::wrap(zv5.unmarshal_msg(bytes), &["Replicate"])?;
-                        z.replicate = Some(zv5);
-                    }
-                }
-                "KeyRotate" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.key_rotate = None;
-                    } else {
-                        let mut zv6 = msgp::opt_default(&z.key_rotate);
-                        bytes = msgp::wrap(zv6.unmarshal_msg(bytes), &["KeyRotate"])?;
-                        z.key_rotate = Some(zv6);
-                    }
-                }
-                "Expire" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.expire = None;
-                    } else {
-                        let mut zv7 = msgp::opt_default(&z.expire);
-                        bytes = msgp::wrap(zv7.unmarshal_msg(bytes), &["Expire"])?;
-                        z.expire = Some(zv7);
-                    }
-                }
-                "Submitter" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.submitter = None;
-                    } else {
-                        let mut zv8 = msgp::opt_arc_default(&z.submitter);
-                        bytes = msgp::wrap(zv8.unmarshal_msg(bytes), &["Submitter"])?;
-                        z.submitter = Some(Arc::new(zv8));
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, BATCH_JOB_REQUEST_FIELDS)
+    }
+
+    fn decode_field_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.id, msgp::read_string_bytes), &["ID"])
+    }
+
+    fn decode_field_user<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.user, msgp::read_string_bytes), &["User"])
+    }
+
+    fn decode_field_started<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_go_time_bytes), &["Started"])
+    }
+
+    fn decode_field_replicate<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.replicate, |bytes, slot| slot.unmarshal_msg(bytes)), &["Replicate"])
+    }
+
+    fn decode_field_key_rotate<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.key_rotate, |bytes, slot| slot.unmarshal_msg(bytes)), &["KeyRotate"])
+    }
+
+    fn decode_field_expire<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.expire, |bytes, slot| slot.unmarshal_msg(bytes)), &["Expire"])
+    }
+
+    fn decode_field_submitter<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_shared_option_into(bytes, &mut self.submitter, |bytes, slot| slot.unmarshal_msg(bytes)), &["Submitter"])
     }
 }
+
+const BATCH_JOB_REQUEST_FIELDS: &[msgp::FieldDecoder<BatchJobRequest>] = &[
+    msgp::FieldDecoder { name: "ID", bit: 0, decode: BatchJobRequest::decode_field_id },
+    msgp::FieldDecoder { name: "User", bit: 0, decode: BatchJobRequest::decode_field_user },
+    msgp::FieldDecoder { name: "Started", bit: 0, decode: BatchJobRequest::decode_field_started },
+    msgp::FieldDecoder { name: "Replicate", bit: 0, decode: BatchJobRequest::decode_field_replicate },
+    msgp::FieldDecoder { name: "KeyRotate", bit: 0, decode: BatchJobRequest::decode_field_key_rotate },
+    msgp::FieldDecoder { name: "Expire", bit: 0, decode: BatchJobRequest::decode_field_expire },
+    msgp::FieldDecoder { name: "Submitter", bit: 0, decode: BatchJobRequest::decode_field_submitter },
+];
 
 impl BatchJobInfo {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 21);
-        o = msgp::append_string(o, "v");
-        o = msgp::append_int(o, (*(&z.version)) as i64);
-        o = msgp::append_string(o, "jid");
-        o = msgp::append_string(o, &z.job_id);
-        o = msgp::append_string(o, "jt");
-        o = msgp::append_string(o, &z.job_type);
-        o = msgp::append_string(o, "st");
-        o = msgp::append_go_time(o, (*(&z.start_time)).clone());
-        o = msgp::append_string(o, "lu");
-        o = msgp::append_go_time(o, (*(&z.last_update)).clone());
-        o = msgp::append_string(o, "ra");
-        o = msgp::append_int(o, (*(&z.retry_attempts)) as i64);
-        o = msgp::append_string(o, "at");
-        o = msgp::append_int(o, (*(&z.attempts)) as i64);
-        o = msgp::append_string(o, "cmp");
-        o = msgp::append_bool(o, *(&z.complete));
-        o = msgp::append_string(o, "fld");
-        o = msgp::append_bool(o, *(&z.failed));
-        o = msgp::append_string(o, "lbkt");
-        o = msgp::append_string(o, &z.bucket);
-        o = msgp::append_string(o, "lobj");
-        o = msgp::append_string(o, &z.object);
-        o = msgp::append_string(o, "ob");
-        o = msgp::append_int64(o, (*(&z.objects)) as i64);
-        o = msgp::append_string(o, "dm");
-        o = msgp::append_int64(o, (*(&z.delete_markers)) as i64);
-        o = msgp::append_string(o, "obf");
-        o = msgp::append_int64(o, (*(&z.objects_failed)) as i64);
-        o = msgp::append_string(o, "dmf");
-        o = msgp::append_int64(o, (*(&z.delete_markers_failed)) as i64);
-        o = msgp::append_string(o, "bt");
-        o = msgp::append_int64(o, (*(&z.bytes_transferred)) as i64);
-        o = msgp::append_string(o, "bf");
-        o = msgp::append_int64(o, (*(&z.bytes_failed)) as i64);
-        o = msgp::append_string(o, "vsl");
-        o = msgp::append_int64(o, (*(&z.versions_skipped_locked)) as i64);
-        o = msgp::append_string(o, "kr");
-        o = msgp::append_int64(o, (*(&z.keys_refused)) as i64);
-        o = msgp::append_string(o, "fr");
-        o = msgp::append_string(o, &z.failure_reason);
-        o = msgp::append_string(o, "pr");
-        o = msgp::append_string(o, &z.paused_reason);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 21);
+        output = self.encode_fields_1(output)?;
+        output = self.encode_fields_2(output)?;
+        Ok(output)
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "v");
+        output = msgp::append_int(output, self.version as i64);
+        output = msgp::append_string(output, "jid");
+        output = msgp::append_string(output, &self.job_id);
+        output = msgp::append_string(output, "jt");
+        output = msgp::append_string(output, &self.job_type);
+        output = msgp::append_string(output, "st");
+        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_string(output, "lu");
+        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_string(output, "ra");
+        output = msgp::append_int(output, self.retry_attempts as i64);
+        output = msgp::append_string(output, "at");
+        output = msgp::append_int(output, self.attempts as i64);
+        output = msgp::append_string(output, "cmp");
+        output = msgp::append_bool(output, self.complete);
+        output = msgp::append_string(output, "fld");
+        output = msgp::append_bool(output, self.failed);
+        output = msgp::append_string(output, "lbkt");
+        output = msgp::append_string(output, &self.bucket);
+        output = msgp::append_string(output, "lobj");
+        output = msgp::append_string(output, &self.object);
+        Ok(output)
+    }
+
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "ob");
+        output = msgp::append_int64(output, self.objects as i64);
+        output = msgp::append_string(output, "dm");
+        output = msgp::append_int64(output, self.delete_markers as i64);
+        output = msgp::append_string(output, "obf");
+        output = msgp::append_int64(output, self.objects_failed as i64);
+        output = msgp::append_string(output, "dmf");
+        output = msgp::append_int64(output, self.delete_markers_failed as i64);
+        output = msgp::append_string(output, "bt");
+        output = msgp::append_int64(output, self.bytes_transferred as i64);
+        output = msgp::append_string(output, "bf");
+        output = msgp::append_int64(output, self.bytes_failed as i64);
+        output = msgp::append_string(output, "vsl");
+        output = msgp::append_int64(output, self.versions_skipped_locked as i64);
+        output = msgp::append_string(output, "kr");
+        output = msgp::append_int64(output, self.keys_refused as i64);
+        output = msgp::append_string(output, "fr");
+        output = msgp::append_string(output, &self.failure_reason);
+        output = msgp::append_string(output, "pr");
+        output = msgp::append_string(output, &self.paused_reason);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
-                    z.version = v as _;
-                    bytes = r;
-                }
-                "jid" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["JobID"])?;
-                    z.job_id = v.into();
-                    bytes = r;
-                }
-                "jt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["JobType"])?;
-                    z.job_type = v.into();
-                    bytes = r;
-                }
-                "st" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
-                    z.start_time = v;
-                    bytes = r;
-                }
-                "lu" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
-                    z.last_update = v;
-                    bytes = r;
-                }
-                "ra" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["RetryAttempts"])?;
-                    z.retry_attempts = v as _;
-                    bytes = r;
-                }
-                "at" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Attempts"])?;
-                    z.attempts = v as _;
-                    bytes = r;
-                }
-                "cmp" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Complete"])?;
-                    z.complete = v;
-                    bytes = r;
-                }
-                "fld" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Failed"])?;
-                    z.failed = v;
-                    bytes = r;
-                }
-                "lbkt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
-                    z.bucket = v.into();
-                    bytes = r;
-                }
-                "lobj" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
-                    z.object = v.into();
-                    bytes = r;
-                }
-                "ob" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Objects"])?;
-                    z.objects = v as _;
-                    bytes = r;
-                }
-                "dm" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["DeleteMarkers"])?;
-                    z.delete_markers = v as _;
-                    bytes = r;
-                }
-                "obf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ObjectsFailed"])?;
-                    z.objects_failed = v as _;
-                    bytes = r;
-                }
-                "dmf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["DeleteMarkersFailed"])?;
-                    z.delete_markers_failed = v as _;
-                    bytes = r;
-                }
-                "bt" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesTransferred"])?;
-                    z.bytes_transferred = v as _;
-                    bytes = r;
-                }
-                "bf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesFailed"])?;
-                    z.bytes_failed = v as _;
-                    bytes = r;
-                }
-                "vsl" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["VersionsSkippedLocked"])?;
-                    z.versions_skipped_locked = v as _;
-                    bytes = r;
-                }
-                "kr" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["KeysRefused"])?;
-                    z.keys_refused = v as _;
-                    bytes = r;
-                }
-                "fr" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["FailureReason"])?;
-                    z.failure_reason = v.into();
-                    bytes = r;
-                }
-                "pr" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["PausedReason"])?;
-                    z.paused_reason = v.into();
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, BATCH_JOB_INFO_FIELDS)
+    }
+
+    fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version, msgp::read_int_bytes), &["Version"])
+    }
+
+    fn decode_field_job_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.job_id, msgp::read_string_bytes), &["JobID"])
+    }
+
+    fn decode_field_job_type<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.job_type, msgp::read_string_bytes), &["JobType"])
+    }
+
+    fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+    }
+
+    fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+    }
+
+    fn decode_field_retry_attempts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.retry_attempts, msgp::read_int_bytes), &["RetryAttempts"])
+    }
+
+    fn decode_field_attempts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.attempts, msgp::read_int_bytes), &["Attempts"])
+    }
+
+    fn decode_field_complete<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.complete, msgp::read_bool_bytes), &["Complete"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed, msgp::read_bool_bytes), &["Failed"])
+    }
+
+    fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["Bucket"])
+    }
+
+    fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.object, msgp::read_string_bytes), &["Object"])
+    }
+
+    fn decode_field_objects<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.objects, msgp::read_int64_bytes), &["Objects"])
+    }
+
+    fn decode_field_delete_markers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.delete_markers, msgp::read_int64_bytes), &["DeleteMarkers"])
+    }
+
+    fn decode_field_objects_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.objects_failed, msgp::read_int64_bytes), &["ObjectsFailed"])
+    }
+
+    fn decode_field_delete_markers_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.delete_markers_failed, msgp::read_int64_bytes), &["DeleteMarkersFailed"])
+    }
+
+    fn decode_field_bytes_transferred<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bytes_transferred, msgp::read_int64_bytes), &["BytesTransferred"])
+    }
+
+    fn decode_field_bytes_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bytes_failed, msgp::read_int64_bytes), &["BytesFailed"])
+    }
+
+    fn decode_field_versions_skipped_locked<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.versions_skipped_locked, msgp::read_int64_bytes), &["VersionsSkippedLocked"])
+    }
+
+    fn decode_field_keys_refused<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.keys_refused, msgp::read_int64_bytes), &["KeysRefused"])
+    }
+
+    fn decode_field_failure_reason<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failure_reason, msgp::read_string_bytes), &["FailureReason"])
+    }
+
+    fn decode_field_paused_reason<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.paused_reason, msgp::read_string_bytes), &["PausedReason"])
     }
 }
 
+const BATCH_JOB_INFO_FIELDS: &[msgp::FieldDecoder<BatchJobInfo>] = &[
+    msgp::FieldDecoder { name: "v", bit: 0, decode: BatchJobInfo::decode_field_version },
+    msgp::FieldDecoder { name: "jid", bit: 0, decode: BatchJobInfo::decode_field_job_id },
+    msgp::FieldDecoder { name: "jt", bit: 0, decode: BatchJobInfo::decode_field_job_type },
+    msgp::FieldDecoder { name: "st", bit: 0, decode: BatchJobInfo::decode_field_start_time },
+    msgp::FieldDecoder { name: "lu", bit: 0, decode: BatchJobInfo::decode_field_last_update },
+    msgp::FieldDecoder { name: "ra", bit: 0, decode: BatchJobInfo::decode_field_retry_attempts },
+    msgp::FieldDecoder { name: "at", bit: 0, decode: BatchJobInfo::decode_field_attempts },
+    msgp::FieldDecoder { name: "cmp", bit: 0, decode: BatchJobInfo::decode_field_complete },
+    msgp::FieldDecoder { name: "fld", bit: 0, decode: BatchJobInfo::decode_field_failed },
+    msgp::FieldDecoder { name: "lbkt", bit: 0, decode: BatchJobInfo::decode_field_bucket },
+    msgp::FieldDecoder { name: "lobj", bit: 0, decode: BatchJobInfo::decode_field_object },
+    msgp::FieldDecoder { name: "ob", bit: 0, decode: BatchJobInfo::decode_field_objects },
+    msgp::FieldDecoder { name: "dm", bit: 0, decode: BatchJobInfo::decode_field_delete_markers },
+    msgp::FieldDecoder { name: "obf", bit: 0, decode: BatchJobInfo::decode_field_objects_failed },
+    msgp::FieldDecoder { name: "dmf", bit: 0, decode: BatchJobInfo::decode_field_delete_markers_failed },
+    msgp::FieldDecoder { name: "bt", bit: 0, decode: BatchJobInfo::decode_field_bytes_transferred },
+    msgp::FieldDecoder { name: "bf", bit: 0, decode: BatchJobInfo::decode_field_bytes_failed },
+    msgp::FieldDecoder { name: "vsl", bit: 0, decode: BatchJobInfo::decode_field_versions_skipped_locked },
+    msgp::FieldDecoder { name: "kr", bit: 0, decode: BatchJobInfo::decode_field_keys_refused },
+    msgp::FieldDecoder { name: "fr", bit: 0, decode: BatchJobInfo::decode_field_failure_reason },
+    msgp::FieldDecoder { name: "pr", bit: 0, decode: BatchJobInfo::decode_field_paused_reason },
+];

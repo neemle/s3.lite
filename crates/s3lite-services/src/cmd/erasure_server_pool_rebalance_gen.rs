@@ -1,340 +1,224 @@
-//! PORT OF go-src/cmd/erasure-server-pool-rebalance_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)] #![allow(unused_assignments)]
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/erasure-server-pool-rebalance_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
-impl RebalStatus {
+impl RebalSaveOpts {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = bytes;
-        o = msgp::append_uint8(o, (*(&self.0)) as u8);
-        Ok(o)
+        let output = bytes;
+        Ok(msgp::append_uint8(output, self.0 as u8))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bytes = bytes;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["rebalStatus"])?;
-        self.0 = v as _;
-        bytes = r;
-        Ok(bytes)
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["rebalSaveOpts"])
+    }
+}
+
+impl RebalStatus {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let output = bytes;
+        Ok(msgp::append_uint8(output, self.0 as u8))
+    }
+
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["rebalStatus"])
     }
 }
 
 impl RebalanceInfo {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "startTs");
-        o = msgp::append_go_time(o, (*(&z.start_time)).clone());
-        o = msgp::append_string(o, "stopTs");
-        o = msgp::append_go_time(o, (*(&z.end_time)).clone());
-        o = msgp::append_string(o, "status");
-        o = msgp::wrap(z.status.marshal_msg(o), &[])?;
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 3);
+        output = msgp::append_string(output, "startTs");
+        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_string(output, "stopTs");
+        output = msgp::append_go_time(output, self.end_time.clone());
+        output = msgp::append_string(output, "status");
+        output = self.status.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "startTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
-                    z.start_time = v;
-                    bytes = r;
-                }
-                "stopTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["EndTime"])?;
-                    z.end_time = v;
-                    bytes = r;
-                }
-                "status" => {
-                    bytes = msgp::wrap(z.status.unmarshal_msg(bytes), &["Status"])?;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REBALANCE_INFO_FIELDS)
+    }
+
+    fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+    }
+
+    fn decode_field_end_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.end_time, msgp::read_go_time_bytes), &["EndTime"])
+    }
+
+    fn decode_field_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.status.unmarshal_msg(bytes), &["Status"])
     }
 }
+
+const REBALANCE_INFO_FIELDS: &[msgp::FieldDecoder<RebalanceInfo>] = &[
+    msgp::FieldDecoder { name: "startTs", bit: 0, decode: RebalanceInfo::decode_field_start_time },
+    msgp::FieldDecoder { name: "stopTs", bit: 0, decode: RebalanceInfo::decode_field_end_time },
+    msgp::FieldDecoder { name: "status", bit: 0, decode: RebalanceInfo::decode_field_status },
+];
 
 impl RebalanceMeta {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 4);
-        o = msgp::append_string(o, "stopTs");
-        o = msgp::append_go_time(o, (*(&z.stopped_at)).clone());
-        o = msgp::append_string(o, "id");
-        o = msgp::append_string(o, &z.id);
-        o = msgp::append_string(o, "pf");
-        o = msgp::append_float64(o, *(&z.percent_free_goal) as f64);
-        o = msgp::append_string(o, "rss");
-        o = msgp::append_array_header(o, z.pool_stats.len() as u32);
-        for zv1 in z.pool_stats.iter() {
-            match zv1.as_ref() {
-                None => { o = msgp::append_nil(o); }
-                Some(zv2) => {
-                o = msgp::wrap(zv2.marshal_msg(o), &[])?;
-                }
-            }
-        }
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 4);
+        output = msgp::append_string(output, "stopTs");
+        output = msgp::append_go_time(output, self.stopped_at.clone());
+        output = msgp::append_string(output, "id");
+        output = msgp::append_string(output, &self.id);
+        output = msgp::append_string(output, "pf");
+        output = msgp::append_float64(output, self.percent_free_goal as f64);
+        output = msgp::append_string(output, "rss");
+        output = msgp::append_array_of(output, self.pool_stats.iter(), |output, item| msgp::append_option_of(output, item.as_ref(), |output, value| value.marshal_msg(output)))?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "stopTs" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StoppedAt"])?;
-                    z.stopped_at = v;
-                    bytes = r;
-                }
-                "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ID"])?;
-                    z.id = v.into();
-                    bytes = r;
-                }
-                "pf" => {
-                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bytes), &["PercentFreeGoal"])?;
-                    z.percent_free_goal = v as _;
-                    bytes = r;
-                }
-                "rss" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PoolStats"])?;
-                        bytes = r;
-                        let mut zv4 = std::mem::take(&mut z.pool_stats);
-                        zv4.clear();
-                        for zv5 in 0..n {
-                            let mut zv3 = msgp::vec_default(&zv4);
-                            if msgp::is_nil(bytes) {
-                                bytes = msgp::read_nil_bytes(bytes)?;
-                                zv3 = None;
-                            } else {
-                                let mut zv6 = msgp::opt_default(&zv3);
-                                bytes = msgp::wrap(zv6.unmarshal_msg(bytes), &["PoolStats", &zv5.to_string()])?;
-                                zv3 = Some(zv6);
-                            }
-                            zv4.push(zv3);
-                        }
-                        z.pool_stats = zv4;
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REBALANCE_META_FIELDS)
+    }
+
+    fn decode_field_stopped_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.stopped_at, msgp::read_go_time_bytes), &["StoppedAt"])
+    }
+
+    fn decode_field_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.id, msgp::read_string_bytes), &["ID"])
+    }
+
+    fn decode_field_percent_free_goal<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.percent_free_goal, msgp::read_float64_bytes), &["PercentFreeGoal"])
+    }
+
+    fn decode_field_pool_stats<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.pool_stats, |bytes, slot| msgp::read_option_into(bytes, slot, |bytes, slot| slot.unmarshal_msg(bytes))), &["PoolStats"])
     }
 }
+
+const REBALANCE_META_FIELDS: &[msgp::FieldDecoder<RebalanceMeta>] = &[
+    msgp::FieldDecoder { name: "stopTs", bit: 0, decode: RebalanceMeta::decode_field_stopped_at },
+    msgp::FieldDecoder { name: "id", bit: 0, decode: RebalanceMeta::decode_field_id },
+    msgp::FieldDecoder { name: "pf", bit: 0, decode: RebalanceMeta::decode_field_percent_free_goal },
+    msgp::FieldDecoder { name: "rss", bit: 0, decode: RebalanceMeta::decode_field_pool_stats },
+];
 
 impl RebalanceMetrics {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let _z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 0);
-        Ok(o)
+        Ok(msgp::append_map_header(bytes, 0))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let _z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, REBALANCE_METRICS_FIELDS)
     }
 }
+
+const REBALANCE_METRICS_FIELDS: &[msgp::FieldDecoder<RebalanceMetrics>] = &[];
 
 impl RebalanceStats {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = b;
-        o = msgp::append_map_header(o, 11);
-        o = msgp::append_string(o, "ifs");
-        o = msgp::append_uint64(o, (*(&z.init_free_space)) as u64);
-        o = msgp::append_string(o, "ic");
-        o = msgp::append_uint64(o, (*(&z.init_capacity)) as u64);
-        o = msgp::append_string(o, "bus");
-        o = msgp::append_array_header(o, z.buckets.len() as u32);
-        for zv1 in z.buckets.iter() {
-            o = msgp::append_string(o, zv1);
-        }
-        o = msgp::append_string(o, "rbs");
-        o = msgp::append_array_header(o, z.rebalanced_buckets.len() as u32);
-        for zv2 in z.rebalanced_buckets.iter() {
-            o = msgp::append_string(o, zv2);
-        }
-        o = msgp::append_string(o, "bu");
-        o = msgp::append_string(o, &z.bucket);
-        o = msgp::append_string(o, "ob");
-        o = msgp::append_string(o, &z.object);
-        o = msgp::append_string(o, "no");
-        o = msgp::append_uint64(o, (*(&z.num_objects)) as u64);
-        o = msgp::append_string(o, "nv");
-        o = msgp::append_uint64(o, (*(&z.num_versions)) as u64);
-        o = msgp::append_string(o, "bs");
-        o = msgp::append_uint64(o, (*(&z.bytes)) as u64);
-        o = msgp::append_string(o, "par");
-        o = msgp::append_bool(o, *(&z.participating));
-        o = msgp::append_string(o, "inf");
-        o = msgp::wrap(z.info.marshal_msg(o), &[])?;
-        Ok(o)
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 11);
+        output = msgp::append_string(output, "ifs");
+        output = msgp::append_uint64(output, self.init_free_space as u64);
+        output = msgp::append_string(output, "ic");
+        output = msgp::append_uint64(output, self.init_capacity as u64);
+        output = msgp::append_string(output, "bus");
+        output = msgp::append_array_of(output, self.buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_string(output, "rbs");
+        output = msgp::append_array_of(output, self.rebalanced_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_string(output, "bu");
+        output = msgp::append_string(output, &self.bucket);
+        output = msgp::append_string(output, "ob");
+        output = msgp::append_string(output, &self.object);
+        output = msgp::append_string(output, "no");
+        output = msgp::append_uint64(output, self.num_objects as u64);
+        output = msgp::append_string(output, "nv");
+        output = msgp::append_uint64(output, self.num_versions as u64);
+        output = msgp::append_string(output, "bs");
+        output = msgp::append_uint64(output, self.bytes as u64);
+        output = msgp::append_string(output, "par");
+        output = msgp::append_bool(output, self.participating);
+        output = msgp::append_string(output, "inf");
+        output = self.info.marshal_msg(output)?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
-            bts = rest;
-            match msgp::unsafe_string(field) {
-                "ifs" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["InitFreeSpace"])?;
-                    z.init_free_space = v as _;
-                    bts = r;
-                }
-                "ic" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["InitCapacity"])?;
-                    z.init_capacity = v as _;
-                    bts = r;
-                }
-                "bus" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Buckets"])?;
-                        bts = r;
-                        let mut zv4 = std::mem::take(&mut z.buckets);
-                        zv4.clear();
-                        for zv5 in 0..n {
-                            let mut zv3 = msgp::vec_default(&zv4);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Buckets", &zv5.to_string()])?;
-                            zv3 = v.into();
-                            bts = r;
-                            zv4.push(zv3);
-                        }
-                        z.buckets = zv4;
-                    }
-                }
-                "rbs" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["RebalancedBuckets"])?;
-                        bts = r;
-                        let mut zv7 = std::mem::take(&mut z.rebalanced_buckets);
-                        zv7.clear();
-                        for zv8 in 0..n {
-                            let mut zv6 = msgp::vec_default(&zv7);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["RebalancedBuckets", &zv8.to_string()])?;
-                            zv6 = v.into();
-                            bts = r;
-                            zv7.push(zv6);
-                        }
-                        z.rebalanced_buckets = zv7;
-                    }
-                }
-                "bu" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
-                    z.bucket = v.into();
-                    bts = r;
-                }
-                "ob" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
-                    z.object = v.into();
-                    bts = r;
-                }
-                "no" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["NumObjects"])?;
-                    z.num_objects = v as _;
-                    bts = r;
-                }
-                "nv" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["NumVersions"])?;
-                    z.num_versions = v as _;
-                    bts = r;
-                }
-                "bs" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["Bytes"])?;
-                    z.bytes = v as _;
-                    bts = r;
-                }
-                "par" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Participating"])?;
-                    z.participating = v;
-                    bts = r;
-                }
-                "inf" => {
-                    bts = msgp::wrap(z.info.unmarshal_msg(bts), &["Info"])?;
-                }
-                _ => {
-                    bts = msgp::wrap(msgp::skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, REBALANCE_STATS_FIELDS)
+    }
+
+    fn decode_field_init_free_space<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.init_free_space, msgp::read_uint64_bytes), &["InitFreeSpace"])
+    }
+
+    fn decode_field_init_capacity<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.init_capacity, msgp::read_uint64_bytes), &["InitCapacity"])
+    }
+
+    fn decode_field_buckets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.buckets, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["Buckets"])
+    }
+
+    fn decode_field_rebalanced_buckets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.rebalanced_buckets, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["RebalancedBuckets"])
+    }
+
+    fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["Bucket"])
+    }
+
+    fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.object, msgp::read_string_bytes), &["Object"])
+    }
+
+    fn decode_field_num_objects<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.num_objects, msgp::read_uint64_bytes), &["NumObjects"])
+    }
+
+    fn decode_field_num_versions<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.num_versions, msgp::read_uint64_bytes), &["NumVersions"])
+    }
+
+    fn decode_field_bytes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bytes, msgp::read_uint64_bytes), &["Bytes"])
+    }
+
+    fn decode_field_participating<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.participating, msgp::read_bool_bytes), &["Participating"])
+    }
+
+    fn decode_field_info<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.info.unmarshal_msg(bytes), &["Info"])
     }
 }
 
-// MANUAL(msgp_gen): rstats: named slice type []*rebalanceStats (needs a manual codec)
+const REBALANCE_STATS_FIELDS: &[msgp::FieldDecoder<RebalanceStats>] = &[
+    msgp::FieldDecoder { name: "ifs", bit: 0, decode: RebalanceStats::decode_field_init_free_space },
+    msgp::FieldDecoder { name: "ic", bit: 0, decode: RebalanceStats::decode_field_init_capacity },
+    msgp::FieldDecoder { name: "bus", bit: 0, decode: RebalanceStats::decode_field_buckets },
+    msgp::FieldDecoder { name: "rbs", bit: 0, decode: RebalanceStats::decode_field_rebalanced_buckets },
+    msgp::FieldDecoder { name: "bu", bit: 0, decode: RebalanceStats::decode_field_bucket },
+    msgp::FieldDecoder { name: "ob", bit: 0, decode: RebalanceStats::decode_field_object },
+    msgp::FieldDecoder { name: "no", bit: 0, decode: RebalanceStats::decode_field_num_objects },
+    msgp::FieldDecoder { name: "nv", bit: 0, decode: RebalanceStats::decode_field_num_versions },
+    msgp::FieldDecoder { name: "bs", bit: 0, decode: RebalanceStats::decode_field_bytes },
+    msgp::FieldDecoder { name: "par", bit: 0, decode: RebalanceStats::decode_field_participating },
+    msgp::FieldDecoder { name: "inf", bit: 0, decode: RebalanceStats::decode_field_info },
+];
 
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
-
-// PORTED(msgp): rstats is a Go slice type ([]*rebalanceStats); the Rust alias of Vec<Option<rebalanceStats>>
-// cannot carry methods, so the codec is a pair of free functions. A nil element is a msgpack nil.
-pub fn rstats_marshal_msg(z: &Rstats, bytes: Vec<u8>) -> Result<Vec<u8>> {
-    let mut o = bytes;
-    o = msgp::append_array_header(o, z.len() as u32);
-    for (i, v) in z.iter().enumerate() {
-        match v {
-            None => o = msgp::append_nil(o),
-            Some(s) => o = msgp::wrap(s.marshal_msg(o), &[&i.to_string()])?,
-        }
-    }
-    Ok(o)
+pub fn rstats_marshal_msg(value: &Rstats, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let output = bytes;
+    msgp::append_array_of(output, value.iter(), |output, item| msgp::append_option_of(output, item.as_ref(), |output, value| value.marshal_msg(output)))
 }
 
-pub fn rstats_unmarshal_msg<'a>(z: &mut Rstats, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (n, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[])?;
-    if n as usize > bytes.len() {
-        return Err(msgp::err_short_bytes());
-    }
-    z.clear();
-    for i in 0..n {
-        if msgp::is_nil(bytes) {
-            bytes = msgp::read_nil_bytes(bytes)?;
-            z.push(None);
-        } else {
-            let mut s = RebalanceStats::default();
-            bytes = msgp::wrap(s.unmarshal_msg(bytes), &[&i.to_string()])?;
-            z.push(Some(s));
-        }
-    }
-    Ok(bytes)
+pub fn rstats_unmarshal_msg<'a>(value: &mut Rstats, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    msgp::wrap(msgp::read_array_into(bytes, value, |bytes, slot| msgp::read_option_into(bytes, slot, |bytes, slot| slot.unmarshal_msg(bytes))), &["rstats"])
 }
