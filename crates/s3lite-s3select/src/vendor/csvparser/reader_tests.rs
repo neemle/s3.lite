@@ -148,3 +148,24 @@ fn an_error_of_the_source_ends_the_reading() {
     assert!(rows.is_empty());
     assert_eq!(error.to_string(), "the source broke");
 }
+
+#[test]
+fn delimiters_that_cannot_delimit_are_an_error() {
+    for bad in ['\0', '"', '\r', '\n', '\u{fffd}'] {
+        let mut r = reader(b"a,b\n");
+        r.comma = bad;
+        assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter", "{bad:?}");
+    }
+    let mut r = reader(b"a,b\n");
+    r.comment = ',';
+    assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
+    let mut r = reader(b"a,b\n");
+    r.comment = '"';
+    assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
+}
+
+#[test]
+fn a_carriage_return_inside_of_a_line_stays_and_one_at_the_end_of_the_input_goes() {
+    assert_eq!(rows(reader(b"a\rb,c\nd\r")), vec![row(&["a\rb", "c"]), row(&["d"])]);
+    assert_eq!(rows(reader(b"a\rb")), vec![row(&["a\rb"])]);
+}

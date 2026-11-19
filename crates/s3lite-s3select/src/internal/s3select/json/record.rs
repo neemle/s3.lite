@@ -72,8 +72,7 @@ impl sql::Record for Record {
         w.always_quote = options.always_quote;
         w.quote_escape = options.quote_escape;
         w.write_from(&csv_record)?;
-        w.flush_pending();
-        w.error()
+        w.flush_pending()
     }
 
     fn fields(&self) -> sql::Fields<'_> {

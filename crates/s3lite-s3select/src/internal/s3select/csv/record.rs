@@ -61,8 +61,7 @@ impl sql::Record for Record {
         w.quote = options.quote;
         w.quote_escape = options.quote_escape;
         w.write_from(&record.csv_record)?;
-        w.flush_pending();
-        w.error()
+        w.flush_pending()
     }
 
     /// WriteJSON - encodes to JSON data.

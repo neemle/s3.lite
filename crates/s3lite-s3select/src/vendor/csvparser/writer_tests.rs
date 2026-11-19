@@ -13,7 +13,7 @@ fn write(comma: char, quote: char, escape: char, always: bool, rec: &[&str]) -> 
         w.always_quote = always;
         let rec: Vec<String> = rec.iter().map(std::string::ToString::to_string).collect();
         let is_ok = w.write_from(&rec).is_ok();
-        w.flush_pending();
+        w.flush_pending().unwrap();
         is_ok
     };
     (String::from_utf8(out).unwrap(), ok)
@@ -43,4 +43,10 @@ fn invalid_delimiters_are_rejected() {
         assert!(!ok, "{bad:?}");
         assert_eq!(written, "");
     }
+}
+
+#[test]
+fn fields_that_need_quotes_get_them() {
+    let (written, _) = write(',', '"', '"', false, &["\\.", "a\rb", "a\nb", " lead", "", "plain", "q\"x"]);
+    assert_eq!(written, "\"\\.\",\"a\rb\",\"a\nb\",\" lead\",,plain,\"q\"\"x\"\n");
 }

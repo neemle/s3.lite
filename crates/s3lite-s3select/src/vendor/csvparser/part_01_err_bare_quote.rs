@@ -60,10 +60,9 @@ pub struct Writer<'a> {
     pub always_quote: bool, // True to quote all fields
     pub(super) w: &'a mut dyn Write,
     pub(super) buf: Vec<u8>,
-    pub(super) err: Option<std::io::Error>,
 }
 
 /// NewWriter returns a new Writer that writes to w.
 pub fn new_writer<'a>(w: &'a mut dyn Write) -> Writer<'a> {
-    Writer { comma: ',', quote: '"', quote_escape: '"', always_quote: false, w, buf: Vec::new(), err: None }
+    Writer { comma: ',', quote: '"', quote_escape: '"', always_quote: false, w, buf: Vec::new() }
 }
