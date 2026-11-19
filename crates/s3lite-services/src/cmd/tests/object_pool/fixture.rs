@@ -184,7 +184,7 @@ fn wire(app: &'static AppState) {
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
     let config_sys = app.cfg.config_sys.read().clone().unwrap();
-    config_sys.initialize(Some(&*objects)).await.expect("config");
+    config_sys.initialize(&*objects).await.expect("config");
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;
     let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
