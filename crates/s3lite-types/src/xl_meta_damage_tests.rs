@@ -70,9 +70,17 @@ fn the_metadata_of_a_file_is_read_to_its_end_or_refused() {
     let (versions, _, _, rest) = decode_xl_headers(&broken_meta).unwrap();
     assert!(decode_versions(rest, versions, |_, _, _| Ok(())).is_err(), "the metadata is no bin");
     // The callback decides: an error ends the walk and is returned, the sentinel ends it without one.
-    let (versions, _, _, rest) = decode_xl_headers(&[3, 3, 1, 0xc4, 0, 0xc4, 0, 0, 0, 0]).unwrap();
-    assert!(decode_versions(rest, versions, |_, _, _| Err(anyhow::anyhow!("stop"))).is_err());
-    assert!(decode_versions(rest, versions, |_, _, _| Err(StorageError::DoneForNow.into())).is_ok());
+    let walk = |outcome: u8| {
+        let (versions, _, _, rest) = decode_xl_headers(&[3, 3, 1, 0xc4, 0, 0xc4, 0, 0, 0, 0]).unwrap();
+        decode_versions(rest, versions, |_, _, _| match outcome {
+            0 => Ok(()),
+            1 => Err(anyhow::anyhow!("stop")),
+            _ => Err(StorageError::DoneForNow.into()),
+        })
+    };
+    assert!(walk(0).is_ok());
+    assert_eq!(walk(1).unwrap_err().to_string(), "stop");
+    assert!(walk(2).is_ok());
 }
 
 #[test]

@@ -268,13 +268,10 @@ impl<'de> Deserialize<'de> for ChecksumInfo {
 pub const LEGACY_DATA_DIR: &str = "legacy";
 
 impl XlMetaV1Object {
-    pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
+    /// The FileInfo of an object that is valid.
+    pub(crate) fn file_info(&self, volume: &str, path: &str) -> FileInfo {
         let xl_meta_v1_object = self;
-        if !xl_meta_v1_object.valid() {
-            return Err(StorageError::FileCorrupt.into());
-        }
-
-        let file_info = FileInfo {
+        FileInfo {
             volume: volume.to_string(),
             name: path.to_string(),
             mod_time: xl_meta_v1_object.stat.mod_time.clone(),
@@ -287,9 +284,7 @@ impl XlMetaV1Object {
             xlv1: true,
             num_versions: 1,
             ..Default::default()
-        };
-
-        Ok(file_info)
+        }
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.

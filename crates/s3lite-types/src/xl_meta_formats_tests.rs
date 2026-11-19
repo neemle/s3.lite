@@ -374,3 +374,10 @@ fn a_marker_type_with_no_marker_is_left_alone_by_the_timestamp_repair() {
     decoded.unmarshal_v(1, &hollow.encode_msg(Vec::new())).unwrap();
     assert!(decoded.delete_marker.is_none());
 }
+
+#[test]
+fn a_compressed_object_that_has_no_index_field_is_left_alone() {
+    let mut version = compressed_object(WINDOW, &[1 << 20], Vec::new());
+    version.object_v2.as_mut().unwrap().part_indices = msgp::Nilable::nil();
+    assert!(indexes_after_load(version, 2).is_empty());
+}

@@ -376,3 +376,12 @@ fn the_version_ids_of_inline_data_and_data_directories_are_listed_per_object() {
     expected.sort();
     assert_eq!(listed, expected, "a delete marker has neither");
 }
+
+#[test]
+fn a_storage_class_other_than_the_default_is_reported_in_either_metadata() {
+    let mut stored = stored_object();
+    stored.meta_user.insert("x-amz-storage-class".to_string(), "REDUCED_REDUNDANCY".to_string());
+    stored.meta_sys.insert("x-amz-storage-class".to_string(), b"REDUCED_REDUNDANCY".to_vec());
+    let file_info = object_version(stored).to_file_info("bucket", "object", false).unwrap();
+    assert_eq!(file_info.metadata.get("x-amz-storage-class").map(String::as_str), Some("REDUCED_REDUNDANCY"));
+}

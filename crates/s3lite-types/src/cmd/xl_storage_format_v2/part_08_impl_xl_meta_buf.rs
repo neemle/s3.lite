@@ -51,7 +51,7 @@ impl XlMetaBuf {
             if !xl.valid() {
                 return Err(StorageError::FileCorrupt.into());
             }
-            let mut file_info = xl.to_file_info(volume, path, all_parts)?;
+            let mut file_info = xl.file_info(volume, path, all_parts);
             file_info.is_latest = is_latest;
             file_info.successor_mod_time = succ_mod_time.clone();
             file_info.num_versions = vers as isize;

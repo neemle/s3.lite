@@ -184,19 +184,27 @@ impl XlMetaV2Version {
 
     /// ToFileInfo returns FileInfo of the underlying type.
     pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
+        match self.type_ {
+            OBJECT_TYPE | DELETE_TYPE => {}
+            LEGACY_TYPE if self.object_v1.as_ref().unwrap().valid() => {}
+            LEGACY_TYPE => return Err(StorageError::FileCorrupt.into()),
+            _ => return Err(StorageError::FileNotFound.into()),
+        }
+        Ok(self.file_info(volume, path, all_parts))
+    }
+
+    /// The FileInfo of a version of a known type; a legacy object must be valid.
+    pub(crate) fn file_info(&self, volume: &str, path: &str, all_parts: bool) -> FileInfo {
         let j = self;
-        // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
         let mut file_info = if j.type_ == OBJECT_TYPE {
             j.object_v2.as_ref().unwrap().to_file_info(volume, path, all_parts)
         } else if j.type_ == DELETE_TYPE {
             j.delete_marker.as_ref().unwrap().to_file_info(volume, path)
-        } else if j.type_ == LEGACY_TYPE {
-            j.object_v1.as_ref().unwrap().to_file_info(volume, path)?
         } else {
-            return Err(StorageError::FileNotFound.into());
+            j.object_v1.as_ref().unwrap().file_info(volume, path)
         };
         file_info.written_by_version = j.written_by_version;
-        Ok(file_info)
+        file_info
     }
 }
 
