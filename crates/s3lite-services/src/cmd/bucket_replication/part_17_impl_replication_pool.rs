@@ -26,10 +26,6 @@ pub(super) async fn send_unless_canceled<T>(channel: &tokio::sync::mpsc::Sender<
 
 impl ReplicationPool {
     pub(crate) async fn persist_mrf(self: Arc<Self>) {
-        if !self.initialized() {
-            return;
-        }
-
         let mut entries: HashMap<String, MRFReplicateEntry> = HashMap::new();
         let save_timer = tokio::time::sleep(MRF_SAVE_INTERVAL);
         tokio::pin!(save_timer);
@@ -86,9 +82,6 @@ impl ReplicationPool {
     }
 
     pub(crate) fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
-        if !self.initialized() {
-            return;
-        }
         if entry.retry_count > MRF_RETRY_LIMIT {
             // let scanner catch up if retry count exceeded
             self.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
@@ -144,9 +137,6 @@ impl ReplicationPool {
 
     /// save mrf entries to nodenamehex.bin
     pub(crate) async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
-        if !self.initialized() {
-            return;
-        }
         self.stats.mrf_stats.last_failed_count.store(entries.len() as u64, Ordering::SeqCst);
         if entries.is_empty() {
             return;
@@ -169,7 +159,7 @@ impl ReplicationPool {
             let Ok(stream) = local_drive.read_file_stream(&self.ctx, StoragePath::new(meta_dir.clone(), file_path.clone()), 0, -1).await else {
                 continue;
             };
-            let Ok(entries) = self.read_mrf(stream).await else {
+            let Ok(entries) = Self::read_mrf(stream).await else {
                 continue;
             };
 
@@ -182,11 +172,8 @@ impl ReplicationPool {
     }
 
     /// Reads the file of the failed objects: a header of the format and the version, then the entries.
-    async fn read_mrf(&self, mut stream: Box<dyn tokio::io::AsyncRead + Unpin + Send>) -> Result<MRFReplicateEntries> {
+    async fn read_mrf(mut stream: Box<dyn tokio::io::AsyncRead + Unpin + Send>) -> Result<MRFReplicateEntries> {
         // defer rc.Close(): dropped on return
-        if !self.initialized() {
-            return Ok(MRFReplicateEntries::default());
-        }
         let mut header = [0u8; 4];
         let count = tokio::io::AsyncReadExt::read(&mut stream, &mut header).await?;
         if count != header.len() {
@@ -214,9 +201,6 @@ impl ReplicationPool {
     }
 
     pub(crate) async fn process_mrf(self: Arc<Self>) {
-        if !self.initialized() {
-            return;
-        }
         let queue_timer = tokio::time::sleep(MRF_QUEUE_INTERVAL);
         tokio::pin!(queue_timer);
         loop {
@@ -252,10 +236,6 @@ impl ReplicationPool {
     pub(crate) async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
         let _g = self.mrf_mu.lock().await;
 
-        if !self.initialized() {
-            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-        }
-
         let mrf_rec = self.load_mrf().await?;
 
         // queue replication heal in a goroutine to avoid holding up mrf save routine
@@ -287,11 +267,6 @@ impl ReplicationPool {
         }
 
         queue_replication_heal(self.app, &self.ctx, &entry.bucket, object_info, entry.retry_count).await;
-    }
-
-    pub fn initialized(&self) -> bool {
-        // Go: p != nil && p.objLayer != nil -- always true for a constructed pool here.
-        true
     }
 
     /// getMRF returns MRF entries for this node.
@@ -365,3 +340,7 @@ pub(crate) async fn get_crc_meta(config: &'static ConfigState, oi: &ObjectInfo, 
     }
     (metadata, is_mp)
 }
+
+#[cfg(test)]
+#[path = "pool_mrf_tests.rs"]
+mod pool_mrf_tests;

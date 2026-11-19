@@ -36,21 +36,14 @@ impl ReplicationPool {
     }
 
     pub(crate) async fn start_resync_routine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Arc<dyn ObjectLayer>) {
-        // Run the replication resync in a loop
-        loop {
-            if self.load_resync(ctx, &buckets, obj_api.clone()).await.is_ok() {
-                ctx.cancelled().await;
-                return;
-            }
-            let duration = std::cmp::max(Duration::from_secs_f64(rand::RngExt::random::<f64>(&mut rand::rng()) * 60.0),
-                // Make sure to sleep at least a second to avoid high CPU ticks.
-                Duration::from_secs(1));
-            tokio::time::sleep(duration).await;
-        }
+        // The load never fails (a bucket it cannot read is skipped), so there is nothing to retry: it runs once and
+        // the routine then lives until the context ends.
+        self.load_resync(ctx, &buckets, obj_api).await;
+        ctx.cancelled().await;
     }
 
     /// Loads bucket replication resync statuses into memory.
-    pub(crate) async fn load_resync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn load_resync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], obj_api: Arc<dyn ObjectLayer>) {
         // Make sure only one node running resync on the cluster.
         let ctx = self.app.infra.leader_lock.get_lock(ctx).await;
         let cancel = ctx.clone();
@@ -71,7 +64,6 @@ impl ReplicationPool {
             let _ = worker.await;
         }
         cancel.cancel();
-        Ok(())
     }
 
     /// The resync status of the targets of a bucket: the in-memory status, or the one of the disk when there is none.
@@ -278,3 +270,7 @@ pub async fn queue_replication_heal(app: &'static AppState, ctx: &Ctx, bucket: &
         remotes: tgts,
     }, retry_count).await;
 }
+
+#[cfg(test)]
+#[path = "pool_resync_tests.rs"]
+mod pool_resync_tests;

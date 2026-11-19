@@ -302,13 +302,11 @@ impl TaggingProxy<'_, '_> {
     /// Authorizes the tags of the targets that could be read.
     async fn authorize_present(&self, targets: Vec<TaggingProxyTarget>, read_errors: &[Option<Arc<Error>>]) -> std::result::Result<Vec<TaggingProxyTarget>, APIErrorCode> {
         let mut present: Vec<TaggingProxyTarget> = Vec::with_capacity(targets.len());
-        for (mut target, read_error) in targets.into_iter().zip(read_errors) {
+        for (target, read_error) in targets.into_iter().zip(read_errors) {
             if read_error.is_some() {
                 continue;
             }
-            if target.tags.is_none() {
-                target.tags = tags::map_to_object_tags(&HashMap::new()).ok();
-            }
+            // a target that was read has its tags (read_tags keeps them next to the error)
             let existing_tags = target.tags.as_ref().map_or_default(s3lite_s3client::tags::Tags::string);
             let code = self.authorize(&existing_tags, None).await;
             if code != ERR_NONE {

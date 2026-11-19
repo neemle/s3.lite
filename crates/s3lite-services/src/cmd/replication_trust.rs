@@ -35,12 +35,12 @@ pub(crate) fn with_replication_trust(ctx: &Ctx, trusted: bool, replica_trusted: 
 }
 
 pub fn is_trusted_replication(ctx: &Ctx) -> bool {
-    let trusted: bool = ctx.value::<ReplicationTrust>().is_some_and(|v| v.0);
+    let trusted: bool = ctx.value::<ReplicationTrust>().is_some_and(|trust| trust.0);
     trusted
 }
 
 pub fn is_replica_trusted(ctx: &Ctx) -> bool {
-    let trusted: bool = ctx.value::<ReplicaTrust>().is_some_and(|v| v.0);
+    let trusted: bool = ctx.value::<ReplicaTrust>().is_some_and(|trust| trust.0);
     trusted
 }
 
@@ -171,3 +171,7 @@ pub fn apply_replication_trust(ctx: &Ctx, request_head: &ReqHead, trusted: bool,
     let clone = clone_request_without_replication_headers(request_head);
     (ctx, clone)
 }
+
+#[cfg(test)]
+#[path = "replication_trust_tests.rs"]
+mod tests;

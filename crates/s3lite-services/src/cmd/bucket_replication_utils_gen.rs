@@ -334,3 +334,8 @@ const TARGET_REPLICATION_RESYNC_STATUS_FIELDS: &[msgp::FieldDecoder<TargetReplic
     msgp::FieldDecoder { name: "bkt", bit: 0, decode: TargetReplicationResyncStatus::decode_field_bucket },
     msgp::FieldDecoder { name: "obj", bit: 0, decode: TargetReplicationResyncStatus::decode_field_object },
 ];
+
+// ===== HAND-PORTED
+#[cfg(test)]
+#[path = "bucket_replication_utils_gen_tests.rs"]
+mod tests;
