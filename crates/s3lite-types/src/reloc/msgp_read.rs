@@ -27,12 +27,3 @@ pub(crate) fn read_field<'a, T>(
     set(value);
     Ok(rest)
 }
-
-/// The rest of `bytes` when they start with a msgp nil (the value of a Go pointer that is absent), `None` otherwise.
-pub(crate) fn cut_nil(bytes: &[u8]) -> Option<&[u8]> {
-    const NIL_MARKER: u8 = 0xc0;
-    match bytes.split_first() {
-        Some((&NIL_MARKER, rest)) => Some(rest),
-        _ => None,
-    }
-}
