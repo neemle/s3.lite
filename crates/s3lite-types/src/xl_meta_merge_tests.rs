@@ -57,7 +57,7 @@ fn a_version_a_quorum_of_the_drives_has_is_kept_and_one_on_a_single_drive_is_dro
 }
 
 #[test]
-fn a_drive_that_signs_a_version_differently_is_outvoted_by_a_majority_that_sorts_after_it_when_strict_and_counted_in_when_relaxed() {
+fn a_version_signed_differently_by_one_drive_is_counted_by_signature_when_strict_and_by_version_when_relaxed() {
     let plain = header(1, 5, 1);
     for other_signature in [0u8, 7] {
         let other = header(1, 5, other_signature);

@@ -213,7 +213,7 @@ fn a_file_with_a_bad_count_or_a_bad_version_does_not_load() {
     assert_eq!(load(counts(3, 3, -1)).to_string(), "decodeXLHeaders: Negative version count -1");
     assert!(is(&load(counts(3, 3, 5)), &StorageError::FileCorrupt), "more versions than bytes");
     XlMetaV2::default().load(&counts(3, 3, 0)).unwrap();
-    assert!(!load(file_around(&[])).to_string().is_empty(), "no versions header at all");
+    assert_eq!(load(file_around(&[])).to_string(), "msgp: too few bytes left to read object", "no version header at all");
 }
 
 #[test]

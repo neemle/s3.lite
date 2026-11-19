@@ -312,7 +312,7 @@ fn a_file_cut_or_failing_inside_the_metadata_is_an_error() {
 
     let cut_checksum = &buffer[..13 + length];
     let error = read_metadata(cut_checksum).unwrap_err();
-    assert!(!error.to_string().is_empty());
+    assert_eq!(error.to_string(), "readXLMetaNoData(read_meta): unknown metadata version msgp: too few bytes left to read object");
     let mut checksum_marker = buffer[..13 + length + 5].to_vec();
     checksum_marker[13 + length] = 0xc1;
     let error = read_metadata(&checksum_marker).unwrap_err();
@@ -350,7 +350,8 @@ fn a_buffer_that_is_too_short_for_its_metadata_is_corrupt() {
     let length = u32::from_be_bytes([buffer[9], buffer[10], buffer[11], buffer[12]]) as usize;
     let cut = &buffer[..13 + length - 1];
     let error = read_xl_meta_no_data(&mut &cut[..], cut.len() as i64).unwrap_err();
-    assert!(!error.to_string().is_empty(), "{error}");
+    let message = error.to_string();
+    assert!(message.starts_with("buffer shorter than expected (buflen: ") && message.ends_with("file is corrupted"), "{message}");
 }
 
 /// An indexed xl.meta of one version whose header is `header` and whose metadata is empty.
