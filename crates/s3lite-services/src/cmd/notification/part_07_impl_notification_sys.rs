@@ -14,6 +14,11 @@ fn node_url(scheme: &str, host: String) -> String {
     url::URL { scheme: scheme.to_string(), host, ..Default::default() }.string()
 }
 
+/// The result of a speed test that could not run: it carries why.
+fn speed_test_failure(error: Error) -> SpeedTestResult {
+    SpeedTestResult { error: error.to_string(), ..Default::default() }
+}
+
 /// Opens the stream that `call` opens on one peer, and keeps its channel at the index of the peer.
 async fn open_peer_stream<Call>(client: Arc<PeerRESTClient>, call: Arc<Call>, ctx: Ctx, peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>>, index: usize) -> Result<()>
 where
@@ -101,12 +106,12 @@ impl NotificationSys {
     }
 
     // GetBucketMetrics - gets the cluster level bucket metrics from all nodes excluding self.
-    pub(crate) async fn get_bucket_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn get_bucket_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         self.stream_peer_metrics(ctx, |client, ctx| Box::pin(async move { client.get_peer_bucket_metrics(&ctx).await })).await
     }
 
     // GetClusterMetrics - gets the cluster metrics from all nodes excluding self.
-    pub(crate) async fn get_cluster_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn get_cluster_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         self.stream_peer_metrics(ctx, |client, ctx| Box::pin(async move { client.get_peer_metrics(&ctx).await })).await
     }
 
@@ -143,10 +148,7 @@ impl NotificationSys {
         let peers = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();
             Box::pin(async move {
-                let mut result = match client.netperf(&ctx, duration).await {
-                    Ok(result) => result,
-                    Err(error) => admin_types::NetperfNodeResult { error: error.to_string(), ..Default::default() },
-                };
+                let mut result = client.netperf(&ctx, duration).await.unwrap_or_else(|error| admin_types::NetperfNodeResult { error: error.to_string(), ..Default::default() });
                 result.endpoint = node_url(scheme, client.host.string());
                 result
             })
@@ -163,24 +165,18 @@ impl NotificationSys {
 
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
     // optionally you can extend the tests longer with time.Duration.
-    pub(crate) async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
+    pub async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
         let (scheme, app, peer_ctx, peer_options) = (self.node_scheme(), self.app, ctx.clone(), sopts.clone());
         let peers = self.gather_from_peers(move |client| {
             let (ctx, options) = (peer_ctx.clone(), peer_options.clone());
             Box::pin(async move {
-                let mut result = match client.speed_test(&ctx, options).await {
-                    Ok(result) => result,
-                    Err(error) => SpeedTestResult { error: error.to_string(), ..Default::default() },
-                };
+                let mut result = client.speed_test(&ctx, options).await.unwrap_or_else(speed_test_failure);
                 result.endpoint = node_url(scheme, client.host.string());
                 result
             })
         });
         let local = async {
-            let mut result = match self_speed_test(app, ctx, sopts).await {
-                Ok(result) => result,
-                Err(error) => SpeedTestResult { error: error.to_string(), ..Default::default() },
-            };
+            let mut result = self_speed_test(app, ctx, sopts).await.unwrap_or_else(speed_test_failure);
             result.endpoint = node_url(scheme, app.rt.local_node_name.read().clone());
             result
         };
@@ -203,7 +199,7 @@ impl NotificationSys {
 
     // ReloadSiteReplicationConfig - tells all peer s3.lite nodes to reload the
     // site-replication configuration.
-    pub(crate) async fn reload_site_replication_config(&self, ctx: &Ctx) -> Vec<Option<Error>> {
+    pub async fn reload_site_replication_config(&self, ctx: &Ctx) -> Vec<Option<Error>> {
         let peer_ctx = ctx.clone();
         let mut errs = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();

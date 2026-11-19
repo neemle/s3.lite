@@ -6,7 +6,7 @@ use super::*;
 
 impl NotificationSys {
     // DeletePolicy - deletes policy across all peers.
-    pub(crate) async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let policy_name = policy_name.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let policy_name = policy_name.clone();
@@ -15,7 +15,7 @@ impl NotificationSys {
     }
 
     // LoadPolicy - reloads a specific modified policy across all peers
-    pub(crate) async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let policy_name = policy_name.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let policy_name = policy_name.clone();
@@ -24,7 +24,7 @@ impl NotificationSys {
     }
 
     // LoadPolicyMapping - reloads a policy mapping across all peers
-    pub(crate) async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
+    pub async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
         let user_or_group = user_or_group.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let user_or_group = user_or_group.clone();
@@ -33,7 +33,7 @@ impl NotificationSys {
     }
 
     // DeleteUser - deletes a specific user across all peers
-    pub(crate) async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -42,7 +42,7 @@ impl NotificationSys {
     }
 
     // LoadUser - reloads a specific user across all peers
-    pub(crate) async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
+    pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -51,7 +51,7 @@ impl NotificationSys {
     }
 
     // LoadGroup - loads a specific group on all peers.
-    pub(crate) async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
         let group = group.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let group = group.clone();
@@ -60,7 +60,7 @@ impl NotificationSys {
     }
 
     // DeleteServiceAccount - deletes a specific service account across all peers
-    pub(crate) async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -69,7 +69,7 @@ impl NotificationSys {
     }
 
     // LoadServiceAccount - reloads a specific service account across all peers
-    pub(crate) async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();

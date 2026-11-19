@@ -54,7 +54,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
     let delta_secs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
     admin_types::NetperfNodeResult {
         endpoint: String::new(),
-        tx: reader.bytes_sent.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
+        tx: (reader.bytes_sent.load(Ordering::SeqCst) as f64 / duration.as_secs_f64()) as u64,
         rx: (receiver / delta_secs) as u64,
         error: errors.lock().clone(),
         ..Default::default()

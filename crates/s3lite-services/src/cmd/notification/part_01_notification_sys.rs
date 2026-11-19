@@ -37,7 +37,7 @@ pub struct NotificationPeerErr {
 //
 // A zero NotificationGroup is valid and does not cancel on error.
 pub(crate) struct NotificationGroup {
-    pub(crate) workers: Option<Arc<workers::Workers>>,
+    pub(crate) workers: Arc<workers::Workers>,
     pub(crate) errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
     pub(crate) retry_count: i32,
 }
@@ -45,21 +45,15 @@ pub(crate) struct NotificationGroup {
 // WithNPeers returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks.
 pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
-    let mut nerrs = nerrs;
-    if nerrs <= 0 {
-        nerrs = 1;
-    }
-    let worker_pool = workers::new(nerrs as i32).ok().map(Arc::new);
+    // a node without peers still has one slot
+    let nerrs = nerrs.max(1);
+    let worker_pool = Arc::new(workers::new(nerrs).expect("a group has at least one worker"));
     NotificationGroup {
         errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
         workers: worker_pool,
         retry_count: 3,
     }
 }
-
-// WithNPeersThrottled returns a new NotificationGroup with length of errs slice upto nerrs,
-// upon Wait() errors are returned collected from all tasks, optionally allows for X workers
-// only "per" parallel task.
 
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
@@ -71,7 +65,7 @@ impl NotificationGroup {
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
     pub(crate) async fn wait(&self) -> Vec<NotificationPeerErr> {
-        self.workers.as_ref().unwrap().wait().await;
+        self.workers.wait().await;
         std::mem::take(&mut *self.errs.lock())
     }
 
@@ -83,8 +77,8 @@ impl NotificationGroup {
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
-        self.workers.as_ref().unwrap().take().await;
-        let peer_call = PeerCall { workers: self.workers.clone().unwrap(), errs: self.errs.clone(), attempts: self.retry_count, ctx: ctx.clone(), index, address };
+        self.workers.take().await;
+        let peer_call = PeerCall { workers: self.workers.clone(), errs: self.errs.clone(), attempts: self.retry_count, ctx: ctx.clone(), index, address };
         tokio::spawn(async move { peer_call.run(call).await });
     }
 }
@@ -108,22 +102,18 @@ impl PeerCall {
         // defer g.workers.Give()
         self.errs.lock()[self.index] = NotificationPeerErr { host: self.address.clone(), err: None };
 
-        let mut retry_count = self.attempts;
         for attempt in 0..self.attempts {
             self.errs.lock()[self.index].err = None;
             let Err(error) = call().await else { break };
-            if context_canceled(&self.ctx) {
-                // context already canceled no retries.
-                retry_count = 0;
-            }
-
-            // Last iteration log the error.
-            let last_attempt = attempt >= retry_count - 1;
-            if attempt == retry_count - 1 {
+            // A canceled context is not retried.
+            let canceled = context_canceled(&self.ctx);
+            let exhausted = attempt + 1 >= self.attempts;
+            // The error of the last attempt is logged.
+            if exhausted && !canceled {
                 peers_log_once_if(&peer_log_ctx(&self.ctx, "peerAddress", &self.address.string()), Some(&error), &self.address.string(), &[]);
             }
             self.errs.lock()[self.index].err = Some(error);
-            if last_attempt {
+            if exhausted || canceled {
                 break;
             }
 

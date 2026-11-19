@@ -7,7 +7,7 @@ use super::*;
 
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
-    pub(crate) async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
+    pub async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
         let (app, peer_ctx) = (self.app, ctx.clone());
         let mut replies = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();
@@ -47,20 +47,16 @@ impl NotificationSys {
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
-    pub(crate) fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
+    pub fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
         if self.peer_clients.is_empty() {
             return None;
         }
-        let peer_clients = &self.all_peer_clients;
-        if peer_clients.is_empty() {
-            return None;
-        }
-        let index = xxhash_rust::xxh64::xxh64(text.as_bytes(), 0) % (peer_clients.len() as u64);
-        peer_clients[index as usize].clone()
+        let index = xxhash_rust::xxh64::xxh64(text.as_bytes(), 0) % (self.all_peer_clients.len() as u64);
+        self.all_peer_clients[index as usize].clone()
     }
 
     // GetPeerOnlineCount gets the count of online and offline nodes.
-    pub(crate) fn get_peer_online_count(&self) -> (i32, i32) {
+    pub fn get_peer_online_count(&self) -> (i32, i32) {
         let online_flags: Vec<bool> = std::thread::scope(|scope| {
             let probes: Vec<_> = self.peer_clients.iter().map(|client| scope.spawn(move || s3lite_rt::block_on(client.rest_client.health_check_fn()))).collect();
             probes.into_iter().map(|probe| probe.join().unwrap_or(false)).collect()
@@ -81,12 +77,16 @@ fn offline_server_properties(app: &AppState, endpoint: String) -> admin_types::S
     }
 }
 
+impl NotificationSys {
+    /// The notification system over the clients of the peers (`remote`: the peers of this node, `all`: every node of the
+    /// cluster in the order of the endpoints, none for this node).
+    pub fn new(remote: Vec<Arc<PeerRESTClient>>, all: Vec<Option<Arc<PeerRESTClient>>>, app: &'static AppState) -> NotificationSys {
+        NotificationSys { peer_clients: remote, all_peer_clients: all, app }
+    }
+}
+
 // NewNotificationSys - creates new notification system object.
 pub fn new_notification_sys(endpoints: EndpointServerPools, app: &'static AppState) -> NotificationSys {
     let (remote, all) = new_peer_rest_clients(&endpoints, rpc_host_of(app));
-    NotificationSys {
-        peer_clients: remote,
-        all_peer_clients: all,
-        app,
-    }
+    NotificationSys::new(remote, all, app)
 }
