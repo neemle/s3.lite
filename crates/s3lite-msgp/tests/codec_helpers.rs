@@ -258,23 +258,38 @@ fn the_containers_of_encoders_that_cannot_fail_write_the_bytes_of_their_twins() 
     assert_eq!(msgp::append_nil_when_with(Vec::new(), false, write_true), [0xc3]);
 }
 
-#[test]
-fn pointers_read_nil_as_none_and_a_value_as_a_fresh_one() {
+fn assert_plain_option_pointer() -> Option<String> {
     let mut plain: Option<String> = Some("old".to_string());
     assert!(msgp::read_option_into(&nil(), &mut plain, decode_text).unwrap().is_empty());
     assert_eq!(plain, None);
     msgp::read_option_into(&text("v"), &mut plain, decode_text).unwrap();
     assert_eq!(plain.as_deref(), Some("v"));
+    plain
+}
+
+fn assert_boxed_option_pointer() -> Option<Box<String>> {
     let mut boxed: Option<Box<String>> = None;
     msgp::read_boxed_option_into(&text("v"), &mut boxed, decode_text).unwrap();
     assert_eq!(boxed.as_deref().map(String::as_str), Some("v"));
     msgp::read_boxed_option_into(&nil(), &mut boxed, decode_text).unwrap();
     assert!(boxed.is_none());
+    boxed
+}
+
+fn assert_shared_option_pointer() -> Option<Arc<String>> {
     let mut shared: Option<Arc<String>> = None;
     msgp::read_shared_option_into(&text("v"), &mut shared, decode_text).unwrap();
     assert_eq!(shared.as_deref().map(String::as_str), Some("v"));
     msgp::read_shared_option_into(&nil(), &mut shared, decode_text).unwrap();
     assert!(shared.is_none());
+    shared
+}
+
+#[test]
+fn pointers_read_nil_as_none_and_a_value_as_a_fresh_one() {
+    let mut plain = assert_plain_option_pointer();
+    let mut boxed = assert_boxed_option_pointer();
+    let mut shared = assert_shared_option_pointer();
     assert!(msgp::read_option_into(&msgp::append_int64(Vec::new(), 1), &mut plain, decode_text).is_err());
     assert!(msgp::read_boxed_option_into(&msgp::append_int64(Vec::new(), 1), &mut boxed, decode_text).is_err());
     assert!(msgp::read_shared_option_into(&msgp::append_int64(Vec::new(), 1), &mut shared, decode_text).is_err());
@@ -347,8 +362,7 @@ fn numbers_convert_between_every_primitive_like_an_as_cast() {
     assert_eq!(<f64 as FromWire<u32>>::from_wire(3), 3.0_f64);
 }
 
-#[test]
-fn wire_values_convert_to_the_field_type() {
+fn assert_wire_value_errors() {
     let mut small = 0_u8;
     msgp::read_value_into(&msgp::append_int64(Vec::new(), 300), &mut small, msgp::read_int64_bytes).unwrap();
     assert_eq!(small, 300_i64 as u8);
@@ -359,6 +373,9 @@ fn wire_values_convert_to_the_field_type() {
     assert!(msgp::read_value_into(&garbage, &mut Timestamp::default(), msgp::read_go_time_bytes).is_err());
     assert!(msgp::read_value_into(&garbage, &mut std::time::Duration::ZERO, msgp::read_duration_bytes).is_err());
     assert!(msgp::read_value_into(&msgp::append_int64(Vec::new(), 1), &mut String::new(), msgp::read_string_bytes).is_err());
+}
+
+fn assert_wire_values_read() {
     let mut flag = false;
     msgp::read_value_into(&msgp::append_bool(Vec::new(), true), &mut flag, msgp::read_bool_bytes).unwrap();
     assert!(flag);
@@ -374,6 +391,12 @@ fn wire_values_convert_to_the_field_type() {
     assert_eq!(span, std::time::Duration::from_nanos(1_500));
     msgp::read_value_into(&msgp::append_duration(Vec::new(), -5), &mut span, msgp::read_duration_bytes).unwrap();
     assert_eq!(span, std::time::Duration::ZERO);
+}
+
+#[test]
+fn wire_values_convert_to_the_field_type() {
+    assert_wire_value_errors();
+    assert_wire_values_read();
 }
 
 #[test]
