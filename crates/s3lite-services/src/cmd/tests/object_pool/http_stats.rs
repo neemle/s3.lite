@@ -2,10 +2,9 @@
 use crate::cmd::*;
 use crate::internal::http::ResponseStats;
 use crate::prelude::*;
-use s3lite_time::Timestamp;
 
 fn response(status: u16) -> ResponseStats {
-    ResponseStats::recorded(Timestamp::now(), status, Duration::from_millis(3), 0, 0)
+    ResponseStats::new(status, Duration::from_millis(3))
 }
 
 #[test]

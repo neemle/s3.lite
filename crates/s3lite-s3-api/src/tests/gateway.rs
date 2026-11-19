@@ -88,7 +88,7 @@ impl Gateway {
         init_help(&state.rt);
         let ctx = Ctx::background();
         let config = state.cfg.config_sys.read().clone().expect("config system");
-        config.initialize(Some(&*objects)).await.expect("server config");
+        config.initialize(&*objects).await.expect("server config");
         state.cfg.site.write().region = setup.region.to_string();
         {
             // the configuration loaded above resets the settings of compression
